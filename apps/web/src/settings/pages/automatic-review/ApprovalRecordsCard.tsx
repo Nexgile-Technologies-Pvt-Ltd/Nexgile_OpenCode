@@ -76,7 +76,7 @@ export function ApprovalRecordsCard({ snapshot, total, view, search, only, onVie
         <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
           <label className="flex min-w-0 items-center gap-2 text-label-sm max-sm:basis-full">
             <span className="font-medium">{t('web.settings.review.approvals.records.view')}</span>
-            <select value={view} onChange={(event) => onView(event.target.value as ApprovalView)} className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground max-sm:h-11 max-sm:flex-1" data-approval-view="">
+            <select value={view} onChange={(event) => onView(event.target.value as ApprovalView)} className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground max-sm:h-11 max-sm:flex-1" data-approval-view="">
               {APPROVAL_VIEWS.map((v) => <option key={v} value={v}>{t(VIEW_KEYS[v].name)}</option>)}
             </select>
           </label>

@@ -224,7 +224,7 @@ function OwnMark({ area, run, ofTables, mine, at, hasLine, refresh }: OwnMarkPro
           </Button>
         </form>
       )}
-      <p className="mt-2 text-label text-secondary">{isDone ?? t(mine === null ? 'quality.mark.more' : 'quality.mark.back')}</p>
+      <p data-press-result="" className="mt-2 text-label text-secondary">{isDone ?? t(mine === null ? 'quality.mark.more' : 'quality.mark.back')}</p>
       <div role="alert" className="mt-2 empty:hidden">
         {failure instanceof Lost && <NoAnswer text="quality.mark.unsure" at={at} lost={failure} />}
         {failure instanceof ApiError && <ErrorWords error={failure} />}

@@ -512,6 +512,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   // a deputy reads for whom the request waits (SGN-8)
   const away = detail.standsInFor && { name: nameOf(detail.standsInFor.displayName, t('specs.approvals.someone')), until: detail.standsInFor.until }
   const may = (action: ChangeRequestDetail['allowed'][number]) => detail.allowed.includes(action)
+  const asked = { ...r, release: r.release?.name ?? null, named: r.documents }
   const copyIt = () => {
     const idempotencyKey = createIdempotencyKey()
     void copy.run(async () => {
@@ -553,20 +554,21 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
       {dialog === 'send' && (
         <SendDialog
           detail={detail}
+          request={asked}
           onClose={closeSend}
-          onSend={async (outsideUserId) => {
-            await change(() => client.call('specs.changeRequests.send', { params, body: { version: r.version, outsideUserId } }), t('specs.changes.said.sent'))
+          onSend={async (outsideUserId, version) => {
+            await change(() => client.call('specs.changeRequests.send', { params, body: { version, outsideUserId } }), t('specs.changes.said.sent'))
             done()
           }}
         />
       )}
       {dialog === 'decide' && (
         <DecideDialog
-          requestKey={r.key}
+          request={asked}
           standsInFor={detail.standsInFor}
           onClose={close}
-          onDecide={async (decision, reason) => {
-            await change(() => client.call('specs.changeRequests.decide', { params, body: { decision, reason, version: r.version } }), t('specs.changes.said.decided'))
+          onDecide={async (decision, reason, version) => {
+            await change(() => client.call('specs.changeRequests.decide', { params, body: { decision, reason, version } }), t('specs.changes.said.decided'))
             done()
           }}
         />

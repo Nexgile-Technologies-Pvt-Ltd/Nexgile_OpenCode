@@ -153,7 +153,7 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
               options={[['all', t('studio.contentRules.sets.laws.allLists')], ...POINT_LISTS.map((one) => [one, t('studio.contentRules.sets.laws.count', { what: t(`studio.contentRules.sets.period.list.${one}`), number: formatNumber(points.filter((point) => point.list === one).length) })] as const)]}
             />
           )}
-          <TextField id={`${heading}-find`} type="search" label={t('studio.contentRules.sets.laws.search')} value={typed} maxLength={100} onChange={(event) => setTyped(event.target.value)} className="w-full" data-laws-search="" />
+          <TextField id={`${heading}-find`} type="search" label={t('studio.contentRules.sets.laws.search')} value={typed} maxLength={100} onLook={setTyped} className="w-full" data-laws-search="" />
         </div>
       </div>
       <p role="status" className="sr-only">{t('studio.contentRules.sets.laws.found', { count, number: formatNumber(count) })}</p>

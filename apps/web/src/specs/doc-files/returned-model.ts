@@ -47,6 +47,16 @@ export const KIND_KEYS: Record<ReturnedItemKind, string> = {
   replace: 'specs.docFiles.returned.kind.replace',
 }
 
+const PARAGRAPH_KEYS: Partial<Record<NonNullable<ReturnedItem['paragraph']>, string>> = {
+  split: 'specs.docFiles.returned.kind.paragraph',
+  joined: 'specs.docFiles.returned.kind.paragraph',
+  note: 'specs.docFiles.returned.kind.note',
+  picture: 'specs.docFiles.returned.kind.picture',
+}
+
+/** What an item is. Where paragraphs begin, a footnote and a picture have a word of their own. */
+export const kindKey = ({ kind, paragraph }: Pick<ReturnedItem, 'kind' | 'paragraph'>): string => (paragraph && PARAGRAPH_KEYS[paragraph]) ?? KIND_KEYS[kind]
+
 const refusal = (reason: ReturnedFileRefusal): SpecsProblem => ({ key: REFUSED_KEYS[reason], values: { mb: RETURNED_FILE_LIMITS.bytes / 1024 / 1024, max: formatNumber(RETURNED_FILE_LIMITS.items) } })
 
 export function returnedProblem(error: unknown): SpecsProblem {

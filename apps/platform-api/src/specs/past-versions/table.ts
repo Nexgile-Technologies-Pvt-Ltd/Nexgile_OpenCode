@@ -18,12 +18,13 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { PastDay, PAST_VERSION_LIMITS, type PastVersionFacts, type PastVersionRowProblem, type PastVersionTable, type PastVersionTableRow } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { csvRows } from '@nexgile/file-readers/csv'
-import { decodeText } from '@nexgile/file-readers/encoding'
+import { TableFileFault } from '@nexgile/file-readers/table-file'
 import { dayOrderOf, slashedDay, type DayOrder } from '@nexgile/spec-model/written-days'
 import { awayRefusal, OriginalAway, readOriginal, type Originals } from '../../knowledge/originals.ts'
 import { ANSWER_MS } from '../../knowledge/pictures/bytes.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { readTableText } from '../table-text/thread.ts'
 import { checkedFacts, dayOf, factsProblem, insertEntry, knownPastVersions, proofFile, recordTakenOver, refused, type KnownPastVersions, type PastDocument, type PastVersionsEnv } from './store.ts'
 
 type Column = PastVersionTable['columns'][number]
@@ -230,6 +231,21 @@ export interface PastVersionTableEnv extends PastVersionsEnv {
   originals: Pick<Originals, 'read'>
 }
 
+/** The markup of a workbook's sheet, unpacked: far more than the rows of a table need. */
+const PART_BYTES = 16 * 1024 * 1024
+/** How a workbook names the two columns without which it is no table: the sheet and the row that have them are the right ones. */
+const NEEDED = NAMES.document.flatMap((document) => [...NAMES.date, ...NAMES.approved_on].map((day) => [document, day]))
+
+/** A CSV file or an Excel workbook as text. One with a password, and one of an old Excel version, was no file of the knowledge before. */
+async function textOf(bytes: Uint8Array): Promise<string> {
+  try {
+    return await readTableText(bytes, { columns: NEEDED, asShown: NAMES.version, rows: PAST_VERSION_LIMITS.tableRows, partBytes: PART_BYTES })
+  } catch (err) {
+    if (!(err instanceof TableFileFault)) throw err
+    throw refused('table_unreadable', 'This file is no table: neither text (CSV) nor an Excel workbook.')
+  }
+}
+
 /** Reads the table, and with `confirm` (the sum of the file the person saw) takes its new rows over. */
 export async function pastVersionTable(env: PastVersionTableEnv, actor: SpecsChangeActor, at: { orgId: string; projectId: string; fileId: string; confirm?: string; withoutNames: boolean }): Promise<PastVersionTable> {
   const who = { userId: actor.userId, name: 'specs.past_versions.table' }
@@ -243,13 +259,7 @@ export async function pastVersionTable(env: PastVersionTableEnv, actor: SpecsCha
   const bytes = await readOriginal(env, env.db, { orgId: at.orgId, fileId: file.fileId, version: file.fileVersion, objectId: file.objectId }, { maxBytes, size: file.sizeBytes, timeoutMs: ANSWER_MS }).catch((err: unknown) => {
     throw err instanceof OriginalAway ? awayRefusal(err) : err
   })
-  let text: string
-  try {
-    text = decodeText(bytes).text
-  } catch {
-    // its bytes are no text
-    throw refused('table_unreadable', 'This file is no table of text (CSV).')
-  }
+  const text = await textOf(bytes)
   return env.db.withOrg(
     at.orgId,
     async (tx) => {

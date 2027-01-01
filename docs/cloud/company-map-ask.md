@@ -25,6 +25,9 @@ Somebody who wants a number types a question and gets an answer with what it res
   number: after the page was loaded again the last card is counted again by itself, an earlier one when somebody presses **Count it again**. The model of the chat does not get the
   number, and it is told that it does not have it.
 
+- **In a chat on somebody's own computer**, in the [desktop app](../desktop/company-map.md): the same card, and the agent of the chat does not get the number.
+- **In a terminal and in a script**, with [`nexgile data "turnover of December"`](../terminal/data.md): the same question, with the sign-in of the computer or with a token.
+
 **Go on in Cowork** on a card begins a chat that knows the question, the answer, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
 
@@ -63,7 +66,7 @@ ERP and Support, and gets one number out of both.
   question that was counted before is worked out anew after another choice. What the page Quality measures goes without the choices of anybody.
 - **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
 
-A card over several sources cannot be kept as a page yet (USE-3), and **This is wrong** is not on it yet (DRF-5). An organisation without a map notices nothing of all this.
+A card over several sources cannot be kept as a page yet (USE-3). An organisation without a map notices nothing of all this.
 
 ## How a question is answered
 
@@ -77,14 +80,19 @@ A card over several sources cannot be kept as a page yet (USE-3), and **This is 
 4. **Count** takes two statements. Both go to the database at the same moment. When they do not give the same, there is no number: the model is told and tries again, and at the
    end the person reads that two ways of counting did not agree.
 5. The card is made from the rows. What the model says beside the number (the unit, the time, how the second way counts) is shown only when it has no number, name or address that
-   the question, the statement or the source did not bring, and no claim such as "approved" (`company-map/ask/words.ts`). The same holds for the words of a page that somebody else
+   the question, the statement or the source did not bring, and no claim such as "approved" (`packages/shared/src/databases/model-words.ts`). The same holds for the words of a page that somebody else
    keeps. A statement that holds its own answer, such as `select 318 from orders` or `count(*) * 0 + 318`, is refused. What was tried against all this stands in the
    [list of tries](../security/company-map-tries.md#questions-without-a-workspace).
 
-It takes at most seven questions to the model and two and a half minutes. All limits are in [limits](limits.md).
+It takes at most nine questions to the model and two and a half minutes. All limits are in [limits](limits.md).
 
 What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
 one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
+
+**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose.
+
+**How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
+once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
 
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. After that 0 is an answer like any other.
@@ -137,15 +145,17 @@ who wrote. `readers` are all the people who will read the answer, such as those 
 | `POST /api/v1/orgs/:orgId/company-map/ask` | asks. The answer comes as lines of JSON: steps, then one `answer` or one `error` |
 | `GET …/ask/questions` | their own questions, the newest first, with a search |
 | `DELETE …/ask/questions`, `DELETE …/ask/questions/:questionId` | deletes what the person asked: all of it, or one |
+| `GET /api/v1/company-map/places` | in which organisations a program can ask for whoever it works for, and where not, why |
 
-They take a browser session and no token.
+They take a browser session. Two take a program too ([the terminal](../terminal/data.md); USE-2): `POST …/company-map/ask` and the list of places, with the sign-in of a computer or a personal token that has `data:read`. A token
+is refused while **Other AI tools may use the company map** is off (403, `closed`), and the token of a service always (403, `no_person`), because nobody's sources would be open for it.
 
 ## When something is wrong
 
 | What people see | What it is |
 | --- | --- |
 | "Two ways of counting did not agree" again and again for one question | Write a note at the table that says how it is counted ([notes](data-questions.md#notes-on-tables-and-words)), or keep the right answer as a page under these words: then it is counted that way. |
-| A wrong number | **This is wrong** on the card writes the right meaning down. The next question is counted anew. |
+| A wrong number | **This is wrong** on the card. The agent [looks why](company-map-wrong-answers.md), and when the map is the reason it proposes a better one, which a person approves. What the database means by a word can be written down from the same window, as a note. |
 | "There is no source to ask yet" | No database is open for this person, or none is connected. Owners and Admins get a link to Settings, Databases; the others read who can do it. |
 | "The source is not ready yet" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
 | "No AI model answers here yet" | The quick chat of Cowork needs the same: a connection for all workspaces with a model that is allowed ([Home](home.md#cowork-begins-with-a-chat)). |

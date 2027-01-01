@@ -5,6 +5,7 @@
 import { InBrackets } from '@nexgile/ui/in-brackets'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError, Unreachable } from '../../api/client.ts'
+import { newUuid } from '../../api/names-of-requests.ts'
 import { AgentTile } from '../../chat/pages/AgentTile.tsx'
 import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
@@ -165,7 +166,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
     const wanted = words.trim()
     if (wanted === '') return field.current?.focus()
     if (working) return voice.say(t('runs.ask.busy'))
-    if (sent.current?.text !== wanted || JSON.stringify(sent.current.filter) !== JSON.stringify(about)) sent.current = { id: crypto.randomUUID(), text: wanted, filter: about }
+    if (sent.current?.text !== wanted || JSON.stringify(sent.current.filter) !== JSON.stringify(about)) sent.current = { id: newUuid(), text: wanted, filter: about }
     const { id: question } = sent.current
     void act('ask', () => client('run_questions.ask', { params: { area: area.id }, body: { id: question, text: wanted, filter: { ...about } } }))
   }

@@ -1,5 +1,6 @@
 /** The named policies of an area, which a program names in its request. */
 import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
 import { useId, useState } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
@@ -49,7 +50,7 @@ export function Policies({ area, policies, waiting, mayMake }: { area: AreaOfMe;
       {policies.length > LONG && (
         <label className="block max-w-xs text-label">
           <span className="mb-1 block text-secondary">{t('guard.policies.search')}</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={FIELD} />
+          <LookFor value={search} onLook={setSearch} className={FIELD} />
         </label>
       )}
       {policies.length > 0 &&

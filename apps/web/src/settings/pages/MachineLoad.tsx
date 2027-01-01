@@ -6,7 +6,7 @@ export function LoadBar({ label, text, percent, wide = false }: { label: string;
   if (percent === null) return <span><span aria-hidden="true" className={`block ${track}`} /><span className="sr-only">{text}</span></span>
   return (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={text} title={text} className={track} data-load={percent}>
-      <div className={`h-full rounded-full ${percent >= BUSY_PERCENT ? 'bg-info-solid' : 'bg-accent'}`} style={{ width: `${percent}%` }} />
+      <div className={`h-full rounded-full ${percent >= BUSY_PERCENT ? 'bg-info-mark' : 'bg-accent'}`} style={{ width: `${percent}%` }} />
     </div>
   )
 }

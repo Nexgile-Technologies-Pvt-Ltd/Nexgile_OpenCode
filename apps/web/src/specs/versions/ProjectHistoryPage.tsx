@@ -20,6 +20,7 @@ import { projectAllows } from '../permissions'
 import { byTitle } from '../by-name'
 import type { ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
+import { NotRead, useChoices } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { FilterFold } from '../components/FilterFold'
@@ -59,6 +60,8 @@ export default function ProjectHistoryPage({ projectKey, client = platform }: { 
 
 const SHOWS: ReadonlyArray<[HistoryShows, string]> = [['all', 'specs.versions.done.all'], ['versions', 'specs.versions.done.versions']]
 
+const NOBODY: readonly SpecProjectMember[] = []
+
 type Page = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; items: DocumentVersionSummary[]; nextCursor: string | null; loadingMore: boolean }
 
 function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: VersionsClient }) {
@@ -70,12 +73,14 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const { snapshot: specs, store: specsStore } = useProjectSpecs(org.orgId, project.id, client)
   const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; kind: string; name: string; title: string }>>([])
   const [contracts, setContracts] = useState<Parameters<typeof timelineDocuments>[4]>([])
-  const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
+  // Where they could not be read the filter offers nobody but the one who looks, so it says why
+  const team = useChoices<SpecProjectMember>('people', useCallback(() => allMembers(client, { orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id]))
+  const members = team.items ?? NOBODY
   const [notes, setNotes] = useState<ReadonlyArray<{ id: string; name: string }>>([])
   // A list that names the documents could not be read: the lines say "A document", and the page says why
   const [namesFailed, setNamesFailed] = useState(false)
   const [namesRound, setNamesRound] = useState(0)
-  const [people, setPeople] = useState<ReadonlyMap<string, string>>(new Map())
+  const people = useMemo(() => new Map(peopleOf({ items: members }).flatMap(({ userId, displayName }) => (displayName ? [[userId, displayName] as const] : []))), [members])
   /** The documents and the people are read, or could not be. */
   const [isNamed, setNamed] = useState({ documents: false, people: false })
   const { session } = useSession()
@@ -104,17 +109,10 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }, [client, namesRound, org.orgId, project.id])
 
+  const isTeamAnswered = team.items !== null || team.problem !== null
   useEffect(() => {
-    let live = true
-    allMembers(client, { orgId: org.orgId, projectId: project.id }).then((items) => {
-      if (!live) return
-      setMembers(items)
-      setPeople(new Map(peopleOf({ items }).flatMap(({ userId, displayName }) => (displayName ? [[userId, displayName]] : []))))
-    }, () => undefined).then(() => live && setNamed((now) => ({ ...now, people: true })))
-    return () => {
-      live = false
-    }
-  }, [client, org.orgId, project.id])
+    if (isTeamAnswered) setNamed((now) => ({ ...now, people: true }))
+  }, [isTeamAnswered])
 
   useEffect(() => {
     if (shows !== 'versions') return
@@ -228,6 +226,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
         </select>
       </label>
       {dates(done, setDone)}
+      <div className="col-span-full empty:hidden"><NotRead choices={team} /></div>
     </>
   )
   const fields = (
@@ -263,6 +262,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
         </select>
       </label>
       {dates(filters, set)}
+      <div className="col-span-full empty:hidden"><NotRead choices={team} /></div>
     </>
   )
 

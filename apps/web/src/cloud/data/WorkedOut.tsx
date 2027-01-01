@@ -17,10 +17,10 @@ import { useRows } from '../use-rows'
 import type { DataPlace } from './DataPanel'
 import { FromTheMap } from './from-the-map'
 import { NotRead, Pill } from './parts'
-import { aboutPart, endOfPart, endOfTogether, inOneLine, puttingBy, stepsOf, timeOf, tookOf } from './plan'
-import { Questions, whenOf, WholeQuestion } from './Questions'
+import { aboutPart, beforeWords, costsOf, costWords, endOfPart, endOfTogether, inOneLine, puttingBy, stepsOf, timeOf, tookOf } from './plan'
+import { Questions, WholeQuestion } from './Questions'
 import { useReadingAlong } from './use-reading-along'
-import { endOf, sizeOf, type Said } from './words'
+import { endOf, sizeOf, type Said, whenOf } from './words'
 
 interface Props {
   place: DataPlace
@@ -117,47 +117,61 @@ function Plan({ orgId, slug, client, question, isBelowNumbers = false }: { orgId
   const uses = map.uses.filter(({ kind }) => kind !== 'link')
   const hrefOf = ({ kind, id }: Pick<DataAcross['map']['uses'][number], 'kind' | 'id'>): string => `/o/${encodeURIComponent(slug)}/map/entries?${new URLSearchParams({ entry: `${kind}/${id}` })}`
   const numbers = isBelowNumbers ? [] : uses.flatMap(({ number, ...use }) => (number ? [{ ...number, key: use.id, title: use.title, href: hrefOf(use) }] : []))
+  const costs = costsOf(parts)
   return (
     <div className="flex min-w-0 flex-col gap-3">
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3" data-plan={state}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-label font-semibold">{t('web.data.plan.name')}</h3>
-        {state !== 'ok' && <Pill said={endOfWhole(question)} name="plan" />}
-      </div>
-      {message !== null && <p className="text-label-sm wrap-anywhere" data-plan-message={reason ?? ''}>{message}</p>}
-      {steps.length > 0 && (
-        <ol className="flex min-w-0 flex-col divide-y divide-border" data-steps="">
-          {steps.map((part, at) => (
-            <Step key={part.id} number={at + 1} said={endOfPart(part, isRunning)} name={part.connection?.name ?? null} about={aboutPart(part, part.waitsFor === null ? null : steps.findIndex(({ id }) => id === part.waitsFor) + 1, t)} took={inOneLine(tookOf(part, t))} message={part.message === message ? null : part.message}>
-              {part.connection !== null && part.questions > 0 && <Sent orgId={orgId} client={client} id={question.id} part={part} source={part.connection.name} />}
-            </Step>
-          ))}
-          {here && (
-            <Step
-              number={steps.length + 1} said={here} name={t('web.data.plan.here')} message={null}
-              about={by.length > 0 ? t('web.data.plan.togetherBy', { by: inOneLine(by) }) : t('web.data.plan.together')}
-              took={together ? inOneLine([t('web.data.plan.closed'), timeOf(together.ms, t), sizeOf(together.memoryBytes), t('web.data.plan.nothingKept')]) : state === 'ok' ? t('web.data.plan.nothingKept') : ''}
-            />
-          )}
-        </ol>
-      )}
-      {whole.length > 0 && <p className="text-label-sm text-secondary" data-plan-whole="">{inOneLine(whole)}</p>}
-      <More label={t('web.data.plan.question')} name="question">
-        <pre tabIndex={0} aria-label={t('web.data.plan.question')} dir="ltr" className={`max-h-72 min-w-0 overflow-auto rounded-md bg-sunken p-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere ${FOCUS}`}>{question.question}</pre>
-        {uses.length > 0 && (
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-label-sm text-secondary" data-plan-uses="">
-            {t('web.data.plan.uses')}
-            {uses.map(({ kind, id, title }) => <ShellLink key={`${kind}/${id}`} href={hrefOf({ kind, id })} className={`${LINK} wrap-anywhere`}>{title}</ShellLink>)}
-          </p>
+      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3" data-plan={state}>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 className="text-label font-semibold">{t('web.data.plan.name')}</h3>
+          {state !== 'ok' && <Pill said={endOfWhole(question)} name="plan" />}
+        </div>
+        {message !== null && <p className="text-label-sm wrap-anywhere" data-plan-message={reason ?? ''}>{message}</p>}
+        {steps.length > 0 && (
+          <ol className="flex min-w-0 flex-col divide-y divide-border" data-steps="">
+            {steps.map((part, at) => (
+              <Step key={part.id} number={at + 1} said={endOfPart(part, isRunning)} name={part.connection?.name ?? null} about={aboutPart(part, part.waitsFor === null ? null : steps.findIndex(({ id }) => id === part.waitsFor) + 1, t)} took={isRunning && part.before !== null ? beforeWords(part.before, t) : inOneLine(tookOf(part, t))} message={part.message === message ? null : part.message}>
+                {part.connection !== null && part.questions > 0 && <Sent orgId={orgId} client={client} id={question.id} part={part} source={part.connection.name} />}
+              </Step>
+            ))}
+            {here && (
+              <Step
+                number={steps.length + 1} said={here} name={t('web.data.plan.here')} message={null}
+                about={by.length > 0 ? t('web.data.plan.togetherBy', { by: inOneLine(by) }) : t('web.data.plan.together')}
+                took={together ? inOneLine([t('web.data.plan.closed'), timeOf(together.ms, t), sizeOf(together.memoryBytes), t('web.data.plan.nothingKept')]) : state === 'ok' ? t('web.data.plan.nothingKept') : ''}
+              />
+            )}
+          </ol>
         )}
-      </More>
-    </div>
-    {numbers.slice(0, NUMBERS_SHOWN).map(({ key, ...number }) => <NumberCard key={key} {...number} />)}
-    {numbers.length > NUMBERS_SHOWN && (
-      <More label={t('web.data.plan.moreNumbers', { count: numbers.length - NUMBERS_SHOWN, number: formatNumber(numbers.length - NUMBERS_SHOWN) })} name="numbers">
-        {numbers.slice(NUMBERS_SHOWN).map(({ key, ...number }) => <NumberCard key={key} {...number} />)}
-      </More>
-    )}
+        {whole.length > 0 && <p className="text-label-sm text-secondary" data-plan-whole="">{inOneLine(whole)}</p>}
+        <More label={t('web.data.plan.question')} name="question">
+          <pre tabIndex={0} aria-label={t('web.data.plan.question')} dir="ltr" className={`max-h-72 min-w-0 overflow-auto rounded-md bg-sunken p-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere ${FOCUS}`}>{question.question}</pre>
+          {uses.length > 0 && (
+            <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-label-sm text-secondary" data-plan-uses="">
+              {t('web.data.plan.uses')}
+              {uses.map(({ kind, id, title }) => <ShellLink key={`${kind}/${id}`} href={hrefOf({ kind, id })} className={`${LINK} wrap-anywhere`}>{title}</ShellLink>)}
+            </p>
+          )}
+        </More>
+      </div>
+      {numbers.slice(0, NUMBERS_SHOWN).map(({ key, ...number }) => <NumberCard key={key} {...number} />)}
+      {numbers.length > NUMBERS_SHOWN && (
+        <More label={t('web.data.plan.moreNumbers', { count: numbers.length - NUMBERS_SHOWN, number: formatNumber(numbers.length - NUMBERS_SHOWN) })} name="numbers">
+          {numbers.slice(NUMBERS_SHOWN).map(({ key, ...number }) => <NumberCard key={key} {...number} />)}
+        </More>
+      )}
+      {costs.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-raised px-4 py-3" data-plan-costs="">
+          <h3 className="text-label font-semibold">{t('web.data.cost.title')}</h3>
+          <dl className="flex min-w-0 flex-col divide-y divide-border text-label">
+            {costs.map((cost, at) => (
+              <div key={at} className="flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 py-2" data-cost={cost.name}>
+                <dt className="min-w-28 max-w-full text-secondary wrap-anywhere" dir="auto">{cost.name}</dt>
+                <dd className="min-w-0 flex-1 basis-40 wrap-anywhere">{costWords(cost, isMine, t)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </div>
   )
 }

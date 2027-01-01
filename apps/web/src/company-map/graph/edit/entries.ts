@@ -2,6 +2,8 @@
 import { type GraphEntry, graphEntryOf, type GraphKind, graphKey, placed } from '@nexgile/agent-ontology/graph'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { MapText } from '@nexgile/agent-ontology/edit'
+import type { KnownSource } from '../../sources'
+import type { MapAnswer } from '../source'
 import type { Lag } from './desk'
 
 const NOT_OF_A_SOURCE = /^(?:document|person|code|program) /
@@ -44,3 +46,8 @@ export function withChanges(entries: readonly GraphEntry[], mine: ReadonlyArray<
   return placed(all).map((entry) => { const was = before.get(graphKey(entry)); return was && JSON.stringify(was) === JSON.stringify(entry) ? was : entry })
 }
 export const isBoxKind = (kind: string): kind is Exclude<GraphKind, 'link'> => kind !== 'link' && kind !== 'match'
+
+/** What the texts name, by their name: the answer knows it of its own entries, and an entry that is not saved yet can be the first of its source or of this person. */
+export const namesWith = (names: MapAnswer['names'], user: { id: string; displayName?: string | null; email?: string | null }, sources: readonly Pick<KnownSource, 'key' | 'otherKeys' | 'name'>[]): Record<string, string> => ({
+  [`person:${user.id}`]: user.displayName?.trim() || user.email || '', ...Object.fromEntries(sources.flatMap(({ key, otherKeys, name }) => [key, ...otherKeys].map((one) => [`source:${one}`, name]))), ...names,
+})

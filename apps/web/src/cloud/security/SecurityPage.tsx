@@ -27,6 +27,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { attackTestsPath } from '../attack-tests/address'
+import { BackToCowork } from '../BackToCowork'
 import { searchesPath } from '../searches/address'
 import { KIND_KEYS } from '../searches/words'
 import { askedOf, isFiltered, isId, otherView, PACKAGES, packagesPath, SCANNERS, scannersPath, securityPath, viewOf, type Asked, type GroupsBy } from './asked'
@@ -299,6 +300,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   )
   return (
     <div className={PAGE} data-security-page="" data-ready={(list && !read.isOther) || (asked.by && groups.value && !groups.isOther) || isAlone ? '' : undefined}>
+      {!isAlone && <BackToCowork slug={slug} />}
       {isAlone ? <ShellLink href={securityPath(slug, asked)} className={PROJECT_BACK} data-back-to-list=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('web.security.back')}</ShellLink> : (
         <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-8 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1">

@@ -8,23 +8,24 @@
  */
 import type { CompanyMapNumbers, CompanyMapNumbersQuery, CompanyMapNumberValue, CompanyMapValueQuery, CompanyMapValueReason, ErrorCode } from '@nexgile/platform-client'
 import { API_TOKEN_NUMBER_LIMITS as L } from '@nexgile/platform-client'
-import { fold } from '@nexgile/agent-spec/asked'
+import { fold, sayWords } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { ApiError } from '../../http/errors.ts'
 import { type AskedAcross, askAcross } from '../across/ask.ts'
+import { partWithout } from '../across/asked.ts'
 import { openMap } from '../across/map.ts'
 import { reportUse } from '../versions/uses.ts'
 import { chosenOf, type ChosenNumber, GREW, grew, NOT_THERE, type NumberAsker, numberAsker, PRIVATE, tokensOf } from './chosen.ts'
-import { isUnit, type NumberOffer, offersOf, questionFor } from './offers.ts'
+import { isUnit, type NumberOffer, offersOf, questionFor, wayInWords } from './offers.ts'
 
-/** Who asks: a person who is signed in, or a token, for which a person has chosen the numbers. */
-export type Asks = { orgId: string } & ({ userId: string; token: null } | { userId: null; token: { id: string; name: string } })
+/** Who asks: a person who is signed in, or a token, for which a person has chosen the numbers. `isForOthers`: others than this person will hear the value (USE-6), so it may not depend on a person. `isProgram`: nobody sits there and waits for it (data-connections/turns.ts). */
+export type Asks = { orgId: string } & ({ userId: string; token: null; isForOthers?: boolean; isProgram?: boolean } | { userId: null; token: { id: string; name: string } })
 
 const CODES: Readonly<Record<CompanyMapValueReason, ErrorCode>> = {
-  not_chosen: 'forbidden', nobody: 'forbidden', private_split: 'forbidden', not_there: 'not_found', grew: 'conflict', changed: 'conflict', closed: 'conflict', other: 'conflict',
+  not_chosen: 'forbidden', nobody: 'forbidden', private_split: 'forbidden', not_there: 'not_found', grew: 'conflict', changed: 'conflict', closed: 'conflict', no_partner: 'conflict', other: 'conflict',
   too_many_lines: 'limit_reached', limit: 'limit_reached', away: 'unavailable',
 }
 /** There is no value, and why. */
@@ -77,8 +78,8 @@ export async function listNumbers(env: DataEnv, tx: OrgTx, asks: Asks, { search,
   for (const offer of page) {
     const mine = chosen?.find((one) => one.id === offer.id)
     numbers.push({
-      id: offer.id, title: offer.title, description: offer.description, unit: offer.unit, noDays: offer.noDays,
-      splits: offer.splits.filter(({ by, isPrivate }) => !mine || (mine.by.includes(by) && !isPrivate)).map(({ by, title, isPrivate }) => ({ by, title, isPrivate })),
+      id: offer.id, title: offer.title, description: offer.description, also: offer.also.map((word) => word.slice(0, 300)).slice(0, 100), unit: offer.unit, noDays: offer.noDays,
+      splits: offer.splits.filter(({ by, isPrivate }) => !mine || (mine.by.includes(by) && !isPrivate)).map(({ by, title, way, isPrivate }) => ({ by, title, way: [...way], isPrivate })),
       noToken: mine && grew(offer, mine) ? GREW(offer.title) : await whyNot(offer),
     })
   }
@@ -87,11 +88,18 @@ export async function listNumbers(env: DataEnv, tx: OrgTx, asks: Asks, { search,
 
 // ── one value ────────────────────────────────────────────────────────────────
 
-type Wanted = z.output<typeof CompanyMapValueQuery>
+type Wanted = z.output<typeof CompanyMapValueQuery> & { /** Also how many rows of its table are in these days. */ withRows?: boolean }
+export interface GivenNumber {
+  given: CompanyMapNumberValue
+  /** Null: nobody asked for it, or the number is worked out over several tables and has no rows of its own. */
+  rows: number | null
+}
 /** What the audit log says of a token. Never a value. */
 export type Tell = (tx: OrgTx, what: { number: string; from: string | null; to: string | null; by: readonly string[]; reason: CompanyMapValueReason | 'not_possible' | null; version: string | null }) => Promise<void>
 
-export async function valueOf(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, outside: AbortSignal, tell: Tell, withinMs = WITHIN_MS): Promise<CompanyMapNumberValue> {
+export const valueOf = async (...asking: Parameters<typeof giveNumber>): Promise<CompanyMapNumberValue> => (await giveNumber(...asking)).given
+
+export async function giveNumber(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, outside: AbortSignal, tell: Tell, withinMs = WITHIN_MS): Promise<GivenNumber> {
   const late = AbortSignal.timeout(withinMs)
   const signal = AbortSignal.any([outside, late])
   const says = (reason: Parameters<Tell>[1]['reason'], version: string | null) => ({ number: numberId, from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by, reason, version })
@@ -110,9 +118,9 @@ export async function valueOf(env: DataEnv, asks: Asks, numberId: string, wanted
 }
 
 /** Null: the map, or what was chosen for the token, is another one than in the beginning. */
-async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, signal: AbortSignal, told: (tx: OrgTx, version: string | null) => Promise<void>): Promise<CompanyMapNumberValue | null> {
+async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, signal: AbortSignal, told: (tx: OrgTx, version: string | null) => Promise<void>): Promise<GivenNumber | null> {
   const { orgId, token } = asks
-  const { who, offer, version, mine } = await env.db.withOrg(orgId, async (tx) => {
+  const { who, offer, version, mine, ways } = await env.db.withOrg(orgId, async (tx) => {
     const { who, chosen } = await begin(env, tx, asks)
     const mine = chosen?.find(({ id }) => id === numberId)
     if (chosen && !mine) throw new NoValue('not_chosen', NOT_CHOSEN)
@@ -120,13 +128,15 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
     const offer = offersOf(map).get(numberId)
     if (!offer) throw new NoValue('not_there', mine ? NOT_THERE : 'There is no such number in the company map, or it does not count now.')
     check(offer, mine, wanted)
-    return { who, offer, version: map.version, mine }
+    const ways = wanted.by.flatMap((one) => { const split = offer.splits.find(({ by }) => by === one); return (split && wayInWords(map, offer, split, { isProgram: token !== null })) ?? [] })
+    return { who, offer, version: map.version, mine, ways }
   }, { name: 'company_map.number' })
 
-  const question = questionFor(offer, { from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by })
+  const withRows = wanted.withRows === true && offer.table !== null && wanted.by.length === 0
+  const question = questionFor(offer, { from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by, withRows })
   const askedAt = new Date(env.now())
   const title = (token ? `Asked by the API token "${token.name}": ${offer.title}` : offer.title).slice(0, 200)
-  const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title, question, isForOthers: token !== null, lines: L.lines }, signal)
+  const asked = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title, question, isForOthers: token !== null || asks.isForOthers === true, isProgram: token !== null || asks.isProgram === true, lines: L.lines }, signal)
   // somebody changed what it is made of while it was worked out
   if (asked.answer === null && asked.question.reason === 'map_changed') return null
   const answer = asked.answer ?? noAnswer(asked)
@@ -144,12 +154,14 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
   }, { name: 'company_map.number.given' })
   if (!isSame) return null
   const size = wanted.by.length
-  return {
+  const given: CompanyMapNumberValue = {
     number: { id: offer.id, title: offer.title, unit: offer.unit }, from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by,
     value: size === 0 ? (answer.rows[0]?.[0] ?? null) : null,
     lines: size === 0 ? null : answer.rows.map((row) => ({ of: row.slice(0, size), value: row[size] ?? null })),
-    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], version, askedAt: askedAt.toISOString(),
+    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...ways, ...sayWords(answer.columns.slice(0, size), answer.rows), ...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], cameFrom: answer.from, ...answer.partners, version, askedAt: askedAt.toISOString(),
   }
+  const rows = withRows ? Number(answer.rows[0]?.[1] ?? 0) : null
+  return { given, rows }
 }
 
 /** What belongs to none of the others is a line of its own, and whoever reads it wants to know what it is. */
@@ -184,10 +196,11 @@ function check(offer: NumberOffer, mine: ChosenNumber | undefined, { from, to, b
 /** Why the sources gave nothing. */
 function noAnswer({ question: { reason, message, parts } }: AskedAcross): never {
   const text = message ?? 'The sources were asked, and the answer was lost on the way. Ask once more.'
-  const part = parts.find((one) => one.reason !== null)
+  const part = partWithout(parts)
   switch (reason) {
     case 'rights': throw new NoValue('closed', text)
     case 'too_much': throw new NoValue('limit', text)
+    case 'no_partner': throw new NoValue('no_partner', text)
     case 'no_room': case 'lost': case 'stopped': throw new NoValue('away', text)
     case 'part': { const why = part ? whyNoAnswer(part.reason) : 'other'; throw new NoValue(why === 'away' || why === 'limit' || why === 'closed' ? why : 'other', text) }
     default: throw new NoValue('other', text)

@@ -209,7 +209,7 @@ function LastTest({ of, line, index, timeZone, writes, connection }: { of: strin
       <p className="flex items-baseline gap-2">
         <Dot tone={toneOf(line, index)} />
         <span className="min-w-0">
-          {said}
+          <span data-press-result="">{said}</span>
           {at !== null && !isTesting && (
             <span className="text-label text-secondary">
               {' '}

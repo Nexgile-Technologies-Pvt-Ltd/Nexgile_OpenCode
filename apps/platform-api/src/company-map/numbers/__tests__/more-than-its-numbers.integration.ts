@@ -58,7 +58,7 @@ describe('a token gets its numbers and nothing else', () => {
     // nobody can choose a split that gives single customers
     for (const by of ['customer.account_no', 'customer.customer_no', 'invoice.customer_no', 'invoice.no']) {
       const no = await m.token(m.admin, { numbers: [{ id: 'turnover', by: [by] }], status: 400 })
-      expect(no.answer.body.error.details).toEqual([{ path: 'body.numbers[0].by[0]', message: expect.stringContaining('is no field for a token') }])
+      expect(no.answer.body.error.details).toEqual([{ path: 'body.numbers.0.by.0', message: expect.stringContaining('is no field for a token') }])
     }
   })
 
@@ -167,7 +167,7 @@ describe('what somebody agreed to, and no more', () => {
     expect(reasonOf(closed)).toEqual([409, 'closed'])
     expect(closed.text).not.toContain('62370')
     const no = await m.token(m.editor, { numbers: TURNOVER, status: 400 })
-    expect(no.answer.body.error.details[0]).toEqual({ path: 'body.numbers[0].id', message: expect.stringContaining('each person sees their own rows') })
+    expect(no.answer.body.error.details[0]).toEqual({ path: 'body.numbers.0.id', message: expect.stringContaining('each person sees their own rows') })
     expect((await m.x.api.call(m.editor, 'GET', `${m.mapPath}/numbers?search=turnover`)).body.numbers[0].noToken).toContain('A token is no person')
   })
 

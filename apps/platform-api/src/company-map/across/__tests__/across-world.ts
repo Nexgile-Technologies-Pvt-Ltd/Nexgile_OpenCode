@@ -69,9 +69,10 @@ const heldBack = (reader: string, ...tables: string[]): string => tables.map((ta
 
 type Shop = Awaited<ReturnType<typeof openShop>>
 /** `more`: other tables in the two databases, before Cowork knows them. `routes`: further ones, such as those that a token uses. */
-export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({})) {
+export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({}), /** Its map is written and approved at this time. Else: now. */ { at }: { at?: string } = {}) {
   let deps!: AppDeps
   const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env), ...routes(given, env) } }), openShop(), openShop()])
+  if (at !== undefined) x.w.clock.now = Date.parse(at)
   await crmShop.admin.query(`
     create table sales.accounts (account_no text primary key, name text not null, region text, email text);
     create table sales.complaints (id int primary key, account_no text, state text);
@@ -104,7 +105,7 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
   const { editor, admin } = x.P
   const map = async (who: Person, method: string, rest: string, body?: unknown, status = 200) => {
     const answer = await x.api.call(who, method, `/api/v1/orgs/${x.A}/company-map${rest}`, body)
-    expect([answer.status, answer.text.slice(0, 1_500)]).toEqual([status, expect.any(String)])
+    if (answer.status !== status) throw new Error(`${method} ${rest} answered ${answer.status} ${answer.text.slice(0, 1_500)}`)
     return answer.body
   }
   const approve = async (key: string) => { const { digest: seen, revision } = await map(admin, 'GET', `/entries/${key}`); await map(admin, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }) }
@@ -141,10 +142,23 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       await shop.admin.query('select pg_advisory_lock(7)')
       return async () => { await shop.admin.query('select pg_advisory_unlock_all()') }
     },
-    /** Waits until a question of it runs in a source. */
+    /** Those of `sent` that the answer is made of, and not those that only count what found no partner. */
+    sentForIt: async (id: string) => {
+      const extra = new Set((await world.record(id))?.parts.filter(({ isExtra }) => isExtra).map((part) => part.id))
+      return (await world.sent(id)).filter(({ part }) => !extra.has(part))
+    },
+    /** Waits until a question that the answer is made of runs in a source that is held: there, and not only in our record, where it stands while it waits for its turn, too. */
     async runsIn(id: string, name: string): Promise<void> {
       const until = Date.now() + 15_000
-      while (!(await world.sent(id)).some((one) => one.name === name && one.state === 'running')) { if (Date.now() > until) throw new Error(`nothing runs in ${name}`); await Bun.sleep(20) }
+      const shop = name === 'ERP' ? erpShop : crmShop
+      const held = async (): Promise<number> => (await shop.admin.query(`select 1 from pg_locks where locktype = 'advisory' and objid = 7 and not granted and database = (select oid from pg_database where datname = current_database())`)).rows.length
+      for (;;) {
+        const isRunning = ({ name: at, state }: { name: string; state: string }): boolean => at === name && state === 'running'
+        // one that only counts can be held there before the one that the answer needs
+        if ((await world.sentForIt(id)).some(isRunning) && (await held()) >= (await world.sent(id)).filter(isRunning).length) return
+        if (Date.now() > until) throw new Error(`nothing runs in ${name}`)
+        await Bun.sleep(20)
+      }
     },
     record: async (id: string): Promise<AcrossRow | null> => x.env.db.withOrg(x.A, (tx) => acrossById(tx, id)),
     limits: async (one: DataConnection, limits: Partial<DataConnection['limits']>) => x.change(one.id, { limits: { ...one.limits, ...limits } }),
@@ -158,6 +172,8 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       }
       await sql`delete from data_questions_across`
       await sql`delete from data_questions`
+      // no source is taken for one that is away or slow (ACR-9)
+      await sql`delete from data_source_load`
     },
     close: async () => { await x.close(); await crmShop.close(); await erpShop.close() },
   }

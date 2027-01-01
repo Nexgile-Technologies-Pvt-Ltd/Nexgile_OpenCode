@@ -337,6 +337,13 @@ function AppShellContent({
   const { t } = useTranslation()
   // Adding a source changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
   const mayAddSource = useRoleAllows('sources:create')
+  const mayAddProject = useRoleAllows('projects:create')
+  const mayArchiveProjects = useRoleAllows('projects:archive')
+  const mayDeleteProjects = useRoleAllows('projects:delete')
+  const mayCreateSpecs = useRoleAllows('specs:create')
+  const mayTestAutomations = useRoleAllows('automations:test')
+  const mayChangeAutomations = useRoleAllows('automations:setEnabled')
+  const mayReplayAutomations = useRoleAllows('automations:replay')
 
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
@@ -1957,7 +1964,7 @@ function AppShellContent({
     sessionStatuses: effectiveSessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
-    onAddProject: () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) },
+    onAddProject: mayAddProject ? () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) } : undefined,
     rightSidebarButton: null,
     isCompactMode: isAutoCompact,
     // Search state for ChatDisplay highlighting
@@ -1965,14 +1972,14 @@ function AppShellContent({
     isSearchModeActive: searchActive,
     chatDisplayRef,
     onChatMatchInfoChange: handleChatMatchInfoChange,
-    onTestAutomation: handleTestAutomation,
-    onToggleAutomation: handleToggleAutomation,
-    onDuplicateAutomation: handleDuplicateAutomation,
-    onDeleteAutomation: handleDeleteAutomation,
+    onTestAutomation: mayTestAutomations ? handleTestAutomation : undefined,
+    onToggleAutomation: mayChangeAutomations ? handleToggleAutomation : undefined,
+    onDuplicateAutomation: mayChangeAutomations ? handleDuplicateAutomation : undefined,
+    onDeleteAutomation: mayChangeAutomations ? handleDeleteAutomation : undefined,
     automationTestResults,
     getAutomationHistory,
-    onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+    onReplayAutomation: mayReplayAutomations ? handleReplayAutomation : undefined,
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, mayAddProject, mayTestAutomations, mayChangeAutomations, mayReplayAutomations])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -2893,15 +2900,15 @@ function AppShellContent({
       onSelectSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
       onSelectProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
       onSetProjectPinned={handleSetProjectPinned}
-      onArchiveProject={handleArchiveProject}
+      onArchiveProject={mayArchiveProjects ? handleArchiveProject : undefined}
       onRenameProject={handleRenameProject}
       onOpenProjectSettings={handleOpenProjectSettings}
-      onDeleteProject={handleDeleteProject}
+      onDeleteProject={mayDeleteProjects ? handleDeleteProject : undefined}
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}
       onNewSessionIn={(params) => focusNewChat(navigate(routes.action.newSession(params)))}
-      onNewProject={() => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) }}
+      onNewProject={mayAddProject ? () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) } : undefined}
       onMarkAllRead={onMarkAllSessionsRead}
       onViewAll={() => {
         setAllSessionsListOpen(true)
@@ -3152,7 +3159,7 @@ function AppShellContent({
                     />
                   )}
                   {/* New Spec button (only for specs mode) */}
-                  {isSpecsNavigation(navState) && activeWorkspace && (
+                  {isSpecsNavigation(navState) && activeWorkspace && mayCreateSpecs && (
                     <HeaderIconButton
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("specs.newSpec")}
@@ -3183,7 +3190,7 @@ function AppShellContent({
                     <NewHookButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
                   )}
                   {/* Add Project button (only for projects mode) */}
-                  {isProjectsNavigation(navState) && activeWorkspace && (
+                  {isProjectsNavigation(navState) && activeWorkspace && mayAddProject && (
                     <HeaderIconButton
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("sidebarMenu.addProject")}
@@ -3244,7 +3251,7 @@ function AppShellContent({
                 onBrowseFolder={() => void handleBrowseSpecsFolder()}
                 selectedSpecName={navState.details?.type === 'spec' ? navState.details.specName : null}
                 onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
-                onNewSpec={() => setNewSpecOpen(true)}
+                onNewSpec={mayCreateSpecs ? () => setNewSpecOpen(true) : undefined}
                 onDeleteSpec={(spec) => {
                   const goFromHere = navigateFromHere()
                   void specActions.deleteSpec(spec.name).then((deleted) => {
@@ -3272,7 +3279,7 @@ function AppShellContent({
                 projects={projects}
                 workspaceId={activeWorkspaceId}
                 onProjectClick={(slug) => navigate(routes.view.projects(slug))}
-                onAddProject={openAddProject}
+                onAddProject={mayAddProject ? openAddProject : undefined}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) ? navState.details?.projectSlug ?? null : null}
               />
@@ -3292,10 +3299,10 @@ function AppShellContent({
                 automations={automations}
                 automationFilter={automationFilter ? { kind: AUTOMATION_TYPE_TO_FILTER_KIND[automationFilter.automationType] ?? 'all' } : undefined}
                 onAutomationClick={handleAutomationSelect}
-                onTestAutomation={handleTestAutomation}
-                onToggleAutomation={handleToggleAutomation}
-                onDuplicateAutomation={handleDuplicateAutomation}
-                onDeleteAutomation={handleDeleteAutomation}
+                onTestAutomation={mayTestAutomations ? handleTestAutomation : undefined}
+                onToggleAutomation={mayChangeAutomations ? handleToggleAutomation : undefined}
+                onDuplicateAutomation={mayChangeAutomations ? handleDuplicateAutomation : undefined}
+                onDeleteAutomation={mayChangeAutomations ? handleDeleteAutomation : undefined}
                 selectedAutomationId={isAutomationsNavigation(navState) && navState.details ? navState.details.automationId : null}
                 workspaceRootPath={activeWorkspace?.rootPath}
               />

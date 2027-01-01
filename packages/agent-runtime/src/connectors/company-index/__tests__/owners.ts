@@ -268,6 +268,15 @@ export async function singlestore(url: string, { name, parts, size, isNested }: 
   return { index: name, fields: isNested ? NESTED : USUAL }
 }
 
+/**
+ * The program that searches in a MongoDB can be there before the server has a line to it. Until then the server says that the line was cancelled (90). An index that was asked
+ * for a moment ago can be there and not stand in the list yet (68).
+ */
+export const unlessNoLineYet = (error: unknown): null => {
+  if (![68, 90].includes((error as { code?: number }).code ?? 0)) throw error
+  return null
+}
+
 export async function mongodb(url: string, { name, parts, size, isNested }: Fill): Filled {
   const client = await new MongoClient(url).connect()
   try {
@@ -275,15 +284,17 @@ export async function mongodb(url: string, { name, parts, size, isNested }: Fill
     await collection.drop().catch(() => undefined)
     for (const some of inPieces(parts, atOnce(size))) await collection.insertMany(some.map((part) => ({ _id: part.id as never, vector: part.vector, ...written({ ...part, changed: new Date(part.changed) as never }, isNested) })))
     const filters = ['groups', 'label', 'year', 'price', 'changed', 'open', 'region'].map((path) => ({ type: 'filter', path: isNested ? `metadata.${path}` : path }))
-    await collection.createSearchIndexes([
+    const make = () => collection.createSearchIndexes([
       { name: 'near', type: 'vectorSearch', definition: { fields: [{ type: 'vector', path: 'vector', numDimensions: size, similarity: 'cosine' }, ...filters] } },
       { name: 'words', type: 'search', definition: { mappings: { dynamic: false, fields: { text: { type: 'string' }, title: { type: 'string' } } } } },
-    ])
+    ]).catch(unlessNoLineYet)
     await until(async () => {
-      const all = (await collection.listSearchIndexes().toArray()) as Array<{ status?: string; queryable?: boolean }>
+      const all = (await collection.listSearchIndexes().toArray().catch(unlessNoLineYet)) as Array<{ status?: string; queryable?: boolean }> | null
+      if (all?.length === 0) await make()
+      if (!all) return false
       if (all.length < 2 || !all.every(({ queryable }) => queryable)) return false
       // it says that it is ready before the last document is in it
-      const [found] = await collection.aggregate([{ $vectorSearch: { index: 'near', path: 'vector', queryVector: parts[0]!.vector, limit: parts.length, numCandidates: Math.min(10_000, parts.length * 2) } }, { $count: 'all' }]).toArray()
+      const [found] = (await collection.aggregate([{ $vectorSearch: { index: 'near', path: 'vector', queryVector: parts[0]!.vector, limit: parts.length, numCandidates: Math.min(10_000, parts.length * 2) } }, { $count: 'all' }]).toArray().catch(unlessNoLineYet)) ?? []
       return parts.length > 1_000 || found?.all === parts.length
     }, 'the search indexes of the handbook')
   } finally {

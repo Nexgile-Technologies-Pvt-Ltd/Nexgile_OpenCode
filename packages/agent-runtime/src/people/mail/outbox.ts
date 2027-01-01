@@ -14,6 +14,7 @@ import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
+import { isLostValue } from '../../record/private-part.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { withoutForeignLinks } from '../outside/words.ts'
@@ -44,8 +45,8 @@ export interface OutboxOptions {
 
 export const inboxLink = (address: string, areaId: string, id?: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/inbox${id === undefined ? '' : `/${encodeURIComponent(id)}`}`
 
-/** Where a person takes a stop away. */
-export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/stops`
+/** Where a person takes a stop away: every stop of the area stands above its agents. */
+export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/agents`
 
 /** Where the owner of approved pages looks at their new versions. */
 export const pagesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/pages`
@@ -67,8 +68,8 @@ export const caseSetLink = (address: string, areaId: string, set: string): strin
 /** What came of a round of judging. */
 export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
 
-/** What does not wait in the inbox. */
-const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
+/** What does not wait in the inbox. `scripts/__tests__/links-of-emails.test.ts` holds each against the pages of the Console. */
+export const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
@@ -158,7 +159,16 @@ const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
 async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<{ lines: Line[]; design: DesignInUse | null }> {
   const { outside } = deps
   if (!outside?.isOn(areaId)) return { lines: [...lines], design: null }
-  const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
+  const mailOf = async (request: Kept): Promise<ApprovalRequest['mail']> => {
+    try {
+      return ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail
+    } catch (err) {
+      // the email still says that something waits, and what else waits for this person
+      if (isLostValue(err)) return undefined
+      throw err
+    }
+  }
+  const mails = await Promise.all(lines.map(({ kind, request }) => (request && WAITS.has(kind) ? mailOf(request) : undefined)))
   if (!outside.designs && mails.every((mail) => mail === undefined)) return { lines: [...lines], design: null }
   return await deps.store.inArea(areaId, async (tx) => {
     const own: Line[] = []

@@ -1,3 +1,5 @@
+import { SIGNS } from './from-right'
+
 interface Taken { node: Text; plain: string; signs: Array<{ at: number; sign: string }> }
 
 /** Takes the signs out of the marked texts. What is marked stays marked. */
@@ -6,8 +8,9 @@ function takenOut(marked: Range): Taken[] {
   const walk = document.createTreeWalker(all, NodeFilter.SHOW_TEXT)
   const taken: Taken[] = []
   for (let node = all instanceof Text ? all : walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) {
-    const signs = [...node.data.matchAll(/[\u2068\u2069]/g)].map(({ 0: sign, index }) => ({ at: index, sign }))
-    if (signs.length === 0 || !marked.intersectsNode(node)) continue
+    const signs = [...node.data.matchAll(SIGNS)].map(({ 0: sign, index }) => ({ at: index, sign }))
+    // what somebody writes, such as a document, is theirs: an editor would take the change for one of theirs
+    if (signs.length === 0 || !marked.intersectsNode(node) || node.parentElement?.isContentEditable) continue
     for (const { at } of signs.toReversed()) node.deleteData(at, 1)
     taken.push({ node, plain: node.data, signs })
   }

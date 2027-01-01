@@ -1,6 +1,6 @@
 /** What the packages of the area say about the tables of the database: one card for the one that is open, and the names of the others above it. */
-import { useState } from 'react'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import type { Answer } from '../../api/client.ts'
 import { Button } from '../../ui/Button.tsx'
 import { CARD } from '../../ui/card.ts'
@@ -23,7 +23,7 @@ export function DescribedTables({ area, connection, database: { tables, isOfDocu
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
-  const [most, setMost] = useState(AT_ONCE)
+  const [most, setMost] = useOpened('tables', AT_ONCE)
   // the same place can be described by two packages
   const places = [...new Map(together(tables).map((all) => [all[0]!.place, all])).entries()].map(([place, all]) => ({ place, title: all[0]!.title, lists: all.length - 1 }))
   const { found, field } = useFound(places, { textsOf: ({ place, title }) => [place, title], label: isOfDocuments ? 'asking.find.documents' : 'asking.find', said: 'asking.found' })

@@ -16,6 +16,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
+import { useSettingOff } from './OwnerOnlySettings'
 
 export interface SettingsSelectOption {
   /** Value for this option */
@@ -39,6 +40,8 @@ export interface SettingsSelectProps {
   placeholder?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Additional className for wrapper */
   className?: string
   /** Whether the select is inside a card (affects padding) */
@@ -64,10 +67,12 @@ export function SettingsSelect({
   onValueChange,
   options,
   placeholder = 'Select...',
-  disabled,
+  disabled: isOff,
+  changes,
   className,
   inCard = false,
 }: SettingsSelectProps) {
+  const disabled = useSettingOff(changes) || isOff
   const id = React.useId()
 
   return (
@@ -125,6 +130,8 @@ export interface SettingsSelectRowProps {
   placeholder?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Additional className */
   className?: string
   /** Whether inside a card */
@@ -138,10 +145,12 @@ export function SettingsSelectRow({
   onValueChange,
   options,
   placeholder = 'Select...',
-  disabled,
+  disabled: isOff,
+  changes,
   className,
   inCard = true,
 }: SettingsSelectRowProps) {
+  const disabled = useSettingOff(changes) || isOff
   const id = React.useId()
 
   return (

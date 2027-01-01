@@ -223,7 +223,7 @@ function TiptapCodeBlockView({ node, updateAttributes }: TiptapCodeBlockViewProp
             </TiptapHoverActionButton>
           )}
         >
-          <div className="px-3 pt-1.5 pb-1">
+          <div className="rounded-[4px] border-b border-control px-3 py-1.5 has-[:focus-visible]:inset-ring-2 has-[:focus-visible]:inset-ring-focus">
             <input
               ref={languageFilterInputRef}
               value={languageFilter}
@@ -234,7 +234,6 @@ function TiptapCodeBlockView({ node, updateAttributes }: TiptapCodeBlockViewProp
               className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground placeholder:select-none"
             />
           </div>
-          <div className="h-px bg-foreground/5 -mx-1" />
 
           <div className="max-h-[240px] overflow-y-auto p-1">
             {filteredLanguageOptions.length === 0 ? (

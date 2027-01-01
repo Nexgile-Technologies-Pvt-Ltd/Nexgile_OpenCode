@@ -6,7 +6,7 @@
 import { type AcrossSources, askableOf, checkQuestion, everyTableOf, exampleOf, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
 import { connectionsOfRead, isObjectNumber, objectsAsked, whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { AskedOperation } from '../connectors/sql/operation.ts'
-import type { JsonObject } from '../contracts/index.ts'
+import type { JsonObject, MapEntryUsed } from '../contracts/index.ts'
 import { type AskableGiven, namesInMap } from '../own-tables/index.ts'
 import type { Entry } from './release.ts'
 
@@ -50,6 +50,17 @@ export function asksOf(read: Pick<Read, 'call' | 'connection'>, pkg: Pick<AgentP
   const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id)), ...Object.keys(map.things ?? {}).map((id) => entryOf('thing', id))]
   const given = isGiven ? { taken: namesInMap(pkg) } : null
   return { map, ids, ...(across && { across }), limit, ...(person && { person }), ...(behind && { behind }), given, others: others as JsonObject, entries }
+}
+
+/** The entries of the map on which a question over several sources rests, each with its version, for the record. `objects`: those that were asked, or would be. */
+export function entriesOf({ map }: Pick<Asks, 'map'>, { used, ...question }: Pick<CheckedQuestion, 'used' | 'tables' | 'chosen'>, objects: readonly string[]): MapEntryUsed[] {
+  const tables = everyTableOf(question).map(({ id }) => id)
+  return ([['thing', map.things ?? {}, tables], ['object', map.objects, [...tables, ...objects]], ['link', map.links, used.links], ['number', map.numbers, used.numbers]] as const)
+    .flatMap(([kind, all, ids]) => [...new Set(ids)].flatMap((id) => {
+      if (!Object.hasOwn(all, id)) return []
+      const { title, company_map: from = null } = (all as Record<string, { title: string; company_map?: string }>)[id]!
+      return [{ entry: `${kind}/${id}`, title, from }]
+    }))
 }
 
 export interface Asker {

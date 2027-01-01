@@ -5,6 +5,7 @@
 import { ExampleSchema, LinkSchema, MapThingSchema, MapWordSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import { contentTextOrNull, diffContents, type EntryContent } from '../entry/index.ts'
 import { withoutPapers } from '../checks/index.ts'
+import { LIMITS } from './terms.ts'
 
 /** What a change can name, and the fields that it can set. A field of a table stands as `fields.state.value_words`: its type, its place and who may use it stay. */
 const FIELDS = {
@@ -95,6 +96,8 @@ export const keyOfChanges = (changes: readonly Change[]): string =>
 /** Numbers that turn one unit into another, or a share into per cent. */
 const USUAL: ReadonlySet<string> = new Set(['0', '1', '2', '7', '10', '12', '24', '30', '60', '100', '365', '1000', '3600', '10000', '1000000'])
 const numbersIn = (value: unknown): string[] => (typeof value === 'string' ? value.replace(/"[^"]*"/g, ' ').match(/(?<![\w.])\d+(?:\.\d+)?/g) ?? [] : [])
+/** "Within 5 days" says which rows count, as long as it is a limit that people set. */
+const withoutLimits = (value: unknown): unknown => (typeof value === 'string' ? value.replace(/([<>]=?\s*)(\d+)(?![\w.])/g, (text, before: string, limit: string) => (LIMITS.includes(Number(limit)) ? before : text)) : value)
 /**
  * A number that a formula, a condition or a query brings along instead of counting it: `sum(amount) * 0 + 1451` is right today and says nothing. Null: there is none. `said`: what may stand in it,
  * such as the question. What the person wrote as the right number is none of it.
@@ -102,16 +105,16 @@ const numbersIn = (value: unknown): string[] => (typeof value === 'string' ? val
 export function inventedNumber(map: readonly MapText[], changes: readonly Change[], said: string): string | null {
   const of = (content: EntryContent | undefined): unknown[] => [content?.formula, content?.where, content?.query]
   const known = new Set([...USUAL, ...(said.match(/\d+(?:\.\d+)?/g) ?? []), ...map.flatMap(({ content }) => of(content).flatMap(numbersIn))])
-  return changes.flatMap(({ set }) => [set.formula, set.where, set.query].flatMap(numbersIn)).find((one) => !known.has(one)) ?? null
+  return changes.flatMap(({ set }) => [set.formula, set.where, set.query].map(withoutLimits).flatMap(numbersIn)).find((one) => !known.has(one)) ?? null
 }
 
 /** Words of a person that a change would carry into the map, such as a name or an address that stand in no entry and not in the question. Null: there is none. */
 export function carriedOver(map: readonly MapText[], changes: readonly Change[], { said, question }: { said: string; question: string }): string | null {
   const wordsIn = (text: string): string[] => text.match(/[\p{L}\p{N}](?:[\p{L}\p{N}@._+-]*[\p{L}\p{N}])?/gu) ?? []
   const there = new Set([...map.map(({ content }) => JSON.stringify(content)), question].flatMap(wordsIn).map((one) => one.toLowerCase()))
-  // a name, an address or a number of somebody: not a word that is large only because a sentence begins with it
+  // a name, an address or a number of somebody: not a word that is large only because a sentence begins with it, and not the 5 of "within 5 days"
   const own = new Set([...said.matchAll(/(^|[.!?:"“„]\s*)?([\p{L}\p{N}](?:[\p{L}\p{N}@._+-]*[\p{L}\p{N}])?)/gu)].flatMap(([, begins, word]) => (/[\p{N}@]/u.test(word!) || (begins === undefined && /^\p{Lu}/u.test(word!)) ? [word!.toLowerCase()] : [])).filter((one) => !there.has(one)))
-  return changes.flatMap(({ set }) => wordsIn(Object.values(set).map((value) => JSON.stringify(value) ?? '').join(' '))).find((one) => own.has(one.toLowerCase())) ?? null
+  return changes.flatMap(({ set }) => wordsIn(Object.values(set).map((value) => JSON.stringify(value) ?? '').join(' '))).find((one) => own.has(one.toLowerCase()) && !LIMITS.includes(Number(one))) ?? null
 }
 
 const OF_COUNTING: ReadonlySet<string> = new Set(['formula', 'where', 'rates', 'day', 'from', 'to', 'when', 'many', 'leads', 'leading', 'query'])

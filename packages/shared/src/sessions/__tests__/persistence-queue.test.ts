@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'bun:test'
 import type { SessionHeader } from '../types'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getHeaderMetadataSignature, mergeHeaderWithExternalMetadata, SessionPersistenceQueue } from '../persistence-queue'
-import { loadSession } from '../storage'
+import { getSessionPath, loadSession } from '../storage'
 import type { StoredSession } from '../types'
 
 function makeHeader(overrides: Partial<SessionHeader> = {}): SessionHeader {
@@ -101,6 +101,70 @@ describe('session persistence header conflict helpers', () => {
     expect(merged.labels).toEqual(['external'])
   })
 })
+
+// /dev/full answers each write as a disk without room does, which only Linux has
+describe.skipIf(process.platform !== 'linux')('a full disk', () => {
+  /** Until the write is under way. */
+  const begun = async (queue: SessionPersistenceQueue) => { while (queue.hasPending('270101-full-disk')) await Promise.resolve() }
+  const world = () => {
+    const root = mkdtempSync(join(tmpdir(), 'queue-full-'))
+    const session = (name: string, text: string): StoredSession => ({
+      ...makeHeader({ id: '270101-full-disk', workspaceRootPath: root, name }),
+      messages: [{ id: 'm1', type: 'user', content: text, timestamp: 1 }],
+    }) as unknown as StoredSession
+    const folder = getSessionPath(root, '270101-full-disk')
+    const noRoom = () => symlinkSync('/dev/full', join(folder, 'session.jsonl.tmp'))
+    const saved = () => loadSession(root, '270101-full-disk')
+    return { root, session, folder, noRoom, saved }
+  }
+
+  it('the chat waits and is written when there is room, with its new name, and no newer one is replaced by it', async () => {
+    const { root, session, folder, noRoom, saved } = world()
+    const queue = new SessionPersistenceQueue(1, 40)
+    queue.enqueue(session('First', 'before'))
+    await queue.flush('270101-full-disk')
+    expect(saved()?.name).toBe('First')
+    noRoom()
+    queue.enqueue(session('Second', 'while it was full'))
+    await queue.flush('270101-full-disk')
+    expect([saved()?.name, queue.hasPending('270101-full-disk'), existsSync(join(folder, 'session.jsonl.tmp'))]).toEqual(['First', true, false])
+    await expectSoon(() => saved()?.messages[0]?.content, 'while it was full')
+    expect(saved()?.name).toBe('Second')
+
+    noRoom()
+    queue.enqueue(session('Second', 'old'))
+    const failing = queue.flush('270101-full-disk')
+    await begun(queue)
+    queue.enqueue(session('Third', 'new'))
+    await failing
+    await queue.flushAll()
+    expect([saved()?.name, saved()?.messages[0]?.content, queue.pendingCount]).toEqual(['Third', 'new', 0])
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('a chat that is deleted meanwhile does not come back', async () => {
+    const { root, session, folder, noRoom } = world()
+    const queue = new SessionPersistenceQueue(1, 20)
+    queue.enqueue(session('First', 'before'))
+    await queue.flush('270101-full-disk')
+    noRoom()
+    queue.enqueue(session('First', 'again'))
+    const failing = queue.flush('270101-full-disk')
+    await begun(queue)
+    queue.cancel('270101-full-disk')
+    await failing
+    rmSync(folder, { recursive: true, force: true })
+    expect(queue.pendingCount).toBe(0)
+    await Bun.sleep(60)
+    expect(existsSync(folder)).toBe(false)
+    rmSync(root, { recursive: true, force: true })
+  })
+})
+
+const expectSoon = async <T>(read: () => T, wanted: T) => {
+  for (let i = 0; i < 100 && read() !== wanted; i++) await Bun.sleep(10)
+  expect(read()).toEqual(wanted)
+}
 
 describe('the time of a write', () => {
   it('comes while changes follow each other without a pause, with the newest of them', async () => {

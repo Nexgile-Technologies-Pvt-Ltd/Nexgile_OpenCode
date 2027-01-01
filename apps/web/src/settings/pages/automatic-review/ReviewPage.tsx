@@ -130,7 +130,7 @@ export default function ReviewPage() {
           {shown && months.length > 1 && (
             <label className="flex items-center gap-2 text-label-sm">
               <span className="font-medium">{t('web.settings.review.month')}</span>
-              <select value={month} onChange={(event) => choose((c) => ({ ...c, month: event.target.value === now ? '' : event.target.value }))} className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground max-sm:h-11" data-review-month="">
+              <select value={month} onChange={(event) => choose((c) => ({ ...c, month: event.target.value === now ? '' : event.target.value }))} className="h-9 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground max-sm:h-11" data-review-month="">
                 {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
               </select>
             </label>

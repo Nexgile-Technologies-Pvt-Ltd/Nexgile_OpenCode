@@ -218,7 +218,7 @@ function RoleList({ list, shown, drafts, onShow }: { list: OwnRoleList; shown: S
   }
   return (
     <>
-      <div className="flex flex-col gap-1.5 @3xl:hidden">
+      <div className="flex min-w-0 flex-col gap-1.5 @3xl:hidden">
         <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.roles.list.choose')}</label>
         <select id={`${id}-role`} value={shown.id} onChange={event => onShow(event.target.value)} className={SELECT} data-role-choose="">
           <optgroup label={t('web.roles.list.builtIn')}>{list.builtIn.map(role => <option key={role.id} value={role.id}>{t(BUILT_IN_WORDS[role.id].name)}</option>)}</optgroup>

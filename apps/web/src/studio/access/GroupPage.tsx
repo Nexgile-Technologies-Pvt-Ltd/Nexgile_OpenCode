@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessWho, type StudioGroup, type StudioGroupDetail, type StudioGroupPerson } from '@nexgile/platform-client'
-import { formatDate, formatNumber } from '../../format'
+import { formatDate, formatList, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -35,6 +35,20 @@ import { useEntryTitle } from '../project/title'
 
 const REFRESH_MS = 15_000
 const peopleOf = ({ people }: StudioGroupDetail): StudioGroupPerson[] => people
+
+const USES = ['projects', 'units', 'roles', 'budgets', 'ruleSets', 'chats'] as const
+
+/** What the people of a group lose when it is deleted. It is given for the whole organisation, so it is not only about Studio. */
+function GoesWith({ group }: { group: StudioGroup }) {
+  const { t } = useTranslation()
+  const uses = USES.filter((use) => group[use] > 0).map((use) => t(`studio.access.group.uses.${use}`, { count: group[use], number: formatNumber(group[use]) }))
+  return (
+    <>
+      <p>{t('studio.access.group.deletePeople', { count: group.people, number: formatNumber(group.people) })}</p>
+      <p data-group-goes={uses.length}>{uses.length === 0 ? t('studio.access.group.deleteUnused') : t('studio.access.group.deleteUses', { uses: formatList(uses) })}</p>
+    </>
+  )
+}
 
 /** `onSend` gets what to send. It says whether there was anything. */
 function ChangeGroup({ group, client, params, busy, error, onSend, onClose }: {
@@ -65,7 +79,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
   const params = { orgId: org.orgId, groupId }
   const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.get', { params: { orgId: org.orgId, groupId }, query }), [client, org.orgId, groupId])
-  const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  const { value, error, reading, again, more } = useParts('people', ask, peopleOf, q)
   useEntryTitle(value?.first.group.name, t('studio.access.groups.title'))
   const [dialog, setDialog] = useState<'change' | 'delete' | null>(null)
   usePeriodicRefresh(() => { if (dialog === null) void again() }, REFRESH_MS)
@@ -188,7 +202,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
       {dialog === 'delete' && group && (
         <ConfirmDialog
           name="studio-delete-group" danger title={t('studio.access.group.deleteTitle', { name: written(group.name) })} confirmLabel={t('studio.access.group.delete')} busyLabel={t('studio.project.delete.busy')}
-          description={t('studio.access.group.deleteText', { count: group.projects, number: formatNumber(group.projects) })} describe={(caught) => accessProblem(t, caught)} onClose={() => setDialog(null)}
+          description={<GoesWith group={group} />} describe={(caught) => accessProblem(t, caught)} onClose={() => setDialog(null)}
           onConfirm={() => {
             const now = press()
             return now.watch((async () => {

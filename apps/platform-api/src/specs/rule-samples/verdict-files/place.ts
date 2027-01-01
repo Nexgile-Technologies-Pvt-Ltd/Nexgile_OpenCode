@@ -6,6 +6,7 @@
  *   rules have the same. So a table that was sorted without its hidden column still puts every verdict at its rule.
  * - What is not certain is a problem that names the row, never a guess: a word that is on no list, two verdicts of one person, words of a
  *   rule that somebody changed, "right" beside something else that is right.
+ * - How sure somebody is, in words that are on no list ("80 %"), stands in the remark: nobody is asked, and nothing is lost.
  */
 import { RULE_SAMPLE_FILE_LIMITS, type RuleGrade, type VerdictRowProblem, type VerdictSure } from '@nexgile/platform-client'
 import { expertKey, surenessOfCell, verdictOfCell } from '@nexgile/spec-model/verdict-words'
@@ -93,6 +94,10 @@ function finderOf(rules: readonly RuleOfFile[]): Finder {
   }
 }
 
+/** A verdict whose "How sure" is no word of the list has it in its remark, as it was written. */
+const withOwnSureness = (row: FileRow): FileRow =>
+  row.said === '' || row.sure === '' || surenessOfCell(row.sure) !== null ? row : { ...row, remark: [row.remark, `${row.sureHeading}: ${row.sure}`].filter((t) => t !== '').join('\n') }
+
 /** What a row says of its rule. */
 function verdictOf(row: FileRow, rule: RuleOfFile, hasItsWords: boolean, handbook: string | undefined): Pick<PlacedRow, 'answer' | 'right' | 'remark' | 'problem' | 'words'> {
   const answer = row.said === '' ? null : verdictOfCell(row.said)
@@ -130,7 +135,7 @@ export interface PlaceOptions {
 /** The rows of a file at the rules of a sample. `doubled`: rows that say again, or say nothing of, what another row of the same person says. */
 export function placeRows(rows: readonly FileRow[], rules: readonly RuleOfFile[], { expert, ofOthers, handbook }: PlaceOptions): { rows: PlacedRow[]; doubled: number } {
   const find = finderOf(rules)
-  const placed = rows.flatMap((row): PlacedRow[] => {
+  const placed = rows.map(withOwnSureness).flatMap((row): PlacedRow[] => {
     const at = { sheet: row.sheet, row: row.row, expert: orNull(row.expert), said: row.said, sure: surenessOfCell(row.sure) }
     const isOther = row.ruleId !== null && ofOthers.has(row.ruleId)
     const found = isOther ? null : find(row)

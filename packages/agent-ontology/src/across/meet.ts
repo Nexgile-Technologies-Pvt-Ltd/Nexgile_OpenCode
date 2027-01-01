@@ -10,7 +10,7 @@ import type { KeyCount, KeyEnds, KeyPlace, KeyQuestions, SomeKeys } from './keys
 import { keyBy, type SideRule } from './rule.ts'
 import { examplesOf, type ExamplePair } from './examples.ts'
 import { heard, type NotHeard } from './heard.ts'
-import { endsFor, waysOf, type EndWay } from './slice.ts'
+import { endsFor, endsOfOwn, waysOf, type EndWay } from './slice.ts'
 import { splitOf, type Split } from './split.ts'
 import type { KeySide, RawKey } from './tried.ts'
 
@@ -21,6 +21,8 @@ const VERY_LARGE = 20_000_000
 const PART = 1_000_000
 /** Keys that show what the keys of a large table look like. */
 const LOOKED_AT = 2_000
+/** When a slice by chance would have fewer keys of the side that names the other one, the slice is made for its keys. */
+const FAIR = 200
 
 export interface KeyEnd extends KeyPlace {
   /** The name of the source, for whoever reads the result. */
@@ -167,10 +169,27 @@ async function* comparisons(own: Side, others: readonly Side[], wanted: number):
   const columnsOf = (at: number) => sides[at]!.end.columns.map((_, column) => column).toReversed()
   const ways = looks.map((keys, at) => columnsOf(at).flatMap((column) => waysOf(textsOf(keys, column)).map((way) => ({ column, way }))))
   const largest = Math.max(...sides.map(({ count }) => count.keys))
+  const tries = Math.max(...ways.slice(1).map((list) => list.length))
+  // Few claims beside many orders: ends by chance leave next to none of them. Only for the side that follows, because of the one that leads nobody could say then how many find no partner
+  const [first] = others
+  if (first && others.length === 1 && (first.count.keys * most) / largest < Math.min(FAIR, most / 2)) {
+    let isCompared = false
+    for (const mine of ways[0]!) for (const theirs of ways[1]!) {
+      const ends = endsOfOwn(textsOf(looks[1]!, theirs.column), theirs.way, largest, most)
+      if (ends === null) continue
+      const slice = (some: readonly string[]) => Promise.all([ask(own, endsIn(mine, some)), ask(first, endsIn(theirs, some))])
+      let [lead, rest] = await slice(ends)
+      // more keys end like these than like others: without all of them a partner could be missing
+      for (const each of [2, 8]) if (!lead.all) [lead, rest] = await slice(ends.filter((_, at) => at % each === 0))
+      if (!lead.all) continue
+      isCompared = true
+      yield { lead, others: [rest], all: false, sameEnd: mine.way === null ? ends[0]!.length : 0 }
+    }
+    if (isCompared) return
+  }
   for (const mine of ways[0]!) {
     const ends = endsFor(textsOf(looks[0]!, mine.column), mine.way, largest, most)
     if (ends === null) continue
-    const tries = Math.max(...ways.slice(1).map((list) => list.length))
     for (let turn = 0; turn < tries; turn++) {
       const at = [mine, ...ways.slice(1).map((list) => list[Math.min(turn, list.length - 1)] ?? { column: 0, way: null })]
       const [lead, ...rest] = await Promise.all(sides.map((side, index) => ask(side, endsIn(at[index]!, ends))))

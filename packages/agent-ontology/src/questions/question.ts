@@ -63,10 +63,20 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   if (inner.length === 0) inner.push(`1 as ${sql.quoted(names.add('line'))}`)
 
   const onOf = ({ as, on }: CheckedTable): string[] => [...on!.pairs.map(([own, other]) => rows.joined(own, other)), ...(on!.only ? [rows.condition(on!.only)] : []), ...seen(as)]
-  const joined = (table: CheckedTable): string => `${table.isOptional ? 'left join' : 'join'} ${rows.from(table.as)} on ${onOf(table).join(' and ')}`
-  const from = question.tables.map((table) => (table.on === null ? `from ${rows.from(table.as)}` : joined(table)))
+  const joined = (table: CheckedTable, others: readonly CheckedTable[] = []): string => {
+    const own = [rows.from(table.as), ...others.map((one) => `join ${rows.from(one.as)} on ${onOf(one).join(' and ')}`)].join(' ')
+    return `${table.isOptional ? 'left join' : 'join'} ${others.length > 0 ? `(${own})` : own} on ${onOf(table).join(' and ')}`
+  }
+  /** Those that stay away together are put together first. */
+  const allJoined = (all: readonly CheckedTable[]): string[] => {
+    const groups: CheckedTable[][] = []
+    for (const table of all) if (table.isWith && table.isOptional && groups.length > 0) groups.at(-1)!.push(table); else groups.push([table])
+    return groups.map(([first, ...others]) => joined(first!, others))
+  }
+  const [lead, ...others] = question.tables as [CheckedTable, ...CheckedTable[]]
+  const from = [`from ${rows.from(lead.as)}`, ...allJoined(others)]
   // rows of other tables only say which rows count, so they never make two of one
-  const choices = (): string[] => chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...others.map(joined)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
+  const choices = (): string[] => chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...allJoined(others)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
   // each part is written when it stands there, because some systems count the places of the values from the left
   const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices()]
   // what stands in the rows of a source: the keys, and the row with which the portion before ended

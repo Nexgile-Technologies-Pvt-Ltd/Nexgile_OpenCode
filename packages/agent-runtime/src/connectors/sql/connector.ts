@@ -18,6 +18,7 @@ import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
 import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
+import { CHECK_SAYS } from './check-says.ts'
 import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
 import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
@@ -28,7 +29,7 @@ import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
-import { isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
+import { DEFAULT_AT_ONCE, isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
 import { takesSecret, testConnection } from './test.ts'
 
@@ -96,7 +97,6 @@ export type ConnectedCatalogue = Pick<OpenedDatabase, 'reader' | 'rows'> & {
 /** The first try and two more. */
 const TRIES = 3
 const WAIT_MS = 150
-const DEFAULT_AT_ONCE = 5
 /** A look at a database with thousands of tables. Each question of it has the time of a read. */
 const LOOK_MS = 120_000
 /** Something in the text of a query is not there any more, or is of another sort. */
@@ -266,7 +266,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
             return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
-          }, Math.max(0, end - performance.now() - withinMs / 2))
+          }, Math.max(0, end - performance.now() - withinMs / 2), call.from?.runId)
           // who asked in plain language wants to know what it took, also from a database that says nothing about it
           const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
@@ -367,7 +367,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           const found = await session.inspect(signal)
           const report = { ...found, refusal: refusalOf(settings, found) }
-          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.'] } : report }
+          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, CHECK_SAYS.notEncrypted] } : report }
         } finally {
           session.destroy()
         }

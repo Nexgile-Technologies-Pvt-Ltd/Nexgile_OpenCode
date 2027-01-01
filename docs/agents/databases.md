@@ -70,6 +70,9 @@ at_once: 5                     # reads at the same time; the others wait
 
 - The password is no part of the settings. It is read again for each read, so a changed one works at once.
 - A read above `at_once` waits in line, for at most 15 seconds. After that it does not reach the database, and the message says `was not asked: 5 reads were open`.
+- The next one in the line is a read of the run with the fewest open reads, and then whoever asked first. So a run that asks ten things at once keeps nobody waiting.
+- Each copy of the Runtime has its own `at_once`. Does [Cowork](../cloud/data-connections.md#the-budget-of-a-source) ask the same database, that one counts for itself. The page **Sources** of the
+  company map shows both numbers.
 - `tls: off` is for a database on the same machine. Then nothing is encrypted, also not the password.
 - The check of a connection tells an administrator when the account can change data, or when rules about rows do not hold for it.
 

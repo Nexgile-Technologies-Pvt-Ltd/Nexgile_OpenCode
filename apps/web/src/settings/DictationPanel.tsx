@@ -98,7 +98,7 @@ export function DictationPlaceView({ stored, place, busy, isSaved, problem, onCh
             value={place.connection}
             disabled={busy}
             onChange={(event) => onChange({ kind: 'connection', connection: event.target.value })}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-dictation-connection=""
           >
             {!isListed && <option value={place.connection}>{t('web.settings.ai.dictation.goneOption', { name: place.connection })}</option>}

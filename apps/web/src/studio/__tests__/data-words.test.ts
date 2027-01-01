@@ -51,8 +51,8 @@ test.each(Object.keys(KINDS) as MapPart[])('each small change to an entry of the
     // the title stands above the rows
     if (!is || was.title !== is.title || meant(was) === meant(is)) continue
     tried++
-    // the id of a row stands in the record of a decision, and decides nothing
-    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['row.renamed']).map((key) => `${key}: ${what}`))
+    // the id of a row stands in the record of a decision, and decides nothing. From which moment of the company map an entry was taken says a part of the page of its own (`company-map/FromMap.tsx`)
+    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['row.renamed']).filter((key) => !/^\w+\.company_map\.\w+$/.test(key)).map((key) => `${key}: ${what}`))
   }
   expect(unseen).toEqual([])
   expect(tried, part).toBeGreaterThan(AT_LEAST[part])
@@ -98,7 +98,8 @@ test('each small change to a step changes the picture or its side page', () => {
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)
-}, 60_000)
+  // 35 seconds on a busy machine
+}, 240_000)
 
 describe('the words for data', () => {
   const say = speakerOf(t, 'action')

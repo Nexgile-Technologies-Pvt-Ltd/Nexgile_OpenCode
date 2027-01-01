@@ -4,7 +4,9 @@
  */
 import type { Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
+import { allowsNothing, hasNoRoom } from '@nexgile/ui/strict-browser'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -94,6 +96,32 @@ for (const part of PARTS) {
       await same(second, path, 'in a second tab')
     }
     await second.close()
+    expect(broken).toEqual([])
+  })
+}
+
+for (const part of PARTS) {
+  test(`${part}: in a browser that keeps nothing and refuses what it can, and in one without room, each page shows what it shows in any other`, async ({ page, org }) => {
+    test.setTimeout(900_000)
+    const broken: string[] = []
+    const strict = await Promise.all([allowsNothing, hasNoRoom].map(async (kind) => {
+      const other = await page.context().newPage()
+      other.on('pageerror', (error) => broken.push(`${kind.name}, ${other.url()}: ${error.message}`))
+      await other.addInitScript(kind)
+      return [kind.name, other] as const
+    }))
+    for (const path of await pagesOf(page, org, part)) {
+      await page.goto(path)
+      await isThere(page, path)
+      for (const [name, other] of strict) {
+        await other.goto(path)
+        await isThere(other, `${path}, ${name}`)
+      }
+      await expect.soft.poll(async () => {
+        const [usual, ...others] = await Promise.all([page, ...strict.map(([, other]) => other)].map(standsOn))
+        return others.filter((one) => one.join('\n') !== usual!.join('\n'))
+      }, path).toEqual([])
+    }
     expect(broken).toEqual([])
   })
 }
@@ -212,6 +240,19 @@ for (const part of PARTS) {
         await page.setViewportSize({ width, height: 2600 })
         lost.push(...(await lostWithWideText(page)).map((what) => `${path} at ${width}, with wider spaces: ${what}`))
       }
+    }
+    expect(lost).toEqual([])
+  })
+}
+
+for (const part of PARTS) {
+  test(`${part}: each page is whole on paper`, async ({ page, org }) => {
+    test.setTimeout(900_000)
+    const lost: string[] = []
+    for (const path of await pagesOf(page, org, part)) {
+      await page.goto(path)
+      await isThere(page, path)
+      lost.push(...(await lostOnPaper(page)).map((what) => `${path}: ${what}`))
     }
     expect(lost).toEqual([])
   })

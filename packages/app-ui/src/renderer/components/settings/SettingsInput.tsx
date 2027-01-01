@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
+import { useSettingOff } from './OwnerOnlySettings'
 
 /** Eye button inside a password field (pointer-only, like before: tabIndex -1). */
 function RevealButton({ revealed, onToggle }: { revealed: boolean; onToggle: () => void }) {
@@ -47,6 +48,8 @@ export interface SettingsInputProps {
   type?: 'text' | 'password' | 'email' | 'url'
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Action button next to input */
@@ -80,6 +83,7 @@ export function SettingsInput({
   placeholder,
   type = 'text',
   disabled,
+  changes,
   error,
   action,
   className,
@@ -87,6 +91,7 @@ export function SettingsInput({
   onBlur,
   onKeyDown,
 }: SettingsInputProps) {
+  const isReadOnly = useSettingOff(changes)
   const id = React.useId()
   const [showPassword, setShowPassword] = React.useState(false)
   const isPassword = type === 'password'
@@ -119,6 +124,7 @@ export function SettingsInput({
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
             disabled={disabled}
+            readOnly={isReadOnly}
             onBlur={onBlur}
             enterKeyHint={onKeyDown ? 'done' : undefined}
             onKeyDown={onKeyDown}
@@ -156,6 +162,8 @@ export interface SettingsInputRowProps {
   type?: 'text' | 'password' | 'email' | 'url'
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Additional className */
@@ -172,10 +180,12 @@ export function SettingsInputRow({
   placeholder,
   type = 'text',
   disabled,
+  changes,
   error,
   className,
   inCard = true,
 }: SettingsInputRowProps) {
+  const isReadOnly = useSettingOff(changes)
   const id = React.useId()
 
   return (
@@ -205,6 +215,7 @@ export function SettingsInputRow({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           disabled={disabled}
+          readOnly={isReadOnly}
           aria-invalid={error ? true : undefined}
           className="w-[200px]"
         />
@@ -231,6 +242,8 @@ export interface SettingsSecretInputProps {
   placeholder?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Additional className */
@@ -248,11 +261,13 @@ export function SettingsSecretInput({
   onChange,
   placeholder: ownPlaceholder,
   disabled,
+  changes,
   error,
   className,
   inCard = false,
   onBlur,
 }: SettingsSecretInputProps) {
+  const isReadOnly = useSettingOff(changes)
   const { t } = useTranslation()
   const placeholder = ownPlaceholder ?? t('settings.input.enterValue')
   const id = React.useId()
@@ -284,6 +299,7 @@ export function SettingsSecretInput({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           disabled={disabled}
+          readOnly={isReadOnly}
           onBlur={onBlur}
           aria-invalid={error ? true : undefined}
           className="pr-9"

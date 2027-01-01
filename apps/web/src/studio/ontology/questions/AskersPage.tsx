@@ -12,7 +12,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-part
 import { ShellLink } from '../../../shell/ShellLink'
 import { placesOf } from '../../changes/both'
 import { LINK, SaidHere } from '../../changes/parts'
-import { today } from '../../edit/new-things'
+import { startsOn } from '../../edit/new-things'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { usePress } from '../../meanwhile'
@@ -63,7 +63,7 @@ export function AskersPage({ client, params, files, model, version, asked, tryHr
 
   const tables = all.filter((one) => chosen.has(one.id))
   const wanted = tables.map((one) => one.id).join(' ')
-  const made = useMemo(() => (agent ? letAsk(t, { files, model }, agent, wanted.split(' '), today()) : null), [t, files, model, agent, wanted])
+  const made = useMemo(() => (agent ? letAsk(t, { files, model }, agent, wanted.split(' '), startsOn(files)) : null), [t, files, model, agent, wanted])
   /** What changes: also a policy that is missing for tables that it has already. */
   const news = useMemo(() => (made?.ok ? [...made.files].filter(([path, bytes]) => files.get(path) !== bytes) : []), [made, files])
   const waiting = tables.filter((one) => (asked?.tables.find((table) => table.id === one.id)?.state ?? 'approved') !== 'approved').length

@@ -78,6 +78,33 @@ variable "cdn_certificate_names" {
   }
 }
 
+variable "cdn_own_certificates" {
+  description = "Azure only: certificates of the customer's own for names that Front Door serves, by host name, in the call that makes the environment's Front Door profile. Each is a certificate (not a secret) of a Key Vault in the same subscription; Front Door reads the newest version of it by itself. A name for everything below a domain (*.example.com) needs one, because Front Door does not renew a managed certificate for it. The other clouds make that certificate themselves and ignore this."
+  type = map(object({
+    key_vault_id = string
+    name         = string
+  }))
+  default = {}
+  validation {
+    condition = alltrue([for host, c in var.cdn_own_certificates : (
+      can(regex("^(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", host)) &&
+      can(regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.KeyVault/vaults/[a-z0-9-]{3,24}$", c.key_vault_id)) &&
+      can(regex("^[A-Za-z0-9-]{1,127}$", c.name))
+    )])
+    error_message = "Each certificate has a host name as its key, the id of its Key Vault (/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.KeyVault/vaults/<name>) and its name there."
+  }
+}
+
+variable "own_certificate_ids" {
+  description = "Azure only: which of certificate_names have a certificate of the customer's own, by host name (cdn_own_certificate_ids of the call that makes the profile). The other clouds ignore it."
+  type        = map(string)
+  default     = {}
+  validation {
+    condition     = length(setsubtract(toset(keys(var.own_certificate_ids)), toset(var.certificate_names))) == 0
+    error_message = "Each name in own_certificate_ids must also be in certificate_names."
+  }
+}
+
 variable "email" {
   description = "Email sending records for the sending domain (values from the email provider chosen under D9; PLT-12 sends the mail). Null until the provider is chosen."
   type = object({

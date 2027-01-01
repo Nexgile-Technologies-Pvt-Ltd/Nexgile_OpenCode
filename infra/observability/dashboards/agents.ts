@@ -92,6 +92,14 @@ export const AGENTS_DASHBOARD: DashboardDef = {
       ],
     },
     {
+      title: 'Questions over several sources in the last hour',
+      panels: [
+        { title: 'Questions by result', description: 'Those of agents that ask several systems for one answer (docs/agents/questions-across.md). "no_answer" means that the agent got a reason in place of a number.', targets: [{ expr: inHour('nexgile_across_questions_total', 'nexgile_result'), legend: '{{nexgile_result}}' }], unit: 'short', min: 0 },
+        { title: 'No answer, by reason', description: '"bad_query" means that the question did not fit the map. With the other ones a system was away, full, or protected itself.', targets: [{ expr: inHour('nexgile_across_refusals_total', 'nexgile_code'), legend: '{{nexgile_code}}' }], unit: 'short', min: 0 },
+        { title: 'Time to an answer, p95', description: 'From the question to the answer, with every system and the putting together.', targets: [{ expr: agentP95('nexgile_across_duration_seconds', 'nexgile_package'), legend: '{{nexgile_package}}' }], unit: 's', min: 0 },
+      ],
+    },
+    {
       title: 'Your own systems',
       panels: [
         { title: 'Events that wait for a receiver', targets: [{ expr: 'max by (nexgile_receiver) (nexgile_telemetry_waiting{job="nexgile-agent-runtime"})', legend: '{{nexgile_receiver}}' }], unit: 'short', min: 0 },

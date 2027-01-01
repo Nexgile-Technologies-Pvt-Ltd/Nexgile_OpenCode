@@ -7,7 +7,7 @@ in:
   # 0000004711 becomes 4711
   erp: { object: kna1, key: kunnr, zeros: none }
   # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
-  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }
 leading: crm
 leads: { name: crm, country: erp, account_manager: crm }
 company_map: 2027-01-04T09:00:00Z

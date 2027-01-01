@@ -153,7 +153,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
   return (
     <div className={cn('flex min-h-0 w-[316px] flex-col', className)} data-testid="emoji-picker">
       <div className="flex shrink-0 items-center gap-1.5 border-b border-subtle p-2">
-        <label className="flex h-control flex-1 items-center gap-1.5 rounded-md bg-fill-hover px-2 text-secondary focus-within:ring-2 focus-within:ring-accent">
+        <label className="flex h-control flex-1 items-center gap-1.5 rounded-md border border-[color:var(--border-control)] bg-fill-hover px-2 text-secondary focus-within:ring-2 focus-within:ring-accent">
           <Search aria-hidden className="size-3.5 shrink-0" />
           <input
             ref={searchRef}

@@ -21,7 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, isOneLine, noBidiControls, TOO_DEEP_MESSAGE } from './common.ts'
-import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_LOOKERS, COMPANY_MAP_REFUSALS, COMPANY_MAP_STATES, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
+import { COMPANY_MAP_KEEPS, COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_LOOKERS, COMPANY_MAP_REFUSALS, COMPANY_MAP_STATES, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
 
 export const COMPANY_MAP_GRAPH_LIMITS = {
   /** Places in one request. A larger map sends several. */
@@ -98,8 +98,14 @@ export const CompanyMapGraphEntry = z.strictObject({
   unit: Name.optional(),
   /** How sure a proposal is, from 0 to 1. */
   share: z.number().min(0).max(1).optional(),
+  /** Of a proposal: of so many keys, so many have a partner. */
+  keys: z.strictObject({ found: z.number().int().min(0), of: z.number().int().min(1) }).optional(),
+  /** Of what waits: why it is decided by itself. Left out: it may be accepted together with others. */
+  keeps: z.enum(COMPANY_MAP_KEEPS).optional(),
   /** It counts, and somebody wants it out of the map, which waits for a yes. Only for whoever writes or approves. */
   leaving: z.literal(true).optional(),
+  /** It counts, and a change waits beside it. Only for whoever writes or approves. */
+  proposed: z.literal(true).optional(),
 })
 export type CompanyMapGraphEntry = z.infer<typeof CompanyMapGraphEntry>
 
@@ -175,7 +181,8 @@ export type CompanyMapGraphTexts = z.infer<typeof CompanyMapGraphTexts>
 const Column = z.string().min(1).max(300)
 /** How a key of a source becomes the one that all sources share, as the key rule of a thing says it. */
 const Rule = z.record(z.string().max(100), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE)
-const LinkPlace = z.strictObject({ source: z.string().min(1).max(300), table: z.string().min(1).max(1_000), columns: z.array(Column).max(L.columns), key: z.array(Column).max(L.keyParts), rule: Rule.optional() })
+/** `isFirst`: several of its rows are one thing, and only the first of them counts (`first_by` of a part). */
+const LinkPlace = z.strictObject({ source: z.string().min(1).max(300), table: z.string().min(1).max(1_000), columns: z.array(Column).max(L.columns), key: z.array(Column).max(L.keyParts), rule: Rule.optional(), isFirst: z.literal(true).optional() })
 const LinkEnd = z.strictObject({ title: Name.refine(noBidiControls, BIDI_CONTROLS_MESSAGE), isThing: z.boolean(), isNew: z.literal(true).optional(), places: z.array(LinkPlace).min(1).max(L.parts) })
 /** Two sides of a link, each with the tables in which it lies, as the map names them. `isNew`: it becomes a thing with this link, so a rule for its own key is looked for too. `chosen`: only these columns, and this rule when there is one. */
 export const CompanyMapLinkTry = z.strictObject({

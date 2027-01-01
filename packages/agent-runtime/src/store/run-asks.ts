@@ -11,8 +11,11 @@ import { FINAL_RUN_STATES, type RunState, type StarterKind } from './runs.ts'
 /** In place of the name of a model. */
 export const ANY_MODEL = '*'
 
-/** What a run has when one of the numbers above the list is counted from it (SEE-3), or a file that belongs to it. */
-export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file'] as const
+/**
+ * What a run has when one of the numbers above the list is counted from it (SEE-3), or a file that belongs to it. `sources`: a question over several sources (#2471), `sources_refused`: one
+ * that got no answer, `sources_unmatched`: an answer in which more found no partner than may.
+ */
+export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'sources', 'sources_refused', 'sources_unmatched'] as const
 export type RunHas = (typeof RUN_HAS)[number]
 
 /** Whoever started a run, or in whose name it works. */
@@ -102,6 +105,9 @@ export const RUNS_WITH: Readonly<Record<RunHas, (tx: AreaTx) => SqlFragment>> = 
   tool: (tx) => partOf(tx)`coalesce(f.tool_calls, 0) > 0`,
   cache: (tx) => partOf(tx)`coalesce(f.saved_usd, 0) <> 0`,
   file: (tx) => isIn(tx, partOf(tx)`files x`, partOf(tx)`x.state = 'ready'`),
+  sources: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'database.put_together'`),
+  sources_refused: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'database.put_together' and x.details->>'code' is not null`),
+  sources_unmatched: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'database.put_together' and (x.details->'partners' @> '[{"level": "beside"}]' or x.details->'partners' @> '[{"level": "no_number"}]')`),
 }
 
 /** A list as one value of the question. A name can hold a comma, so the values go as JSON. */

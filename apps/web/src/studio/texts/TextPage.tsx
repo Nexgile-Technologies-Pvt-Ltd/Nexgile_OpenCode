@@ -24,6 +24,7 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { usePress } from '../meanwhile'
+import { MoreNotSeen, WhoKeeps } from '../not-seen'
 import { useOnce } from '../once'
 import { studioProjectPath, studioTextPath, studioTextsPath } from '../paths'
 import { useStep } from '../release/parts'
@@ -99,12 +100,12 @@ function Change({ client, now, onWritten }: { client: StudioClient; now: StudioT
   )
 }
 
-function Uses({ now: { text, uses }, orgSlug }: { now: StudioText; orgSlug: string }) {
+function Uses({ now: { text, uses, unseen }, orgSlug }: { now: StudioText; orgSlug: string }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="text-uses" className={CARD} data-text-uses={uses.length}>
       <h2 id="text-uses" className={SECTION_TITLE}>{t('studio.texts.uses')}</h2>
-      <p className="text-label-sm text-secondary">{uses.length === 0 ? t('studio.texts.usesNone') : t('studio.texts.usesAbout')}</p>
+      {(uses.length > 0 || unseen === 0) && <p className="text-label-sm text-secondary">{uses.length === 0 ? t('studio.texts.usesNone') : t('studio.texts.usesAbout')}</p>}
       {uses.length > 0 && (
         <ul role="list" className="flex max-h-96 min-w-0 flex-col divide-y divide-border overflow-y-auto">
           {uses.map((use) => (
@@ -115,6 +116,7 @@ function Uses({ now: { text, uses }, orgSlug }: { now: StudioText; orgSlug: stri
           ))}
         </ul>
       )}
+      <MoreNotSeen unseen={unseen} seen={uses.length} />
     </section>
   )
 }
@@ -199,7 +201,7 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
       )}
       {isDeleting && now && (
         <ConfirmDialog
-          name="studio-delete-text" title={t('studio.texts.removeTitle', { name: written(now.text.title) })} description={now.uses.length === 0 ? t('studio.texts.removeText') : t('studio.texts.removeUsed', { count: now.uses.length, number: formatNumber(now.uses.length) })}
+          name="studio-delete-text" title={t('studio.texts.removeTitle', { name: written(now.text.title) })} description={<WhoKeeps text={now} />}
           confirmLabel={t('studio.texts.removeButton')} busyLabel={t('studio.texts.removing')} danger describe={(caught) => textProblem(t, caught)} onClose={() => setIsDeleting(false)}
           onConfirm={() => {
             const now = press()

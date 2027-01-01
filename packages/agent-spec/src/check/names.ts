@@ -2,8 +2,10 @@
 import { CHAT_STEP } from '../chats/index.ts'
 import { connectionsReached } from '../changes/connections-reached.ts'
 import { closest } from '../expr/problem.ts'
+import { fieldOfThing, nameOfId } from '../meanings/index.ts'
 import { callsFrom } from '../others/calls.ts'
 import { agentOfStep, PACKAGE_PARTS, filePath, keyFields, sourceOfPart, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
+import type { ObjectField } from '../schema/objects.ts'
 import { BASIS } from '../schema/variants.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -16,6 +18,14 @@ const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'obje
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
 
 /** `Did you mean "x"?`, or the names that there are. */
+/** The table and the field that an amount names for its currency: `order.currency`. A thing goes before an object of the same name, as in the formula of a number. */
+function holderIn({ things, objects }: Pick<Known['pkg'], 'things' | 'objects'>, name: string): { table: boolean; found: ObjectField | null } {
+  const [table, field] = name.split('.') as [string, string]
+  const [thing, object] = [Object.values(things).find(({ id }) => nameOfId(id) === table), Object.values(objects).find(({ id }) => nameOfId(id) === table)]
+  const at = thing && fieldOfThing({ objects }, thing, field)
+  return { table: thing !== undefined || object !== undefined, found: (at ? objects[at.object]?.fields[at.field] : object?.fields[field]) ?? null }
+}
+
 export function hint(name: string, names: readonly string[]): string {
   const near = closest(name, names)
   if (near !== null) return ` Did you mean "${near}"?`
@@ -258,6 +268,17 @@ export function checkNames(known: Known, add: Add): void {
       if (amount.type !== 'string' || amount.currency_field === undefined) continue
       const path = ['fields', name, 'currency_field']
       const holds = amount.currency_field
+      // the lines of an order are in the currency of the order
+      if (holds.includes('.')) {
+        const { table, found } = holderIn(pkg, holds)
+        if (found?.type === 'string') continue
+        add({
+          code: 'UNKNOWN_OBJECT_FIELD', file: from, path,
+          message: found ? `The field "${holds}" cannot hold the currency of "${name}": it is no text.` : table ? `"${holds.slice(0, holds.indexOf('.'))}" has no field "${holds.slice(holds.indexOf('.') + 1)}".` : `There is no thing and no object "${holds.slice(0, holds.indexOf('.'))}" in this package, so nobody knows the currency of "${name}".`,
+          fix: 'Write the name of the table, with "_" in place of "-", and the one of its field that holds the currency, such as order.currency.',
+        })
+        continue
+      }
       field(from, path, id, holds)
       if (holds !== name && (!Object.hasOwn(fields, holds) || fields[holds]!.type === 'string')) continue
       add({

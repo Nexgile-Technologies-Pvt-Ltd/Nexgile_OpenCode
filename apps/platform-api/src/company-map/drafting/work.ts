@@ -13,14 +13,14 @@ import type { CompanyMapDraftWhy } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { isAway } from '../across/source.ts'
 import { agentFor } from './agent.ts'
-import type { DraftEnv } from './env.ts'
+import { DRAFT_JOB, type DraftEnv, enqueueDraft } from './env.ts'
 import { readyModel } from './model.ts'
 import { DraftNumbers } from './numbers/numbers.ts'
+import { SaidNumbers } from './numbers/said.ts'
 import { DraftPapers } from './papers.ts'
 import { ANSWER_MS, DraftWork, HELD_MS, Lost, NoDraft } from './run.ts'
 import * as store from './store.ts'
 
-export const DRAFT_JOB = 'company_map.draft'
 export const DRAFT_DUE_JOB = 'company_map.draft_due'
 /** A run that ended its program so often without getting further is not tried again. */
 const MOST_TRIES = 5
@@ -35,9 +35,6 @@ const MOST_DAY_PAUSES = 30
 export const RUNS_KEPT_MS = 90 * 86_400_000
 const OUTAGE_MS = 60_000
 const IN_A_LOOK = 200
-
-export const enqueueDraft = (env: Pick<DraftEnv, 'queue'>, tx: OrgTx, runId: string, at: Date): Promise<unknown> =>
-  env.queue.enqueue({ kind: DRAFT_JOB, orgId: tx.orgId, payload: { runId }, dedupeKey: `${DRAFT_JOB}:${runId}:${Math.floor(at.getTime() / 1000)}` }, tx)
 
 type Taken = { run: store.DraftRun; userId: string; holder: string }
 async function take(env: DraftEnv, orgId: string, runId: string): Promise<Taken | CompanyMapDraftWhy | null> {
@@ -64,7 +61,8 @@ export async function workOnDraft(env: DraftEnv, orgId: string, runId: string, s
   const work = new DraftWork(env, orgId, run, userId, holder, signal)
   try {
     const ready = run.model === null ? null : await readyModel(work)
-    return await work.go({ numbers: (own) => new DraftNumbers(own), agent: run.model === null || run.sources.length === 0 ? null : await agentFor(work, ready), papers: run.about.papers?.length ? new DraftPapers(work, ready) : null })
+    const papers = run.about.papers?.length ? new DraftPapers(work, ready) : null
+    return await work.go({ numbers: (own) => new DraftNumbers(own, new SaidNumbers(own, ready, papers)), agent: run.model === null || run.sources.length === 0 ? null : await agentFor(work, ready), papers })
   } catch (error) {
     const reason: unknown = work.isLost ? new Lost() : work.signal.aborted && !signal.aborted ? work.signal.reason : error
     if (reason instanceof Lost) return 'waiting'
@@ -122,6 +120,6 @@ export async function lookForDrafts(env: DraftEnv): Promise<{ due: number; unans
       if (run?.state === 'asking') await store.waits(tx, id, at)
     }, { name: 'company_map.draft_unanswered' })
   }
-  for (const { orgId, id } of [...due, ...unanswered]) await env.db.withOrg(orgId, (tx) => enqueueDraft(env, tx, id, at), { name: 'company_map.draft_again' })
+  for (const { orgId, id } of [...due, ...unanswered]) await env.db.withOrg(orgId, (tx) => enqueueDraft(env, tx, id, `look:${at.getTime()}`), { name: 'company_map.draft_again' })
   return { due: due.length, unanswered: unanswered.length, dropped }
 }

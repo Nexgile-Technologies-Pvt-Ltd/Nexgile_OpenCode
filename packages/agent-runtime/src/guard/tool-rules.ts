@@ -84,11 +84,17 @@ function plainNumber(value: number): string | null {
   return Math.abs(value) >= 1 ? BigInt(value).toString() : value.toFixed(30).replace(/0+$/, '').replace(/\.$/, '')
 }
 
+/** Without the signs that nobody sees: some programs leave them out of a value, and others end the number there. */
+const seen = (text: string): string => text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
+
 /** What a value can mean as a number. "1,500" is a thousand and a half to some and 1.5 to others, and both count. Empty: it is no number. */
 function numbersOf(leaf: Leaf): string[] {
   if (typeof leaf === 'number') return [plainNumber(leaf)].filter((one) => one !== null)
   if (typeof leaf !== 'string') return []
-  const text = leaf.normalize('NFKC').trim()
+  return [...new Set([leaf, seen(leaf)])].flatMap(numbersIn)
+}
+function numbersIn(written: string): string[] {
+  const text = written.normalize('NFKC').trim()
   if (PLAIN.test(text)) return [text]
   const isBelow = /^[^\p{L}\p{N}]*[-−–]\s*(?:\p{Sc}|[A-Z]{3})?\s*\d/u.test(text)
   const readings = factsIn(text, { hasNames: false }).flatMap(({ kind, readings: all }) => (kind === 'number' ? all.filter((one) => PLAIN.test(one)) : []))
@@ -99,8 +105,8 @@ function numbersOf(leaf: Leaf): string[] {
 }
 
 const plain = (text: string): string => text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
-/** Without what people put between the groups of a number or a code. */
-const tight = (text: string): string => plain(text).replace(/[\s.\-_/]/gu, '')
+/** Without what people put between the groups of a number or a code, and without what nobody sees. */
+const tight = (text: string): string => plain(seen(text)).replace(/[\s.\-_/]/gu, '')
 
 /** `unreadable`: nobody can say where it leads, or two programs would read it in two ways. */
 type Host = { host: string } | { unreadable: true }
@@ -167,13 +173,15 @@ function hostsOf(leaf: Leaf, address: 'is' | 'may_be' | 'no'): Host[] {
   })
   const all = [...web, ...mail]
   if (all.length > 0) return all
+  // `evil.example` with a sign in it that nobody sees: one program goes there, and another one nowhere
+  if (seen(text) !== text) return hostsOf(seen(text), address).map(() => ({ unreadable: true }))
   if (address !== 'is' && !LIKE_A_HOST.test(text) && !(address === 'may_be' && NAME.test(text))) return []
   const one = hostOfName(text)
   return one !== null && (address === 'is' || 'host' in one) ? [one] : address === 'is' ? [{ unreadable: true }] : []
 }
 
 const isIn = (list: readonly string[], host: string): boolean => {
-  const names = list.filter((one) => one !== 'inside').map((one) => (/^\*?\./.test(one) ? one : nameOf(one)))
+  const names = list.filter((one) => one !== 'inside').map(seen).map((one) => (/^\*?\./.test(one) ? one : nameOf(one)))
   if (isNamed(names, { hostname: host, host })) return true
   const place = list.includes('inside') ? placeOfName(host) : null
   return place === 'inside' || place === 'never'
@@ -216,7 +224,7 @@ function heldPlace(rule: ToolRule, values: Json): Hold | null {
       if (rule.is || rule.isNot) {
         const text = String(leaf)
         if (rule.is?.some((one) => tight(one) === tight(text) && (tight(one) !== '' || plain(one) === plain(text)))) return { path: at }
-        if (rule.isNot && !rule.isNot.some((one) => plain(one) === plain(text))) return { path: at }
+        if (rule.isNot && !rule.isNot.some((one) => plain(one) === plain(text) || plain(seen(one)) === plain(text))) return { path: at }
         continue
       }
       const numbers = numbersOf(leaf)

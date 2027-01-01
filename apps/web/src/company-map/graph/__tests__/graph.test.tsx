@@ -7,11 +7,11 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { company, CORNERS, EXAMPLE } from '../../../dev/map-sample'
 import { filterOf, isFiltered, NOTHING_WANTED, searchOf, type Wanted, wantedOf } from '../address'
 import { Beside } from '../Beside'
-import { MapList } from '../MapList'
+import { isByKey, MapList } from '../MapList'
 import { type Shown, useShown, whereIs } from '../picture'
 import { findWay } from '../use-way'
 import type { MapAnswer } from '../source'
-import { groupWord, nameOf, ownerWord, wordOf } from '../words'
+import { among, boxWords, groupWord, nameOf, ownerWord, wordOf } from '../words'
 
 setupI18n()
 const t = i18n.t.bind(i18n) as typeof i18n.t
@@ -54,6 +54,14 @@ describe('the address', () => {
 })
 
 describe('the words', () => {
+  test('a name from right to left takes no number behind it to its other side', () => {
+    const { graph: { boxes }, scene } = shown(CORNERS.names!)
+    const box = boxes.find(({ key }) => key === 'object/arabic')!
+    expect(boxWords(t as never, box, { links: 2, about: 0, speaks: [] })).toBe(`\u2068${nameOf(box.entry)}\u2069, Object in \u2068متجر\u2069, 2 links, Approved`)
+    expect(scene.boxes.find(({ key }) => key === 'object/arabic')).toMatchObject({ under: '\u2068متجر\u2069', title: nameOf(box.entry) })
+    expect(among('Größte Bäckereien 🥐')).toBe('Größte Bäckereien 🥐')
+    expect(among('דוח 2026')).toBe('\u2068דוח 2026\u2069')
+  })
   test('of who is responsible: a role as a name, a person by the name that came with the answer', () => {
     expect(ownerWord(t as never, 'role:sales-head')).toBe('Sales head')
     expect(ownerWord(t as never, 'person:7', { 'person:7': 'Mia Member' })).toBe('Mia Member')
@@ -99,6 +107,10 @@ describe('what is in the picture', () => {
     expect(scene.box.get('object/order')).toMatchObject(at)
     expect(fresh.has('object/order')).toBe(false)
     expect(fresh.size).toBe(7)
+  })
+  // measured: Chromium says 0 presses for Enter on a link, Firefox 1, and both put it at 0, 0
+  test.each([['Enter in Chromium', 0, 0, 0, true], ['Enter in Firefox', 1, 0, 0, true], ['the mouse', 1, 72, 329, false], ['a finger at the left edge', 1, 0, 329, false]] as const)('a row opened with %s', (_, detail, clientX, clientY, is) => {
+    expect(isByKey({ detail, clientX, clientY })).toBe(is)
   })
   test('the list and the picture hold the same entries, whatever is chosen', () => {
     const many = company(190)

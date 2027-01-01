@@ -1,7 +1,7 @@
 /** The command `check-map` with numbers that are made of several databases (#2462): each is held against its known answer, and against the sum of its groups. The map is the example of the package format. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
@@ -114,5 +114,73 @@ describe('numbers of several databases', () => {
     const { entries } = await check()
     expect(entries['credit-given']).toMatchObject({ outcome: 'failed', value: null, results: { formula: expect.stringMatching(/credit_limits/) } })
     writeFileSync(path, before)
+  })
+})
+
+/** Names and values that a program could stumble over. Each is a name or a value and nothing else, and the number is the one that somebody counts by hand. */
+describe('tables with strange names and strange values', () => {
+  const odd = join(root, 'odd')
+  const IRISH = `"O'Brien'; DROP TABLE x; -- /* */"`
+  const known: Record<string, [formula: string, where: string | null, is: string]> = {
+    everything: ['sum(sale.amount)', null, '999999999999999003.77'],
+    irish: ['sum(sale.amount)', `region == ${IRISH}`, '999999999999999000'],
+    'other-letters': ['sum(sale.amount)', `region == ${IRISH.toLowerCase()}`, '7.77'],
+    'not-irish': ['sum(sale.amount)', `region != ${IRISH}`, '3.77'],
+    percent: ['sum(sale.amount)', 'region == "100%_\\\\"', '0'],
+    // an empty text is no region, as one that is not there
+    'no-region': ['sum(sale.amount)', 'is_missing(region)', '-4'],
+    // what is empty counts as no, also for the row that belongs to nobody
+    'no-test': ['sum(sale.amount)', 'is_test == false and sale.amount < 1000', '3.78'],
+    old: ['sum(sale.amount)', 'sale.day < 1950-01-01', '-5'],
+    'far-away': ['count_different(no)', 'since >= 9999-12-31', '1'],
+    negative: ['sum(sale.amount)', 'sale.amount < 0', '-5'],
+    smallest: ['min(sale.amount)', null, '-5'],
+    largest: ['max(sale.amount)', 'sale.amount < 1000', '7.77'],
+    buyers: ['count()', null, '5'],
+    ratio: ['100 * no_region / other_letters', null, '-51.480051'],
+  }
+  let two: TestDatabase[] = []
+
+  beforeAll(async () => {
+    two = await Promise.all([createTestDatabase({ migrate: false, report: false }), createTestDatabase({ migrate: false, report: false })])
+    for (const [database, text] of [[two[0]!, `
+      create schema "Mein Schema"; create table "Mein Schema"."Kunden Liste" ("SELECT" text primary key, "group" text, "it's" boolean, "von wann" date);
+      insert into "Mein Schema"."Kunden Liste" values ('C-1', 'O''Brien''; DROP TABLE x; -- /* */', false, '1900-01-01'), ('C-2', '', null, '9999-12-31'), ('C-3', null, true, null), ('C-4', '100%_\\', false, '2026-02-28'),
+        ('C-5', 'o''brien''; drop table x; -- /* */', false, '2026-02-28')`], [two[1]!, `
+      create table "ORDER" ("from" integer primary key, "Kunde Nr." text, "Betrag €" numeric(38, 2), "where" date);
+      insert into "ORDER" values (1, '0001', 999999999999998999.99, '2026-01-01'), (2, '0001', 0.01, '2026-01-01'), (3, '0002', -5, '1900-01-01'), (4, '0003', null, '9999-12-31'), (5, null, 0, null), (6, '0004', 0, '2026-01-01'),
+        (7, '0005', 7.77, '2026-01-01'), (8, '''; DROP TABLE "ORDER"; --', 1, '2026-01-01')`]] as const) {
+      const sql = new SQL(database.url, { max: 1 }); await sql.unsafe(text); await sql.end()
+    }
+    const head = { state: 'draft', source: { kind: 'person', ref: 'Made up' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } }
+    const write = (path: string, content: object) => { mkdirSync(join(odd, path, '..'), { recursive: true }); writeFileSync(join(odd, path), JSON.stringify(content)) }
+    const field = (column: string, agents_may: string[], more: object = {}) => ({ type: 'string', column, nullable: true, agents_may, ...more })
+    const questions = (connection: string) => ({ connection, rows: [{ who: 'role:staff', all: true }] })
+    cpSync(join(PACKAGE, 'agent-package.yaml'), join(odd, 'agent-package.yaml'), { recursive: true })
+    write('connections.yaml', { connections: { crm: { kind: 'sql', title: 'CRM', access: 'itself' }, erp: { kind: 'sql', title: 'ERP', access: 'itself' } } })
+    write('ontology/objects/account.yaml', { id: 'account', title: 'Account', table: 'Mein Schema.Kunden Liste', key: ['no'], questions: questions('crm'), ...head, fields: {
+      no: field('SELECT', ['show', 'join'], { nullable: false }), region: field('group', ['show', 'group']), is_test: field("it's", ['show', 'group'], { type: 'boolean' }), since: field('von wann', ['show', 'group'], { format: 'date' }),
+    } })
+    write('ontology/objects/sale.yaml', { id: 'sale', title: 'Sale', table: 'ORDER', key: ['no'], questions: questions('erp'), ...head, fields: {
+      no: { type: 'integer', column: 'from', agents_may: ['show'] }, customer: field('Kunde Nr.', ['show', 'join']), amount: field('Betrag €', ['show', 'add_up'], { format: 'decimal', currency: 'EUR' }), day: field('where', ['show', 'group'], { format: 'date' }),
+    } })
+    write('ontology/things/buyer.yaml', { id: 'buyer', title: 'Buyer', in: { crm: { object: 'account', key: 'no', strip: 'C-', zeros: 'none' } }, leading: 'crm', ...head })
+    write('ontology/links/sale-buyer.yaml', { id: 'sale-buyer', title: 'bought by', from: { object: 'sale', fields: ['customer'], key_rule: { zeros: 'none' } }, to: { thing: 'buyer' }, many: 'from', ...head })
+    for (const [id, [formula, where, is]] of Object.entries(known)) write(`ontology/numbers/${id}.yaml`, { id, title: id.replaceAll('-', ' '), thing: 'buyer', formula, ...(where && { where }), unit: 'EUR', known: { is }, ...head })
+  })
+  afterAll(async () => { await Promise.all(two.map((one) => one.drop())) })
+
+  test('give the numbers that are counted by hand, and every row is still there', async () => {
+    const out: string[] = []
+    const args = ['check-map', odd, '--from-sql', 'crm=CRM', '--from-sql', 'erp=ERP', '--json']
+    await main(args, { out: (text) => out.push(text), err: (text) => out.push(text) }, { CRM: two[0]!.url, ERP: two[1]!.url })
+    const { entries } = JSON.parse(out.join('\n')) as { entries: { entry: string; outcome: string; results: { outcome: string; note?: string }[] }[] }
+    const wrong = entries.filter(({ outcome }) => outcome !== 'passed').map(({ entry, results }) => [entry, results.find(({ outcome }) => outcome !== 'passed')?.note])
+    // the order of a customer who is a text with a command in it belongs to nobody, and the link says so
+    expect(wrong).toEqual([['link/sale-buyer', '1 of 6 keys of sale (17%) finds no partner in crm.']])
+    expect(entries.length).toBe(Object.keys(known).length + 4)
+    const sql = new SQL(two[1]!.url, { max: 1 })
+    expect(Number((await sql`select count(*) as rows from "ORDER"`)[0].rows)).toBe(8)
+    await sql.end()
   })
 })

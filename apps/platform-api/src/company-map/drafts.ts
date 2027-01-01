@@ -250,7 +250,7 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
     const row = known.get(entryKey(gone.kind, gone.id))!
     if (!own.has(row)) continue
     if (gone.foundAgain === row.removed?.foundAgain && gone.lastFound === row.entry.lastFound) continue
-    const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...rest } = row
+    const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...rest } = row
     written.push({ ...rest, entry: { ...row.entry, ...(gone.lastFound !== undefined && { lastFound: gone.lastFound }) }, removed: { ...row.removed!, ...(gone.foundAgain && { foundAgain: gone.foundAgain }) } })
   }
   if (written.length > 0) {

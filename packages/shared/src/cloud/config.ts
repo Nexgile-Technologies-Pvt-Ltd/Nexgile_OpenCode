@@ -163,6 +163,8 @@ export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:co
  * cloud names them for `<address>/api`, because an older one refuses a sign-in with a scope that it does not know.
  */
 export const NEXGILE_CLOUD_THREAD_SCOPES = ['cowork:read', 'cowork:write', 'cowork:approve'] as const
+/** USE-2: questions to the company map and to the sources that it names, which read and write nothing. Asked for only where the cloud names it, as well. */
+export const NEXGILE_CLOUD_MAP_SCOPES = ['data:read'] as const
 /** The scopes a workspace's `nexgile-specs` source asks for (its MCP sign-in; covered by the account's grant). */
 export const NEXGILE_CLOUD_SPECS_SCOPES = ['specs:read', 'specs:write'] as const
 /** The scope a gateway token needs (HND-05). */

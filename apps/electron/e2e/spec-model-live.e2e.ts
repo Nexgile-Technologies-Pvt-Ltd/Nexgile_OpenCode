@@ -26,6 +26,7 @@ import { lastUserText, type RecordedRequest } from './support/fake-llm-server'
 import { pickMode } from './support/modes'
 import { DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from './support/real-model-proxy'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
+import { steeringRow } from './support/steering'
 
 let proxy: RealModelProxy | undefined
 
@@ -125,7 +126,7 @@ test('DeepSeek gets the steering files by the inclusion @nexgile/spec-model read
   // The Steering panel shows each file with the same inclusion
   await openCustomizeEntry(window, 'Steering')
   for (const name of Object.keys(STEERING)) {
-    await expect(window.getByRole('button', { name: `${name} (Workspace, ${PANEL_LABEL[parsed[name]!.inclusion]})` })).toBeVisible()
+    await expect(steeringRow(window, name, PANEL_LABEL[parsed[name]!.inclusion])).toBeVisible()
   }
   await window.screenshot({ path: test.info().outputPath('spec-model-live-steering-panel.png') })
   expect(pageErrors).toEqual([])

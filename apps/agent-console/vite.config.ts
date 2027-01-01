@@ -3,23 +3,31 @@
  * serves (#1431).
  */
 import { resolve } from 'node:path'
+import { firstFiles } from '@nexgile/ui/first-files'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { lateTexts } from './scripts/late-texts.ts'
 import { olderBrowsers } from './scripts/older-browsers.ts'
 import { sizeBudget } from './scripts/size-budget.ts'
+import { unusedTokens } from './scripts/unused-tokens.ts'
 import { windowOfVisitors } from './scripts/window-script.ts'
 import { DEV_PORT, OF_THE_RUNTIME } from './src/port.ts'
 
 /** The Runtime of `bun run agents:dev`. */
 const RUNTIME = process.env.RUNTIME_URL ?? 'http://127.0.0.1:4150'
 
+/** In both languages, as the sentences that already stand in the two documents: the texts come after the first files. */
+const LOST = [
+  { lang: 'en', words: 'The connection was lost while this page was loading. The page tries again by itself.', button: 'Load again' },
+  { lang: 'de', words: 'Die Verbindung ist beim Laden dieser Seite abgebrochen. Die Seite versucht es von selbst noch einmal.', button: 'Neu laden' },
+]
+
 export default defineConfig({
   root: resolve(import.meta.dirname, 'src'),
   // Relative to the <base> of the document, into which the Runtime writes the path of its settings
   base: './',
-  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), windowOfVisitors()],
+  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), unusedTokens(), windowOfVisitors(), firstFiles({ box: '.not-begun', says: LOST })],
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),

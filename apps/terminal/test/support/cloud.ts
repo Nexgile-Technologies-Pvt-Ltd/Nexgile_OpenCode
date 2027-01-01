@@ -1,4 +1,5 @@
 import type { MadeUpThreads } from './cloud-threads'
+import type { MadeUpMap } from './company-map'
 
 /** A made-up Nexgile Cloud: the parts that a sign-in with a code asks for, and a person who allows or refuses it. */
 export interface MadeUpCloud {
@@ -10,6 +11,8 @@ export interface MadeUpCloud {
   revoked: string[]
   /** Its API for threads, when it has one */
   threads: MadeUpThreads | null
+  /** Its company map, when it has one */
+  map: MadeUpMap | null
   close(): Promise<void>
 }
 
@@ -45,7 +48,9 @@ export function startMadeUpCloud(): MadeUpCloud {
         })
       }
       if (pathname === '/mcp') return mcp(request, cloud)
-      if (pathname === '/.well-known/oauth-protected-resource/api') return cloud.threads ? Response.json({ resource: `${url}/api`, scopes_supported: ['cowork:read', 'cowork:write', 'cowork:approve'] }) : new Response('not found', { status: 404 })
+      if (pathname === '/.well-known/oauth-protected-resource/api') return cloud.threads || cloud.map ? Response.json({ resource: `${url}/api`, scopes_supported: [...(cloud.threads ? ['cowork:read', 'cowork:write', 'cowork:approve'] : []), ...(cloud.map ? ['data:read'] : [])] }) : new Response('not found', { status: 404 })
+      const ofMap = await cloud.map?.answer(request)
+      if (ofMap) return ofMap
       if (pathname.startsWith('/api/v1/') && cloud.threads) return cloud.threads.answer(request)
       const form = new URLSearchParams(await request.text())
       if (pathname === '/device') {
@@ -57,12 +62,12 @@ export function startMadeUpCloud(): MadeUpCloud {
       if (pathname === '/token') {
         if (cloud.answer === 'nothing') return Response.json({ error: 'authorization_pending' }, { status: 400 })
         if (cloud.answer === 'refused') return Response.json({ error: 'access_denied' }, { status: 400 })
-        return Response.json({ access_token: 'ngat_made-up', token_type: 'Bearer', expires_in: 3600, refresh_token: 'ngrt_made-up', scope: 'specs:read' })
+        return Response.json({ access_token: 'ngat_made-up', token_type: 'Bearer', expires_in: 3600, refresh_token: 'ngrt_made-up', scope: ['specs:read', ...(cloud.map ? ['data:read'] : [])].join(' ') })
       }
       if (pathname === '/revoke') { cloud.revoked.push(form.get('token') ?? ''); return new Response(null) }
       return new Response('not found', { status: 404 })
     },
   })
-  const cloud: MadeUpCloud = { url: `http://127.0.0.1:${server.port}`, isOffered: true, answer: 'nothing', begun: [], revoked: [], threads: null, close: () => server.stop(true) }
+  const cloud: MadeUpCloud = { url: `http://127.0.0.1:${server.port}`, isOffered: true, answer: 'nothing', begun: [], revoked: [], threads: null, map: null, close: () => server.stop(true) }
   return cloud
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Expr } from '../../../expr/index.ts'
+import { checkFormula } from '../../number.ts'
 import { checkAcross, DEEPEST_NUMBER, MOST_PARTS, type AcrossNumber, type FieldAt } from '../index.ts'
 import { company, link, number, object, thing } from './company.ts'
 
@@ -166,6 +167,29 @@ describe('currencies', () => {
     expect(right(over('order', 'sum(net_amount)', { where: 'order.currency == "USD"', unit: 'USD' })).parts).toHaveLength(1)
     expect(wrong(over('order', 'sum(net_amount)', { where: 'currency == "USD"', unit: 'EUR' }))).toEqual(['unit: This number comes out in USD, and "unit" says "EUR". Write USD, or name a table of rates that changes into EUR.'])
     expect(wrong(over('order', 'sum(shipping) + sum(net_amount, currency == "USD")'))).toHaveLength(1)
+  })
+  test('of another table count, and a row has to lead there', () => {
+    const lines = over('product', 'sum(order_line.net_amount)', { unit: 'EUR', day: 'order.ordered_on', rates: { object: 'rate' } })
+    expect(right(lines).parts).toEqual([['p0', 'order-line', 'sum(order-line.net_amount)', null, 'order.ordered_on', 'order.currency into EUR on order.ordered_on']])
+    const { rates: _, ...plain } = lines
+    expect(wrong(plain as typeof lines)).toEqual(['formula: The amounts in "order_line.net_amount" are in the currency that "order.currency" names in each row, and two currencies cannot be added up. Let only one count: order.currency == "EUR" in "where", or name a table of rates with "rates", and each amount is changed before.'])
+    expect(right({ ...plain, where: 'order.currency == "EUR"' } as typeof lines).parts).toHaveLength(1)
+    // both stand in the same place: the one of the order and the one that its line names
+    expect(right(over('order', 'sum(order_line.net_amount - order.net_amount)', { rates: { object: 'rate', day: 'ordered_on' } })).parts[0]![5]).toBe('order.currency into EUR on order.ordered_on')
+    const map = mapWith({ ...lines, rates: { object: 'rate', day: 'order_line.sold_on' }, day: undefined } as never)
+    map.objects['order-line'] = { ...map.objects['order-line']!, fields: { ...map.objects['order-line']!.fields, sold_on: { type: 'string', format: 'date', agents_may: ['group'] } } } as never
+    expect(checkAcross('mine', map).number!.parts[0]!.changed).toMatchObject([{ object: 'order', field: 'currency' }])
+    delete map.links['line-order']
+    expect(checkAcross('mine', map).problems.map(({ message }) => message).join(' ')).toContain('The currency of these amounts stands in "order.currency", and nothing leads there from each of them.')
+    for (const field of ['currency', 'pieces']) {
+      const other = mapWith(lines)
+      other.objects['order-line'] = { ...other.objects['order-line']!, fields: { ...other.objects['order-line']!.fields, net_amount: { type: 'string', format: 'decimal', currency_field: `nowhere.${field}`, agents_may: ['add_up'] } } } as never
+      expect(checkAcross('mine', other).problems.map(({ message }) => message)).toEqual([`The amounts in "order_line.net_amount" are in the currency that "nowhere.${field}" names, and the map has no such field. So nobody can add them up.`])
+    }
+  })
+  test('of a formula over one table cannot be changed', () => {
+    const { errors } = checkFormula('sum(net_amount)', { fields: company().objects['order-line']!.fields })
+    expect(errors.map(({ message }) => message)).toEqual(['The amounts in "net_amount" are in the currency that "order.currency" names, and that stands in another table. Make a number over a thing of it, with "thing" in place of "object", and name a table of rates with "rates".'])
   })
   test('of which the map says nothing are noticed by what the table holds', () => {
     expect(wrong(over('order', 'sum(weight)', { unit: 'EUR' }))).toEqual(['formula: "weight" has no currency in the map, and "currency" of the same table says EUR and USD, so this could add up two currencies and call them EUR. Write currency_field: currency for "weight" into ontology/objects/order.yaml.'])

@@ -3,7 +3,7 @@ import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
-import { readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type ThingEntry } from './things.ts'
+import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, isExpr, numberNamed, ofRows, passedOn, pathOf, root, rowOf, rowOfTable, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
@@ -19,7 +19,7 @@ export const MAP_FIELDS = {
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
   valueWord: ['word', 'values'],
   roleRows: ['who', 'where', 'all'],
-  link: ['from', 'to', 'many', 'when', ...COPY_FIELDS],
+  link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
   number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known', ...COPY_FIELDS],
@@ -265,6 +265,8 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
   many: 'from' | 'to' | 'both' | 'none'
   /** The link holds only when this field of the side "from" has this value. */
   when?: { field: keyof From & string; equals: string | boolean | number }
+  /** What an answer does when rows of one side have no partner on the other, where the two lie in different sources. */
+  missing?: MissingPartners
 }
 
 /**
@@ -297,7 +299,7 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
       return said({ object: compiler.use(object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...fields!], key_rule })
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
-    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when } }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
   })
 }
 

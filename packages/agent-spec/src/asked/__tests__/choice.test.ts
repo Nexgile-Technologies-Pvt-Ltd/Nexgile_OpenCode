@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { columnsIn } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, everyTableOf, type CheckedQuestion } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_MORE, everyTableOf, type CheckedQuestion } from '../index.ts'
 
 const COMPANY = fixture('one-customer')
 const IDS = Object.keys(COMPANY.objects).filter((id) => !Object.hasOwn(COMPANY.things, id))
@@ -27,6 +27,15 @@ const CUSTOMERS = 'select c.name, c.credit_limit from customer c where'
 const INVOICE = 'select 1 from invoice i where i.customer_no = c.account_no'
 
 describe('rows of another table that choose', () => {
+  test('what most numbers of these rows leave out is said of them too, when nothing is said of it', () => {
+    const [one] = LEAD.numbers
+    const numbers = [0, 1].map((at) => ({ ...one!, id: `made-${at}`, name: `made_${at}`, table: 'invoice', written: { ...one!.written, where: 'customer_no != "0"' } }))
+    const askable: Askable = { ...LEAD, numbers }
+    const notes = (more: string) => good(`${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no${more})`, askable).notes.filter((note) => note.startsWith(COUNTED_MORE))
+    expect(notes('')).toEqual([])
+    const unsaid = numbers.map((number) => ({ ...number, written: { ...number.written, where: 'cancelled_on == null and not invoice.is_test' } }))
+    expect(good(`${CUSTOMERS} exists (${INVOICE})`, { ...askable, numbers: unsaid }).notes).toContain(`${COUNTED_MORE}: most of them take only the rows of invoice with cancelled_on = null and not invoice.is_test, and this question says nothing about that.`)
+  })
   test('EXISTS along a link of the map, with a condition of its own beside that of the question', () => {
     const made = good(`${CUSTOMERS} c.country = 'DE' and exists (${INVOICE} and i.net_amount > 100 and during(i.day, 'last month')) and c.credit_limit > 5`)
     expect(short(made)).toEqual(['with t1 invoice (t1.customer_no=t0.account_no) where t1.net_amount t1.day'])

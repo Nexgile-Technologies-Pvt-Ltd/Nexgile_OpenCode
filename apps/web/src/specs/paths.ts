@@ -1779,3 +1779,6 @@ export function knowledgeFileHref(pathname: string, fileId: string, place: Knowl
   const org = /^\/o\/([^/]+)\//.exec(pathname)
   return org ? knowledgeFilePath(decodeURIComponent(org[1]!), projectOfPath(pathname)?.key ?? null, fileId, place) : null
 }
+
+/** An entry of the company map, `number/turnover`, on the page of the map (USE-5). The map has the same address in its own folder, whose texts are not loaded here. */
+export const mapEntryPath = (orgSlug: string, entry: string): string => `/o/${encodeURIComponent(orgSlug)}/map/entries?${String(new URLSearchParams({ entry }))}`

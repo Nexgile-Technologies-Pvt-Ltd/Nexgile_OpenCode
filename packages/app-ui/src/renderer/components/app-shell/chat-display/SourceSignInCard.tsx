@@ -19,7 +19,7 @@ const THUMB = 'max-sm:min-h-11 pointer-coarse:min-h-11'
 export function SourceSignInCard({ messageId, card, sessionId }: { messageId: string; card: Card; sessionId?: string }) {
   const { t } = useTranslation()
   const isMine = card.person.id === useMemberId()
-  const mayAct = useRoleAllows(RPC_CHANNELS.sessions.COMMAND)
+  const mayAct = useRoleAllows(RPC_CHANNELS.sessions.COMMAND, [sessionId, { type: 'answerSourceSignIn', answer: 'without' }])
   const [isLeaving, setLeaving] = React.useState(false)
   const SignIn = sourceSignInsOfHost()?.SignIn ?? SignInAtAccount
   const source = card.source.name

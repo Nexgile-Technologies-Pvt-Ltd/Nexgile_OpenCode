@@ -290,7 +290,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       handle: async (ctx, { params }) => {
         const { mayPlan, enabled, treeOn, userId } = await viewer(ctx, params.projectId)
         const { tx } = orgScope(ctx)
-        const installed = { hosted: hostedModelGate(deps), hasMachines: deps.config.runners.provider !== null }
+        const installed = { hosted: hostedModelGate(deps), hasMachines: deps.runners.runsFor(tx.orgId) }
         return {
           start: mayPlan ? await startOf((key, who) => deps.flags.isEnabled(key, who), tx, { userId, projectId: params.projectId }, installed) : null,
           starters: enabled && treeOn && !mayPlan ? await whoMay(tx, params.projectId, 'document.edit') : [],

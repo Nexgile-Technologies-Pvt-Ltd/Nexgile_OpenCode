@@ -35,6 +35,7 @@ let toThreads: Array<{ threadId: string; text: string; options: unknown }>
 let refusal: Error | null
 let now: number
 let spent: number
+let used: Record<string, { usd: number }>
 let isOff: boolean
 let coordinator: ProjectCoordinator
 let channels: ChannelWorkstreams
@@ -77,6 +78,8 @@ function start(): void {
         if (refusal) throw refusal
         toThreads.push({ threadId, text, options })
       },
+      spentUsdOf: (thread: ThreadRecord) => used[thread.id]?.usd ?? thread.budget?.spentUsd ?? 0,
+      isWithoutPrice: (thread: ThreadRecord) => used[thread.id]?.usd === 0,
     }) as never,
     pause: async () => { await updateThreadsIndex(root, slug, index => { index.paused = { at: new Date(now).toISOString() } as never }) },
     resume: async () => { await updateThreadsIndex(root, slug, index => { index.paused = undefined }) },
@@ -99,6 +102,7 @@ beforeEach(() => {
   refusal = null
   now = Date.parse('2026-12-28T09:00:00.000Z')
   spent = 1.5
+  used = {}
   isOff = false
   start()
 })
@@ -162,6 +166,8 @@ describe('a workstream that lives in a channel', () => {
     await settle()
     expect(of('said').map(({ conversation, text }) => [conversation, text])).toEqual([['conv-1', 'For the channel.'], ['conv-2', 'For the other conversation.']])
     expect(read).toHaveLength(3)
+    // what waits for its own turn is not read before: it would be answered in the wrong place
+    expect(read.map(wake => [wake.includes('What did it cost so far?'), wake.includes('The key of the cache is in the notes.')])).toEqual([[false, false], [false, true], [true, true]])
     expect(JSON.stringify(told)).not.toContain('key of the cache')
     expect(JSON.stringify(told)).not.toContain('For the app.')
   })
@@ -210,6 +216,15 @@ describe('a workstream that lives in a channel', () => {
     await settle()
     await settle()
     expect(JSON.stringify(of('thread').at(-1) ?? null)).toContain('Two minutes less.')
+  })
+
+  it('tells what a thread without a budget cost too, and when nobody knows it', async () => {
+    await live(BUILD)
+    used = { thr_1: { usd: 0.123456 }, thr_2: { usd: 0 } }
+    updateThreads(root, slug, threads => { threads.push(thread({ budget: undefined, lastReport: report('Done.') }), thread({ id: 'thr_2', budget: undefined, running: true }), thread({ id: 'thr_3', running: true })) })
+    channels.changed('ws', projectId)
+    await settle()
+    expect(Object.fromEntries(of('thread').map(({ thread: { threadId, spentUsd, withoutPrice } }) => [threadId, [spentUsd, withoutPrice]]))).toEqual({ thr_1: [0.1235, undefined], thr_2: [0, true], thr_3: [thread().budget!.spentUsd!, undefined] })
   })
 
   it('hands words to one of its threads, and says when that takes none', async () => {

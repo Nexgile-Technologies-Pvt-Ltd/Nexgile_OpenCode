@@ -18,7 +18,7 @@ import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Link } from '../ui/Link.tsx'
-import { Page } from '../ui/Page.tsx'
+import { MayCome, Page } from '../ui/Page.tsx'
 import { separatorFor } from '../ui/spreadsheet.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
 
@@ -68,7 +68,7 @@ export function Files({ area, me }: ConsolePageProps) {
           </Link>
         </p>
       )}
-      {space.data && <SpaceNotice space={space.data} />}
+      {space.data ? <SpaceNotice space={space.data} /> : <MayCome known={space} />}
       {seesList ? (
         <FilesAndHolds area={area} looked={looked} space={space} beside={settings} />
       ) : (

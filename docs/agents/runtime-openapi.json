@@ -9532,6 +9532,50 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "map": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "thing",
+                              "number",
+                              "link",
+                              "object"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "others": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "goesOn": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "kind",
+                          "package",
+                          "others",
+                          "goesOn"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -9540,7 +9584,8 @@
                     "schedules",
                     "bases",
                     "index",
-                    "people"
+                    "people",
+                    "map"
                   ],
                   "additionalProperties": false
                 }
@@ -11720,8 +11765,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -12241,8 +12285,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -13150,8 +13193,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -34257,8 +34299,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "role": {
                     "type": "string",
@@ -37376,6 +37417,217 @@
                     "agents",
                     "workflows",
                     "models"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/costs/beside-runs": {
+      "get": {
+        "operationId": "costs.beside_runs",
+        "summary": "What models cost that no run of an agent has asked, such as judges, questions about a run, checks of texts and pages that are read, by what they were asked for. None of it is in the route `costs.list`, in the reports of the use or in a budget. Of today, when no days are given; 3660 days at most.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "today": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "countedFrom": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "costUsd": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "checks",
+                              "quality",
+                              "signs",
+                              "questions",
+                              "pages",
+                              "knowledge",
+                              "memory",
+                              "guard",
+                              "findings",
+                              "tests"
+                            ]
+                          },
+                          "calls": {
+                            "type": "number"
+                          },
+                          "callsWithoutPrice": {
+                            "type": "number"
+                          },
+                          "tokensIn": {
+                            "type": "number"
+                          },
+                          "tokensOut": {
+                            "type": "number"
+                          },
+                          "costUsd": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "calls",
+                          "callsWithoutPrice",
+                          "tokensIn",
+                          "tokensOut",
+                          "costUsd"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "timeZone",
+                    "today",
+                    "from",
+                    "to",
+                    "countedFrom",
+                    "costUsd",
+                    "lines"
                   ],
                   "additionalProperties": false
                 }
@@ -52135,8 +52387,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "judges": {
                     "minItems": 1,
@@ -54662,8 +54913,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "was": {
                     "type": "string",
@@ -62925,8 +63175,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "plan": {
                     "default": "lot",
@@ -65358,8 +65607,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "was": {
                     "type": "string",
@@ -87787,8 +88035,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "contact": {
                     "anyOf": [
@@ -92055,8 +92302,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "publicKey": {
                     "type": "string",
@@ -98806,8 +99052,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "default": "",
@@ -100005,8 +100250,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "about": {
                     "type": "string",
@@ -101534,8 +101778,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+              "maxLength": 200
             }
           },
           {
@@ -104336,8 +104579,7 @@
                         "title": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 200,
-                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                          "maxLength": 200
                         },
                         "address": {
                           "anyOf": [
@@ -140699,8 +140941,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "repeats": {
                     "anyOf": [
@@ -143581,8 +143822,7 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 200
                   },
                   "repeats": {
                     "anyOf": [
@@ -188918,9 +189158,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "maxLength": 1000
             }
           },
           {
@@ -199292,9 +199530,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+              "maxLength": 1000
             }
           },
           {
@@ -234323,6 +234559,15 @@
                             "type": "string"
                           }
                         },
+                        "connections": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "others": {
                           "type": "object",
                           "propertyNames": {
@@ -234944,7 +235189,8 @@
                               "conversation",
                               "deleted",
                               "left",
-                              "too_large"
+                              "too_large",
+                              "lost"
                             ]
                           },
                           "bytes": {
@@ -237788,8 +238034,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 50,
-                      "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                      "maxLength": 50
                     }
                   },
                   "remove": {
@@ -237799,8 +238044,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 50,
-                      "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                      "maxLength": 50
                     }
                   }
                 },
@@ -238269,8 +238513,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 100
                   },
                   "isShared": {
                     "default": false,
@@ -238792,8 +239035,7 @@
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 100
                   },
                   "isShared": {
                     "type": "boolean"
@@ -245952,6 +246194,15 @@
                             "type": "string"
                           }
                         },
+                        "connections": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "others": {
                           "type": "object",
                           "propertyNames": {
@@ -246844,6 +247095,15 @@
                               }
                             },
                             "agents": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "connections": {
                               "type": "object",
                               "propertyNames": {
                                 "type": "string"
@@ -250775,6 +251035,15 @@
                           }
                         },
                         "agents": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "connections": {
                           "type": "object",
                           "propertyNames": {
                             "type": "string"
@@ -254854,6 +255123,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -258231,6 +258509,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -261589,6 +261876,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -261886,7 +262182,8 @@
                               "conversation",
                               "deleted",
                               "left",
-                              "too_large"
+                              "too_large",
+                              "lost"
                             ]
                           },
                           "bytes": {
@@ -266658,6 +266955,15 @@
                             "type": "string"
                           }
                         },
+                        "connections": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "others": {
                           "type": "object",
                           "propertyNames": {
@@ -267495,6 +267801,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -268314,6 +268629,15 @@
                               }
                             },
                             "agents": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "connections": {
                               "type": "object",
                               "propertyNames": {
                                 "type": "string"
@@ -282922,8 +283246,7 @@
                   "worker": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+                    "maxLength": 100
                   },
                   "connection": {
                     "type": "string",

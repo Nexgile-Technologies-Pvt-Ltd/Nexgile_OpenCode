@@ -117,7 +117,7 @@ installation tokens).
 | `POST /internal/v1/runner/person-git` | session | 600 per hour | none: whose name stands on commits for one person in the workspace ([PRQ-6](../security/person-git-tokens.md)): the organisation's choice, and for each Git server the name and the address to commit with, or what is missing |
 | `POST /internal/v1/runner/person-git/push` | session | 600 per hour | none: an access of ten minutes for pushing to one repository through `/api/v1/git-person/<repository>.git`. 404 `not_here`, 409 `account_needed` (`needs`: `not_linked`, `ended`, `sso`) |
 | `POST /internal/v1/runner/person-git/bot` | session | 600 per hour | none: an access of ten minutes for a push in our bot's name, where people do only what they may at the Git host ([CTL-5](repository-rights.md)). The host is asked about everybody whose work it is. 404 `not_here`, 409 `account_needed` or `host_refused`, 503 `host_away` |
-| `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name. Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
+| `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name; `isByChat` says that the agent of a chat asked for it, and not a button or a shell (only where the answer about the person says `takesByChat`). Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
 | `POST /internal/v1/runner/commit-signing` | session | 600 per hour | none: whose keys sign the commits of this workspace ([PRQ-7](signed-commits.md)): the account of the organisation's key, the person's own one, the addresses of the repositories, and the public halves that are known as good |
 | `POST /internal/v1/runner/commit-signing/sign` | session | 6,000 per hour | `git.commit_signature_refused`, for a no: the signature of one commit. 404 `not_here`, 400 `not_a_commit`, 409 `committer` or `no_key` |
 | `POST /internal/v1/runner/browser-sign-ins/offer` | session | 60 per hour | none: a sign-in of the browser that an Owner or Admin wants to share with the organisation (SHW-9, [browser-sign-ins.md](browser-sign-ins.md)): the cookies and storage of one environment, and its test accounts, encrypted for 15 minutes until that person says in the web app for how long it holds. A runner cannot share one by itself: 403 when the person named may not, 409 `not_for_all` for production. 404 while the switch is off, as for the next four |
@@ -268,8 +268,13 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
   `runner_github_wake_limited`.
 - A start PLT-07 does not allow (quota, a failed workspace, an owner who left) is logged `runner_github_wake_refused`
   with the reason and never fails the job; a database error fails it, and the queue's retry is safe (the workspace
-  is then running already, or held back). A running runner keeps watching on its own, and RUN-08 reads the pull
-  requests again after a wake.
+  is then running already, or held back). RUN-08 reads the pull requests again after a wake.
+- **A workspace that runs is told** (LST-6). The same events note their time at the watch, and the answer to the next heartbeat
+  names those pull requests in `changedPullRequests: [{ repo, number }]`, which the runner then reads at once. So a thread hears of a
+  review, a comment or a red check within about half a minute, and not at its runner's own next look, up to two minutes later. A pull
+  request is named once nothing more has happened to it for 5 seconds, because a review writes its comments one by one; a check that
+  only begins does not count. The end of our own automatic review counts as well, so this holds at hosts without a webhook too. The
+  runner goes on looking by itself, so an answer that is lost costs nothing but the time.
 
 `runner_github_wakes_total{outcome}` counts `woken`, `limited` and `refused`.
 

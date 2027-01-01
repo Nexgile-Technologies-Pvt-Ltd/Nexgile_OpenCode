@@ -24,7 +24,8 @@ import { usePlatform } from '@nexgile/ui'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { DesignSystemView, DesignSystemViewSystem, DesignSystemViewToken } from '@nexgile/shared/design-system/browser'
-import { SettingsPage, SettingsSection, SettingsCard, SettingsRow, SettingsToggle } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsRow, SettingsToggle, useSettingOff } from '@/components/settings'
+import { useRoleAllows } from '@/host'
 import { setArtifactsSettings, useArtifactsPolicyView } from '@/hooks/useArtifactsPolicy'
 import type { ArtifactsUserSettings } from '@nexgile/shared/artifacts/policy'
 import { toast } from 'sonner'
@@ -201,6 +202,8 @@ function ArtifactsPolicySection() {
 
 export default function ArtifactsSettingsPage() {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
+  const mayEdit = useRoleAllows('designSystem:edit')
   const { activeSessionWorkingDirectory } = useAppShellContext()
   const { onOpenFileExternal, onOpenFile } = usePlatform()
   const sessionId = useAtomValue(activeSessionIdAtom)
@@ -274,29 +277,33 @@ export default function ArtifactsSettingsPage() {
             </span>
           </SettingsRow>
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!canSave || busy !== null}
-              onClick={() => void run('save', async () => {
-                setView(await window.electronAPI.saveDesignSystemAsDefault(folder))
-                setNotice(t('settings.artifacts.designSystem.saved'))
-              })}
-            >
-              {t('settings.artifacts.designSystem.saveAsDefault')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!canEdit || busy !== null}
-              onClick={() => void run('edit', async () => {
-                const result = await window.electronAPI.editDesignSystem(folder)
-                setView(result.view)
-                openSettingsFile(result.file, onOpenFileExternal ?? onOpenFile)
-              })}
-            >
-              {t('settings.artifacts.designSystem.edit')}
-            </Button>
+            {!isOff && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!canSave || busy !== null}
+                onClick={() => void run('save', async () => {
+                  setView(await window.electronAPI.saveDesignSystemAsDefault(folder))
+                  setNotice(t('settings.artifacts.designSystem.saved'))
+                })}
+              >
+                {t('settings.artifacts.designSystem.saveAsDefault')}
+              </Button>
+            )}
+            {mayEdit && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!canEdit || busy !== null}
+                onClick={() => void run('edit', async () => {
+                  const result = await window.electronAPI.editDesignSystem(folder)
+                  setView(result.view)
+                  openSettingsFile(result.file, onOpenFileExternal ?? onOpenFile)
+                })}
+              >
+                {t('settings.artifacts.designSystem.edit')}
+              </Button>
+            )}
             <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => void run('refresh', refresh)}>
               {t('settings.artifacts.designSystem.refresh')}
             </Button>

@@ -183,7 +183,7 @@ test('Europe and its Finance: somebody looks after it, adds people and a budget,
     await expect(his.locator('[data-studio-home][data-ready]')).toBeVisible()
     await expect(his.locator('body')).not.toContainText('Refunds of Finance')
     await his.goto(projectPath(org, { id: projectId }))
-    await expect(his.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(his.locator('main')).toContainText(en('web.shell.notFound.description'))
     await his.goto(unitsPath(org))
     await expect(his.locator('[data-units-none]')).toContainText(en('studio.unit.none.titleOfSome'))
     await expect(his.locator('[data-unit-new]')).toHaveCount(0)
@@ -414,7 +414,7 @@ test('a project, a text and a Runtime belong to a unit: where they stand they sa
   await expect(page.locator('main')).toContainText(say('studio.unit.belongs.everyone', { name: 'Europe' }))
   await as(browser, MIA, async (hers) => {
     await hers.goto(projectPath(org, project))
-    await expect(hers.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(hers.locator('main')).toContainText(en('web.shell.notFound.description'))
     // Of a project that is not theirs nobody hears by placing it either
     const no = await put(hers.request, org, project.id, asia.id, europe.id).catch((error: unknown) => error)
     expect(no).toMatchObject({ status: 404 })
@@ -905,7 +905,7 @@ test('with the switch off nothing of it shows, and what belongs to a unit stays 
   await expect(page.locator('[data-studio-units]')).toHaveCount(0)
   await as(browser, EDITOR, async (his) => {
     await his.goto(projectPath(org, project))
-    await expect(his.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(his.locator('main')).toContainText(en('web.shell.notFound.description'))
   })
   await setGaps(page.request, org, 'org', true)
 })

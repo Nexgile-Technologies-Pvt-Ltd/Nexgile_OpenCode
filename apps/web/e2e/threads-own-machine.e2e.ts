@@ -108,6 +108,8 @@ test.describe('threads on machines of their own (MCH-2)', () => {
 
   test.afterEach(async ({ page, org }) => {
     await page.goto('about:blank').catch(() => {})
+    // One test here is in German, and its owner is the one of most other tests. Refused where languages are off: then there is nothing to give back
+    await platformClient(page.request).call('me.update', { body: { language: null } }).catch(() => {})
     await setFlag(FLAG, '--remove-allow-org', org.slug)
     await deleteWorkspaces(org)
   })

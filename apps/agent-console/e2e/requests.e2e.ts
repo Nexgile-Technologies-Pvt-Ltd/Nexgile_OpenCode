@@ -80,7 +80,7 @@ test('from the letter of a person to the answer: noted, proven, found, deleted, 
 
   // everything that was found, for whoever wants to read it
   const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('link', { name: 'Save what was found' }).click()])
-  expect(download.suggestedFilename()).toBe('request-1.jsonl')
+  expect(download.suggestedFilename()).toBe(`request-${AREA}-1.jsonl`)
   expect(await readFile(await download.path(), 'utf8')).toContain('Wants letters without a salutation')
 
   // "done" is not true yet, and the page says why before anybody presses

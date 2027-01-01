@@ -72,6 +72,8 @@ export async function twoClients(page: Page, org: TestOrg, editor: string, { tit
     await expect.poll(async () => { const { isCounting, counted: done, why } = await fields(of); return !isCounting && (done !== null || why !== null) }, { timeout: 90_000, intervals: [500] }).toBe(true)
     return fields(of)
   }
+  // the clock counts a new thing by itself, and not before five minutes when it came between two looks: who cannot wait presses "Count again"
+  await platformClient(page.request).call('companyMap.leads.count', { params, body: {} })
   await counted(page)
   return { shop, ids, fields, counted }
 }

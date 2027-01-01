@@ -1,5 +1,5 @@
 /** What somebody does about one rule of a ready set (SAF-8, GRD-1): answer its question, repair a setting, or say what holds for them. The page of a set and the page "Laws and standards" use the same. */
-import { useId, useState, type ReactNode } from 'react'
+import { startTransition, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type AreaFactId, asksPerson, findLawSet, isOlderEdition, type LawRule, type LawSetId, mayNotApply, nameOfArea, SET_ANSWERS, SET_LIMITS, type SetAnswer, type SetAnswerWord, type SetRuleState, wantedOf, wordsOfBound, wordsOfRepair, wordsOfRule,
@@ -258,7 +258,7 @@ function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] })
           </tbody>
         </table>
       </div>
-      {areas.length > AREAS_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">{t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}</button>}
+      {areas.length > AREAS_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => startTransition(() => setShowsAll(!showsAll))} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">{t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}</button>}
     </div>
   )
 }

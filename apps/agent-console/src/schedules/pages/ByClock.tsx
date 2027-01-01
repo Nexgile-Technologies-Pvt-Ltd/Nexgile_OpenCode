@@ -3,6 +3,7 @@
  * `?open=refunds.refund.nightly`: with one of them below the list, `?new=yes`: with a new one, `?new=call`: with a new one that calls a web address. The address has the search in it too.
  */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
@@ -111,7 +112,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
                   <option value="">{t('schedules.state.any')}</option>
                   {STATES.map((state) => (
                     <option key={state} value={state}>
-                      {t(STATE_WORDS[state])}
+                      {inWords(t, STATE_WORDS, state)}
                     </option>
                   ))}
                 </select>

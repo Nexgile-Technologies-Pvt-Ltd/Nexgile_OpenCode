@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { NotRead, useChoices, type Choices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
+import { useOpenedWith } from '../components/SavedMeanwhile'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -445,13 +446,15 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
 
 /**
  * The whole text from a file. The version before it stays in the History, so it can be taken back; `revision` is the
- * one the page shows, so a change someone made meanwhile is never lost (409 `stale_revision`: `onStale` reads it again).
+ * one the page showed when the dialog opened, so a change someone made meanwhile is never lost (409 `stale_revision`:
+ * `onStale` reads it again, and the next press replaces that one).
  */
 export function ReplaceContractDialog({ client, orgId, contract, onClose, onReplaced, onStale }: ContractDialogProps & { onReplaced(changed: boolean): void; onStale(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [picked, setPicked] = useState<{ name: string; text: string } | null>(null)
   const [fault, setFault] = useState<{ key: string; values?: Record<string, number> } | null>(null)
+  const opened = useOpenedWith(contract.revision)
   return (
     <ContractForm
       name="replace-contract"
@@ -462,7 +465,7 @@ export function ReplaceContractDialog({ client, orgId, contract, onClose, onRepl
       faults={picked === null}
       send={async () => {
         try {
-          const done = await client.call('specs.contracts.replace', { params: { orgId, documentId: contract.id }, body: { text: picked!.text, revision: contract.revision } })
+          const done = await opened.send((revision) => client.call('specs.contracts.replace', { params: { orgId, documentId: contract.id }, body: { text: picked!.text, revision } }))
           onReplaced(done.beforeVersionId !== null)
         } catch (error) {
           if (contractProblem(error).stale) onStale()

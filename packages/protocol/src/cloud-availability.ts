@@ -168,6 +168,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:filesChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:searchContent': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:export': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Returns the export to the tab; nothing is written on the person\'s computer.' },
+  'sessions:getCopy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A chat as Markdown or HTML, or the path of its folder: what a person who sees the chat can copy by hand. The tab saves it.' },
   'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
   'sessions:exportRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
   'sessions:importRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
@@ -919,11 +920,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'allWork:reply': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:again': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
-  // terminalProgram (4): the program for the terminal (CLI-1), which works with the engine of its own computer.
+  // terminalProgram (5): the program for the terminal (CLI-1), which works with the engine of its own computer.
   'terminalProgram:shell': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace.' },
   'terminalProgram:handOver': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1).' },
   'terminalProgram:folderParts': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1).' },
   'terminalProgram:cloudThreads': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal starts and follows threads in the cloud (CLI-2) with the sign-in of its computer; the web app asks the API itself.' },
+  'terminalProgram:cloudMap': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal asks the company map (USE-2) with the sign-in of its computer; the web app asks the API itself (`companyMap.ask`).' },
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:take': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api\'s chat-moves service (runner only).' },
@@ -1428,6 +1430,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudAccount:signInWithCode': { host: 'none', status: 'available', kind: 'invoke', note: 'The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in.' },
   'cloudAccount:waitForCode': { host: 'none', status: 'available', kind: 'invoke', note: 'How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in.' },
   'cloudAccount:openTunnel': { host: 'none', status: 'available', kind: 'invoke', note: 'The nexgile program of a computer reaches a cloud workspace with SSH, or one of its ports, as the person who is signed in there (CLI-4); a page of the browser cannot do SSH.' },
+  'cloudAccount:companyMap': { host: 'none', status: 'available', kind: 'invoke', note: 'The chats of a computer ask the company map (USE-2) with its own cloud sign-in, and keep nothing of an answer; the web app asks the API itself (`companyMap.ask`).' },
   'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
   'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
 

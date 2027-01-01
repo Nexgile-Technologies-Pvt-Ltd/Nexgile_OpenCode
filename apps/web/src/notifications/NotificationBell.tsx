@@ -129,7 +129,7 @@ function Bell({ userId, orgId, memberships, variant }: { userId: string; orgId: 
                     data-notification-item={item.id}
                     data-unread={unread ? '' : undefined}
                     data-has-link={itemLink(item) ? '' : undefined}
-                    className="mb-1 items-start gap-2.5 rounded-lg px-2.5 py-2 last:mb-0 data-[highlighted]:inset-ring-1 data-[highlighted]:inset-ring-border data-[unread]:bg-accent-tint data-[unread]:data-[highlighted]:inset-ring-accent"
+                    className="mb-1 items-start gap-2.5 rounded-lg px-2.5 py-2 last:mb-0 data-[highlighted]:hover:inset-ring-1 data-[highlighted]:hover:inset-ring-border data-[unread]:bg-accent-tint data-[unread]:data-[highlighted]:hover:inset-ring-accent"
                   >
                     <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">

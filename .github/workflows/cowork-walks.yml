@@ -40,6 +40,8 @@ jobs:
             name: A day with the machines
           - walk: outside-to-merge
             name: From a message outside to a merged pull request
+          - walk: first-day
+            name: The first day of somebody new
     env:
       RUNNER_IMAGE: nexgile/cloud-runner:dev
       # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it

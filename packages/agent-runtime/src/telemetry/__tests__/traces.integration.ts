@@ -134,7 +134,7 @@ describe('the trace of a case', () => {
     expect(said_(all.at(-1)!)).toMatchObject({ 'nexgile.result': 'done', 'nexgile.run.started_by': 'person', 'nexgile.cost.usd': 0.0125, 'nexgile.release': run.releaseDigest })
     expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|Example|person-[12]/)
     expect(receiver.got[0]).toMatchObject({ path: '/in/v1/traces', headers: { 'content-type': 'application/json', 'x-key': 'made-up' } })
-    expect(receiver.lines()[0]!.resourceSpans[0]).toMatchObject({ resource: { attributes: expect.arrayContaining([{ key: 'service.name', value: { stringValue: 'nexgile-agent-runtime' } }]) }, scopeSpans: [{ scope: { name: 'nexgile.agent-runtime', version: '1.1.0' } }] })
+    expect(receiver.lines()[0]!.resourceSpans[0]).toMatchObject({ resource: { attributes: expect.arrayContaining([{ key: 'service.name', value: { stringValue: 'nexgile-agent-runtime' } }]) }, scopeSpans: [{ scope: { name: 'nexgile.agent-runtime', version: '1.2.0' } }] })
   })
 
   test('says of a measured call when its first word was there and what it thought, and leaves out what the vendor does not tell', async () => {
@@ -243,6 +243,28 @@ describe('the trace of a case', () => {
     expect(said_(span!)).not.toHaveProperty('nexgile.database.read_bytes')
     expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|customer|select/)
   })
+
+  test('says of a question over several sources how many there were and how long it took, and nothing of what was in them (#2471)', async () => {
+    const source = { bytes: 40, readBytes: null, keys: null, ms: 300 }
+    const sources = [{ ...source, id: 'p0', connection: 'crm', title: 'Complaints', tables: ['complaint'], rows: 12, times: 1 }, { ...source, id: 'p1', connection: 'erp', title: 'Invoices of Ada', tables: ['invoice'], rows: 3, times: 2 }, { ...source, id: 'p2', connection: 'shop', title: 'Orders', tables: ['order'], rows: 0, times: 0 }]
+    await then(0, begins)
+    await then(0, asked('ask', 'read', 'ask-figures'))
+    await then(SECOND, { type: 'database.put_together', v: 1, requestKey: 'ask', things: ['customer'], sources, rows: null, ms: 900, together: null, code: 'not_reachable' })
+    await then(2 * SECOND, { type: 'database.put_together', v: 2, requestKey: 'ask', things: ['customer'], sources, rows: 2, ms: 1500, together: { ms: 40, memoryBytes: 1 }, code: null, map: [{ entry: 'thing/customer', title: 'Ada', from: null }], partners: null })
+    await then(2 * SECOND, { type: 'action.done', v: 5, requestKey: 'ask', receipt: 'ask', output: { columns: [], rows: [['Ada Example']] }, allowedBy: [], saw: null, notes: [], documents: [], used: { ms: 1500, statedBytes: null, readBytes: null }, before: false })
+    await follower().sendAll()
+    const all = spans()
+    const tool = all.find(({ name }) => name.startsWith('execute_tool'))!
+    const [failed, done, ...others] = all.filter(({ name }) => name === 'question over sources')
+    expect(others).toEqual([])
+    expect([failed!.parentSpanId, done!.parentSpanId]).toEqual([tool.spanId, tool.spanId])
+    expect(failed!.spanId).not.toBe(done!.spanId)
+    expect(said_(failed!)).toMatchObject({ 'nexgile.result': 'no_answer', 'error.type': 'not_reachable', 'nexgile.across.sources': '2' })
+    expect(said_(done!)).toMatchObject({ 'nexgile.result': 'done', 'nexgile.across.sources': '2', 'nexgile.across.together': 0.04 })
+    expect(Number(BigInt(done!.endTimeUnixNano) - BigInt(done!.startTimeUnixNano)) / 1e9).toBe(1.5)
+    expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|Complaints|erp|shop/)
+  })
+
   test('is the same when every event is sent alone, by a program that knows nothing of those before', async () => {
     // the same events twice: once with a send after each, and once more in one go
     const each: Sent[] = []

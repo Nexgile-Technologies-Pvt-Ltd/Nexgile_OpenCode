@@ -58,7 +58,7 @@ export async function putGuardMap(tx: AreaTx, { id, until, ciphertext, keyId }: 
 /** Deletes maps whose time is over. Returns how many. */
 export async function endGuardMaps(tx: AreaTx, at: Date, limit = 1_000): Promise<number> {
   return (await sqlOf(tx)`
-    delete from guard_maps where area_id = ${tx.area} and id in (select id from guard_maps where area_id = ${tx.area} and until <= ${at} order by until limit ${limit} for update skip locked) returning id`).length
+    delete from guard_maps where area_id = ${tx.area} and id = any(array(select id from guard_maps where area_id = ${tx.area} and until <= ${at} order by until limit ${limit} for update skip locked)) returning id`).length
 }
 
 export async function takeGuardMaps(tx: AreaTx, { keys, after, limit }: TakeOptions & { after: string | null }): Promise<Array<Encrypted & { id: string }>> {

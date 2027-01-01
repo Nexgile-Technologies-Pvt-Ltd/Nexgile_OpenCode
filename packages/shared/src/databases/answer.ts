@@ -4,16 +4,31 @@
  * kept, which asks again. Browser-safe: no Node imports.
  */
 
+import { type AnswerFrom, type AnswerMissing, type AnswerNotCounted, isFrom, isMissing, isNotCounted, MISSING_LIMITS } from './missing.ts';
+
 export const ANSWER_LIMITS = { questionChars: 300, unitChars: 40, periodChars: 120, whyChars: 1_000, howChars: 300, points: 500, series: 8, labelChars: 200, notes: 20, counted: 40 } as const;
 export const ANSWER_BLOCK = 'data-answer';
 /** A page that somebody kept, in a text: it holds which one, and never a number, because whoever reads the text may not be allowed to see it. */
 export const PAGE_BLOCK = 'data-page';
 export const pageBlock = (page: string, title: string): string => `\`\`\`${PAGE_BLOCK}\n${JSON.stringify({ page, title })}\n\`\`\`\n`;
+/** An answer that a chat on a computer does not keep (USE-2): which question it was, and where. */
+export interface AskedQuestion { id: string; organisation: string }
+export const askedBlock = ({ id, organisation }: AskedQuestion): string => `\`\`\`${ANSWER_BLOCK}\n${JSON.stringify({ asked: id, organisation })}\n\`\`\``;
+/** Null: it is no such block. */
+export function askedOfBlock(code: string): AskedQuestion | null {
+  try {
+    const { asked, organisation } = JSON.parse(code) as { asked?: unknown; organisation?: unknown };
+    return isId(asked) && isId(organisation) ? { id: asked, organisation } : null;
+  } catch {
+    return null;
+  }
+}
+const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 /** Null: it is no such block. */
 export function pageOfBlock(code: string): { page: string; title: string } | null {
   try {
     const { page, title } = JSON.parse(code) as { page?: unknown; title?: unknown };
-    return typeof page === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(page) ? { page, title: typeof title === 'string' ? title.slice(0, ANSWER_LIMITS.questionChars) : '' } : null;
+    return isId(page) ? { page, title: typeof title === 'string' ? title.slice(0, ANSWER_LIMITS.questionChars) : '' } : null;
   } catch {
     return null;
   }
@@ -65,6 +80,14 @@ export interface CountedOnCard extends Omit<CountedEntry, 'isPart'> {
   isNew?: true | undefined;
 }
 
+/** ACR-6: each source with its time and its rows, which rows found no partner in another one, and where nobody could count that. The program counts it, never a model. */
+export interface AnswerRests {
+  from?: AnswerFrom[] | undefined;
+  missing?: AnswerMissing[] | undefined;
+  notCounted?: AnswerNotCounted[] | undefined;
+}
+export const restsOf = (rests: AnswerRests | undefined): AnswerRests => ({ ...(rests?.from?.length && { from: rests.from }), ...(rests?.missing?.length && { missing: rests.missing }), ...(rests?.notCounted?.length && { notCounted: rests.notCounted }) });
+
 export interface AnswerSource {
   id: string;
   connection: string;
@@ -74,7 +97,7 @@ export interface AnswerSource {
   bytes: number | null;
   usd: number | null;
   /** `unit`: what the company map says that is counted there. `number`: the approved number of the map that stands there as it is, by its id. */
-  rows: { columns: ReadonlyArray<{ name: string; kind: string; unit?: string | null; number?: string | null | undefined }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[]; /** ONE-5: where systems do not say the same about what stands here, in sentences. */ differs?: readonly string[] | undefined };
+  rows: { columns: ReadonlyArray<{ name: string; kind: string; unit?: string | null; number?: string | null | undefined }>; rows: ReadonlyArray<ReadonlyArray<string | null>>; isCut: boolean; notes?: readonly string[]; /** ONE-5: where systems do not say the same about what stands here, in sentences. */ differs?: readonly string[] | undefined } & AnswerRests;
   /** ACR-3: it was asked with the names of the company map, and each source gave its part. `connection` has the names of all of them, and `statement` the question. */
   across?: { id: string } | undefined;
   /** What of the company map it rests on, and when the version of the map was approved with which it was asked. */
@@ -82,6 +105,8 @@ export interface AnswerSource {
   mapAt?: string | null | undefined;
   /** There is a company map, and this statement is not out of it. */
   outsideMap?: true | undefined;
+  /** This one database is a copy, and so many seconds behind. */
+  behind?: number | 'unknown' | undefined;
 }
 export interface AnswerNote {
   /** Of the note at the connection, for a page that shows its words of today. */
@@ -98,7 +123,7 @@ export interface AnswerPoints {
   /** There are more rows than these. */
   isCut: boolean;
 }
-export interface AnswerCard {
+export interface AnswerCard extends AnswerRests {
   version: 1;
   /** `nothing`: the data does not say it, and `why` has the reason. */
   kind: 'number' | 'rows' | 'nothing';
@@ -142,6 +167,10 @@ export interface AnswerCard {
   checkedNumber?: string;
   /** Approved numbers that the question names and that were not taken. `why`: what the agent says about it. */
   notTaken?: { numbers: Array<{ id: string; title: string }>; why: string | null };
+  /** USE-3: the sources do not have all rows of these times any more, and their numbers are from then (`withOlder`). */
+  older?: { labels: string[]; at: string };
+  /** The app did not write this card, or it cannot tell: nothing on it was checked. Whoever reads the file through the app gets this, and nobody writes it. */
+  notOurs?: true;
 }
 
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d{1,3})?$/;
@@ -334,7 +363,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false, notTa
       check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
       // by its name from now on: a page that finds NULL there says so
       look: { ...look, unit, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
-      ...hasOwnRows(asked, checked), ...(asked.rows.differs?.length ? { differs: asked.rows.differs.slice(0, ANSWER_LIMITS.notes) } : {}), ...wayOf(asked), ...countedOf(asked, notes), ...(isApproved && { checkedNumber: approvedIn(asked, look)! }), ...(notTaken && { notTaken }),
+      ...hasOwnRows(asked, checked), ...(asked.rows.differs?.length ? { differs: asked.rows.differs.slice(0, ANSWER_LIMITS.notes) } : {}), ...restsOf(asked.outsideMap ? { from: [fromOne(asked)] } : asked.rows), ...wayOf(asked), ...countedOf(asked, notes), ...(isApproved && { checkedNumber: approvedIn(asked, look)! }), ...(notTaken && { notTaken }),
     },
     words: `${check?.words ?? (isApproved ? 'it is an approved number of the company map' : 'it was counted in one way only')}${value === null ? '. It has rows and no number of its own: when the person asked for one number, such as that of a whole year, ask for that one and make the card of it' : ''}`,
   };
@@ -346,6 +375,8 @@ export const nothingSaid = ({ question, connection, why, asked, notes }: { quest
   bytes: asked?.bytes ?? null, usd: asked?.usd ?? null, check: { state: 'none', statement: null, value: null, how: null, because: null }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked?.id ?? null, checked: null, look: null, ...hasOwnRows(asked), ...wayOf(asked), ...countedOf(asked, notes),
 });
 
+/** Beside answers of the company map, one that is not out of it says as they do where it comes from. */
+const fromOne = ({ connection, tables, rows, at, behind }: AnswerSource): AnswerFrom => ({ source: connection.slice(0, MISSING_LIMITS.nameChars), about: tables.join(', ').slice(0, MISSING_LIMITS.nameChars), rows: rows.rows.length, at, ...(behind !== undefined && { behind }) });
 /** Where the number came from, as the card keeps it. */
 const wayOf = (asked: AnswerSource | null): Pick<AnswerCard, 'across' | 'mapAt' | 'outsideMap'> => ({ ...(asked?.across && { across: { id: asked.across.id } }), ...(asked?.mapAt && { mapAt: asked.mapAt }), ...(asked?.outsideMap && { outsideMap: true as const }) });
 /** The approved number in the column of the number. */
@@ -382,10 +413,12 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
   if (value.differs !== undefined && !(Array.isArray(value.differs) && value.differs.every(isText))) return null;
-  if (value.outsideMap !== undefined && value.outsideMap !== true) return null;
+  if ((value.from !== undefined && !isFrom(value.from)) || (value.missing !== undefined && !isMissing(value.missing)) || (value.notCounted !== undefined && !isNotCounted(value.notCounted))) return null;
+  if ((value.outsideMap !== undefined && value.outsideMap !== true) || (value.notOurs !== undefined && value.notOurs !== true)) return null;
   if ((value.checkedNumber !== undefined && !isText(value.checkedNumber)) || (value.mapAt !== undefined && !isText(value.mapAt))) return null;
   if (value.counted !== undefined && !(Array.isArray(value.counted) && value.counted.every((one) => isObject(one) && isText(one.kind) && isText(one.id) && isText(one.title) && (one.approvedAt === undefined || isText(one.approvedAt)) && (one.sources === undefined || typeof one.sources === 'number') && (one.isNew === undefined || one.isNew === true)))) return null;
   if (value.notTaken !== undefined && !(isObject(value.notTaken) && isTextOrNull(value.notTaken.why) && Array.isArray(value.notTaken.numbers) && value.notTaken.numbers.every((one) => isObject(one) && isText(one.id) && isText(one.title)))) return null;
+  if (value.older !== undefined && !(isObject(value.older) && isText(value.older.at) && Array.isArray(value.older.labels) && value.older.labels.length > 0 && value.older.labels.every(isText))) return null;
   if (value.across !== undefined && !(isObject(value.across) && isText(value.across.id))) return null;
   if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)) && (one.entry === undefined || isText(one.entry)))) return null;
   return value as unknown as AnswerCard;

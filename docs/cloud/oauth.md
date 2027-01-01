@@ -82,10 +82,11 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
   asks for it on `/api`, together with the two above ([the cloud from the terminal](../terminal/cloud.md)). It is no API token scope.
 - `company_map:read`, `data:read` and `company_map:write` (USE-8): see what counts in the company map, ask the company's systems through it, and propose entries for it, at `/mcp`
   ([Ask the company map from another AI tool](company-map-from-other-tools.md)). Every client may ask for them. They are the API token scopes of the same names. Each one is a right of its own: the page
-  lets a person leave out any of them.
+  lets a person leave out any of them. On `/api`, where only our own programs sign in, the one for the terminal asks for `data:read` alone (USE-2), to [ask in words](../terminal/data.md).
 
 Those three exist only while the switch `cloud.company_map` is on for anybody, and `data:read` only while `cloud.data_agent` is too, in the same way as the ones below. A person is asked for them when
-an organisation of theirs has the map and lets other AI tools in.
+an organisation of theirs has the map and lets other AI tools in. Our own programs are no other AI tools: for them it is enough that an organisation has the map. The document of `/api` names `data:read` while both
+switches are on for anybody.
 
 `cowork:*` exist only while the switch `cloud.start_outside` is on for anybody: the metadata documents of `/mcp` and of the server name them then, and so does the
 401 of `/mcp` (`scope="…"`), because some clients ask for that alone. The document of `/api` names them and `cowork:approve` while

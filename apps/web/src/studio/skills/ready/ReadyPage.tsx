@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, STUDIO_READY_AREAS, type StudioReadyArea, type StudioReadySkill } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { LoadingRows } from '../../../shell/LoadingState'
@@ -47,7 +48,7 @@ function Tools({ search, area, onChange }: Wanted & { onChange(next: Partial<Wan
     <div role="search" aria-label={t('studio.skills.find')} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <div className="relative flex w-full min-w-0 items-center sm:max-w-72">
         <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-        <input type="search" dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-10 w-full ps-8 max-sm:h-11`} data-find-ready="" />
+        <LookFor dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onLook={setWords} className={`${FIELD} h-10 w-full ps-8 max-sm:h-11`} data-find-ready="" />
       </div>
       <div role="group" aria-label={t('studio.skills.ready.areas')} className="flex min-w-0 flex-wrap gap-2">
         {[null, ...STUDIO_READY_AREAS].map((one) => (

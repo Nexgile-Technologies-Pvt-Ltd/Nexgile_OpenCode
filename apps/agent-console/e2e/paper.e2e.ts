@@ -1,7 +1,9 @@
-/** Pages of the Console on paper (Ctrl+P, "Save as PDF"): an auditor gets a sheet, not a screen. */
+/** Pages of the Console on paper (Ctrl+P, "Save as PDF"): an auditor gets a sheet, not a screen. Each page of the menu is in `every-part.e2e.ts`. */
 import type { Page } from '@playwright/test'
 import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { expect, test } from './support/bench.ts'
+import { BUTTONS } from './support/buttons.ts'
+import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 
@@ -76,3 +78,16 @@ test('the picture of a run is whole on paper, a long one over several sheets, an
     expect(await place()).toEqual(before)
   }
 })
+
+/** By a button of the page: a decision, a workbench with its dark terminal, a long form, a window over its page, and a request with what was found. */
+const THINGS = ['yes to an approval', 'yes to a pull request beside the work', 'the test of a database before it is kept', 'a part of the area that goes on', 'the answer to a person about their data']
+for (const name of THINGS)
+  test(`${name}: nothing is lost on paper, each word stands out from white although the page is dark, and the button is not there`, async ({ context, bench, browserName }) => {
+    test.skip(browserName !== 'chromium', 'one browser says it for all')
+    const { page, button } = await BUTTONS[name]!.open(bench, context)
+    await settled(page)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    expect(await lostOnPaper(page, { words: true })).toEqual([])
+    await page.emulateMedia({ media: 'print' })
+    await expect(button()).toBeHidden()
+  })

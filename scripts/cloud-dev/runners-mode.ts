@@ -83,6 +83,10 @@ export function applyRunnersMode(input: Record<string, string>, docker: DockerHo
     RUNNER_EXTENSION_STORE_URL: `http://host.docker.internal:${env.NEXGILE_DEV_OAUTH_MCP_PORT || '4130'}/editor-store`,
     // MCH-8: this machine seldom has virtualisation, so the phones are made up (infra/dev/fake-android); `without-kvm` starts real ones, in minutes
     RUNNER_PHONES_ON_TRIAL: 'made-up',
+    // A deleted workspace's volume goes at once: each holds about 0.4 GB, so the browser tests would fill the disk in an hour
+    WORKSPACE_VOLUME_RETENTION_DAYS: '0',
+    // The runners of one machine share a user id, and the kernel counts the processes of all of them against the cap of each
+    RUNNERS_ON_ONE_HOST: '12',
   }
   for (const [key, value] of Object.entries(defaults)) if (!env[key]) env[key] = value
 

@@ -206,11 +206,13 @@ export async function deleteOldVectors(tx: AreaTx, wanted: string, most: number)
     select o.shelf_id::text as shelf, o.model from search_models o join search_models n on n.area_id = o.area_id and n.shelf_id = o.shelf_id and n.model = ${wanted} and n.ready_at is not null
     where o.area_id = ${tx.area} and o.model <> ${wanted} order by 1, 2 limit 1 for update of o skip locked`)
   if (!old) return 0
-  const gone = await sql`
-    delete from search_vectors v using (
-      select v.document_id, v.number from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id
-      where v.area_id = ${tx.area} and v.shelf_id = ${old.shelf}::uuid and v.model = ${old.model} limit ${most} for key share of d skip locked) few
-    where v.area_id = ${tx.area} and v.document_id = few.document_id and v.model = ${old.model} and v.number = few.number returning v.number`
+  // one table in each statement, and whole documents: joined, PostgreSQL goes through all of them again for each vector while it does not know yet how many there are
+  const few = all(await sql<{ document: string }>`
+    select distinct document_id::text as document from (select document_id from search_vectors where area_id = ${tx.area} and shelf_id = ${old.shelf}::uuid and model = ${old.model} limit ${most}) few`)
+  const held = few.length === 0 ? [] : all(await sql<{ id: string }>`
+    select id::text as id from search_documents where area_id = ${tx.area} and id in ${sql(few.map((row) => row.document))} order by id for key share skip locked`)
+  const gone = held.length === 0 ? [] : await sql`
+    delete from search_vectors where area_id = ${tx.area} and model = ${old.model} and document_id in ${sql(held.map((row) => row.id))} returning number`
   // the model goes in a turn of its own: its open work goes with it, and whoever deletes the document of that work could wait for a document that this turn holds
   if (gone.length > 0) return gone.length
   return (await sql`

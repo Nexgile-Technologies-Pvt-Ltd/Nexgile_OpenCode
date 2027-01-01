@@ -16,9 +16,10 @@ import { ApiError } from '../../http/errors.ts'
 import { changesJson } from '../../studio/ontology/view.ts'
 import { askerOf, isOpen, mayApprove, mayWrite, openSources, type OpenSources, seesDrafts, type Viewer } from '../access.ts'
 import { acrossById } from '../across/asked.ts'
-import { askedById, keyOf, type Plan } from '../ask/store.ts'
+import { askedById, HOW_MANY, keyOf, type Plan } from '../ask/store.ts'
 import { countingEntries } from '../counting.ts'
 import { putFinds } from '../drafts.ts'
+import { pageAsker } from '../kept/ask.ts'
 import { nameOf } from '../needs.ts'
 import * as quality from '../quality/store.ts'
 import type { Audit } from '../quality/view.ts'
@@ -39,7 +40,8 @@ export interface Looking { viewer: Viewer & { userId: string }; open: OpenSource
 export const lookingFor = async (tx: OrgTx, viewer: Viewer & { userId: string }): Promise<Looking> => ({ viewer, open: await openSources(tx, viewer) })
 const conflict = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
 export const notThere = () => new ApiError('not_found', 'There is no such answer.')
-const noAnswer = () => new ApiError('not_found', 'There is no such answer of yours. It can be one that is old and was taken away.')
+/** The same for an answer of somebody else, such as one in a chat that several people read, and for one that there is not. */
+const noAnswer = () => new ApiError('not_found', 'There is no such answer of yours. It can be one that is old and was taken away.', { details: { reason: 'not_yours' } })
 
 const record = <A extends AuditAction>(env: WrongEnv, tx: OrgTx, { viewer }: Looking, audit: Audit, action: A, id: string, details: AuditDetailsOf<A>): Promise<void> =>
   env.audit.record({ orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, action, target: { type: 'company_map_wrong_answer', id }, outcome: 'success', ...audit, details }, tx)
@@ -69,9 +71,10 @@ async function aboutIt(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, { ki
     return row.plan.isMap ? ofMap(question, row.plan) : row.connectionId === null ? Promise.reject(noAnswer()) : ofSource(question, row.connectionId, row.plan)
   }
   if (kind === 'page') {
-    const page = await pageById(tx, id, askerOf(viewer))
+    const page = await pageById(tx, id, await pageAsker(env, tx, askerOf(viewer)))
     if (!page) throw noAnswer()
     const { statement, checkStatement, look, noteIds } = page
+    if (page.connection === null) return ofMap(page.title, { statement, checkStatement, look, noteIds, isMap: true, ...(look.valueColumn === HOW_MANY && { isCount: true as const }) })
     return ofSource(page.title, page.connection.id, { statement, checkStatement, look, noteIds })
   }
   if (kind === 'across') {
@@ -163,6 +166,7 @@ async function wrongsJson(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, r
   const changing = rows.flatMap(({ change }) => change ?? [])
   const known = changing.length === 0 || !isKeeper ? null : await quality.countQuestions(tx, open)
   const seen = known === null ? new Set<string>() : await store.seenQuestions(tx, open, changing.flatMap(({ better, worse }) => [...better, ...worse]))
+  const among = isKeeper ? await quality.knownAmong(tx, open, rows) : new Set<string>()
   const of = known && { of: known.answers + known.refusals, before: known.answersRight + known.refusalsRight }
   const knownJson = ({ better, worse }: store.KeptChange): Known | null => {
     if (!of || of.of === 0) return null
@@ -182,7 +186,7 @@ async function wrongsJson(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, r
         entries: change.entries.map((one) => { const key = { kind: one.kind, id: one.id }; const before = counting.get(nameOf(key))!; return { ...key, title: titles.get(nameOf(key)) ?? one.id, changes: changesJson(diffContents(before, withChange(before, one))).slice(0, 40) } }),
         fits: change.fits, known: knownJson(change), isOfWords: change.isOfWords,
       },
-      at: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null, triesAgainAt: state === 'looking' && tries > 0 && heldBy === null ? nextTryAt!.toISOString() : null, usd: isKeeper ? usd : null,
+      isKnown: among.has(id), at: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null, triesAgainAt: state === 'looking' && tries > 0 && heldBy === null ? nextTryAt!.toISOString() : null, usd: isKeeper ? usd : null,
       may: { propose: isShown && state === 'found' && mayWrite(viewer), refuse: (state === 'found' || state === 'unsure') && mayApprove(viewer), again: (state === 'found' || state === 'unsure') && mayWrite(viewer) },
     }
   })

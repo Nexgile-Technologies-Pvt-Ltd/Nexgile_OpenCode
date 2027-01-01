@@ -283,6 +283,15 @@ test('a right that ends in the middle: nothing is saved in their name, what they
     await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
     await steps(theirs, 1)
     expect((await readEntry(page, org, 'object/buyer')).title).toBe(before)
+    // the page knows it by now: what is not saved can be looked at, and no key begins anything more
+    await theirs.reload()
+    await steps(theirs, 1)
+    await box(theirs, 'object/buyer').focus()
+    for (const key of ['m', 'l', 'j']) await theirs.keyboard.press(key)
+    await expect(theirs.locator('[role="menu"], [data-map-picking]')).toHaveCount(0)
+    await expect(box(theirs, 'object/buyer')).toBeFocused()
+    await save(theirs).click()
+    await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
     await roleTo('editor')
     await theirs.locator('[data-save-again]').click()
     await saved(theirs)
@@ -400,7 +409,10 @@ test('a thing on which 12 numbers hang goes out with them, answers that take lon
   await menuOf(page, 'object/ticket', 'change')
   await expect(dialog(page, 'change').locator('[data-write="title"]')).toHaveValue(LONG.trim())
   expect(await layoutProblems(page)).toEqual([])
-  await page.keyboard.press('Escape')
+  // whoever takes it over as it was has changed nothing
+  await dialog(page, 'change').locator('[data-write-save="draft"]').click()
+  await expect(dialog(page, 'change')).toHaveCount(0)
+  await steps(page, 2)
   await save(page).click()
   await saved(page)
   expect(await layoutProblems(page)).toEqual([])
@@ -512,9 +524,10 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await box(page, 'object/shop-order').focus()
   await press('Enter')
   await tried(page, '1.000')
+  // the word that the page offers is marked, so what somebody types stands in its place
   await to('[data-link-word]')
-  await press('ControlOrMeta+a')
   await page.keyboard.type('brings')
+  await expect(page.locator('[data-link-word]')).toHaveValue('brings')
   await press('Enter')
   await steps(page, 1)
   await expect(page.locator('body:focus')).toHaveCount(0)
@@ -556,7 +569,10 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await expect(page.locator('[data-map-menu="number/turnover"] [data-entry-act]:focus')).toHaveCount(1)
   await press('Escape')
   await expect(box(page, 'number/turnover')).toBeFocused()
-  await press('m', 'End', 'Enter')
+  // End goes to the last line, also for somebody who presses it before the menu has given the first line the focus
+  await press('m', 'End')
+  await expect(at('[role="menu"] [data-entry-act="out"]')).toHaveCount(1)
+  await press('Enter')
   // a word speaks about it, so what becomes of that is said first
   await expect(dialog(page, 'out').locator('[data-take-out]')).toBeEnabled()
   await to('[data-take-out]')
@@ -570,6 +586,8 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await to('[data-desk-save]')
   await press('Enter', 'Enter')
   await saved(page)
+  // "not saved yet" stays nowhere, for somebody who reads the page with a screen reader
+  await expect(page.locator('[data-desk-said]')).toHaveText('')
   expect((await readEntry(page, org, 'number/buyers')).title).toBe('Customers')
   expect((await readEntry(page, org, 'thing/customer')).state).toBe('approved')
 })
@@ -635,7 +653,9 @@ test('a personal space: the first entry is made in the picture, and no word is a
   const named = `Space ${Date.now()}`
   try {
     await sendDrafts(page, space, [SMALL_MAP[0]!])
-    // the space of this person is kept from one run to the next, and there it counts already
+    // the space of this person is kept from one run to the next, and there it counts already, or another test has taken it out
+    const { state: before, revision } = await readEntry(page, space, 'object/buyer')
+    if (before === 'removed') await client.call('companyMap.decide', { params: { orgId: space.id, kind: 'object', entryId: 'buyer' }, body: { decision: 'bring_back', revision } })
     if ((await readEntry(page, space, 'object/buyer')).state !== 'approved') await approveAll(page, space, ['object/buyer'])
     await openGraph(page, space)
     // in the empty room of the picture, wherever what was made in the runs before stands, and there it stands
@@ -670,12 +690,18 @@ test('@speed a map of 1,000 entries is there within a second, and a change stand
   const words = Array.from({ length: 990 }, (_, n) => ({ kind: 'word' as const, content: { id: `word-${n}`, title: `Word ${n}`, description: `What we mean by it, number ${n}.`, source: { kind: 'person', ref: `Olivia ${n}` } } }))
   for (let at = 0; at < words.length; at += 330) await sendDrafts(page, org, words.slice(at, at + 330))
   const counts = browserName === 'chromium' && test.info().config.workers === 1 && (await budgetCounts(page))
-  const opens: number[] = []
-  for (let n = 0; n < (counts ? 20 : 3); n++) {
+  const open = async (): Promise<number> => {
     await page.goto(graphPath(org))
     // from the first byte of the page to the first box of the map on the screen
-    opens.push(await page.waitForFunction(() => document.querySelector('[data-stop]') && performance.now(), undefined, { polling: 'raf' }).then(async (one) => Math.round(Number(await one.jsonValue()))))
+    return page.waitForFunction(() => document.querySelector('[data-stop]') && performance.now(), undefined, { polling: 'raf' }).then(async (one) => Math.round(Number(await one.jsonValue())))
   }
+  const [size, onPhone, opens] = [page.viewportSize()!, [] as number[], [] as number[]]
+  // on a phone it is one thing with what goes with it, out of the same 1,000
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (let n = 0; n < (counts ? 20 : 3); n++) onPhone.push(await open())
+  await expect(page.locator('[data-map-around]')).toBeVisible()
+  await page.setViewportSize(size)
+  for (let n = 0; n < (counts ? 20 : 3); n++) opens.push(await open())
   await rests(page)
   const changed: number[] = []
   for (let n = 0; n < 10; n++) {
@@ -691,8 +717,9 @@ test('@speed a map of 1,000 entries is there within a second, and a change stand
   const pressed = Date.now()
   await save(page).click()
   await saved(page)
-  console.log(`[company map] 1,000 entries: content p95 ${percentile(opens, 0.95)} ms of ${opens.length}; a change stands in the picture after ${percentile(changed, 0.95)} ms (p95 of 10); saved after ${Date.now() - pressed} ms`)
+  console.log(`[company map] 1,000 entries: content p95 ${percentile(opens, 0.95)} ms of ${opens.length}, on a phone ${percentile(onPhone, 0.95)} ms; a change stands in the picture after ${percentile(changed, 0.95)} ms (p95 of 10); saved after ${Date.now() - pressed} ms`)
   if (!counts) return
   expect(percentile(opens, 0.95)).toBeLessThan(1_000)
+  expect(percentile(onPhone, 0.95)).toBeLessThan(1_000)
   expect(percentile(changed, 0.95)).toBeLessThan(200)
 })

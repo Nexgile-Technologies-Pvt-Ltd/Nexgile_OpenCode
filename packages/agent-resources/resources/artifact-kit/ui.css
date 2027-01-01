@@ -534,6 +534,12 @@
 	color: var(--ink);
 }
 
+/* The page one is on, also for whoever cannot tell the two colours of the words apart (WCAG 1.4.11) */
+.ui-nav-links a[aria-current="page"] {
+	text-decoration: underline 2px;
+	text-underline-offset: 0.4em;
+}
+
 .ui-nav--bar {
 	border-bottom: var(--border-width, 1px) solid var(--rule);
 }
@@ -1801,8 +1807,8 @@
 .ui-segmented > button {
 	flex: none;
 	min-height: 36px;
-	padding: 6px 16px;
-	border: 0;
+	padding: 5px 15px;
+	border: 1px solid transparent;
 	border-radius: var(--radius-pill);
 	background: transparent;
 	color: var(--ink-muted);
@@ -1820,6 +1826,8 @@
 .ui-segmented > button[aria-pressed="true"] {
 	background: var(--surface);
 	color: var(--ink);
+	/* an edge that can be seen: the ground alone is 1.1 to 1 */
+	border-color: var(--ink-muted);
 	box-shadow: var(--shadow-sm);
 }
 

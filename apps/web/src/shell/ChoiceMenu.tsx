@@ -55,7 +55,7 @@ export function ChoiceMenu({ id, sections, value, onChange, placeholder, classNa
                   key={item.id}
                   value={item.id}
                   textValue={item.label}
-                  className="relative flex min-h-9 cursor-pointer items-center gap-2 rounded-lg py-2 ps-2.5 pe-8 text-label-sm wrap-anywhere outline-hidden select-none data-[highlighted]:bg-fill-hover data-[highlighted]:inset-ring-1 data-[highlighted]:inset-ring-border data-[state=checked]:bg-accent-tint data-[state=checked]:font-medium data-[state=checked]:text-accent"
+                  className="relative flex min-h-9 cursor-pointer items-center gap-2 rounded-lg py-2 ps-2.5 pe-8 text-label-sm wrap-anywhere outline-hidden select-none data-[highlighted]:bg-fill-hover data-[highlighted]:hover:inset-ring-1 data-[highlighted]:hover:inset-ring-border data-[state=checked]:bg-accent-tint data-[state=checked]:font-medium data-[state=checked]:text-accent"
                 >
                   {item.icon}
                   {item.label}

@@ -7,9 +7,11 @@ import { rightsOf, splitsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import type { Meaning, Meant } from './meant.ts'
+import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
 import { PERIOD_HELP } from './periods.ts'
 import { placeOf } from './things.ts'
+import { usualOf } from './usual.ts'
 import { fold, Question, wordsOf, type Term } from './words.ts'
 
 /** So many letters of meanings go to a model at once, about 5,000 tokens. What is more than that is chosen by the words of the question. */
@@ -28,7 +30,7 @@ export const QUERY_RULES = [
   '- One SELECT with FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT. No SELECT inside of another one, no WITH, no UNION, no window functions, and no *: name the columns.',
   '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits the question, and work out a sum of your own only when no number does.',
   '- Over many rows: sum, avg, min, max, count(*), count(DISTINCT x), each with FILTER (WHERE …), and round and + - * / between them. A part of a whole: 100 * sum(x) FILTER (WHERE …) / sum(x).',
-  "- For each row: + - * /, days_between(a, b), and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, AND, OR, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
+  "- For each row: + - * /, days_between(a, b), hours_between(a, b) and minutes_between(a, b) for two columns with a time, and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, AND, OR, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
   `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare it with this year, and not when somebody asks for last year. A number counts only the days that you name. When its line speaks of days that end with the one on which we count, such as an order in 90 days, name all of them, the first and the last one too: during('2026-10-03 to 2026-12-31') for 31 December. The words are ${PERIOD_HELP}`,
   "- Groups by time: date_trunc('month', order_day), also with day, week, quarter and year. year(…), quarter(…), month(…) and weekday(…) bring the same month of several years together.",
   "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference between them, so you never work it out yourself.",
@@ -141,13 +143,14 @@ const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`
 
 function tellTable(askable: Askable, table: AskableTable, question: Question | null, named: ReadonlySet<string>): string {
   const names = openColumns(table)
-  const lines = names.map((name) => columnLine(name, table.fields[name]!))
+  const lines = names.map((name) => `${columnLine(name, table.fields[name]!)}${whereNames(askable, table, name)}`)
   const isLong = lines.reduce((sum, line) => sum + line.length, 0) > MOST_OF_TABLE
   // the key and what the numbers and links rest on is always there
   const needed = new Set([...table.key, ...askable.numbers.filter((one) => one.table === table.id).flatMap(({ day }) => day ?? []), ...askable.links.flatMap(({ from, to }) => [from, to].flatMap((side) => (side.table === table.id ? side.fields : [])))])
   const isTold = (name: string): boolean => !isLong || needed.has(name) || named.has(name.toLowerCase()) || (question !== null && question.fitsColumn(name, table.fields[name]!))
   const [full, short] = [names.filter(isTold), names.filter((name) => !isTold(name))]
   const numbers = askable.numbers.filter((one) => one.table === table.id)
+  const usual = usualOf(askable, table.id)
   return [
     `## ${table.name}: ${table.title}`,
     `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
@@ -155,6 +158,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
     ...acrossLines(askable, acrossOf(askable, table.id)),
+    ...(usual.length > 0 ? [`What counts here: most of these numbers take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
   ].join('\n')
 }
 const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
@@ -167,7 +171,7 @@ function kindOf(field: ObjectField): string {
     if (field.format === 'decimal') return field.currency !== undefined ? `amount in ${field.currency}` : field.currency_field !== undefined ? `amount in the currency that ${field.currency_field} names` : 'number'
     return 'text'
   }
-  return { integer: 'whole number', number: 'number', boolean: 'yes or no', object: 'several values', array: 'several values' }[field.type]
+  return { integer: 'whole number', number: 'number', boolean: 'TRUE or FALSE', object: 'several values', array: 'several values' }[field.type]
 }
 const RIGHTS: Readonly<Record<string, string>> = { show: 'show', group: 'group', add_up: 'add up', join: 'join' }
 
@@ -177,6 +181,16 @@ function columnLine(name: string, field: ObjectField): string {
   const words = (field.value_words ?? []).map(({ word, values: of }) => `${quoted(word)} stands for ${of.map((one) => quoted(String(one))).join(', ')}`)
   const title = field.title && fold(field.title) !== fold(name.replaceAll('_', ' ')) ? `${field.title}.` : ''
   return `- ${name} (${kindOf(field)}; ${rights.join(', ')}): ${title}${sentence(field.description)}${also(field.also ?? [])}${values}${words.length > 0 ? ` ${words.join('. ')}.` : ''}`.replace(/: +/, ': ').replace(/: $/, '')
+}
+
+/** Where the names of a code or a number stand, when they do not stand beside it. */
+function whereNames(askable: Askable, table: AskableTable, name: string): string {
+  const field = table.fields[name]!
+  if ((field.value_words ?? []).length > 0) return ''
+  // "North" is no code, and "N" is one
+  if (field.type === 'string' && field.enum?.some((one) => String(one).length > 3)) return ''
+  const names = namesElsewhere(askable, table, name)
+  return names ? ` What people call each of them stands in ${names.table.name}: ${sayNames(names, table.name, name)}` : ''
 }
 
 const numberLine = ({ name, title, description, unit, day, also: words, written: { formula, where } }: AskableNumber): string =>

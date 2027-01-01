@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
-import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { FOR_OTHERS, KIND_SWITCHES, SWITCHES_OF_KINDS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 /** The payload that platform-api renders the sample email of each type with. */
@@ -76,8 +76,8 @@ describe('the catalogue and its words', () => {
 
   test('CMP-8: a source that changed is told with what it means, and nobody is told in their own space that somebody else put something right', () => {
     const ofMap = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter((type) => type.startsWith('company_map.'))
-    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided', 'company_map.worse', 'company_map.wrong_found', 'company_map.wrong_answered'])
-    expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.worse', 'company_map.wrong_found', 'company_map.wrong_answered'])
+    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided', 'company_map.worse', 'company_map.wrong_found', 'company_map.wrong_answered', 'company_map.number_told', 'company_map.watch_stopped'])
+    expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.worse', 'company_map.wrong_found', 'company_map.wrong_answered', 'company_map.number_told', 'company_map.watch_stopped'])
     const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
     for (const what of ['stopped', 'asked', 'back']) expect(said('company_map.source_changed', { what, name: 'ERP' })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'ERP' } })
     for (const what of ['constructor', 'else', 3, undefined]) expect(said('company_map.source_changed', { what, name: 'ERP' })).toBeNull()
@@ -90,6 +90,36 @@ describe('the catalogue and its words', () => {
       expect(said('company_map.source_changed', { what, name: 'Sales handbook.docx', source: null })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'Sales handbook.docx' } })
     }
     expect(said('company_map.source_repaired', { name: null, source: null })).toEqual({ key: 'web.notifications.inbox.companyMap.paperRepaired', values: {} })
+  })
+
+  test('LST: the kinds of a part that is off are not listed, one of its switches brings them, and the others are always there', () => {
+    const listed = (...on: string[]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { switchesOn: new Set(on) as never }).map(({ type }) => type)
+    const nothingOn = new Set(listed())
+    const ofParts = NOTIFICATION_TYPES_PUBLIC.map(({ type }) => type).filter((type) => !nothingOn.has(type) && !FOR_OTHERS.has(type))
+    expect(ofParts).toEqual(NOTIFICATION_TYPES_PUBLIC.map(({ type }) => type).filter((type) => SWITCHES_OF_KINDS.some(([begins]) => type.startsWith(begins))))
+    expect(ofParts.length).toBeGreaterThan(20)
+    for (const [begins, switches] of SWITCHES_OF_KINDS) {
+      const its = ofParts.filter((type) => type.startsWith(begins))
+      expect({ begins, kinds: its.length > 0 }).toEqual({ begins, kinds: true })
+      for (const key of switches) expect({ key, listed: listed(key).filter((type) => its.includes(type)) }).toEqual({ key, listed: its })
+    }
+    expect(listed(...KIND_SWITCHES)).toEqual(typesListedFor(NOTIFICATION_TYPES_PUBLIC, undefined).map(({ type }) => type))
+    // a task's limits hold for every scheduled task, whether something from outside starts it or not (AUT-5)
+    for (const type of ['workspace.task_full', 'workspace.task_off', 'thread.needs_you', 'quota.warning', 'git.token_invalid', 'org.suspended']) expect({ type, always: nothingOn.has(type) }).toEqual({ type, always: true })
+  })
+
+  test('LST: a new kind of message says which switch its part has (SWITCHES_OF_KINDS), or that it has none (here)', () => {
+    // Specs and Studio have a say of their own, and so have the company map and the list of people of Benefit
+    const elsewhere = /^(specs|studio|company_map|guest|handover|feedback|automations|knowledge|benefit)\./
+    const withoutSwitch = [
+      'ai.connection_failing', 'api_token.expiring', 'billing.payment_failed', 'git.token_expiring', 'git.token_invalid', 'invitation.received', 'join_request.accepted', 'join_request.made',
+      'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'quota.warning', 'role_request.accepted', 'role_request.made', 'setup.handover_ending',
+      'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed',
+      'thread.coordinator_posted', 'thread.failed', 'thread.finished', 'thread.needs_you', 'thread.reminder', 'thread.turn_finished', 'workspace.asked_for', 'workspace.failed',
+      'workspace.retention_warning', 'workspace.task_full', 'workspace.task_off', 'workspace.transferred',
+    ]
+    const unsaid = typesListedFor(NOTIFICATION_TYPES_PUBLIC, { switchesOn: new Set() }).map(({ type }) => type).filter((type) => !elsewhere.test(type))
+    expect(unsaid.sort()).toEqual(withoutSwitch)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -330,6 +360,19 @@ describe('linesOf', () => {
     for (const not of [{}, { what: 'another', worse: 1 }, { what: 'version', worse: '2' }]) expect(words(not)).toBeNull()
   })
 
+  test('USE-6: a watched number is told with its value only to whoever may ask for it', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    const number = { title: 'Delivered on time', by: null, is: 'under', value: '93.1', limit: '95', before: '95.6', unit: '%' }
+    expect(words('company_map.number_told', number)).toMatchObject({ subject: 'Delivered on time', detail: { key: 'web.notifications.inbox.numberTold.under', values: { value: '93.1%', limit: '95%' } } })
+    expect(words('company_map.number_told', { ...number, value: '94.996' }).detail!.values.value).toBe('94.996%')
+    for (const [is, key] of [['over', 'over'], ['changes', 'changes'], ['no_value', 'noValue']] as const) expect(words('company_map.number_told', { ...number, is }).detail!.key).toBe(`web.notifications.inbox.numberTold.${key}`)
+    const closed = words('company_map.number_told', { ...number, title: null, value: null, limit: null, before: null, unit: null, by: 'Olivia Owner' })
+    expect(closed).toMatchObject({ detail: { key: 'web.notifications.inbox.numberTold.closed', values: { name: 'Olivia Owner' } } })
+    for (const is of ['constructor', 3, undefined]) expect(words('company_map.number_told', { ...number, is }).detail).toBeNull()
+    for (const why of ['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer']) expect(en[words('company_map.watch_stopped', { title: null, why }).detail!.key]).toBeString()
+    for (const why of ['constructor', 3, undefined]) expect(words('company_map.watch_stopped', { why }).detail).toBeNull()
+  })
+
   test('DRF-5: what became of an answer that somebody called wrong is told without a word of theirs', () => {
     const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { wrongId: 'x', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
     for (const [type, what, key] of [['found', 'found', 'wrongFound'], ['found', 'unsure', 'wrongUnsure'], ['answered', 'better', 'wrongBetter'], ['answered', 'right', 'wrongRight'], ['answered', 'refused', 'wrongRefused']] as const) expect(words(`company_map.wrong_${type}`, { what })).toEqual({ subject: null, detail: { key: `web.notifications.inbox.companyMap.${key}`, values: {} } })
@@ -338,8 +381,8 @@ describe('linesOf', () => {
 
   test('the notice about the company map is listed only where there is one', () => {
     const listed = (companyMap?: boolean) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap }).filter(({ type }) => type.startsWith('company_map.')).length
-    expect([listed(), listed(true), listed(false)]).toEqual([8, 8, 0])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 8)
+    expect([listed(), listed(true), listed(false)]).toEqual([10, 10, 0])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 10)
   })
 
   test('what is said of a plugin names it, and what is wrong', () => {

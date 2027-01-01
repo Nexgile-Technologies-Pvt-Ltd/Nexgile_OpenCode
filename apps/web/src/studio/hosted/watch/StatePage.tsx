@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, Search } from 'lucide-react'
 import type { StudioHostedBreak, StudioHostedDoor, StudioHostedLook, StudioHostedWatch } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDateTime, formatDateTimeRange, formatList, formatMonth, formatNumber, zoneName } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice, SECONDARY_BUTTON_CLASS } from '../../../pages/page-parts'
@@ -36,6 +37,7 @@ import { Days } from './Days'
 import { LimitsCard } from './LimitsCard'
 import { ToldCard } from './ToldCard'
 import { DOOR_ENDS, minutesOf, NOWS, percentOf, seesOf, spanOf, uptimeOfDays, WHATS, whyOf } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 const FLAG = 'studio.gaps.hst'
 export const UPTIME_GUIDE_URL = 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/hosted-runtime.md#uptime'
@@ -128,6 +130,7 @@ function Breaks({ client, orgId, orgSlug, now }: { client: StudioClient; orgId: 
     const { breaks, next, total } = await client.call('studio.hosted.breaks', { params: { orgId }, query: { find: asked, ...(after && { after }) } })
     return { items: breaks, nextCursor: next, total }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('breaks', status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
   const seen = useRef(now)
   useEffect(() => {
     if (seen.current === now) return
@@ -142,7 +145,7 @@ function Breaks({ client, orgId, orgSlug, now }: { client: StudioClient; orgId: 
       {(isSearched || total > 0 || words !== '') && (
         <div role="search" className="relative w-full max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={100} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t('studio.hosted.watch.find')} placeholder={t('studio.hosted.watch.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-break="" />
+          <LookFor id={id} dir="auto" maxLength={100} value={words} onLook={setWords} aria-label={t('studio.hosted.watch.find')} placeholder={t('studio.hosted.watch.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-break="" />
         </div>
       )}
       <SaidHere>{status === 'ready' && total > 0 && <p className="text-label-sm text-secondary" data-hosted-found={total}>{t(isSearched ? 'studio.hosted.watch.found' : 'studio.hosted.watch.count', { count: total, formatted: formatNumber(total) })}</p>}</SaidHere>
@@ -207,6 +210,7 @@ function Keys({ client, orgId, watch }: { client: StudioClient; orgId: string; w
     const { doors, next } = await client.call('studio.hosted.doors', { params: { orgId }, query: { ...(after && { after }) } })
     return { items: doors, nextCursor: next }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('doors', status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
   const now = JSON.stringify(watch.doors.map(({ id, state, looks }) => [id, state, looks]))
   const seen = useRef(now)
   useEffect(() => {

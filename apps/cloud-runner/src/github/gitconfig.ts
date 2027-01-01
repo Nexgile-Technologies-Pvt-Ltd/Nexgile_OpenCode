@@ -6,8 +6,7 @@
  * - `[credential]` and `[credential "<GITHUB_WEB_URL>"]`: an empty `helper` (clears any other helper), then
  *   `git-credential-nexgile`, with `useHttpPath` so the helper sees which repository Git asks for.
  * - `[url "<GITHUB_WEB_URL>/"] insteadOf = git@<host>:` and `ssh://git@<host>/`, so SSH remotes use HTTPS.
- * - Transport rules: `protocol.allow = never`, `protocol.https.allow = always`, and `protocol.http.allow = always`
- *   only in development and test (the plain-HTTP fake GitHub), so a `.gitmodules` or remote that uses `ext::`,
+ * - Transport rules: `protocol.allow = never`, `protocol.https.allow = always`, and plain HTTP only where `plain-http.ts` lets it, so a `.gitmodules` or remote that uses `ext::`,
  *   `file://`, `ssh://` or `git://` cannot make the runner's Git run a command or read a local folder.
  * - RUN-19: per GitLab or generic host of the workspace's connections, `[credential "<its URL>"]` with the same helper
  *   lines, and `[url "<its URL>/"] insteadOf = git@<host>:` and `ssh://git@<host>/` (a GitLab under a sub-path
@@ -30,6 +29,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { logEvent } from '../log.ts'
 import type { GitHubHost } from './host.ts'
+import { gitRuleFor, type PlainHttp } from './plain-http.ts'
 import type { DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const GITCONFIG_MARKER = '# Written by the Nexgile cloud runner at each start (RUN-03). Your own settings go in ~/.config/git/config.'
@@ -38,7 +38,7 @@ export interface GitConfigOptions {
   homeDir: string
   host: GitHubHost
   helpersDir: string
-  allowHttp: boolean
+  allowHttp: PlainHttp
   identity?: { name: string; email: string } | null
   /** RUN-19: the other hosts (`webBase` with its sub-path, and the host name SSH remotes use; null: no rewrite). */
   extraHosts?: ReadonlyArray<{ webBase: string; insteadOf?: string; sshHost: string | null; sshBase?: string; sshPort?: number }>
@@ -64,6 +64,7 @@ export function credentialHelperValue(helpersDir: string, platform: NodeJS.Platf
 export function renderGitConfig(opts: GitConfigOptions): string {
   const helper = credentialHelperValue(opts.helpersDir)
   const web = opts.host.webBase
+  const plain = gitRuleFor(opts.allowHttp)
   const q = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const lines = [
     GITCONFIG_MARKER,
@@ -88,7 +89,7 @@ export function renderGitConfig(opts: GitConfigOptions): string {
     '\tallow = never',
     '[protocol "https"]',
     '\tallow = always',
-    ...(opts.allowHttp ? ['[protocol "http"]', '\tallow = always'] : []),
+    ...(plain ? ['[protocol "http"]', `\tallow = ${plain}`] : []),
     ...(opts.devGitLabCa ? [`[http ${q(opts.devGitLabCa.url)}]`, `\tsslCAInfo = ${q(opts.devGitLabCa.caFile)}`] : []),
     ...(opts.identity ? ['[user]', `\tname = ${q(opts.identity.name)}`, `\temail = ${q(opts.identity.email)}`] : []),
     '',

@@ -24,7 +24,7 @@ From then on **you look after it** there. The channel hears of the workstream be
 nothing more until somebody else presses **Take it over**. One workstream can live in at most 10 channels, an organisation has at most 200 of them, and several can live in
 one channel.
 
-What of it is shown is what the channel shows under **Channels**: reports, code and cost. At first there is no code and no cost.
+What of it is shown is what the channel shows under **Channels**: reports, code and cost. At first there is no code and no cost. Of an AI model without a price it says that the cost is not known.
 
 ## What arrives in the channel
 

@@ -13,7 +13,7 @@
 import type { z } from 'zod'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, type ApiTokenNumberChoice, mostTokenDays, PERSONAL_TOKENS_MAX, scopeFits, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
-import { codeOf, detailsOf, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailsOf, invalidFields, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The days to choose from: fewer with a scope that a token has only for a while. */
 export const expiryDayChoices = (scopes: readonly ApiTokenScope[]): readonly number[] => {
@@ -242,8 +242,7 @@ export function tokenProblem(error: unknown): TokenProblem {
   if (code === 'feature_disabled') return { key: 'web.apiTokens.error.studioOff', field: 'scopes' }
   if (status === 403 || code === 'forbidden') return { key: 'web.apiTokens.error.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 /** The tokens of one organisation the tab lists: not revoked, the soonest to expire first. */

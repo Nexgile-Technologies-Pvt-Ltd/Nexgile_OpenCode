@@ -24,6 +24,8 @@ import { type DataEnv, isThere, openPlace } from './env.ts'
 import * as own from './own-accounts.ts'
 import type { OpenPlace } from './sessions.ts'
 import * as store from './store.ts'
+import { type HowItWas, NoTurn } from './turns.ts'
+import { longestOf, whyNoTurn } from './turns-said.ts'
 
 const TRY_LABEL = 'data-person-try'
 /** The calls of one way back together: the person waits in a small window. */
@@ -137,7 +139,7 @@ export async function endOwnSignIn({ authorizer, auditSink }: Pick<AppDeps, 'aut
     const there = await thereOf(env, orgId, row)
     const tokens: PersonTokens = await endSignIn(there.signIn, there.client, { code: query.code, verifier: begun.verifier, redirect: callbackOf(env) }, env.now(), there.rules, signal)
     const account: own.OwnAccount = { id: Bun.randomUUIDv7(), userId, account: null, setAt: new Date(env.now()), isEnded: false }
-    const name = await env.sessions.tryOut({ ...openWithOwn(env, orgId, row, account), access: () => Promise.resolve(tokens.access) }, signal).finally(() => env.sessions.forgetPerson(orgId, row.id, userId))
+    const name = await triedOut(env, { ...openWithOwn(env, orgId, row, account), access: () => Promise.resolve(tokens.access) }, row, userId, signal).finally(() => env.sessions.forgetPerson(orgId, row.id, userId))
     const before = await here(async (tx, now) => {
       const old = await own.lockedSecret(tx, { connectionId: now.id, userId })
       const kept = old?.value ? await opened(env, tx, old.id, old.value) : null
@@ -170,6 +172,26 @@ export async function dropOwnSignIn(env: DataEnv, orgId: string, row: store.Conn
   const tokens = await env.db.withOrg(orgId, (tx) => opened(env, tx, kept.id, kept.value), { name: 'data.own_given_back' })
   await hand(await thereOf(env, orgId, row), tokens)
 }
+
+/** Signs in once with what somebody has just entered. Rejects with a `SqlFailure`. It is a question to the source like any other one, so it takes a turn (ACR-9). */
+export async function triedOut(env: DataEnv, open: OpenPlace, row: store.ConnectionRow, userId: string, signal: AbortSignal): Promise<string | null> {
+  const turn = await env.turns.take({ orgId: open.orgId, connectionId: row.id, id: Bun.randomUUIDv7(), userId, isProgram: false, limitMs: longestOf(row), waitMs: TRY_WAITS_MS }, signal).catch((error: unknown) => {
+    throw error instanceof NoTurn ? new SqlFailure('not_sent', 'busy', whyNoTurn(error).message, true) : error
+  })
+  let how: HowItWas = null
+  try {
+    const name = await env.sessions.tryOut({ ...open, turn }, signal)
+    how = 'there'
+    return name
+  } catch (error) {
+    // that it does not take this account says nothing about the source
+    if (error instanceof SqlFailure && error.code === 'not_reachable') how = 'away'
+    throw error
+  } finally {
+    turn.give(how)
+  }
+}
+const TRY_WAITS_MS = 20_000
 
 // ── using it ──
 

@@ -20,6 +20,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { mayThere, TASK_LIMITED_BY, TASK_START_LIMITS, TRIGGER_CATALOGUE, type TaskWaitReason } from '@nexgile/platform-client'
 import { TASK_STARTS_PER_CALL, type TaskStart, type TaskStartResult } from '@nexgile/shared/threads/task-starts'
+import { orgHalted } from '../../authz/halted.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { placeFor } from '../../modules/runners/access.ts'
@@ -187,7 +188,8 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   let isSkipped = false
   for (const [taskId, limit] of full) if (!limit.waits) isSkipped = (await skipWaiting(tx, env, { workspaceId, taskId }, limit, waiting.find((m) => m.taskId === taskId)!.toldAt, now)) > 0 || isSkipped
   if (isSkipped) return { kind: 'again' }
-  if (!isOn(env, tx.orgId) || !env.flags.isEnabled(TASKS_START_FLAG, { orgId: tx.orgId })) return { kind: 'rest', reason: 'off' }
+  // a halted organisation: not handed to a runner that is still on its way down, either
+  if (!isOn(env, tx.orgId) || !env.flags.isEnabled(TASKS_START_FLAG, { orgId: tx.orgId }) || (await orgHalted(tx))) return { kind: 'rest', reason: 'off' }
 
   const mayStart = new Map<string, boolean>()
   const may = async (userId: string | null): Promise<boolean> => {

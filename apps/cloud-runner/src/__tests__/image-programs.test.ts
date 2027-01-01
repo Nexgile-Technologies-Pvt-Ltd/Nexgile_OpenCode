@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { RUNNER_HEAP_GROWTH_ENV, TOOL_ENV_UNSET } from '../tool-env.ts'
 
 const ROOT = join(import.meta.dir, '../../../..')
 /** The Debian package of each program, and the name it installs it under. */
@@ -92,5 +93,22 @@ describe.skipIf(process.platform === 'win32')('the package managers of a workspa
   test('npm and yarn, which do not know the setting, do not get it', () => {
     expect(run('npm')).toBe('--silent --package npm@11 npm install||')
     expect(run('yarn')).toBe('--silent --package corepack@0 yarn install||')
+  })
+})
+
+/** The long walk with a strict company (LST-3): fifty chats, and the kernel ended an app for want of memory that the runner held for nothing. */
+describe('the memory of the runner itself', () => {
+  const factor = new RegExp(`^ {4}${RUNNER_HEAP_GROWTH_ENV}=([0-9.]+)$`, 'm').exec(read('infra/Dockerfile.runner'))?.[1]
+  /** Bun does not start with a setting that it does not know: after a new version the runner would not either. */
+  const starts = (env: Record<string, string>) => Bun.spawnSync([process.execPath, '-e', '1'], { env: { PATH: process.env.PATH ?? '', ...env } }).exitCode === 0
+
+  test('is cleaned before it has doubled, with a setting that this Bun knows', () => {
+    expect(Number(factor)).toBeGreaterThan(1)
+    expect(Number(factor)).toBeLessThan(1.5)
+    expect([starts({ [RUNNER_HEAP_GROWTH_ENV]: factor! }), starts({ [`${RUNNER_HEAP_GROWTH_ENV}s`]: factor! })]).toEqual([true, false])
+  })
+
+  test('is its own matter: nothing that it starts gets the setting', () => {
+    expect(TOOL_ENV_UNSET).toContain(RUNNER_HEAP_GROWTH_ENV)
   })
 })

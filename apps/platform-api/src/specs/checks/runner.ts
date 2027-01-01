@@ -38,7 +38,7 @@ export class ChecksUnavailable extends Error {
 }
 
 export interface ChecksRunner {
-  run(files: SpecCheckFile[], options: Omit<SpecChecksOptions, 'secrets'>, test?: { fault?: 'throw' | 'hang' }): Promise<SpecChecksResult>
+  run(files: SpecCheckFile[], options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>, test?: { fault?: 'throw' | 'hang' }): Promise<SpecChecksResult>
   close(): void
 }
 

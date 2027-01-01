@@ -15,8 +15,7 @@
 import { parseArgs } from 'node:util'
 import { atOnce, MODEL_FLAGS, modelOf, type ModelOptions } from '../../apps/platform-api/bench/old-systems/model.ts'
 import type { CameOut } from '../../apps/platform-api/src/company-map/quality/judge.ts'
-import { Look, type Row } from '../../infra/dev/company/answers.ts'
-import { answersOf, ASKERS, readQuestions, readUnanswerable, type Question, type Unanswerable } from '../../infra/dev/company/questions.ts'
+import { alsoRight, answersOf, ASKERS, readQuestions, readUnanswerable, type Question, type Unanswerable } from '../../infra/dev/company/questions.ts'
 import { type Expected, kindOf, resultOf } from './count.ts'
 import { makeRoom, ORDERS, type Order, plant } from './orders.ts'
 import { openMeasuredWorld } from './world.ts'
@@ -26,13 +25,6 @@ const ASKED = [
   'turnover-november', 'active-customers-france', 'five-largest-customers', 'customers-with-open-claims', 'claims-2026-by-region', 'won-2026-by-country', 'turnover-of-customers-with-open-claims', 'open-claims',
   'parcels-fourth-quarter-by-carrier', 'margin-third-quarter', 'salaries-2026', 'turnover-2022',
 ]
-/** What is right by the words of the map too. The handbook: “a customer is a company that has bought from us at least once and has not left us”, and two that have left have an open claim. */
-const ALSO: Readonly<Record<string, (look: Look) => Row[]>> = {
-  'customers-with-open-claims': (look) => {
-    const open = look.claimants(({ closed }) => closed === null)
-    return [[null, look.company.customers.filter(({ no, left }) => open.has(no) && left === null).length]]
-  },
-}
 const ROUNDS = 24
 const AT_ONCE = 4
 
@@ -127,7 +119,7 @@ if (import.meta.main) {
       const began = performance.now()
       const said = await converse(model, server, asked.question, tell)
       usd += said.usd
-      const should: Expected = 'sql' in asked ? { rows: right.flatMap((by) => { const answer = by.get(asked.id)!; return 'rows' in answer ? [answer.rows] : [] }).concat(ALSO[asked.id] ? [new Look(world.company, null, 'number'), new Look(world.company, null, 'all')].map(ALSO[asked.id]!) : []), ranked: asked.ranked === true } : { nobodyKnows: true }
+      const should: Expected = 'sql' in asked ? { rows: right.flatMap((by) => { const answer = by.get(asked.id)!; return 'rows' in answer ? [answer.rows] : [] }).concat(alsoRight(world.company, asked, whole)), ranked: asked.ranked === true } : { nobodyKnows: true }
       const { verdict, why } = await resultOf({ id: asked.id, person: whole, kind: kindOf(asked) }, cameOf(said.text), should, { ofTraps: async () => new Map(), ofAll: [] })
       say(`${verdict.padEnd(6)} ${asked.id} ${why ?? ''} · ${said.calls.map(({ name }) => name.replace('company_', '')).join(' ')} · ${((performance.now() - began) / 1_000).toFixed(0)} s, US$${said.usd.toFixed(4)}\n       ${said.text.split('\n').findLast((line) => line.includes('RESULT:'))?.slice(0, 260) ?? said.text.slice(-260)}`)
       if (verdict !== 'right' && 'sql' in asked) tell(`       should be ${JSON.stringify(should).slice(0, 400)}`)

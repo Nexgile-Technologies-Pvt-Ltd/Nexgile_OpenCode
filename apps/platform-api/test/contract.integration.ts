@@ -339,6 +339,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.runtimes.create': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.get': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.rename': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.lookAtDelete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.delete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',

@@ -79,7 +79,8 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
       },
     }
     ;(window as WithMicrophone).madeUpMicrophone = microphone
-    navigator.mediaDevices.getUserMedia = async () => {
+    // Not on the object itself: WebKit makes a new one for `navigator.mediaDevices` once nobody holds the one of before
+    MediaDevices.prototype.getUserMedia = async () => {
       microphone.asked += 1
       if (microphone.refusal) throw new DOMException('made up', microphone.refusal)
       await context?.close()

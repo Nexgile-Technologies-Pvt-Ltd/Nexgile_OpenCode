@@ -420,7 +420,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     try {
       json = JSON.parse(text)
     } catch {
-      throw onTheWay(route, res) ?? new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
+      throw onTheWay(route, res) ?? new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id, method: route.method })
     }
     if (!validateResponses) return json
     const schema = route.response as z.ZodType
@@ -430,7 +430,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
         .slice(0, 5)
         .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
         .join('; ')
-      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response does not match the route schema (${where})`, routeId: route.id })
+      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response does not match the route schema (${where})`, routeId: route.id, method: route.method })
     }
     return result.data
   }

@@ -213,7 +213,10 @@ export async function storeUpdates(
   )
 }
 
-/** `storeUpdates` in a transaction already open for the document's organisation. */
+/**
+ * `storeUpdates` in a transaction already open for the document's organisation. The time of an update is the one at which it is stored, under the
+ * document's row lock, and not the one at which its transaction began to wait for it: so it stands on the right side of a revision (`onlyChangedBySince`).
+ */
 export async function storeUpdatesInTx(
   tx: OrgTx,
   documentId: string,
@@ -230,8 +233,8 @@ export async function storeUpdatesInTx(
   let total = 0
   for (const u of batch) {
     const [row] = await tx.named('specs.collab.persist.update')<{ id: string }>`
-      insert into spec_document_updates (org_id, document_id, "update", actor_user_id, source, source_ref)
-      values (${tx.orgId}, ${documentId}, ${u.update}, ${u.actorUserId}, ${u.source}, ${u.sourceRef ?? null})
+      insert into spec_document_updates (org_id, document_id, "update", actor_user_id, source, source_ref, created_at)
+      values (${tx.orgId}, ${documentId}, ${u.update}, ${u.actorUserId}, ${u.source}, ${u.sourceRef ?? null}, clock_timestamp())
       returning id::text as id`
     lastId = BigInt(row?.id ?? '0')
     total += u.update.byteLength

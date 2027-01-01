@@ -2,7 +2,7 @@
 import type { AnswerPoints } from '@nexgile/shared/databases/answer'
 import { isInTime } from '@nexgile/shared/databases/answer-words'
 
-export { changeOf, isInTime, isPercent, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+export { changeOf, isInTime, isPercent, isSafe, numberInWords, olderInWords, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 
 /** At most this many stand beside each other as columns with their numbers above. */
 export const COLUMNS_AT_MOST = 12
@@ -17,4 +17,11 @@ export function formOf(points: AnswerPoints, row: 'first' | 'last' | 'all', widt
   const hasRoom = width >= points.labels.length * (longest * CHAR + GAP)
   if (points.labels.length <= COLUMNS_AT_MOST && hasRoom && values.every((value) => value === null || Number(value) >= 0)) return 'columns'
   return points.labels.length > COLUMNS_AT_MOST && isInTime(points, row) ? 'line' : 'bars'
+}
+
+/** "00:04 today", or the day with its time. */
+export function timeOfDay(iso: string, language: string, t: (key: string, values: Record<string, string>) => string, now: Date = new Date()): string {
+  const at = new Date(iso)
+  const time = new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(at)
+  return at.toDateString() === now.toDateString() ? t('dataAnswer.from.today', { time }) : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
 }

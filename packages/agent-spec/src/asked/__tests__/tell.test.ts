@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { BusinessObject, PackageNumber } from '../../schema/index.ts'
 import { askableOf, checkQuestion, MOST_TOLD, QUERY_RULES, tellNamed, tellTables, type Askable } from '../index.ts'
 import { isWordFor } from '../words.ts'
-import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
+import { ASKABLE, FIGURES, said, TABLES, TODAY } from './world.ts'
 
 const COLUMNS = Array.from({ length: 40 }, (_, at) => `column_${at}`)
 /** Sixty tables of forty columns, among them the six of the example. */
@@ -29,6 +29,53 @@ describe('what a model is told', () => {
   })
   test('no column that nobody may touch, no name of the database, and no rule about rows', () => {
     for (const hidden of ['bank_account', 'sales_person', 'iban', 'rep_mail', 'trade.orders', 'net_amt', 'role:', 'person.email']) expect(all.text).not.toContain(hidden)
+  })
+  test('a code by which one may group says where its name stands, and only where that is so', () => {
+    const order = FIGURES.objects.order!
+    const text = (more: object = {}, name: object = {}): string => {
+      const objects = {
+        ...FIGURES.objects,
+        order: { ...order, fields: { ...order.fields, channel: { type: 'string', title: 'Channel', agents_may: ['show', 'group', 'join'], ...more } } },
+        'channel-name': { ...order, id: 'channel-name', title: 'Names of channels', key: ['code'], fields: { code: { type: 'string', agents_may: ['show', 'group', 'join'] }, name: { type: 'string', agents_may: ['show', 'group'], ...name } }, questions: { ...order.questions!, also: [] } },
+      } as unknown as Record<string, BusinessObject>
+      const links = { ...FIGURES.links, 'order-channel': { ...Object.values(FIGURES.links)[0]!, id: 'order-channel', from: { object: 'order', fields: ['channel'] }, to: { object: 'channel-name', fields: ['code'] }, many: 'from', when: undefined } } as typeof FIGURES.links
+      return tellTables(askableOf({ ...FIGURES, objects, links }, [...TABLES, 'channel-name'], TODAY), []).text
+    }
+    expect(text()).toContain('- channel (text; show, group, join) What people call each of them stands in channel_name: JOIN channel_name ON channel_name.code = order.channel, and group by channel_name.name.\n')
+    for (const [more, name] of [[{ agents_may: ['show', 'join'] }], [{ enum: ['web', 'shop', 'phone'] }], [{ value_words: [{ word: 'web', values: ['10'] }] }], [{}, { agents_may: ['show'] }], [{}, { agents_may: 'never' }]] as const) expect(text(more, name)).not.toContain('What people call each')
+  })
+  test('the names of a thing stand in a table of their own, one for each language: its number says where, and so does the refusal to group by it', () => {
+    const { product } = FIGURES.objects
+    const withNames = (key: string[], own: object = {}): typeof FIGURES => {
+      const { name: _name, ...fields } = product!.fields
+      const texts = { product_no: { type: 'string', agents_may: ['show', 'join'] }, language: { type: 'string', agents_may: ['show', 'group'], ...own }, name: { type: 'string', agents_may: ['show', 'group'] } }
+      const objects = { ...FIGURES.objects, product: { ...product!, fields }, 'product-name': { ...product!, id: 'product-name', title: 'Names of products', key, fields: texts, questions: { ...product!.questions!, also: [] } } } as unknown as Record<string, BusinessObject>
+      return { ...FIGURES, numbers: {}, objects, links: { ...FIGURES.links, 'name-product': { ...Object.values(FIGURES.links)[0]!, id: 'name-product', from: { object: 'product-name', fields: ['product_no'] }, to: { object: 'product', fields: ['product_no'] }, many: 'from', when: undefined } } } as typeof FIGURES
+    }
+    const askable = askableOf(withNames(['product_no', 'language']), [...TABLES, 'product-name'], TODAY)
+    const way = 'JOIN product_name ON product_name.product_no = product.product_no, and group by product_name.name. product_name has one row for each language, so choose one in WHERE (product_name.language = …): of several languages the one of the question.'
+    expect(tellTables(askable, []).text).toContain(`What people call each of them stands in product_name: ${way}`)
+    expect(said('select product_no, count(*) from product group by product_no', askable)).toEqual([`not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables. Write ${way}`])
+    expect(said("select product_name.name, count(*) from product join product_name on product_name.product_no = product.product_no where product_name.language = 'E' group by product_name.name", askable)).toEqual([])
+    // one name for each needs no choice, and a language that nobody may ask for can be chosen by nobody
+    expect(tellTables(askableOf(withNames(['product_no']), [...TABLES, 'product-name'], TODAY), []).text).toContain('and group by product_name.name.\n')
+    expect(tellTables(askableOf(withNames(['product_no', 'language'], { agents_may: 'never' }), [...TABLES, 'product-name'], TODAY), []).text).not.toContain('What people call each')
+    // where the name stands beside the number, nobody is sent away
+    expect(tellTables(askableOf({ ...withNames(['product_no', 'language']), objects: { ...withNames(['product_no', 'language']).objects, product: product! } } as typeof FIGURES, [...TABLES, 'product-name'], TODAY), []).text).not.toContain('What people call each')
+  })
+  test('what most numbers of a table leave out is said of the table, for whoever counts there without one', () => {
+    const turnover = FIGURES.numbers.turnover!
+    const text = (...wheres: Array<string | undefined>): string => {
+      const numbers = Object.fromEntries(wheres.map((where, at): [string, PackageNumber] => [`made-${at}`, { ...turnover, id: `made-${at}`, title: `Made ${at}`, where } as PackageNumber]))
+      return tellNamed(askableOf({ ...FIGURES, numbers }, TABLES, TODAY), ['order']).text
+    }
+    const line = (...conditions: string[]): string => `What counts here: most of these numbers take only the rows with ${conditions.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`
+    expect(text('state != "cancelled"', 'state != "cancelled"')).toContain(line("state != 'cancelled'"))
+    // each condition counts alone, and " and " inside of a text or of brackets divides nothing
+    expect(text('state != "cancelled" and region != "salt and sand"', 'region != "salt and sand" and net_amount > 0', 'region != "salt and sand" and state != "cancelled"')).toContain(line("state != 'cancelled'", "region != 'salt and sand'"))
+    expect(text('(net_amount > 0 and region == "DE") and state != "cancelled"', 'state != "cancelled"', 'net_amount > 0')).toContain(line("state != 'cancelled'"))
+    // one number alone, a choice, and what the smaller part of them says hold for nobody else
+    for (const wheres of [['state != "cancelled"'], ['state != "cancelled"', undefined], ['state == "open" or net_amount > 0', 'state == "open" or net_amount > 0'], ['state != "cancelled"', 'state != "cancelled"', undefined, undefined, undefined]]) expect(text(...wheres)).not.toContain('What counts here')
   })
   test('the same text for the same map, whatever is asked, so that a vendor reads it once', () => {
     expect(tellTables(ASKABLE, ['How many complaints?']).text).toBe(all.text)

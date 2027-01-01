@@ -64,6 +64,7 @@ const now = async (id: string, who: Person = x.P.editor, of = page): Promise<Dat
 const to = async (iso: string, moreMs = 0): Promise<void> => {
   x.w.clock.now = Date.parse(iso) + moreMs
   await x.w.t.admin`update user_sessions set idle_expires_at = '2028-01-01', absolute_expires_at = '2028-01-01'`
+  await x.halfAMinute()
 }
 /** What the workers do until nothing is left. Answers how many questions they had. */
 async function work(env: DataEnv = x.env): Promise<number> {

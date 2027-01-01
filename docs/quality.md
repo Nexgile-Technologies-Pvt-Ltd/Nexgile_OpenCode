@@ -304,7 +304,8 @@ manual checks run before each release.
 | No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
 | No bar that stays in the window lies over what the keyboard is on (2.4.11): the page moves it clear by itself (`packages/ui/src/lib/focus-clear.ts`) | Tab and Shift+Tab through a page, `expectNoBarOver` | `packages/ui/src/lib/__tests__/focus-clear.browser.test.ts`, `apps/web/e2e/studio/members-use.e2e.ts`, `judged-rules.e2e.ts` |
-| Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`) | a press on a button at the lower edge of the window, in a page of its own and in a long form of the Console | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/connection.e2e.ts` |
+| Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`), and once more when the keyboard goes back to the button, as after a new sign-in | a press on a button at the lower edge of the window, in a page of its own and with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
+| What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`, and in the Console `<Said isResult>`. It also holds for whoever presses a slow button again, and nothing moves for whoever has gone on to write in a field | what stands in the window before and after the press, with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
@@ -354,6 +355,21 @@ Conventions for web pages, on top of the desktop's above:
   `packages/ui/src/lib/second-click.ts` drops a second click where another button has come or moved to that place since the first (Undo goes,
   **New item** moves up), and where the same button has other words by then (**Close the note** turns into **Open it again**), in the whole web
   app and the whole Console. Enter that is held down stops there too. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
+- **A press means what stood there a third of a second ago.** When a line comes into a list by itself, a colleague takes one away, or a button
+  turns into another one in that moment, `packages/ui/src/lib/moved-under.ts` drops the press of a mouse, a finger or the keyboard. It is off where
+  `navigator.webdriver` says that a program presses, as in our browser tests; the tests for it take that away.
+- **A shortcut asks for the letter of a key with `latinOf(event)`** (`packages/ui/src/lib/letter-key.ts`), never with `event.key === 'j'`, which nobody
+  with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
+- **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
+  with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
+  were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
+  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`. A `<details>` is open again without more.
+- **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document
+  itself (`firstFiles()` of `@nexgile/ui/first-files`, a plugin of each Vite config) then load the page again once its address answers, with longer and
+  longer waits, and say what is wrong from the third time on. A style sheet alone is asked for without that. The Runtime lets these lines in by their
+  sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for `fetchCode` and `OpenPage`.
+- **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
+  `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the
@@ -368,11 +384,28 @@ Conventions for web pages, on top of the desktop's above:
   Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
   320 px. Every other test can ask too (`apps/web/e2e/README.md`).
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
-  box to tick, a switch, the sign on a button and the line of the focus. axe looks
-  only at words, so the same two tests ask each page, in light and in dark
-  (`packages/ui/src/lib/pale-parts.ts`). The colours come out of
+  box to tick, a switch, the sign on a button, a bar, a dot and the line of the
+  focus. axe looks only at words, so the same two tests ask each page, and
+  `specs-every-page.e2e.ts` each page of Specs, in light and in dark
+  (`packages/ui/src/lib/pale-parts.ts`). In the theme's colours a bar or a dot is
+  `bg-accent`, `bg-info-mark`, `bg-success-mark` or `bg-destructive-mark`. The colours come out of
   `packages/shared/src/config/theme-roles.ts`, which holds them for every theme, on
-  every surface and on a card in the tint of a status.
+  every surface and on a card in the tint of a status. The entry on which one
+  stands in a menu or in a list to choose from has a line at its beginning
+  (`packages/ui/src/styles/base.css`): a ring of its own hides that line, so it may
+  only be there under the mouse.
+- **What is chosen can be told from what is not**, also without seeing colours
+  well: a tab, a filter, a view and the page one is on (`aria-selected`,
+  `aria-pressed`, `aria-checked`, `aria-current` on a button or a link) have a line
+  under them from the same file. A pale ground and words in another colour are not
+  enough. An element that shows it in a way of its own, such as a drawn circle, says
+  `inset-shadow-none`. A row or a card that is open says `chosen-row`, or has
+  `border-accent` as its edge. `palePartsOf(page, { chosen: true })` compares each
+  with one beside it; `specs-every-page.e2e.ts` asks it on every page of Specs.
+- **A line takes the colour of the focus** (`border-accent`, `ring-accent`,
+  `outline-accent`, `var(--focus-ring)`), never the one of a filled button
+  (`--accent-solid`), which is under 3 to 1 on a dark page in six of the themes.
+  `scripts/__tests__/color-classes.test.ts` is red for a new one.
 
 Screen readers, real phones, the shortcut table, text spacing outside Studio and
 the Console, and contrast in custom themes are checked by hand before each
@@ -388,10 +421,10 @@ request over a budget fails with the table.
 
 | Budget | Value | Measured (28 Dec 2026) |
 |---|---|---|
-| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
-| Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
-| Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
+| Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~247 KB (1 Jan) |
+| Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~147 KB (1 Jan) |
+| Shell initial CSS | 300 KB | ~300 KB (1 Jan) |
+| Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,600 KB (1 Jan) |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
 before a page shows (`apps/web/src/shell/api-routes.ts`). The client loads the
@@ -423,6 +456,16 @@ The schemas that every page loads are one file, `schemas-shell`
 (`apps/web/build/schema-chunk.ts`). The first budget counts the files without the
 lists of what is fetched with a page; those lists are bytes too, so a page with
 hundreds of files of its own is better asked for from a file of its area.
+
+Each part of a page asks for its own answer, and one that comes late would push down what
+stands below it: the button that somebody is about to press would be somewhere else. In
+Studio and in the Console, what comes together with a part that waits and stands below it
+is therefore not seen yet, for two seconds at the most and until the person does something
+(`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
+A part that shows with a switch has nothing in its place before the switches have come: give
+that place `data-answer-waits` while `useFlagOffByDefault` says `wait`. `studio/jumps.e2e.ts` and the
+Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
+that nothing moves. [What jumps](../apps/web/e2e/README.md#what-jumps) tells it for any other page.
 
 What opens over or beside a page with a press (the connections of a project, a work
 item beside its list, a box of the design map, the form for an AI provider) can be as

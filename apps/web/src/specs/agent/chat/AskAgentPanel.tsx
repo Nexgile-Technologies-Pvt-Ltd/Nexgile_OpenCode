@@ -57,6 +57,7 @@ import { useSession } from '../../../shell/session'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
+import { NotRead, useChoices, type Choices } from '../../components/choices'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { pasteQuestion } from '../../markdown-paste'
@@ -1794,26 +1795,21 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   else if (ref) (ref as { current: T | null }).current = value
 }
 
-/** AGT-4.3: the project's members the picker offers, read when it first opens, by name. */
-function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson[] | null {
-  const [people, setPeople] = useState<MentionPerson[] | null>(null)
-  useEffect(() => {
-    if (!wanted || !pick || people !== null) return
-    let stale = false
-    allMembers(pick.client, pick).then(
-      (items) => {
-        if (!stale) setPeople(items.flatMap((m) => (m.displayName && !m.accountDeleted ? [{ userId: m.userId, name: m.displayName }] : [])))
-      },
-      () => {
-        // the items can still be picked
-        if (!stale) setPeople([])
-      },
-    )
-    return () => {
-      stale = true
-    }
-  }, [pick, wanted, people])
-  return people
+/** AGT-4.3: the project's members the picker offers, read when it first opens, by name. The items can still be picked where they could not be read. */
+function usePeople(pick: PickSource | undefined, wanted: boolean): Choices<MentionPerson> {
+  const [hasAsked, setHasAsked] = useState(wanted)
+  if (wanted && !hasAsked) setHasAsked(true)
+  const { client, orgId, projectId } = pick ?? {}
+  return useChoices<MentionPerson>(
+    'people',
+    useMemo(
+      () =>
+        hasAsked && client && orgId && projectId
+          ? async () => (await allMembers(client, { orgId, projectId })).flatMap((m) => (m.displayName && !m.accountDeleted ? [{ userId: m.userId, name: m.displayName }] : []))
+          : null,
+      [hasAsked, client, orgId, projectId],
+    ),
+  )
 }
 
 export interface AgentSkillsSource {
@@ -2124,7 +2120,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           documentId={null}
           client={pick.client}
           kinds={CHAT_PICK_KINDS}
-          people={people}
+          people={people.items}
+          peopleNotRead={<NotRead choices={people} />}
           title={t('specs.agent.chat.refs.pickerTitle')}
           typedSoFar={typedSoFar}
           onChoose={(target, heading, tell) => {

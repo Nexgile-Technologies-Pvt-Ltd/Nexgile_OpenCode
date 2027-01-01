@@ -259,7 +259,7 @@ describe('a settings file that is changed while the program works', () => {
       writeFileSync(file, SOUND)
       const settings = readSettings(file, ENV)
       expect(settings.fileDigest).toBe(digestOfSettings(SOUND))
-      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))) }, 5)
+      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))), env: ENV }, 5)
       const wait = async (count: number) => {
         for (const until = Date.now() + 5000; lines.length < count && Date.now() < until; ) await Bun.sleep(5)
         await Bun.sleep(40)

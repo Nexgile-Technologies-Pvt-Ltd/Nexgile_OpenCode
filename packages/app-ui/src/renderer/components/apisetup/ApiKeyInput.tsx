@@ -11,6 +11,7 @@
  */
 
 import { KEY_FIELD } from '@nexgile/ui/key-field'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { searchItems } from '@nexgile/shared/search'
 import { ErrorNote } from "@/components/ui/error-note"
 import { useState, useEffect, useCallback, useRef } from "react"
@@ -478,7 +479,7 @@ export function ApiKeyInput({
 
   // Provider-specific placeholders from the active preset
   const activePresetObj = presets.find(p => p.key === activePreset)
-  const apiKeyPlaceholder = activePresetObj?.placeholder
+  const apiKeyPlaceholder = builtIn(activePresetObj?.placeholder)
     ?? (providerType === 'google' ? 'AIza...'
     : providerType === 'pi' ? 'pi-...'
     : providerType === 'openai' ? 'sk-...'

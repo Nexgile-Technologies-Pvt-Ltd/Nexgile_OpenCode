@@ -1,5 +1,5 @@
 /** The list of the step Rules for what agents may be asked (DAT-4): the tables and the numbers with one meaning, found by their names, other words and columns. */
-import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Database, Search, TriangleAlert } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -13,6 +13,7 @@ import type { MapKey } from '../map-entry'
 import { FIELD, Problem } from '../parts'
 import { keyText, sameKey } from '../place'
 import { searchIn, type AskedSnapshot } from './asked-store'
+import { useKeptMost } from '../../kept-place'
 
 /** So many are drawn at first in each group, and with each press more. */
 const ROWS = 200
@@ -77,7 +78,7 @@ const named = (names: readonly string[]): string => (names.length <= COLUMNS_NAM
 function Group<T>({ title, name, rows, children }: { title: string; name: string; rows: readonly T[]; children(row: T): ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [many, setMany] = useState(ROWS)
+  const [many, setMany] = useKeptMost(`asked.${name}`, ROWS)
   if (rows.length === 0) return null
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5" data-asked-group={name}>

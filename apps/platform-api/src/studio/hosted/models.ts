@@ -13,6 +13,7 @@ import { leave } from '../../modules/installation/gate.ts'
 import { isSameKey, openKeys, trialOfModelsKey } from './keys.ts'
 import type { TrialModel, TrialsConfig } from './settings.ts'
 import { CALL_MS, readTrial } from './store.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /** The Runtime adds `/v1/messages`. */
 export const TRIAL_MODELS_PATH = '/api/v1/studio-trial-models'
@@ -143,7 +144,7 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   if (pathname !== `${TRIAL_MODELS_PATH}/v1/messages` || request.method !== 'POST') return no(404, 'not_found_error', 'There is nothing at this address.')
   const key = request.headers.get('x-api-key') ?? ''
   const trialId = trialOfModelsKey(key)
-  for (const who of [`ip:${meta.clientIp}`, ...(trialId ? [trialId] : [])]) {
+  for (const who of [`ip:${networkOf(meta.clientIp)}`, ...(trialId ? [trialId] : [])]) {
     const { allowed, resetAt } = await deps.rateLimitStore.hit(`trial-models:${who}`, who === trialId ? TRIAL_MODEL_CALLS.limit : TRIAL_MODEL_CALLS.limit * 10, TRIAL_MODEL_CALLS.windowSeconds)
     if (!allowed) return no(429, 'rate_limit_error', 'These are too many calls in a minute.', { 'retry-after': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) })
   }

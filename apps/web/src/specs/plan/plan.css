@@ -45,7 +45,7 @@
 .plan-progress { display: inline-flex; flex: none; align-items: center; gap: .5rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.75rem; white-space: nowrap; }
 .plan-progress > i { display: block; width: 4.5rem; height: .3125rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--border-control) 40%, transparent); }
 .plan-progress > i > i { display: block; height: 100%; border-radius: inherit; background: var(--product-specs); }
-.plan-progress[data-plan-progress='done'] > i > i { background: var(--success-solid); }
+.plan-progress[data-plan-progress='done'] > i > i { background: var(--success-text); }
 @media (forced-colors: active) {
   /* Firefox leaves the grey of the track, on which the theme's own colour is hard to see */
   .plan-progress > i { outline: 1px solid CanvasText; background: Canvas; }

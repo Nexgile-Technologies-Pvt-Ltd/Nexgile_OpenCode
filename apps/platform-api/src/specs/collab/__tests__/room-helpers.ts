@@ -49,6 +49,8 @@ export interface TestConn extends CollabConnection {
   /** The client's copy of the document, kept from the frames it was sent. */
   doc: Y.Doc
   accessFrames: string[]
+  /** What it was told of the storing: false while the room holds what was written. */
+  storedFrames: boolean[]
 }
 
 let seq = 0
@@ -69,6 +71,7 @@ export function conn(user: string, access: 'write' | 'read' = 'write', guest = f
     closedWith: null,
     doc,
     accessFrames: [],
+    storedFrames: [],
     send(frame) {
       this.frames.push(frame)
       const d = decoding.createDecoder(frame)
@@ -79,7 +82,7 @@ export function conn(user: string, access: 'write' | 'read' = 'write', guest = f
         if (kind !== 0) Y.applyUpdate(doc, payload, 'server')
       } else if (type === SPECS_COLLAB_MESSAGE.access) {
         this.accessFrames.push(`${decoding.readVarString(d)}:${decoding.readVarString(d)}`)
-      }
+      } else if (type === SPECS_COLLAB_MESSAGE.stored) this.storedFrames.push(decoding.readVarUint(d) === 1)
     },
     close(code, reason) {
       this.closedWith = { code, reason }
@@ -101,6 +104,8 @@ export class MemoryStorage implements RoomStorage {
   batches = 0
   compactions = 0
   mode: 'ok' | 'locked' | 'gone' | 'fail' = 'ok'
+  /** A database that does not answer yet: storing waits for it. */
+  waits: Promise<void> | null = null
   /** The Markdown copy: what was written, by whom, and switches for a document over its limit and a failing write. */
   markdown = SEED
   revision = 1
@@ -118,6 +123,7 @@ export class MemoryStorage implements RoomStorage {
     afterId = 0n,
     receivedAt?: number,
   ): Promise<StoreResult> {
+    await this.waits
     if (this.mode === 'fail') throw new Error('database unavailable')
     this.receivedAt.push(receivedAt)
     if (this.mode === 'locked' && batch.some((b) => b.source === 'person')) return { stored: false, reason: 'locked' }

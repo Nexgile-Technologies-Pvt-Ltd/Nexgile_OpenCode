@@ -16,10 +16,9 @@ import type { AppDeps } from '../../../http/deps.ts'
 import type { GitRemote } from '../../../specs/repo-sync/git-fetch.ts'
 import { productOf } from '../bitbucket/place.ts'
 import { rulesOf } from '../connections.ts'
-import { GitHubError, isGitHubUnavailable } from '../github/client.ts'
-import { GitHubTokenRefusedError } from '../github/tokens.ts'
+import { GitHubError } from '../github/client.ts'
 import { HostUnavailableError, sendGitLab, type FetchRules } from '../gitlab.ts'
-import { ownAccess } from '../person/at-server.ts'
+import { noAccessAtGitHub, ownAccess } from '../person/at-server.ts'
 import { basic } from '../person/host-git.ts'
 import { HostAway } from '../person/hosts.ts'
 import { PersonRefusal } from '../person/words.ts'
@@ -97,9 +96,7 @@ async function atGitHub(deps: AppDeps, orgId: string, repository: SignedReposito
       }
     }
   } catch (err) {
-    if (isGitHubUnavailable(err)) throw new HostAway('GitHub did not answer.')
-    if (err instanceof GitHubError || err instanceof GitHubTokenRefusedError) throw new PersonRefusal(403, 'GitHub does not let the organisation\'s App read this repository.')
-    throw err
+    throw noAccessAtGitHub(err)
   }
   return said
 }

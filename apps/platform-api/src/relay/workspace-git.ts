@@ -23,6 +23,7 @@ import { readImportToken, runnersApiBase } from '../specs/code-imports/token.ts'
 import { GitRelayError } from './git-errors.ts'
 import { bodyStays, clonePathOf, readGitRequest, type GitRequest, type GitRequestMethod } from './git-requests.ts'
 import { gitRefusal, withLastWord } from './git-wire.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 export const GIT_RELAY_PATH = '/api/v1/git-relay'
 export const GIT_RELAY_ROUTE_ID = 'git.relay'
@@ -107,7 +108,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     deps.metrics.rateLimitRefusals.inc({ route: GIT_RELAY_ROUTE_ID })
     return no(429, 'Too many requests to the relay. Try again in a minute.', { 'Retry-After': String(Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))) })
   }
-  const flooded = await tooMany(`ip:${c.get('clientIp')}`, GIT_RELAY_PER_ADDRESS_MINUTE)
+  const flooded = await tooMany(`ip:${networkOf(c.get('clientIp'))}`, GIT_RELAY_PER_ADDRESS_MINUTE)
   if (flooded) return flooded
 
   const token = tokenIn(raw.headers)

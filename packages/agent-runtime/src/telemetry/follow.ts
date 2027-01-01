@@ -12,8 +12,9 @@ export interface Receiver {
   /** An event that waits for longer is given up. Without it, all of them wait for as long as it takes. */
   readonly keepMs?: number
   /**
-   * Sends events of one area, and calls `had` for those that the receiver has, with what has to be written in the same transaction. It
-   * rejects when the rest has to be sent later. Those that are gone are among them, so that they can be skipped.
+   * Sends events of one area, and calls `had` for those that the receiver has, with what has to be written in the same transaction: it is
+   * written once for each event, whatever happens. It rejects when the rest has to be sent later. Those that are gone are among them, so that
+   * they can be skipped.
    */
   send(areaId: string, events: readonly UnsentEvent[], had: Had, signal: AbortSignal): Promise<void>
 }
@@ -34,6 +35,9 @@ export interface FollowerOptions {
   /** Something is wrong here and not at the receiver, such as a database that is away. */
   onError(err: unknown): void
 }
+
+/** Another program goes on with the same events, because this one stood still for longer than it may take. */
+class Overtaken extends Error {}
 
 /** How often it looks for something new. */
 const LOOK_MS = 2000
@@ -108,13 +112,20 @@ export class Follower {
         const had: Had = async (some, and) => {
           if (some.length === 0) return
           await store.inArea(areaId, async (tx) => {
-            await deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id))
-            await and?.(tx)
+            const waited = await deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id))
+            if (!and) return
+            // what it counts would count twice. Those that the other program does not have yet wait on, and are counted with the next ones
+            if (waited < new Set(some.map(({ id }) => id)).size) throw new Overtaken()
+            await and(tx)
           }, 'telemetry.sent')
         }
         try {
           await receiver.send(areaId, events, had, this.over.signal)
         } catch (err) {
+          if (err instanceof Overtaken) {
+            this.takenUntil = 0
+            return false
+          }
           if (err instanceof NotSent && this.away.isAway(this.name, err.code, areas)) await this.giveUp()
           throw err
         }

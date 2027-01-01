@@ -3,6 +3,7 @@
  * better map. The next program goes on. What was said and answered with 200 is not lost, a change stands once at its entry, and each message goes out once.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { doorTo, numbersFrom } from '../../../../test/helpers/kills.ts'
 import { spawnOnDb } from '../../../../test/helpers/platform-db.ts'
 import type { PlatformProcess } from '../../../../test/helpers/process.ts'
 import { acceptLegalDocuments, authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -13,6 +14,8 @@ import { ENTRIES, LOOKS, RIGHT, withMap, type WrongWorld, wrongWorld } from './w
 
 /** `KILLS=30` for the long run. */
 const KILLS = Math.min(100, Math.max(1, Number(process.env.KILLS ?? 4)))
+/** `AWAY=30` for as long as the scenario of the issue says. */
+const AWAY = Math.min(60, Math.max(1, Number(process.env.AWAY ?? 4)))
 const MODEL = 'direct/scripted-0a1b2c3d'
 const OPEN = 'How many claims are open?'
 const KEY = 'number/open-claims'
@@ -20,19 +23,9 @@ const KEY = 'number/open-claims'
 let w: WrongWorld
 let model: ReturnType<typeof Bun.serve>
 let spare: Promise<{ process: PlatformProcess; port: number }>
-const start = async () => {
-  const process = spawnOnDb(w.x.w.t.url, { PLATFORM_PUBLIC_URL: BASE, PLATFORM_RATE_LIMIT_FACTOR: '1000', PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: HERE.join(','), PLATFORM_DIRECT_MODEL_FAKE_URL: `http://127.0.0.1:${model.port}/v1` })
+const start = async (url = w.x.w.t.url) => {
+  const process = spawnOnDb(url, { PLATFORM_PUBLIC_URL: BASE, PLATFORM_RATE_LIMIT_FACTOR: '1000', PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: HERE.join(','), PLATFORM_DIRECT_MODEL_FAKE_URL: `http://127.0.0.1:${model.port}/v1` })
   return { process, port: (await process.waitForListening(60_000)).publicPort }
-}
-/** The same numbers in each run (mulberry32). */
-function numbers(seed: number): () => number {
-  let at = seed
-  return () => {
-    at = (at + 0x6d2b79f5) | 0
-    let t = Math.imul(at ^ (at >>> 15), 1 | at)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
 }
 /** What the program that is gone had in its hands is free again, and the clock looks. */
 async function minutesLater(): Promise<void> {
@@ -89,19 +82,20 @@ afterAll(async () => {
   await w?.close()
 }, 60_000)
 
+/** An answer with the mistake in it, for somebody who calls it wrong. */
+async function planted(): Promise<string> {
+  // what stands beside the entry since the round before
+  await w.sql`update company_map_entries set about = (about::jsonb - 'proposals' - 'putBy')::json where entry_id = 'open-claims'`
+  await w.plant(KEY, { formula: 'count()' })
+  await w.sql`delete from company_wrong_answers`
+  await w.sql`delete from notifications`
+  w.answers({ [OPEN]: [withMap('SELECT open_claims FROM claim_letter')] })
+  w.x.w.clock.now = Date.now()
+  return (await w.ask(OPEN)).id
+}
+
 test(`${KILLS} kills between "This is wrong" and the better map: nothing that was said is lost, and nothing is there or told twice`, async () => {
-  const next = numbers(Number(process.env.KILLS_FROM ?? 2450))
-  /** An answer with the mistake in it, for somebody who calls it wrong. */
-  const planted = async (): Promise<string> => {
-    // what stands beside the entry since the round before
-    await w.sql`update company_map_entries set about = (about::jsonb - 'proposals' - 'putBy')::json where entry_id = 'open-claims'`
-    await w.plant(KEY, { formula: 'count()' })
-    await w.sql`delete from company_wrong_answers`
-    await w.sql`delete from notifications`
-    w.answers({ [OPEN]: [withMap('SELECT open_claims FROM claim_letter')] })
-    w.x.w.clock.now = Date.now()
-    return (await w.ask(OPEN)).id
-  }
+  const next = numbersFrom(Number(process.env.KILLS_FROM ?? 2450))
   const say = (port: number, id: string, about: string, isNumber: boolean) => send(port, w.editor, 'POST', '/wrong-answers', { id, about: { kind: 'asked', id: about }, said: isNumber ? null : 'These are letters, and no claims.', right: isNumber ? { is: RIGHT.open, row: null } : null })
   /** From "This is wrong" to the message, over one program. Each step can be cut off, and is done again by the next one. */
   async function through(port: number, id: string, about: string, isNumber: boolean): Promise<void> {
@@ -161,3 +155,40 @@ test(`${KILLS} kills between "This is wrong" and the better map: nothing that wa
   expect(await w.sql`select 1 from company_map_asked where measured`).toHaveLength(0)
   expect(cut).toBeGreaterThan(0)
 }, 60_000 + KILLS * 60_000)
+
+test(`PostgreSQL is away for ${AWAY} seconds while it is looked at, and then one of the two programs is stopped: the other one goes on, and nothing is there or told twice`, async () => {
+  const door = doorTo(w.x.w.t.url)
+  await door.open()
+  const both = await Promise.all([start(door.url()), start(door.url())])
+  try {
+    const about = await planted()
+    const id = Bun.randomUUIDv7()
+    const words = { id, about: { kind: 'asked', id: about }, said: 'These are letters, and no claims.', right: null }
+    const said = await send(both[0]!.port, w.editor, 'POST', '/wrong-answers', words)
+    expect(said!.status).toBe(200)
+    await door.close()
+    await Bun.sleep(200)
+    // nobody is told that it was written, and nothing of the error reaches them
+    const without = await send(both[1]!.port, w.editor, 'POST', '/wrong-answers', { ...words, id: Bun.randomUUIDv7() })
+    expect(without === null || without.status >= 500).toBe(true)
+    expect(JSON.stringify(without?.body ?? '')).not.toMatch(/postgres|ECONN|select|company_wrong/i)
+    await Bun.sleep(AWAY * 1_000)
+    await door.open()
+    both[0]!.process.kill('SIGTERM')
+    await until(id, ['found'])
+    const { port } = both[1]!
+    // the same once more, since the page did not know whether it came in
+    expect((await send(port, w.editor, 'POST', '/wrong-answers', words))!.body.id).toBe(id)
+    expect((await send(port, w.admin, 'POST', `/wrong-answers/${said!.body.wrongId}/propose`, {}))!.status).toBe(200)
+    expect((await w.map(w.admin, 'GET', `/entries/${KEY}`)).proposals).toHaveLength(1)
+    await w.plant(KEY, ENTRIES[KEY]!)
+    await minutesLater()
+    await until(id, ['better'])
+    expect(await w.sql`select 1 from company_wrong_said`).toHaveLength(1)
+    expect(((await w.sql`select count(*)::int as n from notifications where type like 'company_map.wrong%' group by type, user_id`) as unknown as Array<{ n: number }>).filter(({ n }) => n !== 1)).toEqual([])
+    expect(await w.sql`select 1 from company_map_asked where measured`).toHaveLength(0)
+  } finally {
+    for (const { process } of both) process.kill('SIGKILL')
+    await door.close()
+  }
+}, 180_000 + AWAY * 1_000)

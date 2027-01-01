@@ -7,6 +7,7 @@ import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay, takesOrder,
 import { STUDIO_RUNTIME_LIMITS as L, type StudioKeptBack, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
+import { alone } from './agents.ts'
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
 const CLOCK_SHOWN_MS = 60_000
@@ -144,6 +145,20 @@ export async function standIn(tx: OrgTx, { id, name }: Pick<RuntimeRow, 'id' | '
 export async function lockRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | null> {
   const [held] = await tx.named('studio.runtimes.lock')`select 1 from studio_runtimes where org_id = ${tx.orgId} and id = ${id} and stands_for is null for no key update`
   return held ? findRuntime(tx, id) : null
+}
+
+/**
+ * Whoever deletes a Runtime holds first what goes with it and what others hold before they name the Runtime, in their order: the looks that begin by themselves, its orders, what was found there,
+ * and its agents. Otherwise each could wait for the other: an answer of the Runtime, a look or a person, and the one who deletes it.
+ */
+export async function holdWorkOf(tx: OrgTx, id: string): Promise<void> {
+  // also what is shut to the person: it goes all the same
+  await forNobody(tx, async () => {
+    await tx.named('studio.runtimes.hold_watches')`select from studio_agent_watches where org_id = ${tx.orgId} and runtime_id = ${id} order by id for update`
+    await tx.named('studio.runtimes.hold_orders')`select from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${id} order by id for update`
+    await tx.named('studio.runtimes.hold_findings')`select from studio_findings where org_id = ${tx.orgId} and runtime_id = ${id} order by id for update`
+  })
+  await alone(tx, id)
 }
 
 /** How many count for the limit. One new Runtime at a time in an organisation, so that two of them cannot both be the last. */

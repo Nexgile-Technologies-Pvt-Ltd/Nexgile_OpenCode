@@ -87,7 +87,7 @@ test('RPL-5: a plan by keyboard, what does not fit, two people at once, 40 steps
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-cutover-name]')).toBeFocused()
   await ana.keyboard.press('Enter')
-  await expect(ana.getByText(en('specs.cutover.plan.nameMissing'))).toBeVisible()
+  await expect(ana.getByText(en('specs.cutover.plan.nameMissing')).first()).toBeVisible()
   await ana.keyboard.type('Nacht im März 🌙')
   await ana.locator('[data-cutover-zone]').selectOption('Europe/Berlin')
   await ana.locator('[data-cutover-window="startsAt"]').fill('2027-03-28T05:00')

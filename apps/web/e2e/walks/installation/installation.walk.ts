@@ -15,16 +15,22 @@ import { versionIn } from '../../../../../infra/single-customer/pack.ts'
 import { BROKEN, IMAGES, NEXT, NEXT_TABLE, VERSION as NEWEST, WEB } from '../../../../../infra/single-customer/walk/images.ts'
 import { Installation } from '../../../../../infra/single-customer/walk/installation.ts'
 import { TASK } from '../../../../../infra/single-customer/walk/model.ts'
-import { type Asked, COMPANY, SITE, type Seen } from '../../../../../infra/single-customer/walk/names.ts'
+import { ANSWERED, type Asked, COMPANY, isOfSite, type Seen } from '../../../../../infra/single-customer/walk/names.ts'
 import { ClosedNetwork } from '../../../../../infra/single-customer/walk/network.ts'
+import { wrongIn } from '../steps.ts'
+import { nobodyBegins, story } from '../story.ts'
+import { Walk } from '../walk.ts'
+import { DOOR_HOSTS, DOORS } from './doors.ts'
 import { startedByAProgram, whoMayWhat } from './people.ts'
-import { APP, BROWSER_ARGS, comeIn, connectGitHub, connectModel, makeWorkspace, merge, pairMachine, personAt, threadToPullRequest } from './steps.ts'
+import { openShop, SHOP_FLAGS } from './shop.ts'
+import { APP, BROWSER_ARGS, closesAndOpens, comeIn, connectGitHub, connectModel, makeWorkspace, merge, pairMachine, personAt, threadToPullRequest } from './steps.ts'
 
 const STATE = process.env.WALK_STATE ?? resolve(import.meta.dirname, '../../../../../infra/.data/single-customer/walk')
 const IS_PROXY = process.env.WALK_PROXY === '1'
 const VERSION = NEWEST.name
 const [NEXT_VERSION, BROKEN_VERSION] = [1, 2].map((more) => VERSION.replace(/\d+$/, (repairs) => String(Number(repairs) + more))) as [string, string]
 const SLUG = 'acme'
+const [REPO, SHOP_REPO] = ['acme/hello-world', 'acme/shop-demo']
 const OPERATOR = 'installer@acme.test'
 
 test.use({ launchOptions: { args: BROWSER_ARGS } })
@@ -55,6 +61,11 @@ test.afterEach(async ({}, info) => {
   if (info.status !== info.expectedStatus) console.log(`The made-up company said:\n${net.wallSaid()}\n${net.compose(['ps', '-a'], { quiet: true }).out}`)
   else if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${info.title.slice(0, 40).replace(/\W+/g, '-')}.png`) })
 })
+
+/** The operator turns these switches of the product on, for everybody in the installation. */
+const turnOn = (...keys: string[]) => {
+  for (const key of keys) inst.admin('flags', 'set', key, '--enabled', 'true', '--percent', '100', '--reason', 'The walk', '--operator', OPERATOR)
+}
 
 const openWorkspace = async () => {
   await page.goto(workspace)
@@ -91,11 +102,11 @@ test('the first owner comes in with the link of the command, through the sign-in
 })
 
 test('its machine, its GitHub and its model are connected, and a workspace starts', async () => {
-  inst.admin('flags', 'set', 'cloud.own_machines', '--enabled', 'true', '--percent', '100', '--reason', 'The walk', '--operator', OPERATOR)
+  turnOn('cloud.own_machines')
   await pairMachine(page, SLUG, (...words) => net.compose(['run', '--rm', 'machine', 'nexgile-machine', ...words]).out, () => inst.startMachine())
-  const repo = await connectGitHub(page, SLUG, 'acme')
+  await connectGitHub(page, SLUG, 'acme', ['hello-world', 'shop-demo'])
   await connectModel(page, SLUG)
-  workspace = await makeWorkspace(page, SLUG, repo)
+  workspace = await makeWorkspace(page, SLUG, REPO)
 })
 
 test('a thread repairs the failing test, and a person merges its pull request', async () => {
@@ -111,10 +122,28 @@ test('each role holds at both copies of the platform, in a browser and with a to
 })
 
 test('a program of the company starts a thread with a token, and a person merges what it made', async () => {
-  inst.admin('flags', 'set', 'cloud.start_outside', '--enabled', 'true', '--percent', '100', '--reason', 'The walk', '--operator', OPERATOR)
+  turnOn('cloud.start_outside')
   const title = `${TASK} (7)`
-  await page.goto(await startedByAProgram(page, SLUG, workspace, 'acme/hello-world', { title, task: 'Write note 7, and open a pull request.' }))
+  await page.goto(await startedByAProgram(page, SLUG, workspace, REPO, { title, task: 'Write note 7, and open a pull request.' }))
   await merge(page, title)
+})
+
+test('a message in Slack, a ticket of the company\'s own Jira and a call to the API each become a merged pull request, with a review, a preview and three repairs', async ({ browser }) => {
+  turnOn(...SHOP_FLAGS)
+  const shop = await openShop({ browser, page, slug: SLUG, repo: SHOP_REPO, asked })
+  for (const [name, open] of Object.entries(DOORS)) {
+    const walk = new Walk(`${name} to a merged pull request, in an installation for one customer`, shop.scene.model.spentUsd)
+    const door = await open(shop)
+    try {
+      await story(walk, shop.scene, door)
+      await nobodyBegins(walk, shop.scene, door)
+    } finally {
+      console.log(`[walk] its page: ${walk.write(`installation-${name.toLowerCase()}`)}`)
+    }
+    await door.close()
+    expect(wrongIn(walk.rounds, walk.tried)).toEqual([])
+  }
+  await shop.close()
 })
 
 test('the settings say which version runs and to whom it goes out, and a line closes at once', async () => {
@@ -126,11 +155,7 @@ test('the settings say which version runs and to whom it goes out, and a line cl
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'card.png') })
   await page.locator('[data-installation-more]').click()
   await expect(line('mail')).toHaveAttribute('data-state', IS_PROXY ? 'not_set_up' : 'on')
-  await line('web_search').getByRole('switch').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Switch off' }).click()
-  await expect(line('web_search')).toHaveAttribute('data-state', 'off')
-  await line('web_search').getByRole('switch').click()
-  await expect(line('web_search')).toHaveAttribute('data-state', 'on')
+  await closesAndOpens(page, 'web_search', 'Olivia Owner')
 })
 
 /** The moments in which nobody got what they asked for, by what it was: how many, and the longest. */
@@ -147,9 +172,10 @@ function gaps(all: readonly Asked[], what: Asked['what']): { asked: number; long
 test('a version that does not start changes nothing, the next one comes while everybody works, and the way back is the same', async () => {
   const runs = () => versionIn(net.installation)
   const runner = () => net.on(['docker', 'ps', '--filter', 'name=nexgile-runner', '--format', '{{.ID}}']).out
-  const before = runner()
-  expect(before).not.toBe('')
+  // it slept while the steps before this one used the machine
   await openWorkspace()
+  const before = runner()
+  expect(before).toMatch(/^[0-9a-f]+$/)
 
   inst.unpack({ name: BROKEN_VERSION, images: BROKEN, web: WEB })
   await net.bring([BROKEN.platform, NEXT.machine, NEXT.platform])
@@ -220,13 +246,13 @@ test('the state of a while ago comes back, with its files, and a copy of the dat
 })
 
 test('nobody was asked who is not in the list, by the machine or by a browser', async () => {
-  const ours = new Set<string>([...Object.values(COMPANY), ...Object.values(SITE)])
-  const strangers = left.filter((one) => (one.kind === 'name' && !ours.has(one.name)) || (one.kind === 'packet' && one.name === null) || (one.kind === 'proxy' && !ours.has(one.to.replace(/:\d+$/, ''))))
+  const isOurs = (name: string) => ANSWERED.includes(name) || isOfSite(name)
+  const strangers = left.filter((one) => (one.kind === 'name' && !isOurs(one.name)) || (one.kind === 'packet' && one.name === null) || (one.kind === 'proxy' && !isOurs(one.to.replace(/:\d+$/, ''))))
   const what = (one: Seen) => (one.kind === 'name' ? one.name : `${one.kind} ${'to' in one ? String(one.to) : ''}`)
   const count = (kind: Seen['kind']) => left.filter((one) => one.kind === kind).length
   console.log(`The gateway saw ${count('name')} questions for names, connections to ${count('packet')} places and ${count('request')} requests, for ${[...new Set(left.filter((one) => one.kind === 'name').map(what))].sort().join(', ')}. The browsers asked ${[...asked].sort().join(', ')}.`)
   expect([...new Set(strangers.map(what))]).toEqual([])
-  expect([...asked].filter((host) => !ours.has(host))).toEqual([])
+  expect([...asked].filter((host) => !isOurs(host))).toEqual([])
   // and it was not silent: each of them was needed
-  for (const name of [COMPANY.login, COMPANY.github, COMPANY.models, COMPANY.keys]) expect(left.some((one) => what(one).includes(name)), name).toBe(true)
+  for (const name of [COMPANY.login, COMPANY.github, COMPANY.models, COMPANY.keys, ...DOOR_HOSTS, COMPANY.storyteller]) expect(left.some((one) => what(one).includes(name)), name).toBe(true)
 })

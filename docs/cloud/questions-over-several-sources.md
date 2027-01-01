@@ -16,8 +16,11 @@ person may see is not in the question.
 3. **All sources are looked at before the first one is asked.** When one of them says no, such as that the day of this person is used up there, none is asked.
 4. **Each part is asked the one way to a database** (`data-connections/ask.ts`), as a question of this person: their right, hidden columns, whose rows they see, the limits, the record
    and the audit log are those of a question that they typed. There is no second way.
-5. **The parts are put together in a closed process**, which keeps nothing.
-6. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
+5. **Where two lists have no number in common, an approved [match](../agents/matching.md) of the map says which records are the same.** Both lists are read in the name of this person, with
+   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed, and when it gave
+   no pairs, and why.
+6. **The parts are put together in a closed process**, which keeps nothing.
+7. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
    in the meantime, there is no answer, and the sentence says so.
 
 ## Numbers that are made of several sources
@@ -105,7 +108,8 @@ Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questi
 | Parts of a question | 20, and 60 in all for numbers that are made of several sources |
 | Words that are looked up in the map at once | 2,000 letters |
 | Tables that are read at once | 10 |
-| Questions to one source for one part | 60. A source gives so many rows at once as its connection says, and a part that needs more comes in portions |
+| Questions to one source for one part | 60 |
+| Lines of one part | 60 times the rows that its connection gives in one answer, so 60,000 at first. They come up to 10,000 at a time: nobody sees them, and a source that adds up reads its whole table for each portion, which counts for the day of the person |
 | Keys in one question to a source | 2,000, or fewer when they are long |
 | At the same time | Those of each connection: three questions of one person. A part waits up to a minute for its turn |
 | Everything else | [Those of putting together](../agents/questions-across.md#limits-of-one-question), and those of each connection: bytes of a question, bytes of a day, seconds, rows |

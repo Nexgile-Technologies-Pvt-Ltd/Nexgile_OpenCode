@@ -543,6 +543,23 @@ valid: { from: 2026-12-01, until: null }
 })
 
 describe('retire and remove', () => {
+  test('while the object store is away none is deleted: it stays with its file, and goes later', async () => {
+    const { release } = await installed(await testRelease(key))
+    const { objects: store } = t.store
+    const before = { get: store.get.bind(store), deleteUnder: store.deleteUnder.bind(store) }
+    const away = () => Promise.reject(new StoreError('unreachable', 'The object store does not answer.', { objectStore: 'ECONNREFUSED' }))
+    Object.assign(store, { get: away, deleteUnder: away })
+    try {
+      await expect(releases.remove({ areaId: area, releaseId: release.id, ...by })).rejects.toThrow('does not answer')
+    } finally {
+      Object.assign(store, before)
+    }
+    expect([(await inArea((tx) => listReleases(tx))).map(({ id }) => id), await objects()]).toEqual([[release.id], 1])
+    expect((await events()).map(({ type }) => type)).toEqual(['release.installed'])
+    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toEqual({ kind: 'removed' })
+    expect([(await inArea((tx) => listReleases(tx))).length, await objects()]).toEqual([0, 0])
+  })
+
   test('a retired release takes no new runs. One with runs is not deleted, and the answer says how many are open', async () => {
     await connect()
     const { release } = await installed(await testRelease(key))

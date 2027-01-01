@@ -8,7 +8,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { URGENT_FIX_LIMITS } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { quarterRange } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
@@ -31,7 +31,7 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (f: Row, words: Words) => 
   { header: 'specs.urgentFixes.export.text', value: (f) => f.text },
   { header: 'specs.urgentFixes.export.origin', value: (f, words) => words(ORIGIN_KEYS[f.origin]) },
   { header: 'specs.urgentFixes.export.recordedBy', value: (f) => f.recordedBy?.displayName ?? f.pullRequest?.author ?? '' },
-  { header: 'specs.urgentFixes.export.workItem', value: (f) => f.workItem?.key ?? '' },
+  { header: 'specs.urgentFixes.export.workItem', value: (f) => csvName(f.workItem?.key ?? '') },
   { header: 'specs.urgentFixes.export.pullRequest', value: (f) => f.pullRequest?.url ?? '' },
   { header: 'specs.urgentFixes.export.mergedAt', value: (f) => moment(f.pullRequest?.mergedAt ?? null) },
   { header: 'specs.urgentFixes.export.owner', value: (f) => f.owner?.displayName ?? '' },

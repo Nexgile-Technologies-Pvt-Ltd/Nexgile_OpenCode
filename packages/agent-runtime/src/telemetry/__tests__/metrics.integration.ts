@@ -145,7 +145,7 @@ describe('what happened', () => {
 
 test('programs in sealed boxes are counted by their language, how they ended, and how long they took', async () => {
   const limits = { seconds: 60, memory: 1, processes: 1, disk: 1, output: 1, files: 1 }
-  const program = async (requestKey: string, language: 'python' | 'javascript', ended: Partial<Extract<RunEvent, { type: 'code.ended' }>>) => {
+  const program = async (requestKey: string, language: 'python' | 'javascript', ended: Partial<Extract<RunEvent, { type: 'code.ended'; v: 1 }>>) => {
     await then(0, { type: 'code.asked', v: 1, step: 'add-up', requestKey, language, writtenBy: 'agent', program: 'print("Ada Example")', files: [], sites: [] })
     await then(5000, { type: 'code.ended', v: 1, step: 'add-up', requestKey, result: 'done', limit: null, refusal: null, way: 'gvisor', limits, times: { waitedMs: 1000, startMs: 250, tookMs: 2000 }, exit: 0, output: 'Ada Example', errors: '', files: [], ...ended })
   }
@@ -263,4 +263,22 @@ describe('the log', () => {
     await s.stop()
     expect(logs().at(-1)).toBe('stopped')
   })
+})
+
+test('questions over several sources are counted by how they ended, with their time and the reason of a refusal (#2471)', async () => {
+  const question = async (requestKey: string, code: string | null, ms: number) => {
+    await then(0, { type: 'database.put_together', v: 1, requestKey, things: [], sources: [{ id: 'p0', connection: 'erp', title: 'Invoices of Ada', tables: ['invoice'], rows: 3, bytes: 40, readBytes: null, times: 1, keys: null, ms: 5 }], rows: code === null ? 1 : null, ms, together: code === null ? { ms: 3, memoryBytes: 1 } : null, code })
+  }
+  await question('one', null, 1500)
+  await question('two', null, 500)
+  await question('three', 'too_expensive', 20)
+  await question('four', 'too_expensive', 20)
+  await question('five', 'not_reachable', 900)
+  await counter().sendAll()
+  await sender().sendOnce()
+  const ours = { area: 'finance', package: 'refunds' }
+  expect(values('nexgile.across.questions')).toEqual(expect.arrayContaining([[{ ...ours, result: 'done' }, 2], [{ ...ours, result: 'no_answer' }, 3]]))
+  expect(values('nexgile.across.duration')).toEqual([[ours, 2]])
+  expect(values('nexgile.across.refusals')).toEqual(expect.arrayContaining([[{ ...ours, code: 'too_expensive' }, 2], [{ ...ours, code: 'not_reachable' }, 1]]))
+  expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|erp/)
 })

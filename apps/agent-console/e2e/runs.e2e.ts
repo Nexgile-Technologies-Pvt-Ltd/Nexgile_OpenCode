@@ -253,6 +253,8 @@ test('a run with 2,000 steps, and 500 items in one line', { tag: '@speed' }, asy
   await page.getByRole('link', { name: 'Steps' }).click()
   await expect(page.getByRole('row').last()).toContainText('s-2000')
   await expectAccessible(page)
+  await page.goBack()
+  await expect(main(page).getByText('“s-399” is done.')).toBeVisible()
 
   await open(page, bench, each)
   const line = main(page).getByText('“orders”: 499 items done, 1 item failed.')
@@ -420,7 +422,7 @@ test('an answer of 8 MB: the pages open at once and say how large it is, and it 
   const download = page.waitForEvent('download')
   await link.click()
   const file = await download
-  expect(file.suggestedFilename()).toBe('event-3.json')
+  expect(file.suggestedFilename()).toBe(`run-${id}-event-3.json`)
   const saved = JSON.parse(await text(await file.createReadStream()))
   expect([saved.events.length, saved.events[0].number, saved.events[0].event.output.rows.length]).toEqual([1, 3, 8_000_000])
 

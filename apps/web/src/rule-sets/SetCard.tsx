@@ -76,29 +76,29 @@ export function SetCard({ set, says, words, onEdit, onPlaces, onCompare, onDelet
 
 const HEAD = 'px-2.5 pb-1.5 text-start text-caption font-medium text-secondary'
 /** On a narrow card each rule stands above its two values, which then say whose they are. */
-const ROW = 'border-t border-border align-top text-label-sm max-@lg:flex max-@lg:flex-col max-@lg:gap-0.5 max-@lg:py-2'
-const CELL = 'px-2.5 py-2 text-start wrap-anywhere max-@lg:p-0'
+const ROW = 'border-t border-border align-top text-label-sm @max-lg:flex @max-lg:flex-col @max-lg:gap-0.5 @max-lg:py-2'
+const CELL = 'px-2.5 py-2 text-start wrap-anywhere @max-lg:p-0'
 
 function RulesTable({ set, kinds, says, words }: { set: RuleSet; kinds: readonly RuleKind[]; says: OrganizationRules; words: Words }) {
   const { t } = words
   return (
     // The roles are said again, because a table that is laid out in another way loses them in some browsers
-    <table role="table" className="w-full table-fixed border-collapse max-@lg:block">
+    <table role="table" className="w-full table-fixed border-collapse @max-lg:block">
       <caption className="sr-only">{t('web.settings.ruleSets.table.caption', { name: apart(set.name) })}</caption>
-      <thead role="rowgroup" className="max-@lg:sr-only">
+      <thead role="rowgroup" className="@max-lg:sr-only">
         <tr role="row">
           <th role="columnheader" scope="col" className={`w-[30%] ${HEAD}`}>{t('web.settings.ruleSets.table.rule')}</th>
           <th role="columnheader" scope="col" className={`w-[30%] ${HEAD}`}>{t('web.settings.ruleSets.table.organisation')}</th>
           <th role="columnheader" scope="col" className={HEAD}>{t('web.settings.ruleSets.table.set')}</th>
         </tr>
       </thead>
-      <tbody role="rowgroup" className="max-@lg:block">
+      <tbody role="rowgroup" className="@max-lg:block">
         {kinds.map((kind) => {
           const lost = looserThan(says, kind, set.rules)
           return (
             <tr key={kind} role="row" className={ROW} data-rule={kind}>
-              <th role="rowheader" scope="row" className={`${CELL} font-normal max-@lg:font-medium`}>{t(KIND_WORDS[kind].name)}</th>
-              <td role="cell" className={`${CELL} max-@lg:text-secondary`}><Small>{t('web.settings.ruleSets.table.organisation')}</Small>{organizationWords(kind, says, words)}</td>
+              <th role="rowheader" scope="row" className={`${CELL} font-normal @max-lg:font-medium`}>{t(KIND_WORDS[kind].name)}</th>
+              <td role="cell" className={`${CELL} @max-lg:text-secondary`}><Small>{t('web.settings.ruleSets.table.organisation')}</Small>{organizationWords(kind, says, words)}</td>
               <td role="cell" className={CELL}>
                 <Small>{t('web.settings.ruleSets.table.set')}</Small>
                 <span className="font-semibold">{setWords(kind, set.rules, words)}</span>
@@ -117,4 +117,4 @@ function RulesTable({ set, kinds, says, words }: { set: RuleSet; kinds: readonly
 }
 
 /** Whose value this is, where the head of the column is out of sight. */
-const Small = ({ children }: { children: string }) => <span className="hidden font-normal text-secondary max-@lg:inline" aria-hidden="true">{children}: </span>
+const Small = ({ children }: { children: string }) => <span className="hidden font-normal text-secondary @max-lg:inline" aria-hidden="true">{children}: </span>

@@ -15,7 +15,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../search/index.ts'
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
-  addBase, addChange, addRemovalOf, type AreaTx, baseOfFile, countReadBefore, countScans, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentOfFile, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
+  addBase, addChange, addRemovalOf, lockBases, type AreaTx, baseOfFile, countReadBefore, countScans, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentOfFile, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
   forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
@@ -230,6 +230,7 @@ export class KnowledgeBases {
     if (!mayMake(asker)) throw new BaseRefused('not_allowed', 'This needs the role administrator or builder in this area.')
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
+      await lockBases(tx)
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
       await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [], reading: settings.reading ?? null }) } })

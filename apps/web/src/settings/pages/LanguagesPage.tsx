@@ -114,7 +114,7 @@ function Standard({ orgId, name, canEdit }: { orgId: string; name: string; canEd
                   setProblem(null)
                   setOther(undefined)
                 }}
-                className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <option value="">{t('web.languages.standard.none')}</option>
                 <LanguageOptions />

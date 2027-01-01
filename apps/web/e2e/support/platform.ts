@@ -11,7 +11,7 @@ import { noteGoneOrg } from './gone-orgs.ts'
 import { stack } from './stack.ts'
 
 /** A `fetch` that sends through `context`, so its cookies go with every call and come back from it. */
-export function requestContextFetch(context: APIRequestContext): typeof fetch {
+export function requestContextFetch(context: APIRequestContext, timeoutMs = 30_000): typeof fetch {
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
     const headers: Record<string, string> = {}
@@ -30,7 +30,7 @@ export function requestContextFetch(context: APIRequestContext): typeof fetch {
       ...(typeof body === 'string' ? { data: body } : body instanceof Uint8Array ? { data: Buffer.from(body.buffer, body.byteOffset, body.byteLength) } : {}),
       failOnStatusCode: false,
       maxRedirects: 0,
-      timeout: 30_000,
+      timeout: timeoutMs,
     })
     const status = response.status()
     const noBody = status === 204 || status === 205 || status === 304 || method === 'HEAD'
@@ -40,9 +40,9 @@ export function requestContextFetch(context: APIRequestContext): typeof fetch {
   }) as typeof fetch
 }
 
-/** The platform client in cookie mode over `context`, on the web origin (which proxies `/api`). */
-export function platformClient(context: APIRequestContext): PlatformClient {
-  return createPlatformClient({ baseUrl: stack.web, auth: { type: 'cookie' }, fetch: requestContextFetch(context), timeoutMs: 30_000 })
+/** The platform client in cookie mode over `context`, on the web origin (which proxies `/api`). `timeoutMs`: more for an answer that takes long by purpose. */
+export function platformClient(context: APIRequestContext, timeoutMs = 30_000): PlatformClient {
+  return createPlatformClient({ baseUrl: stack.web, auth: { type: 'cookie' }, fetch: requestContextFetch(context, timeoutMs), timeoutMs })
 }
 
 /** A request context of its own on the web origin (a person signed in apart from any page). */

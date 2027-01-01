@@ -30,13 +30,15 @@ const LOOK_MS = 10 * 60_000
 
 /** `still_right`: nothing that the numbers hang on has changed, and nobody wants new ones. */
 export type FieldsOutcome = 'gone' | 'counted' | 'still_right' | 'too_early' | WhyNoFields
-type Begun = { text: TextRow; row: FieldCount; shape: string; asked: string[] } & ({ thing: ThingHere; reader: ReturnType<typeof readerOf> } | { why: WhyNoFields })
+type Begun = { row: FieldCount; shape: string; asked: string[] } & ({ thing: ThingHere; reader: ReturnType<typeof readerOf> } | { why: WhyNoFields })
 
 export async function countFields(env: WatchEnv, orgId: string, id: string, signal: AbortSignal, options: Pick<LookOptions, 'own' | 'most'> = {}): Promise<FieldsOutcome> {
   const since = new Date(env.now())
   const begun = await env.db.withOrg(orgId, (tx) => begin(env, tx, id, since), { name: 'company_map.fields_begin' })
   if (typeof begun === 'string') return begun
-  const { text, row, shape, asked } = begun
+  const { shape, asked } = begun
+  // whoever wants new numbers from now on was not heard yet
+  const row = { ...begun.row, askedAt: begun.row.askedAt ?? since }
   const isTooEarly = (tx: OrgTx) => areChecked(tx, asked, since)
   let found: DidLook | { ok: false; why: WhyNoFields }
   if ('why' in begun) found = { ok: false, why: begun.why }
@@ -55,7 +57,7 @@ export async function countFields(env: WatchEnv, orgId: string, id: string, sign
     const night = await nextNight(tx, nameOf({ kind: 'thing', id }), at)
     if (found.ok) {
       const { list: _, ...numbers } = found.looked
-      const next: FieldCount = { digest: text.digest, numbers: { shape, part: found.part, ...numbers }, countedAt: at, why: null, tries: 0, nextAt: night, askedAt: row.askedAt }
+      const next = { numbers: { shape, part: found.part, ...numbers }, countedAt: at, why: null, tries: 0, nextAt: night, askedAt: row.askedAt }
       return (await keepFields(tx, id, next, at)) ? 'counted' : 'gone'
     }
     if (found.why === 'away' && (await isTooEarly(tx))) {
@@ -71,18 +73,18 @@ export async function countFields(env: WatchEnv, orgId: string, id: string, sign
 
 async function begin(env: WatchEnv, tx: OrgTx, id: string, at: Date): Promise<Begun | 'gone' | 'still_right'> {
   const [text, row] = [await textToCount(tx, { kind: 'thing', id }), (await fieldCounts(tx, [id])).get(id)]
-  // another text of it waits to be counted for itself
-  if (!text || !row || row.digest !== text.digest) return 'gone'
+  // what the thing says now is counted, also where nobody has looked at its new text yet: the numbers say themselves what they are about
+  if (!text || !row) return 'gone'
   const shape = await shapeOf(tx, text)
   if (row.askedAt === null && stillRight(row, text, shape, at)) {
-    await keepFields(tx, id, { ...row, why: null, tries: 0, nextAt: await nextNight(tx, nameOf({ kind: 'thing', id }), at) }, at)
+    await keepFields(tx, id, { ...row, why: null, tries: 0, nextAt: await nextNight(tx, nameOf({ kind: 'thing', id }), at), askedAt: at }, at)
     return 'still_right'
   }
   const counted = await whoCounts(env, tx, text)
-  if ('why' in counted) return { text, row, shape, asked: [], why: counted.why }
+  if ('why' in counted) return { row, shape, asked: [], why: counted.why }
   const who = await askerNow(tx, { userId: counted.reader.userId })
   const thing = who && (await thingFor(env.data, tx, who, id))
-  return { text, row, shape, asked: [...counted.ways.values()], ...(who && thing ? { thing, reader: readerOf(tx, who) } : { why: 'nobody' as const }) }
+  return { row, shape, asked: [...counted.ways.values()], ...(who && thing ? { thing, reader: { ...readerOf(tx, who), isProgram: true } } : { why: 'nobody' as const }) }
 }
 
 /** Whether the numbers are about what the map says now, and not older than a week. */

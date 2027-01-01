@@ -47,8 +47,9 @@ test('a question over two sources gets one number, says how it was worked out, a
   await ended(one, 'card')
   await expect(one.locator('[data-answer-number]')).toContainText(new Intl.NumberFormat('en', { minimumFractionDigits: 2 }).format(turnover))
   await expect(one.locator('[data-asked-source]')).toHaveText('Support, ERP')
-  // such an answer is no page yet, and nobody is sent to one source to say what is wrong
-  await expect(one.locator('[data-keep-page], [data-this-is-wrong], [data-answer-outside-map]')).toHaveCount(0)
+  // such an answer is no page yet, and what is wrong with it can be said
+  await expect(one.locator('[data-keep-page], [data-answer-outside-map]')).toHaveCount(0)
+  await expect(one.locator('[data-this-is-wrong]')).toBeVisible()
   const button = one.locator('[data-worked-out-of]')
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await button.click()

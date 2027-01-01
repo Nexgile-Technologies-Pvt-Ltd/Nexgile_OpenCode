@@ -131,7 +131,7 @@ describe('beside databases', () => {
     const done = await w.get(run.id)
     expect(done.papers).toMatchObject([{ state: 'later', used: 0 }])
     expect(stepsOf(done).papers).toMatchObject({ isDone: true, papers: 0, of: 1 })
-    expect(new Set(w.model.asked.map(askedFor))).toEqual(new Set(['agent']))
+    expect(new Set(w.model.asked.map(askedFor))).toEqual(new Set(['agent', 'numbers']))
   }, 60_000)
 })
 

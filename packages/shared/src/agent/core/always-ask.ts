@@ -118,7 +118,8 @@ function segments(path: string): string[] {
  * and for the settings page that lists the protected paths.
  */
 export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext = {}): string | null {
-  const parts = segments(absolutePath);
+  // `.GIT/config` is the same file on most disks of Windows and macOS. Where it is another one, the question does no harm
+  const parts = segments(absolutePath.toLowerCase());
   if (parts.includes('.git')) return 'git internals (.git)';
 
   for (let i = 0; i < parts.length - 1; i++) {
@@ -133,7 +134,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if ((dir === '.nexgile' || dir === '.cursor') && next === 'mcp.json' && i === parts.length - 2) return `MCP server configuration (${dir}/mcp.json)`;
     if (dir === '.kiro' && next === 'settings' && parts[i + 2] === 'mcp.json' && i === parts.length - 3) return 'MCP server configuration (.kiro/settings/mcp.json)';
   }
-  const name = basename(absolutePath);
+  const name = basename(absolutePath).toLowerCase();
   if (name === '.mcp.json') return 'MCP server configuration (.mcp.json)';
 
   const configDir = resolve(resolveConfigDir());

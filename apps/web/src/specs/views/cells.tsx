@@ -63,7 +63,7 @@ export function projectKeyOf(itemKey: string): string {
   return itemKey.slice(0, itemKey.lastIndexOf('-'))
 }
 
-const CONTROL = 'h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-label-sm text-foreground hover:border-border focus-visible:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 aria-disabled:opacity-60'
+const CONTROL = 'h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-label-sm text-foreground hover:border-control focus-visible:border-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 aria-disabled:opacity-60'
 
 /** The labels shown for names typed (a label the item already has keeps its colour). */
 export function labelsShown(names: readonly string[], had: readonly WorkItemLabel[]): WorkItemLabel[] {

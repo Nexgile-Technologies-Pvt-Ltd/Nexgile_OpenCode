@@ -4,8 +4,8 @@
  * - The panel has a tab of its own, the first one, for as long as something waits, and for a week after everything was written, so that it can be
  *   taken back. The bar of the page says "a value changed" while something waits.
  * - It opens by itself after this person's own change, and never takes the place of what somebody writes or decides in the panel. After typing
- *   in the text it opens only where the panel is open anyway: nothing pushes the lines aside while somebody writes. Another list that the person
- *   works with stays, and the new one stands above it.
+ *   in the text it opens only where the panel is open anyway: nothing pushes the lines aside while somebody writes. Who went on in the panel
+ *   meanwhile keeps what is there, and another list that the person works with stays, with the new one above it.
  * - `?value=<id>` opens one, and `&at=<place>` goes to a place of it in the text: so the list goes along from page to page (**Look**).
  * - Who only got a link to the page, and a guest, know nothing of the project's other pages.
  */
@@ -96,7 +96,8 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
     setSaid(`${titleOf(newest, t)}. ${t('specs.valueChange.mark', { count: newest.counts.open, number: formatNumber(newest.counts.open) })}`)
     if (newest.decidedBy?.id !== userId || isWorkingInPanel() || (isTabOpen && isInUse.current)) return
     pick(newest.id)
-    if (newest.how === 'typed' && !isOpen) return
+    // whoever typed and then went on in the panel, in its comments for example, keeps what they read there: the tab has a mark
+    if (newest.how === 'typed' && (!isOpen || document.activeElement?.closest('.frame-panel'))) return
     // what had the focus in the panel goes with its tab
     if (document.activeElement?.closest('.frame-panel')) focusSoon(() => document.getElementById(VALUE_TITLE_ID))
     reveal?.('value', 'address')

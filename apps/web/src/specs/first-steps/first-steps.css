@@ -128,7 +128,7 @@
 }
 
 .first-step-open { border: 1.5px solid var(--border-control); border-radius: 50%; }
-.first-step[aria-current=step] > .first-step-open { border-color: var(--accent); }
+.first-step[aria-current=step] > .first-step-open { border-color: var(--focus-ring); }
 
 .first-steps-old, .first-steps-way {
   display: flex;

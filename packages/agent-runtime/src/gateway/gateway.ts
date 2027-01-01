@@ -37,6 +37,7 @@ import {
   type ContentAbout,
   type CheckFinding,
   type FoundInFile,
+  type MapEntryUsed,
   type OthersWords,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
@@ -60,7 +61,7 @@ import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
-import { askableFor, askedOperation, BAD_QUERY, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
+import { askableFor, askedOperation, BAD_QUERY, entriesOf, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
@@ -508,7 +509,20 @@ export class Gateway implements ActionGateway {
     }
     const isOfNumbers = isAcross(question) && overThings !== undefined
     const planned = isOfNumbers ? null : planOf(all)
-    if (planned?.ok === false) return notPlanned(planned)
+    let isTold = false
+    const together = (told: PutTogether): Promise<void> => {
+      isTold = true
+      return this.writeTogether(p, told, entriesOf(asks, question, told.parts.flatMap((part) => part.tables)))
+    }
+    /** No source was asked, and the record says all the same that somebody wanted to know it. */
+    const noneAsked = (code: string): Promise<void> => together({ parts: [], rows: null, ms: 0, together: null, code })
+    if (planned?.ok === false) {
+      const no = notPlanned(planned)
+      const asked = new Set(everyTableOf(question).map(({ id }) => id))
+      const itsTables = tables.filter(({ id }) => asked.has(id))
+      if (this.parts.mayAskAcross?.(p.request.scope.areaId) && (itsTables.some(({ thing }) => thing !== undefined) || new Set(itsTables.map(({ connection }) => connection)).size > 1)) await noneAsked(no.code)
+      return no
+    }
     const only = planned?.plan.last === null && question.chosen === undefined ? planned.plan.parts[0] : undefined
     // one source knows all of it, and it is asked as if there were no other
     if (only) {
@@ -519,16 +533,19 @@ export class Gateway implements ActionGateway {
     }
     // the part can go off while a release that needs it is active
     if (!this.parts.mayAskAcross?.(p.request.scope.areaId)) return { kind: 'refused', code: 'several_sources', message: `This question needs several sources, and questions over several sources are off in this area. Ask one of them alone. ${howToTurnOn(['across'])}` }
-    return this.systems.across(asking, { ...tool, operation: whole as unknown as JsonObject }, input, forPerson, {
+    const seen = await this.systems.across(asking, { ...tool, operation: whole as unknown as JsonObject }, input, forPerson, {
       sourceOf,
       asked: (source, operation, part, sent) => this.writeAsked(p, source, { ...made, operation }, sent, query, part),
       work: async (sources, signal) => {
         const options = { signal, now: () => this.parts.clock.now() }
         const { outcome, failed, told } = await (isOfNumbers ? askNumbers({ ...all, question, overThings }, sources, options) : askAcross(all, planned!.plan, sources, options))
-        if (told) await this.writeTogether(p, [...new Set(everyTableOf(question).map(({ id }) => id))].filter((id) => tables.some((table) => table.id === id && table.thing !== undefined)), told)
+        await together(told)
         return { outcome, failed }
       },
     })
+    // the settings of a source went away between our look and the question
+    if (!isTold && 'code' in seen) await noneAsked(seen.code)
+    return seen
   }
 
   /** Those of these entries of the map that nobody may use today. A question can do without them. */
@@ -1756,7 +1773,7 @@ export class Gateway implements ActionGateway {
     // the rules of the area for what an agent and the record may see hold for the values of a question as for its answer
     const { value } = await this.parts.content.check({ areaId, caseId, place: 'from_outside', value: recorded, onlyHere: true, sent: p.shown, about: aboutOf(p.request, p.run) })
     const event: RunEvent = {
-      type: 'database.asked', v: 1, requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), ...(part !== undefined && { part }), links: question.used.links, numbers: question.used.numbers,
+      type: 'database.asked', ...(part === undefined ? { v: 1 } : { v: 2, part }), requestKey, connection: connection.name, system, sql, values: value as string[], tables: asked.tables.map(({ id }) => id), links: question.used.links, numbers: question.used.numbers,
       person: asked.asker.id, today: question.today, limits: { rows: asked.asks.limit, bytes: mostBytes }, ...(example !== null && { example }), ...(partly.length > 0 && { partly }),
       ...(brief !== undefined && { brief }), ...(way && { way }),
     }
@@ -1765,9 +1782,11 @@ export class Gateway implements ActionGateway {
   }
 
   /** How an answer over several sources was put together: what each of them gave, and no row, no value and no key. Each try of the same request has its own. */
-  private async writeTogether(p: Passage, things: string[], { parts, rows, ms, together, code }: PutTogether): Promise<void> {
+  private async writeTogether(p: Passage, { parts, rows, ms, together, code }: PutTogether, map: MapEntryUsed[]): Promise<void> {
     const { scope, requestKey } = p.request
-    const event: RunEvent = { type: 'database.put_together', v: 1, requestKey, things, sources: parts, rows, ms, together, code }
+    const things = map.flatMap(({ entry }) => (entry.startsWith('thing/') ? [entry.slice('thing/'.length)] : []))
+    const all = { type: 'database.put_together', requestKey, things, sources: parts, rows, ms, together, code } as const
+    const event: RunEvent = map.length === 0 ? { ...all, v: 1 } : { ...all, v: 2, map, partners: null }
     await this.parts.record.append({ scope, eventKey: `${requestKey}/together/${inputDigest(event as unknown as Json).slice(0, 16)}`, actor: { kind: 'system' }, event })
   }
 

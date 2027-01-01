@@ -16,7 +16,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | Command | What it does |
 | --- | --- |
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
-| `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
+| `check` | Reads the settings and says everything that is wrong with them, and [what is hardly meant](#what-can-be-read-and-is-hardly-meant). Changes nothing |
 | `migrate` | Brings the tables up to date, with the login of the database's owner, and has PostgreSQL look at large ones of which it knows nothing, as after [a move to a newer version](install.md#a-newer-postgresql). `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
@@ -147,7 +147,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
 | `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
 | `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)). `insideHosts` names the hosts of your own network that a [webhook](programs.md#hosts-inside-your-network) may call. `only` names the only hosts that the Runtime calls at all, written in the same way: it refuses every other one, before anything is sent |
-| `proxies` | with a proxy and [visitors](public-agents.md) | How many proxies stand in front of the Runtime, each of which writes behind the header `X-Forwarded-For` who has come to it: `1` for one reverse proxy, `2` with a load balancer before it, `0` for none. The limits for a network need it. Without it, all visitors behind a proxy count as one network, and the answer about the opened agents says so |
+| `proxies` | with a proxy and [visitors](public-agents.md) | How many proxies stand in front of the Runtime, each of which writes behind the header `X-Forwarded-For` who has come to it: `1` for one reverse proxy, `2` with a load balancer before it, `0` for none. An address with its port behind it, as the Application Gateway of Azure writes it, is read too. The limits for a network need it. Without it, all visitors behind a proxy count as one network, and the answer about the opened agents says so |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws`, `azure` and `google` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
@@ -232,6 +232,17 @@ A person types an address on a page, a package names one, or another program sen
 - **Through a [proxy](models.md#proxy-and-certificates),** the proxy looks the name up. The Runtime refuses the names of the second and third row, and the numbers that it knows itself. A name that only the proxy knows goes through, so tell the proxy too where the Runtime may go.
 - **`network.only` and the hosts of `otherProxies`** are held against the name that was typed, not against its number.
 
+### What can be read, and is hardly meant
+
+A mistake in the file stops the start, and each one is told with its field and its line: also which name you may have meant, such as `timeZone` for `timezone`. Some things can be read and do not do what you want. The program starts with them, because each can be right. `check` names them below its answer, and the log at the start (`setting_hardly_meant`):
+
+- **A sign that came along when somebody copied:** a space or a line break at the end of a name, quotation marks inside the quotation marks, a sign that nobody sees. A group of the sign-in service called `finance-leads ` has nobody in it.
+- **A letter that cannot be read,** because the file was not saved as UTF-8: `Entwürfe` is shown as `Entw�rfe`. A file in UTF-16 is refused.
+- **A secret that is not what you gave:** its variable is not set, its file is not there, it has quotation marks around it, or it still says what stood in the example. One line break at its end, as `echo` makes it, is no part of a secret.
+- **A role that is nearly one of the Runtime,** such as `aprover`. A package can ask for roles of its own, so the program takes it, and nobody is an approver.
+
+No line says what a secret is.
+
 ### When the settings change while cases are open
 
 The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
@@ -248,6 +259,8 @@ For the last two, the program looks at its start at each release that is active 
 A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings: each one works with the connections of its own file, whatever the database says. A row of the database that says something else about a connection or the place of its secret stands in the log as `connection_is_not_as_set`, with the area, the name and when the row was changed. While you start several programs with changed settings one after the other, this is normal for a moment. At any other time somebody has written into the database: find out who.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+**A database that the program cannot reach** is no reason to end at once: it waits a minute for it, and the log says every second where it looks and what it finds there (`database_does_not_answer` with `host`, `port` and `says`): no machine of this name, nothing that listens at the port, or no answer at all, as from a firewall. A wrong login, an address that is none, and two addresses that lead to two databases end the start with the field and what to change.
 
 **A database that wants encryption** gets `?sslmode=verify-full` at the end of its address. The program then checks the certificate and the name in it. It knows the public authorities. Name another one in `NODE_EXTRA_CA_CERTS`, or for the database alone in its address: `?sslmode=verify-full&sslrootcert=/etc/nexgile-agents/database-ca.pem`. The weaker words `require`, `prefer` and `verify-ca` mean `verify-full` here too, because a certificate that nobody checks keeps nobody out.
 
@@ -335,7 +348,7 @@ objects:
 | S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the objects, and `s3:ListBucket` on the bucket. Without the last one S3 says `AccessDenied` for an object that is not there. With a key of KMS on the bucket also `kms:Decrypt` and `kms:GenerateDataKey` |
 | Azure | The role "Storage Blob Data Contributor" on the container. The account has no hierarchical namespace |
 
-The program does not start with an object store that is away or refuses, and says why in the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
+The program does not start with an object store that is away or refuses, and says where it looked and why, in the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
 
 **It belongs to this database.** The program keeps a mark in it, `installation/mark.json`, and does not start with another one or an emptied one. The same holds while it works: when the disk is taken away or another bucket answers, the log says `object_store_is_another`, nothing is read from it, written into it or deleted, and every run waits as if it were away, until the right one is back ([restore.md](restore.md#the-object-store-is-another-one)).
 
@@ -344,6 +357,8 @@ While it is away, no run fails: its steps wait and go on at most half a minute a
 **While its disk is full**, for a `folder`, the program works on and also starts: people see everything, and whatever has to be written is refused with the reason `disk_full`, or waits. `/health/ready` answers 200 with `"objects": "full"`, so that no load balancer takes the programs away from the people who look. The log says `part_is_full`, and at the start `object_store_is_full`. Make room, and the runs go on by themselves within half a minute.
 
 Meanwhile each line of the log about it has the field `objectStore` with the reason: `AccessDenied, asked to write`, `ECONNREFUSED`, `no answer for 10 seconds`, or which setting to look at when the program has no identity. Such lines are `engine_waits_for_the_object_store`, `part_is_down`, `request_failed` and `installation_not_compared`; `gateway_check_failed` has it in `problem`. A line without the field is about the database. The API says in its answer (503) which of the two cannot be reached.
+
+**When an object is gone or was changed,** whoever needs it gets 500 with the reason `value_lost`, and the Console says that a second try does not help. Everything else goes on: the other events of the same run, the [export](record.md#export-it) of the area, the emails about what waits. A file, a sheet or a release that is lost says so itself. [What is missing, and how it comes back](restore.md#when-something-is-missing).
 
 ## Who may do what
 
@@ -511,7 +526,7 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
 | `GET /runs/<run>/decision` and `…/decision/page` | For a workflow that decides about a person: the decision with its reasons, as data and as a page to print ([The decision record](telemetry.md#the-decision-record)) |
 
-**Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only, and what was read with the own access of a person to this person and to auditors (`"values": "other_person"` for an operator; [the rule](database.md#who-reads-what-was-read)). For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
+**Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only, and what was read with the own access of a person to this person and to auditors (`"values": "other_person"` for an operator; [the rule](database.md#who-reads-what-was-read)). For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds. `"values": "lost"` means that the [object store](#the-object-store) does not have them any more, or that somebody changed them there: [bring them back](restore.md#when-something-is-missing). An event of which nothing else is left has the type `newer` then, without fields.
 
 **How much comes at once.** A page has up to 500 events, and ends earlier when their values are 5 MB together. `more` says whether there are others behind it, so never take a short page for the last one. An event with more than 250 KB of values comes without them, with `"values": "too_large"` and their size in `bytes`. To read it whole, ask for it alone: `?after=<its number - 1>&limit=1`. The export has everything.
 

@@ -66,7 +66,7 @@ test('the bar says its value to a screen reader, warns from 85 percent on, and i
   const bar = (percent: number | null) => render(createElement(LoadBar, { label: 'Load', text: percent === null ? 'Not known' : `Memory ${percent}%`, percent }))
   expect(bar(84)).toMatch(/role="meter" aria-label="Load" aria-valuemin="0" aria-valuemax="100" aria-valuenow="84" aria-valuetext="Memory 84%"/)
   expect(bar(84)).toContain('bg-accent')
-  expect(bar(85)).toContain('bg-info-solid')
+  expect(bar(85)).toContain('bg-info-mark')
   expect(bar(null)).not.toContain('role="meter"')
   expect(textOf(bar(null))).toContain('Not known')
 })

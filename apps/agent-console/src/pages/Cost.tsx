@@ -17,6 +17,7 @@ import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { ANY_MODEL, type Filter } from '../runs/filter.ts'
 import { asksForDays } from '../usage/asked.ts'
+import { BesideRuns } from '../usage/pages/BesideRuns.tsx'
 import { RunsOf } from '../usage/pages/RunsOf.tsx'
 import { Use } from '../usage/pages/Use.tsx'
 import { runsPath } from '../usage/runs.ts'
@@ -25,7 +26,7 @@ import { FIELD } from '../ui/field.ts'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
-import { KnownPart, Page } from '../ui/Page.tsx'
+import { KnownPart, MayCome, Page } from '../ui/Page.tsx'
 import { dayIn } from '../ui/time.ts'
 import { useHeard } from '../ui/Voice.tsx'
 import type { AreaOfMe, ConsolePageProps } from './index.ts'
@@ -44,10 +45,10 @@ export function Cost(props: ConsolePageProps) {
   }, [isMoved])
   if (isMoved) return null
   if (!area.features?.includes('usage') || asksForDays(address.query())) return <DaysOfCost {...props} />
-  return <Use area={area} me={me} around={({ report, cards }) => <AroundUse area={area} report={report} cards={cards} />} />
+  return <Use area={area} me={me} around={(parts) => <AroundUse area={area} {...parts} />} />
 }
 
-function AroundUse({ area, report, cards }: { area: AreaOfMe; report: ReactNode; cards: ReactNode }) {
+function AroundUse({ area, report, cards, last }: { area: AreaOfMe; report: ReactNode; cards: ReactNode; last: ReactNode }) {
   const hasLimits = area.features?.includes('budgets') ?? false
   const known = useAnswer('budgets.list', { params: { area: area.id } }, { waits: !hasLimits })
   const isStopped = known.data?.budgets.some((budget) => stoppedParts(budget).length > 0) ?? false
@@ -61,6 +62,7 @@ function AroundUse({ area, report, cards }: { area: AreaOfMe; report: ReactNode;
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {cards}
         {!isStopped && card}
+        {last}
       </div>
     </div>
   )
@@ -152,8 +154,10 @@ function AroundTheCost({ children, end }: AroundCost) {
 
 function NearLimits({ area }: { area: string }) {
   const { t } = useTexts()
-  const { data } = useAnswer('agents.list', { params: { area }, query: { only: 'limits' } })
-  if (!data || data.found === 0) return null
+  const known = useAnswer('agents.list', { params: { area }, query: { only: 'limits' } })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (data.found === 0) return null
   return (
     <Notice kind="bad" title={t('agents.cost.limits', { count: data.found })}>
       <ul className="mt-1 list-disc ps-5">
@@ -240,6 +244,7 @@ function OfPeriod({ area, period, today }: { area: AreaOfMe; period: Period; tod
                 <Shares title={t('agents.cost.byModel')} total={data.total} rows={data.models.map((row) => ({ ...row, key: `${row.connection}/${row.model}`, name: row.model === null ? t('agents.cost.noModel') : visible(row.model), of: row.connection, to: null, toRuns: runsOf(row.model === null ? null : { model: `${row.connection}/${row.model}` }) }))} />
               </>
             )}
+            <BesideRuns area={area} from={from} to={to} />
           </div>
         )}
       </KnownPart>

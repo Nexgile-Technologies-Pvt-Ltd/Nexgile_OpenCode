@@ -8,6 +8,7 @@ import { createFakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeJira } from '../../../test/fakes/fake-jira.ts'
 import { createFakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
+import { setAllowedInside } from '../../modules/installation/gate.ts'
 import { checkConnection } from './check.ts'
 import { FAKE_DOCUMENT_HOSTS } from './development.ts'
 import { baseAddressOf, ConnectionProblem, mayCall, placesOf, projectKeyOf, type ConnectionConfig } from './kinds.ts'
@@ -141,5 +142,21 @@ describe('the check', () => {
     expect(await problem(() => check('jira_datacenter', configOf('jira_datacenter', ['SHOP'], 'https://nowhere.fabrikam.test')))).toBe('address_unknown')
     expect(await problem(() => check('jira_datacenter', configOf('jira_datacenter', ['SHOP'], 'https://jira.internal.test')))).toBe('address_private')
     expect(server.seen.some((r) => r.host === 'jira.internal.test')).toBe(false)
+  })
+
+  test('CTL-10: one inside the network of a company that runs the product itself is called where PLATFORM_ALLOW_PRIVATE_DATA_HOSTS names that part', async () => {
+    const inside = () => problem(() => check('jira_datacenter', configOf('jira_datacenter', ['SHOP'], 'https://jira.internal.test')))
+    setAllowedInside({ sources: ['10.0.0.0/24'] })
+    try {
+      // the made-up one has another name, so it is asked and sends an error
+      expect(await inside()).toBe('unreachable')
+      expect(server.seen.some((r) => r.host === 'jira.internal.test')).toBe(true)
+      server.forget()
+      setAllowedInside({ sources: ['10.0.1.0/24'] })
+      expect(await inside()).toBe('address_private')
+      expect(server.seen).toEqual([])
+    } finally {
+      setAllowedInside({})
+    }
   })
 })

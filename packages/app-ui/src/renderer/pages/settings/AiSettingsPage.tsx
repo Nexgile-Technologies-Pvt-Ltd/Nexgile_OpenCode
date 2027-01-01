@@ -10,6 +10,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -53,6 +54,8 @@ import {
   SettingsMenuSelectRow,
   SettingsToggle,
   SettingsInput,
+  WorkspaceSettingsPart,
+  useSettingOff,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -80,11 +83,14 @@ import { CodeCompletionSettings, type ModelChoice } from './CodeCompletionSettin
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-identity'
-import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useHostCapabilities, useProviderHost, useWorkspaceAccess } from '@/host'
+import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useHostCapabilities, useProviderHost, useRoleAllows, useWorkspaceAccess } from '@/host'
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
 import { compatibleLabel, connectionKindLabel, shownWorkspaceOverrides } from './compatible-label'
 import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
+
+/** What the default, the overrides and everything under "Advanced" change is the whole workspace's; each of these channels asks for the same right. */
+const WORKSPACE_CHANGE = 'settings:setIntentDetection'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -801,6 +807,7 @@ function MentionText({ text, skills, sources, workspaceId }: {
 
 function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSectionProps) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const { skills = [], enabledSources: sources = [], workspaces } = useAppShellContext()
   // Skill mentions are qualified by the workspace slug, as the composer writes them
   const workspaceSlug = workspaces.find(w => w.id === workspaceId)?.slug ?? workspaceId
@@ -906,16 +913,20 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
             label={starter.label}
             description={<MentionText text={starter.prompt} skills={skills} sources={sources} workspaceId={workspaceSlug} />}
           >
-            <IconButton
-              size="sm"
-              aria-label={t("common.delete")}
-              icon={<Trash2 className="size-3.5" />}
-              tooltip
-              onClick={() => handleDelete(i)}
-              disabled={saving}
-            />
+            {!isOff && (
+              <IconButton
+                size="sm"
+                aria-label={t("common.delete")}
+                icon={<Trash2 className="size-3.5" />}
+                tooltip
+                onClick={() => handleDelete(i)}
+                disabled={saving}
+              />
+            )}
           </SettingsRow>
         ))}
+        {!isOff && (
+        <>
         <div className="border-t border-hairline px-3.5 py-3 flex flex-col gap-3">
           <SettingsInput
             label={t("settings.ai.chatStarters.label", "Label")}
@@ -966,6 +977,8 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
           maxWidth={280}
           isSearching={inlineMention.isSearching}
         />
+        </>
+        )}
       </SettingsCard>
     </SettingsSection>
   )
@@ -986,6 +999,7 @@ export default function AiSettingsPage() {
   const devEndpointHosts = useDevEndpointHosts()
   const providerPolicy = useCloudProviderPolicy(providerHost)
   const allows = useCallback((channel: string) => hostRoleAllows(peekAppHost(), channel), [])
+  const mayChangeAi = useRoleAllows(WORKSPACE_CHANGE)
   const controls = useMemo(() => aiSettingsControls(access, allows, providerPolicy.allowWorkspaceConnections), [access, allows, providerPolicy.allowWorkspaceConnections])
 
   // API Setup overlay state
@@ -1772,7 +1786,7 @@ export default function AiSettingsPage() {
   const decisionUsesCustomProvider = decisionStatus?.settings.provider === 'custom' && !decisionUsesConnection
 
   const probeDecisionServer = useCallback(async (baseUrl?: string) => {
-    if (typeof window.electronAPI?.probeDecisionServer !== 'function') return
+    if (!mayChangeAi || typeof window.electronAPI?.probeDecisionServer !== 'function') return
     setDecisionProbing(true)
     try {
       setDecisionProbe(await window.electronAPI.probeDecisionServer(baseUrl ? { baseUrl } : undefined))
@@ -1782,7 +1796,7 @@ export default function AiSettingsPage() {
     } finally {
       setDecisionProbing(false)
     }
-  }, [])
+  }, [mayChangeAi])
 
   // Probe whenever a local provider is selected or its base URL changes on disk.
   useEffect(() => {
@@ -1902,6 +1916,7 @@ export default function AiSettingsPage() {
 
       {/* Default Settings - only show if connections exist */}
       {llmConnections.length > 0 && (
+      <WorkspaceSettingsPart changes={WORKSPACE_CHANGE}>
       <SettingsSection title={t("settings.ai.defaultSection")} description={t("settings.ai.defaultSectionDesc")}>
         <SettingsCard>
           <SettingsMenuSelectRow
@@ -1952,6 +1967,7 @@ export default function AiSettingsPage() {
           />
         </SettingsCard>
       </SettingsSection>
+      </WorkspaceSettingsPart>
       )}
 
       {/* Connections Management */}
@@ -2048,6 +2064,7 @@ export default function AiSettingsPage() {
 
       {/* Workspace Overrides - only show if connections exist */}
       {workspaces.length > 0 && llmConnections.length > 0 && (
+        <WorkspaceSettingsPart changes={WORKSPACE_CHANGE}>
         <SettingsSection title={t("settings.ai.workspaceOverrides")} description={t("settings.ai.workspaceOverridesDesc")}>
           {/* One card for all workspaces, like the Default group: a card per row read as clutter */}
           <SettingsCard>
@@ -2061,6 +2078,7 @@ export default function AiSettingsPage() {
             ))}
           </SettingsCard>
         </SettingsSection>
+        </WorkspaceSettingsPart>
       )}
 
       {/* Suggestions while somebody types in the code editor (SHW-7) */}
@@ -2085,7 +2103,7 @@ export default function AiSettingsPage() {
       </button>
 
       {aiAdvancedOpen && (
-      <>
+      <WorkspaceSettingsPart changes={WORKSPACE_CHANGE}>
       {/* Chat Starters — per-workspace custom starter prompts */}
       {workspaces.length > 0 && activeWorkspaceId && (
         <ChatStartersSection
@@ -2280,14 +2298,16 @@ export default function AiSettingsPage() {
                       {t("settings.ai.decisions.localServerDocs")}
                     </Button>
                   )}
-                  <Button
-                    size="md"
-                    onClick={() => { void probeDecisionServer(decisionBaseUrlDraft.trim() || undefined) }}
-                    disabled={decisionProbing}
-                    variant="secondary"
-                  >
-                    {decisionProbing ? t("common.checking") : t("settings.ai.decisions.recheck")}
-                  </Button>
+                  {mayChangeAi && (
+                    <Button
+                      size="md"
+                      onClick={() => { void probeDecisionServer(decisionBaseUrlDraft.trim() || undefined) }}
+                      disabled={decisionProbing}
+                      variant="secondary"
+                    >
+                      {decisionProbing ? t("common.checking") : t("settings.ai.decisions.recheck")}
+                    </Button>
+                  )}
                 </SettingsRow>
                 {decisionPreset?.installHint && decisionProbe && !decisionProbe.reachable && !decisionProbe.blocked && (
                   <p className="-mt-1 px-3.5 pb-3 text-label-sm text-tertiary">
@@ -2303,15 +2323,17 @@ export default function AiSettingsPage() {
                   label={t("settings.ai.decisions.apiKey")}
                   description={t("settings.ai.decisions.apiKeySaved")}
                 >
-                  <Button
-                    size="md"
-                    onClick={handleRemoveDecisionKey}
-                    variant="secondary"
-                  >
-                    {t("settings.ai.decisions.removeKey")}
-                  </Button>
+                  {mayChangeAi && (
+                    <Button
+                      size="md"
+                      onClick={handleRemoveDecisionKey}
+                      variant="secondary"
+                    >
+                      {t("settings.ai.decisions.removeKey")}
+                    </Button>
+                  )}
                 </SettingsRow>
-              ) : (
+              ) : mayChangeAi && (
                 <SettingsInput
                   inCard
                   type="password" {...KEY_FIELD}
@@ -2321,7 +2343,7 @@ export default function AiSettingsPage() {
                     : t("settings.ai.decisions.apiKeyDescGeneric")}
                   value={decisionKeyDraft}
                   onChange={setDecisionKeyDraft}
-                  placeholder={decisionPreset?.keyPlaceholder}
+                  placeholder={builtIn(decisionPreset?.keyPlaceholder)}
                   action={(
                     <Button
                       size="md"
@@ -2350,14 +2372,16 @@ export default function AiSettingsPage() {
                 label={t("settings.ai.decisions.test")}
                 description={decisionTestDescription}
               >
-                <Button
-                  size="md"
-                  onClick={handleTestDecision}
-                  disabled={decisionTesting}
-                  variant="secondary"
-                >
-                  {decisionTesting ? t("common.checking") : t("settings.ai.decisions.testRun")}
-                </Button>
+                {mayChangeAi && (
+                  <Button
+                    size="md"
+                    onClick={handleTestDecision}
+                    disabled={decisionTesting}
+                    variant="secondary"
+                  >
+                    {decisionTesting ? t("common.checking") : t("settings.ai.decisions.testRun")}
+                  </Button>
+                )}
               </SettingsRow>
               <p className="-mt-1 px-3.5 pb-3.5 text-label-sm text-tertiary">
                 {t("settings.ai.decisions.privacyNote")}
@@ -2422,7 +2446,7 @@ export default function AiSettingsPage() {
         </SettingsSection>
       )}
 
-      </>
+      </WorkspaceSettingsPart>
       )}
 
 

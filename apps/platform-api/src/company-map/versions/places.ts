@@ -5,13 +5,16 @@
  * A part whose place is null cannot report a use yet: whoever builds it writes its row here.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { CompanyMapUsePart } from '@nexgile/platform-client'
+import type { CompanyMapKey, CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
-import { isOpenFor } from '../../data-connections/store.ts'
+import { isPageOpen } from '../../data-connections/pages.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { documentPath } from '../../specs/document-path.ts'
 import { visibleProjectKeys } from '../../specs/project-requests/store.ts'
 import { uuidList } from '../../studio/lists.ts'
-import { askerOf, type Viewer } from '../access.ts'
+import { askerOf, openSources, type Viewer } from '../access.ts'
+import { seenEntries } from '../counting.ts'
+import { nameOf } from '../needs.ts'
 
 export interface Place {
   title: string
@@ -23,9 +26,9 @@ export interface Place {
 export interface PlacesOf {
   /**
    * Those of these places that this person may see. It runs in the transaction of the person who looks, so what the database keeps from them is left out by itself; everything else is looked at
-   * here. One that is left out is counted as "others", or is gone.
+   * here. One that is left out is counted as "others", or is gone. `using`: which of the entries that were asked for each of them uses.
    */
-  seen(tx: OrgTx, viewer: Viewer & { userId: string }, ids: readonly string[]): Promise<Map<string, Place>>
+  seen(tx: OrgTx, viewer: Viewer & { userId: string }, ids: readonly string[], using: ReadonlyMap<string, readonly CompanyMapKey[]>): Promise<Map<string, Place>>
   /** Those that are there at all, each with the people who hear of a change. It runs for no person, in a transaction of the product. */
   there(tx: OrgTx, ids: readonly string[]): Promise<Map<string, readonly string[]>>
 }
@@ -53,7 +56,7 @@ const answer: PlacesOf = {
   async seen(tx, viewer, ids) {
     if (!memberAllows(viewer.standing, 'data.ask')) return new Map()
     const rows = await tx.named('company_map.places.answers')<{ id: string; title: string }>`
-      select p.id, p.title from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isOpenFor(tx, askerOf(viewer))}`
+      select p.id, p.title from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))}) and ${isPageOpen(tx, { ...askerOf(viewer), map: await openSources(tx, viewer) })}`
     return new Map(rows.map(({ id, title }) => [id, { title, about: null, path: `/agents/data/${id}` }]))
   },
   there: async (tx, ids) => hearing(await tx.named('company_map.there.answers')<Hears>`select p.id, array[p.created_by]::text[] as people from data_pages p where p.org_id = ${tx.orgId} and p.id = any(${uuidList(tx, uuids(ids))})`),
@@ -68,6 +71,18 @@ const schedule: PlacesOf = {
     return new Map(rows.map(({ id, title, pageId }) => [id, { title, about: null, path: `/agents/data/${pageId}` }]))
   },
   there: async (tx, ids) => hearing(await tx.named('company_map.there.schedules')<Hears>`select s.id, array[s.person_id]::text[] as people from data_schedules s where s.org_id = ${tx.orgId} and s.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+/** A number that somebody watches (USE-6). It is theirs alone. */
+const watch: PlacesOf = {
+  async seen(tx, viewer, ids) {
+    const rows = await tx.named('company_map.places.watches')<{ id: string; numberId: string }>`
+      select w.id, w.number_id as "numberId" from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = any(${uuidList(tx, uuids(ids))}) and w.person_id = ${viewer.userId}`
+    const numbers = [...new Set(rows.map(({ numberId }) => numberId))]
+    const titles = new Map(numbers.length === 0 ? [] : (await seenEntries(tx, viewer, numbers.map((id) => ({ kind: 'number', id })))).map(({ id, title }) => [id, title]))
+    return new Map(rows.flatMap(({ id, numberId }) => (titles.has(numberId) ? [[id, { title: titles.get(numberId)!, about: null, path: `/map/entries?entry=${enc(`number/${numberId}`)}` }] as const] : [])))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.watches')<Hears>`select w.id, array[w.person_id]::text[] as people from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = any(${uuidList(tx, uuids(ids))})`),
 }
 
 const automation: PlacesOf = {
@@ -116,7 +131,33 @@ const program: PlacesOf = {
   there: async (tx, ids) => hearing(await tx.named('company_map.there.programs')<Hears>`select t.id, array[coalesce(t.user_id, t.created_by)]::text[] as people from api_tokens t where t.org_id = ${tx.orgId} and t.id = any(${uuidList(tx, uuids(ids))}) and t.revoked_at is null`),
 }
 
-/** `map` is no row: which entry names another one stands in the map itself (uses.ts). `goal` and `watch` come with USE-6, `requirement` with USE-5. */
-export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal: null, watch: null, requirement: null }
+const REQUIREMENTS_SHOWN = 6
+interface RequirementRow { id: string; title: string; projectId: string; kind: string; name: string | null; specSlug: string | null; entries: Record<string, string[]> }
+/** A document of Specs with a word of the map in it (USE-5), with the requirements in which it stands. */
+const requirement: PlacesOf = {
+  async seen(tx, { userId }, ids, using) {
+    const rows = await tx.named('company_map.places.requirements')<RequirementRow>`
+      select d.id, coalesce(s.title, d.title) as title, d.project_id as "projectId", d.kind, d.name, s.slug as "specSlug", coalesce(r.entries, '{}'::jsonb) as entries
+      from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id left join spec_map_reads r on r.org_id = d.org_id and r.document_id = d.id
+      where d.org_id = ${tx.orgId} and d.id = any(${uuidList(tx, uuids(ids))}) and d.deleted_at is null and d.retired_at is null and s.deleted_at is null`
+    const keys = await visibleProjectKeys(tx, userId, rows.map(({ projectId }) => projectId))
+    return new Map(rows.flatMap(({ id, title, projectId, kind, name, specSlug, entries }) => {
+      const key = keys.get(projectId)
+      if (key === undefined) return []
+      const numbers = [...new Set((using.get(id) ?? []).flatMap((entry) => entries[nameOf(entry)] ?? []))]
+      const more = numbers.length - REQUIREMENTS_SHOWN
+      const about = [key, ...(numbers.length > 0 ? [`${numbers.slice(0, REQUIREMENTS_SHOWN).join(', ')}${more > 0 ? ` +${more}` : ''}`] : [])].join(' · ')
+      return [[id, { title, about, path: documentPath(key, { id, kind, name, specSlug }) }] as const]
+    }))
+  },
+  // whoever wrote in it last, or began it
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.requirements')<Hears>`
+    select d.id, array[coalesce(d.authors_since_version[cardinality(d.authors_since_version)], (select v.created_by from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_by is not null order by v.created_at desc, v.id desc limit 1), s.created_by)]::text[] as people
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id join spec_projects p on p.org_id = d.org_id and p.id = d.project_id
+    where d.org_id = ${tx.orgId} and d.id = any(${uuidList(tx, uuids(ids))}) and d.deleted_at is null and d.retired_at is null and s.deleted_at is null and p.archived_at is null`),
+}
+
+/** `map` is no row: which entry names another one stands in the map itself (uses.ts). `goal` comes with USE-6. */
+export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal: null, watch, requirement }
 /** The parts that can report a use. */
 export type UsingPart = Exclude<CompanyMapUsePart, 'map'>

@@ -237,7 +237,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
     <li
       aria-current={isOpen ? 'true' : undefined}
       tabIndex={-1}
-      className={`relative flex min-w-0 scroll-my-24 flex-col gap-1.5 rounded-lg border bg-background p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${isOpen ? 'border-foreground/40' : 'border-border'}`}
+      className={`relative flex min-w-0 scroll-my-24 flex-col gap-1.5 rounded-lg border bg-background p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${isOpen ? 'border-accent' : 'border-border'}`}
       data-finding-card={finding.id}
       data-finding-card-kind={finding.kind}
     >

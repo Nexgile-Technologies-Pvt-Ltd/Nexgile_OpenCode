@@ -95,10 +95,6 @@ export function FilterableSelectPopover<T>({
     setHighlightedIndex(0)
     updatePosition()
 
-    const focusInput = () => inputRef.current?.focus()
-    const raf = requestAnimationFrame(focusInput)
-    const timeout = setTimeout(focusInput, 0)
-
     const onViewportChange = () => updatePosition()
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('scroll', onViewportChange, true)
@@ -113,13 +109,24 @@ export function FilterableSelectPopover<T>({
     window.addEventListener('keydown', onKeyDown, true)
 
     return () => {
-      cancelAnimationFrame(raf)
-      clearTimeout(timeout)
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('scroll', onViewportChange, true)
       window.removeEventListener('keydown', onKeyDown, true)
     }
   }, [open, updatePosition])
+
+  // The list is drawn when its place is known. On a busy computer that is later than the next frame, and who began to type wrote nowhere
+  const isDrawn = open && position !== null
+  React.useEffect(() => {
+    if (!isDrawn) return
+    const focusInput = () => inputRef.current?.focus()
+    const raf = requestAnimationFrame(focusInput)
+    const timeout = setTimeout(focusInput, 0)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(timeout)
+    }
+  }, [isDrawn])
 
   React.useEffect(() => {
     if (highlightedIndex >= filteredItems.length) {
@@ -193,7 +200,7 @@ export function FilterableSelectPopover<T>({
           </div>
         ) : (
           <>
-            <div className="border-b border-border/50 px-3 py-2">
+            <div className="rounded-t-[8px] border-b border-control px-3 py-2 has-[:focus-visible]:inset-ring-2 has-[:focus-visible]:inset-ring-focus">
               <input
                 ref={inputRef}
                 value={filter}
@@ -222,7 +229,7 @@ export function FilterableSelectPopover<T>({
                       onMouseEnter={() => setHighlightedIndex(index)}
                       onClick={() => handleToggle(item)}
                       className={cn(
-                        'w-full text-left outline-none',
+                        'w-full text-left outline-none focus-visible:rounded-[6px] focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
                         !renderItem && 'flex cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-[0.8125rem]',
                         highlighted && 'bg-foreground/5',
                         selected && 'bg-foreground/3',

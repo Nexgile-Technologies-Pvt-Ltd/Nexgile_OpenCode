@@ -94,7 +94,8 @@ const codeIn = (address: string): string => /(\d{3}) (\d{3})/.exec(mails.findLas
 async function enter(address = 'jonas@weber.test') {
   const link = linkTo(address)
   expect((await desk.sendCode(link)).kind).toBe('sent')
-  const opened = await desk.open({ ...link, code: codeIn(address) })
+  // as it comes out of an email, with a hyphen of a printer or a sign that nobody sees
+  const opened = await desk.open({ ...link, code: `\u{FEFF}${codeIn(address).replace(/^(\d{3})/, '$1\u{2011}')}\u{200B}` })
   if (opened.kind !== 'opened') throw new Error(opened.kind)
   return { areaId: 'finance', id: link.id, session: opened.session }
 }

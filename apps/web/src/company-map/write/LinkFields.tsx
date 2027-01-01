@@ -12,6 +12,7 @@ import { fieldsIn, type ReadEntries } from '../read'
 import { EntryPicker } from './EntryPicker'
 import { KeyFields } from './KeyFields'
 import { KeyRuleFields } from './KeyRuleFields'
+import { MissingFields } from './MissingFields'
 
 const SIDES = ['from', 'to'] as const
 type Side = (typeof SIDES)[number]
@@ -134,6 +135,7 @@ export function LinkFields({ content, disabled, calls, named, objects, onPick, o
           </fieldset>
         )}
       </div>
+      <div className="min-w-0" data-change-group="missing"><MissingFields value={content.missing} disabled={disabled} onChange={(next) => onChange(withField(content, 'missing', next))} /></div>
     </div>
   )
 }

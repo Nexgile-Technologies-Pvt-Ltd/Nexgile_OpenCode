@@ -168,7 +168,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
         </p>
         {shown && 'test' in shown ? <TestLines kind="sql" tested={shown.test} timeZone={held?.timeZone} oldUntil={held?.oldUntil} /> : isSaved && held.lastTest && <TestLines kind="sql" tested={held.lastTest} timeZone={held.timeZone} oldUntil={held.oldUntil} />}
         {held && <LastGood {...held} />}
-        <Said when={found} className="text-label font-medium empty:hidden">
+        <Said isResult when={found} className="text-label font-medium empty:hidden">
           {found === 'asks' ? t('database.test.asks', { system: visible(title) }) : isTested ? t(edit.isChanged ? 'database.test.right' : 'database.test.holds') : null}
         </Said>
         <div role="alert" className="empty:hidden">

@@ -23,9 +23,14 @@ describe('no answer', () => {
 })
 
 describe('an answer', () => {
-  const base = { question: 'q', title: 't', askedAt: '2027-01-01T08:00:00.000Z', version: { number: 12, at: '2026-12-31T10:00:00.000Z' }, sources: ['CRM', 'ERP'], columns: [{ name: 'turnover', kind: 'decimal', unit: 'EUR', number: null }], rows: [['12.50']], of: { rows: 1, isCut: false }, page: null, facts: [], say: [], uses: [], seconds: 1.2, next: 'n' }
+  const base = { question: 'q', title: 't', askedAt: '2027-01-01T08:00:00.000Z', version: { number: 12, at: '2026-12-31T10:00:00.000Z' }, sources: ['CRM', 'ERP'], from: [{ source: 'CRM', about: 'Complaint', rows: 1204, at: '2027-01-01T08:00:00.000Z' }, { source: 'ERP', about: 'Invoice', rows: 1, at: '2027-01-01T07:58:00.000Z', isAddedUp: true as const, behind: 3600 }], columns: [{ name: 'turnover', kind: 'decimal', unit: 'EUR', number: null }], rows: [['12.50']], of: { rows: 1, isCut: false }, page: null, facts: [], say: [], uses: [], seconds: 1.2, next: 'n' }
   test('begins with the short part: the systems, the parts, the time, the rows, the version', () => {
     expect(answeredText(base, { from: 0, parts: 3 }).split('\n').slice(0, 2)).toEqual(['CRM, ERP · 3 parts · 1.2 s', expect.stringMatching(/^1 row \(company map, version 12 of 2026-12-31 10:00 UTC, asked 2027-01-01 08:00/)])
+  })
+  test('says of each system when it was asked, how many rows came, and how old its copy is (ACR-6)', () => {
+    const text = answeredText(base, { from: 0, parts: 3 })
+    expect(text).toContain('- "CRM", asked 2027-01-01 08:00 UTC: 1,204 rows of "Complaint".')
+    expect(text).toContain('- "ERP", asked 2027-01-01 07:58 UTC: "Invoice", added up there into 1 row, out of a copy that is up to 1 hour behind.')
   })
   test('of a page says which rows these are, and how the next one is asked for', () => {
     const text = answeredText({ ...base, rows: [['1'], ['2']], of: { rows: 130, isCut: false }, page: '52-abcdefghijklmnop' }, { from: 50, parts: 1 })

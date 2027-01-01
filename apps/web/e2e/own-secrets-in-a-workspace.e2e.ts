@@ -550,7 +550,9 @@ test('over SSH: two people at their own computers have their own, in a command a
       await computer.signIn(signsIn)
       await context.close()
       const config = await computer.run(['cloud', 'ssh-config'])
-      const host = /^Host (\S+\.nexgile)$/m.exec(config.out + computer.read('.ssh/nexgile/config'))?.[1]
+      expect(config.code, config.said).toBe(0)
+      // these people are in other workspaces too: the name that leads to this one
+      const host = new RegExp(`^Host (\\S+\\.nexgile)\\n.*/${workspace.id}/`, 'm').exec(computer.read('.ssh/nexgile/config'))?.[1]
       const ssh = (...words: string[]) => computer.other('ssh', ['-F', join(computer.home, '.ssh', 'nexgile', 'config'), host!, ...words])
       return { client, value, ssh }
     }))

@@ -78,10 +78,21 @@ export async function thingFor(env: Env, tx: OrgTx, who: Looker, id: string): Pr
   const table = mapOf(who, { version, entries }).askable.tables.find((one) => one.id === id && one.thing)
   return table ? { table, digest: own.digest, ...(await readableIn(env, tx, who, table)) } : null
 }
+/** Whether what this person was shown a moment ago is still theirs: the same rows of each of these systems, and no column of them was hidden since. */
+export function isStillTheirs(then: ThingHere, now: ThingHere | null, parts: readonly string[]): boolean {
+  return now !== null && parts.every((name) => {
+    const [before, after] = [then, now].map(({ table }) => table.thing!.parts.find((one) => one.name === name))
+    const has = new Set(after && now.columnsOf(after.table.id)?.map((column) => column.name))
+    return before !== undefined && after?.table.connection === before.table.connection && canonicalText(after.table.seen ?? null) === canonicalText(before.table.seen ?? null)
+      && (then.columnsOf(before.table.id) ?? []).every((column) => has.has(column.name))
+  })
+}
 export const objectsIn = (content: EntryContent): CompanyMapKey[] => partsIn(content).map(({ object }) => ({ kind: 'object', id: object }))
 
+/** Counts up when something else is counted: what was kept before is counted again, and until then nothing is said of it. */
+const COUNTED = 2
 /** What the numbers of a thing hang on: its systems, its key and its tables. Who leads for a field is not in it, because that changes no number of two systems. */
 export async function shapeOf(tx: OrgTx, { content }: Pick<TextRow, 'content'>): Promise<string> {
   const objects = await readTexts(tx, EVERYTHING, { keys: objectsIn(content) })
-  return textDigest(canonicalText([content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted()]))
+  return textDigest(canonicalText([COUNTED, content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted()]))
 }

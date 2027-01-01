@@ -373,9 +373,9 @@ export async function takeSignInsToCheck(tx: AdminTx, due: { id?: string; before
   if (due.id) await sqlOf(tx)`select 1 from sign_ins where id = ${due.id} for update`
   const rows = await sqlOf(tx)<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>`
     update sign_ins s set checking_until = ${due.until} from people p
-    where p.id = s.person_id and s.id in (
+    where p.id = s.person_id and s.id = any(array(
       select id from sign_ins where ended_at is null and ends_at > ${due.now} and refresh_token is not null and checked_at < ${due.before} and (checking_until is null or checking_until <= ${due.now}) and (${due.id ?? null}::text is null or id = ${due.id ?? null})
-      order by checked_at limit ${due.limit} for update skip locked)
+      order by checked_at limit ${due.limit} for update skip locked))
     returning s.id, s.person_id as "personId", p.subject, s.refresh_token as "refreshToken"`
   return rows.map((row) => ({ ...row, refreshToken: new Uint8Array(row.refreshToken) }))
 }
@@ -1421,8 +1421,8 @@ export async function takeLeftOutsideSessions(tx: AdminTx, { holdSeconds, limit 
   const sql = sqlOf(tx)
   await sql`delete from outside_sessions where ends_at < now() - interval '1 minute' and held_until < now()`
   const rows = all(await sql<Omit<OutsideSessionRow, 'settings'> & { settings: string }>`
-    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds})
-    from (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked) one
+    with one as materialized (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked)
+    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds}) from one
     where s.area_id = one.area_id and s.id = one.id
     returning s.area_id as "areaId", s.id::text as id, s.place, s.settings::text as settings, s.theirs, extract(epoch from now() - s.began_at)::float8 as "beganSecondsAgo"`)
   return rows.map((row) => ({ ...row, settings: JSON.parse(row.settings) as Json }))

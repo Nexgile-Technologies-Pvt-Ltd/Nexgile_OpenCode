@@ -2,32 +2,34 @@
  * DRF-2 (#2447): the numbers that a draft proposes, each with the place where the company counts it today, and a try beside that place (docs/cloud/company-map-drafts.md).
  *
  * 1. **Look.** Views, kept answers and questions that came again and again are read as text, and each number in them is put into the words of the map.
- * 2. **Compare.** Counted the same way is one number with several places. Of the same name and counted in another way is a question for a person: both stand beside each other, and nothing here
+ * 2. **Read.** With a model, what the papers say and what the tables can give beside that (said.ts).
+ * 3. **Compare.** Counted the same way is one number with several places. Of the same name and counted in another way is a question for a person: both stand beside each other, and nothing here
  *    chooses. What the map has already, under whatever name, is said and not proposed again.
- * 3. **Try.** Each number is worked out for the newest time that is over, and held against its place.
- * 4. **Write.** A draft for the map, in one step with what the tables have to say for it: that an amount may be added up, and which column has its currency.
+ * 4. **Try.** Each number is worked out for the newest time that is over, and held against its place when there is one.
+ * 5. **Write.** A draft for the map, in one step with what the tables have to say for it: that an amount may be added up, and which column has its currency.
  *
  * It begins anew after each answer of a person. What a source was asked is kept until the end of the run, so nothing is asked twice.
  */
 import {
-  calledIn, type CountingPlace, daysBetween, groupNumbers, idOfPlace, isSame, type Measure, measuresOf, type NumberGroup, numberToFind, type PlaceLeft, readPlaces, type ReadPlaces, sayPlace, withNeeds,
+  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn } from '@nexgile/agent-ontology/drafting'
-import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { placeOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
+import { fieldForColumn, placeOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { isCurrency, type Tables } from '@nexgile/agent-ontology/from-queries'
-import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
-import type { BusinessObject } from '@nexgile/agent-spec/schema'
+import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/agent-spec/meanings'
+import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapDraftNumber, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
-import { WRITING } from '../../../data-connections/statement/systems.ts'
 import { type CompanyFind, mapSeenBy, putFinds } from '../../drafts.ts'
 import { lockMap } from '../../store.ts'
 import type { DraftWork } from '../run.ts'
 import * as store from '../store.ts'
-import { draftedMap } from './map.ts'
-import { answersOf, questionsOf, readQuery, readViews, type SourceOfNumbers } from './places.ts'
-import { askNumberOf, askPlace, isTheSame, percentMore, shorter, type Told } from './tries.ts'
+import { draftedMap, type NewNumber } from './map.ts'
+import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers } from './places.ts'
+import type { SaidByModel, SaidNumbers } from './said.ts'
+import { askNumberOf, askPlace, howManyIn, isTheSame, percentMore, shorter, type Told } from './tries.ts'
 
 /** Asked so often, a number is one that people need. */
 const OFTEN = 3
@@ -35,7 +37,16 @@ const OFTEN = 3
 const NOT_USED = 400
 /** Of one name, so many can be chosen from: the last choice is that each of them counts. */
 const MOST_CHOICES = L.options - 1
+/** So many limits a person is asked about: a list of them is work that nobody does. */
+const MOST_LIMITS = 6
+/** And about so many kinds of rows, such as cancelled orders: each answer holds for all numbers over the same table of which it is open, and for a mark for all of one system. */
+const MOST_ROWS = 6
 const KEPT = 'numbers'
+/** The answers about rows of which nobody has written down whether they count. */
+const LEFT_OUT = 'out'
+const COUNTED = 'in'
+const LEAVE_OUT = 'No, leave it out'
+const COUNTS = 'Yes, it counts'
 const EACH = 'each'
 /** What a run writes of them belongs together, and is decided after the tables on which it rests. */
 const PART = { part: 'numbers all', title: 'numbers', place: 900_000 }
@@ -49,21 +60,32 @@ interface Kept {
   own: Record<string, Told>
   /** How many currencies a column has, by `connection table column`. */
   currencies: Record<string, number | null>
-  /** The entry of the map that this run wrote for it. */
-  made: Record<string, string>
+  /** Sources whose procedures count nothing that is open here. Of every other source their text is asked for once more when the run goes on, because nothing of it is kept. */
+  noProcedures?: string[]
+  /** The entry of the map that this run wrote for it, and how it was counted then. */
+  made: Record<string, { id: string; as: string }>
 }
 interface OfSource { source: SourceOfNumbers; places: CountingPlace[]; statements: Map<string, string>; tables: Tables; objects: Map<string, EntryContent> }
-interface Looked { numbers: ReadPlaces['numbers']; left: PlaceLeft[]; map: MapForNumbers; changed: Set<string> }
+/** `things`: those of which the map does not know yet that several rows are one. */
+interface Looked { numbers: ReadPlaces['numbers']; left: PlaceLeft[]; map: MapForNumbers; changed: Set<string>; things: WithRows['things'] }
 /** A number of the map, and how it is counted. Null: it cannot be worked out now. */
 interface InMapAlready { title: string; names: Set<string>; measure: Measure | null }
 /** `chosen`: it counts. `each`: it and the others count. */
 type Choice = 'chosen' | 'each' | 'not_chosen' | 'nobody_knows' | 'asks'
+interface Said { question: string; answer: string }
+/** What a model said, and what people said about it. `limit`: null when nobody has said it yet, and the answer `unknown` when nobody could. `rows`: of which it is still open whether they count. */
+interface OfModel extends SaidByModel { limit: Said | null; answers: Said[]; unsaid: string[]; rows: OpenRows[] }
+/** Of a number that is made of others: each of them by the name that its formula has for it, and the one that is not there. */
+interface Made { beside: ReadonlyMap<string, NumberGroup>; lacks: string | null }
+interface ToWrite { group: NumberGroup; row: NumberRow; made: Made; ofModel: OfModel | null }
 
 export class DraftNumbers {
   private kept: Kept = { there: {}, own: {}, currencies: {}, made: {} }
   /** Somebody has to say first which one counts, so a sentence about one of them has no place yet. */
   isAsking = false
-  constructor(private readonly work: DraftWork) {}
+  /** The entry to which a sentence of a document belongs, because a number was read out of it. */
+  readonly belongs = new Map<string, string>()
+  constructor(private readonly work: DraftWork, private readonly said: SaidNumbers) {}
 
   async propose(): Promise<void> {
     const { work } = this
@@ -73,33 +95,46 @@ export class DraftNumbers {
     const all: OfSource[] = []
     for (const source of work.sources) all.push(await this.look(source))
     const { looked, known } = await this.inTheMap(all)
+    const isNeeded = ({ places }: NumberGroup): boolean => places.some(({ place }) => place.kind !== 'question') || timesOf(places) >= OFTEN
+    if (!before) this.says(all, [], [], false)
+    const ofModel = await this.ofModel(all, looked, known, groupNumbers(looked.numbers).groups.filter(isNeeded))
     const { groups, conflicts } = groupNumbers(looked.numbers)
-    const needed = groups.filter(({ places }) => places.some(({ place }) => place.kind !== 'question') || timesOf(places) >= OFTEN)
-    const count = (rows: readonly NumberRow[], isDone: boolean) => work.step('numbers', {
-      isDone, views: all.reduce((sum, { places }) => sum + places.filter(({ kind }) => kind === 'view').length, 0), others: all.reduce((sum, { places }) => sum + places.filter(({ kind }) => kind !== 'view').length, 0),
-      found: needed.length, proposed: rows.filter(({ state }) => state === 'proposed').length,
-    })
-    if (!before) count([], false)
+    // one that is made of others comes after them
+    const depthOf = (one: NumberGroup): number => Math.max(0, ...needsOf(one).map((id) => 1 + Math.max(0, ...groups.flatMap((other) => (other !== one && other.places.some(({ model }) => model?.id === id) ? [depthOf(other)] : [])))))
+    const needed = groups.filter(isNeeded).toSorted((a, b) => depthOf(a) - depthOf(b))
     const choices = await this.choices(conflicts.map((ids) => ids.filter((id) => needed.some((one) => one.id === id))).filter((ids) => ids.length > 1))
     const rows: NumberRow[] = []
-    const toWrite: { group: NumberGroup; row: NumberRow }[] = []
+    const toWrite: ToWrite[] = []
     for (const group of needed) {
-      const row = await this.judged(group, { looked, known, all, choice: choices.get(group.id) ?? null })
+      const made = this.madeOf(group, needed, rows, conflicts)
+      const own = isOfModel(group) ? ofModel.find(({ number }) => number.id === group.places[0]!.model!.id) ?? null : null
+      const row = await this.judged(group, { looked, known, all, choice: choices.get(group.id) ?? null, made, ofModel: own })
       rows.push(row)
-      if (row.state === 'proposed') toWrite.push({ group, row })
+      if (row.state === 'proposed') toWrite.push({ group, row, made, ofModel: own })
     }
     this.notUsed(rows, toWrite)
     this.apart(rows, conflicts)
-    this.isAsking = rows.some(({ state }) => state === 'asks')
     rows.push(...this.leftOf(looked.left))
-    const news = this.questions(conflicts, rows, choices)
+    const news = [...this.questions(conflicts, rows, choices), ...this.rowsToAsk(rows, ofModel, looked.map), ...this.limitsToAsk(rows, ofModel)].slice(0, Math.max(0, L.questions - work.questions.length))
+    // nobody is asked about it any more, so nobody will say it
+    const asked = new Set([...work.questions.map(({ question }) => question), ...news.map(({ question }) => question)].flatMap(({ numbers }) => numbers ?? []))
+    for (const row of rows) if (row.state === 'asks' && !asked.has(row.id)) Object.assign(row, { state: 'left', why: { code: 'nobody_knows', name: null } })
+    this.isAsking = rows.some(({ state }) => state === 'asks')
     await work.save('numbers', async (tx) => {
       await this.write(tx, toWrite, looked, all)
       for (const one of news) await store.putQuestion(tx, work.run.id, one)
       await store.putNumbers(tx, work.run.id, rows.toSorted((a, b) => ORDER[a.state] - ORDER[b.state]).slice(0, L.numbers))
       await store.putWork(tx, work.run.id, KEPT, this.kept)
-      count(rows, true)
+      this.says(all, needed, rows, true)
     })
+    for (const { number: { id }, meanings } of ofModel) {
+      const entry = rows.find((row) => row.entry !== null && needed.some((group) => group.id === row.id && group.places.some(({ model }) => model?.id === id)))?.entry
+      if (entry != null) for (const meaning of meanings) if (!this.belongs.has(meaning)) this.belongs.set(meaning, entryKey('number', entry))
+    }
+  }
+  private says(all: readonly OfSource[], needed: readonly NumberGroup[], rows: readonly NumberRow[], isDone: boolean): void {
+    const places = all.flatMap((one) => one.places)
+    this.work.step('numbers', { isDone, views: places.filter(({ kind }) => kind === 'view').length, others: places.filter(({ kind }) => kind !== 'view').length, found: needed.length, proposed: rows.filter(({ state }) => state === 'proposed').length })
   }
 
   // ── where they are counted ─────────────────────────────────────────────────
@@ -130,14 +165,21 @@ export class DraftNumbers {
       const fields = object?.fields as Record<string, { column?: string }> | undefined
       return Array.isArray(object?.key) ? (object.key as string[]).map((name) => fields?.[name]?.column ?? name) : null
     }
-    return { source, places, statements, objects, tables: read.tables(keysOf) }
+    const tables = read.tables(keysOf)
+    if (!this.kept.noProcedures?.includes(connection)) {
+      const counting = await readProcedures(source, tables)
+      if (counting?.length === 0) (this.kept.noProcedures ??= []).push(connection)
+      places.push(...(counting ?? []))
+    }
+    return { source, places, statements, objects, tables }
   }
 
   /** Everything that was found in the words of the map, and how the numbers are counted that it has. */
   private async inTheMap(all: readonly OfSource[]): Promise<{ looked: Looked; known: Map<string, InMapAlready> }> {
     const { work } = this
     const { overThings } = (await work.read('numbers_map', async (tx) => draftedMap(tx, await work.rights(tx), { objects: new Map(), numbers: [], standing: work.run.about.standing }))).askable
-    const looked: Looked = { numbers: [], left: [], map: overThings?.map ?? { objects: {}, links: {}, numbers: {}, things: {} } as MapForNumbers, changed: new Set() }
+    const { map, things, objects: joining } = await this.said.rows(overThings?.map ?? { objects: {}, links: {}, numbers: {}, things: {} } as MapForNumbers)
+    const looked: Looked = { numbers: [], left: [], map, changed: joining, things }
     const measures = overThings ? measuresOf(overThings.map, overThings.reach) : new Map<string, never>()
     const known = new Map(Object.values(looked.map.numbers).map((number) => [number.id, { title: number.title, names: new Set([number.title, ...(number.also ?? [])].map((word) => calledIn(word, null).name)), measure: measures.get(number.id) ?? null }]))
     for (const { source, places, tables, objects } of all) {
@@ -150,28 +192,137 @@ export class DraftNumbers {
     return { looked, known }
   }
 
+  /** What a model read out of papers and tables, put beside what was found. */
+  private async ofModel(all: readonly OfSource[], looked: Looked, known: ReadonlyMap<string, InMapAlready>, groups: readonly NumberGroup[]): Promise<OfModel[]> {
+    const own = new Set(Object.values(this.kept.made).map(({ id }) => id))
+    const without = { ...looked.map, numbers: Object.fromEntries(Object.entries(looked.map.numbers).filter(([id]) => !own.has(id))) }
+    const said = await this.said.read({ map: without, groups, measures: new Map([...known].flatMap(([id, { measure }]) => (measure && !own.has(id) ? [[id, measure] as const] : []))), currencies: await this.currenciesOf(all) })
+    const before = said.length === 0 ? [] : [...this.work.questions, ...(await this.work.read('numbers_limits', (tx) => store.numbersChosen(tx, this.work.run.id)))].filter(({ asks }) => asks === 'limit')
+    const withObjects = (objects: readonly BusinessObject[]): MapForNumbers => ({ ...looked.map, objects: { ...looked.map.objects, ...Object.fromEntries(objects.map((object) => [object.id, object])) } })
+    const now = said.flatMap((one): OfModel[] => {
+      const limit = limitSaid(one.number, before)
+      const number = limit === null || limit.answer === MAP_DRAFT_UNKNOWN ? one.number : withLimit(one.number, limit.answer, withObjects(one.number.objects))
+      return number ? [{ ...one, number, limit, answers: limit && number !== one.number ? [limit] : [], unsaid: [], rows: [] }] : []
+    })
+    // one that a view counts in the same way is settled by that view
+    const isOpen = ({ number }: OfModel): boolean => !groups.some(({ places }) => places.some(({ measure }) => isSame(measure, number.measure)))
+    // what one of them needs of a table is there for all
+    const map = withObjects(now.flatMap(({ number }) => number.objects))
+    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map, await this.said.sentences()).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
+    const placeIn = new Map(all.flatMap(({ objects, source }) => [...objects].map(([place, { id }]) => [id, { place, connection: source.connection }] as const)))
+    const parts = now.map(({ number }) => number)
+    return now.flatMap((one) => { const number = shareOfAll(one.number, parts, map); return number ? [{ ...one, number }] : [] }).filter(({ number, paper, means }) => {
+      const first = placeIn.get(number.tables[0]!)
+      if (!first) return false
+      for (const object of number.objects) { looked.map = withObjects([object]); looked.changed.add(object.id) }
+      looked.numbers.push(placeOfModel(number, { connection: first.connection, table: first.place, paper, means, tables: number.tables.flatMap((id) => { const at = placeIn.get(id); return at?.connection === first.connection ? [at.place] : [] }) }))
+      return true
+    })
+  }
+
+  /** What one number leaves out and others do not say: as a person decided it, or as a question. */
+  private withRows(all: OfModel[], open: OpenRows, { before, map, isAsked }: { before: readonly store.QuestionRow[]; map: MapForNumbers; isAsked: boolean }): void {
+    const own = all.filter(({ number }) => open.numbers.includes(number.id))
+    for (const one of own) {
+      const asked = before.find(({ question: { rows } }) => rows?.key === open.key && rows.numbers.includes(one.number.id))
+      const answer = asked ? asked.answer ?? (asked.isUsed ? MAP_DRAFT_UNKNOWN : null) : isAsked ? null : MAP_DRAFT_UNKNOWN
+      if (answer === null) { one.rows.push(open); continue }
+      const counted = withAllRows(one.number, open, map)
+      const said = answer === LEFT_OUT && counted === null ? withoutRows(one.number, open, map) : answer === COUNTED ? counted : null
+      const measure = said && measureIn(said, map)
+      if (said && measure) one.number = { ...one.number, said, measure }
+      const question = sayRows(open, [one.number.title], map)
+      // a sentence of the company stands for as long as nobody was asked whether it holds here
+      if (answer === MAP_DRAFT_UNKNOWN) { if (asked || counted === null) one.unsaid.push(question) }
+      else one.answers.push({ question, answer: answer === LEFT_OUT ? LEAVE_OUT : COUNTS })
+    }
+  }
+  private rowsToAsk(rows: readonly NumberRow[], ofModel: readonly OfModel[], map: MapForNumbers): Parameters<typeof store.putQuestion>[2][] {
+    const all = new Map(ofModel.flatMap((one) => one.rows.map((open) => [open.key, open] as const)))
+    return [...all.values()].flatMap((open) => {
+      const before = new Set(this.work.questions.flatMap(({ question: { rows: asked } }) => (asked?.key === open.key ? asked.numbers : [])))
+      const numbers = open.numbers.filter((number) => !before.has(number) && ofModel.some((one) => one.number.id === number && one.rows.includes(open)))
+      const own = rows.filter(({ id, state }) => state === 'asks' && numbers.some((number) => isRowOf(id, number)))
+      if (own.length === 0) return []
+      const object = map.objects[open.object]!
+      const question: store.AskedQuestion = {
+        text: sayRows(open, own.map(({ title }) => title), map), because: '', ...(own[0]!.source !== null && { source: own[0]!.source }), numbers: own.map(({ id }) => id), options: [{ id: LEFT_OUT, text: LEAVE_OUT }, { id: COUNTED, text: COUNTS }],
+        rows: { key: open.key, numbers, like: open.like, table: object.title, column: object.fields[open.field]?.title ?? open.field, values: open.values },
+      }
+      return [{ id: Bun.randomUUIDv7(), asks: 'limit' as const, question, at: new Date(this.work.env.now()) }]
+    })
+  }
+
+  private limitsToAsk(rows: readonly NumberRow[], ofModel: readonly OfModel[]): Parameters<typeof store.putQuestion>[2][] {
+    const { work } = this
+    let asked = work.questions.filter(({ asks }) => asks === 'limit').length
+    return rows.flatMap((row) => {
+      const number = row.state === 'asks' ? ofModel.find((one) => one.number.limit !== null && isRowOf(row.id, one.number.id))?.number : undefined
+      if (!number || work.questions.some(({ question }) => question.numbers?.includes(row.id))) return []
+      if (asked++ >= MOST_LIMITS) { Object.assign(row, { state: 'left', why: { code: 'nobody_knows', name: null } }); return [] }
+      const { question: own, choices, formula, where } = number.limit!
+      // whoever sees the draft may not open the document out of which the model has these words
+      const text = number.sentences.length === 0 ? own : `"${number.title}" has a limit that nobody has written down. Which one counts?`
+      const question: store.AskedQuestion = { text, because: '', ...(row.source !== null && { source: row.source }), numbers: [row.id], options: choices.map((choice, at) => ({ id: String(at + 1), text: String(choice) })), limit: { number: number.id, formula, where } }
+      return [{ id: Bun.randomUUIDv7(), asks: 'limit' as const, question, at: new Date(work.env.now()) }]
+    })
+  }
+
+  /** The numbers of which this one is made, as they stand now: where people chose another one of that name, it is that one. */
+  private madeOf(group: NumberGroup, needed: readonly NumberGroup[], rows: readonly NumberRow[], conflicts: readonly string[][]): Made {
+    const beside = new Map<string, NumberGroup>()
+    const isThere = (id: string): boolean => rows.some((row) => row.id === id && (row.state === 'proposed' || row.state === 'there'))
+    const lacks = (one: NumberGroup): string | null => {
+      for (const id of needsOf(one)) {
+        if (beside.has(id)) continue
+        const own = needed.find(({ places }) => places.some(({ model }) => model?.id === id))
+        const ids = own ? [own.id, ...(conflicts.find((all) => all.includes(own.id)) ?? [])] : []
+        const now = needed.find((other) => ids.includes(other.id) && isThere(other.id))
+        if (!now) return own?.title ?? nameOfId(id).replaceAll('_', ' ')
+        beside.set(id, now)
+        const more = lacks(now)
+        if (more !== null) return more
+      }
+      return null
+    }
+    return { lacks: lacks(group), beside }
+  }
+
   // ── what becomes of each ───────────────────────────────────────────────────
 
-  private async judged(group: NumberGroup, { looked, known, all, choice }: { looked: Looked; known: ReadonlyMap<string, InMapAlready>; all: readonly OfSource[]; choice: Choice | null }): Promise<NumberRow> {
+  private async judged(group: NumberGroup, { looked, known, all, choice, made: madeOf, ofModel }: { looked: Looked; known: ReadonlyMap<string, InMapAlready>; all: readonly OfSource[]; choice: Choice | null; made: Made; ofModel: OfModel | null }): Promise<NumberRow> {
     const [first] = group.places
     const { connection } = first!.place
     const { said } = first!
     const of = all.find(({ source }) => source.connection === connection)!
+    const others = [...new Set(group.places.flatMap(({ model }) => model?.tables ?? []))].flatMap((id) => all.flatMap(({ source, objects }) => (source.connection === connection ? [] : [...objects].flatMap(([table, entry]) => (entry.id === id ? [{ source: source.connection, table }] : [])))))
     const base: NumberRow = {
-      id: group.id, title: group.title, unit: group.unit, state: 'proposed', entry: null, formula: said.formula, where: said.where ?? null, day: said.day ?? null, source: connection, tables: [...new Set(group.places.flatMap(({ tables }) => tables))],
-      places: group.places.slice(0, L.numberPlaces).map(({ place, column }) => ({ kind: place.kind, source: connection, name: place.name, column, answer: place.answer ?? null, times: place.times ?? null })), tried: null, differs: null, notTried: null, why: null,
+      id: group.id, title: group.title, unit: group.unit, state: 'proposed', entry: null, formula: said.formula, where: said.where ?? null, day: said.day ?? null, source: connection, tables: [...new Set(group.places.flatMap(({ tables }) => tables))], ...(others.length > 0 && { others }),
+      places: group.places.slice(0, L.numberPlaces).map(({ place, column, model }) => ({ kind: place.kind, source: connection, name: place.kind === 'paper' ? null : place.name, column: model ? null : column, answer: place.answer ?? null, times: place.times ?? null, file: place.file ?? null })), tried: null, differs: null, notTried: null, why: null,
     }
     const left = (code: string, name: string | null = null, more: Partial<NumberRow> = {}): NumberRow => ({ ...base, state: 'left', why: { code, name }, ...more })
-    const made = this.kept.made[group.id]
+    const open = isOfModel(group) ? first!.model!.limit : null
+    if (open) {
+      const row = { formula: open.formula, where: open.where }
+      return ofModel?.limit?.answer === MAP_DRAFT_UNKNOWN ? left('nobody_knows', null, row) : { ...base, ...row, state: 'asks' }
+    }
+    if (ofModel && ofModel.rows.length > 0) return { ...base, state: 'asks', entry: this.kept.made[group.id]?.id ?? null }
+    if (madeOf.lacks !== null) return left('lacks_number', madeOf.lacks)
+    const same = [...known].find(([, { measure }]) => measure && group.places.some((one) => isSame(one.measure, measure)))
+    // an answer of a person can make two numbers one, and then the one that this run wrote already stands for both
+    if (same && this.kept.made[group.id] === undefined && Object.values(this.kept.made).some(({ id }) => id === same[0])) this.kept.made[group.id] = { id: same[0], as: asOf(first!) }
+    const made = this.kept.made[group.id]?.id
     if (made === undefined) {
-      const same = [...known].find(([, { measure }]) => measure && group.places.some((one) => isSame(one.measure, measure)))
-      if (same) return { ...base, state: 'there', entry: same[0], tried: await this.triedOf(group, of, looked), notTried: this.why }
-      const other = [...known].find(([id, { names }]) => names.has(group.name) && !Object.values(this.kept.made).includes(id))
-      if (other) return left('other_there', other[1].title, { entry: other[0], tried: await this.triedOf(group, of, looked), notTried: this.why })
+      if (same) this.there.set(group.id, same[0])
+      if (same) return { ...base, state: 'there', entry: same[0], tried: await this.triedOf(group, of, looked, madeOf), notTried: this.why }
+      const called = new Set([group.name, ...group.places.flatMap(({ name, model }) => (model ? [name] : []))])
+      const other = [...known].find(([id, { names }]) => [...called].some((name) => names.has(name)) && !Object.values(this.kept.made).some((one) => one.id === id))
+      if (other) return left('other_there', other[1].title, { entry: other[0], tried: await this.triedOf(group, of, looked, madeOf), notTried: this.why })
     }
     if ((await this.currenciesIn(first!.anyCurrency, of)) > 1) return left('two_currencies')
-    const tried = await this.triedOf(group, of, looked)
+    const tried = await this.triedOf(group, of, looked, madeOf)
     const row: NumberRow = { ...base, tried, notTried: this.why, ...(made !== undefined && { entry: made }) }
+    if (this.isEmpty) return { ...row, state: 'left', why: { code: 'counts_nothing', name: null } }
     if (this.isSilent) return { ...row, state: 'left', why: { code: 'no_own_value', name: null } }
     if (tried?.isSame === false) return { ...row, state: 'left', why: { code: 'differs', name: null } }
     if (choice === 'asks') return { ...row, state: 'asks' }
@@ -197,20 +348,27 @@ export class DraftNumbers {
   /** Why the last one could not be held against its place, and whether it gave nothing at all. */
   private why: NumberRow['notTried'] = null
   private isSilent = false
-  private async triedOf(group: NumberGroup, { source, statements, objects }: OfSource, { map, changed }: Looked): Promise<NumberRow['tried']> {
+  /** Over all rows there are it counts none: a condition of a model that no row fulfils. */
+  private isEmpty = false
+  private async triedOf(group: NumberGroup, { source, statements, objects }: OfSource, { map, changed, things }: Looked, { beside }: Made): Promise<NumberRow['tried']> {
     const { kept } = this
     this.why = null
     this.isSilent = false
+    this.isEmpty = false
     const own = source.counts.ownTables
-    const isOwn = group.places.some(({ place, tables }) => (place.name !== null && own.has(place.name)) || tables.some((table) => own.has(table)))
-    const first = group.places.find((one) => one.isSum || one.by.length === 0) ?? group.places[0]!
+    const isOwn = group.places.some(({ place, tables, model }) => (place.name !== null && own.has(place.name)) || tables.some((table) => own.has(table)) || (model?.tables ?? []).some((id) => this.ownObjects.has(id)))
+      || [...beside.values()].some(({ places }) => places.some(({ tables, model }) => tables.some((table) => own.has(table)) || (model?.tables ?? []).some((id) => this.ownObjects.has(id))))
+    // a procedure can change something, so nobody runs it to see what it gives
+    const counted = group.places.filter(({ model, place }) => model === undefined && place.kind !== 'procedure')
+    if (counted.length === 0) return this.triedAlone(group, { map, changed, things }, { beside, isOwn })
+    const first = counted.find((one) => one.isSum || one.by.length === 0) ?? counted[0]!
     const id = idOfPlace(first)
     const today = this.work.today
     const askThere = async (): Promise<Told> => (await askPlace(source, [first], { today, statement: statements.get(first.place.id) ?? null })).get(first.column)!
     const there: Told = isOwn ? { why: 'own_rows' } : (kept.there[id] ??= await askThere())
     const days = 'why' in there ? null : there.days
     const changedHere = new Map([...changed].flatMap((one): [string, BusinessObject][] => { const object = map.objects[one]; return object && [...objects.values()].some((entry) => entry.id === one) ? [[one, object]] : [] }))
-    const toTry = { title: group.title, said: first.said, objects: changedHere }
+    const toTry = { title: group.title, said: group.places[0]!.said, objects: changedHere, things: onlyThings(things), beside: [] }
     // what somebody's own rows give together is a secret of theirs, also in what this work keeps for itself: only that it gave something counts
     const ask = async (): Promise<Told> => { const told = await askNumberOf(this.work, toTry, days); return isOwn && !('why' in told) && told.value !== null ? { ...told, value: '*' } : told }
     const key = `${group.id} ${days?.from ?? ''} ${days?.to ?? ''}`
@@ -230,11 +388,38 @@ export class DraftNumbers {
       const [again, second] = [await askThere(), await ask()]
       if (!('why' in again) && !('why' in second) && again.value !== null && second.value !== null && again.days?.from === days?.from) {
         if (isTheSame(second.value, again.value)) { kept.there[id] = again; kept.own[key] = second; return { from: days?.from ?? null, to: days?.to ?? null, value: shown(second.value), there: shown(again.value), isSame: true, percent: 0 } }
-        if (!isTheSame(again.value, there.value) && isTheSame(second.value, value.value)) { this.why = 'changes'; kept.there[id] = { why: 'changes' }; return { from: null, to: null, value: shown(value.value), there: null, isSame: null, percent: null } }
+        // no further apart than each of them moves by itself: nobody can say whether they are the same
+        const moved = Math.max(...[[again.value, there.value], [second.value, value.value]].map(([now, before]) => Math.abs(Number(now) - Number(before))))
+        if (!isTheSame(again.value, there.value) && (isTheSame(second.value, value.value) || Math.abs(Number(value.value) - Number(there.value)) <= moved)) { this.why = 'changes'; kept.there[id] = { why: 'changes' }; return { from: null, to: null, value: shown(value.value), there: null, isSame: null, percent: null } }
       }
       return { from: days?.from ?? null, to: days?.to ?? null, value: shown(value.value), there: shown(there.value), isSame: false, percent: percentMore(there.value, value.value) }
     }
     return { from: days?.from ?? null, to: days?.to ?? null, value: shown(value.value), there: shown(there.value), isSame: true, percent: 0 }
+  }
+
+  /** One that nobody counts today: for the newest month that is over, and for all there is when that month has nothing. */
+  private async triedAlone(group: NumberGroup, { map, changed, things }: Pick<Looked, 'map' | 'changed' | 'things'>, { beside, isOwn }: { beside: Made['beside']; isOwn: boolean }): Promise<NumberRow['tried']> {
+    const [first] = group.places
+    const numbers = [...beside].map(([id, one]): NewNumber => ({ id, title: one.title, said: one.places[0]!.said }))
+    const toTry = { title: group.title, said: first!.said, objects: new Map([...changed].flatMap((id) => (map.objects[id] ? [[id, map.objects[id]] as const] : []))), things: onlyThings(things), beside: numbers }
+    const ask = async (days: Days | null): Promise<Told> => {
+      const key = `${group.id} ${days?.from ?? ''} ${days?.to ?? ''} ${Bun.hash(JSON.stringify([first!.said, numbers.map(({ said }) => said)])).toString(36)}`
+      const told = (kept.own[key] ??= await (async () => { const now = await askNumberOf(this.work, toTry, days); return isOwn && !('why' in now) && now.value !== null ? { ...now, value: isNothing(now.value) ? '0' : '*' } : now })())
+      await this.keep()
+      return told
+    }
+    const { kept } = this
+    const isNone = (told: Told): boolean => ('why' in told ? told.why === 'no_rows' : told.value === null || isNothing(told.value))
+    let told = first!.said.day === undefined ? null : await ask(monthBefore(this.work.today))
+    if (told === null || isNone(told) || 'why' in told) {
+      const whole = await ask(null)
+      if (isNone(whole)) { this.isEmpty = true; this.why = 'no_rows'; return null }
+      // nothing in the last month is an answer too, when there was something before
+      if (told === null || 'why' in told) told = whole
+    }
+    if ('why' in told) { this.why = told.why; this.isSilent = true; return null }
+    this.why = isOwn ? 'own_rows' : group.places.some(({ place }) => place.kind === 'procedure') ? 'never_run' : 'no_place'
+    return { from: told.days?.from ?? null, to: told.days?.to ?? null, value: isOwn || told.value === null ? null : shorter(told.value), there: null, isSame: null, percent: null }
   }
 
   /** Whatever a source said is not asked again after a stop. */
@@ -246,6 +431,24 @@ export class DraftNumbers {
   }
   private keptText: number | bigint | null = null
 
+  /** Objects of which whoever started the run sees only some rows. */
+  private readonly ownObjects = new Set<string>()
+  /** Objects whose amounts are in several currencies, each with the field that names it. */
+  private async currenciesOf(all: readonly OfSource[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>()
+    for (const of of all) {
+      for (const table of of.source.tables) {
+        const content = of.objects.get(placeOf(table))
+        if (!content) continue
+        if (of.source.counts.ownTables.has(placeOf(table))) this.ownObjects.add(content.id)
+        const column = table.columns.find(({ name, kind }) => kind === 'text' && isCurrency(name))
+        const field = column && table.columns.some(({ kind }) => kind === 'decimal') ? fieldForColumn(content, column.name) : null
+        if (field !== null && (await this.currenciesIn([placeOf(table)], of)) > 1) found.set(content.id, field)
+      }
+    }
+    await this.keep()
+    return found
+  }
   /** In how many currencies the amounts of these tables are. 0: nothing says it. */
   private async currenciesIn(tables: readonly string[], { source: { tables: all, connection, counts } }: OfSource): Promise<number> {
     let most = 0
@@ -253,9 +456,8 @@ export class DraftNumbers {
       for (const { name } of table.columns.filter((column) => column.kind === 'text' && isCurrency(column.name))) {
         const key = `${connection} ${placeOf(table)} ${name}`
         if (!(key in this.kept.currencies)) {
-          const { quoted } = WRITING[counts.system]
           try {
-            const [row] = await counts.query(`select count(distinct ${quoted(name)}) as ${quoted('n')} from ${[table.schema, table.name].filter(Boolean).map(quoted).join('.')}`)
+            const [row] = await counts.query(howManyIn(counts, [table.schema, table.name].filter(Boolean), name))
             this.kept.currencies[key] = Number(row?.n ?? 0)
           } catch (error) { if (!(error instanceof SqlFailed)) throw error; this.kept.currencies[key] = null }
         }
@@ -266,11 +468,12 @@ export class DraftNumbers {
   }
 
   /** A view for the numbers of 2024 that has stayed there is no number of today. What is old is measured by the newest line of its source: a source that stopped as a whole still has its numbers. */
-  private notUsed(rows: NumberRow[], toWrite: { group: NumberGroup; row: NumberRow }[]): void {
+  private notUsed(rows: NumberRow[], toWrite: ToWrite[]): void {
     const newest = new Map<string, string>()
     for (const { source, tried } of rows) if (source !== null && tried?.to && tried.to > (newest.get(source) ?? '')) newest.set(source, tried.to)
     for (const row of rows) {
-      if (!row.tried?.to || daysBetween(row.tried.to, newest.get(row.source!)!) <= NOT_USED || !['proposed', 'asks'].includes(row.state)) continue
+      // a document still speaks of it, so only the view is old
+      if (row.places.some(({ kind }) => kind === 'paper') || !row.tried?.to || daysBetween(row.tried.to, newest.get(row.source!)!) <= NOT_USED || !['proposed', 'asks'].includes(row.state)) continue
       Object.assign(row, { state: 'left', why: { code: 'not_used', name: row.tried.to } })
       const at = toWrite.findIndex((one) => one.row === row)
       if (at >= 0) toWrite.splice(at, 1)
@@ -304,7 +507,7 @@ export class DraftNumbers {
       }
       if (work.questions.some(({ question }) => question.numbers && own.every(({ id }) => question.numbers!.includes(id)))) return []
       const title = own[0]!.title
-      const nameOf = ({ places: [place] }: NumberRow) => (place!.name === null ? (place!.kind === 'answer' ? 'A kept answer' : 'A question that is asked often') : `${place!.name}.${place!.column}`)
+      const nameOf = ({ places: [place] }: NumberRow) => (place!.kind === 'paper' ? 'A document' : place!.name === null ? (place!.kind === 'answer' ? 'A kept answer' : 'A question that is asked often') : place!.column === null ? `The table ${place!.name}` : `${place!.name}.${place!.column}`)
       const question: store.AskedQuestion = {
         text: `${own.length === 2 ? 'Two' : String(own.length)} places count "${title}" in different ways. Which one counts?`, because: '', source: own[0]!.source!, numbers: own.map(({ id }) => id),
         options: [...own.map((row, at) => ({ id: String(at + 1), text: nameOf(row) })), { id: EACH, text: 'Each of them: they are different numbers' }],
@@ -315,55 +518,105 @@ export class DraftNumbers {
 
   // ── what it writes ─────────────────────────────────────────────────────────
 
-  private async write(tx: OrgTx, all: readonly { group: NumberGroup; row: NumberRow }[], { map, changed }: Looked, sources: readonly OfSource[]): Promise<void> {
+  private async write(tx: OrgTx, all: readonly ToWrite[], { map, changed, things: ofRows }: Looked, sources: readonly OfSource[]): Promise<void> {
     const { work } = this
-    const news = all.filter(({ group }) => this.kept.made[group.id] === undefined)
-    if (news.length === 0) return
+    // what was written before somebody answered is written once more, when the answer changes it
+    const news = all.filter(({ group }) => this.kept.made[group.id]?.as !== asOf(group.places[0]!))
+    if (news.length === 0 && ofRows.size === 0) return
     const { env, run } = work
     const viewer = await work.rights(tx)
     await lockMap(tx)
     const before = await mapSeenBy(tx, viewer)
     const at = new Date(env.now())
-    const objectIds = new Set(news.flatMap(({ group, row }) => { const { objects } = sources.find(({ source }) => source.connection === row.source)!; return group.places[0]!.tables.flatMap((table) => objects.get(table)?.id ?? []) }))
-    const objects = before.entries.flatMap(({ kind, content, state }) => {
+    const idsIn = (group: NumberGroup, row: NumberRow): string[] => {
+      const { objects } = sources.find(({ source }) => source.connection === row.source)!
+      return group.places.flatMap(({ tables, model }) => [...tables.flatMap((table) => objects.get(table)?.id ?? []), ...(model?.tables ?? []), ...(model?.said.rates ? [model.said.rates.object] : [])])
+    }
+    const objectIds = new Set([...news.flatMap(({ group, row }) => idsIn(group, row)), ...[...ofRows.values()].map(({ rows }) => rows.object)])
+    const objects = before.entries.flatMap(({ kind, content, state, open = [] }) => {
       const object = kind === 'object' && objectIds.has(content.id) && changed.has(content.id) ? map.objects[content.id] : undefined
       const after = object && withNeeds(content, object)
-      return after && !Bun.deepEquals(after, content) ? [{ content: after, waits: state === 'approved' ? content.title ?? content.id : null }] : []
+      return after && !Bun.deepEquals(after, content) ? [{ content: after, open, waits: state === 'approved' ? content.title ?? content.id : null }] : []
     })
-    const finds: CompanyFind[] = [
-      ...objects.map(({ content }): CompanyFind => ({ kind: 'object', content })),
-      ...news.map(({ group, row }): CompanyFind => {
-        const [first] = group.places
-        const own = new Set(first!.tables.flatMap((table) => sources.find(({ source }) => source.connection === row.source)!.objects.get(table)?.id ?? []))
-        return numberToFind({
-          title: row.title, also: group.also, said: { ...first!.said, ...(row.unit !== null && { unit: row.unit }) }, instead: first!.instead, notes: first!.notes, places: group.places, tried: triedInWords(row), waitsFor: objects.flatMap(({ content, waits }) => (waits !== null && own.has(content.id) ? [waits] : [])), at: at.toISOString(),
-        }) as CompanyFind
-      }),
-    ]
-    const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
-    const { placed, news: written } = await putFinds(env, tx, act, viewer, { from: 'agent', finds, standing: await work.standing(tx), writer: null })
-    const now = new Set((await mapSeenBy(tx, viewer)).entries.map(({ kind, content }) => `${kind}/${content.id}`))
-    for (const [index, { group, row }] of news.entries()) {
-      const key = placed[objects.length + index]
-      // somebody took it out of the map, and what was turned down does not come back
-      if (!key || !now.has(key)) { Object.assign(row, { state: 'left', why: { code: 'removed', name: null } }); continue }
-      const id = key.slice(key.indexOf('/') + 1)
-      row.entry = id
-      this.kept.made[group.id] = id
+    const things = [...ofRows.values()].flatMap((one) => {
+      const entry = one.isNew ? undefined : before.entries.find(({ kind, content }) => kind === 'thing' && content.id === one.thing.id)
+      if (!one.isNew && !entry) return []
+      const find = rowsToFind(one, entry?.content ?? null, map.objects[one.rows.object]!, { model: this.said.model, at: at.toISOString() })
+      return [{ id: one.thing.id, isNew: one.isNew, find: { ...find, open: [...(entry?.open ?? []), ...(find.open ?? [])] } as CompanyFind }]
+    })
+    const findOf = ({ group, row, made, ofModel }: ToWrite): CompanyFind => {
+      const [first] = group.places
+      const own = new Set(idsIn(group, row))
+      const said = { ...first!.said, formula: this.withEntries(first!.said.formula, made), ...(row.unit !== null && { unit: row.unit }) }
+      const { description, leftOut, sentences } = group.places.find(({ model }) => model !== undefined)?.model ?? { description: null, leftOut: [], sentences: [] }
+      // what a document says stands at the number as its own sentence, for those who may open it
+      const words = sentences.length === 0 ? description : null
+      return numberToFind({
+        title: row.title, ...(words !== null && { description: words }), also: group.also, said, instead: first!.instead, notes: first!.notes, places: group.places, tried: triedInWords(row), waitsFor: objects.flatMap(({ content, waits }) => (waits !== null && own.has(content.id) ? [waits] : [])), at: at.toISOString(),
+        ...(ofModel && { by: { model: this.said.model, prompt: NUMBERS_PROMPT_VERSION, leftOut, answers: ofModel.answers, unsaid: ofModel.unsaid } }),
+      }) as CompanyFind
     }
-    await store.putEntries(tx, run.id, placed.flatMap((key) => (key && written.has(key) && now.has(key) && key.startsWith('number/') ? [{ kind: 'number' as const, id: key.slice(key.indexOf('/') + 1), ...PART }] : [])), at)
+    const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    // a formula calls other numbers by what the map calls them, so those come first
+    const turns = [news.filter(({ made }) => made.beside.size === 0), ...news.filter(({ made }) => made.beside.size > 0).map((one) => [one])].filter((turn, index) => turn.length > 0 || (index === 0 && things.length > 0))
+    for (const [at_, turn] of turns.entries()) {
+      const needs: CompanyFind[] = at_ === 0 ? [...objects.map(({ content, open }): CompanyFind => ({ kind: 'object', content, open })), ...things.map(({ find }) => find)] : []
+      const ready = turn.filter(({ row, made }) => { const lacks = [...made.beside.values()].find((one) => this.entryOf(one) === null); if (lacks) Object.assign(row, { state: 'left', why: { code: 'lacks_number', name: lacks.title } }); return !lacks })
+      const { placed, news: written } = await putFinds(env, tx, act, viewer, { from: 'agent', finds: [...needs, ...ready.map(findOf)], standing: await work.standing(tx), writer: null })
+      const now = new Set((await mapSeenBy(tx, viewer)).entries.map(({ kind, content }) => entryKey(kind, content.id)))
+      for (const [index, { group, row }] of ready.entries()) {
+        const key = placed[needs.length + index]
+        // somebody took it out of the map, and what was turned down does not come back
+        if (!key || !now.has(key) || (group.places[0]!.said.thing !== undefined && !now.has(entryKey('thing', group.places[0]!.said.thing)))) { Object.assign(row, { state: 'left', why: { code: 'removed', name: null } }); continue }
+        const id = key.slice(key.indexOf('/') + 1)
+        row.entry = id
+        this.kept.made[group.id] = { id, as: asOf(group.places[0]!) }
+      }
+      await store.putEntries(tx, run.id, placed.flatMap((key) => (key && written.has(key) && now.has(key) && (key.startsWith('number/') || things.some(({ id, isNew }) => isNew && key === entryKey('thing', id))) ? [{ kind: key.slice(0, key.indexOf('/')) as 'number' | 'thing', id: key.slice(key.indexOf('/') + 1), ...PART }] : [])), at)
+    }
+  }
+  /** The number of the map that stands for this one. */
+  private entryOf({ id }: NumberGroup): string | null { return this.kept.made[id]?.id ?? this.there.get(id) ?? null }
+  private readonly there = new Map<string, string>()
+  /** `1000 * claims / orders` with the names that the map has for the two. */
+  private withEntries(formula: string, { beside }: Made): string {
+    return (namesInText(formula, { over: 'thing', isFormula: true }) ?? []).toReversed().reduce((now, { name, from, isNumber }) => {
+      const other = isNumber ? beside.get(idOfName(name)) : undefined
+      const entry = other && this.entryOf(other)
+      return entry == null ? now : `${now.slice(0, from)}${nameOfId(entry)}${now.slice(from + name.length)}`
+    }, formula)
   }
 
   private leftOf(all: readonly PlaceLeft[]): NumberRow[] {
     // what somebody asked now and then, and cannot be a number of the map, is no news for anybody
     return all.filter(({ place }) => place.kind !== 'question').map(({ place, column, why }): NumberRow => ({
       id: `${place.connection} ${place.id} ${column ?? ''}`.trim(), title: column === null ? '' : calledIn(column, place.name).title, unit: column === null ? null : calledIn(column, place.name).unit, state: 'left', entry: null, formula: null, where: null, day: null, source: place.connection, tables: [],
-      places: [{ kind: place.kind, source: place.connection, name: place.name, column, answer: place.answer ?? null, times: place.times ?? null }], tried: null, differs: null, notTried: null, why: { code: why.code, name: why.name ?? null },
+      places: [{ kind: place.kind, source: place.connection, name: place.name, column, answer: place.answer ?? null, times: place.times ?? null, file: null }], tried: null, differs: null, notTried: null, why: { code: why.code, name: why.name ?? null },
     }))
   }
 }
 
+/** How it was counted when it was written. */
+const asOf = ({ said }: PlaceNumber): string => JSON.stringify(said)
+const onlyThings = (things: WithRows['things']): ReadonlyMap<string, MapThing> => new Map([...things].map(([id, { thing }]) => [id, thing]))
 const ORDER: Record<CompanyMapDraftNumber['state'], number> = { proposed: 0, there: 1, asks: 2, left: 3 }
+/** The other numbers in its formula, when nobody counts it in one piece. */
+const needsOf = ({ places: [first] }: NumberGroup): readonly string[] => first!.model?.needs ?? []
+const isNothing = (value: string): boolean => /^[-+]?0*(?:\.0*)?$/.test(value)
+/** The newest month that is over. */
+function monthBefore(today: string): Days {
+  const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))]
+  const day = (date: number): string => new Date(date).toISOString().slice(0, 10)
+  return { from: day(Date.UTC(year, month - 2, 1)), to: day(Date.UTC(year, month - 1, 0)) }
+}
+/** A row that is the number of a model with this name, and nobody else's. */
+const isRowOf = (row: string, number: string): boolean => row.endsWith(` model ${number} ${number}`)
+/** What a person said about its limit, now or in an earlier run. */
+function limitSaid({ id, limit }: SaidByModel['number'], before: readonly store.QuestionRow[]): Said | null {
+  const asked = limit && before.find(({ question: { limit: own } }) => own?.number === id && own.formula === limit.formula && own.where === limit.where)
+  const answer = asked && (asked.answer ?? (asked.isUsed ? MAP_DRAFT_UNKNOWN : null))
+  return asked && answer != null ? { question: asked.question.text, answer: asked.question.options.find((option) => option.id === answer)?.text ?? MAP_DRAFT_UNKNOWN } : null
+}
 const timesOf = (places: NumberGroup['places']): number => places.reduce((sum, { place }) => sum + (place.times ?? 0), 0)
 
 /** Without a value: an entry is read by people who may see fewer rows. */

@@ -28,8 +28,8 @@ import type { Selection } from './model/selection'
 import { isStatusId } from '../items/statuses'
 import type { ProjectPerson } from '../project-people'
 
-/** Height of every row (items, groups, "more"): fixed, so the windowing knows where each row is. */
-export const ROW_HEIGHT = 40
+/** Height of every row (items, groups, "more"), for a mouse and for a finger with the line below it: fixed, so the windowing knows where each row is. */
+const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [40, 45]
 /** The rows' region shows at most this many pixels before it scrolls. */
 const REGION_MAX = 640
 const CHECK_WIDTH = 44
@@ -153,11 +153,12 @@ export function TableView(props: TableViewProps) {
   const focusNext = useRef(false)
   const tabStop = rows.length > 0 ? cellId(pos, kinds) : null
 
+  const rowHeight = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
   const isPrinting = usePrinting()
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => regionRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 12,
     // the row with the Tab stop is drawn even when it is scrolled away, so Tab always finds the grid
     rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null)), [isPrinting, pos.row, rows.length]),
@@ -185,8 +186,8 @@ export function TableView(props: TableViewProps) {
     if (wasPressed) return
     const row = region.querySelector(`[data-work-item-row="${CSS.escape(shown)}"]`)
     if (row) row.scrollIntoView({ block: 'nearest' })
-    else region.scrollTop = Math.max(0, at.current * ROW_HEIGHT - region.clientHeight / 2)
-  }, [shown, isListed])
+    else region.scrollTop = Math.max(0, at.current * rowHeight - region.clientHeight / 2)
+  }, [shown, isListed, rowHeight])
 
   const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
@@ -214,7 +215,7 @@ export function TableView(props: TableViewProps) {
       else control.focus()
       return
     }
-    const next = moveCell(pos, { key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey }, { rows: kinds, cols, page: Math.max(1, Math.floor(REGION_MAX / ROW_HEIGHT) - 2) })
+    const next = moveCell(pos, { key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey }, { rows: kinds, cols, page: Math.max(1, Math.floor(REGION_MAX / rowHeight) - 2) })
     if (!next) return
     event.preventDefault()
     focusNext.current = true
@@ -245,7 +246,7 @@ export function TableView(props: TableViewProps) {
     return { width: inLetters(size), flexGrow: 1 }
   }
   const keyWidth = columns.find(c => c.id === 'key')?.width ?? COLUMNS.key.width
-  const height = Math.min(REGION_MAX, (rows.length + 1) * ROW_HEIGHT + 2)
+  const height = Math.min(REGION_MAX, (rows.length + 1) * rowHeight + 2)
   const loadMore = useMemo(() => (id: string) => latest.current.onLoadMore(id), [])
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>, id: TableColumnId) => {
@@ -270,10 +271,10 @@ export function TableView(props: TableViewProps) {
   const bodyCell = `${cellBox} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent`
   return (
     <CellActionsContext.Provider value={props.actions}>
-      <div ref={regionRef} className="@container w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: ROW_HEIGHT }} data-table-region="">
+      <div ref={regionRef} className="@container w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: rowHeight }} data-table-region="">
         <div role="grid" aria-label={props.label} aria-rowcount={rows.length + 1} aria-colcount={headers.length + (selection ? 1 : 0)} aria-multiselectable={selection ? true : undefined} style={{ width: inLetters(width), minWidth: '100%' }} className="text-label-sm">
           <div role="rowgroup" className="sticky top-0 z-10 bg-sunken">
-            <div role="row" aria-rowindex={1} className="flex border-b border-border" style={{ height: ROW_HEIGHT }}>
+            <div role="row" aria-rowindex={1} className="flex border-b border-border" style={{ height: rowHeight }}>
               {selection && (
                 <div role="columnheader" className={`${cellBox} justify-center`} style={{ width: inLetters(CHECK_WIDTH) }}>
                   <HeaderCheck state={props.headerCheck} onChange={props.onSelectAll} label={t('specs.views.selectAll')} />
@@ -320,7 +321,7 @@ export function TableView(props: TableViewProps) {
           <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }} onKeyDown={onGridKey} onFocus={onGridFocus} onClickCapture={onRowPress}>
             {virtualizer.getVirtualItems().map((v) => {
               const row = rows[v.index]!
-              const style = { position: 'absolute' as const, top: 0, left: 0, width: '100%', height: ROW_HEIGHT, transform: `translateY(${v.start}px)` }
+              const style = { position: 'absolute' as const, top: 0, left: 0, width: '100%', height: rowHeight, transform: `translateY(${v.start}px)` }
               if (row.kind === 'group') {
                 const s = row.section
                 const name = groupName(props.groupBy, s, t, props.actions.lookups.people)
@@ -366,7 +367,7 @@ export function TableView(props: TableViewProps) {
                   role="row"
                   aria-rowindex={v.index + 2}
                   aria-selected={selection ? selected : undefined}
-                  className={`flex border-b border-border ${item.key === shown ? 'bg-accent-tint' : selected ? 'bg-accent/10' : 'hover:bg-foreground/[0.02]'}`}
+                  className={`flex border-b border-border ${item.key === shown ? 'chosen-row bg-accent-tint' : selected ? 'bg-accent/10' : 'hover:bg-foreground/[0.02]'}`}
                   style={style}
                   data-work-item-row={item.key}
                   data-status={item.status}

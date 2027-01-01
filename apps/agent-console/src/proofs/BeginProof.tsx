@@ -1,6 +1,7 @@
 /** What a check may do beyond reading, before somebody begins it: make an index of its own, ask what costs more, or read tables that an administrator of the database has made for it. */
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import type { CallInput } from '../api/client.ts'
+import { newUuid } from '../api/names-of-requests.ts'
 import { useTexts } from '../state/console.tsx'
 import type { Act } from '../ui/act.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -58,7 +59,7 @@ export function BeginProof({ kind, can: { whyOnlyReads, place, hasDear, script }
     }
     const body = { given: { makes, costs: hasDear && costs, schema: script !== null && hasTables ? schema.trim() : null }, place: makes ? typed : null }
     const text = JSON.stringify(body)
-    if (sent.current?.text !== text) sent.current = { text, id: crypto.randomUUID() }
+    if (sent.current?.text !== text) sent.current = { text, id: newUuid() }
     onBegin({ id: sent.current.id, ...body })
   }
   return (

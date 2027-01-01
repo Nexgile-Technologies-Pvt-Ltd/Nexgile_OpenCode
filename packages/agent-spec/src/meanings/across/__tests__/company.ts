@@ -29,7 +29,7 @@ export const company = (): { [K in keyof MapForNumbers]: Record<string, MapForNu
       order_no: text({ agents_may: ['show', 'join'] }), buyer_no: text(), ordered_on: day(), sent_on: day({ nullable: true }), state: text({ enum: ['open', 'done', 'cancelled'] }), channel: text({ enum: ['web', 'shop'] }),
       currency: text({ enum: ['EUR', 'USD'] }), net_amount: amount({ currency_field: 'currency' }), shipping: amount({ currency: 'EUR' }), weight: amount(),
     }),
-    object('order-line', 'erp', ['order_no', 'line_no'], { order_no: text(), line_no: whole(), product_no: text(), pieces: whole() }),
+    object('order-line', 'erp', ['order_no', 'line_no'], { order_no: text(), line_no: whole(), product_no: text(), pieces: whole(), net_amount: amount({ currency_field: 'order.currency' }) }),
     object('article', 'erp', ['product_no'], { product_no: text(), group: text(), cost: amount({ currency: 'EUR' }) }),
     object('letter', 'support', ['id'], { id: whole(), claim_no: whole({ agents_may: ['show', 'group', 'join'] }), client_ref: text(), order_ref: text({ nullable: true }), reason: text(), written_at: text({ format: 'date-time' }), stars: whole({ nullable: true }) }, { questions: { connection: 'support', rows: [{ who: 'role:sales', all: true }], time_zone: 'Europe/Berlin' } }),
     object('rate', 'erp', ['month', 'currency'], { month: day(), currency: text(), euros: amount(), kind: text({ enum: ['M', 'B'] }) }, { rates: { currency: 'currency', since: 'month', rate: 'euros', into: 'EUR', where: 'kind == "M"' } }),

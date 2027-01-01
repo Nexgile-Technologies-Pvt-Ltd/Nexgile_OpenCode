@@ -14,6 +14,7 @@ import { LOCALE } from './around.ts'
 export { type Enough, MAIL_KINDS, MAIL_LANGUAGES, type MailKind, type MailLanguage } from '../schema/asks.ts'
 export { AROUND, untilWords, type Around } from './around.ts'
 export { fewestYes, howItStands, isStillNeeded, isYes, type HowItStands, type OneAsked } from './enough.ts'
+export { inMailWidth, MAIL_FONT, mailButton } from './form.ts'
 export { sampleMail, type SampleMail, type WhereWords } from './sample.ts'
 
 /** The languages in which an email is written, the first one first: the others fall back to it. */

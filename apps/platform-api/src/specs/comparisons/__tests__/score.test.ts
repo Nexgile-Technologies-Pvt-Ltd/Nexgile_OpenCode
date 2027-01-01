@@ -118,7 +118,8 @@ test('three systems of 1,000 features each take seconds, and the other requests 
   expect(took).toBeLessThan(5_000)
   expect(longest).toBeLessThan(took / 4)
   expect(turns).toBeGreaterThan(100)
-})
+  // the three systems are written first, which is not part of the five seconds above
+}, 30_000)
 
 test('the made-up systems have the shared capabilities the tests name', () => {
   const titles = Object.values(SYSTEMS).flatMap((s) => s.map((f): string => f.title))

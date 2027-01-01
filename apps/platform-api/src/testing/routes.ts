@@ -529,7 +529,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
               },
               tx,
             )
-            return { csv: testRunCsv(executions, undefined, query.separator), fileName: runExportFileName(row.name) }
+            return { csv: testRunCsv(executions, undefined, query), fileName: runExportFileName(row.name) }
           },
           { userId: actor.userId, name: 'specs.testRuns.export' },
         )

@@ -1,5 +1,5 @@
 /** The same as the picture, as a list (GRF-1): made of the same graph, so that neither has anything that the other does not have. */
-import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { entriesIn, findIn, type Folded, type Graph, type GraphBox, type GraphEntry, graphKey, type GraphLine, type GroupBy } from '@nexgile/agent-ontology/graph'
@@ -8,7 +8,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Sentence, State } from './Beside'
 import type { MoreFound } from './use-more-found'
-import { groupWord, type Joined, joinedIn, joinedWords, KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
+import { among, groupWord, type Joined, joinedIn, joinedWords, KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
 
 export interface MapListProps {
   graph: Graph
@@ -29,6 +29,10 @@ export interface MapListProps {
   /** An entry is opened with a key: then whoever pressed it goes on to it. */
   onByKeys(): void
   nothing: ReactNode
+  /** The field and the buttons stand above it, and do not lie over it. */
+  isBare?: boolean
+  /** The page has little height and scrolls, so the list is as long as it is. */
+  isInScrollingPage?: boolean
 }
 /** So many rows at once: a browser shows them in a moment, and nobody reads more without looking for something. */
 const PAGE = 200
@@ -46,6 +50,8 @@ function onKey(event: KeyboardEvent<HTMLElement>): void {
   event.preventDefault()
   stops[step(at, stops.length - 1)]?.focus()
 }
+/** Firefox counts Enter on a link as one press of the mouse, but it has no place on the screen. */
+export const isByKey = ({ detail, clientX, clientY }: Pick<MouseEvent, 'detail' | 'clientX' | 'clientY'>): boolean => detail === 0 || (clientX === 0 && clientY === 0)
 
 interface Row {
   key: string
@@ -59,7 +65,7 @@ interface Row {
   about: readonly GraphLine[]
 }
 
-export function MapList({ graph, folded, by, words, more, all, chosen, near, names, signsOf, hrefOf, onGroup, onByKeys, nothing }: MapListProps) {
+export function MapList({ graph, folded, by, words, more, all, chosen, near, names, signsOf, hrefOf, onGroup, onByKeys, nothing, isBare = false, isInScrollingPage = false }: MapListProps) {
   const { t } = useTranslation()
   const [most, setMost] = useState(PAGE)
   const boxes = useMemo(() => new Map(graph.boxes.map((box) => [box.key, box])), [graph])
@@ -90,9 +96,9 @@ export function MapList({ graph, folded, by, words, more, all, chosen, near, nam
   let left = until
   let rest = 0
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-raised" data-map-list={shown}>
-      <p role="status" className="border-b border-border px-4 pt-14 pb-2 text-label-sm text-secondary">{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
-      <div className="min-h-0 flex-1 overflow-y-auto" data-keeps-place="map-list" onKeyDown={onKey} onClickCapture={({ detail, target }) => { if (detail === 0 && (target as Element).closest('a')) onByKeys() }}>
+    <div className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-raised ${isInScrollingPage ? '' : 'min-h-0'}`} data-map-list={shown}>
+      <p role="status" className={`border-b border-border px-4 pb-2 text-label-sm text-secondary ${isBare ? 'pt-2' : 'pt-14'}`}>{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
+      <div className={isInScrollingPage ? '' : 'min-h-0 flex-1 overflow-y-auto'} data-keeps-place="map-list" onKeyDown={onKey} onClickCapture={(event) => { if (isByKey(event) && (event.target as Element).closest('a')) onByKeys() }}>
         {shown === 0 && nothing}
         {rows.map(({ key, title, isFolded, rows: own }) => {
           const some = isFolded ? [] : own.slice(0, Math.max(left, 0))
@@ -120,17 +126,18 @@ export function MapList({ graph, folded, by, words, more, all, chosen, near, nam
   )
 }
 
+/** A finger presses all of the row: the name reaches over it, and the links in it lie above that. */
 function ListRow({ row: { key, entry, line, isPart, sources, about }, signs, joined, isOpen, boxes, names, hrefOf }: { row: Row; signs: readonly string[]; joined: Joined | undefined; isOpen: boolean; boxes: ReadonlyMap<string, GraphBox>; names: Names | undefined; hrefOf(key: string): string }) {
   const { t } = useTranslation()
   const Icon = KIND_ICON[entry.kind]
   const id = useId()
   const end = (of: string): { key: string; title: string; state: GraphEntry['state'] } => ({ key: of, title: nameOf(boxes.get(of)!.entry), state: boxes.get(of)!.state })
   return (
-    <li className={`flex min-w-0 items-start gap-2.5 px-4 py-2 data-[open]:bg-accent-tint ${isPart ? 'ps-10' : ''}`} data-list-row={key} data-open={isOpen || undefined}>
+    <li className={`relative flex min-w-0 items-start gap-2.5 px-4 py-2 data-[open]:bg-accent-tint ${isPart ? 'ps-10' : ''}`} data-list-row={key} data-open={isOpen || undefined}>
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
-        <ShellLink dir="auto" href={hrefOf(key)} aria-describedby={`${id}what ${id}state`} aria-current={isOpen ? 'true' : undefined} className="text-label font-medium hover:text-accent wrap-anywhere">{nameOf(entry)}</ShellLink>
-        <p id={`${id}what`} className="text-label-sm text-secondary wrap-anywhere">{[kindWord(t, entry.kind), ...sources.map((source) => sourceWord(source, names)), ...joinedWords(t, joined)].join(', ')}</p>
+        <ShellLink dir="auto" href={hrefOf(key)} aria-describedby={`${id}what ${id}state`} aria-current={isOpen ? 'true' : undefined} className="text-label font-medium hover:text-accent wrap-anywhere pointer-coarse:after:absolute pointer-coarse:after:inset-0">{nameOf(entry)}</ShellLink>
+        <p id={`${id}what`} className="text-label-sm text-secondary wrap-anywhere">{[kindWord(t, entry.kind), ...sources.map((source) => among(sourceWord(source, names))), ...joinedWords(t, joined)].join(', ')}</p>
         {signs.length > 0 && <p dir="auto" className="text-label-sm text-accent wrap-anywhere" data-list-signs="">{signs.join(', ')}</p>}
         {line && <p className="text-label-sm"><Sentence line={{ ...line, entry: undefined }} from={end(line.from)} to={end(line.to)} at={null} hrefOf={hrefOf} /></p>}
         {about.map((one) => <p key={one.key} className="text-label-sm"><Sentence line={one} from={{ ...end(one.from), key }} to={end(one.to)} at={key} hrefOf={hrefOf} /></p>)}

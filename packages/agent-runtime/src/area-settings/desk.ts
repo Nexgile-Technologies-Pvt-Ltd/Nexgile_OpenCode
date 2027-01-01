@@ -12,7 +12,7 @@ import {
   addSetting, addSettingProposal, type AreaTx, endSettingProposal, getNewestSetting, getSetting, getSettingProposal, holdSettings, listOlderSettings, type SettingProposal, type SettingRow, sha256, type Store, unsaveableIn,
 } from '../store/index.ts'
 import { inFile, isInstead, isOfFileAlone, kindOf, limitOf, type NamedKind, type SettingDoubt, type SettingKinds, type SettingProblem, type SettingUsers, withChange, withoutChange } from './kinds.ts'
-import type { LiveSettings, StoredSetting } from './live.ts'
+import type { LiveSettings, SettingsThen, StoredSetting } from './live.ts'
 import { checkSeal, sealSetting } from './seal.ts'
 
 /** The largest value, as JSON. */
@@ -191,10 +191,11 @@ export class SettingsDesk {
     }
     const answers = await this.options.store.inArea(areaId, async (tx) => {
       const done: Array<{ name: string; answer: SettingAnswer }> = []
+      const together = { made: 0 }
       // all of them before the first change holds the area: who installs a release holds the releases first, and then the area
       for (const { users } of ready) await users?.hold(tx)
       for (const { change, checked, users, also } of ready) {
-        const answer = await this.makeIn(tx, areaId, change, checked, users, { also })
+        const answer = await this.makeIn(tx, areaId, change, checked, users, { also, together })
         // what holds already is what somebody wants, and is no reason to leave out the others
         if (answer.kind === 'refused' && answer.code !== 'unchanged') throw new NotTogether({ name: change.name, answer })
         done.push({ name: change.name, answer })
@@ -219,7 +220,7 @@ export class SettingsDesk {
     return answer
   }
 
-  private async makeIn(tx: AreaTx, areaId: string, input: Change, checked: Checked, users: SettingUsers<unknown> | null, { isTried = false, also }: HowMade = {}): Promise<SettingAnswer> {
+  private async makeIn(tx: AreaTx, areaId: string, input: Change, checked: Checked, users: SettingUsers<unknown> | null, { isTried = false, also, together = { made: 0 } }: HowMade = {}): Promise<SettingAnswer> {
     const { clock } = this.options
     await users?.hold(tx)
     const place = await holdSettings(tx)
@@ -234,9 +235,11 @@ export class SettingsDesk {
     if (waits) return refuse('waits_already', 'A change of this setting waits for a second administrator. Agree to it or refuse it first.')
     // a row that the Runtime has not written holds nowhere, whatever it says
     if (newest ? same(newest.value, input.value) && checkSeal(this.options.keys, areaId, newest) === 'right' : input.value === null) return refuse('unchanged', 'This value holds already.')
+    const then = await this.lookAgain(tx, areaId, input, checked, place.next - 1 - together.made)
+    if ('refused' in then) return then.refused
     const needed = await this.neededBy(tx, areaId, checked.named, users, newest, input)
     if (needed) return needed
-    const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, input.value, input.knows)
+    const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, input.value, then, input.knows)
     if (unknown) return unknown
     const at = clock.now()
     const change = { key: checked.named.key!, before: this.before(areaId, checked.named, newest), after: this.held(areaId, checked.named, { value: input.value }) }
@@ -250,6 +253,7 @@ export class SettingsDesk {
     }
     await this.add(tx, areaId, checked, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason }, knew)
     await also?.(tx)
+    together.made++
     return { kind: 'changed', number: place.next }
   }
 
@@ -277,9 +281,11 @@ export class SettingsDesk {
         return behind(newest)
       }
       if ('refused' in checked) return checked.refused
+      const then = await this.lookAgain(tx, areaId, proposal, checked, place.next - 1)
+      if ('refused' in then) return then.refused
       const needed = await this.neededBy(tx, areaId, checked.named, users, newest, proposal)
       if (needed) return needed
-      const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, proposal.value, knows)
+      const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, proposal.value, then, knows)
       if (unknown) return unknown
       await this.add(tx, areaId, checked, newest, { number: place.next, name: proposal.name, value: proposal.value, replaces: proposal.replaces, backTo: proposal.backTo, by: proposal.by, approvedBy: by, at, reason: proposal.reason }, knew)
       await endSettingProposal(tx, id, { state: 'approved', by, at, reason: null, number: place.next })
@@ -306,8 +312,11 @@ export class SettingsDesk {
 
   /** `check`, and then what somebody outside has to say about the value. `write`: what it brings along from the file, whose place it takes. */
   private async checkAll(areaId: string, name: string, value: Json | null, beside?: ReadonlyMap<string, Json>): Promise<Checked | { refused: SettingAnswer & { kind: 'refused' } }> {
-    const checked = this.check(areaId, name, value, beside)
-    if ('refused' in checked || value === null) return checked
+    const at = this.options.live.numberOf(areaId)
+    const first = this.check(areaId, name, value, beside)
+    if ('refused' in first) return first
+    const checked = { ...first, at, beside }
+    if (value === null) return checked
     const { named } = checked
     const { kind, key } = named
     const notUsable = (problems: SettingProblem[]) => ({ refused: refuse('not_usable', 'The value cannot be used.', { problems }) })
@@ -318,20 +327,33 @@ export class SettingsDesk {
     const newest = this.options.live.stored(areaId).get(name)?.row.value ?? null
     if (!kind.keyed || !kind.bring || !isInstead(named, value) || isInstead(named, newest) || !inFile(named, areaId)) return checked
     const brought = await kind.bring(areaId, key!, reading.value)
-    return 'problems' in brought ? notUsable(brought.problems) : { named, write: brought.write }
+    return 'problems' in brought ? notUsable(brought.problems) : { ...checked, write: brought.write }
   }
 
-  /** What can be said without the database: whether the name may change here, and whether the program can use the value. `beside`: what is changed together with it. */
-  private check(areaId: string, name: string, value: Json | null, beside: ReadonlyMap<string, Json> = new Map()): { named: NamedKind } | { refused: SettingAnswer & { kind: 'refused' } } {
-    const { kinds, live, isLocked, isOnlyInFile } = this.options
+  /**
+   * `check` once more, when another change has come since: the two can be right alone and not together, such as the last connection that an area may have, or a secret
+   * that goes while something begins to name it. The area is held, so no other one comes any more. `last`: the newest change, without those that are made together with this one.
+   */
+  private async lookAgain(tx: AreaTx, areaId: string, { name, value }: { name: string; value: Json | null }, { at, beside }: Checked, last: number): Promise<SettingsThen | { refused: SettingAnswer & { kind: 'refused' } }> {
+    if (last === at) return this.now(areaId)
+    const then = await this.options.live.within(tx, areaId)
+    const checked = this.check(areaId, name, value, beside, then)
+    return 'refused' in checked ? checked : then
+  }
+
+  private now = (areaId: string): SettingsThen => ({ stored: this.options.live.stored(areaId), ownOf: (name) => this.options.live.ownOf(areaId, name) })
+
+  /** What can be said without the database: whether the name may change here, and whether the program can use the value. `beside`: what is changed together with it. `then`: what else holds. */
+  private check(areaId: string, name: string, value: Json | null, beside: ReadonlyMap<string, Json> = new Map(), then = this.now(areaId)): { named: NamedKind } | { refused: SettingAnswer & { kind: 'refused' } } {
+    const { kinds, isLocked, isOnlyInFile } = this.options
     if (isOnlyInFile(name.split('.')[0]!)) return { refused: refuse('only_in_file', `"${name.split('.')[0]!}" stands in the settings file of the installation alone. No page changes it.`) }
     const named = kindOf(kinds, name)
     if (!named || named.kind.isThere?.(areaId) === false) return { refused: refuse('unknown', 'There is no such setting.') }
     // whoever gives back what a page has taken over changes a value of the page
-    if (isOfFileAlone(named, areaId, value ?? live.stored(areaId).get(name)?.row.value ?? null)) return { refused: refuse('locked', `The settings file of the installation names "${name}": what stands there holds, and no page changes it.`) }
+    if (isOfFileAlone(named, areaId, value ?? then.stored.get(name)?.row.value ?? null)) return { refused: refuse('locked', `The settings file of the installation names "${name}": what stands there holds, and no page changes it.`) }
     if (isLocked(areaId, name)) return { refused: refuse('locked', `The settings file of the installation locks "${name}": what stands there holds, and no page changes it.`) }
     const { kind, key } = named
-    const now = (other: string): unknown => live.ownOf(areaId, other)
+    const now = then.ownOf
     let own: unknown
     if (value !== null) {
       if (!isNoDeeperThan(value, MOST_LEVELS)) return { refused: refuse('not_usable', 'The value cannot be used.', { problems: [{ path: [], message: `has more than ${MOST_LEVELS} levels` }] }) }
@@ -352,7 +374,7 @@ export class SettingsDesk {
     const after = value === null ? withoutChange(named, areaId)?.value : withChange(named, areaId, own)
     let needs: SettingProblem[] | undefined
     if (kind.keyed) {
-      const { [key!]: _, ...others } = { ...(live.ownOf(areaId, named.id) as Readonly<Record<string, unknown>>), ...this.valuesOf(areaId, named.id, beside) }
+      const { [key!]: _, ...others } = { ...(now(named.id) as Readonly<Record<string, unknown>>), ...this.valuesOf(areaId, named.id, beside) }
       needs = kind.needs?.(areaId, after === undefined ? others : { ...others, [key!]: after }, now, key!)
     } else needs = kind.needs?.(areaId, after, now)
     if (needs && needs.length > 0) return { refused: refuse('not_usable', value === null ? 'Without this value, something else could not work.' : 'The value cannot be used.', { problems: needs }) }
@@ -392,9 +414,9 @@ export class SettingsDesk {
   }
 
   /** What speaks against it and does not forbid it. `unknown`: the person has not said yet that they know all of it. `knew`: what they knew, for the record. */
-  private async doubtsOf(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, value: Json | null, knows: readonly string[] = []): Promise<{ unknown: (SettingAnswer & { kind: 'refused' }) | null; knew: string[] }> {
+  private async doubtsOf(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, value: Json | null, then: SettingsThen, knows: readonly string[] = []): Promise<{ unknown: (SettingAnswer & { kind: 'refused' }) | null; knew: string[] }> {
     const change = { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }) }
-    const doubts = (await users?.doubts?.(tx, change, (name) => this.options.live.ownOf(areaId, name))) ?? []
+    const doubts = (await users?.doubts?.(tx, change, then.ownOf)) ?? []
     const isAllKnown = doubts.every(({ code }) => knows.includes(code))
     return { unknown: isAllKnown ? null : refuse('to_confirm', doubts.map(({ message }) => message).join(' '), { doubts }), knew: [...new Set(doubts.map(({ code }) => code))] }
   }
@@ -432,11 +454,16 @@ export class SettingsDesk {
 type Change = SettingChange & { value: Json | null; backTo: number | null }
 interface Checked {
   named: NamedKind
+  /** The newest change of the area that it was looked at with, and what is changed together with it. */
+  at: number
+  beside: ReadonlyMap<string, Json> | undefined
   /** What the value brings along from the file, whose place it takes. */
   write?(tx: AreaTx, by: string): Promise<void>
 }
 interface HowMade {
   isTried?: boolean
+  /** How many changes were made in the same transaction until now. */
+  together?: { made: number }
   also?: ((tx: AreaTx) => Promise<void>) | undefined
 }
 

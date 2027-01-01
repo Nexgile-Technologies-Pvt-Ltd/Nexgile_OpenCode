@@ -6,21 +6,15 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import type { DataQuestion } from '@nexgile/platform-client'
-import { formatDateTime, formatDollars, formatNumber, dateTimeFormat, activeLanguage } from '../../format'
+import { formatDateTime, formatDollars, formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
-import { serverNow } from '../../server-clock'
 import { platform } from '../../shell/platform'
 import { FOCUS, LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { NotRead, Pill } from './parts'
-import { endOf, listOf, sizeOf } from './words'
+import { beforeWords } from './plan'
+import { endOf, listOf, sizeOf, whenOf } from './words'
 
-const isSameDay = (one: Date, other: Date): boolean => one.toDateString() === other.toDateString()
-/** "10:12" today, and with the day before. */
-export function whenOf(at: string, now: number = serverNow()): string {
-  const date = new Date(at)
-  return isSameDay(date, new Date(now)) ? dateTimeFormat(activeLanguage(), { hour: '2-digit', minute: '2-digit' }).format(date) : formatDateTime(date)
-}
 /** The list has the first letters of a long statement alone. */
 const isShortened = ({ statement }: DataQuestion): boolean => statement.endsWith(' …')
 
@@ -43,6 +37,7 @@ function OneQuestion({ orgId, question, isWithPeople, chatPath }: { orgId: strin
           <span className="flex min-w-0 flex-1 basis-32 flex-col">
             <span className="line-clamp-2 font-mono text-label-sm wrap-anywhere" dir="auto">{title}</span>
             {isWithPeople && <span className="text-caption text-secondary wrap-anywhere">{person.name ?? t('web.data.record.gone')}</span>}
+            {question.before !== null && <span className="text-caption text-secondary" data-before={question.before}>{beforeWords(question.before, t)}</span>}
           </span>
           <Pill said={endOf(question)} />
         </span>

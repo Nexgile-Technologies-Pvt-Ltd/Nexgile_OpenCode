@@ -32,7 +32,7 @@ Open **Map**. An empty map shows four steps, and below them a made-up company, L
 2. Choose the kind of system. Enter a name as people call it in a chat, such as `crm`, and one line that says what is in it. Then the address and the account. A database without encryption says so under **More settings**.
 3. Press **Connect**. The platform looks whether the account can only read, and says **Only reading, proven**. One that can change something is refused, and the message names the table.
 4. Under **What may be seen** tick the schemas and tables that may be asked, and press **Save**. Until then nobody can ask anything. What you leave out is there for nobody. Hide columns that are nobody's business, such as a bank account.
-5. Under **Who can ask** everybody may ask who may ask databases in a chat. Press **Change** to begin with yourself and the people of the area.
+5. Still on this page, under **Who can ask**: everybody may ask who may ask databases in a chat. Press **Change** to begin with yourself and the people of the area.
 6. Press **Connect a database** and do the same for the second system.
 
 Each kind of system, a database inside your own network, and what each message means: [databases](data-connections.md).
@@ -44,7 +44,7 @@ Open **Map**, **Sources**. Both stand there, each with **Ready**. If one of them
 ## 3. Let the agent draft (5 minutes)
 
 1. Open **Map** and press **Begin the draft**.
-2. Both sources are ticked. Under **Only for these areas** you can write the one that you begin with, such as `Sales`, and press **Add**.
+2. Both sources are ticked. An area is a name that you give to a part of your company. Under **Only for these areas** write the one that you begin with into **Another area**, such as `Sales`, and press **Add**. Leave it empty, and the agent drafts all of both sources.
 3. Leave the model, and say how much it may cost **at most**. It never costs more than that. Two systems with 23 tables took a minute, and cost less than 2 cents with a small model.
 4. You are responsible for what it finds, from today on. **Somebody else, or another day** changes that, for example to a role such as `sales-head`.
 5. Press **Let the agent draft**. You can close the page. It goes on, and tells you when it is ready or when it has a question.
@@ -58,9 +58,9 @@ There is no model, or you want to write the first ones yourself? Press **New ent
 
 1. Begin with the group on top. It has one thing, such as the customer, and where it stands in each system. Press **Decide on …**. The first entry is open, and after each decision the next one opens.
 2. Read the sentence and not the formula. Is it what your company means? Then press **Approve**. Is it nearly right? Press **Change**, and let somebody else approve your change. Is it wrong? Press **Reject**, and say why.
-3. Does it ask something, such as by which clock a day begins? **Answer it** opens the form at that place. What you do not answer is said as it is: without a clock, a day begins by UTC.
+3. Does it ask something, such as by which clock a day begins? The question stands below what the entry says, in a box of its own. **Answer it** opens the form at that place. What you do not answer is said as it is: without a clock, a day begins by UTC.
 4. Look longest at numbers, and at tables that are a copy or an export of another one. Two questions find most mistakes: which ones do not count (cancelled ones, those of tests), and which day counts (the day of the order, or of the invoice).
-5. The sure ones of the rest can be approved together: choose them in the list, or press the line that chooses all of them. You see each one once more, and press one button.
+5. The sure ones of the rest can be approved together: tick them in the list, or press **Choose … that can be approved together** below it. Entries without a box are read one by one. You see each one once more, and press one button. In the tab **Graph** the same list stands beside the picture, and a press on a proposal shows what it rests on: how many keys agree, and what speaks against it.
 6. Leave what you do not know. It waits, and harms nobody.
 
 How everything on this page works: [find, read, decide and write](company-map-entries.md).

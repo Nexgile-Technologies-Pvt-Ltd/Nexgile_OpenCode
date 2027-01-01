@@ -62,7 +62,8 @@ once you may no longer read what is in it.
 
 - The title, the project, and the version with whether it is approved. "Approved" and "Not approved yet" stand only on
   documents of a spec whose approvals are on. The first page has the contents with page numbers; Word asks nothing and
-  updates them when you press F9.
+  updates them when you press F9. A number can be one off. Where the template has a font of its own for the text, such
+  as a house font, or the text is in Hindi, a file of more than about five pages has no numbers there until you press F9.
 - The [signatures](signatures.md) of approvals that stand, in a table at the end: name, meaning, date and time, and the text that was
   signed.
 - Headings, paragraphs, lists, quotes, code, tables, task lists and pictures as Word's own. A component, a data model
@@ -119,7 +120,11 @@ Nothing is written yet. First comes a list:
 | A comment, with its answers | A comment on the same words |
 | An answer to a comment that was in the file already | An answer in that thread |
 | Text added, deleted or replaced with **Track changes** on | A suggestion of the same change, to accept or reject as any other |
-| A tracked change that no suggestion can hold: in code, in a diagram, a row of a table | A comment that says what was changed |
+| A space or a line break alone | A suggestion for the words on both sides of it, so that it can be seen |
+| A tracked change that no suggestion can hold: in code, in a diagram, a new line of a list, rows of a table (one comment for the rows that stand together) | A comment that says what was changed |
+| A paragraph that was split, or joined with the one before it | A comment that says where a new paragraph begins, or begins no more. What was typed there is a suggestion |
+| A footnote, and a picture that was added or taken out | A comment that says what it says or shows. The picture itself stays in the Word file |
+| A line of the contents that somebody corrected | A suggestion for its heading, as **the text changed since** |
 | A tracked change in text that a suggestion of yours adds | A suggestion once yours is accepted. While yours is open, a comment on the whole document that says what was changed and in which text, because a suggestion cannot change another one |
 
 Each one has the author and the date the file gives, the words it is on, and one of three places:
@@ -140,7 +145,8 @@ What to know before you add something is said above the list:
   file). Then its text is compared with the document you have open;
 - the document changed since the file was made, with both versions, and more strongly when at least 4 of 10 paragraphs
   are different;
-- some paragraphs were changed without tracking the change: only a person who compares the texts sees these;
+- some paragraphs were changed or taken out without tracking the change: only a person who compares the texts sees what.
+  A new paragraph that was added without tracking is not counted, nor is a picture that does not say what it shows;
 - changes of formatting are not brought back;
 - some of it is in the document already. The same file can be read again: what was added before is not in the list, and
   comments and suggestions of ours that were in the file when it was sent are not either.
@@ -159,6 +165,7 @@ Limits of what can be found:
 - A comment on a picture of a diagram, or in the table of a component, becomes a comment on the whole document.
 - A comment on the title or the contents goes to the heading it names, as **the text changed since**, or to the whole
   document where there is no such heading, or where the words it is on stand in more than one place.
+- A new heading comes back as a paragraph, and a list that was added as paragraphs.
 - LibreOffice, Google Docs and Word online save such a file differently. LibreOffice 24.2 was tested; a file saved by Word
   itself was not (#1104).
 

@@ -105,7 +105,11 @@ export function progressOf(run: Steps & Pick<CompanyMapDraftRun, 'openQuestions'
 /** Questions that nobody has answered, the oldest first, and what somebody said already, the last one first. */
 export const openQuestions = ({ questions }: Pick<CompanyMapDraftRun, 'questions'>): CompanyMapDraftQuestion[] => questions.filter(({ answer }) => answer === null)
 export const answeredQuestions = ({ questions }: Pick<CompanyMapDraftRun, 'questions'>): CompanyMapDraftQuestion[] => questions.filter(({ answer }) => answer !== null).sort((a, b) => (b.answeredAt ?? '').localeCompare(a.answeredAt ?? ''))
-export function questionWords(t: TFunction, { asks, text, source, options, numbers }: CompanyMapDraftQuestion, nameOf: (key: string) => string, run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+export function questionWords(t: TFunction, { asks, text, source, options, numbers, rows }: CompanyMapDraftQuestion, nameOf: (key: string) => string, run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+  if (rows) {
+    const of = { like: written(rows.like), column: written(rows.column), table: written(rows.table), numbers: formatList(numbers.flatMap((id) => { const own = run.numbers.find((one) => one.id === id); return own ? [`“${written(own.title)}”`] : [] })) }
+    return rows.values === null ? t('companyMap.agent.asks.marked', of) : t('companyMap.agent.asks.rows', { ...of, values: formatList(rows.values.map((value) => `“${written(value)}”`), { type: 'disjunction' }) })
+  }
   const title = asks === 'which_number' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
   if (title !== undefined) return t('companyMap.agent.asks.whichNumber', { source: nameOf(source ?? ''), name: written(title), count: numbers.length, number: formatNumber(numbers.length) })
   return asks === 'which_table' ? t('companyMap.agent.asks.which', { source: nameOf(source ?? ''), first: written(options[0]!.text), other: written(options[1]!.text) }) : written(text)
@@ -121,7 +125,8 @@ export function answerWords(t: TFunction, question: CompanyMapDraftQuestion, run
   return (option && optionWords(t, question, option, run)) || t('companyMap.agent.asks.unknown')
 }
 /** What an answer says. Between numbers it is the place of each, and last that every one of them counts. */
-export function optionWords(t: TFunction, question: Pick<CompanyMapDraftQuestion, 'asks' | 'numbers'>, { id, text }: CompanyMapDraftQuestion['options'][number], run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+export function optionWords(t: TFunction, question: Pick<CompanyMapDraftQuestion, 'asks' | 'numbers' | 'rows'>, { id, text }: CompanyMapDraftQuestion['options'][number], run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+  if (question.rows) return t(id === 'out' ? 'companyMap.agent.asks.leaveOut' : 'companyMap.agent.asks.counts')
   if (question.asks !== 'which_number') return written(text)
   if (id === 'each') return t('companyMap.agent.asks.each')
   const number = run.numbers.find((one) => one.id === question.numbers[Number(id) - 1])

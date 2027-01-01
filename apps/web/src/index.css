@@ -96,6 +96,12 @@ html {
   --webui-css-zoom: 1;
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
+[data-comes-below] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 /* For the moment in which the page turns light or dark (`shell/theme.ts`) */
 .theme-turns, .theme-turns *, .theme-turns ::before, .theme-turns ::after {
   transition: none !important;
@@ -259,7 +265,8 @@ html {
  * filters, a work item's fields and the settings pages' selects are plain inputs, selects and textareas, not packages/ui's
  * `.field-surface`, and base.css takes the outline off text entry, so a keyboard user could not see which one had the
  * focus (UXQ-001 of the corner-case scenarios, 2026-12-21). A field that styles its own focus (a `focus:` or
- * `focus-visible:` ring, outline or border) keeps it. Not the shared app's screens, which render outside the frame. */
+ * `focus-visible:` ring, outline or border) keeps it. Their windows too: a `<dialog>` stands outside of the frame. Not the
+ * shared app's screens, which render outside of it as well. */
 @layer base {
   /* Keep utility focus rings inside text controls so zoom does not leave a line below them. */
   :where(
@@ -270,7 +277,7 @@ html {
     --tw-ring-inset: inset;
   }
 
-  [data-shell-frame]
+  :is([data-shell-frame], dialog)
     :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select):not(
       .field-surface,
       [class*="focus-visible:ring"],
@@ -282,7 +289,7 @@ html {
     ):focus-visible,
   /* A date or time field's calendar button is inside the browser's own part of the field: while it has the focus,
    * the field matches :focus-within only. */
-  [data-shell-frame]
+  :is([data-shell-frame], dialog)
     :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]):not(
       .field-surface,
       [class*="focus-visible:ring"],
@@ -298,7 +305,7 @@ html {
 }
 
 /* A field that a link leads to (`useAskedField`) shows its focus also when the link was pressed with a mouse, where `:focus-visible` says nothing. */
-[data-shell-frame] [data-asked-field]:focus {
+:is([data-shell-frame], dialog) [data-asked-field]:focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }

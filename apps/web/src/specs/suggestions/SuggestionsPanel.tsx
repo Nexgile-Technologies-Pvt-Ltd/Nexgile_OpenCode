@@ -418,7 +418,7 @@ const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked =
     <li
       aria-current={isAsked || undefined}
       tabIndex={-1}
-      className={`flex flex-col gap-1 px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${isAsked ? 'bg-accent-tint' : ''}`}
+      className={`flex flex-col gap-1 px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${isAsked ? 'chosen-row bg-accent-tint' : ''}`}
       data-suggestion-id={record.id}
       data-suggestion-status={record.status}
     >

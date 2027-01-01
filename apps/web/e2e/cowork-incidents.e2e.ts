@@ -152,17 +152,29 @@ test('an incident: the report, the time line, what the team was told, the draft,
   await expect(page.locator('[data-incident-agent]')).toBeVisible()
   await inBothThemes(page, 'report')
 
-  await page.locator('[data-make-draft]').click()
+  await page.locator('[data-make-draft]').press('Enter')
   const draft = page.locator('[data-draft-text]')
   await expect(draft).toHaveValue(/#209/)
+  // the button is gone, and whoever works with the keyboard is at what it made
+  await expect(page.getByRole('heading', { name: words('draft.title') })).toBeFocused()
   await draft.fill(`${await draft.inputValue()}\nWe raised the limit at 3:20.`)
   // what is typed is there after a reload too
   await page.reload()
   await expect(draft).toHaveValue(/We raised the limit at 3:20\.$/)
-  await page.locator('[data-save-draft]').click()
+  await page.locator('[data-save-draft]').press('Enter')
   await expect(page.locator('[data-draft-said]')).toHaveText(words('draft.saved'))
+  // the same form goes on: a new one would take the focus away while "Saved" is read out
+  await expect(page.locator('[data-save-draft]')).toBeFocused()
+  await expect(draft).toHaveValue(/We raised the limit at 3:20\.$/)
   await inBothThemes(page)
   expect((await platformClient(page.request).call('incidents.get', { params: { orgId: org.id, incidentId: id! } })).draft).toMatchObject({ version: 2, by: { userId: org.owner.userId } })
+  // once more in the same form, and nothing is left over as unsent after a reload
+  await draft.fill('All is well since 3:25.')
+  await page.locator('[data-save-draft]').press('Enter')
+  await expect(page.locator('[data-draft="3"] [data-draft-said]')).toHaveText(words('draft.saved'))
+  await page.reload()
+  await expect(draft).toHaveValue('All is well since 3:25.')
+  await expect(page.locator('[data-save-draft]')).toBeDisabled()
 
   // the alarm in Specs says what was found out, and leads back
   await page.goto(`/o/${org.slug}/specs/${world.project.key}/feedback/FB-1`)

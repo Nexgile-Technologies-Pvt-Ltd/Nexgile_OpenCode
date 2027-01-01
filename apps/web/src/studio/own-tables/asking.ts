@@ -7,7 +7,7 @@ import { edit, idFrom, rightOf, type Command, type EditProblem } from '@nexgile/
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { connectionsOfRead, filePath, PACKAGE_LIMITS, QUESTION_INPUT, QUESTION_OUTPUT, type Agent, type BusinessObject, type Json, type Read } from '@nexgile/agent-spec/schema'
 import { toolsOf } from '../documents/shelf'
-import { ownerOf } from '../edit/new-things'
+import { ownerOf } from '../edit/owner'
 
 type Fields = { [name: string]: Json }
 type AskingRead = Read & { call: { question: string[] } }

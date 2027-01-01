@@ -218,7 +218,7 @@ export function AddResultForm(props: AddResultFormProps) {
         )}
         {offerBug && props.result !== 'fail' && (
           <details ref={menu} className="relative" data-add-result-menu="">
-            <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.bugs.moreActions')}>
+            <summary className="inline-flex h-8 cursor-pointer list-none items-center justify-center rounded-md pointer-coarse:min-w-11 border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.bugs.moreActions')}>
               <span aria-hidden="true">▾</span>
             </summary>
             <div className="absolute left-0 z-20 mt-1 flex min-w-44 flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small">

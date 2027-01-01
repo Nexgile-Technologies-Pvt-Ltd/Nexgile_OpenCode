@@ -13,7 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { MAP_DRAFT_LIMITS as L } from '@nexgile/platform-client'
 import { openSources } from '../access.ts'
 import { areasOf } from '../store.ts'
-import { askModel, charsOf, type Ready, type Words, wordsOf } from './model.ts'
+import { askForDraft, charsOf, type Ready, type Words, wordsOf } from './model.ts'
 import { type AgentTalk, type DraftWork, NoDraft } from './run.ts'
 import * as store from './store.ts'
 
@@ -46,7 +46,7 @@ export async function agentFor(work: DraftWork, ready: Ready | null): Promise<(w
   /** The agent is over, and the programs write the rest. Everything else ends the run or makes it wait. */
   const ends = async (error: unknown): Promise<'over'> => {
     if (!(error instanceof NoDraft) || !ENDS_THE_AGENT.has(error.why)) throw error
-    work.agent.state = 'ended'
+    Object.assign(work.agent, { state: 'ended', why: error.why })
     await work.save('agent_ends', async (tx) => { await store.putWork(tx, run.id, 'agent', work.agent); await store.change(tx, run.id, { why: error.why }) })
     return 'over'
   }
@@ -140,7 +140,7 @@ async function doIt(work: DraftWork, desk: Desk, talk: Talk, call: Call, deed: D
 async function ask(work: DraftWork, desk: Desk, talk: Talk, ready: Ready): Promise<void> {
   const { env, run, agent } = work
   const tools = desk.tools.map(({ name: tool, description, parameters }) => ({ name: tool, description, parameters })) as unknown as Tool[]
-  const { said, cut, counted } = await askModel(work, ready, { instructions: desk.instructions(), messages: talk.messages, tools })
+  const { said, cut, counted } = await askForDraft(work, ready, { instructions: desk.instructions(), messages: talk.messages, tools })
   const calls = said.content.filter((part) => part.type === 'toolCall')
   // half a call says something else than the whole one, so nothing of it is done
   const odd = cut ? 'Your answer was too long and was cut, so nothing of it was done. Do less in one step.' : calls.length === 0 ? 'Nobody reads what you write here. Go on with the tools, or call finish when nothing is left.' : null

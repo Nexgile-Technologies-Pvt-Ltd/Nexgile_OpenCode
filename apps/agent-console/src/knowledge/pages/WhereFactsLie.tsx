@@ -11,6 +11,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
@@ -98,7 +99,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
   const [chosen, setChosen] = useState<'here' | 'there' | null>(null)
   const waitsText = useId()
   const hasChanged = useHasChanged(now?.state?.differences ?? 0)
-  if (!now) return null
+  if (!now) return <MayCome known={known} />
   const { state } = now
   const waits = proposals.find(({ name }) => name === `connections.${now.connection}`)
   const isClosed = now.whyNot !== null || now.now?.from === 'file'

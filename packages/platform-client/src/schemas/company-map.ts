@@ -93,12 +93,22 @@ export type CompanyMapKey = z.infer<typeof CompanyMapKey>
 const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.string() }).nullable() })
 
 /** One entry as the list shows it. */
+/**
+ * Why an entry is decided by itself and never together with others. `action`, `money`: what it does. `risk`: a mistake in it can do much harm. `against`: something speaks against it, a check
+ * failed, or it is not right any more. `asks`: only a person knows something that it needs. `unsure`: a machine guessed, and is not sure enough. `more`: a part of it is not for this person.
+ * `yours`: this person wrote it, or a part of it, so somebody else approves it.
+ */
+export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more', 'yours'] as const
+export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
+
 export const CompanyMapItem = CompanyMapKey.extend({
   title: z.string(),
   /** Of somebody who may neither write nor approve it is always `approved` or `outdated`. */
   state: z.enum(COMPANY_MAP_STATES),
   risk: z.enum(STUDIO_MAP_RISKS),
   alone: z.enum(STUDIO_MAP_ALONE).nullable(),
+  /** Why it is decided by itself and never together with others, while it waits. Null: it may go with others, or nothing waits. */
+  keeps: z.enum(COMPANY_MAP_KEEPS).nullable(),
   /** `role:finance-lead` or `person:<id of the person>`. Null: nobody is responsible yet. */
   owner: z.string().nullable(),
   /** The person that `owner` names, when it names one who is there. */
@@ -111,6 +121,8 @@ export const CompanyMapItem = CompanyMapKey.extend({
   counts: z.boolean(),
   /** Somebody wants it out of the map, and nobody has decided yet: it waits like a draft, and counts as before. Only people who write or approve are told. */
   leaving: z.boolean(),
+  /** It counts, and a change waits beside it: what somebody or a program proposed. Only people who write or approve are told. */
+  proposed: z.boolean(),
   revision: Revision,
   digest: Digest,
   updatedAt: Timestamp,
@@ -162,6 +174,8 @@ export const CompanyMapList = z.strictObject({
   states: z.record(z.enum(COMPANY_MAP_STATES), Count),
   /** How many of the approved ones somebody wants out. They wait for a decision, beside the drafts, the tested and the outdated ones. */
   leaving: Count,
+  /** Beside how many of the other approved ones a change waits. */
+  proposed: Count,
   /** How many there are of each in the chosen state, for the other filters. The 50 most frequent owners, sources and areas. */
   facets: z.strictObject({
     kinds: facet(Kind),
@@ -336,7 +350,8 @@ const several = <T extends z.ZodRawShape>(shape: T) =>
 
 /** Up to 50 entries that the person has seen, decided with one click: all of them or none. */
 export const CompanyMapDecideMany = z.discriminatedUnion('decision', [
-  z.strictObject({ decision: z.literal('approve'), entries: several(seen), note: note.default('') }),
+  /** `lead`: the one of them that the person has open, with everything that was counted for it. The others belong to it. A question or a guess in it is answered by that look, and no risk is. */
+  z.strictObject({ decision: z.literal('approve'), entries: several(seen), lead: CompanyMapKey.optional(), note: note.default('') }),
   z.strictObject({ decision: z.literal('give'), entries: several({ revision: Revision }), owner: CompanyMapOwner, note: note.default('') }),
   z.strictObject({ decision: z.literal('area'), entries: several({ revision: Revision }), area: Area }),
   z.strictObject({ decision: z.literal('reject'), entries: several({ revision: Revision, means: z.enum(['back', 'out']) }), note: note.min(1) }),

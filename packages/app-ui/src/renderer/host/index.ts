@@ -105,6 +105,13 @@ export function useRoleAllows(channel: string, args?: readonly unknown[]): boole
   return useOfMember(() => hostRoleAllows(peekAppHost(), channel, args))
 }
 
+/**
+ * Whether the person may change a chat: its name, status, labels, project, or put it away. "sessions:command" alone would say yes to whoever
+ * may only make one of its other calls, such as a comment.
+ */
+export const useMayChangeChat = (): boolean => useRoleAllows('sessions:command', CHANGE_A_CHAT)
+const CHANGE_A_CHAT = [undefined, { type: 'rename' }] as const
+
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
 export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
   const access = host?.workspaceAccess ?? 'owner'

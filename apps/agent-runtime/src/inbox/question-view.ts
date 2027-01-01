@@ -30,7 +30,7 @@ export const QuestionView = z.object({
   trueValues: TrueValues,
   title: z.string(),
   text: z.string(),
-  /** An object of a package (`docs/agents/packages.md`): each field with its kind, its title and its limits. */
+  /** An object of a package (`docs/agents/package-format.md`): each field with its kind, its title and its limits. */
   form: z.record(z.string(), z.unknown()),
   /** What the form cannot say about a field, by its name: the words of the choices, the possible days, and which files are taken. */
   details: FormDetails,

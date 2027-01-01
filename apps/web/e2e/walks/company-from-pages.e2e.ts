@@ -580,6 +580,7 @@ test('a company gets its rules from nothing with the pages alone, and they hold 
 
   await scene('with the switches off everything is as before the plan: nothing of it is offered, and nothing of it holds', async () => {
     for (const flag of SWITCHES) await setFlag(flag, '--remove-allow-org', slug, '--deny-org', slug)
+    const off = Date.now()
     const { page } = adam
     await expect(async () => {
       await page.goto(`/o/${slug}/settings/general`)
@@ -589,8 +590,12 @@ test('a company gets its rules from nothing with the pages alone, and they hold 
     await shot(page, '30-switches-off')
     await opensWorkspace(people.ed)
     await expect(composer(people.ed.page)).toBeVisible({ timeout: 60_000 })
-    await writes(people.ed, 'This is question nine about Project Heron')
-    await expect(answered(people.ed.page, 'question nine')).toBeVisible({ timeout: 90_000 })
+    // a workspace that runs hears of a switch as it does of a rule: within a minute
+    await expect(async () => {
+      await writes(people.ed, 'This is question nine about Project Heron')
+      await expect(answered(people.ed.page, 'question nine').first()).toBeVisible({ timeout: 8_000 })
+    }).toPass({ timeout: 90_000 })
+    note(`\tswitched off, and nothing holds after ${seconds(off)}`)
     await shot(people.ed.page, '31-works-as-before')
     // the company goes away, and no list of a switch keeps it
     for (const flag of SWITCHES) await setFlag(flag, '--remove-deny-org', slug)

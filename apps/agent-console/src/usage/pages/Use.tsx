@@ -19,6 +19,7 @@ import { Said, useHeard } from '../../ui/Voice.tsx'
 import type { Answer } from '../../api/client.ts'
 import { type Asked, askedOf, type Column, columnsOf, columnsShown, columnsToAsk, daysAsked, maySeePeople, namesPeople, queryOf } from '../asked.ts'
 import { daysIn, groupedIn, isBeingMade, isUsed, type Report, timeIn } from '../report.ts'
+import { BesideRuns } from './BesideRuns.tsx'
 import { ForPrograms } from './ForPrograms.tsx'
 import { PlannedCard } from './PlannedCard.tsx'
 import { SaveUse } from './SaveUse.tsx'
@@ -36,7 +37,7 @@ const WAITS_MS = 30_000
 
 export interface UseProps extends Pick<ConsolePageProps, 'area' | 'me'> {
   /** What stands around the report: what has to be known first, and the limits. */
-  around(parts: { report: ReactNode; cards: ReactNode }): ReactNode
+  around(parts: { report: ReactNode; cards: ReactNode; /** Its question waits for the report: what stands below it would move. */ last: ReactNode }): ReactNode
 }
 
 export function Use({ area, me, around }: UseProps) {
@@ -127,6 +128,7 @@ export function Use({ area, me, around }: UseProps) {
             <ForPrograms area={area} heading={box} asked={asked} />
           </>
         ),
+        last: report && <BesideRuns area={area} from={report.days.from} to={report.days.to} />,
       })}
     </Page>
   )

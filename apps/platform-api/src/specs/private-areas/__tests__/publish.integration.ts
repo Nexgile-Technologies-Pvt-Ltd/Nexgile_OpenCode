@@ -673,9 +673,10 @@ describe('keeping a new file private', () => {
     ]
     // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file.
     // `recovery_reads` (SOU-1) says which parts a long run was given, without a word of them: what it wrote from them has its sources, which count above.
+    // `company_draft_papers` (DRF-3) says the same of a draft of the company map: a sentence that came into the map is shown to nobody who may not open the file (company-map/papers/hide.ts).
     // `meeting_arrivals` (KNW-6) names a file that came for one person alone, who alone reads the row (its policy `own_rows`)
     const own = [
-      'knowledge_chapters.file_id', 'knowledge_chunks.file_id', 'knowledge_files.attached_to', 'knowledge_fingerprints.file_id', 'knowledge_folders.page_id', 'knowledge_pages.file_id', 'knowledge_parts.file_id', 'knowledge_passages.file_id',
+      'company_draft_papers.file_id', 'knowledge_chapters.file_id', 'knowledge_chunks.file_id', 'knowledge_files.attached_to', 'knowledge_fingerprints.file_id', 'knowledge_folders.page_id', 'knowledge_pages.file_id', 'knowledge_parts.file_id', 'knowledge_passages.file_id',
       'knowledge_picture_descriptions.file_id', 'knowledge_reads.file_id', 'knowledge_recording_parts.file_id', 'knowledge_recordings.file_id', 'knowledge_similar_files.file_id', 'knowledge_similar_files.other_id', 'knowledge_version_texts.file_id',
       'knowledge_versions.file_id', 'meeting_arrivals.file_id', 'outside_action_lists.file_id', 'program_given_files.file_id', 'recovery_reads.file_id', 'spec_meeting_readings.file_id',
     ]

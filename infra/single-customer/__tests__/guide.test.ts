@@ -28,7 +28,15 @@ describe('docs/cloud/single-customer.md', () => {
 
   test('on Azure the group comes before everything', () => {
     expect(planTest('azure')).toContain('target = [azurerm_resource_group.installation]')
-    expect(commands.filter((line) => line.startsWith('tofu apply')).map((line) => /-target=(\S+)/.exec(line)?.[1] ?? 'all')).toEqual(['azurerm_resource_group.installation', 'module.installation.module.budgets', 'module.installation.module.budgets', 'all', 'all'])
+    const building = commands.slice(0, commands.findIndex((line) => line.includes('module.dns_previews')))
+    expect(building.filter((line) => line.startsWith('tofu apply')).map((line) => /-target=(\S+)/.exec(line)?.[1] ?? 'all')).toEqual(['azurerm_resource_group.installation', 'module.installation.module.budgets', 'module.installation.module.budgets', 'all'])
+  })
+
+  test.each(['aws', 'azure'] as const)('previews of apps on %s: the zone of their domain first, as the plan test makes it', (cloud) => {
+    const [, planned] = /run "the_zone_of_the_previews_comes_first" \{[\s\S]*?target = \[(\S+?)\]\n/.exec(planTest(cloud))!
+    expect(planned).toContain(`module.dns_previews[0].${SECTION[cloud]}`)
+    const written = commands.filter((line) => line.startsWith('tofu apply') && line.includes(`module.dns_previews[0].${SECTION[cloud]}`))
+    expect(written).toEqual([`tofu apply -var-file=customers/shop1.tfvars -target='${planned}'`])
   })
 
   test('every command of our own programs is one that they take', async () => {
@@ -41,8 +49,11 @@ describe('docs/cloud/single-customer.md', () => {
       expect([line, code, said]).toEqual([line, 1, ['error: asked the cloud']])
     }
     const tasks = commands.filter((line) => line.includes('infra/deploy/task.ts'))
-    expect(tasks).toHaveLength(1)
-    expect(taskCommand(tasks[0]!.slice(tasks[0]!.indexOf(' -- ') + 4).split(/\s+/)).args.slice(0, 2)).toEqual(['installation', 'first-owner'])
+    const asked = tasks.map((line) => taskCommand(line.slice(line.indexOf(' -- ') + 4).split(/\s+/)).args)
+    expect(asked.map((args) => args.slice(0, 2))).toEqual([['installation', 'first-owner'], ['flags', 'set']])
+    // the same words as on the page of the part itself, which its own tests hold
+    const switched = /`bun run admin (flags set cloud\.previews --enabled true --allow-org)/.exec(readFileSync(join(ROOT, 'docs/cloud/previews.md'), 'utf8'))![1]
+    expect(asked[1]!.join(' ')).toStartWith(switched!)
   })
 
   test('on one machine every command names a service, a program and an option that are there', () => {

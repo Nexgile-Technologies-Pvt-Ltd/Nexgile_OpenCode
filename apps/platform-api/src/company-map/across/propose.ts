@@ -81,7 +81,7 @@ export async function proposeAcross(env: DataEnv, person: ForPerson, { sources: 
 
   const names = namesOf(open)
   const opened: Array<PersonSource & { connection: string }> = []
-  for (const { key, connectionId } of open) opened.push({ ...(await sourceOfPerson(env, { orgId, userId, manages }, connectionId, { title, signal })), name: names.get(key)!, connection: key })
+  for (const { key, connectionId } of open) opened.push({ ...(await sourceOfPerson(env, { orgId, userId, manages, isProgram: true }, connectionId, { title, signal })), name: names.get(key)!, connection: key })
   const found = await proposeThings(opened, { ...limits, today: new Date(env.now()).toISOString().slice(0, 10) })
   signal.throwIfAborted()
   const proposals = model ? await withModel(found, model, { ...modelLimits, ...(language !== undefined && { language }), signal }) : found

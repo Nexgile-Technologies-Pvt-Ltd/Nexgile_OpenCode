@@ -44,7 +44,7 @@
  * turn on Nexgile's own model (ACC-5's `org-platform-default`, `connectionKindOf`), which PLT-11 meters as the
  * platform's usage.
  */
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { RunnerProjectSlug } from '@nexgile/platform-client/internal'
@@ -257,6 +257,8 @@ export class UsageMeter {
   private readonly file: string
   private readonly now: () => number
   private marks: MarksFile = { version: 1, epoch: randomUUID(), sessions: {}, pending: [] }
+  /** The file holds older marks than `marks`. */
+  private isUnwritten = false
   private openAtStart: OpenTurn[] = []
   private readonly active = new Map<string, ActiveTurn>()
   /** The person who sent each session's latest message (`sessions:sendMessage`), or null for a platform caller. */
@@ -343,8 +345,31 @@ export class UsageMeter {
     }
   }
 
-  /** Atomic write: temporary file, fsync, rename, then the folder. */
+  /**
+   * The marks go to the file. On a full disk they stay in memory and go there with the next write that works (#2305): a turn that is
+   * over is over for the person who watches it, and what it used is still reported. A runner that ends before that counts from the
+   * older marks, so it may report a turn of the full disk once more with its next one.
+   */
   private write(): void {
+    try {
+      this.writeFile()
+    } catch (error) {
+      rmSync(`${this.file}.tmp`, { force: true })
+      if (!this.isUnwritten) this.options.log?.('usage.marks', { result: 'unwritten', reason: error instanceof Error ? error.message.slice(0, 120) : 'unwritable', effect: 'the marks stay in memory until the file can be written' }, 'error')
+      this.isUnwritten = true
+      return
+    }
+    if (this.isUnwritten) this.options.log?.('usage.marks', { result: 'written_again' })
+    this.isUnwritten = false
+  }
+
+  /** The disk has room again (or may have). */
+  writeAgain(): void {
+    if (this.isUnwritten) this.write()
+  }
+
+  /** Atomic write: temporary file, fsync, rename, then the folder. */
+  private writeFile(): void {
     mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 })
     const tmp = `${this.file}.tmp`
     const fd = openSync(tmp, 'w', 0o600)
@@ -586,7 +611,8 @@ export class UsageMeter {
     const before = this.marks.sessions[sessionId] ?? ZERO_MARK
     const mark: UsageMark = { ...before, turns: before.turns + 1 }
     const userId = turn?.starter
-    const title = userId ? redact(this.options.titleOf?.(sessionId) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    // Also of a turn that a schedule began: whoever it runs as reads on the page of their own use what the money went to
+    const title = redact(this.options.titleOf?.(sessionId) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
     const event: RunnerEventEntry = {
       id: uuidV5(`${this.marks.epoch}:${sessionId}:turn:${mark.turns}`, USAGE_EVENT_NAMESPACE),
       type: 'session.turn_finished',

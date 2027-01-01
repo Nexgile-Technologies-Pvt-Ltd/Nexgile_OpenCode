@@ -69,3 +69,9 @@ export function compareTexts(first: string, second: string): Compared | null {
   const by = differenceIn(first, second)
   return by === null ? null : { is: 'differs', by: by.replace(/\s+/g, ' ').trim().slice(0, 120) }
 }
+
+/** The words of `second` that say something else than `first`. Null: they say the same, or a program cannot tell. */
+export function otherMeaning(first: string, second: string): string | null {
+  const compared = compareTexts(first, second)
+  return compared?.is === 'differs' ? compared.by : null
+}

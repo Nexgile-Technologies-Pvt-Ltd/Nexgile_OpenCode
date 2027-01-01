@@ -526,7 +526,3 @@ export async function listKnownCosts(tx: AreaTx, agents: readonly AgentOfPackage
     select package, agent, judge, model, count(*)::int as times, avg(cost_usd)::float8 as "eachUsd", avg(took_ms)::float8 as "eachMs" from newest where number <= ${most} group by package, agent, judge, model order by package, agent, judge, model`)
 }
 
-/** What was said in rounds about these runs goes with their record, or with the personal data of their case. The numbers of the rounds stay. */
-export async function forgetRoundWorks(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from quality_round_works where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))`
-}

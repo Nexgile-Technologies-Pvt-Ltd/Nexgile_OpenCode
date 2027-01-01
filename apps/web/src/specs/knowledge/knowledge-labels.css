@@ -47,10 +47,10 @@ div:has(> p[data-knowledge-labels-empty] + button[data-knowledge-label-add]) {
     &:hover { background: var(--fill-hover); }
     &:has(> input:checked) {
       background: var(--accent-tint);
-      border-color: var(--accent-solid);
+      border-color: var(--focus-ring);
     }
     &:has(> input:focus-visible) {
-      outline: 2px solid var(--accent-solid);
+      outline: 2px solid var(--focus-ring);
       outline-offset: 2px;
     }
     &:has(> input:disabled) { cursor: not-allowed; }

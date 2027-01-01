@@ -3,6 +3,7 @@ import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -76,7 +77,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
   const place = usePlace()
   const now = useNow(60_000)
   const [look, setLook] = useState<Look>(() => lookIn(address.query()))
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('all', false)
   // the link to this page in the navigation, which names no filter
   useEffect(() => {
     const there = lookIn(address.query())

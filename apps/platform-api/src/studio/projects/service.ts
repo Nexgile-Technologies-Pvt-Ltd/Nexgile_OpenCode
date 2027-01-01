@@ -26,6 +26,7 @@ import { holdsCopies } from '../company-map/uses.ts'
 import { askGit } from '../git/links.ts'
 import { refuseLocked, type LocksEnv } from '../locks/check.ts'
 import { packageReading } from '../reading/index.ts'
+import { stopOrdersOf } from '../runtimes/orders.ts'
 import { unitForNew } from '../units/rights.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS, WAYS_TO_MAKE_ROOM } from './sittings.ts'
@@ -176,14 +177,15 @@ export async function deleteProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
   if (project.branchOf) throw new ApiError('conflict', 'This is a branch of a project. Delete it in the list of the branches, or delete the project with all of them.', { details: { reason: 'is_branch', main: project.branchOf } })
   await refuseGone(env, tx, actor, projectId)
   // the project goes with all its branches
-  for (const { id, isMain } of await listBranches(tx, projectId)) {
-    if (isMain) continue
+  const branches = (await listBranches(tx, projectId)).filter(({ isMain }) => !isMain)
+  for (const { id } of branches) {
     await holdProject(tx, id)
     await refuseGone(env, tx, actor, id)
   }
   const by = { userId: actor.userId, at: new Date(env.now()) }
   await markDeleted(tx, projectId, by)
   await markAllDeleted(tx, projectId, by)
+  for (const id of [projectId, ...branches.map((branch) => branch.id)]) await stopOrdersOf(env, tx, actor, id)
   await record(env, tx, actor, 'studio.project.deleted', projectId, { version: project.version })
 }
 

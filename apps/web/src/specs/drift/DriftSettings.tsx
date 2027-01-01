@@ -78,9 +78,9 @@ function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: s
           disabled={disabled}
           onClick={() => onChange(!on)}
           data-drift-setting={name}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}
         >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${on ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
       </div>

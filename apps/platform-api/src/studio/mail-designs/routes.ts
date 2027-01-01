@@ -12,7 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { isClosed } from '../../modules/installation/gate.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
-import { errorText } from '../../notifications/email/provider.ts'
+import { errorText, sendForPage } from '../../notifications/email/provider.ts'
 import { actorOf } from '../projects/routes.ts'
 import { releaseEnvOf } from '../releases/routes.ts'
 import { allowFront, create, type DesignActor, discard, fileOf, goBack, listOf, pageOf, remove, removeFront, save, sign, statementOf, testMail, use, versionOf, withdraw } from './service.ts'
@@ -65,7 +65,7 @@ export function studioMailDesignHandlers(deps: AppDeps): Handlers<typeof STUDIO_
         const { publicUrl, email } = deps.config
         const mail = await deps.db.withOrg(params.orgId, (tx) => testMail(env, tx, actor, params.designId, { ...body, from: email.from, replyTo: email.replyTo ?? null, publicUrl }), { userId: actor.userId, name: 'studio.mail_designs.test' })
         try {
-          await deps.emailProvider.send(mail, AbortSignal.any([ctx.signal, AbortSignal.timeout(SEND_MS)]))
+          await sendForPage(deps.emailProvider, mail, AbortSignal.any([ctx.signal, AbortSignal.timeout(SEND_MS)]))
         } catch (error) {
           ctx.log.warn('A test of a design for emails could not be sent', { event: 'studio_mail_design_test', outcome: 'send_failed', reason: errorText(error) })
           throw new ApiError('unavailable', 'The test could not be sent. Try again in a moment.')

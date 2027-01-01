@@ -4,7 +4,7 @@ import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
 import { planQuestion } from '../../plan/index.ts'
 import type { MadeUpSources } from '../../run/__tests__/made-up-sources.ts'
 import { runPlan } from '../../run/index.ts'
-import { type Beside, type BesideAnswer, besideOf, type FieldDiffers, lookBeside, MOST_RECORDS, sayBeside, sayCounted, type Telling, usedFields } from '../index.ts'
+import { type Beside, type BesideAnswer, besideOf, type FieldDiffers, lookBeside, MOST_RECORDS, sayBeside, sayCounted, type Telling, type UsedField, usedFields } from '../index.ts'
 import { ACCOUNTS, made, mapWith, OBJECTS } from './firms.ts'
 
 const NAMES: Record<string, string> = { crm: 'CRM', erp: 'ERP', shop: 'Shop' }
@@ -50,6 +50,11 @@ describe('a question about one record', () => {
     const { said, notes } = await ask("select name, in_charge from customer where no = 'C-0001'")
     expect(said).toEqual(['Person in charge of "Nordwerk GmbH": CRM says "Berg", and ERP says "Lind". This answer has the one of CRM. Nobody has decided which of them counts. Olivia Owner can.'])
     expect(notes).toEqual(['"Person in charge" of Customer stands in "crm" and "erp", and nobody has decided which of them counts. This answer has the value of "crm". Say so.'])
+  })
+  test('one system for each country, and a customer is in one of them alone: its value is heard, and whose it is', async () => {
+    const { rows, said } = await ask("select name, credit_limit from customer where no = 'C-0002'", { sources: await made({ debtors: [{ kunnr: '0001', name1: 'Nordwerk GmbH', credit_limit: '1000' }] }) })
+    expect(rows).toEqual([['Lind AG', null]])
+    expect(said).toEqual(['Credit limit of "Lind AG": ERP, which counts, has none, so this is the one of Shop.'])
   })
   test('the system that counts has none: the other one is named, and that it is not the one that counts', async () => {
     const { rows, said, answers } = await ask("select name, country from customer where no = 'C-0003'")
@@ -160,7 +165,7 @@ describe('an answer that is not about single records', () => {
     const { beside } = await ask(sql)
     expect(beside).toBeNull()
   })
-  const numbers: FieldDiffers = { field: 'country', beside: 'erp', compared: 11_870, differ: 12, spelling: 3, apart: 0, parts: { crm: { there: 11_870, filled: 11_845, alone: 0, differ: 12, spelling: 3, apart: 0, newest: 5 }, erp: { there: 11_870, filled: 11_860, alone: 0, differ: 0, spelling: 0, apart: 0, newest: 4 } } }
+  const numbers: FieldDiffers = { field: 'country', beside: 'erp', compared: 11_870, differ: 12, spelling: 3, apart: 0, parts: { crm: { there: 11_870, filled: 11_845, missing: 25, differ: 12, spelling: 3, apart: 0, newest: 5 }, erp: { there: 11_870, filled: 11_870, missing: 0, differ: 0, spelling: 0, apart: 0, newest: 4 } } }
   const counted = { things: 11_970, isPart: false, on: '2026-12-31' }
   const used = async (sql: string, asking?: Asking) => { const { question, tables } = await ask(sql, asking); return usedFields(question, tables).map((one) => ({ one, name: `${one.table.id}.${one.field}${one.isAdded ? ' +' : ''}` })) }
 
@@ -172,16 +177,30 @@ describe('an answer that is not about single records', () => {
   test('of how many records, that one alone is in the sum, and when it was counted', async () => {
     const [limit, country] = await used('select country, sum(credit_limit) from customer group by 1')
     expect(sayCounted({ used: country!.one, numbers, ...counted }, TELLING)).toEqual(['Country: the systems say two different things about 12 of 11,870 records of "Customer". ERP counts. Counted on 2026-12-31.'])
-    expect(sayCounted({ used: limit!.one, numbers: { ...numbers, field: 'credit_limit', parts: { ...numbers.parts, shop: { ...numbers.parts.crm!, alone: 7 } } }, ...counted }, TELLING)).toEqual([
+    expect(sayCounted({ used: limit!.one, numbers: { ...numbers, field: 'credit_limit', parts: { ...numbers.parts, erp: { ...numbers.parts['erp']!, missing: 7 } } }, ...counted }, TELLING)).toEqual([
       'Credit limit: the systems say two different things about 12 of 11,870 records of "Customer". ERP counts, and nothing of another system is in this sum. Counted on 2026-12-31.',
-      'Credit limit: 7 of 11,970 records of "Customer" have none in ERP and one in another system. They are not in this answer, because ERP counts.',
+      'Credit limit: 7 of 11,970 records of "Customer" have none in ERP and one in another system. That one is not in this answer, because ERP counts.',
     ])
     expect(sayCounted({ used: country!.one, numbers: { ...numbers, differ: 0 }, ...counted }, TELLING)).toEqual([])
     expect(sayCounted({ used: country!.one, numbers: null, ...counted }, TELLING)).toEqual([])
+    const single = { ...numbers, compared: 1, differ: 1, parts: { ...numbers.parts, erp: { ...numbers.parts['erp']!, missing: 1 } } }
+    expect(sayCounted({ used: country!.one, numbers: single, ...counted, things: 2 }, TELLING)).toEqual([
+      'Country: the systems say two different things about 1 of 1 record of "Customer". ERP counts. Counted on 2026-12-31.',
+      'Country: 1 of 2 records of "Customer" has none in ERP and one in another system. That one is not in this answer, because ERP counts.',
+    ])
+  })
+  test('another system leads since they were counted: what is missing is what that one does not have', async () => {
+    const [, { one }] = await used('select country, sum(credit_limit) from customer group by 1') as [unknown, { one: UsedField }]
+    const thing = one.table.thing!
+    const since = { ...one, table: { ...one.table, thing: { ...thing, from: { ...thing.from, country: { ...thing.from['country']!, part: 'crm' } } } } }
+    expect(sayCounted({ used: since, numbers, ...counted }, TELLING)).toEqual([
+      'Country: the systems say two different things about 12 of 11,870 records of "Customer". CRM counts. Counted on 2026-12-31.',
+      'Country: 25 of 11,970 records of "Customer" have none in CRM and one in another system. That one is not in this answer, because CRM counts.',
+    ])
   })
   test('nobody has decided: who can, also before anybody has counted', async () => {
     const [charge] = await used('select in_charge, count(*) from customer group by 1')
     expect(sayCounted({ used: charge!.one, numbers: null, ...counted }, TELLING)).toEqual(['Person in charge: several systems have it. This answer has the value of CRM, and nobody has decided which of them counts. Olivia Owner can.'])
-    expect(sayCounted({ used: charge!.one, numbers: { ...numbers, field: 'in_charge', differ: 1_032 }, ...counted }, TELLING)).toEqual(['Person in charge: the systems say two different things about 1,032 of 11,870 records of "Customer". This answer has the value of CRM, and nobody has decided which of them counts. Olivia Owner can. Counted on 2026-12-31.'])
+    expect(sayCounted({ used: charge!.one, numbers: { ...numbers, field: 'in_charge', differ: 1_032, parts: { ...numbers.parts, crm: { ...numbers.parts['crm']!, missing: 0 } } }, ...counted }, TELLING)).toEqual(['Person in charge: the systems say two different things about 1,032 of 11,870 records of "Customer". This answer has the value of CRM, and nobody has decided which of them counts. Olivia Owner can. Counted on 2026-12-31.'])
   })
 })

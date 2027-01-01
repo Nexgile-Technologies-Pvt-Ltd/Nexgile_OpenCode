@@ -33,7 +33,7 @@ export function KeptKinds({ kinds, personal }: { kinds: readonly KeptKind[]; per
     <ul className="flex min-w-0 flex-col gap-2">
       {kinds.map(({ kind, title, names }) => (
         <li key={kind} className="flex min-w-0 flex-col gap-0.5" data-kept-kind={kind}>
-          <span className="text-label font-medium wrap-anywhere">{titleIn(title, personal, t('web.settings.keptInCode.yourSpace'))}</span>
+          <span lang="en" className="text-label font-medium wrap-anywhere">{titleIn(title, personal, t('web.settings.keptInCode.yourSpace', { lng: 'en' }))}</span>
           <Names names={names} />
         </li>
       ))}

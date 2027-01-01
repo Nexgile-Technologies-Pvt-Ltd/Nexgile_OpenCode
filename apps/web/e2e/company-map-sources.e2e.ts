@@ -161,7 +161,8 @@ test('from an empty page to one source with two ways, and what an owner, an edit
     })
     await asPerson(browser, 'viewer@acme.test', async (victor) => {
       await victor.goto(pathOf(org))
-      await expect(victor.getByText(say('refused.notAllowed'))).toBeVisible()
+      await expect(victor.getByText(en('companyMap.ask.waits.right.title'))).toBeVisible()
+      await expect(victor.locator('[data-try-again]')).toHaveCount(0)
       await expect(victor.locator('main')).not.toContainText('CRM')
       await inBothThemes(victor)
     })

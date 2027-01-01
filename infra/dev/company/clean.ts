@@ -93,9 +93,12 @@ const views = (schema: string): string[] => [
   `create view ${schema}.clients as select x.id, x.has_ref, c.no as customer_no from ${schema}.all_clients x left join ${schema}.all_customers e on e.no = ${FOUND} left join ${schema}.customers c on c.no = e.no where c.no is not null or (e.no is null and ${SEES_ALL})`,
   `create view ${schema}.claims as select k.*, k.closed_at is null as is_open, x.customer_no, c.name as customer, c.country, c.region, c.branch, c.is_key_account, c.has_left, p.grp from ${schema}.all_claims k join ${schema}.clients x on x.id = k.client_id left join ${schema}.all_customers c on c.no = x.customer_no left join ${schema}.all_products p on p.no = k.product_no`,
   `create view ${schema}.returns as select k.*, o.customer_no, o.country, o.region, o.branch, k.amount * o.to_eur as amount_eur, o.eur as order_eur from ${schema}.all_returns k join ${schema}.every_order o on o.no = k.order_no`,
-  `create view ${schema}.shipments as select k.*, o.customer_no, o.country, o.region, o.branch, o.is_key_account, o.promised_on, o.eur from ${schema}.all_shipments k join ${schema}.sales o on o.no = k.order_no`,
+  // every parcel, also those to our own test accounts
+  `create view ${schema}.shipments as select k.*, o.customer_no, o.country, o.region, o.branch, o.is_key_account, o.is_test, o.promised_on, o.eur from ${schema}.all_shipments k join ${schema}.every_order o on o.no = k.order_no`,
   `create view ${schema}.targets as select * from ${schema}.all_targets c where ${SEEN}`,
   `create view ${schema}.opportunities as select k.*, k.stage not like 'Closed%' as is_open, c.no as customer_no, c.name as customer, c.country, c.region, c.branch, c.is_key_account, c.has_left, c.credit_limit from ${schema}.all_opportunities k join ${schema}.all_sellers_accounts x on x.id = k.account join ${schema}.customers c on c.no = ${FOUND}`,
+  // of accounts that nobody has matched with a customer, for those who see everything
+  `create view ${schema}.nobodys_opportunities as select k.*, k.stage not like 'Closed%' as is_open from ${schema}.all_opportunities k join ${schema}.all_sellers_accounts x on x.id = k.account left join ${schema}.all_customers c on c.no = ${FOUND} where c.no is null and ${SEES_ALL}`,
   `create view ${schema}.stock as select * from ${schema}.all_stock`,
 ]
 export const truthViews = (): string[] => views(TRUTH)

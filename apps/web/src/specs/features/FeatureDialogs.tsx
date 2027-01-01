@@ -443,7 +443,7 @@ export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, 
       {features.status === 'ready' && features.items.length === 0 && <p className="text-label-sm text-foreground/70" data-spec-features-none="">{t('specs.features.spec.noFeatures')}</p>}
       {features.status === 'ready' && features.items.length > 0 && <FeaturePicker features={features.items} selected={selected} onChange={setSelected} busy={busy} legend={t('specs.features.spec.legend')} />}
       <SpecReadersNote client={client} orgId={orgId} projectId={projectId} current={current.map((f) => f.id)} selected={selected} />
-      <LostRuleLinksNote client={client} orgId={orgId} specId={specId} selected={selected} />
+      <LostRuleLinksNote client={client} orgId={orgId} specId={specId} selected={selected} takesOff={current.some((f) => !selected.includes(f.id))} />
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void save() : undefined} retrying={busy} />
     </SettingsDialog>
   )

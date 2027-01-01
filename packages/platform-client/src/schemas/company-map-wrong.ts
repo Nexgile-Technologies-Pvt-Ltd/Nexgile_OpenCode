@@ -113,6 +113,8 @@ export const MapWrong = z.strictObject({
   differs: z.boolean(),
   ...Found,
   change: MapWrongChange.nullable(),
+  /** The question stands among those with known answers. */
+  isKnown: z.boolean(),
   at: Timestamp,
   endedAt: Timestamp.nullable(),
   /** A source or the model did not answer: it goes on at this time. */

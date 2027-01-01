@@ -202,6 +202,8 @@ export const StudioUnitCloseLook = z.strictObject({
   unseen: Count,
   /** Projects that cannot be deleted: a release of them is published, somebody locked something in them, or the person may not. They move up. */
   stay: Some,
+  /** Chats that hear of its findings. They are taken away with it: the unit above is more than they were meant for. */
+  chats: Count,
   /** Who sees its things when they have moved up. */
   sight: StudioUnitSight,
 })

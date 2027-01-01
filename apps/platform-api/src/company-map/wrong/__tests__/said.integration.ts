@@ -78,6 +78,13 @@ describe('the answer was right', () => {
     expect(said).toMatchObject({ state: 'right', reason: 'own_rows' })
     expect(JSON.stringify(said)).not.toContain(`"${CLAIMS}"`)
     expect(await w.wrong(wrongId)).toMatchObject({ change: null })
+    // the share of some of the rows can be larger or smaller than that of all: that is no reason to call it right
+    w.answers({ 'How many per cent are closed?': [withMap('SELECT share_closed FROM claim_letter')] })
+    const share = await w.ask('How many per cent are closed?', { who: mia })
+    expect(share.card).toMatchObject({ ownRows: true })
+    await w.said(share.id, { who: mia, right: '99.25' })
+    expect(await w.work()).toEqual(['unsure'])
+    expect((await w.saids(mia))[0]).toMatchObject({ state: 'unsure', reason: 'nothing' })
   })
 
   test('a model that looks says what the answer counts instead: a sentence without a number that comes from nowhere', async () => {
@@ -157,8 +164,12 @@ describe('people', () => {
     expect(tries.slice(0, 5).map((one) => /comes from|only the person wrote|cannot change|no entry|can change/.test(one))).toEqual([true, true, true, true, true])
     expect(await mapText()).toBe(before)
     expect((await w.wrongs())[0]).toMatchObject({ state: 'unsure', reason: 'nothing', change: null, may: { refuse: true, again: true, propose: false } })
-    // somebody who looks after the map says no, and that is all there is
     const { wrongId } = (await w.saids())[0]!
+    // the question joins the known ones when a person writes it there, with the answer that they know
+    expect((await w.wrong(wrongId)).isKnown).toBe(false)
+    await w.known(` ${OPEN.toUpperCase()}`, { kind: 'number', is: RIGHT.open, also: [] })
+    expect((await w.wrong(wrongId)).isKnown).toBe(true)
+    // somebody who looks after the map says no, and that is all there is
     expect(await w.refuse(wrongId)).toMatchObject({ state: 'refused' })
     expect((await w.saids())[0]).toMatchObject({ state: 'refused' })
   })
@@ -187,6 +198,8 @@ describe('rights', () => {
     const answers = await Promise.all([w.say(id, { who: max, right: '1' }), w.say(none, { who: max, right: '1' }), ...['page', 'across', 'question'].map((kind) => w.say(id, { who: mia, kind, right: '1' })), w.send(w.x.outsider, 'POST', '/wrong-answers', { id: none, about: { kind: 'asked', id }, right: { is: '1', row: null } })])
     expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 404))
     expect(answers[0]!.body.error.message).toBe(answers[1]!.body.error.message)
+    expect(answers[0]!.body.error.details).toEqual({ reason: 'not_yours' })
+    expect(answers[1]!.body.error.details).toEqual({ reason: 'not_yours' })
     expect(await w.sql`select 1 from company_wrong_answers`).toHaveLength(0)
   })
 
@@ -208,6 +221,29 @@ describe('rights', () => {
     for (const [method, rest, body] of routes) expect([method, rest, (await w.send(w.x.outsider, method, `/wrong-answers${rest}`, body)).status]).toEqual([method, rest, 404])
     // and with the map of their own organisation the other one has none of it
     for (const [method, rest, body] of routes.slice(2, 6)) expect([method, rest, (await w.send(w.x.outsider, method, `/wrong-answers${rest}`, body, w.x.c.orgB.id)).status]).toEqual([method, rest, 404])
+  })
+
+  test('a token reaches none of it, whatever it may do and whosever it is: people who are signed in say it and decide', async () => {
+    await planted()
+    const { id } = await w.ask(OPEN)
+    const { wrongId } = await w.said(id, { right: RIGHT.open })
+    const make = async (who: Person, path: string, body: object): Promise<string> => {
+      const made = await w.app.call(who, 'POST', `/api/v1/orgs/${w.x.A}${path}`, { name: `Made up ${Bun.randomUUIDv7()}`, expiresInDays: 30, ...body })
+      expect(made.status).toBe(201)
+      return (made.body as { token: string }).token
+    }
+    const scopes = ['company_map:read', 'company_map:write']
+    const tokens = [await make(w.editor, '/me/api-tokens', { scopes }), await make(w.owner, '/api-tokens', { scopes, role: 'editor' }), await make(w.editor, '/me/api-tokens', { scopes: ['org:read'] })]
+    for (const token of tokens) {
+      for (const [method, rest, body] of [['POST', '', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }], ['GET', ''], ['GET', '/said'], ['GET', `/${wrongId}`], ['POST', `/${wrongId}/propose`, {}], ['POST', `/${wrongId}/refuse`, {}], ['POST', `/${wrongId}/again`, {}], ['DELETE', `/said/${id}`]] as const) {
+        const answer = await w.app.fetch(`http://platform.test/api/v1/orgs/${w.x.A}/company-map/wrong-answers${rest}`, {
+          method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }),
+        })
+        const said = await answer.text()
+        expect([method, rest, answer.status >= 401 && answer.status <= 403, said.includes(OPEN)]).toEqual([method, rest, true, false])
+      }
+    }
+    expect((await w.wrong(wrongId)).state).toBe('looking')
   })
 
   test('somebody who may not ask one of its sources sees nothing of it, and nobody tells them', async () => {

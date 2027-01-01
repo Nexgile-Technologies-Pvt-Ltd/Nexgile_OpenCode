@@ -16,11 +16,13 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { COWORK_MCP_TOOL_NAMES, type CodeThread, type CoworkMcpToolInput, type CoworkMcpToolName, type CoworkMcpToolOutput } from '@nexgile/platform-client/cowork-mcp-tools'
 import type { Page } from '@playwright/test'
 import { offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, note, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
 import { authorize, decide, exchange, opens, pkce, registerClient, type Client } from './support/oauth-client.ts'
+import { partsOn } from './support/parts.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -131,11 +133,19 @@ test.describe('the page on which another AI tool asks', () => {
     await expect(card(page)).toHaveCount(0)
   })
 
+  // with every part on for everybody, the organisation of this person has it too
+  const elsewhere = (how: '--deny-org' | '--remove-deny-org') => partsOn().length > 0 ? setFlag('cloud.start_outside', how, 'globex-dev') : Promise.resolve()
+  test.afterEach(() => elsewhere('--remove-deny-org'))
+
   test('somebody who has it nowhere is told so, and can only send the tool away; a name that wants to be more than a name is one', async ({ page, signInAs, org, requestGuard }) => {
     await turnDoors(org, true)
+    await elsewhere('--deny-org')
     const name = `Desk <b>assistant</b> ${'very'.repeat(9)}long`
-    await opens(page, signInAs, 'viewer@globex.test', COWORK, await registerClient(name))
-    await expect(card(page)).toHaveAttribute('data-oauth-tool-consent', 'nowhere')
+    const client = await registerClient(name)
+    await expect(async () => {
+      await opens(page, signInAs, 'viewer@globex.test', COWORK, client)
+      await expect(card(page)).toHaveAttribute('data-oauth-tool-consent', 'nowhere', { timeout: 2_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(card(page).locator('[data-oauth-client-name]')).toHaveText(words('nowhere', { client: name }))
     await expect(card(page).locator('[data-oauth-client-name] b')).toHaveCount(0)
     await expect(card(page).locator('[data-oauth-scope]')).toHaveCount(0)

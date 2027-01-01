@@ -31,6 +31,7 @@ import { effectiveExpiry } from './session-expiry.ts'
 import { sessionOf } from './sessions.ts'
 import { cut, IdentityStore } from './store.ts'
 import { csrfTokenFor, isTokenShape, pkceChallenge, randomToken, sha256 } from './tokens.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 type Routes = typeof ROUTES
 
@@ -134,7 +135,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           ctx.responseHeaders.set('Cache-Control', 'no-store')
           return { location: `/sign-in?${page.toString()}` }
         }
-        const starts = await deps.rateLimitStore.hit(`auth.starts:${ctx.clientIp}`, STARTS_PER_IP_MINUTE, 60)
+        const starts = await deps.rateLimitStore.hit(`auth.starts:${networkOf(ctx.clientIp)}`, STARTS_PER_IP_MINUTE, 60)
         if (!starts.allowed) {
           // A browser follows this address: a page that says it, not an error in the API's own form.
           metrics.rateLimitRefusals.inc({ route: ctx.route.id })
@@ -180,7 +181,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         const started = performance.now()
         let providerMs = 0
         const info = requestInfo(ctx)
-        const lockKey = `auth.callback.failed:${ctx.clientIp}`
+        const lockKey = `auth.callback.failed:${networkOf(ctx.clientIp)}`
         // Locked out after `FAILED_CALLBACK_LIMIT` callbacks that looked like an attack, even with a valid state.
         const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {

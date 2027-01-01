@@ -53,7 +53,7 @@ steps:
       echo "module.exports = 'from the build'" > node_modules/greeter/index.js
       echo cached > "$HOME/.cache/shop/one"
   - name: Where it runs
-    run: echo "sandbox \${NEXGILE_SANDBOX:-none}, config <$(find "$NEXGILE_CONFIG_DIR" -mindepth 1 -maxdepth 1 -printf '%P ' 2>/dev/null)>"
+    run: echo "sandbox \${NEXGILE_SANDBOX:-none}, config <$(find "$NEXGILE_CONFIG_DIR" -mindepth 1 -maxdepth 1 -printf '%P\\n' 2>/dev/null | sort | tr '\\n' ' ')>"
 check: test -f node_modules/greeter/index.js
 `
 
@@ -199,8 +199,8 @@ describe.skipIf(!!skipReason)('an environment built ahead on running runners', (
     expect(s).toMatchObject({ phase: 'good', reading: { name: 'Hello', variables: ['SHOP_REGION'], secrets: ['PACKAGES_TOKEN'] }, commits: [{ repositoryId: REPO_ID, branch: 'main', commit: git('rev-parse', 'HEAD') }] })
     expect(s.steps.map(x => [x.label, x.state])).toEqual([['Libraries', 'done'], ['Where it runs', 'done'], ['test -f node_modules/greeter/index.js', 'done']])
     expect(log).toContain(`a token with ${SECRET.length} characters: `)
-    // Of the runner's folder a command sees the product's own guide only
-    if (sandboxed) expect(log).toContain('sandbox bwrap, config <docs >')
+    // Of the runner's folder a command sees the product's own guide only, and the folder for an organisation's plugins (CTL-14)
+    if (sandboxed) expect(log).toContain('sandbox bwrap, config <docs org-plugins >')
     expect(log + at.runner.output()).not.toContain(SECRET)
 
     expect(await at.runner.stop()).toBe(0)

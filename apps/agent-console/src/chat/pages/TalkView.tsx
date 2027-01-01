@@ -72,7 +72,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   // whoever stops what is being written does not mean a question that waits for days: that one has a button of its own
   const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one) && one.state !== 'waits')
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
-  const { list, end, keepPlace, toEnd } = useScrolling(messages)
+  const { list, end, keepPlace, toEnd } = useScrolling(messages, talk)
   useNewsHeard(messages, about.agentTitle, place)
   useOthersHeard(at === null ? null : heard.length)
   const agent = visible(about.agentTitle)
@@ -110,7 +110,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         )}
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
-            <li key={entry.key} className="min-w-0">
+            <li key={entry.key} data-entry={entry.key} className="min-w-0">
               <DayAbove day={days.get(entry.key)} />
               <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} judged={entry.by === 'agent' ? judged?.answers.find((one) => one.message === entry.message.turn) : undefined} />
             </li>
@@ -195,27 +195,84 @@ function HeardElsewhere({ heard, service, isOpen, times }: { heard: TalkState['h
   )
 }
 
+/** What the person was reading: what goes through the upper edge of the window, or stands next below it, and where it begins. */
+interface Reading {
+  entry: string
+  top: number
+}
+const isReading = (kept: unknown): kept is Reading => typeof kept === 'object' && kept !== null && 'entry' in kept && 'top' in kept
+/** How long the page looks for what was read, and how long it stays there once that is found: cards and pictures get their size after the words. */
+const COMES_WITHIN_MS = 30_000
+const STAYS_MS = 3_000
+const ACTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+
 /**
  * A page opens at its end and stays there while words come, as long as the person has not gone up to read. Whoever fills in a form is not moved.
- * Older messages come in above, and what the person sees stays where it is.
+ * Older messages come in above, and what the person sees stays where it is. Whoever went on from an older message and goes back, or reads the page again,
+ * is at that message again, with all that had to be asked for above the end.
  */
-function useScrolling(messages: TalkState['messages']) {
+function useScrolling(messages: TalkState['messages'], talk: Talk) {
+  const { address } = useConsole()
   const list = useRef<HTMLOListElement>(null)
   const end = useRef<HTMLDivElement>(null)
+  const wanted = useRef<Reading | null>(null)
+  const isFound = useRef(false)
   const isAtEnd = useRef(true)
   const height = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const kept = address.kept('reading')
+    if (!isReading(kept)) return
+    wanted.current = kept
+    isAtEnd.current = false
+  }, [])
+  /** Whether the page is still being brought to what the person was reading. */
+  const bring = useCallback((): boolean => {
+    if (wanted.current === null) return false
+    const entry = list.current?.querySelector(`[data-entry="${CSS.escape(wanted.current.entry)}"]`)
+    if (!entry) return true
+    if (!isFound.current) setTimeout(() => (wanted.current = null), STAYS_MS)
+    isFound.current = true
+    const by = entry.getBoundingClientRect().top - wanted.current.top
+    if (Math.abs(by) > 1) window.scrollBy(0, by)
+    return true
+  }, [])
   useEffect(() => {
     let last = window.scrollY
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const { visits } = address
+    const keep = (): void => {
+      if (address.visits !== visits || wanted.current !== null) return
+      const entry = isAtEnd.current ? undefined : [...(list.current?.children ?? [])].find((one) => one.getBoundingClientRect().bottom > 0)
+      const reading = entry ? { entry: (entry as HTMLElement).dataset.entry!, top: Math.round(entry.getBoundingClientRect().top) } : null
+      if (reading !== null || isReading(address.kept('reading'))) address.keep('reading', reading)
+    }
     // the page can have grown before the browser tells of the way to its old end: only who goes up leaves the end
     const look = (): void => {
+      // the browser brings a page back by itself too, and knows less: only how many pixels it was
+      if (bring()) return
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80) isAtEnd.current = true
       else if (window.scrollY < last) isAtEnd.current = false
       last = window.scrollY
+      clearTimeout(timer)
+      timer = setTimeout(keep, 150)
     }
+    const goOn = (): void => {
+      wanted.current = null
+      last = window.scrollY
+    }
+    const late = setTimeout(goOn, COMES_WITHIN_MS)
     window.addEventListener('scroll', look, { passive: true })
-    return () => window.removeEventListener('scroll', look)
+    for (const name of ACTS) window.addEventListener(name, goOn, { capture: true, passive: true })
+    return () => {
+      wanted.current = null
+      clearTimeout(timer)
+      clearTimeout(late)
+      window.removeEventListener('scroll', look)
+      for (const name of ACTS) window.removeEventListener(name, goOn, true)
+    }
   }, [])
   const follow = useCallback((): void => {
+    if (bring()) return
     if (isAtEnd.current && !document.activeElement?.closest('[data-card]')) window.scrollTo(0, document.documentElement.scrollHeight)
   }, [])
   useLayoutEffect(() => {
@@ -226,6 +283,18 @@ function useScrolling(messages: TalkState['messages']) {
       height.current = null
     } else follow()
   }, [messages])
+  // what was read stands in the older messages
+  const isThere = messages.length > 0
+  useEffect(() => {
+    const ask = async (): Promise<void> => {
+      while (wanted.current !== null) {
+        const { messages: [first], hasEarlier } = talk.get()
+        if (!first || !hasEarlier || first.number <= Number.parseInt(wanted.current.entry, 10)) return
+        if (!(await talk.earlier())) await new Promise((done) => setTimeout(done, 2000))
+      }
+    }
+    void ask()
+  }, [isThere, talk])
   // a card gets its values some time after the message
   useEffect(() => {
     const seen = new ResizeObserver(follow)

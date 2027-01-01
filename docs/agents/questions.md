@@ -103,7 +103,8 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
 | `count_different(customer)` | how many different values the column has |
 
-- Inside a function there can be `+ - * /` and `days_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- Inside a function there can be `+ - * /`, `days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
 - Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error.
 - A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
@@ -160,6 +161,9 @@ and to the region of this customer. It does not lead to a product, because it ca
 product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
 A number that is made of several can be split by what all of them lead to.
 
+The shortest way counts. Of two that are equally short the one with fewer links is meant, because the parts of a thing are the same thing: money that was paid back for a return belongs to the
+customer of the return, and not to the one of its order. When that says nothing either, the number has no such split, and the reason names both ways. A link that leads there directly decides it.
+
 In the [company map](../cloud/company-map.md) the page of an approved number lists these fields under **Can be split by**, for whoever may ask its sources.
 
 ### In a question
@@ -202,6 +206,18 @@ may leave out ten days: otherwise a rate that somebody forgot to write would giv
 it counts. An amount for whose day there is no rate gives no number, and the answer says which rate is missing. The check also finds an amount without a currency in the map,
 when a field beside it holds EUR in one row and USD in the next.
 
+The currency often stands in another table: a line of an order is in the currency of its order, and so is the money that goes back for a claim. Then its field says so, with the name
+of a thing or an object in front, and `_` in place of `-`:
+
+```yaml
+id: order-line
+fields:
+  net_amount: { type: string, format: decimal, currency_field: order.currency, agents_may: [show, add_up] }
+```
+
+A number over a thing finds the order through the links of the map, and changes each line with the rate of its day. Each row has to lead to one order, and in one way. A question that adds these amounts up
+itself has to join that table and take one currency, or group by it. Without this word nobody knows that the amounts are in two currencies, and they would be added up as they are.
+
 ## A condition over rows
 
 The conditions of `rows`, `where` and `known` are written in the [language of the expressions](expressions.md), with two differences: the name of a
@@ -214,8 +230,9 @@ is_missing(shipped_day) and promised_day < today()
 days_between(order_day, shipped_day) > 14
 ```
 
-- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
+- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, `minutes_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
+- **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
@@ -288,6 +305,7 @@ group by 1 order by 1
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
 | `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
 | `days_between(opened, closed)` | whole days |
+| `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
 | `contains(name, 'pump')`, `starts_with`, `like 'A%'`, `in (…)`, `between … and …`, `is null` | conditions |

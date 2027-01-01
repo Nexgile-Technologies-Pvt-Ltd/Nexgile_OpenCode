@@ -1,6 +1,7 @@
 /** OBS-6: questions about runs through HTTP, with the real program, database, rules and record, and a model that says what a script says. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ModelRequest } from '@nexgile/agent-runtime/contracts'
+import { MOST_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { openSecret } from '@nexgile/agent-runtime/secrets'
 import { addStart, giveRole, putTrigger, takeRole } from '@nexgile/agent-runtime/store'
 import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
@@ -379,6 +380,22 @@ describe('asking', () => {
     await program.runtime.runQuestions.idle()
     expect(await ended(id, who.operator)).toMatchObject({ state: 'stopped', reason: null, answer: null })
     expect(model.requests).toHaveLength(1)
+  })
+  test('as often as a day takes: the last one is answered, also when it is asked once more, and the next one hears how many there were', async () => {
+    reply = () => answer(['No runs.'])
+    const first = await ask('How many?', who.colleague)
+    await t.owner`
+      insert into run_questions select (jsonb_populate_record(null::run_questions, to_jsonb(q) || jsonb_build_object('id', gen_random_uuid()))).* from run_questions q, generate_series(1, ${MOST_QUESTIONS - 2}) k where q.id::text = ${first.id}`
+    const last = { id: crypto.randomUUID(), text: 'And now?', filter: {} }
+    for (const _ of [1, 2]) {
+      expect((await call(program, who.colleague, 'POST', PAGE, last)).body).toEqual({ id: last.id })
+      expect((await ended(last.id, who.colleague)).state).toBe('answered')
+    }
+    const next = await call(program, who.colleague, 'POST', PAGE, { ...last, id: crypto.randomUUID() })
+    expect([next.status, next.body.error.message]).toEqual([429, `You have asked ${MOST_QUESTIONS} questions today. Tomorrow you can ask again.`])
+    expect((await t.owner`select count(*)::int as n from run_questions where person_id = ${who.colleague.id}`)[0].n).toBe(MOST_QUESTIONS)
+    expect((await call(program, who.auditor, 'POST', PAGE, { ...last, id: crypto.randomUUID() })).status).toBe(200)
+    await program.runtime.runQuestions.idle()
   })
   test('that was stopped at another copy of the program ends the call of the model that is on its way here', async () => {
     const isBroken = Promise.withResolvers<true>()

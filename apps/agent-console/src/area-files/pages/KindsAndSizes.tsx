@@ -1,5 +1,6 @@
 /** What it takes to read a large file, by its kind: for whoever decides how large files can be here (docs/agents/files.md#what-it-takes-to-read-one). */
 import { useId } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type Shown, useTexts } from '../../state/console.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -29,7 +30,7 @@ export function KindsAndSizes({ known }: { known: Shown<Space> }) {
             <Table label={t('areaFiles.kinds.title')} columns={columns} look="tiny" isInCard>
               {known.data.reading.map(({ kind, memory, pages, inside }) => (
                 <Row key={kind}>
-                  <RowName className="font-medium whitespace-nowrap">{t(KIND[kind])}</RowName>
+                  <RowName className="font-medium whitespace-nowrap">{inWords(t, KIND, kind)}</RowName>
                   <Cell of="most">
                     {[mb(known.data!.sizes.file), pages !== null && t('areaFiles.kinds.pages', { count: pages }), inside !== null && t('areaFiles.kinds.inside', { size: Math.round(inside / 1024 / MB) })].filter(Boolean).join(', ')}
                   </Cell>

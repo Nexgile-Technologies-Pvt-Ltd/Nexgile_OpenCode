@@ -29,7 +29,7 @@ One customer gets its own of everything, all in one account at AWS or Azure, whi
 | Workspaces | Each in a small virtual machine of its own, on machines that come and go with the work |
 | Database, files, keys, secrets | PostgreSQL 16, the cloud's file storage, each encrypted with a key of the installation |
 | Email | The cloud's mail service for your domain, a mail server of yours, or none |
-| Names and certificates | Two domains of yours. The certificates renew themselves |
+| Names and certificates | Two domains of yours, and a third one for [previews of apps](#previews-of-apps) if you want them. The certificates renew themselves |
 | Warnings | The cloud writes an email when something is not well, or when the month costs more than you said |
 
 What it does not have is anything of ours in between: no account of ours, no deploy of ours that reaches into it, no copy of
@@ -322,6 +322,76 @@ From here on everything happens in the product: the Owner invites the others, an
 4. Take your own address out of `administrator_addresses`, run `tofu apply` once more, and put the file and the one beside it where you keep
    such things. The next person needs both.
 
+## Previews of apps
+
+An app that runs in a workspace can have an address that colleagues open: [previews of apps](previews.md). An installation in a
+cloud has none until you give it **one more domain**, now or at any later time. Without it everything else works, and the pages
+offer no previews.
+
+The domain is registered for nothing else, such as `shop-previews.example`, because there runs the code of whoever wrote the app. A
+name below the product's domain or the frames' domain is refused. Ask for an entry in the
+[Public Suffix List](previews.md#switch-it-on) soon, because browsers learn it only with their next versions.
+
+**1. Say it in the file**, `customers/shop1.tfvars`:
+
+```hcl
+  previews_domain = "shop-previews.example"
+```
+
+*On AWS* that is all: the cloud makes the certificate for every name below the domain, and renews it.
+
+*On Azure* the certificate is yours, because Front Door does not renew one for every name below a domain. Get one for
+`*.shop-previews.example` from an [authority that Microsoft trusts](https://learn.microsoft.com/en-us/azure/frontdoor/domain), with
+an RSA key and everything between it and its authority in one PFX file. Put it into a key vault that holds nothing else, because Front
+Door may read all of that vault, in the same subscription:
+
+```sh
+az group create --name shop1-previews --location germanywestcentral
+az keyvault create --name shop1-previews --resource-group shop1-previews --location germanywestcentral --enable-rbac-authorization true
+az role assignment create --role "Key Vault Certificates Officer" --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --scope "$(az keyvault show --name shop1-previews --query id -o tsv)"
+az keyvault certificate import --vault-name shop1-previews --name previews --file previews.pfx --password "$(cat previews.password)"
+az keyvault show --name shop1-previews --query id -o tsv            # the key_vault_id of the next lines
+```
+
+```hcl
+  previews_certificate = { key_vault_id = "/subscriptions/…/vaults/shop1-previews", name = "previews" }
+```
+
+**Renewing it is yours too.** Import the next one under the same name a week before the old one ends: Front Door takes it by itself within
+three days. Put the date into a calendar that two people read, or let the key vault
+[order it from the authority by itself](https://learn.microsoft.com/en-us/azure/key-vault/certificates/how-to-integrate-certificate-authority).
+
+**2. The domain.** Make its zone first, and let whoever owns the domain delegate it, as in [step 3](#3-the-ground-and-your-domains):
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars -target='module.installation.module.dns_previews[0].aws_route53_zone.this'    # AWS
+tofu apply -var-file=customers/shop1.tfvars -target='module.installation.module.dns_previews[0].azurerm_dns_zone.this'    # Azure
+tofu state show 'module.installation.module.dns_previews[0].aws_route53_zone.this'                 # name_servers; azurerm_dns_zone on Azure
+```
+
+**3. Everything else**, when `dig +short NS shop-previews.example` answers from anywhere:
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars
+tofu output previews_address
+```
+
+On Azure, let the front door in once more, as in [step 5](#5-everything-else). If Azure says that Front Door may not read the
+certificate, wait five minutes and run the apply again: the right was given in that moment.
+
+**4. The web app and the switch.** Write the web app's files [again](#7-the-database-and-the-first-start) with one name more,
+`--previews shop-previews.example`, and copy them to their places. Then switch the part on:
+
+```sh
+bun infra/deploy/task.ts -- admin flags set cloud.previews --enabled true --allow-org shop --reason "previews of apps" --operator you@shop.example
+```
+
+**To take it away**, delete the lines from the file and run `tofu apply`: every address stops at once, and the apps and the work on them
+stay.
+
+This was tried against made-up clouds only. What a real account has to show stands with its steps in the owner's list.
+
 ## On one machine
 
 The whole product also runs on one Linux machine with Docker, from the same images as in a cloud: to try an installation before there is a cloud account, for a place without any cloud, and for the
@@ -384,10 +454,13 @@ docker compose run --rm machine nexgile-machine pair <key> --no-service
 echo COMPOSE_PROFILES=machine >> .env && docker compose up -d --wait
 ```
 
+Agents that work for the company, such as the [automatic review](automatic-review.md) and the search for weaknesses, get workspaces there as well, one for each repository, which sleep between two pieces of work. When the
+machine has no more room, a start is refused with the reason. To let it wait for its turn instead, put the machine into [a pool](own-machines.md#pools) that is used for **All workspaces**.
+
 ### The web app
 
 It is built once for all installations, with three names that lead nowhere (`infra/deploy/web-env/installation.json`). Nobody builds it for a customer: on one machine the front door puts your names in
-their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any, writes the files for the bucket.
+their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any ([below a domain of their own](#previews-of-apps)), writes the files for the bucket.
 
 ### The walk
 
@@ -403,7 +476,13 @@ cd apps/web && bunx playwright test --config e2e/walks/installation/playwright.c
 On the way, people with every role come in through the company's sign-in, and a program of the company starts a thread with a token. Each of them tries what they may not do, past the pages and
 at both copies of the platform (`people.ts` beside the walk).
 
-It needs Docker with 12 GB of memory and 30 GB of disk, and takes about a quarter of an hour.
+Then [the long walk from a message outside to a merged pull request](walks.md#from-a-message-outside-to-a-merged-pull-request) is told here too, in the same words (`apps/web/e2e/walks/story.ts`) and through
+all three doors: a message in Slack, over the line that the platform opens by itself; a ticket in the company's own Jira; and a call of a program. Each one wakes a workspace, becomes a pull request in the name
+of who asked, is reviewed, and is repaired three times: after the review, after a check that failed, and after what a colleague wrote at the preview. Somebody who may not ask gets nothing. Slack is the
+one name outside that the made-up company lets through. On a machine of its own company a thread works in the workspace and gets
+[no machine of its own](own-machines.md#what-is-different-from-a-workspace-in-our-cloud); that is the only step that is different.
+
+It needs Docker with 12 GB of memory and 30 GB of disk, and takes about 20 minutes.
 
 ## Nothing goes home
 
@@ -477,8 +556,9 @@ What goes out of an installation can go through your network's own rules. In a c
 | **A proxy that is the only way out** | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` of platform-api (the value `proxy`; on one machine `COWORK_PROXY`, `COWORK_PROXY_NOT_FOR`): `http://<host>:<port>`, without a name and a password | Every call of the platform, also to your key service and to chat programs. In a cloud account the cloud's own key service and file storage stay inside the cloud's network. The [egress gateway](runner-hosting.md) of each workspace in the cluster holds its own list first and then hands the connection to the proxy. Mail goes straight to the mail server, and a database of your own network straight to its address |
 | **A name service that knows no name outside** | `PLATFORM_PROXY_RESOLVES=1` beside the proxy | The platform looks up each address that a person enters, and refuses one inside your network. A name that it cannot look up then goes to the proxy, so the proxy has to refuse by itself what nobody may reach through it |
 | **An authority for certificates** | `NODE_EXTRA_CA_CERTS`: a file with its certificates (PEM; on one machine `secrets/company.pem`) | The platform, and every program in a workspace in the cluster: the certificates stand in the list that Git, curl, Python and the package managers read, beside the public ones |
+| **No way in from outside** | For Slack: **This platform opens the line itself** ([slack.md](slack.md#when-nothing-may-come-in-from-outside)). A ticket system or a Git host inside your network needs nothing: it reaches the installation there | Slack works, and nothing is opened in your firewall. Microsoft Teams cannot work so: Microsoft has to reach the address of its bot ([teams.md](teams.md)) |
 | **A time server** | Nothing to the product. Give it to the machines (`server time.example.com iburst` in `/etc/chrony/chrony.conf`); in AWS and Azure the nodes take the time of the cloud, inside its network | Sign-ins, links that end and the order of the records. Everything takes the time of its machine and asks nobody. `docker compose run --rm check` says when the clock is more than a minute away from the one of your sign-in |
-| **A Git host or documents at an address inside** | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS`, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS`: that part of the network (`10.20.0.0/16`) | The platform. Workspaces reach addresses inside from a [machine of yours](own-machines.md) (`network.reach` in its settings) or through a [relay](inner-systems.md) |
+| **A Git host, tickets, documents or a database at an address inside** | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for the Git host, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for everything else that people connect: that part of the network (`10.20.0.0/16`) | The platform, over HTTPS. Addresses that somebody writes down for a webhook or a callback are never called inside: a program in your network asks instead ([api-threads.md](api-threads.md)). Workspaces reach addresses inside from a [machine of yours](own-machines.md) (`network.reach` in its settings) or through a [relay](inner-systems.md) |
 | **A model of your own** | Its address under **Settings, AI** | Workspaces: each asks it from its next start. The platform itself asks only the providers that it knows, so what it writes without a workspace (the answer to a question before one runs, a summary) needs a connection to one of those |
 
 **An authority of your own in a cloud account.** Its file goes in as a secret, and a setting names the place where the platform finds it. On AWS the database has an authority that

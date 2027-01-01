@@ -32,6 +32,8 @@ case,field,old,new,group
 - The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. A file that
   Excel saved as CSV is read as it is. Of a workbook the first sheet with these columns is read, with the amounts as they are kept, not
   as they are rounded for the eye.
+- **A number of more than 15 digits does not survive a spreadsheet**: of case `400000012345678901` it keeps `400000012345679000`, and two
+  cases can become one. Such a file is refused with the line. Upload it as the other program wrote it, or import the column as text.
 - **Amounts are compared as decimals**, never as floating-point numbers: 0.1 + 0.2 is 0.3 here. `4.9` and `4.90` are equal. Say when the
   file writes `4,90`: the page reads it from the file and you can change it; a script has to say it, or such amounts are compared as text.
   In JSON an amount is a text (`"4.90"`); a number is refused, because a program may have changed it already.

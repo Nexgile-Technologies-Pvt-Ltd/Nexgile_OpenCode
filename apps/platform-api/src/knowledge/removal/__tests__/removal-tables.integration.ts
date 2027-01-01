@@ -166,8 +166,10 @@ const HOLDS_NONE: Record<string, string> = {
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
+  'which entries of the company map a document of Specs uses, by their ids, with the numbers of the requirements, and no knowledge file': `spec_map_reads`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_questions_across data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
+    `data_connections data_tables data_questions data_questions_across data_turns data_source_load data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
+  'which numbers of the company map a person watches and the values that were found, and no knowledge file': `company_map_number_watches company_map_number_looks`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'what a word with several meanings in the company map means for a person, and no knowledge file': `company_map_word_choices`,
   'questions whose answer somebody knows, the answer that they wrote down, and whether it came out, and no knowledge file': `company_map_questions company_map_measures company_map_measured company_map_gates`,
@@ -181,6 +183,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
   'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'the repository that is the home of the company map, and which entry each file there is, and no knowledge file': `company_map_homes company_map_home_files`,
   'for which numbers of the company map a token is, and by what they may be split, and no knowledge file': `api_token_numbers`,
   'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_table_prints company_map_key_counts`,
   'which lists of two databases were compared, what came out in numbers, the keys of the pairs, encrypted, what people said about them, and no knowledge file': `company_match_answers company_match_keeps company_match_pairs company_match_runs`,
@@ -667,7 +670,8 @@ describe('what the report reads', () => {
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
     // the title, the owner, the names of the sources and the words for the search are in the content too
-    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    // of each change that waits beside an entry, `beside` has the sources and the names of other entries, as `own` and `names` have them of the entry itself
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own beside needs needs_before',
     company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before meaning',
     company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',

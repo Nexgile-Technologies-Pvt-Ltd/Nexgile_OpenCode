@@ -78,6 +78,9 @@ async function askerIn(tx: OrgTx, workspaceId: string, person: string): Promise<
   return standing && memberAllows(standing, 'data.ask') ? { userId: person, manages: memberAllows(standing, 'data.manage') } : null
 }
 
+/** ACR-9: a program began the turn in the name of this person, who does not wait for it (`packages/server-core` databases.ts). */
+export const isOfProgram = (from: readonly string[] | undefined): boolean => from?.some((one) => one.startsWith('start:')) ?? false
+
 const WAIT = { line: 'wait' } as const
 const FAILED = { line: 'no', why: 'failed' } as const
 /** Lines while `run` takes, and its answer as the last one. Whoever reads them goes away: `run` is told, and nothing more is written. */
@@ -157,7 +160,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           }, { name: 'data.session_asks' })
           if (!found) return { line: 'no', why: 'no_right' }
           if (!found.row || !isThere(env, orgId, found.row)) return { line: 'no', why: 'no_connection' }
-          const of = { orgId, connectionId: found.row.id, ...found.who, workspaceId, sessionId: body.sessionId, chatId, isForOthers: found.isForOthers, statement: body.statement }
+          const of = { orgId, connectionId: found.row.id, ...found.who, workspaceId, sessionId: body.sessionId, chatId, isForOthers: found.isForOthers, isProgram: isOfProgram(body.from), statement: body.statement }
           try {
             if (body.isEstimate) return { line: 'estimate', estimate: forRunner(await estimate(env, of, signal)) }
             const { question, answer } = await ask(env, { ...of, questionId: body.id, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)

@@ -18,8 +18,8 @@
   & > p { color: var(--text-secondary); }
   & > form { width: min(18.75rem, 100%); }
   @container (max-width: 30rem) { & > form { width: 100%; } }
-  & input { min-height: 2.25rem; border-color: var(--border); border-radius: .625rem; background: var(--surface-raised); }
-  & input:focus { border-color: var(--accent-raw); }
+  & input { min-height: 2.25rem; border-radius: .625rem; background: var(--surface-raised); }
+  & input:focus { border-color: var(--focus-ring); }
   @media (pointer: coarse) { & input { min-height: 2.75rem; } }
 }
 

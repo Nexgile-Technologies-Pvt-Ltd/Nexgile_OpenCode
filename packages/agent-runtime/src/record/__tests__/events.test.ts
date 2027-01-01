@@ -14,7 +14,7 @@ import { longestStop } from '../../testing/standstill.ts'
 import { hideSecrets, secretsHidden } from '../hide-secrets.ts'
 import { openRow } from '../run-record.ts'
 import { EXAMPLES } from './examples.ts'
-import { readStored, STORED_CASE_KEY, STORED_SCOPE, storedKeys, type StoredEvent } from './stored.ts'
+import { formDigests, readStored, STORED_CASE_KEY, STORED_SCOPE, storedKeys, type StoredEvent } from './stored.ts'
 
 const stored = (await readStored(join(import.meta.dir, 'stored-events.json')))!
 const nameOf = (event: { type: string; v: number }): string => `${event.type} v${event.v}`
@@ -43,7 +43,19 @@ describe('what was stored stays readable', () => {
     expect(stored.events.map(nameOf).sort()).toEqual(forms.sort())
   })
 
-  test('the Runtime writes only the newest version of each', async () => {
+  test('no version gets a field or a word that it did not have: a version of the Runtime from before would refuse the event, and nobody could open its case there', async () => {
+    const before = (await Bun.file(join(import.meta.dir, 'stored-forms.json')).json()) as Record<string, string>
+    const now = formDigests()
+    // give the event a next version for what is new, and write that only where there is something new, as `database.asked` does. Also a list of words that others use, such as BOX_WAYS, is a part of the form
+    expect(Object.keys(before).filter((name) => now[name] !== before[name])).toEqual([])
+    // a missing one: bun src/record/__tests__/store-examples.ts
+    expect(Object.keys(now).filter((name) => !(name in before))).toEqual([])
+  })
+
+  /** Versions that are written beside the newest one, for an event that has nothing of what is new there: so a version of the Runtime from before goes on with its case. */
+  const ALSO_WRITTEN: Partial<Record<RunEvent['type'], number>> = { 'run.started': 2, 'memory.used': 1, 'code.ended': 1, 'computer.opened': 1, 'database.asked': 1, 'case.given_out': 1 }
+
+  test('the Runtime writes only the newest version of each, or the one before it where nothing is new', async () => {
     const src = join(import.meta.dir, '../..')
     const old: string[] = []
     let seen = 0
@@ -56,7 +68,7 @@ describe('what was stored stays readable', () => {
           const versions = (RUN_EVENTS as Record<string, readonly number[]>)[type!]
           if (!versions) continue
           seen++
-          if (Number(v) !== versions.at(-1)) old.push(`${path}: ${type} v${v}`)
+          if (Number(v) !== versions.at(-1) && Number(v) !== ALSO_WRITTEN[type as RunEvent['type']]) old.push(`${path}: ${type} v${v}`)
         }
       }
     }
@@ -183,11 +195,11 @@ describe('the form of an event', () => {
     }
     expect([...new Set(open)]).toEqual([
       // that no release of a package fits, with its name and its range
-      'run.started v2: uses[].problem',
+      'run.started v3: uses[].problem',
       // the connectors write the notes themselves, and they never quote an answer (docs/agents/gateway.md)
       'action.done v6: notes[]',
       // the steps of a query, with a number in the place of each value
-      'database.asked v1: brief',
+      'database.asked v2: brief',
       // the rule as the area has written it
       'content.checked v2: checks[].judged.rule',
     ])

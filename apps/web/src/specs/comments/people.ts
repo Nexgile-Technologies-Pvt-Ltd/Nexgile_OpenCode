@@ -2,10 +2,12 @@
  * Who can be mentioned in the comments of a document, and whether guests read them (docs/specs/comments.md#only-for-members):
  * a project's members with the guests of the document, or the organisation's members (KB-3). Read once a minute at most.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { peopleAsKnown } from '../areas/model'
 import type { MentionPeopleFrom } from '../editor/registries'
+import { useAnsweredAgain } from '../hooks/use-comes-back'
+import { isNotTheirs, notRead } from '../not-read'
 import { loadOrgPeople } from '../org-people'
 import { toldApart } from '../people-order'
 import { NOBODY, type CommentPeople, type MentionCandidate } from './model'
@@ -58,10 +60,14 @@ async function orgCommentPeople(client: Client, orgId: string): Promise<CommentP
 
 /**
  * The people of the comments of `from`; none for null. `writing` names what the person writes now: when that changes, a list
- * older than a minute is read again, so that a comment begins with who reads it.
+ * older than a minute is read again, so that a comment begins with who reads it. Where they could not be read it says so (`unread`).
  */
 export function useCommentPeople(client: Client, orgId: string, from: MentionPeopleFrom | null, writing: string | null): CommentPeople {
   const [people, setPeople] = useState<CommentPeople>(NOBODY)
+  const [failed, setFailed] = useState<{ error: unknown } | null>(null)
+  const [round, setRound] = useState(0)
+  /** Whose people are shown: a later reading of the same that fails leaves them. */
+  const shown = useRef<string | null>(null)
   const change = useSyncExternalStore(watch, () => given, () => given)
   const projectId = from && 'projectId' in from ? from.projectId : null
   const documentId = from && 'projectId' in from ? (from.documentId ?? null) : null
@@ -69,6 +75,8 @@ export function useCommentPeople(client: Client, orgId: string, from: MentionPeo
   useEffect(() => {
     if (projectId === null && !wholeOrg) {
       setPeople(NOBODY)
+      setFailed(null)
+      shown.current = null
       return
     }
     let alive = true
@@ -82,12 +90,28 @@ export function useCommentPeople(client: Client, orgId: string, from: MentionPeo
       read.catch(() => kept.delete(key))
     }
     read.then(
-      (value) => alive && setPeople(value),
-      () => undefined,
+      (value) => {
+        if (!alive) return
+        shown.current = key
+        setPeople(value)
+        setFailed(null)
+      },
+      (error: unknown) => {
+        if (!alive || shown.current === key) return
+        shown.current = null
+        setPeople(NOBODY)
+        setFailed({ error })
+      },
     )
     return () => {
       alive = false
     }
-  }, [change, client, documentId, orgId, projectId, wholeOrg, writing])
-  return people
+  }, [change, client, documentId, orgId, projectId, round, wholeOrg, writing])
+  const problem = useMemo(() => {
+    const found = failed && notRead('audience', failed.error)
+    return found && !isNotTheirs(found) ? found : null
+  }, [failed])
+  const again = useCallback(() => setRound((now) => now + 1), [])
+  useAnsweredAgain(problem, again)
+  return useMemo(() => (problem ? { ...people, unread: { error: failed?.error, problem, again } } : people), [again, failed, people, problem])
 }

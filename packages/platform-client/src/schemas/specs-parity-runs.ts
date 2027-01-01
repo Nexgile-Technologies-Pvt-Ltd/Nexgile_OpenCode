@@ -89,7 +89,7 @@ export const PARITY_RUN_REFUSALS = ['parity_run_exists'] as const
  * What is wrong with a file (400 `validation_failed`; `details` has the reason, and the name of the column or the line, never a value):
  * no table or JSON of the form (`not_a_table`), nothing in it (`too_large` is 413), a column that is needed is missing or there twice, one that is not
  * known, a column or field that looks like names or email addresses, a value that is too long, a case without a key or with one
- * that is no number or code, a line with too many or too few cells, more differences or fields than one run may have, more
+ * that is no number or code, a long number that a spreadsheet has rounded, a line with too many or too few cells, more differences or fields than one run may have, more
  * cases with a difference than cases compared, JSON with a number in place of a text.
  */
 export const PARITY_RUN_FAULTS = [
@@ -101,6 +101,7 @@ export const PARITY_RUN_FAULTS = [
   'personal_data',
   'too_long',
   'case_key',
+  'rounded',
   'field_missing',
   'cells',
   'characters',

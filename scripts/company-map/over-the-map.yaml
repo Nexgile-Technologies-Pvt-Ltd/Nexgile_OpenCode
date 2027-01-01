@@ -46,7 +46,7 @@
 - id: margin-third-quarter
   query: select margin from order where during('2026-Q3')
 - id: turnover-by-product-group
-  query: select product_group.name, turnover from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
+  query: select product_group.name, turnover_of_products from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
   label: name
 - id: pieces-of-lamp-20
   query: select pieces_sold from product where product_no = '000000000000000020' and during('2026')
@@ -103,7 +103,7 @@
 - id: hours-to-close-2026
   query: select hours_to_close from customer where key_account and during('2026')
 - id: clients-nobody-knows
-  query: select count(*) from client x where x.ref is null
+  query: select count(*) from client x where not exists (select 1 from customer c where c.account_no = x.ref)
 - id: open-claim-and-no-call
   query: select count(*) from customer c where exists (select 1 from claim q where q.client_id = c.id and q.closed_at is null) and not exists (select 1 from call t where t.account_no = c.account_no and during(t.called_at, '2026-10-03 to 2026-12-31'))
 - id: claims-2026-by-country
@@ -151,15 +151,15 @@
 - id: open-opportunities-of-late-payers
   query: select sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and exists (select 1 from invoice i join "order" o on o.order_no = i.order_no where o.customer_no = c.customer_no and i.cancelled is null and i.paid_on is null and i.due_on < '2026-12-31')
 - id: shipping-cost-by-branch-fourth-quarter
-  query: select c.branch, sum(s.cost) from parcel s left join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-Q4') group by c.branch
+  query: select c.branch, sum(s.cost) from parcel s left join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-Q4') group by c.branch
   label: branch
 - id: parcels-december-by-region
-  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-12') group by c.region
+  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where during(s.sent_at, '2026-12') group by c.region
   label: region
 - id: days-on-the-way-key-accounts
   query: select avg(days_between(s.sent_at, s.arrived_at)) from parcel s join customer c on c.account_no = s.customer_key where c.key_account and s.arrived_at is not null and during(s.sent_at, '2026-Q4')
 - id: lost-parcels-by-region
-  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and s.arrived_at is null and s.sent_at < '2026-12-01' group by c.region
+  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where s.arrived_at is null and s.sent_at < '2026-12-01' group by c.region
   label: region
 - id: customers-served-from-two-sites
   query: select c.name from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-07 to 2026-12') group by c.name having count(distinct s.site) > 1
@@ -197,7 +197,7 @@
 - id: turnover-of-customers-with-open-opportunity
   query: select turnover from customer c where during('2026') and exists (select 1 from opportunity x where x.account_id = c.account_id and x.stage not in ('Closed Won', 'Closed Lost'))
 - id: parcels-with-claim-by-carrier
-  query: select s.carrier, 100 * parcels filter (where exists (select 1 from claim_letter q join "order" o on o.order_no = q.order_ref where o.order_no = s.order_no)) / parcels as share from parcel s left join customer c on c.account_no = s.customer_key where not c.is_test and during('2026-Q3') group by s.carrier
+  query: select s.carrier, 100 * parcels filter (where exists (select 1 from claim_letter q join "order" o on o.order_no = q.order_ref where o.order_no = s.order_no)) / parcels as share from parcel s where during('2026-Q3') group by s.carrier
   label: carrier
 - id: margin-with-customers-who-claimed
   query: select margin from customer c where during('2026-Q4') and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026'))
@@ -213,7 +213,7 @@
 - id: new-customers-with-claim
   query: select count(*) from customer c where not c.is_test and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on < '2026-01-01') and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026'))
 - id: paid-back-third-quarter-by-branch
-  query: select c.branch, sum(r.amount) from "return" r join customer c on c.account_no = r.customer_key where r.paid_back_on is not null and during(r.arrived_at, '2026-Q3') group by c.branch
+  query: select branch, paid_back from customer where during('2026-Q3') group by branch
   label: branch
 - id: service-contract-claim-and-no-order
   query: select count(distinct c.account_no) from customer c where exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31')) and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-07-05 to 2026-12-31'))

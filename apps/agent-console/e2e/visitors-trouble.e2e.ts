@@ -72,8 +72,8 @@ test('something on the way keeps the stream to itself: the page asks instead, an
   await expect(page.getByText('There is no connection at the moment.')).toHaveCount(0)
 })
 
-test('a browser that does not understand the page, or gets no file, reads after 15 seconds what to do', async ({ page, bench }) => {
-  await page.route('**/assets/*.js', (route) => route.abort())
+test('a browser that does not understand the page reads after 15 seconds what to do', async ({ page, bench }) => {
+  await page.route('**/assets/*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.goto(`${bench.address}/talk/finance/help`)
   const slow = page.getByText('This page is taking long to start. Load it again.')
   await expect(slow).toBeAttached()

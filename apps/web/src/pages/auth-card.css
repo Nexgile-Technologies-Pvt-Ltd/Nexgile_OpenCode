@@ -123,8 +123,8 @@
 }
 .auth-card span:has(> .auth-mail) + .prefixed-field { padding-inline-start: 2.75rem; }
 .auth-card input[type='email']:focus:not([aria-invalid='true']) {
-  border-color: var(--accent-solid);
-  box-shadow: 0 0 0 2px var(--accent-tint);
+  border-color: var(--focus-ring);
+  box-shadow: inset 0 0 0 1px var(--focus-ring), 0 0 0 2px var(--accent-tint);
 }
 .auth-card div:has(> input:focus) .auth-mail { color: var(--accent-text); }
 

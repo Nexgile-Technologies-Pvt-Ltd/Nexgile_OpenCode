@@ -69,7 +69,7 @@ const percentOf = (n: number, all: number) => formatPercent(share(n, all))
 function Bar({ percent, className = '' }: { percent: number; className?: string }) {
   return (
     <span aria-hidden="true" className={`block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10 ${className}`}>
-      <span className="block h-full rounded-full bg-accent-solid motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
+      <span className="block h-full rounded-full bg-accent motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
     </span>
   )
 }

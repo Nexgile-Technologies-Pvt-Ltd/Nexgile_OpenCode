@@ -41,7 +41,7 @@ describe('what is quoted of a paragraph', () => {
 })
 
 describe('the document beside the page', () => {
-  const block = (text: string, over: Partial<PlacedText> = {}): PlacedText => ({ text, positions: [...text, ''].map((_, i) => 10 + i), fingerprint: 'x', textual: true, suggestions: true, topLevel: true, ...over })
+  const block = (text: string, over: Partial<PlacedText> = {}): PlacedText => ({ text, positions: [...text, ''].map((_, i) => 10 + i), fingerprint: 'x', textual: true, suggestions: true, topLevel: true, hidden: false, ...over })
 
   test('a paragraph as the page has it: one space for many, no line breaks, no pictures; each character knows its place', () => {
     const squashed = squashedPlace(block('  Pay\n within\u00a0 \uFFFC30 days. '))

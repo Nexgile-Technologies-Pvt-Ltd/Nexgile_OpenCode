@@ -418,6 +418,23 @@ describe('after the cloud runner wakes (RUN-08)', () => {
   })
 })
 
+describe('when the platform says that something happened (LST-6)', () => {
+  it('reads the PR that it names at once, by its repository in any case, and no other', async () => {
+    const th = threadWithPr()
+    await watcher.tick()
+    const { repo, number } = get(th.id).pr!
+    const reads = github.reads
+    await watcher.readNow([{ repo, number: number + 1 }, { repo: 'acme/other', number }])
+    await watcher.readNow([])
+    expect(github.reads).toBe(reads)
+    github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]
+    await watcher.readNow([{ repo: repo.toLowerCase(), number }])
+    await runner.settled()
+    expect(github.reads).toBe(reads + 1)
+    expect(told()).toHaveLength(1)
+  })
+})
+
 describe('Merge when ready', () => {
   it('merges only once the checks pass and the reviews it needs are in, with GitHub\'s method, at the head it read', async () => {
     const th = threadWithPr()

@@ -18,10 +18,13 @@ import { standingIn } from '../authz/own-roles.ts'
 import { enqueueSend } from '../cowork/chat/queue.ts'
 import { privatePlaceOf } from '../cowork/chat/say.ts'
 import { wantMessage } from '../cowork/chat/store.ts'
+import { askKept, auditOf, pageAsker, rulesOfKept, wasAsked, type WentBy } from '../company-map/kept/ask.ts'
+import { changesSince, type Changed } from '../company-map/kept/changes.ts'
+import { memberNow } from '../authz/own-roles.ts'
 import { usedVersions } from '../company-map/versions/store.ts'
 import { ApiError } from '../http/errors.ts'
 import { askForAnswer, lookFor } from './answers.ts'
-import { answerInChat, channelMissing, missingInChat, payloadOf } from './answer-says.ts'
+import { answerInChat, changesPayload, channelMissing, missingInChat, payloadOf } from './answer-says.ts'
 import { rulesOf } from './ask.ts'
 import { type DataEnv, isThere } from './env.ts'
 import * as pages from './pages.ts'
@@ -36,7 +39,7 @@ export const LATER_MS = 12 * 3600_000
 const PAUSES_MIN = [5, 10, 20, 40, 60] as const
 
 /** Why somebody gets no answer. `later`: it is tried again. */
-export type Missing = { why: 'later' | 'left_out' | 'no_right' | 'no_place'; message?: undefined } | { why: 'no_rows' | 'no_value' | 'failed'; message: string }
+export type Missing = { why: 'later' | 'left_out' | 'no_right' | 'no_place'; message?: undefined; /** Which one of several sources did not answer. */ source?: string | undefined } | { why: 'no_rows' | 'no_value' | 'failed'; message: string; source?: undefined }
 
 const enqueueRun = async (env: Pick<DataEnv, 'queue'>, tx: OrgTx, runId: string, at: Date): Promise<void> => {
   // two workers that look in the same minute ask for the same one
@@ -47,8 +50,9 @@ const enqueueRun = async (env: Pick<DataEnv, 'queue'>, tx: OrgTx, runId: string,
 export async function lookAtTheClock(env: DataEnv, most: number): Promise<{ due: number; again: number }> {
   const at = new Date(env.now())
   const found = await env.db.system('data.due', async (tx) => {
-    const on = (await pages.organisationsWithOrders(tx)).filter(env.isOn)
-    return on.length === 0 ? { due: [], waiting: [] } : { due: await pages.dueSchedules(tx, on, at, most), waiting: await pages.waitingRuns(tx, on, at, most) }
+    const all = (await pages.organisationsWithOrders(tx)).filter(env.isOn)
+    const on = { all, map: all.filter(env.mapIsOn) }
+    return all.length === 0 ? { due: [], waiting: [] } : { due: await pages.dueSchedules(tx, on, at, most), waiting: await pages.waitingRuns(tx, on, at, most) }
   }, { name: 'data.clock' })
   let due = 0
   for (const { orgId, id } of found.due) {
@@ -88,6 +92,8 @@ interface Taken {
   page: pages.PageRow | null
   manages: boolean
   look: DataAnswerLook | null
+  /** Of a page over the map, when this person may see them. */
+  kept: pages.KeptCard | null
   ids: { asked: string; checked: string }
   /** Of this one try: whoever finds another one there has lost it. */
   holder: string
@@ -100,22 +106,27 @@ async function take(env: DataEnv, orgId: string, runId: string): Promise<Taken |
     const at = new Date(env.now())
     if (!run || run.state !== 'waiting' || run.nextTryAt! > at || (run.heldUntil !== null && run.heldUntil > at)) return null
     const schedule = (await pages.scheduleById(tx, run.scheduleId))!
+    // the company map was switched off since somebody looked at the clock: it waits until it is there again
+    if (!env.mapIsOn(orgId) && (await pages.isOfMap(tx, schedule.pageId))) return null
     const standing = await standingIn(tx, schedule.personId)
     const manages = standing !== null && memberAllows(standing, 'data.manage')
-    const page = standing && memberAllows(standing, 'data.ask') ? await pages.pageById(tx, schedule.pageId, { userId: schedule.personId, manages }) : null
+    const page = standing && memberAllows(standing, 'data.ask') ? await pages.pageById(tx, schedule.pageId, await pageAsker(env, tx, { userId: schedule.personId, manages })) : null
     // new ones for each try: those of a worker that was stopped are in the record, and their rows are lost
     const ids = { asked: Bun.randomUUIDv7(), checked: Bun.randomUUIDv7() }
     const holder = `data:${randomUUID()}`
     await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), { ...ids, mapVersion: page && ((await usedVersions(tx, 'answer', [page.id])).get(page.id) ?? null) })
-    const found = page && (await connectionFor(tx, page.connection.id, { userId: schedule.personId, manages }))
+    const asker = { userId: schedule.personId, manages }
+    const found = page?.connection ? await connectionFor(tx, page.connection.id, asker) : null
     const connection = found && isThere(env, orgId, found) ? found : null
     const statements = page ? [page.statement, ...(page.checkStatement === null ? [] : [page.checkStatement])] : []
-    const look = page && connection ? lookFor(page.look, { ...connection, keptRules: page.keptRules, rules: await rulesOf(tx, connection, statements, { userId: schedule.personId, manages }) }) : null
-    return { schedule, run: { ...run, tries: run.tries + 1 }, page, manages, look, ids, holder }
+    const keptRules = page && !page.connection ? await rulesOfKept(tx, env, page.keptAsked ?? {}, asker) : null
+    const look = page && connection ? lookFor(page.look, { ...connection, keptRules: page.keptRules, rules: await rulesOf(tx, connection, statements, asker) })
+      : page && !page.connection ? lookFor(page.look, { keptRules: page.keptRules, rules: keptRules }) : null
+    return { schedule, run: { ...run, tries: run.tries + 1 }, page, manages, look, kept: page && keptRules !== null && keptRules === page.keptRules ? page.kept : null, ids, holder }
   }, { name: 'data.clock_take' })
 }
 
-type Outcome = { card: DataAnswerCard } | { no: DataNoAnswer } | { closed: true }
+type Outcome = { card: DataAnswerCard; by?: WentBy } | { no: DataNoAnswer } | { closed: true }
 
 export async function askByTheClock(env: DataEnv, orgId: string, runId: string, signal: AbortSignal): Promise<'nothing' | pages.RunState> {
   const taken = await take(env, orgId, runId)
@@ -124,17 +135,21 @@ export async function askByTheClock(env: DataEnv, orgId: string, runId: string, 
   let outcome: Outcome = { closed: true }
   if (page) {
     try {
-      outcome = await askForAnswer(env, {
-        orgId, connectionId: page.connection.id, userId: schedule.personId, manages: taken.manages, title: page.title, statement: page.statement, checkStatement: page.checkStatement, look: taken.look ?? page.look, noteIds: page.noteIds, isAgain: true, isForOthers: schedule.goesTo === 'channel', ids: taken.ids,
-      }, AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]))
+      const asking = { orgId, userId: schedule.personId, manages: taken.manages, isAgain: true, isProgram: true, isForOthers: schedule.goesTo === 'channel', ids: taken.ids }
+      const question = { title: page.title, statement: page.statement, checkStatement: page.checkStatement, look: taken.look ?? page.look, noteIds: page.noteIds }
+      const until = AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)])
+      outcome = page.connection ? await askForAnswer(env, { ...asking, ...question, connectionId: page.connection.id }, until) : await askKept(env, { ...asking, kept: taken.kept }, question, until)
     } catch (error) {
       // the program is being stopped: the next one goes on when this one no longer holds it
       if (signal.aborted) throw error
-      if (!(error instanceof ApiError && error.code === 'not_found')) throw error
+      // `forbidden`: nobody of this organisation any more, or without the right to ask
+      if (!(error instanceof ApiError && (error.code === 'not_found' || (page.connection === null && error.code === 'forbidden')))) throw error
     }
   }
   if (signal.aborted) return 'waiting'
-  return env.db.withOrg(orgId, (tx) => end(env, tx, taken, outcome), { name: 'data.clock_end' })
+  const state = await env.db.withOrg(orgId, (tx) => end(env, tx, taken, outcome), { name: 'data.clock_end' })
+  if (state !== 'nothing') env.metrics.clockRuns.inc({ state })
+  return state
 }
 
 /** What became of it, and what is said, in one transaction. */
@@ -145,8 +160,9 @@ async function end(env: DataEnv, tx: OrgTx, { schedule: before, run, page, holde
   const now = await pages.runById(tx, run.id, { lock: true })
   if (!schedule || !now || now.state !== 'waiting' || now.heldBy !== holder) return 'nothing'
   const to: SendTo = { schedule, title: page?.title ?? null, pageId: schedule.pageId, runId: run.id }
-  const ends = async (state: Exclude<pages.RunState, 'waiting'>, reason: string | null, message: string | null = null) => {
-    await pages.runEnds(tx, run.id, { state, reason, message, at })
+  const by = 'by' in outcome ? outcome.by : undefined
+  const ends = async (state: Exclude<pages.RunState, 'waiting'>, reason: string | null, message: string | null = null, source?: string) => {
+    await pages.runEnds(tx, run.id, { state, reason, message, at, source, ...(by && { mapVersion: by.versionAt }) })
     return state
   }
   const stops = async (why: 'no_right' | 'no_place') => {
@@ -156,10 +172,17 @@ async function end(env: DataEnv, tx: OrgTx, { schedule: before, run, page, holde
   }
   if ('closed' in outcome || !page) return stops('no_right')
   if ('card' in outcome) {
-    if (!(await sendAnswer(env, tx, to, outcome.card, at))) return stops('no_place')
+    const changed = by ? await changesToTell(tx, schedule, page, by) : NO_CHANGES
+    if (!(await sendAnswer(env, tx, to, outcome.card, changed, at))) return stops('no_place')
+    if (by) {
+      await wasAsked(tx, page.id, by, { isKept: false, at })
+      // in the transaction of the message: it is said once, wherever a program is stopped
+      if (by.versionAt !== null) await pages.toldOfMap(tx, schedule.id, by.versionAt)
+    }
+    const [target, about] = auditOf(page)
     await env.audit.record({
-      action: 'data.answer_sent', orgId: tx.orgId, actor: { type: 'system', id: null }, target: { type: 'data_connection', id: page.connection.id }, outcome: 'success',
-      details: { connection: page.connection.name, page: page.id, schedule: schedule.id, person: schedule.personId, to: schedule.goesTo, place: schedule.roomId ?? schedule.programId },
+      action: 'data.answer_sent', orgId: tx.orgId, actor: { type: 'system', id: null }, target: { type: 'data_connection', id: target }, outcome: 'success',
+      details: { ...about, page: page.id, schedule: schedule.id, person: schedule.personId, to: schedule.goesTo, place: schedule.roomId ?? schedule.programId },
     }, tx)
     return ends('sent', null)
   }
@@ -172,12 +195,21 @@ async function end(env: DataEnv, tx: OrgTx, { schedule: before, run, page, holde
   const until = Math.min(run.dueAt.getTime() + LATER_MS, schedule.nextAt?.getTime() ?? Infinity)
   const next = new Date(at.getTime() + PAUSES_MIN[Math.min(run.tries, PAUSES_MIN.length) - 1]! * 60_000)
   if (schedule.whenAway === 'left_out' || next.getTime() > until) {
-    if (!(await tellMissing(env, tx, to, { why: 'left_out' }, at))) return stops('no_place')
-    return ends('left_out', 'away', no.message)
+    if (!(await tellMissing(env, tx, to, { why: 'left_out', source: no.source }, at))) return stops('no_place')
+    return ends('left_out', 'away', no.message, no.source)
   }
-  if (now.toldAwayAt === null && !(await tellMissing(env, tx, to, { why: 'later' }, at))) return stops('no_place')
-  await pages.runWaits(tx, run.id, { next, reason: 'away', message: no.message, told: at })
+  if (now.toldAwayAt === null && !(await tellMissing(env, tx, to, { why: 'later', source: no.source }, at))) return stops('no_place')
+  await pages.runWaits(tx, run.id, { next, reason: 'away', message: no.message, told: at, source: no.source })
   return 'waiting'
+}
+
+export interface ToldChanges { changes: Changed[]; more: number }
+const NO_CHANGES: ToldChanges = { changes: [], more: 0 }
+/** What the page goes by and means something else since whoever gets the answer heard of it last. */
+async function changesToTell(tx: OrgTx, { personId, mapToldAt }: pages.ScheduleRow, { mapVersionAt }: pages.PageRow, { entries, versionAt }: WentBy): Promise<ToldChanges> {
+  const since = mapToldAt ?? mapVersionAt
+  const standing = await memberNow(tx, personId)
+  return since === null || !standing ? NO_CHANGES : changesSince(tx, { userId: personId, standing, isPerson: true }, { entries, since: since.toISOString(), upTo: versionAt })
 }
 
 interface SendTo {
@@ -212,10 +244,10 @@ async function say(env: DataEnv, tx: OrgTx, to: SendTo, slot: string, text: stri
 }
 
 /** False: there is no such place any more. */
-async function sendAnswer(env: DataEnv, tx: OrgTx, to: SendTo, card: DataAnswerCard, at: Date): Promise<boolean> {
+async function sendAnswer(env: DataEnv, tx: OrgTx, to: SendTo, card: DataAnswerCard, changed: ToldChanges, at: Date): Promise<boolean> {
   const { schedule } = to
-  if (schedule.goesTo !== 'me') return say(env, tx, to, 'answer', answerInChat(to.title!, card, schedule.timeZone), at)
-  await env.notifier.notify(tx, { type: 'data.answer', orgId: tx.orgId, recipients: [schedule.personId], payload: { pageId: to.pageId, title: to.title!, ...payloadOf(card), timeZone: schedule.timeZone }, dedupeKey: `data:${to.runId}:answer` })
+  if (schedule.goesTo !== 'me') return say(env, tx, to, 'answer', answerInChat(to.title!, card, schedule.timeZone, changed, { isForOthers: schedule.goesTo === 'channel' }), at)
+  await env.notifier.notify(tx, { type: 'data.answer', orgId: tx.orgId, recipients: [schedule.personId], payload: { pageId: to.pageId, title: to.title!, ...payloadOf(card), ...changesPayload(changed), timeZone: schedule.timeZone }, dedupeKey: `data:${to.runId}:answer` })
   return true
 }
 
@@ -223,7 +255,7 @@ async function sendAnswer(env: DataEnv, tx: OrgTx, to: SendTo, card: DataAnswerC
 async function tellMissing(env: DataEnv, tx: OrgTx, to: SendTo, missing: Missing, at: Date): Promise<boolean> {
   const { schedule, title } = to
   const slot = missing.why
-  const own = () => env.notifier.notify(tx, { type: 'data.answer_missing', orgId: tx.orgId, recipients: [schedule.personId], payload: { pageId: to.pageId, title: title ?? '', why: missing.why, message: missing.message?.slice(0, 500) ?? null }, dedupeKey: `data:${to.runId}:${slot}` })
+  const own = () => env.notifier.notify(tx, { type: 'data.answer_missing', orgId: tx.orgId, recipients: [schedule.personId], payload: { pageId: to.pageId, title: title ?? '', why: missing.why, message: missing.message?.slice(0, 500) ?? null, ...(missing.source !== undefined && { source: missing.source.slice(0, 200) }) }, dedupeKey: `data:${to.runId}:${slot}` })
   if (missing.why === 'no_place') {
     await own()
     return true

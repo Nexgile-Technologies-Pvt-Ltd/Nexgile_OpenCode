@@ -37,6 +37,7 @@ export function fileOfRows(fields: TableFields, rows: readonly MadeUpRow[]): str
 }
 
 export type MadeUpProblem = { row: number } & (
+  | { why: 'no_row' }
   | { why: 'no_field'; field: string }
   | { why: 'value'; field: string; shown: string; type: ColumnType }
   | { why: 'empty_key'; field: string }
@@ -49,6 +50,11 @@ export function problemsOfRows({ fields: all, key }: Pick<BusinessObject, 'field
   const problems: MadeUpProblem[] = []
   const seen = new Map<string, number>()
   for (const [row, one] of rows.entries()) {
+    // what a file holds: nobody has looked at it before
+    if (typeof one !== 'object' || one === null || Array.isArray(one)) {
+      problems.push({ row, why: 'no_row' })
+      continue
+    }
     for (const [field, value] of Object.entries(one)) {
       const text = cellOf(value)
       const type = Object.hasOwn(fields, field) ? columnTypeOf(fields[field]!)! : null

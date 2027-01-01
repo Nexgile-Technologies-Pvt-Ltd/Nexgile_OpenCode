@@ -181,7 +181,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                   data-secret-field="name"
                   onChange={event => dispatch({ type: 'name', text: event.target.value, kind })}
                   onBlur={() => dispatch({ type: 'touch', field: 'name' })}
-                  className={`h-9 font-mono ${INPUT_CLASS} ${checks.name ? 'border-destructive' : 'border-border'}`}
+                  className={`h-9 font-mono ${INPUT_CLASS} ${checks.name ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
                 />
               )}
             </Field>
@@ -208,7 +208,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 'data-is-secret': '',
                 onBlur: () => dispatch({ type: 'touch', field: 'value' }),
               } as const
-              const border = checks.value ? 'border-destructive' : 'border-border'
+              const border = checks.value ? 'border-destructive' : 'border-[color:var(--border-control)]'
               return state.multiline
                 ? <textarea {...common} rows={6} onChange={event => dispatch({ type: 'value', value: event.target.value })} className={`py-2 font-mono ${INPUT_CLASS} ${border}`} />
                 : <input {...common} type="password" {...KEY_FIELD} onChange={event => dispatch({ type: 'value', value: event.target.value })} className={`h-9 font-mono ${INPUT_CLASS} ${border}`} />
@@ -264,7 +264,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 data-secret-field="expires"
                 onChange={event => dispatch({ type: 'expires', date: event.target.value })}
                 onBlur={() => dispatch({ type: 'touch', field: 'expires' })}
-                className={`h-9 w-fit ${INPUT_CLASS} ${checks.expires ? 'border-destructive' : 'border-border'}`}
+                className={`h-9 w-fit ${INPUT_CLASS} ${checks.expires ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
               />
             )}
           </Field>

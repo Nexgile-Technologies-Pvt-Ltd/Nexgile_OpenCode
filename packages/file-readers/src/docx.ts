@@ -33,7 +33,7 @@ import { WordLooks } from './docx-unseen.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { markPictures } from './docx-pictures.ts'
 import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
-import { openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
+import { byId, openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { Pictures, type Converted } from './pictures.ts'
 import { contentCharacters } from './characters.ts'
 import type { ReadingNote, ReadingNoteCode } from './notes.ts'
@@ -110,9 +110,10 @@ function fillSkippedColumns(document: XmlDocument): void {
 
 /** A link whose address the file does not hold is text; mammoth would refuse the whole file for it. */
 function dropDeadLinks(document: XmlDocument, related: readonly Relationship[]): void {
+  const named = byId(related)
   for (const link of allOf(document, 'hyperlink')) {
     const id = relationshipId(link)
-    if (!id || related.some((r) => r.id === id)) continue
+    if (!id || named.has(id)) continue
     while (link.firstChild) link.parentNode!.insertBefore(link.firstChild, link)
     remove(link)
   }

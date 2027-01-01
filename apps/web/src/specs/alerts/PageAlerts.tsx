@@ -13,7 +13,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { PAGE_ALERT_REASONS, type AnswerPageAlertBody, type PageAlert, type PageAlertKind, type PageAlerts as Alerts } from '@nexgile/platform-client'
-import { codeOf, reasonOf } from '../../shell/errors'
+import { codeOf, reasonOf, serviceWords } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -83,6 +83,8 @@ function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentCon
       // it was settled by somebody meanwhile: the card goes with the next answer
       if (reasonOf(error) === 'alert_gone') return refresh()
       if (reasonOf(error) === 'nobody_to_tell') return setProblem({ kind, key: 'specs.alerts.nobodyToTell' })
+      const ofService = serviceWords(error)
+      if (ofService) return setProblem({ kind, ...ofService })
       if (codeOf(error) === 'unavailable') return setProblem({ kind, key: 'specs.alerts.notSaved' })
       const { key, values, silent } = specsProblem(error)
       if (!silent) setProblem({ kind, key, ...(values ? { values } : {}) })

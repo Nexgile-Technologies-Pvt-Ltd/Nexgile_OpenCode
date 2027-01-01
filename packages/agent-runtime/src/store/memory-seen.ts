@@ -193,7 +193,7 @@ export async function beginMemoryDeletion(tx: AreaTx, which: DeletedMemory, dele
   const memories = JSON.stringify('memories' in which ? which.memories : [])
   const found = 'found' in which ? which.found : null
   const rows = await sql`
-    update agent_memory_state s set deletion_id = ${deletion.id} from (
+    with going as materialized (
       select memory_id, number from agent_memory_state where area_id = ${tx.area} and until > ${now} and deletion_id is null
         and (${idleBefore}::timestamptz is null or idle_since < ${idleBefore}::timestamptz)
         and (${idleBefore}::timestamptz is not null or ${found}::text is not null or memory_id in (select jsonb_array_elements_text(${memories}::text::jsonb)))
@@ -201,7 +201,8 @@ export async function beginMemoryDeletion(tx: AreaTx, which: DeletedMemory, dele
         and (memory_id, number) not in (select memory, number from jsonb_to_recordset(${without}::text::jsonb) as w(memory text, number int))
         and (kind is null or kind not in (select jsonb_array_elements_text(${kinds}::text::jsonb))) and not memory_is_held(area_id, memory_id, number)
       order by idle_since, memory_id, number limit ${'memories' in which ? null : MOST_DELETED}::bigint for update
-    ) going where s.area_id = ${tx.area} and s.memory_id = going.memory_id and s.number = going.number returning s.number`
+    )
+    update agent_memory_state s set deletion_id = ${deletion.id} from going where s.area_id = ${tx.area} and s.memory_id = going.memory_id and s.number = going.number returning s.number`
   if (rows.length === 0) return 0
   await sql`
     insert into agent_memory_deletions (area_id, id, what, person, reason, entries, at)

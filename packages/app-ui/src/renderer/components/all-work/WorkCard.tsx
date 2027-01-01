@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import type { AllWorkHost, OpenWork } from './AllWork'
-import { ageWords, askWords, costWords, nowWords, placeWords, pullRequestWords, stateWords, titleOf } from './work-words'
+import { ageWords, askWords, costWords, nowWords, placeWords, plainWords, pullRequestWords, stateWords, titleOf } from './work-words'
 
 interface Answered { askId: string; result: WorkAnswerResult }
 
@@ -81,7 +81,7 @@ export function WorkCard({ item, host, now, isManyOrganisations, drafts, onBack 
         </div>
       )}
       {!isAnswerable && nowWords(t, item) && item.state !== 'finished' && <p className="text-label text-secondary wrap-anywhere" dir="auto">{nowWords(t, item)}</p>}
-      {result && <p dir="auto" className="whitespace-pre-wrap text-label wrap-anywhere" data-testid="all-work-result">{result}</p>}
+      {result && <p dir="auto" className="whitespace-pre-wrap text-label wrap-anywhere" data-testid="all-work-result">{plainWords(result)}</p>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-label-sm">
         {facts.map(([name, value]) => value && <div key={name} className="contents"><dt className="text-secondary">{name}</dt><dd className="wrap-anywhere">{value}</dd></div>)}
       </dl>
@@ -107,6 +107,10 @@ export function OpenButton({ work, size = 'lg', children, testId }: { work: Open
 /** Not a press that opens another tab or window. */
 export const isPlain = ({ metaKey, ctrlKey, shiftKey, altKey, button }: MouseEvent): boolean =>
   !metaKey && !ctrlKey && !shiftKey && !altKey && button === 0
+
+/** Enter or a screen reader, and no hand. Firefox counts Enter on a link as one press, so its `detail` is not 0 there, but a key names no pointer. */
+export const isByKey = ({ detail, nativeEvent }: Pick<MouseEvent, 'detail' | 'nativeEvent'>): boolean =>
+  detail === 0 || (nativeEvent as Partial<PointerEvent>).pointerType === ''
 
 function Asked({ item, ask, host, drafts, onAnswered }: { item: WorkItem; ask: WorkAsk; host: AllWorkHost; drafts: Map<string, string>; onAnswered(result: WorkAnswerResult): void }) {
   const { t } = useTranslation()

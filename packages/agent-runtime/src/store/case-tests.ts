@@ -154,14 +154,3 @@ export async function noteCaseTestSent(tx: AreaTx, id: string, at: Date): Promis
   return rows.length > 0
 }
 
-/** The tests of these runs go with the data of their case. Of one that is in Studio stays that it was given out, by whom and when. */
-export async function forgetCaseTests(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  const sql = sqlOf(tx)
-  await sql`delete from case_tests where area_id = ${tx.area} and state <> 'sent' and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-  await sql`update case_tests set body = null where area_id = ${tx.area} and body is not null and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-}
-
-/** With the record of their runs goes that they were given out, too. */
-export async function deleteCaseTests(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from case_tests where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
-}

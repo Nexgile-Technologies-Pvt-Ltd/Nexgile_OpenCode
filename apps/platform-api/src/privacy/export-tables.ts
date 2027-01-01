@@ -34,6 +34,7 @@ import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/as
 import { MODELS_ORG_COLUMNS, MODELS_PERSONAL_COLUMNS } from '../company-map/models/export-columns.ts'
 import { NOTES_ORG_COLUMNS, NOTES_PERSONAL_COLUMNS } from '../company-map/notes/export-columns.ts'
 import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/sources/export-columns.ts'
+import { WATCHED_ORG_COLUMNS, WATCHED_PERSONAL_COLUMNS } from '../company-map/watched-numbers/export-columns.ts'
 import { DRAFT_ORG_COLUMNS, DRAFT_PERSONAL_COLUMNS } from '../company-map/drafting/export-columns.ts'
 import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
 import { QUALITY_ORG_COLUMNS, QUALITY_PERSONAL_COLUMNS } from '../company-map/quality/export-columns.ts'
@@ -894,6 +895,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // CMP-3's part (company-map/sources/privacy.ts): without the secret of the marks, and without what is in the sources
     ...SOURCES_ORG_COLUMNS,
     ...DRAFT_ORG_COLUMNS,
+    ...WATCHED_ORG_COLUMNS,
     ...MATCH_ORG_COLUMNS,
     ...QUALITY_ORG_COLUMNS,
     ...WRONG_ORG_COLUMNS,
@@ -1020,6 +1022,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SOURCES_PERSONAL_COLUMNS,
     // map-drafts.json (DRF-1): which drafts of the company map the person let an agent make, and which of its questions they answered
     ...DRAFT_PERSONAL_COLUMNS,
+    ...WATCHED_PERSONAL_COLUMNS,
     // map-matches.json (ONE-3): which matches the person started, and whose pairs are kept with their rights
     ...MATCH_PERSONAL_COLUMNS,
     ...QUALITY_PERSONAL_COLUMNS,

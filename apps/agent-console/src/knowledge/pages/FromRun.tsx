@@ -6,6 +6,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { asOfRun, type OfRun } from '../testing.ts'
 import { type OneBase, standsOutside } from '../words.ts'
@@ -28,7 +29,8 @@ interface Props {
 /** Which run it was, and what is different to the search of then. */
 export function FromRun({ area, me, mayBeOther, base, timeZone, run, read, onKnown, onToday }: Props) {
   const { t, language } = useTexts()
-  const { data, error } = useAnswer('knowledge_bases.search_of_run', { params: { area, run, receipt: read } })
+  const known = useAnswer('knowledge_bases.search_of_run', { params: { area, run, receipt: read } })
+  const { data, error } = known
   const isAsked = useRef(false)
   useEffect(() => {
     if (!data || isAsked.current) return
@@ -36,7 +38,7 @@ export function FromRun({ area, me, mayBeOther, base, timeZone, run, read, onKno
     onKnown(data)
   }, [data])
   if (error) return <div className="mb-4"><Refused failure={{ error, isHeard: true }} /></div>
-  if (!data) return null
+  if (!data) return <MayCome known={known} />
   const { version, group, inIndex, at, person, whereOfCase } = data
   const isOutside = base !== null && standsOutside(base)
   const when = momentIn(language, Date.parse(at), timeZone)

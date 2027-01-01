@@ -93,7 +93,7 @@ export function ForgetDialog({ group, personal, forget, onClose, onDone }: { gro
           {group.kinds.map(({ kind, title }) => (
             <label key={kind} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 text-label-sm">
               <input type="checkbox" className="size-4 shrink-0 accent-accent-solid" checked={chosen.includes(kind)} onChange={() => setChosen(chosen.includes(kind) ? chosen.filter((k) => k !== kind) : [...chosen, kind])} data-forget-kind={kind} />
-              <span className="min-w-0 wrap-anywhere">{titleIn(title, personal, t('web.settings.keptInCode.yourSpace'))}</span>
+              <span lang="en" className="min-w-0 wrap-anywhere">{titleIn(title, personal, t('web.settings.keptInCode.yourSpace', { lng: 'en' }))}</span>
             </label>
           ))}
         </fieldset>

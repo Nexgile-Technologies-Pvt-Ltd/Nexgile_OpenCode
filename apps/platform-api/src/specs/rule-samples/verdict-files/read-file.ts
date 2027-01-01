@@ -32,6 +32,8 @@ export interface FileRow {
   said: string
   right: string
   sure: string
+  /** What stands over that column. */
+  sureHeading: string
   remark: string
   /** Who filled in this row, when it says so. */
   expert: string
@@ -142,6 +144,7 @@ export function readVerdictFile(bytes: Uint8Array): FileRead {
     const verdict = columns.get('verdict') ?? verdictColumn(sheet, at + 1, columns)
     if (verdict === null) continue
     hasVerdicts = true
+    const sureHeading = line((sheet.rows[at]!.cells[columns.get('sure') ?? -1] ?? '').toWellFormed())
     for (const { number, cells } of sheet.rows.slice(at + 1)) {
       const of = (column: VerdictColumn) => {
         const i = columns.get(column)
@@ -157,6 +160,7 @@ export function readVerdictFile(bytes: Uint8Array): FileRead {
         said: cut(line((cells[verdict] ?? '').toWellFormed()), L.saidChars),
         right: line(of('right')),
         sure: line(of('sure')),
+        sureHeading,
         remark: typed(of('remark')),
         expert: cut(line(of('name')), L.expertChars),
       }

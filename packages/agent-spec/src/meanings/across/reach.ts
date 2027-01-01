@@ -60,9 +60,14 @@ export function mapOfOne<M extends MapForReach>(map: M, fixed: ReadonlyMap<strin
   return isChanged ? { ...map, links } : map
 }
 
+/** Whoever asks knows the pairs of this match (`withMatches` of `asked/things.ts`). */
+const hasPairs = (part: object): boolean => 'paired' in part && part.paired !== undefined
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 /** No way of a question that somebody means is longer, and a map can have thousands of links. */
 const LONGEST_WAY = 6
+
+const linksOn = (way: readonly Step[]): number => way.filter(({ link }) => link !== null).length
+const oneOf = (way: readonly Step[] | Unclear): readonly Step[] => ('ways' in way ? way.ways[0] : way)
 
 export class Reach {
   private readonly map: MapForReach
@@ -105,7 +110,7 @@ export class Reach {
     for (const part of Object.values(thing.in)) {
       const object = own(this.map.objects, part.object)
       if (object === undefined) continue
-      this.close(objectPlace(part.object), to, null, part.match === undefined ? this.closedBy(part.object, [...keyFields(part), ...(part.moved_to === undefined ? [] : [part.moved_to])], this.isSaidAlready) : { object: part.object, match: part.match })
+      this.close(objectPlace(part.object), to, null, part.match === undefined || hasPairs(part) ? this.closedBy(part.object, [...keyFields(part), ...(part.moved_to === undefined ? [] : [part.moved_to])], this.isSaidAlready) : { object: part.object, match: part.match })
       this.add(objectPlace(part.object), to, null, false)
       // a thing is there once, whatever its source says: of two rows with its key one counts, as in every question (docs/agents/questions-across.md)
       this.add(to, objectPlace(part.object), null, false)
@@ -138,7 +143,10 @@ export class Reach {
     this.add(to, from, link.id, link.many === 'from' || link.many === 'both')
   }
 
-  /** All places to which each row of `base` leads, with the shortest way, or two that are equally short. Itself has an empty way. */
+  /**
+   * All places to which each row of `base` leads, with the shortest way, or two that are equally short. Itself has an empty way. Of two that are equally short the one
+   * with fewer links is meant: the parts of a thing are the same thing, and a link leads to another one. The customer of a return is the one of the return, and not that of its order.
+   */
   from(base: Place): ReadonlyMap<Place, readonly Step[] | Unclear> {
     const before = this.known.get(base)
     if (before) return before
@@ -151,10 +159,10 @@ export class Reach {
         for (const { isMany, ...step } of this.edges.get(place) ?? []) {
           if (isMany || found.has(step.to)) continue
           const other = next.get(step.to)
-          const ways = 'ways' in way ? way : null
-          const mine = ways ? null : [...(way as readonly Step[]), step]
-          if (other === undefined) next.set(step.to, mine ?? { ways: [[...ways!.ways[0], step], [...ways!.ways[1], step]] })
-          else if (!('ways' in other)) next.set(step.to, { ways: [other, mine ?? [...ways!.ways[0], step]] })
+          const mine = 'ways' in way ? { ways: [[...way.ways[0], step], [...way.ways[1], step]] as const } : [...way, step]
+          const [links, before] = [linksOn(oneOf(mine)), other === undefined ? Number.POSITIVE_INFINITY : linksOn(oneOf(other))]
+          if (links < before) next.set(step.to, mine)
+          else if (links === before && isWay(other)) next.set(step.to, { ways: [other, oneOf(mine)] })
         }
       }
       for (const [place, way] of next) found.set(place, way)
@@ -171,6 +179,19 @@ export class Reach {
   to(base: string, object: string, over?: string): readonly Step[] | Unclear | undefined {
     const way = this.drawn(base, object, over)
     return isWay(way) && this.closedOn(way) ? undefined : way
+  }
+
+  /** The next best way to the same object over other links, which somebody else may have meant. Null: there is only one. */
+  another(base: string, object: string, over?: string): readonly Step[] | null {
+    const way = this.to(base, object, over)
+    if (!isWay(way)) return null
+    const others = way.flatMap(({ link }) => {
+      if (link === null) return []
+      const { [link]: _, ...links } = this.map.links
+      const next = new Reach({ ...this.map, links }).to(base, object, over)
+      return next === undefined ? [] : [oneOf(next)]
+    })
+    return others.toSorted((a, b) => linksOn(a) - linksOn(b))[0] ?? null
   }
 
   /** What closes the way that the map draws. Null: nothing does, or there is none. */

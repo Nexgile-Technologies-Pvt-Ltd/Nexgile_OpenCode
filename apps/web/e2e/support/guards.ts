@@ -11,6 +11,8 @@
  * `fixtures.ts` makes both automatic fixtures (`consoleGuard`, `requestGuard`).
  */
 import { originOf, type StackUrls } from './stack.ts'
+import { savesSigns } from '@nexgile/ui/from-right-looks'
+import { partsOn } from './parts.ts'
 
 /**
  * GitHub's pages a nightly run opens (`NEXGILE_E2E_NIGHTLY=1`, real GitHub): sign-in, the App's
@@ -216,6 +218,17 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
   },
 ]
 
+/**
+ * Only in a run with every part on (parts.ts). The number of what waits for a person is asked for in each of their organisations (CLI-8), and the tests
+ * share the test people: the organisation of another worker's test, which has the list off because it is about it, refuses the question, and the page counts on
+ * without it. A page does not ask its own organisation while that has no list (`useWaiting`): an ordinary run, where this stays an error, sees that.
+ */
+const WITH_EVERY_PART: typeof DEFAULT_CONSOLE_ALLOW = [{
+  pattern: /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/,
+  where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/work\/waiting$/,
+  reason: 'the organisation of another worker\'s test has no list of all work',
+}]
+
 export type Pattern = string | RegExp
 
 /**
@@ -256,6 +269,7 @@ export interface ConsoleSource {
 interface RequestLike {
   url(): string
   method(): string
+  postData?(): string | null
 }
 
 export interface RequestSource {
@@ -282,10 +296,17 @@ export interface ConsoleProblem {
   where?: string
 }
 
+const looked = new WeakSet<object>()
+/**
+ * From here on no guard notes an answer that this page is refused: its test has ended, and a program looks at it (`looksAtEnd`). Meanwhile the
+ * page goes on asking, for half a minute and more, also for what the test has just deleted. An error of its own is noted as before.
+ */
+export const isOnlyLookedAt = (page: object): void => void looked.add(page)
+
 export class ConsoleGuard {
   private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => a.where === undefined).map(a => a.pattern)
   /** Default notes that are allowed only about one address, or about none: text and address must both match. */
-  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined)
+  private readonly allowedAt = [...DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined), ...(partsOn().length > 0 ? WITH_EVERY_PART : [])]
   /** Every problem seen, allowed or not, for the test's own checks. */
   readonly seen: ConsoleProblem[] = []
 
@@ -298,7 +319,7 @@ export class ConsoleGuard {
 
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
-      if (message.type() !== 'error') return
+      if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
@@ -355,6 +376,7 @@ export class RequestGuard {
   /** Every request, in order: `METHOD url`. */
   readonly requests: string[] = []
   private readonly outside: string[] = []
+  private readonly unseen: string[] = []
 
   /** `allowed`: origins (or addresses, whose origin is taken) every test may reach. */
   constructor(allowed: readonly string[]) {
@@ -366,6 +388,7 @@ export class RequestGuard {
       const url = request.url()
       this.requests.push(`${request.method()} ${url}`)
       if (!this.isAllowed(url)) this.outside.push(url)
+      if (savesSigns(request)) this.unseen.push(`${request.method()} ${url}`)
     })
     return this
   }
@@ -390,8 +413,11 @@ export class RequestGuard {
     return this.outside.filter(url => !this.isAllowed(url))
   }
 
-  /** Throws naming every request outside the allowed origins. */
+  /** Throws naming every request outside the allowed origins, and every one that saves the signs around a name. */
   check(): void {
+    if (this.unseen.length > 0) {
+      throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
+    }
     const refused = [...new Set(this.refused())]
     if (refused.length === 0) return
     const origins = [...new Set(refused.map(url => { try { return originOf(url) } catch { return url } }))]

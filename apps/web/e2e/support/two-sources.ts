@@ -34,6 +34,8 @@ const ENTRIES = [
   { kind: 'link', content: { id: 'invoice-debtor', title: 'is for', description: 'Who has to pay it.', from: { object: 'invoice', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' } },
   { kind: 'number', content: { id: 'turnover', title: 'Turnover', description: 'All that was invoiced.', object: 'invoice', formula: 'sum(amount)', unit: 'EUR', day: 'sent_on' } },
 ] as const
+/** Each rests on what it is read from, and the others on a person: an entry of a source that is not connected is for nobody but who looks after the databases. */
+const DRAFTS = ENTRIES.map(({ kind, content }) => ({ kind, content: { source: 'table' in content ? { kind: 'database', ref: content.questions.connection, place: content.table } : { kind: 'person', ref: 'Olivia Owner' }, ...content } }))
 
 /** What is asked with the names of the map, and the same over each system by hand. */
 export const TURNOVER_BY_REGION = "select c.region, sum(i.amount) as turnover from invoice i join customer c on c.customer_no = i.customer_no where exists (select 1 from complaint t where t.account_no = c.account_no and t.state = 'open') group by c.region order by turnover desc"
@@ -68,7 +70,7 @@ export async function twoSources(page: Page, org: TestOrg): Promise<TwoSources> 
       await change(page.request, org, id, { seen: { schemas: ['sales'], tables: [] } })
       ids.push(id)
     }
-    const taken = await sendDrafts(page, org, ENTRIES as unknown as Parameters<typeof sendDrafts>[2])
+    const taken = await sendDrafts(page, org, DRAFTS)
     if (taken.added !== ENTRIES.length) throw new Error(`the map did not take them all: ${JSON.stringify(taken)}`)
     await approveAll(page, org, ENTRIES.map(({ kind, content }) => `${kind}/${content.id}`))
     return {

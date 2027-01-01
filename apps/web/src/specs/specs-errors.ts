@@ -8,7 +8,7 @@
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { FileGone } from '../host/files/file-gone'
 import { ruleSetWords } from '../rule-sets/refusal'
-import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit, unreadWords } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
 import { hostProblem } from './repo/host-words'
@@ -158,6 +158,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true, ...unanswered }
+  const unread = unreadWords(error)
+  if (unread) return unread
   const known = knownWords(code)
   if (known) return { key: known }
   // refused as things are now, for a reason this page has no words of its own for: a try again alone does not help

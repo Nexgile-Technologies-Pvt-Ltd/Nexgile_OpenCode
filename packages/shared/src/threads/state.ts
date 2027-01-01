@@ -196,8 +196,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
       // The coordinator's follow-up (message_thread) sits under the card of the thread it went to.
       return entry.from === 'coordinator' ? `card:${entry.to}` : `card:${entry.from}`
     case 'event':
-      // A reply that was stopped, or failed, sits under its message like the reply that comes after an edit or Retry.
-      if (entry.event === 'coordinator_stopped' || entry.event === 'coordinator_failed') return entry.replyTo
+      // A reply that was stopped, failed or waited for money sits under its message like the reply that comes after an edit, Retry or a larger budget.
+      if (entry.event === 'coordinator_stopped' || entry.event === 'coordinator_failed' || entry.event === 'budget_end') return entry.replyTo
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.
       // THR-17: Keep this one goes under the kept attempt's card.

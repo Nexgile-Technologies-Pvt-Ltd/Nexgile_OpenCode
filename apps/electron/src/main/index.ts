@@ -876,6 +876,7 @@ app.whenReady().then(async () => {
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
             coworkSpecs: 'account',
+            companyMap: 'account',
             chatsToCloud: 'account',
             localFolders: foldersForTheCloud,
           }

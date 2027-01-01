@@ -294,7 +294,7 @@ class Numbers {
     return false
   }
   private needsDays(spot: Spot): void {
-    for (const { noDays } of this.numbers.values()) if (noDays !== null) this.fail('not_allowed', noDays, spot)
+    for (const { noDays } of this.numbers.values()) if (noDays !== null) this.fail('not_allowed', `${noDays} Here, leave this number out and count over the tables: count(*), with EXISTS and NOT EXISTS over the days of another table.`, spot)
   }
 
   /** `during('last month')` is about the own day of each number, and everything else about columns. */
@@ -316,7 +316,7 @@ class Numbers {
         }
       }
       const expr = this.rows.condition(part)
-      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used)?.is === 'day') this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part) }
+      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used, this.scope)?.is === 'day') this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part) }
       others.push(expr)
     }
     return { spans, only: both(others), chosen }
@@ -401,7 +401,7 @@ class Numbers {
     if (part) return ofDay(part.part, part.column)
     if (expr.kind !== 'name') return this.fail('not_allowed', expr.kind === 'case' ? 'Groups of your own are not possible beside a number of several sources. Group by the column itself.' : 'A line stands for a column here, or for a part of a day such as date_trunc(\'month\').', expr)
     const column = this.scope.may(this.scope.column(expr.table, expr.name, expr), 'group', expr)
-    const type = typeOf(column.field, column.used) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
+    const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
     if (type.is === 'day') return ofDay('day', column)
     const at = this.fieldAt(column)
     return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, isPersonal: column.field.personal === true, ...wordsFor(column.field) } }

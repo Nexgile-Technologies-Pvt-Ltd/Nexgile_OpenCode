@@ -9,7 +9,7 @@ import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nex
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { changeOf, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
 import type { RowsPart } from '../../../data-connections/ask.ts'
-import { checkInWords, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
+import { checkInWords, restsSaid, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
 import { emailTranslator } from '../../../notifications/email/templates/layout.ts'
 
 /** Why an answer is not for everybody in the channel. `rights`: what it needs is not open for all of them. */
@@ -181,12 +181,13 @@ export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { i
   const number = card.value === null ? null : `${withUnit(card.value, card.unit)}${change ? `, ${said(String(emailTranslator()(change.key, change.values)))}` : ''}`
   const list = rows.map(({ label, value }) => `- ${said(label, 100)}: ${value === null ? 'nothing' : withUnit(value, card.unit)}`).join('\n')
   const asked = said(card.question, 200)
-  const about = `${asked.replace(/[\s?？!.]+$/, '')}${card.period ? `, ${said(card.period, 120)}` : ''}${/[?？]\s*$/.test(asked) ? '?' : '.'} Out of **${said(card.connection, 100)}**, ${plain(timeIn(card.askedAt!, timeZone))}.`
+  const { beside, below, from } = restsSaid(card, timeZone)
+  const about = `${asked.replace(/[\s?？!.]+$/, '')}${card.period ? `, ${said(card.period, 120)}` : ''}${/[?？]\s*$/.test(asked) ? '?' : '.'}${from === null ? ` Out of **${said(card.connection, 100)}**, ${plain(timeIn(card.askedAt!, timeZone))}.` : ''}`
   const words = partInWords(part)
   const only = to === 'all' ? (words !== null ? `Only what everybody in this channel may see: ${words}.` : card.ownRows || isLess ? 'Only what everybody in this channel may see.' : null)
     : card.ownRows ? `${plain(OWN_ROWS)}${words === null ? '' : `: ${words}`}.` : null
   return {
-    text: lines(aside, number, list, more > 0 && `And ${more} more in the app.`, (card.differs ?? []).slice(0, 3).map((one) => said(one, 400)).join('\n'), about, only, plain(checkInWords(card.check, card.unit))),
+    text: lines(aside, number, beside, list, more > 0 && `And ${more} more in the app.`, (card.differs ?? []).slice(0, 3).map((one) => said(one, 400)).join('\n'), about, from, below, only, plain(checkInWords(card.check, card.unit))),
     agent, ...(chart && { chart }),
     buttons: [...(to === 'all' && (isLess || only !== null) ? [meButton(id)] : []), openButton(link), ...(hasTable ? [{ label: WRONG_LABEL, choice: `dx:${id}` }] : [])],
   }
@@ -225,7 +226,8 @@ const NO: Readonly<Record<DataNoAnswer['why'], string>> = {
 }
 /** There is no number. In a channel nothing is said of what is somewhere else, because nobody there knows it from here. */
 export function noNumber({ result, reasons, no }: Pick<MapAnswer, 'result' | 'reasons' | 'no'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
-  const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') : no === null ? null : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
+  const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') 
+    : no === null ? null : no.why === 'away' && no.source !== undefined && to === 'me' ? `“${said(no.source, 100)}” does not answer now. Try it again in a moment.` : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
   return {
     text: lines(aside, '**I have no number for this.**', why),
     agent,

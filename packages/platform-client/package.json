@@ -9,6 +9,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./ask-lines": "./src/ask-lines.ts",
     "./build-server": "./src/build-server.generated.ts",
     "./company-map-routes": "./src/company-map-routes.ts",
     "./computer-line": "./src/computer-line.ts",

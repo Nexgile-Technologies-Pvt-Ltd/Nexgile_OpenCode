@@ -68,7 +68,7 @@ export function AgentHelpersView({ saved, canEdit, busy, done, problem, onSave, 
               setChosen(Number(event.target.value))
               onChange()
             }}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {NUMBERS.map(n => (
               <option key={n} value={n}>

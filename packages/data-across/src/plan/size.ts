@@ -9,6 +9,8 @@ export interface Size {
   rows: number | null
   /** So many it has at least: nothing in the question or in the rights of the person chooses among its rows. Null: something does, or nobody knows. */
   surely: number | null
+  /** So many of its rows fit, and only those can give a key. Somebody has counted them. Null: nobody has. */
+  fits: number | null
 }
 
 /** Which share of the rows is left when those of another table choose among them. */
@@ -26,9 +28,10 @@ function share(expr: Expr, known: (expr: Expr) => number | null): number {
   }
 }
 
-export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string) => number | null): Size {
+export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string) => number | null, counted?: ReadonlyMap<string, number>): Size {
+  const fits = (tables.length === 1 && chosen.length === 0 ? counted?.get(tables[0]!.table.id) : undefined) ?? null
   const counts = tables.map(({ table }) => rowsOf(table.id))
-  if (counts.some((count) => count === null)) return { rows: null, surely: null }
+  if (counts.some((count) => count === null)) return { rows: null, surely: null, fits }
   const most = Math.max(...(counts as number[]))
   /** With the number of one customer there is one of them, and of its orders as many as a customer has. With the numbers of three there are three. */
   const byKey = (expr: Expr): number | null => {
@@ -38,7 +41,7 @@ export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string
   }
   const conditions = [...where, ...tables.flatMap(({ table }) => everyOf(table.seen.where)), ...tables.flatMap(({ on }) => on?.only ?? [])]
   const rows = Math.max(1, Math.round(conditions.reduce((left, expr) => left * share(expr, byKey), most) * CHOSEN ** chosen.length))
-  return { rows: most === 0 ? 0 : rows, surely: conditions.length + chosen.length === 0 && tables.length === 1 ? most : null }
+  return { rows: most === 0 ? 0 : rows, surely: conditions.length + chosen.length === 0 && tables.length === 1 ? most : null, fits }
 }
 
 /** `6.2 million`, `80,000` */

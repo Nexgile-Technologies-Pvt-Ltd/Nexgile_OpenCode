@@ -24,9 +24,9 @@ export const rows = (): Rows => ({
     order('105', '9', '2026-12-24', 'done', 'shop', 'EUR', '7.77'),
   ],
   'order-line': [
-    { order_no: '100', line_no: '1', product_no: 'A', pieces: '2' }, { order_no: '100', line_no: '2', product_no: 'B', pieces: '1' },
-    { order_no: '101', line_no: '1', product_no: 'A', pieces: '5' }, { order_no: '102', line_no: '1', product_no: 'B', pieces: '3' },
-    { order_no: '103', line_no: '1', product_no: 'B', pieces: '100' }, { order_no: '104', line_no: '1', product_no: 'A', pieces: '1' },
+    { order_no: '100', line_no: '1', product_no: 'A', pieces: '2', net_amount: '80.10' }, { order_no: '100', line_no: '2', product_no: 'B', pieces: '1', net_amount: '20' },
+    { order_no: '101', line_no: '1', product_no: 'A', pieces: '5', net_amount: '200' }, { order_no: '102', line_no: '1', product_no: 'B', pieces: '3', net_amount: '200' },
+    { order_no: '103', line_no: '1', product_no: 'B', pieces: '100', net_amount: '999.99' }, { order_no: '104', line_no: '1', product_no: 'A', pieces: '1', net_amount: '50' },
   ],
   article: [{ product_no: 'A', group: 'desk', cost: '10.50' }, { product_no: 'B', group: 'floor', cost: '20' }],
   letter: [

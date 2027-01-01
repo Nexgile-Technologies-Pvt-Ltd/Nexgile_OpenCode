@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input'
 import { ownUseOfHost } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
 import { useInOrder } from '@/hooks/useInOrder'
+import { FieldsForRole } from '@/components/ui/fields-for-role'
 
 /** Rows a breakdown shows before "Show all". */
 const FIRST_ROWS = 5
@@ -137,7 +138,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
           <label className="block text-label font-medium text-foreground" htmlFor="project-cost-limit">
             {t('projectUsage.costLimit')}
           </label>
-          <div className="flex flex-wrap items-center gap-2">
+          <FieldsForRole channel="projects:update" className="flex min-w-0 flex-wrap items-center gap-2">
             <Input
               id="project-cost-limit"
               value={limitText}
@@ -155,7 +156,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
                 {t('projectUsage.removeLimit')}
               </Button>
             )}
-          </div>
+          </FieldsForRole>
           {problemText
             ? <div role="alert" className="text-label-sm text-destructive">{problemText}</div>
             : <div className="text-label-sm text-tertiary">{t('projectUsage.costLimitHint')}</div>}

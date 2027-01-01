@@ -2836,6 +2836,33 @@ The base tables:
 - `0828_company_wrong_answers.sql` (DRF-5, ["This is wrong"](company-map-wrong-answers.md)) adds `company_wrong_answers` and `company_wrong_said`, both on the tenant convention with `guest_limit`: an answer about data
   that somebody called wrong, how it was counted, and which change of the company map the agent found for it; and what each person said of it, once for each person. The answer itself is not kept. The same question waits
   there once at a time, and so does the same change. Expand only: new tables, which the previous release does not know.
+- `0830_company_map_home.sql` (USE-9, [a repository as the home of the map](company-map-as-code.md#a-repository-as-the-home-of-the-map)) adds `company_map_homes` and `company_map_home_files`, on the tenant
+  convention with `guest_limit`: the repository, the branch and the folder in which the files of the company map lie, how far the two are, and which entry each file is. No word of an entry stands there. To
+  `company_map_entries` it adds `beside`: changes wait beside what counts, so the entry is among those to decide. It has what each of them rests on, because only whoever may see one of them is told. Expand only: two new tables, and a column that can be empty.
+- `0831_spec_map_reads.sql` (USE-5, [words of the company map in Specs](../specs/terms.md#words-of-the-company-map)) adds `spec_map_reads`, on the tenant convention with `area_limit`: which entries of the
+  company map a document uses, in which of its requirements, and the requirements that set a target for a number, as a program read them out of the revision that the row names. It holds ids and numbers of
+  requirements, and no word of the document. Gone with the document. Expand only: a new table.
+- `0832_cowork_task_messages_counted.sql` (LST-4, [limits under load](limits-under-load.md#what-was-found-and-repaired)) tells PostgreSQL that a task of `cowork_task_messages` is in one workspace and a
+  workspace in one organisation (`create statistics`), and counts the table anew. Without it a plan that is made once for every task reads all messages that the task ever kept for each new one.
+- `0833_pull_request_chats.sql` (PRQ-5, [read a pull request](read-pull-requests.md)) adds `pull_requests.agent_workspace_id`: in whose workspace the chat or the thread was that wrote a pull request which a
+  program opened, or which an agent opened in the name of a person. Null for every other one. Expand only.
+- `0834_data_turns.sql` (ACR-9, [the budget of a source](data-connections.md#the-budget-of-a-source)) adds, on the tenant convention with `guest_limit`, two tables. `data_turns`: one short line for each
+  question that waits for its turn at a source or has it, over every copy of platform-api, and only so long. `data_source_load`: how a source is at the moment, which is its work of the last hour by the
+  minute, since when it gives no answer, and whether it is slower than usual. Both go with the connection, and neither has a row, a statement or a name. `data_connections` gets `at_once`, `hour_minutes`
+  and `people_only`; `data_questions` gets `is_program`, and `studio_runtime_sources` gets `at_once`, which a Runtime tells. Expand only: new tables, and columns with a default or empty.
+- `0835_watched_pull_requests_changed.sql` (LST-6, [watches](runner-control-channel.md#watches-and-github-wakes)) adds `runner_watches.changed_at`: when something last happened to a pull request that a
+  workspace which runs waits for. Null once the workspace was told.
+- `0836_company_map_watched_numbers.sql` (USE-6, [watched numbers](company-map-watched-numbers.md)) adds `company_map_number_watches`, `company_map_number_hears` and `company_map_number_looks`, on the tenant
+  convention with `guest_limit`: which number of the company map a person watches, with its limit and its times, who hears of it besides them, and what each look found, once for each time that was due. A value
+  of a number stands there, and no row of a source. Gone with the person's membership. Expand only: new tables, which the previous release does not know.
+- `0837_references_without_an_index.sql` (no transaction) gives two references of 0833 and 0836 an index, as `0384` did for others: what names a workspace in `pull_requests`, and who hears of a watched
+  number in `company_map_number_hears`. Expand only.
+- `0838_company_map_watch_rule.sql` (USE-6, [watched numbers](company-map-watched-numbers.md)) adds `company_map_number_watches.rule_at`: since when a watch has its limit and its days, so that what it found
+  before is not read as if it had been judged by them. Null where it has always had them. Expand only: one column that is empty at first.
+- `0839_data_pages_of_the_map.sql` (USE-3, [a page over the company map](data-questions.md#a-page-over-the-company-map)) lets `data_pages.connection_id` be null for a page that asks with the names of
+  the company map, and adds `source_ids` (the connections that it reached), `kept_asked` (what each of them was asked for the kept numbers, without keys and rows) and `map_version_at`. `data_schedules`
+  gets `map_told_at`, up to which version its person was told what changed, and `data_schedule_runs` gets `away_source`, the source that did not answer at first. New is `data_page_changes_read`, on the
+  tenant convention with `guest_limit`: up to which version somebody has read what changed on such a page. Expand only: a column that may be null, new ones with a default or null, and a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2894,6 +2921,12 @@ await db.withOrg(orgId, async (tx) => {
   own condition, as `with … as materialized`, and join those (`CODE_OF_RULES` in `specs/rule-certainty.ts`: 1 second in place
   of more than 60). `lateStatistics` in `packages/db/src/testing.ts` holds a test database in that minute, so that a test shows it
   every time and not now and then.
+- A statement that takes some of what is due makes its choice once: `where id = any(array(select id … limit 20 for update skip locked))`, or
+  `with due as materialized (select … for update skip locked) update … from due` when the key has more than one column. Written as
+  `where id in (select … limit 20 for update skip locked)` or `from (select … limit 20 for update skip locked) due`, PostgreSQL may make the choice
+  again for each row, as soon as it takes the table for an empty one, and each time without the rows that the statement has changed already: it then takes
+  everything that waits. A table of things to do is an empty one most of the time. `apps/platform-api/src/__tests__/query-lists.test.ts` finds
+  that form, and `store/__tests__/late-statistics.integration.ts` of the Runtime shows it.
 - Two more guesses go wrong however long the rows are there. A table with a policy has no statistics for `like`: `path like 'agents/%'` counts as one
   row where there are thousands, and a join behind it reads the other table again for each. And after some requests a connection keeps one plan
   for all values, which knows nothing of how much this project or organisation has. So begin with the small side and look up the other one for each
@@ -2908,7 +2941,9 @@ await db.withOrg(orgId, async (tx) => {
   (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. More of that order:
   - the line of all agent jobs (`lockOrgAgentJobs`) and the lock of new test cases (`lockNewCases`), then the project's next number, then its labels;
   - a work item, the difference that it came from, its bugs, their test cases; a test run before its tests; the work items before the statuses of the board;
-  - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`).
+  - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`);
+  - the turn of the looks of a project of Studio (`takeTurns`) before its findings; the looks that begin by themselves, the orders and the findings of a Runtime
+    before the Runtime, when it is deleted (`holdWorkOf`).
 
   A job that cannot keep the order waits for less than a second, lets go and begins again (`givingWay` in `modules/storage/objects-service.ts`).
   `answeredOrWaiting` in `test/helpers/at-once.ts` is for the test of one such pair: the test holds the first row, the change waits for it, and the test
@@ -2917,6 +2952,11 @@ await db.withOrg(orgId, async (tx) => {
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/__tests__/api.integration.ts -t 'chosen by chance'` has the routes of Specs.
   In the third three people work and type in a project while an agent writes in it, and nothing of theirs may go:
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/recovery/__tests__/beside-people.integration.ts`.
+- A statement that had to wait for a row sees the newest version of that row and every other table as it was before the wait. So
+  `delete … where not exists (…)` on a limit of money took the limit from an agent that somebody had just put under it. Who decides about a
+  row by another table holds the row by a statement of its own first (`select … for update`) and looks and writes in the next one, as
+  `dropLimits` in `studio/improve/limits-store.ts` does; and whoever changes the other table holds the same row before. `oneAfterTheOther` in
+  `test/helpers/at-once.ts` is for the test of such a pair.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.
@@ -3285,6 +3325,11 @@ Channels in use:
   The name of the database leads to the new server a little later, and a connection that was made in between would stay at the copy until it
   is 30 minutes old. So the first refused change, or the next question of the readiness check, replaces every pool: `db_pool_replaced` with
   `why` `no_changes`. While the name still leads to the copy, that happens every 5 s. The change itself ends as `DbUnavailableError`.
+  The request has 503 with the reason `no_changes`, the log `db_no_changes`, and each page says that everything can still be read.
+- So a page must open then. Whatever it puts right before it reads (a state whose time is over, a look that it orders, facts that fell behind) goes into
+  `asUpkeep(tx, work)` of `packages/db/src/upkeep.ts`, which leaves it out while the transaction can only read; `onlyReads(tx)` says so where that is not
+  enough. Neither costs a question. Not for what a person asked for, and not for what closes something for somebody: that is refused until it can be written.
+  `apps/platform-api/test/only-reads.integration.ts` opens every route that reads in that state, and is red for a new one that writes first.
 - An instance whose machine is gone closes nothing either, and PostgreSQL by itself keeps what its transactions have locked for two hours
   or more. So the first transaction of each connection tells the server to look for a sign of life (`packages/db/src/let-go.ts`): the locks
   of a lost machine are free after about 25 s. The server also ends a transaction that is silent for 60 s, because its process stands

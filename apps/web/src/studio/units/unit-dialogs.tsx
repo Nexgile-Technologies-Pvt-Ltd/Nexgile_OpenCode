@@ -282,6 +282,7 @@ export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, o
             {isDeleting && value.stay.total > 0 && <p className="wrap-anywhere" data-unit-stay={value.stay.total}>{t('studio.unit.close.stay', { count: value.stay.total, number: formatNumber(value.stay.total) })} <span dir="auto" className="text-secondary">{someWords(t, value.stay)}</span></p>}
             {value.unseen > 0 && <p data-unit-unseen={value.unseen}>{t('studio.unit.close.unseen', { count: value.unseen, number: formatNumber(value.unseen) })}</p>}
             <Sight sight={value.sight} />
+            {value.chats > 0 && <p data-unit-chats={value.chats}>{t('studio.unit.close.chats', { count: value.chats, number: formatNumber(value.chats) })}</p>}
             <p>{t('studio.unit.close.people')}</p>
           </>
         )}

@@ -10,7 +10,7 @@
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { siteOf } from '../../apps/platform-api/src/modules/previews/settings.ts'
+import { siteOf } from '../../apps/platform-api/src/modules/previews/site.ts'
 
 export interface SiteNames {
   app: string

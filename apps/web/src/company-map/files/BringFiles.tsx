@@ -24,6 +24,7 @@ import { useNameInTitle } from '../../studio/project/title'
 import { CHIP } from '../Chips'
 import { entryPath, mapPath } from '../paths'
 import { comingIn, type FilesSnapshot, type FilesStore } from './files-store'
+import { File, LINE, LIST, Mistakes } from './mistakes'
 
 /** So many lines are drawn at first, and with each press more. */
 const ROWS = 30
@@ -135,7 +136,7 @@ function Compared({ snapshot, compared, slug, heading, onAgain, onTake, onAnothe
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4" data-files-compared={coming} data-files-mistakes={mistakesTotal}>
       <h3 id={id} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{title}</h3>
       <div role="status" className="empty:sr-only">{isNew && <Notice tone="info">{t('companyMap.files.isNew')}</Notice>}</div>
-      {mistakesTotal > 0 && <Mistakes compared={compared} />}
+      {mistakesTotal > 0 && <Mistakes mistakes={compared.mistakes} total={mistakesTotal} />}
       {notes.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary">{notes.map(([name, count]) => <li key={name} data-files-note={name}>{t(`companyMap.files.note.${name}`, number(count))}</li>)}</ul>}
       {entries.length > 0 && <Entries entries={entries} total={counts.new + counts.changed + counts.waits + counts.out + left} slug={slug} />}
       <footer className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border pt-4">
@@ -151,29 +152,6 @@ function Compared({ snapshot, compared, slug, heading, onAgain, onTake, onAnothe
         </div>
       </footer>
     </section>
-  )
-}
-
-const LIST = 'flex min-w-0 flex-col'
-const LINE = 'flex min-w-0 flex-col gap-1 border-t border-border py-2.5 first:border-t-0'
-const File = ({ name }: { name: string }) => <bdi className="font-mono text-label-sm wrap-anywhere">{written(name)}</bdi>
-
-function Mistakes({ compared: { mistakes, mistakesTotal } }: { compared: CompanyMapFilesCompared }) {
-  const t = useMapText()
-  const [rows, setRows] = useState(ROWS)
-  return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-destructive p-3 sm:p-4">
-      <ul role="list" className={LIST}>
-        {mistakes.slice(0, rows).map(({ file, line, field, message }, at) => (
-          <li key={at} className={LINE} data-files-mistake={file}>
-            <span className="text-secondary wrap-anywhere"><File name={file} />{line !== null && <> · {t('companyMap.files.line', { line: formatNumber(line) })}</>}{field !== '' && <> · <bdi className="font-mono text-label-sm">{written(field)}</bdi></>}</span>
-            <span lang="en" dir="auto" className="wrap-anywhere">{written(message)}</span>
-          </li>
-        ))}
-      </ul>
-      {mistakes.length > rows && <MoreButton reading={false} onMore={() => setRows(rows + ROWS)} className="self-start" data-files-more="mistakes">{t('companyMap.model.showMore', { count: mistakes.length - rows, number: formatNumber(mistakes.length - rows) })}</MoreButton>}
-      {mistakesTotal > mistakes.length && rows >= mistakes.length && <p className="text-label-sm text-secondary">{t('companyMap.files.moreMistakes', { count: mistakesTotal - mistakes.length, number: formatNumber(mistakesTotal - mistakes.length) })}</p>}
-    </div>
   )
 }
 

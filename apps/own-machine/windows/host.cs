@@ -26,6 +26,7 @@ using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 static class Host
 {
@@ -164,9 +165,42 @@ static class Host
             DirectoryEntry user = Find(computer, name);
             if (user == null) return;
             string sid = SidOf(name).Value;
+            string home = HomeOf(sid);
             computer.Children.Remove(user);
-            // its profile; a file of it may be held open for a moment
-            for (int tries = 0; tries < 10 && !Native.DeleteProfile(sid, null, null) && Marshal.GetLastWin32Error() != 2; tries++) Thread.Sleep(500);
+            // Its profile. A file of it may be held open for a moment; and where a program of ours was killed, nobody gave back the part of the registry that
+            // Windows loaded from it.
+            for (int tries = 0; tries < 20; tries++)
+            {
+                LetGoOfRegistry(sid);
+                if (Native.DeleteProfile(sid, null, null) || Marshal.GetLastWin32Error() == 2) break;
+                Thread.Sleep(500);
+            }
+            int error = Marshal.GetLastWin32Error();
+            if (home != null && Directory.Exists(home)) throw new Exception("The account \"" + name + "\" is gone, and its folder " + home + " is still there, because something holds it (" + error + "). Delete it after the next start of this Windows.");
+        }
+    }
+
+    // Null: the account never ran a program here, so it has none.
+    static string HomeOf(string sid)
+    {
+        using (RegistryKey key = Registry.LocalMachine.OpenSubKey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\" + sid))
+            return key == null ? null : key.GetValue("ProfileImagePath") as string;
+    }
+
+    static void LetGoOfRegistry(string sid)
+    {
+        foreach (string name in new string[] { sid + "_Classes", sid })
+        {
+            using (RegistryKey key = Registry.Users.OpenSubKey(name)) if (key == null) continue;
+            ProcessStartInfo how = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "reg.exe"), "unload HKU\\" + name);
+            how.UseShellExecute = false;
+            how.CreateNoWindow = true;
+            how.RedirectStandardOutput = how.RedirectStandardError = true;
+            using (Process reg = Process.Start(how))
+            {
+                // two short lines at most, which its pipes hold
+                if (!reg.WaitForExit(10000)) reg.Kill();
+            }
         }
     }
 
@@ -344,6 +378,7 @@ static class Starter
     public static int Start(string name, string password, string folder, string[] command)
     {
         IntPtr token = IntPtr.Zero;
+        IntPtr registry = IntPtr.Zero;
         string desktop = "";
         int session = name == null ? -1 : SessionOf(name);
         if (name == null)
@@ -361,6 +396,7 @@ static class Starter
             profile.Flags = 1; // no window when something is wrong
             profile.UserName = name;
             if (!Native.LoadUserProfile(token, ref profile)) throw new Win32Exception(Marshal.GetLastWin32Error(), "the profile of \"" + name + "\" could not be loaded: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            registry = profile.Profile;
         }
 
         IntPtr job = Native.CreateJobObject(IntPtr.Zero, null);
@@ -400,6 +436,8 @@ static class Starter
         Native.GetExitCodeProcess(process.Process, out code);
         // with the job ends what the program left behind
         Native.CloseHandle(job);
+        // else Windows holds the files of the account's registry until it starts again
+        if (registry != IntPtr.Zero) Native.UnloadUserProfile(token, registry);
         return code;
     }
 
@@ -454,6 +492,8 @@ static class Native
     public static extern bool CreateProcessAsUser(IntPtr token, string program, StringBuilder line, IntPtr processSecurity, IntPtr threadSecurity, bool inherit, int flags, IntPtr environment, string folder, ref StartupInfo startup, out ProcessInfo process);
     [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool LoadUserProfile(IntPtr token, ref ProfileInfo profile);
+    [DllImport("userenv.dll", SetLastError = true)]
+    public static extern bool UnloadUserProfile(IntPtr token, IntPtr profile);
     [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool DeleteProfile(string sid, string path, string computer);
     [DllImport("userenv.dll", SetLastError = true)]

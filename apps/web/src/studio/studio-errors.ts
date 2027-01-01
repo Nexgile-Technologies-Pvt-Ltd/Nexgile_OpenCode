@@ -5,7 +5,7 @@
 import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
-import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf, wasDoneUnread } from '../shell/errors'
 import { writtenMeanwhile } from './opened'
 
 export interface StudioProblem {
@@ -49,8 +49,8 @@ export const unitProblem = (error: unknown): StudioProblem | null => {
   return key === undefined ? null : { key }
 }
 
-/** Nobody answered. What was asked for may have been done: only what is there now says whether. */
-export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '')
+/** Nobody answered, or nobody can read the answer. What was asked for may have been done: only what is there now says whether. */
+export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '') || wasDoneUnread(error)
 
 /** The service was not there or had too much to do. The same can work a moment later. */
 export const isPassing = (error: unknown): boolean => {
@@ -124,7 +124,8 @@ export function studioProblem(error: unknown): StudioProblem {
   if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'cloud.errors.unavailable' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

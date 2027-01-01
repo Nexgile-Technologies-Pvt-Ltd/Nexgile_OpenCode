@@ -15,7 +15,7 @@ import { Tabs } from '../../ui/Tabs.tsx'
 import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../address.ts'
 import { type Kept, useKept } from '../kept.ts'
 import { useBaseDesk } from '../use-base-desk.ts'
-import { type OneBase, standsOutside, stateOf } from '../words.ts'
+import { listOf, type OneBase, standsOutside, stateOf } from '../words.ts'
 import { BackToBases } from './BackToBases.tsx'
 import { BackToRelease } from './BackToRelease.tsx'
 import { Decision } from './Decision.tsx'
@@ -39,7 +39,7 @@ export interface OfBase {
 
 const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', facts: 'bases.tab.facts', who: 'bases.tab.who', versions: 'bases.tab.versions' }
 /** Each part comes when somebody opens it, so none makes the others larger. */
-const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'inside', 'sending')).Documents }
+const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'bases.adding', 'inside', 'sending')).Documents }
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
 const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).HowSearched }
 const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.problem', 'inside', 'pieces', 'sending')).TestSearch }
@@ -53,7 +53,7 @@ const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
   graph: { path: 'knowledge-bases/facts-graph', load: async () => (await withLateTexts(import('./GraphOfFacts.tsx'), 'bases', 'bases.facts', 'bases.graph', 'changes', 'setting')).GraphOfFacts },
   changes: { path: 'knowledge-bases/facts-changes', load: async () => (await withLateTexts(import('./ChangedThere.tsx'), 'bases', 'bases.facts', 'bases.graph')).ChangedThere },
 }
-const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
+const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'bases.form', 'inside', 'sending')).WhoMay }
 const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).Versions }
 const PARTS: Record<Tab, { path: string; load(): Promise<ComponentType<OfBase>> }> = { '': DOCUMENTS, sources: SOURCES, how: HOW, test: TEST, facts: FACTS, who: WHO, versions: VERSIONS }
 
@@ -65,7 +65,7 @@ const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: '
 
 export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: string; id: string; tab: string; part: string }) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   usePlace()
   const known = useAnswer('knowledge_bases.get', { params: { area: area.id, base: id } }, { every: (last) => (last?.state === 'reads' ? 3_000 : 30_000) })
   const { adding } = useBaseDesk(area.id, id, me)
@@ -126,6 +126,8 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
             <StandsOutside area={area} base={base}>{t('bases.outside.questions')}</StandsOutside>
           ) : standsOutside(base) && tab === 'facts' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.facts')}</StandsOutside>
+          ) : tab === 'facts' && !base.may.search && !base.may.change && isHere({ feature: 'knowledge_facts' }, area) ? (
+            <Notice>{t('bases.documents.notYours', { roles: listOf(language, [base.owner, ...base.editors, ...base.searchers]) })}</Notice>
           ) : tab === 'test' && part !== '' && !base.may.change ? (
             // known questions and measurements hold what stands in the documents
             <Notice>{t('bases.refused.questions', { owner: base.owner })}</Notice>

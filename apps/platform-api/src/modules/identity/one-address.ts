@@ -16,6 +16,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { isExpectedIn } from '../company/store.ts'
 import { isPublicEmailDomain } from '../sso/public-email-domains.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 /**
  * OPS-13: new accounts one address may make in an hour (the bound is 10 an hour or stricter) of people nobody waits for.
@@ -69,8 +70,8 @@ export function mayCreateAccount(deps: Deps, ctx: RequestContext, person: string
   return async (tx) => {
     const expected = person === 'byCompany' || (person !== null && (await isExpectedIn(tx, { email: person, domain: companyDomain(person) }, new Date(deps.now()))))
     const quota = expected
-      ? await deps.rateLimitStore.hit(`auth.accounts.expected:${ctx.clientIp}`, EXPECTED_ACCOUNTS_PER_IP_HOUR, 3600)
-      : await deps.rateLimitStore.hit(`auth.accounts:${ctx.clientIp}`, ACCOUNTS_PER_IP_HOUR, 3600)
+      ? await deps.rateLimitStore.hit(`auth.accounts.expected:${networkOf(ctx.clientIp)}`, EXPECTED_ACCOUNTS_PER_IP_HOUR, 3600)
+      : await deps.rateLimitStore.hit(`auth.accounts:${networkOf(ctx.clientIp)}`, ACCOUNTS_PER_IP_HOUR, 3600)
     if (!quota.allowed) {
       deps.metrics.rateLimitRefusals.inc({ route: 'auth.accounts' })
       ctx.log.warn('New accounts from this address are over their limit', { event: 'rate_limited', reason: expected ? 'auth.accounts.expected' : 'auth.accounts' })

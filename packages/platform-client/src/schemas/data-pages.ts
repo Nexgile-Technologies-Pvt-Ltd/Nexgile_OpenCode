@@ -10,10 +10,13 @@
  * PATCH  /api/v1/orgs/:orgId/data-pages/:pageId                               data.updatePage      data.ask, and their own page or data.manage
  * DELETE /api/v1/orgs/:orgId/data-pages/:pageId                               data.deletePage      the same
  * POST   /api/v1/orgs/:orgId/data-pages/:pageId/answers                       data.openPage        data.ask; `keep` as data.updatePage
+ * PUT    /api/v1/orgs/:orgId/data-pages/:pageId/changes-read                  data.readChanges     data.ask, with the company map
  * POST   /api/v1/orgs/:orgId/data-pages/:pageId/schedules                     data.addSchedule     data.ask
  * PATCH  /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId         data.updateSchedule  their own
  * DELETE /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId         data.deleteSchedule  their own
  * POST   /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs    data.sendNow         their own
+ *
+ * A page over the company map (USE-3) keeps a question in the names of the map. It is there for who may ask each of its sources, and while `cloud.company_map` is on.
  *
  * A page is there only for who may ask its database: for all others it answers 404, with no number, no name and no word of its question. While `cloud.data_agent` is
  * off every route answers 403 `feature_disabled`.
@@ -21,7 +24,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
-import { CompanyMapVersionMark } from './company-map.ts'
+import { CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
+import { COMPANY_MAP_BECAME } from './company-map-versions.ts'
+import { AnswerFrom, AnswerMissing, AnswerNotCounted } from './data-answer-rests.ts'
 import { DATA_LIMITS } from './data-connections.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -38,6 +43,8 @@ export const DATA_PAGE_LIMITS = {
   /** Channels to choose from. */
   rooms: 200,
   points: 500,
+  /** Of what changed in the company map, so many are named. */
+  changes: 3,
 } as const
 
 // ── the card ────────────────────────────────────────────────────────────────
@@ -67,6 +74,10 @@ export const DataAnswerCard = z.strictObject({
   ownRows: z.literal(true).optional(),
   /** ONE-5: systems that do not say the same about it: both values, which one counts, and who can decide where nobody has. */
   differs: z.array(Text).max(20).optional(),
+  /** ACR-6: each source with its time and its rows, which rows found no partner in another one, and where nobody could count that. */
+  from: z.array(AnswerFrom).max(20).optional(),
+  missing: z.array(AnswerMissing).max(20).optional(),
+  notCounted: z.array(AnswerNotCounted).max(20).optional(),
   /** ACR-3: it was asked with the names of the company map, over the sources that `connection` names. `id`: the whole question, whose plan can be opened. */
   across: z.strictObject({ id: Id }).optional(),
   /** There is a company map, and this statement is not out of it. */
@@ -79,6 +90,8 @@ export const DataAnswerCard = z.strictObject({
   checkedNumber: z.string().max(200).optional(),
   /** Approved numbers that the question names and that were not taken. */
   notTaken: z.strictObject({ numbers: z.array(z.strictObject({ id: z.string().max(200), title: z.string().max(300) })).max(20), why: Text.nullable() }).optional(),
+  /** USE-3: the sources do not have all rows of these times any more: their numbers are from `at`, as the map counted then. */
+  older: z.strictObject({ labels: z.array(Text).min(1).max(DATA_PAGE_LIMITS.points), at: z.string().max(40) }).optional(),
 })
 export type DataAnswerCard = z.infer<typeof DataAnswerCard>
 
@@ -87,7 +100,7 @@ export type DataAnswerCard = z.infer<typeof DataAnswerCard>
  * not be seen any more. `changed`: a table or a column is not there any more, or has another name (CMP-8); `message` says which. `stopped`: what it rests on, such as a number of the company map, gives no answer now, and `message` says why. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
  */
 export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const
-export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text })
+export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text, /** Which one of several sources is away. */ source: z.string().max(200).optional() })
 export type DataNoAnswer = z.infer<typeof DataNoAnswer>
 
 // ── pages ───────────────────────────────────────────────────────────────────
@@ -97,7 +110,9 @@ export const DATA_PAGE_OPENS = ['again', 'kept'] as const
 export type DataPageOpens = (typeof DATA_PAGE_OPENS)[number]
 
 const Entry = z.strictObject({
-  id: Id, title: z.string().max(DATA_LIMITS.titleChars), connection: Connection, opensWith: z.enum(DATA_PAGE_OPENS), keptAt: Timestamp, createdBy: Person, createdAt: Timestamp, updatedAt: Timestamp, version: Version,
+  id: Id, title: z.string().max(DATA_LIMITS.titleChars),
+  /** Null: it is a page over the company map, and `sources` has what it asks. */
+  connection: Connection.nullable(), sources: z.array(Connection).max(50).optional(), opensWith: z.enum(DATA_PAGE_OPENS), keptAt: Timestamp, createdBy: Person, createdAt: Timestamp, updatedAt: Timestamp, version: Version,
   /** The person's own orders by the clock that go on. */
   schedules: z.number().int().min(0),
   may: z.strictObject({ change: z.boolean() }),
@@ -122,9 +137,19 @@ const RoomOf = z.strictObject({ id: Id, name: z.string().max(300).nullable(), pr
 export const DataGoesTo = z.union([z.strictObject({ to: z.literal('me') }), z.strictObject({ to: z.literal('chat'), program: z.strictObject({ id: Id, name: z.string().max(300) }).nullable() }), z.strictObject({ to: z.literal('channel'), room: RoomOf.nullable() })])
 export type DataGoesTo = z.infer<typeof DataGoesTo>
 
+/** USE-3: something of the company map that a page goes by, and that means something else since the page was made. */
+export const DataPageChange = CompanyMapKey.extend({
+  title: z.string().max(400), became: z.enum(COMPANY_MAP_BECAME),
+  /** The version that changed it last, and what whoever approved it wrote beside it. */
+  version: CompanyMapVersionMark, note: z.string().max(2_000).nullable(),
+  /** This person has said that they read it. */
+  isRead: z.boolean(),
+})
+export type DataPageChange = z.infer<typeof DataPageChange>
+
 /** CMP-7: with which version of the company map it was worked out. Not there: with words of its own. */
 const mapVersion = CompanyMapVersionMark.optional()
-export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable(), mapVersion })
+export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable(), /** The source that did not answer, when it came later because of it. */ awaySource: z.string().max(200).optional(), mapVersion })
 export type DataScheduleRun = z.infer<typeof DataScheduleRun>
 export const DataSchedule = z.strictObject({
   id: Id, when: DataWhen, time: Time, timeZone: z.string().max(100), goesTo: DataGoesTo, whenAway: z.enum(DATA_WHEN_AWAY),
@@ -144,6 +169,10 @@ export const DataPage = Entry.extend({
   mapVersion,
   /** CMP-8: what these numbers rest on gives no answer now, such as a number of the company map whose column is gone. */
   stopped: DataNoAnswer.optional(),
+  /** Of a page over the map: what it goes by means something else since the page was made. Its numbers are worked out as the map says it now, the older ones too. */
+  changes: z.array(DataPageChange).max(DATA_PAGE_LIMITS.changes).optional(),
+  /** So many more changed. */
+  moreChanges: z.number().int().min(1).optional(),
 })
 export type DataPage = z.infer<typeof DataPage>
 
@@ -191,6 +220,8 @@ export const DATA_PAGE_ROUTES = {
   'data.openPage': defineRoute({
     id: 'data.openPage', method: 'POST', path: `${at}/:pageId/answers`, params: OfPage, body: z.strictObject({ keep: z.boolean().default(false) }), response: z.strictObject({ page: DataPage, card: DataAnswerCard.nullable(), no: DataNoAnswer.nullable() }), answerSeconds: 110, ...people,
   }),
+  /** This person has read what changed in the company map, up to this version. It is not said to them again. */
+  'data.readChanges': defineRoute({ id: 'data.readChanges', method: 'PUT', path: `${at}/:pageId/changes-read`, params: OfPage, body: z.strictObject({ upTo: Timestamp }), response: Answer, ...people }),
   /** Where this person can have an answer sent to, beside the app and email. */
   'data.places': defineRoute({
     id: 'data.places', method: 'GET', path: '/api/v1/orgs/:orgId/data-places', params: Org,

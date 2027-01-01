@@ -44,8 +44,33 @@ const known = new Map<Language, Known>()
 /** Those of the pages that somebody has opened. From then on every language comes with them. */
 const wanted = new Set<LateTexts>()
 
+const lacks = (key: string | undefined, language: Language): string => `There is no text ${key} in ${language}`
+/** What stands there for a key without a text: nothing, because that is an error, which a test should meet before anybody reads it. */
+const refuse = (key: string | undefined, language: Language): never => { throw new Error(lacks(key, language)) }
+
+/** A word of the Runtime that the page has no text for. */
+export const plainWord = (word: string): string => word.replaceAll('_', ' ')
+
+const told: Record<string, string> = {}
+/**
+ * The same on the page of a person. Many keys end with a word of the Runtime (`checks.kind.${kind}`), and a page that was opened before the Runtime was replaced
+ * meets words that are newer than itself. It shows the word then, and goes on: whoever writes an answer there keeps what they have written. It is the first part
+ * of the key under which there is nothing: behind it can stand the name of a text that each kind has, such as `title`. Without a key nobody knows the word any more (`inWords` keeps it).
+ */
+export function ownWord(key = '–', language: Language, locale: Locale): string {
+  if (!told[key]) {
+    console.error(lacks(key, language))
+    let begins = ''
+    told[key] = plainWord(key.split('.').find((part, at, all) => {
+      begins += `${part}.`
+      return at === all.length - 1 || !Object.keys(locale).some((one) => one.startsWith(begins))
+    })!)
+  }
+  return told[key]
+}
+
 /** Texts from any file. A key without a text or a place without its value is an error: nobody should read either on a page. */
-export function makeTexts(language: Language, locale: Locale): Texts {
+export function makeTexts(language: Language, locale: Locale, missing: typeof ownWord = refuse): Texts {
   const plural = new Intl.PluralRules(language)
   const number = new Intl.NumberFormat(language)
   return {
@@ -53,7 +78,7 @@ export function makeTexts(language: Language, locale: Locale): Texts {
     t(key, values = {}) {
       const names = typeof values.count === 'number' ? [`${key}_${plural.select(values.count)}`, key] : [key]
       const name = names.find((one) => Object.hasOwn(locale, one))
-      if (name === undefined) throw new Error(`There is no text ${names[0]} in ${language}`)
+      if (name === undefined) return missing(key, language, locale)
       return locale[name]!.replace(/\{\{(\w+)\}\}/g, (_, place: string) => {
         const value = values[place]
         if (value === undefined) throw new Error(`The text ${name} needs the value ${place}`)
@@ -67,7 +92,7 @@ export function makeTexts(language: Language, locale: Locale): Texts {
 /** All texts of a language, or those of a start with the files of the others. */
 export function learn(language: Language, texts: Locale, files: LateFiles | null = null): void {
   const locale = { ...texts }
-  known.set(language, { locale, texts: makeTexts(language, locale), files, late: new Set() })
+  known.set(language, { locale, texts: makeTexts(language, locale, files ? ownWord : refuse), files, late: new Set() })
 }
 
 async function loadLate(language: Language): Promise<void> {

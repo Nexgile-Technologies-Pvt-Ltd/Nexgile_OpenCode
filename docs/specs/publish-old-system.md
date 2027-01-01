@@ -71,7 +71,8 @@ Where the tickets and change requests of the project were [compared with its rul
 is: the ticket, how well it fits, whether a person said so, and its days. What stands in a file of Knowledge that only some may open is left out for everybody.
 
 In Excel a text never becomes a formula: one that begins with a sign such as `=` gets an apostrophe before it. A text that is longer than a cell can hold
-(32,767 signs) ends with a sentence that says so, and is whole in the other forms.
+(32,767 signs) ends with a sentence that says so, and is whole in the other forms. On paper each page begins with the headings. A sheet that is too wide for one
+page goes on beside it, with the first column again.
 
 ## Who stands in the files
 

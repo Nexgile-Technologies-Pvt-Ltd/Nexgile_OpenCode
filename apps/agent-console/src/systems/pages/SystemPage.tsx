@@ -45,7 +45,7 @@ export interface OfSystemProps {
 }
 
 /** Its texts are as many as those of a page, and few people open it. */
-const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'connections.setUp', 'proofs')).CheckPage
+const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'proofs')).CheckPage
 
 export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; tab: string }) {
   const { t } = useTexts()
@@ -159,7 +159,7 @@ function TestAll({ area, connections, refresh }: { area: string; connections: re
       <Button look="main" disabled={state === 'asks'} onClick={() => void test()}>
         {t('connections.test.all')}
       </Button>
-      <Said when={state} className="text-label empty:hidden">
+      <Said isResult when={state} className="text-label empty:hidden">
         {state instanceof Lost ? t('connections.test.unsure') : typeof state === 'object' ? t('connections.test.all.done', { count: state.done }) : null}
       </Said>
     </>

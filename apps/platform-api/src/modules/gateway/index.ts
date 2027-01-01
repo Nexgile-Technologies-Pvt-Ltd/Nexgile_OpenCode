@@ -59,6 +59,7 @@ import { createGatewayMetrics, type ConnectionKind, type GatewayMetrics, type To
 import { closeConnection, closeInstanceRows, reserveConnection, TOUCH_INTERVAL_MS, touchConnections } from './registry.ts'
 import { DESKTOP_WORKSPACES_FLAG, hasTokenInQuery, msUntilExpiry, readTokenHandshake, TOKEN_FLAG_CHECK_MS, tokenFailure, wantsTokenConnection } from './token.ts'
 import { tlsCaReader } from './upstream.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export { GATEWAY_CLOSE_CODES } from '@nexgile/platform-client'
 export { CLOSE } from './close-codes.ts'
@@ -521,7 +522,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       metrics.tokenHandshakeFailures.inc({ reason: 'disabled' })
       return refuseToken(new ApiError('feature_disabled', undefined, { details: { flag: DESKTOP_WORKSPACES_FLAG } }), 'feature_disabled')
     }
-    const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`]])
+    const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${networkOf(clientIp)}`]])
     if (limited) return refuseToken(limited, 'rate_limited')
     metrics.upgrades.inc({ kind: 'token', outcome: 'accepted' })
     return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url)), fromRequest(req, clientIp, config.trustProxyHops)) }
@@ -572,7 +573,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
       const limited = await upgradeRateRefusal([
         ['user', UPGRADES_PER_MINUTE_PER_USER, `user:${user.userId}`],
-        ['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`],
+        ['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${networkOf(clientIp)}`],
       ])
       if (limited) return refuse(requestLog, requestId, { error: limited, outcome: 'rate_limited' }, user.userId)
 

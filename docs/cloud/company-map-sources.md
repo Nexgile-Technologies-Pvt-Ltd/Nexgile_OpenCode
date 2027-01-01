@@ -18,7 +18,19 @@ Whoever looks after the databases finds more there:
 - **Not in Cowork** and **Not in a Runtime** stand at a source that only one of them reaches, with a link to where the other way is added.
 - **Waits for your word** has what may be one, and what is not in the list yet ([below](#for-who-looks-after-it)).
 - **Change** sets the name, the sentence, who is responsible, and who sees a source that only Runtimes reach. Where Cowork has a way, who sees it is set at the database.
-- **Same as another one** joins two by hand, **Take it away** at a way takes them apart again, and with **Take out** one that is not needed any more leaves the list.
+- **Same as another one** joins two by hand, **Take it away** at a way takes them apart again, and **Take out** takes one that is not needed any more out of the list. That button is there when nothing leads to the source any more: end its connection first, under **Settings**, **Databases**.
+
+## Connect one
+
+For who looks after the databases. It takes about five minutes when the account is there: one that can only read, made for this alone.
+
+1. Open **Map**, **Sources** and press **Connect a source**. Under **In Cowork** press **Connect a database**, when the platform can reach the system, or [a relay in your network](data-connections.md#a-database-inside-your-network) can. Under **Through a Runtime** press **Open the Runtimes** for a system that only your own network reaches, or of another kind ([how](../agents/connect-studio.md#the-databases-of-an-area)).
+2. In the form choose the kind of system, give it the name that people use, such as `crm`, one line that says what is in it, its address and the account. Press **Connect**. An account that can change something is refused.
+3. Under **What may be seen** tick the schemas and tables that may be asked, and press **Save**. Until then the source says **Nothing chosen yet**, and nobody can ask it.
+4. Go back to **Map**, **Sources**. The source stands there with **Ready**. Press its name. **What is in it** has its tables and columns, with their keys.
+5. Does **Waits for your word** ask whether two are one? Say so there, before entries are written: the map then has one source for the system and not two.
+
+What comes next is [the draft](company-map-drafts.md), or [the first entry](company-map-entries.md#write-an-entry).
 
 ## For who looks after it
 
@@ -36,9 +48,11 @@ Two names of one machine are not noticed (a second name, or an address on one si
 
 **Who sees a source.** Where Cowork has a way, its rule decides: whoever may ask that database sees the source, also when a Runtime reaches it too. A source that only Runtimes reach is for those who look after the databases, until you open it for everybody who may ask databases, or for some people. Nobody else finds its name, a count or a hint. If two sources are joined, and somebody may ask only one of them, they see that one alone, with its own name, and nothing at it changes when the two are joined or taken apart.
 
-**Who sees which rows.** At a source that Cowork reaches, whoever looks after the databases also says whose its rows are, table by table, and tries it as somebody: the same two cards as under **Settings**, **Databases** ([who sees which rows](data-rows.md)). If a source has two connections in Cowork, each has its own choice.
+**Who sees which rows.** At a source that Cowork reaches, whoever looks after the databases also says whose its rows are, table by table, and tries it as somebody: the same two cards as under **Settings**, **Databases** ([who sees which rows](data-rows.md)). If a source has two connections in Cowork, each has its own choice. Beside them stands how many ways around it were tried, and how many get through: the numbers are those of [the list of tries](../security/company-map-tries.md), and each try is a test.
 
 **What is in a source.** The names of its schemas, tables and columns with their types, comments, keys and links to other tables, and how many rows a table has, as the database itself believes. Cowork reads them once a day, and when somebody presses **Check**. Where Cowork has no way, they are what the Runtime told. Where it has one, nobody but those who look after the databases hears what a Runtime tells of the same database, not even how many tables it has, also while Cowork has not read it yet. Columns that are hidden and tables that nobody chose follow the settings of the database. No row is read for this, and none is kept.
+
+**How many questions it gets.** Each way says how many questions it asks at once: Cowork for all people, orders by the clock and programs together, as its [budget](data-connections.md#the-budget-of-a-source) says, and a Runtime by its own setting `at_once`. The two do not know of each other, so a source with two ways can get both numbers at the same time. The page says so, and then you can lower one. It also says since when a source gives no answer, and when it answers slower than usual and therefore gets fewer questions.
 
 **Take a source out.** That works when Cowork has no database for it any more, and when no entry of the map stands on it. Its key is never given to another source, so that no entry means another system one day.
 
@@ -104,4 +118,5 @@ The job `company_sources.due` takes in once a minute what was connected while th
 ## For who runs it
 
 - **Limits:** 1,000 sources for an organisation, 20 ways for a source ([limits](limits.md)).
+- **What the sources of everybody get from us** is at `/metrics`, always by `kind` (`person`, `program`) and never with the name of an organisation or a source: `data_turns_total{kind,outcome}` counts the questions that stood in line by what became of them (`taken`, `late`, `away`, `hour`, `people_only`, `gone`, `stopped`), `data_turn_wait_seconds{kind}` how long they waited, and `data_source_work_seconds_total{kind}` how long the sources worked for us. `data_sources_slow{system}` is how many get fewer questions at once because they are slower than usual. What they read, and how each question ended, stands beside it ([runbook](../runbooks/company-map.md#dashboard)).
 - **Switch it off:** `cloud.company_map` ([runbook](../runbooks/kill-switches.md)). The list and its routes are gone at once; the databases of Cowork and the Runtimes work on.

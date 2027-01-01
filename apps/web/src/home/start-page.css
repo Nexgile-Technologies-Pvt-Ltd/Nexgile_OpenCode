@@ -6,10 +6,9 @@
 .start h1 { max-width: 18ch; font-size: clamp(2rem, 4.4vw, 3.375rem); font-weight: 650; line-height: 1.08; letter-spacing: -.045em; outline: none; text-wrap: balance; }
 .start-line { margin-top: .875rem; color: var(--text-secondary); font-size: clamp(1rem, 1.5vw, 1.1875rem); line-height: 1.5; }
 
-.start-box { overflow: hidden; margin-top: 1.75rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 1.5rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
+.start-box { overflow: hidden; margin-top: 1.75rem; border: 1px solid var(--border-control); border-radius: 1.5rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
 .start-box:focus-within { border-color: var(--area); }
 /* The box is the field of Studio's start: its edge can be seen while it is empty, and it says when one writes in it. */
-.start[data-area='studio'] .start-box { border-color: var(--border-control); }
 .start[data-area='studio'] .start-box:has(> textarea:focus-visible) { outline: 2px solid var(--area); outline-offset: -1px; }
 @media (forced-colors: active) { .start-box:focus-within { outline: 2px solid Highlight; } }
 .start-box textarea { display: block; width: 100%; min-height: 8.5rem; max-height: 22rem; padding: 1.5rem 1.5rem 1rem; resize: none; background: transparent; font-size: 1.25rem; line-height: 1.9375rem; outline: none; field-sizing: content; }

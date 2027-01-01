@@ -494,11 +494,15 @@ async function aDatabase(ctx: TwoOrgContext) {
   await ctx.world.t.admin`
     insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
     values (${ctx.orgA.id}, ${page}, ${id}, ${`Secret page ${n}`}, ${`select 1 from ${table}`}, ${JSON.stringify(DATA_LOOK)}::text::jsonb, 'again', '{}'::jsonb, ${'0'.repeat(64)}, ${now}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`insert into data_page_changes_read (org_id, page_id, person_id, map_version_at, read_at) values (${ctx.orgA.id}, ${page}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
   await ctx.world.t.admin`
     insert into data_schedules (org_id, id, page_id, person_id, days, minute, time_zone, goes_to, when_away, next_at, created_at, updated_at)
     values (${ctx.orgA.id}, ${schedule}, ${page}, ${ctx.members.A.admin.userId}, ${'{1}'}::smallint[], 480, 'UTC', 'me', 'later', ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
   await ctx.world.t.admin`
     insert into data_schedule_runs (org_id, id, schedule_id, due_at, state, ended_at, created_at) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${schedule}, ${now}, 'sent', ${now}, ${now})`
+  // ACR-9: a question of A that waits for its turn there, and how the source is
+  await ctx.world.t.admin`insert into data_turns (org_id, id, connection_id, user_id, is_program, asked_at, seen_at, limit_ms) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${id}, ${admin}, false, ${now}, ${now}, 60000)`
+  await ctx.world.t.admin`insert into data_source_load (org_id, connection_id, work, away_since, tried_at) values (${ctx.orgA.id}, ${id}, '{}'::jsonb, ${now}, ${now})`
   return { id, question, note, table, page, schedule, ids: [id, name, question, note, table, page, `Secret page ${n}`, schedule] }
 }
 /** What A's admin asked the company map (USE-10), counted in a database of A. */
@@ -5599,6 +5603,22 @@ function companyMapFixture(request: { entry?: true; makes?: true; namesNothing?:
   }
 }
 
+/** USE-9: the company map of A has its home in a repository of A. `isChosen`: the request names that repository. */
+function companyMapHomeFixture({ isChosen = false }: { isChosen?: boolean }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { repoId, fullName } = await aInstallation(ctx)
+      const [folder, commit, at] = [`a-secret-folder-${++n}`, n.toString(16).padStart(40, 'a'), new Date(ctx.world.clock.now)]
+      const request = { state: 'open', branch: 'nexgile/company-map', commit, before: null, files: {}, number: 7, url: `https://github.com/${fullName}/pull/7`, wants: '', entries: 1, isTakenOver: false }
+      await ctx.world.t.admin`delete from company_map_homes where org_id = ${A(ctx)}`
+      await ctx.world.t.admin`
+        insert into company_map_homes (org_id, repository_id, branch, folder, chosen_by, chosen_at, commit_id, next_at, asked_at, request) values (${A(ctx)}, ${repoId}, 'main', ${folder}, ${ctx.members.A.admin.userId}, ${at}, ${commit}, ${at}, ${at}, ${request}::json)`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId }, ...(isChosen && { body: { repositoryId: repoId, folder } }) })
+      return { input: make(A(ctx)), ids: [repoId, fullName, folder, commit], ...(isChosen && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** CMP-6: a term of A that says something else than an entry of A's company map, with what became of it. */
 function companyMapNoteFixture(request: { row?: true; query?: (word: string) => Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -5724,6 +5744,30 @@ function companyMapVersionFixture(request: { query?: (name: string, at: string) 
     },
   }
 }
+
+/** USE-6: a number of A that A's Admin watches, with somebody who hears it, a look, and a channel. */
+function companyMapWatchedFixture(request: { of: 'number' | 'watch'; query?: Record<string, string>; body?: (number: string) => unknown }): IsolationFixture {
+  const base = companyMapNumberFixture({ of: 'number' })
+  return {
+    setup: async (ctx) => {
+      const made = await base.setup!(ctx)
+      const number = (made.input.params as { numberId: string }).numberId
+      const { admin, editor } = ctx.members.A
+      const [watch, look, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date()]
+      const { admin: sql } = ctx.world.t
+      await sql`insert into company_map_number_watches (org_id, id, person_id, number_id, days, rule, rule_limit, twice, quiet_days, hourly, week_days, minute, time_zone, tells_me, meaning, next_at, created_at, updated_at)
+        values (${A(ctx)}, ${watch}, ${admin.userId}, ${number}, 7, 'under', '95', false, 1, false, '{1,2,3,4,5}', 420, 'UTC', true, ${'a'.repeat(64)}, ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
+      await sql`insert into company_map_number_hears (org_id, id, watch_id, user_id) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${watch}, ${editor.userId})`
+      await sql`insert into company_map_number_looks (org_id, id, watch_id, due_at, state, value, ended_at, created_at) values (${A(ctx)}, ${look}, ${watch}, ${now}, 'told', '93.1', ${now}, ${now})`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.of === 'watch' && { watchId: watch }) }, ...(request.of === 'number' && !request.body && { query: { numberId: number, ...request.query } }), ...(request.body && { body: request.body(number) }),
+      })
+      // the id of a number is a word that the map of B can have as well: only a watch is a thing of A
+      return { input: make(A(ctx)), ids: [...made.ids, watch, look, '93.1'], ...(request.of === 'watch' && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+const WATCH_BODY = { days: 7, rule: { is: 'under', limit: '95' }, leastRows: null }
 
 /** USE-9: an approved number of A's company map, and a token of A that may ask it. */
 function companyMapNumberFixture(request: { of: 'list' | 'number' | 'token'; body?: unknown }): IsolationFixture {
@@ -8115,6 +8159,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'data.ask': dataFixture(({ table }) => ({ body: { title: 'What A has', statement: `select * from ${table}` } })),
   'data.estimate': dataFixture(({ table }) => ({ body: { statement: `select * from ${table}` } })),
   'data.questions': dataFixture(),
+  'data.costs': dataFixture(() => ({ query: { days: '7' } })),
   // the workspace is A's; the question in it is of a database of A
   'data.workspaceQuestions': {
     setup: async (ctx) => {
@@ -8157,6 +8202,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'data.updatePage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { expectedVersion: 1, title: 'B was here' } })),
   'data.deletePage': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
   'data.openPage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: {} })),
+  'data.readChanges': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { upTo: '2027-01-01T08:00:00.000Z' } })),
   'data.places': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
   'data.addSchedule': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'UTC', goesTo: { to: 'me' }, whenAway: 'later' } })),
   'data.updateSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule }, body: { expectedVersion: 1, isPaused: true } })),
@@ -8165,6 +8211,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // USE-10: what somebody of A asked the company map
   'companyMap.ask.start': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.ask': { setup: async (ctx) => { const { id, ids } = await aMapQuestion(ctx); return { input: { params: { orgId: A(ctx) }, body: { id: Bun.randomUUIDv7(), question: 'What does A have?' } }, ids, mixed: { params: { orgId: B(ctx) }, body: { id: Bun.randomUUIDv7(), question: 'What does A have?', follows: id } } } } },
+  // USE-2: B hears of its own organisation alone
+  'companyMap.places': { setup: async (ctx) => ({ input: {}, ids: [A(ctx), ctx.orgA.slug], expect: 200 }) },
   'companyMap.ask.questions': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.ask.forgetAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.draftRuns.list': mapDraftFixture(({ orgId }) => ({ params: { orgId } })),
@@ -8186,6 +8234,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.match.answers': mapMatchFixture(),
   'companyMap.match.back': mapMatchFixture({ back: true, body: {} }),
   'companyMap.quality.get': knownQuestionFixture(),
+  'companyMap.quality.load': { setup: async (ctx) => { const { ids } = await aQuestionAcross(ctx); return { input: { params: { orgId: A(ctx) } }, ids } } },
   'companyMap.quality.questions': knownQuestionFixture(() => ({ query: { query: 'Secret' } })),
   'companyMap.quality.add': knownQuestionFixture(({ source }) => ({ body: { id: Bun.randomUUIDv7(), question: 'What does A have?', known: { kind: 'number', is: '1' }, sources: [source] } })),
   'companyMap.quality.change': knownQuestionFixture(({ id, source }) => ({ of: { questionId: id }, body: { question: 'B was here', known: { kind: 'number', is: '1' }, sources: [source], seen: 1 } })),
@@ -10083,6 +10132,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.terms.update': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: TERM_OF_B })),
   'specs.terms.delete': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id } })),
   'specs.terms.meanings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // USE-5: the words of A's company map for the documents of A's project, and A's terms beside the map
+  'specs.mapWords.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.mapWords.targets': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.terms.onMap': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: { do: 'propose', revision: 1 } })),
+  'specs.orgTerms.onMap': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: { do: 'propose', revision: 1 } })),
   'specs.orgTerms.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
   'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),
@@ -11696,6 +11750,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapFiles.entry': companyMapFixture({ entry: true }),
   'companyMapFiles.keep': companyMapFixture({ entry: true, makes: true, body: () => ({ content: { title: 'Kept by B' } }) }),
   'companyMapFiles.leave': companyMapFixture({ entry: true }),
+  'companyMapHome.get': companyMapHomeFixture({}),
+  'companyMapHome.choose': companyMapHomeFixture({ isChosen: true }),
+  'companyMapHome.look': companyMapHomeFixture({}),
+  'companyMapHome.leave': companyMapHomeFixture({}),
   'companyMapGraph.get': companyMapFixture({ namesNothing: true }),
   'companyMapGraph.place': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ view: 'none', places: [{ key: `object/${id}`, x: 40, y: 40 }] }) }),
   'companyMapGraph.here': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ window: crypto.randomUUID(), entry: `object/${id}` }) }),
@@ -11711,6 +11769,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapVersions.back': companyMapVersionFixture({ body: (at) => ({ to: at, seen: at }) }),
   'companyMapVersions.uses': companyMapVersionFixture({ query: (entries) => ({ entries }) }),
   'companyMapVersions.values': companyMapVersionFixture({ body: (at) => ({ id: 'a-secret-number', before: { at }, after: { at } }) }),
+  'companyMapWatched.list': companyMapWatchedFixture({ of: 'number' }),
+  'companyMapWatched.people': companyMapWatchedFixture({ of: 'number', query: { search: '' } }),
+  'companyMapWatched.try': companyMapWatchedFixture({ of: 'number', body: (numberId) => ({ numberId, ...WATCH_BODY, isHourly: false, timeZone: 'UTC', hasOthers: false }) }),
+  'companyMapWatched.add': companyMapWatchedFixture({ of: 'number', body: (numberId) => ({ id: Bun.randomUUIDv7(), numberId, ...WATCH_BODY, twice: false, quietDays: 1, when: { days: [1] }, time: '07:00', timeZone: 'UTC', me: true, people: [], rooms: [] }) }),
+  'companyMapWatched.one': companyMapWatchedFixture({ of: 'watch' }),
+  'companyMapWatched.change': companyMapWatchedFixture({ of: 'watch', body: () => ({ expectedVersion: 1, isPaused: true }) }),
+  'companyMapWatched.remove': companyMapWatchedFixture({ of: 'watch' }),
+  'companyMapWatched.lookNow': companyMapWatchedFixture({ of: 'watch' }),
   'companyMapNumbers.list': companyMapNumberFixture({ of: 'list' }),
   'companyMapNumbers.value': companyMapNumberFixture({ of: 'number' }),
   'companyMapNumbers.ofToken': companyMapNumberFixture({ of: 'token' }),
@@ -11883,6 +11949,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.runtimes.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B' } }, ids: [] }) },
   'studio.runtimes.get': studioRuntimeFixture(),
   'studio.runtimes.rename': studioRuntimeFixture({ name: 'Renamed by B' }),
+  'studio.runtimes.lookAtDelete': studioRuntimeFixture(),
   'studio.runtimes.delete': studioRuntimeFixture(),
   'studio.runtimes.newCode': studioRuntimeFixture(),
   'studio.runtimes.takeBack': studioRuntimeFixture(),

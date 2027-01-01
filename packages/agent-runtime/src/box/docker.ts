@@ -4,7 +4,7 @@
  *
  * Whoever reaches a Docker Engine is an administrator of its machine. So only the service of the boxes speaks to it, and never the Runtime.
  */
-import { connect, type Socket } from 'node:net'
+import { connect, isIPv6, type Socket } from 'node:net'
 import { type BoxMaker, BOX_USER, GVISOR_THREADS, type MadeFor, type MakerOptions, memoryOf, NoBox, type OpenBox, OWN_PROCESSES, SHARED, TEMPORARY } from './maker.ts'
 import { SECCOMP, SECCOMP_OF_WORKBENCH } from './seccomp.ts'
 import type { BoxWay } from '../contracts/index.ts'
@@ -29,7 +29,7 @@ export class DockerBoxes implements BoxMaker {
   constructor(private readonly options: DockerOptions) {
     this.way = options.gvisor === null ? 'container' : 'gvisor'
     const url = new URL(options.address)
-    this.place = url.protocol === 'unix:' ? { path: url.pathname } : { host: url.hostname, port: Number(url.port || 2375) }
+    this.place = url.protocol === 'unix:' ? { path: url.pathname } : { host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port || 2375) }
   }
 
   async check(signal: AbortSignal): Promise<void> {
@@ -136,7 +136,7 @@ export class DockerBoxes implements BoxMaker {
     let response: Response
     let text: string
     try {
-      response = await fetch('path' in this.place ? `http://docker${API}${path}` : `http://${this.place.host}:${this.place.port}${API}${path}`, {
+      response = await fetch('path' in this.place ? `http://docker${API}${path}` : `http://${isIPv6(this.place.host) ? `[${this.place.host}]` : this.place.host}:${this.place.port}${API}${path}`, {
         method,
         signal: signal ? AbortSignal.any([signal, time]) : time,
         // the engine is on this machine, whatever proxy the company has: `false` is the one word with which Bun asks none

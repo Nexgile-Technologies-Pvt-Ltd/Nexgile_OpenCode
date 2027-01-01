@@ -14,6 +14,7 @@ import { SPECS_MCP_LIMITS } from './mcp-tools.ts'
 import { BIDI_CONTROLS_MESSAGE, noBidiControls, Slug } from './schemas/common.ts'
 import { COMPANY_MAP_KINDS } from './schemas/company-map.ts'
 import { DATA_ACROSS_LIMITS } from './schemas/data-across.ts'
+import { AnswerFrom } from './schemas/data-answer-rests.ts'
 import { DATA_LIMITS } from './schemas/data-connections.ts'
 
 export const MAP_MCP_LIMITS = {
@@ -106,6 +107,8 @@ export const DataAskOutput = z.strictObject({
   askedAt: z.string(),
   version: Version,
   sources: z.array(z.string()),
+  /** ACR-6: each system with its time and its rows, and how far behind it is where it is a copy. What found no partner stands under `say`. */
+  from: z.array(AnswerFrom),
   /** `number`: the approved number of the map that stands there as it is, and nothing that was worked out beside it. */
   columns: z.array(z.strictObject({ name: z.string(), kind: z.string(), unit: z.string().nullable(), number: z.string().nullable() })),
   note: z.string(),

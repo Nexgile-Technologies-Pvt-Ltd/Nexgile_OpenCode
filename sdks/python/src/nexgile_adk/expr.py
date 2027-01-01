@@ -25,7 +25,7 @@ __all__ = [
     "Column", "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
     "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
-    "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
+    "min_of", "minutes_between", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
     "pick", "round_to",
     "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between",
 ]  # fmt: skip
@@ -529,6 +529,11 @@ def max_of(*values: Operand) -> Expr:
 def days_between(start: Operand, end: Operand) -> Expr:
     """How many days the end is after the start, by the calendar: below zero when it is before."""
     return _call("days_between", start, end)
+
+
+def minutes_between(start: Operand, end: Operand) -> Expr:
+    """How many minutes the end is after the start, each of them without its seconds: below zero when it is before. Hours are this ``/ 60``."""
+    return _call("minutes_between", start, end)
 
 
 def today() -> Expr:

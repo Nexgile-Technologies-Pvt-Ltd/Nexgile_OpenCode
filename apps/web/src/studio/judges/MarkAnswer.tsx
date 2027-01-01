@@ -159,7 +159,7 @@ function Marks({ scale, value, onChange, least, most, disabled, question }: { sc
       {points && <ul className="flex min-w-0 list-disc flex-col gap-0.5 ps-5 text-label-sm marker:text-accent">{points.map((point, index) => <li key={index} dir="auto" className="wrap-anywhere">{point}</li>)}</ul>}
       <div className={levels ? 'flex min-w-0 flex-col gap-1' : 'flex min-w-0 flex-wrap gap-2'}>
         {Array.from({ length: most - least + 1 }, (_, index) => least + index).map((result) => (
-          <label key={result} className={`flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 ${value === result ? 'border-accent-solid bg-accent-tint' : 'border-border'}`}>
+          <label key={result} className={`flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 ${value === result ? 'border-accent bg-accent-tint' : 'border-border'}`}>
             <input type="radio" name={id} value={result} checked={value === result} onChange={() => onChange(result)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-mark={result} />
             <span dir="auto" className="min-w-0 wrap-anywhere">{levels ? t('studio.judges.mark.level', { number: formatNumber(result), text: levels[result - 1] }) : points ? t('studio.judges.mark.points', { number: formatNumber(result), most: formatNumber(most) }) : resultWords(t, { kind: 'yes_no' }, result)}</span>
           </label>

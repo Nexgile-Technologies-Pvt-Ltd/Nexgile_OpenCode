@@ -86,6 +86,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/schedules-killed.integration.ts': 371,
   'apps/agent-runtime/src/__tests__/salesforce-killed.integration.ts': 311,
   'infra/load/cowork/walk.integration.ts': 300,
+  'infra/load/company-map/walk.integration.ts': 295,
   'apps/platform-api/test/area-routes.integration.ts': 298,
   'apps/agent-runtime/src/__tests__/studio-improving-killed.integration.ts': 296,
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,
@@ -305,11 +306,14 @@ interface FileResult {
   ms: number
 }
 
+/** So many tests of a file go beside each other, where it says so (`test.concurrent`), and not Bun's twenty: each may have a whole program with eight connections, and a server of PostgreSQL gives 97. */
+const MOST_BESIDE = 10
+
 /**
  * How one file is run. A test or a hook without a time of its own may take half a minute and not Bun's five seconds: the first file after a new
  * migration makes the database that the others copy, and that alone takes longer than five seconds on a busy machine.
  */
-export const testCommand = (file: string): string[] => [process.execPath, 'test', '--timeout', '30000', `./${file}`]
+export const testCommand = (file: string): string[] => [process.execPath, 'test', '--timeout', '30000', '--max-concurrency', String(MOST_BESIDE), `./${file}`]
 
 /** Runs one file. Its output goes to this process's as it comes, or with `whole` in one piece once the file is done. */
 async function runFile(file: string, sink: string[], env: Record<string, string | undefined>, whole = false): Promise<FileResult> {

@@ -8,7 +8,7 @@
  * - A project has one change under way at a time (409 `other_change`): two of them could want other words for the same rule.
  * - Whoever changes one holds its row. Audit entries and activity hold ids, codes and counts, never a word.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import {
   WORD_CHANGE_LIMITS,
   type CreateWordChangeBody,
@@ -128,7 +128,7 @@ export async function createChange(tx: OrgTx, ctx: SpecsContext, env: TermsEnv, 
 export async function changeOf(tx: OrgTx, projectId: string, id: string, at: Date, opts: { lock?: boolean } = {}): Promise<ChangeRow> {
   const change = await readChange(tx, id, { projectId, ...opts })
   if (!change) throw new ApiError('not_found')
-  await settleProposed(tx, id, at)
+  await asUpkeep(tx, () => settleProposed(tx, id, at))
   return change
 }
 
@@ -340,7 +340,7 @@ export const changeJson = async (tx: OrgTx, change: ChangeRow, viewer: WordChang
 
 export async function changesOfProject(tx: OrgTx, projectId: string, viewer: WordChangesViewer, at: Date): Promise<WordChanges> {
   const changes = await listChanges(tx, projectId)
-  for (const change of changes.slice(0, 1)) await settleProposed(tx, change.id, at)
+  for (const change of changes.slice(0, 1)) await asUpkeep(tx, () => settleProposed(tx, change.id, at))
   return { changes: await changesJson(tx, changes, viewer), mayChange: viewer.enabled && viewer.mayChange, enabled: viewer.enabled }
 }
 

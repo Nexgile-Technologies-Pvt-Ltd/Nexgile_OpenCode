@@ -13,7 +13,7 @@ import { clockAt, parseMoment, writeDay } from '@nexgile/agent-spec/expr'
 import { checkNumber, checkRows } from '@nexgile/agent-spec/meanings'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import { ASKING, CLOCKS, columnOf, CONDITIONS, different, FIELDS, FORMULAS, holds, madeUp, objectOf, parsed, ROWS, worksOut, type Value, type World } from './meanings-world.ts'
+import { ASKING, CLOCKS, columnOf, CONDITIONS, different, FIELDS, FORMULAS, holds, madeUp, objectOf, parsed, rowsOn, worksOut, type Value, type World } from './meanings-world.ts'
 
 /** A server with a place of its own for this run. */
 export interface MeaningsServer {
@@ -46,6 +46,8 @@ export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsSer
   const sql = QUESTION_SQL[engine]
   const types = TYPES[engine]
   const OBJECT = objectOf(engine)
+  /** The rows that are in the table of this system. */
+  const inside = rowsOn(engine)
   const world: World = { ignoresCapitals: IGNORES_CAPITALS.includes(engine), clocks: CLOCKS }
   const table = `orders_${randomBytes(3).toString('hex')}`
   let server: MeaningsServer
@@ -80,7 +82,7 @@ export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsSer
     const names = Object.keys(FIELDS) as (keyof typeof FIELDS)[]
     const place = `${sql.quoted(server.schema)}.${sql.quoted(table)}`
     await server.run(`create table ${place} (${names.map((name) => `${sql.quoted(columnOf(engine, name))} ${typeOf[name]}`).join(', ')})`)
-    for (const row of ROWS) await server.run(`insert into ${place} (${names.map((name) => sql.quoted(columnOf(engine, name))).join(', ')}) values (${names.map((name) => cell(name, row[name]!)).join(', ')})`)
+    for (const row of inside) await server.run(`insert into ${place} (${names.map((name) => sql.quoted(columnOf(engine, name))).join(', ')}) values (${names.map((name) => cell(name, row[name]!)).join(', ')})`)
     opened = typeof server.url === 'string' ? openDatabase({ url: server.url, name: 'made-up' })! : server.url()
     const { tables, notRead } = await opened.reader.describe([{ schema: server.schema, name: table }])
     expect(notRead).toEqual([])
@@ -98,7 +100,7 @@ export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsSer
     const rows = await opened.connection.query(`select f.${sql.quoted('id')} as ${sql.quoted('id')} from ${writer.from()} where ${where}`, writer.values)
     return rows.map(({ id }) => Number(id)).sort((a, b) => a - b)
   }
-  const idsHere = (text: string): number[] => { const expr = parsed(text); return ROWS.filter((row) => holds(expr, row, world)).map(({ id }) => Number(id)) }
+  const idsHere = (text: string): number[] => { const expr = parsed(text); return inside.filter((row) => holds(expr, row, world)).map(({ id }) => Number(id)) }
 
   describe('conditions', () => {
     test('each one takes the rows that it says, and no text of it stands in the query', async () => {
@@ -135,7 +137,7 @@ export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       const wrong: unknown[] = []
       for (const [formula, where] of FORMULAS) {
         const { value, checked } = await numberFor(formula, where)
-        const here = worksOut(checked.formula!, checked.where ? ROWS.filter((row) => holds(checked.where!, row, world)) : ROWS, world)
+        const here = worksOut(checked.formula!, checked.where ? inside.filter((row) => holds(checked.where!, row, world)) : inside, world)
         const there = value && Number(written(value, 15))
         const isSame = there === null || here === null ? there === here : Math.abs(there - here) <= 1e-9 * Math.max(1, Math.abs(here))
         if (!isSame) wrong.push({ formula, where, there, here })
@@ -145,7 +147,7 @@ export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsSer
 
     test('no cent is lost, and the days of an answer begin at midnight of the company', async () => {
       const sum = (await numberFor('sum(net)')).value!
-      const cents = ROWS.reduce((all, { net }) => all + (net === null ? 0n : BigInt(String(net).replace('.', ''))), 0n)
+      const cents = inside.reduce((all, { net }) => all + (net === null ? 0n : BigInt(String(net).replace('.', ''))), 0n)
       expect(written(sum, 6)).toBe(`${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`.replace(/\.?0+$/, ''))
       const ofDay = async (day: string) => written((await numberFor('count()', undefined, { day: 'placed', known: { from: day, to: day, is: '0' } })).value!, 0)
       expect([await ofDay('2027-01-01'), await ofDay('2027-01-02'), await ofDay('2027-03-31')]).toEqual(['7', '7', '7'])
@@ -157,7 +159,7 @@ export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsSer
     const { approved: _approved, ...content } = OBJECT as typeof OBJECT & { approved?: unknown }
     const order = entry('object', { ...content, table: `${server.schema}.${table}`, questions: { connection: 'made-up', rows: [], time_zone: CLOCKS.to } })
     const number = (id: string, more: object) => entry('number', { id, title: id, object: 'order', formula: 'sum(net)', where: 'state != "cancelled"', unit: 'EUR', day: 'placed', ...more })
-    const here = worksOut(parsed('sum(net)'), ROWS.filter((row) => holds(parsed('state != "cancelled" and placed >= 2027-01-01 and placed <= 2027-12-31'), row, world)), world)!.toFixed(2)
+    const here = worksOut(parsed('sum(net)'), inside.filter((row) => holds(parsed('state != "cancelled" and placed >= 2027-01-01 and placed <= 2027-12-31'), row, world)), world)!.toFixed(2)
     const known = (is: string, more: object = {}) => ({ known: { from: '2027-01-01', to: '2027-12-31', is, ...more } })
     const entries = [
       order, number('right', known(here)), number('rounded', known(Number(here).toFixed(0))), number('wrong', known('4812330.10')), number('nothing', { formula: 'average(net)', known: { from: '2001-01-01', to: '2001-12-31', is: '5' } }),

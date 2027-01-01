@@ -18,7 +18,6 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { createInterface } from 'node:readline/promises'
 import { MACHINE_KEY, type MachineGraphicsCard, type MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
 import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
@@ -35,6 +34,7 @@ import { defaultName } from './line.ts'
 import { consoleLog, errorWords } from './log.ts'
 import { MACHINE_LABEL } from './machine.ts'
 import { Programs, thisProgram } from './programs.ts'
+import { saysWord } from './question.ts'
 import { FOLDER, folderOf, Problem, readSettings, SETTINGS_FILE, takeProxy, type CompanyProxy, type Settings } from './settings.ts'
 import { ENDS_WITH_INPUT, HOPELESS, supervise } from './supervisor.ts'
 import { VERSION } from './version.ts'
@@ -162,19 +162,10 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   say('They cannot read the files of other people, and reach the network only as your organisation allows.')
   say('But workspaces here are not held apart from each other, and a program in one can use the processors, the memory and the disk of the whole machine.')
   say('So use a machine that has no other task, and give it only to people whom you trust.')
-  if (!switches.has('yes') && !(await saysWord('yes', 'Type "yes" to go on: '))) return null
+  if (!switches.has('yes') && !(await saysWord('yes'))) return null
   await closeFolder(settings.folder, system)
   if (!(await account.isThere())) await account.ready()
   return nativeFacts(settings, system)
-}
-
-async function saysWord(word: string, question: string): Promise<boolean> {
-  const asked = createInterface({ input: process.stdin, output: process.stdout })
-  const answer = await asked.question(question)
-  asked.close()
-  if (answer.trim().toLowerCase() === word) return true
-  say('Nothing was changed.')
-  return false
 }
 
 async function pair(command: Command, file: string, folder: string): Promise<number> {
@@ -386,7 +377,7 @@ async function remove({ switches }: Command, folder: string): Promise<number> {
   const [containers, volumes, networks] = [await list(['ps', '--all', '--quiet', '--filter', mine]), await list(['volume', 'ls', '--quiet', '--filter', mine]), await list(['network', 'ls', '--filter', mine, '--format', '{{.Name}}'])]
   say(`This takes ${volumes.length} disk${volumes.length === 1 ? '' : 's'} of workspaces with everything on them, the snapshots, the images and ${folder} off this machine.`)
   say('What was not pushed to your Git server is lost. Remove the machine on the page "Your own machines", too.')
-  if (!switches.has('yes') && !(await saysWord('remove', 'Type "remove" to go on: '))) return 1
+  if (!switches.has('yes') && !(await saysWord('remove'))) return 1
   if (containers.length > 0) await dockerCall(machineDocker, ['rm', '--force', ...containers], { ok: ['not_found'], timeoutMs: 300_000 })
   for (const network of networks.filter((n) => n !== OUTSIDE)) await dockerCall(machineDocker, ['network', 'rm', network], { ok: ['not_found'] })
   if (networks.includes(OUTSIDE)) await dockerCall(machineDocker, ['network', 'rm', OUTSIDE], { ok: ['not_found'] })
@@ -407,12 +398,17 @@ async function removeWithoutDocker(system: NativeSystem, isSure: boolean, folder
   const disks = namesIn(at.disks).filter((name) => !name.endsWith('.new')).length
   say(`This stops the service, and takes ${disks} disk${disks === 1 ? '' : 's'} of workspaces with everything on them, the snapshots, the account "${ACCOUNT[system]}" with its home folder, and ${folder} off this machine.`)
   say('What was not pushed to your Git server is lost. Remove the machine on the page "Your own machines", too.')
-  if (!isSure && !(await saysWord('remove', 'Type "remove" to go on: '))) return 1
+  if (!isSure && !(await saysWord('remove'))) return 1
   await removeService(system)
   if (await askOrWaits(folder, 'status')) throw new Problem('The service is gone, and another nexgile-machine still runs with this folder. Stop it first.')
   for (const name of namesIn(at.runners)) await stopKeeper(join(at.runners, name), 5)
-  await removeNative({ folder }, system)
+  const left = await removeNative({ folder }, system).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err)))
+  // also when something of the account stayed: what the workspaces wrote goes
   rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
+  if (left !== null) {
+    bad(left)
+    return 1
+  }
   good('Everything is gone.')
   say(`What is left: ${[dirname(SETTINGS_FILE), INSTALLED[system].program].filter((path) => existsSync(path)).join(', ') || 'nothing'}`)
   return 0

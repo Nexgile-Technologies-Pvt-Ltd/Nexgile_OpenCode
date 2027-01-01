@@ -9,6 +9,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { savedAt } from '../support/downloads.ts'
 import { platformClient } from '../support/platform.ts'
 import { alone } from '../support/alone.ts'
@@ -449,6 +450,7 @@ test('the report and its file say the same as the page, and a repair of weeks ag
   await expect(page.locator('[data-report-bars]')).toHaveAttribute('data-report-bars', '6')
   await inBothThemes(page)
   await shot(page, 'report')
+  expect(await lostOnPaper(page)).toEqual([])
   const about = Number((await sum('avoided').locator('[data-sum-value]').innerText()).replace('about ', ''))
 
   const saving = page.waitForEvent('download')
@@ -504,6 +506,8 @@ test('what each role sees: a viewer changes nothing, an auditor reads every find
     await expect(page.locator(`[data-audited="${finding.id}"]`)).toContainText('help-desk')
     await inBothThemes(page)
     await shot(page, 'auditors')
+    // whoever checks the work of agents often wants it on paper
+    expect(await lostOnPaper(page)).toEqual([])
     const saving = page.waitForEvent('download')
     await press(page, 'audit-file').click()
     const text = await readFile(await savedAt(await saving), 'utf8')

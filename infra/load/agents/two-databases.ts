@@ -201,6 +201,19 @@ export class TwoDatabases {
     await this.answers(this.first, this.port)
   }
 
+  /**
+   * A dump of one database of this server, restored into a new one, as the daily backup and `infra/dr/restore-db.ts` do it: read by the role that may only read for a backup, so that a table without
+   * a policy for it fails here too. `snapshot`: what a transaction sees that is still open (`pg_export_snapshot()`), for whoever compares the two.
+   */
+  async restored(from: string, to: string, snapshot?: string): Promise<void> {
+    const dump = `/tmp/${to}.dump`
+    const login = '-h 127.0.0.1 -U postgres'
+    await this.first.inside('sh', '-ec', [
+      `pg_dump ${login} --role=nexgile_backup --format=custom --enable-row-security${snapshot ? ` --snapshot=${snapshot}` : ''} --file=${dump} ${from}`, `createdb ${login} ${to}`,
+      `pg_restore ${login} --no-owner --exit-on-error -d ${to} ${dump}`, `rm -f ${dump}`,
+    ].join('\n'))
+  }
+
   async close(): Promise<void> {
     await this.preparing.catch(() => {})
     for (let number = 1; number <= this.count; number++) {

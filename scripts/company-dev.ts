@@ -23,7 +23,7 @@ import { refuseOutsideDevelopment } from '../infra/dev/guard.ts'
 import { docker, ERP_DATABASE, installInMySql, installInSqlServer, markInMySql, markInSqlServer, startMySql, startSqlServer, stateOf, SUPPORT_DATABASE, whyNoDocker } from '../infra/dev/company/containers.ts'
 import { addressOf, ask, installInPostgres, LOGINS, markIn, markOf, removeFromPostgres, SCHEMAS, SOURCES, type SystemName, SYSTEMS, TRUTH } from '../infra/dev/company/install.ts'
 import { FIXED_NUMBER } from '../infra/dev/company/numbers.ts'
-import { type Answer, answersOf, ASKERS, askSql, isSame, type Match, needsNumbers, type Question, readQuestions, readUnanswerable } from '../infra/dev/company/questions.ts'
+import { type Answer, answersOf, ASKERS, askSql, isSame, needsNumbers, type Question, readQuestions, readUnanswerable } from '../infra/dev/company/questions.ts'
 import type { Serving } from '../infra/dev/company/serve.ts'
 import { type Company, makeCompany, type Size, SIZES } from '../infra/dev/company/truth.ts'
 import { type Cluster, clusterExists, clusterOwner, clusterUrl, listening, lockOf, makeCluster, otherOwner, releaseStaleLock, startCluster, stopCluster } from './agents-dev/cluster.ts'
@@ -268,7 +268,7 @@ async function check(place: Place, state: State, say: (line: string) => void): P
     const questions = readQuestions()
     const { default: pg } = await import('pg')
     const wrong: string[] = []
-    const compare = async (schema: string, name: string, match: Match): Promise<void> => {
+    const compare = async (schema: string, name: string, match: 'all' | 'number'): Promise<void> => {
       const right = answersOf(company, questions, undefined, match)
       const client = new pg.Client({ connectionString: addressOf(adminUrl(place), database) })
       await client.connect()

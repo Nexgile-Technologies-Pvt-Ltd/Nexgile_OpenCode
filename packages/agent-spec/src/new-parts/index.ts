@@ -88,8 +88,8 @@ export const FUNCTIONS_FOR_DATA = [
   'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number',
 ] as const
 /** The same for a function of an expression. */
-export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : undefined)
-const ONE_FOR_DATA = new RegExp(`\\b(${FUNCTIONS_FOR_DATA.join('|')})\\s*\\(`)
+export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : name === 'minutes_between' ? ['map'] : undefined)
+const ONE_NEW = new RegExp(`\\b(${[...FUNCTIONS_FOR_DATA, 'minutes_between'].join('|')})\\s*\\(`)
 
 /** The kinds of a connection, and the fields that only one of them has. */
 const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly string[] }>> = {
@@ -188,7 +188,7 @@ export function newPartsIn(files: PackageFiles): NewPart[] {
       if (say(path, `${String(name)}: ${String(value)}`, input.kind === 'choice' ? groupsOfWord(part, path, value) : undefined)) return
       if (typeof value === 'string') {
         if (WHO_ASKS.test(value)) say(path, 'run.person', groupsOfReference('run.person.'))
-        const name = ONE_FOR_DATA.exec(value)?.[1]
+        const name = ONE_NEW.exec(value)?.[1]
         if (name !== undefined && parseExpression(value).ok) say(path, `${name}()`, groupsOfFunction(name))
       }
       if (input.kind === 'group' || input.kind === 'named') for (const one of input.fields) walk(one, way)

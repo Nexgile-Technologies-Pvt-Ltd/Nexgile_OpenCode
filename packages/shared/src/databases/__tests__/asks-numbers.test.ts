@@ -31,6 +31,19 @@ describe('a message to the bot', () => {
     expect(askedInChat('MRR of May')).toBeNull()
     expect(askedInChat('a', { names: ['a', ''] })).toBeNull()
   })
+  test('a thing of the company in a question with a time or money, and never by its name alone', () => {
+    const things = ['Customers', 'Order', 'Parcel', 'Kunde']
+    for (const text of ['What did customers with a running contract buy from us in 2026?', 'What are the orders worth whose parcel left us more than 30 days ago and has not arrived?', 'Which customer bought most last month?', 'Was haben die Kunden in diesem Jahr gekauft?']) {
+      expect([askedInChat(text), askedInChat(text, { things })]).toEqual([null, text])
+    }
+    for (const text of ['What happens when a customer cancels an order?', 'Customers of 2026 get a letter', 'Can customers log in again?', 'Why does the page of a customer take a minute?', 'Should customers see orders of 2024?', 'Which customs apply in 2026?', 'In which file are the orders of 2026 counted?',
+      `Which customer ${'of 2026 '.repeat(40)}?`]) expect(askedInChat(text, { things })).toBeNull()
+  })
+  test('what a company splits its numbers by is no part of the software', () => {
+    for (const text of ['How many claims came in the fourth quarter of 2026, by branch of the customer?', 'Turnover by branch', 'How many parcels did each branch get?', 'How many orders per class?']) expect(askedInChat(text)).toBe(text)
+    expect(askedInChat('What did each branch of customers buy for in the second half of 2026?', { things: ['Customer'] })).not.toBeNull()
+    for (const text of ['How many tests fail on the branch main?', 'How many files did the branch change?', 'How many branches are not merged?', 'How many forms have no label?']) expect(askedInChat(text)).toBeNull()
+  })
   test('below an answer a short text goes on from it, and work stays work', () => {
     for (const text of ['and in November?', 'by country', 'only in Berlin', 'show it by region', 'compare with November', 'Und im November?', 'Why so much?']) expect([askedInChat(text), askedInChat(text, { isBelowAnswer: true })]).toEqual([null, text])
     for (const text of ['Fix the query behind it', 'add this to the dashboard', 'task: by country', 'Thanks!', 'Show a warning when the basket is empty', 'Translate the letter', `and ${'more '.repeat(40)}`]) expect(askedInChat(text, { isBelowAnswer: true })).toBeNull()

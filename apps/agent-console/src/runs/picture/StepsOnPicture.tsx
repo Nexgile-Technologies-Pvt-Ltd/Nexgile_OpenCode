@@ -43,7 +43,9 @@ export interface StepsOnPictureProps {
   whose?: string
 }
 
-export function StepsOnPicture({ picture, on, placed, lanes, chosen, slow, keyOf = (key) => key, current, open, found, onActive, onOpen, words, marks, whose }: StepsOnPictureProps) {
+const asItIs = (key: string): string => key
+
+export function StepsOnPicture({ picture, on, placed, lanes, chosen, slow, keyOf = asItIs, current, open, found, onActive, onOpen, words, marks, whose }: StepsOnPictureProps) {
   const { t, language } = useTexts()
   /** In which branch the first step of each one stands. */
   const places = useMemo(() => {
@@ -51,12 +53,14 @@ export function StepsOnPicture({ picture, on, placed, lanes, chosen, slow, keyOf
     return new Map(firsts.map(([key, lane]) => [key, t('picture.lane.in', { lane: laneWords(t, lane, lane.key === keyOf(picture.failure?.key ?? '')).title })]))
   }, [lanes, picture, t, keyOf])
   const byKey = useMemo(() => new Map(picture.steps.map((step) => [keyOf(step.key), step])), [picture, keyOf])
-  return placed.map((one) => {
+  // counted over all rounds: not again for each step that somebody goes to
+  const steps = useMemo(() => placed.map((one) => {
+    const step = byKey.get(one.step.key)!
+    return { one, step, standing: on.standing(step, chosen), loops: around(picture, step.key).filter(isLoop).length }
+  }), [placed, byKey, on, chosen, picture])
+  return steps.map(({ one, step, standing, loops }) => {
     const { key } = one.step
-    const step = byKey.get(key)!
-    const standing = on.standing(step, chosen)
     const round = chosen.get(step.key)
-    const loops = around(picture, step.key).filter(isLoop).length
     return (
       <RunStepBox
         key={key} placed={one} kind={kindWord(t, step)} title={visible(nameOf(t, step))} state={standing.state} stateWord={stateWord(t, standing.state)}

@@ -16,7 +16,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { CONFIG_TABLE_LIMITS, PERSONAL_DATA_REASON_MAX_CHARS, type CheckedConfigColumn, type CheckedConfigTable, type ConfigTableFile, type ConfigTableImported, type ConfigTableKind } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
@@ -224,6 +224,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, kind: ofNe
           ) : (
             <Columns id={id} checked={read.checked} form={form} again={before !== null} disabled={off} faults={{ columns: faults.columns && pressed ? faults.columns : null, key: faults.key && (pressed || before) ? faults.key : null }} onChange={change} />
           )}
+          {read.checked.rounded.length > 0 && <Notice tone="info"><span data-config-rounded="">{t('specs.configTables.import.rounded', { columns: formatList(read.checked.rounded) })}</span></Notice>}
           {kept.length > 0 && (
             <TextField id={`${id}-reason`} label={t('specs.configTables.import.reason')} hint={t('specs.configTables.import.reasonHint', { columns: kept.map((c) => c.name).join(', ') })} error={shown('reason')} value={form.reason} maxLength={PERSONAL_DATA_REASON_MAX_CHARS} disabled={off} onChange={(event) => change({ ...form, reason: event.target.value })} data-config-reason="" />
           )}

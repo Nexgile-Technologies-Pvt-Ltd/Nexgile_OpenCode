@@ -19,7 +19,7 @@ import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
-import { Page } from '../ui/Page.tsx'
+import { MayCome, Page } from '../ui/Page.tsx'
 import { Said } from '../ui/Voice.tsx'
 import type { AreaOfMe, ConsolePageProps } from './index.ts'
 
@@ -33,7 +33,7 @@ export function Alerts({ area, me, rest: [id] }: ConsolePageProps) {
 
 function All({ area, me }: { area: AreaOfMe; me: { id: string } }) {
   const known = useAnswer('alerts.list', { params: { area: area.id } })
-  return known.data?.canChange ? <Changeable area={area} me={me} known={known} /> : <Everything area={area} known={known} changing={null} />
+  return known.data?.canChange ? <Changeable area={area} me={me} known={known} /> : <Everything area={area} known={known} changing={null} ofSettings={null} />
 }
 
 /** Whoever changes an alert has to name its newest change. */
@@ -44,10 +44,11 @@ function Changeable({ area, me, known }: { area: AreaOfMe; me: { id: string }; k
     void ofSettings.refresh()
   }
   const ours = <T extends { name: string }>(all: readonly T[]): T[] => all.filter(({ name }) => name.startsWith('alerts.'))
-  return <Everything area={area} known={known} changing={{ me: me.id, settings: ours(settings), proposals: ours(proposals), at: ofSettings.at, refresh }} />
+  return <Everything area={area} known={known} changing={{ me: me.id, settings: ours(settings), proposals: ours(proposals), at: ofSettings.at, refresh }} ofSettings={ofSettings} />
 }
 
-function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; changing: Changing | null }) {
+/** `ofSettings`: until they are there, nobody knows which of the proposed alerts wait for a second person already. */
+function Everything({ area, known, changing, ofSettings }: { area: AreaOfMe; known: Known; changing: Changing | null; ofSettings: Pick<Shown<unknown>, 'data' | 'error'> | null }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const { data } = known
@@ -75,7 +76,8 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     turning.current = null
     setDone(waits > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits }, at: here } : made > 0 ? { text: 'alerts.said.proposals', values: { count: made }, at: here } : { text: 'alerts.said.proposals.before', at: here })
   }
-  const hasProposals = changing !== null && data !== undefined && data.proposals.length > 0 && waiting === 0
+  const isKnown = !ofSettings || ofSettings.data !== undefined || Boolean(ofSettings.error)
+  const hasProposals = changing !== null && data !== undefined && data.proposals.length > 0 && waiting === 0 && isKnown
   useEffect(() => {
     // the answer was lost, and their box goes away because they are on or wait
     if (hasProposals || !turning.current) return
@@ -122,6 +124,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                 {said && <Notice kind="good">{t(said.text, said.values)}</Notice>}
               </Said>
               {data.locked && <Notice>{t('alerts.locked.all')}</Notice>}
+              {ofSettings && <MayCome known={ofSettings} />}
               {waiting > 0 && (
                 <Notice>
                   {t('alerts.waiting', { count: waiting })}{' '}

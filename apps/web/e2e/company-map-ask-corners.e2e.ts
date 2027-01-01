@@ -12,7 +12,7 @@ import { type MadeUpSentence, sayInTones, writtenDown } from '../../../infra/dev
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import { setFlag } from './support/admin.ts'
 import { BUDGETS_FLAG, budgetsOn, seedSpend } from './support/budgets.ts'
-import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
+import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, forgetOwnModel, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -91,7 +91,7 @@ test('who may not ask reads why, and never the name of a source; another organis
     await ended(await ask(editor, QUESTION), 'card')
     // the source is closed for them while they look: from now on there is nothing of it
     await change(page.request, org, connectionId, { audience: { of: 'people', people: [org.owner.userId] } })
-    await asked(editor).getByRole('button', { name: words('wrong') }).waitFor()
+    await asked(editor).getByRole('button', { name: en('companyMap.wrong.button') }).waitFor()
     await after(editor).fill('And how many are in Germany?')
     await after(editor).press('Enter')
     await expect(asked(editor).last()).toHaveAttribute('data-asked-state', 'failed')
@@ -157,7 +157,7 @@ test('nothing to ask, no model and no money: each says what to do, to who can do
     await openAsk(page, org)
     const one = await ask(page, QUESTION)
     await expect(one).toHaveAttribute('data-asked-state', 'failed')
-    await expect(one.getByRole('alert')).toContainText('1 US dollars')
+    await expect(one.getByRole('alert')).toContainText('1.00 US dollars')
     await expect(one).toContainText(QUESTION)
     await shot(page, 'no-money')
     await inBothThemes(page)
@@ -416,12 +416,17 @@ test('the whole way with the keyboard alone, with less movement: ask, go on, kee
   await last.locator('[data-this-is-wrong]').focus()
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText(words('wrongTitle'))
+  await expect(dialog).toContainText(en('companyMap.wrong.dialog.title'))
   await expect(dialog.locator(':focus')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(last.locator('[data-this-is-wrong]')).toBeFocused()
+  // what the database should know for the next question is a note, and that form is one press away
   await page.keyboard.press('Enter')
+  await dialog.locator('[data-write-note]').focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toContainText(words('wrongTitle'))
+  await expect(dialog.locator(':focus')).toHaveCount(1)
   await dialog.locator('textarea').focus()
   await page.keyboard.type('Customers of our tests do not count.')
   await inBothThemes(page)
@@ -457,6 +462,7 @@ test('a personal space: one person has the whole of it, and no word is about an 
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
   const client = platformClient(page.request)
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
+  await forgetOwnModel(page, space)
   const own = { connection: '', model: '' }
   try {
     await page.goto(pathOf(space))

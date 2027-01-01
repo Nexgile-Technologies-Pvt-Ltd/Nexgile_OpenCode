@@ -3,12 +3,13 @@ import { describe, expect, it } from 'bun:test'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { type AnswerCard, type AnswerLook, type AnswerPoints, makeAnswer, nothingSaid } from '@nexgile/shared/databases/answer'
+import { durationInWords } from '@nexgile/shared/databases/missing'
 import { parseChartSpec } from '../../charts/chart-spec'
 import { chartTable } from '../../charts/chart-spec'
 import { renderChartSvg } from '../../charts/chart-svg'
 import { Markdown } from '../../markdown/Markdown'
-import { changeOf, formOf, isInTime, numberInWords, priceInWords, sizeInWords, unitBeside } from '../answer-format'
-import { DataAnswerEntryContext, type DataAnswerEntryProps } from '../actions'
+import { changeOf, formOf, isInTime, numberInWords, priceInWords, sizeInWords, timeOfDay, unitBeside } from '../answer-format'
+import { DataAnswerEntryContext, type DataAnswerEntryProps, DataAnswerWorkedOutContext } from '../actions'
 import { DataAnswerCard, rowsForFile } from '../DataAnswerCard'
 
 const LOOK: AnswerLook = { question: 'How many <b>customers</b> bought something?', unit: 'customers', period: '28 December to 3 January', dataUntil: 'today 6:00', why: 'Two shops were closed.', valueColumn: null, labelColumn: 'week', seriesColumn: null, row: 'last', checkColumn: null, checkedHow: 'from the payments', because: null }
@@ -72,6 +73,26 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('marks the day on which a number began to mean something else, in each kind of chart, with the sentence below it and at its number', () => {
+    // without a browser nothing is as wide as a chart: the sentence stands there all the same
+    const text = 'The number changed on 1 January'
+    const said = html(made(), { marks: [{ at: 3, side: 'start', text }] })
+    expect(said).toContain('data-answer-marks')
+    expect(said).toContain(text)
+    expect(html(made())).not.toContain('data-answer-marks')
+    const spec = { kind: 'line' as const, title: 't', labels: ['a', 'b', 'c'], series: [{ name: 'x', values: [1, 2, 3] }] }
+    const [box, style] = [{ x: 0, y: 0, w: 300, h: 200 }, { fontFamily: 'Arial', fontSize: 12, textColor: '#000000', gridColor: '#cccccc', palette: ['#123456'] }]
+    const at = (marks?: Array<{ at: number; side: 'start' | 'end' }>) => [...renderChartSvg(spec, box, style, { marks }).svg.matchAll(/<line x1="([\d.]+)"[^>]*stroke-dasharray="4 3"/g)].map(([, x]) => Number(x))
+    expect([at(), at([])]).toEqual([[], []])
+    const [start] = at([{ at: 1, side: 'start' }])
+    // behind the one before is the same place
+    expect(at([{ at: 0, side: 'end' }, { at: 2, side: 'end' }])).toEqual([start!, expect.any(Number)])
+    expect(at([{ at: 2, side: 'end' }])[0]!).toBeGreaterThan(start!)
+  })
+  it('says which numbers are older than the others', () => {
+    expect(html({ ...made(), older: { labels: ['2026-07', '2026-08'], at: '2026-11-03T08:00:00.000Z' } })).toMatch(/data-answer-older="2"[^>]*>dataAnswer\.older\.several</)
+    expect(html(made())).not.toContain('data-answer-older')
+  })
   it('says that it was counted as the company map says it (CMP-6)', () => {
     const notes = [{ about: 'active customer', note: 'has paid', by: 'Olivia Owner', entry: 'word/active-customer' }, { about: 'margin', note: 'without tax', by: null, entry: 'word/margin' }, { about: 'bundle', note: 'in one box', by: null }]
     expect(html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes })).match(/dataAnswer\.note\w*/g)).toEqual(['dataAnswer.noteOfMap', 'dataAnswer.noteOfMap', 'dataAnswer.noteOfNobody'])
@@ -116,6 +137,11 @@ describe('the card', () => {
       expect([checked, plain].map((text) => [text.includes('dataAnswer.checkedNumber'), text.includes('data-answer-check="none"')])).toEqual([[true, false], [false, true]])
       expect(html({ ...made(), checkedNumber: 'turnover' })).toContain('data-answer-check="same"')
     })
+    it('a card that the app did not write says so, and nothing about how it was counted', () => {
+      const text = html({ ...made(), notOurs: true })
+      expect(['data-answer-not-ours', 'dataAnswer.notOurs', 'data-answer-check='].map((part) => text.includes(part))).toEqual([true, true, false])
+      expect(html(made())).not.toContain('dataAnswer.notOurs')
+    })
     it('says that an approved number was not taken, with the reason of the agent as text', () => {
       const text = html({ ...made(), outsideMap: true, notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: '<i>It is without tax</i>' } })
       for (const part of ['data-answer-outside-map', 'data-answer-not-taken="turnover"', 'dataAnswer.notTakenWhy']) expect(text).toContain(part)
@@ -150,5 +176,39 @@ describe('the block in a chat', () => {
       expect(text).toContain('dataAnswer.notThere')
       expect(text).not.toContain('999999')
     }
+  })
+})
+
+describe('where an answer comes from (ACR-6)', () => {
+  const html = (card: AnswerCard, worked: React.ContextType<typeof DataAnswerWorkedOutContext> = null) => renderToStaticMarkup(<DataAnswerWorkedOutContext.Provider value={worked}><DataAnswerCard card={card} /></DataAnswerWorkedOutContext.Provider>)
+  const from = [{ source: 'Support', about: 'Open <i>complaints</i>', rows: 1204, at: '2026-12-31T08:00:00.000Z' }, { source: 'ERP', about: 'Orders', rows: 1, at: '2026-12-30T23:00:00.000Z', isAddedUp: true as const, behind: 540 }]
+  const missing = (level: 'below' | 'beside', more: object = {}) => ({ kind: 'lost' as const, of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 1204, without: 3, keys: 3, level, ...more })
+  const card = (more: Partial<AnswerCard>): AnswerCard => ({ ...made(), across: { id: 'q-1' }, from, ...more })
+
+  it('has each source with its time and its rows, and no time and table a second time', () => {
+    const text = html(card({}))
+    expect([text.match(/data-source-of-answer=/g)?.length, text.includes('dateTime="2026-12-30T23:00:00.000Z"'), text.includes('dataAnswer.from.addedUp'), text.includes('dataAnswer.from.behind')]).toEqual([2, true, true, true])
+    expect([text.includes('sales.orders'), text.includes('dataAnswer.askedAt'), text.includes('<i>'), text.includes('data-answer-missing')]).toEqual([false, false, false, false])
+    // one of before says it as it did
+    expect([html(made()).includes('dataAnswer.askedAt'), html(made()).includes('dataAnswer.from.title')]).toEqual([true, false])
+  })
+  it('says a few without a partner below, and many beside the number', () => {
+    const [few, many] = [html(card({ missing: [missing('below')] })), html(card({ missing: [missing('beside', { without: 40, keys: 2 }), missing('below', { partnerIn: 'CRM' })] }))]
+    expect([few.includes('data-answer-missing="below"'), few.includes('data-answer-missing="beside"'), few.includes('dataAnswer.missing.lost'), few.includes('dataAnswer.missing.keys')]).toEqual([true, false, true, false])
+    expect(many.indexOf('data-answer-missing="beside"')).toBeGreaterThan(many.indexOf('data-answer-number'))
+    expect(many.indexOf('data-answer-missing="beside"')).toBeLessThan(many.indexOf('dataAnswer.from.title'))
+    expect([many.match(/data-missing=/g)?.length, many.includes('dataAnswer.missing.keys'), many.includes('data-answer-missing="below"')]).toEqual([2, true, true])
+  })
+  it('says what nobody could count, and shows how it was worked out only where there is a place for it', () => {
+    const not = { of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', why: 'rights' as const }
+    expect(html(card({ notCounted: [not] }))).toContain('data-not-counted="rights"')
+    const worked = { show: () => undefined, isShown: () => true }
+    expect([html(card({})).includes('data-worked-out-of'), html(card({}), worked).includes('aria-expanded="true"'), html(card({ from: undefined }), worked).includes('data-worked-out-of="q-1"'), html(made(), worked).includes('data-worked-out-of')]).toEqual([false, true, true, false])
+  })
+  it('writes a time of today without its day, and how far behind a copy is without making it newer', () => {
+    const t = (key: string, { time }: Record<string, string>) => `${key} ${time}`
+    const now = new Date(2026, 11, 31, 12, 0)
+    expect([timeOfDay(new Date(2026, 11, 31, 0, 4).toISOString(), 'de', t, now), timeOfDay(new Date(2026, 11, 30, 23, 59).toISOString(), 'de', t, now)]).toEqual(['dataAnswer.from.today 00:04', '30.12.2026, 23:59'])
+    expect([0, 1, 59, 60, 61, 32_400, 90_000].map((one) => durationInWords(one, 'en'))).toEqual(['1 second', '1 second', '59 seconds', '1 minute', '2 minutes', '9 hours', '2 days'])
   })
 })

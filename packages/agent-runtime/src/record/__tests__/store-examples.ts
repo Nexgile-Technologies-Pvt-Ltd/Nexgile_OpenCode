@@ -1,10 +1,10 @@
 /**
- * Writes the examples that `stored-events.json` lacks: `bun src/record/__tests__/store-examples.ts`. It adds and never changes a
- * line: the stored ones stand for the records that customers have. Run it after a new version of an event got its example.
+ * Writes the examples that `stored-events.json` lacks, and the digests of forms that `stored-forms.json` lacks: `bun src/record/__tests__/store-examples.ts`.
+ * It adds and never changes a line: the stored ones stand for the records that customers have. Run it after a new version of an event got its example.
  */
 import { join } from 'node:path'
 import { EXAMPLES } from './examples.ts'
-import { readStored, storedKeys, STORED_SCOPE, STORED_CASE_KEY, type StoredEvent } from './stored.ts'
+import { formDigests, readStored, storedKeys, STORED_SCOPE, STORED_CASE_KEY, type StoredEvent } from './stored.ts'
 import { wrapCaseKey } from '../case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from '../digest.ts'
 import { splitPersonal } from '../event-schemas.ts'
@@ -26,3 +26,7 @@ for (const event of EXAMPLES) {
 }
 const wrappedCaseKey = stored?.wrappedCaseKey ?? Buffer.from(wrapCaseKey(storedKeys(), STORED_SCOPE, STORED_CASE_KEY)).toString('base64')
 await Bun.write(FILE, `${JSON.stringify({ wrappedCaseKey, events }, null, 2)}\n`)
+
+const FORMS = join(import.meta.dir, 'stored-forms.json')
+const kept = (await Bun.file(FORMS).exists()) ? ((await Bun.file(FORMS).json()) as Record<string, string>) : {}
+await Bun.write(FORMS, `${JSON.stringify({ ...formDigests(), ...kept }, null, 2)}\n`)

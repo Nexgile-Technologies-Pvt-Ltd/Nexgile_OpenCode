@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PICTURE } from '@nexgile/file-readers/testing/saved-tables'
 import { DRAWINGS_LIMITS, PlatformApiError, type DrawingComment, type DrawingVersion } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, firstSizeOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pinsOf, readPage, searchOfView, shownVersion, START_VIEW, type PageFault } from '../model'
+import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, firstSizeOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pageToSave, pinsOf, readPage, searchOfView, shownVersion, START_VIEW, type PageFault } from '../model'
 
 describe('the address', () => {
   test('says the version, the size, the criterion and the slide, and nothing of what is so anyway', () => {
@@ -75,6 +75,12 @@ describe('a page of one’s own', () => {
     for (const fault of read) expect(en(PAGE_FAULT_KEYS[fault as PageFault])).toMatch(/^[A-Z].*\.$/)
     expect([nameOfFile('sign_in  page.HTML'), nameOfFile('.html'), nameOfFile(`${'x'.repeat(300)}.html`).length, nameOfFile(`${'x'.repeat(199)}😀.html`)]).toEqual(['sign in page', '', 200, 'x'.repeat(199)])
     expect([kindOfPage('<section data-slide>a</section>'), kindOfPage('<p>a</p>'), kindOfPage('<section data-slide data-criterion="1.1">a</section>')]).toEqual(['slides', 'clickable', 'clickable'])
+  })
+  // #2498: on a computer of one's own nobody says any more how the letters are written
+  test('saved as a file it shows its letters in every browser, and comes back as it was', async () => {
+    const [own, old, plain, none] = ['<meta charset="utf-8"><p>Größe</p>', '<meta charset="windows-1252"><p>Größe</p>', '<p>Size</p>', `${'<!-- x -->'.repeat(200)}<meta charset=utf-8><p>Größe</p>`]
+    expect([own, old, plain, none].map((html) => pageToSave(html!) === html)).toEqual([true, false, true, false])
+    for (const html of [own, old, plain, none]) expect(await readPage(new File([pageToSave(html!)], 'a.html'))).toEqual({ html: html! })
   })
 })
 

@@ -4,7 +4,7 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_FILE_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_FILE_ROUTES, COMPANY_MAP_HOME_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
 import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
@@ -25,8 +25,11 @@ test('the tables of the map are written in one file, and read by few', () => {
   // a document that was deleted takes its sentences out of every text, and changes nothing else (DRF-3)
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/papers/forget.ts', 'company-map/store.ts'])
   expect(code.get('company-map/papers/forget.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(|\bstate\s*=|insert into company_map_(?:entries|texts|decisions)/)
-  // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, and a run of the drafting agent shows how the entries stand that it wrote
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
+  // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, a run of the drafting agent shows how the entries stand that it
+  // wrote, and the home in a repository asks which entries say something else than their file (USE-9): both for themselves, and only somebody who may ask every source gets their answer. A number that
+  // is watched keeps a digest of what it means, and nothing of the texts themselves (USE-6)
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/files/home/store.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts', 'company-map/watched-numbers/store.ts'])
+  expect(bodyOf('company-map/watched-numbers/store.ts', 'meaningOf')).toMatch(/Promise<string \| null>[\s\S]*company_map_texts[\s\S]*return createHash\(/)
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 
@@ -99,7 +102,9 @@ test('a note or a term beside the map: a person with a session decides, with the
 
 test('PRV-2: an answer comes out of what counts, and a measurement of a new version out of that one', () => {
   // `countingEntries` knows which version counts. Whoever reads the texts or the newest version by another way would answer out of one that nobody has measured
-  expect(having(/\b(?:readHead|readTexts|readEntries)\(/, /^(?:company-map\/ask|data-connections)\//)).toEqual([])
+  // The list of the organisations where a program can ask looks only whether other AI tools may use the map (USE-2)
+  expect(having(/\b(?:readHead|readTexts|readEntries)\(/, /^(?:company-map\/ask|data-connections)\//)).toEqual(['company-map/ask/places.ts'])
+  expect([...code.get('company-map/ask/places.ts')!.matchAll(/\b(?:readHead|readTexts|readEntries)\(.*/g)].map(([read]) => read)).toEqual(['readHead(tx)).otherTools'])
   // and each of these readers in Ask hands on which version the question is asked with
   const answer = code.get('company-map/ask/answer.ts')!
   for (const [called, ...passes] of answer.matchAll(/\b(?:sourcesFor|mapFor|countingEntries)\((?:[^()]|\([^()]*\))*\)/g)) expect([called, called.includes('q.mapAt'), passes]).toEqual([called, true, []])
@@ -124,7 +129,7 @@ test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setSettings', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'forgetCode', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setSettings', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
@@ -142,9 +147,24 @@ test('files come in as drafts by whoever may write, and nothing in them is a dec
   expect(bodyOf('company-map/files/bring-in.ts', 'put')).toMatch(/^async function put\([\s\S]*?\{\n {2}const viewer = await by\.viewerNow\(tx\)/)
 })
 
+test('the home in a repository: a person chooses it who may approve and may ask every source, and what comes of it is a draft or a pull request', () => {
+  const text = code.get('company-map/files/home/routes.ts')!
+  for (const { id, auth, method } of Object.values(COMPANY_MAP_HOME_ROUTES)) {
+    expect([id, auth]).toEqual([id, 'session'])
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapHome\./)[0]!
+    expect([id, /\bviewerOf\(ctx\)/.test(handler)]).toEqual([id, true])
+    // looking now changes nothing by itself
+    if (method === 'PUT' || method === 'DELETE') expect([id, /authz: (?:DECIDE|\{ \.\.\.DECIDE,)/.test(handler), /await assertAll\(tx, viewer\)[\s\S]*?await (?:put|delete)Home\(/.test(handler)]).toEqual([id, true, true])
+  }
+  // and whoever may not ask every source gets no name of it
+  expect(bodyOf('company-map/files/home/routes.ts', 'homeFor')).toMatch(/const isAll = \(await openSources\(tx, viewer\)\)\.all\n[\s\S]*?isAll \? await repositoriesByIds/)
+  expect(having(/\bmergePullRequest\(|\bapprovePullRequest\(/, /^company-map\//)).toEqual([])
+})
+
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
 const READERS: Record<string, string> = {
   'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
+  'company-map/ask/sources.ts': 'no place: the first examples of the page Ask, looked up each time that somebody opens it',
   'company-map/drafting/numbers/map.ts': 'no place: the numbers of a draft are tried in a copy of the map, and nothing of it is kept',
   'company-map/leads/thing.ts': 'no place: the page of a thing shows which system leads today',
   'company-map/leads/view.ts': 'no place: the page of a thing shows its fields and systems as they are today',
@@ -155,6 +175,9 @@ const READERS: Record<string, string> = {
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
   'company-map/wrong/count.ts': 'no place: an answer that somebody called wrong is counted again with what counts today, and nothing of it is kept',
   'company-map/wrong/view.ts': 'no place: what counts today stands beside what the agent proposes for an answer that somebody called wrong',
+  'company-map/watched-numbers/clock.ts': 'no place: why a watch has nothing to ask for; the watch itself is one from the moment that it is made (the test below)',
+  'specs/map-words/export.ts': 'no place: a file that goes into a repository, written anew by each export',
+  'specs/map-words/words.ts': 'no place: a document of Specs is one from what a program reads out of it (specs/map-words/reads.ts)',
   'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',
   'mcp/company-map/ask.ts': 'no place: a question of another AI tool, and the entries of its answer stand in its own record',
   'mcp/company-map/find.ts': 'no place: another AI tool looks at what counts today',
@@ -166,6 +189,12 @@ test('every part that works with entries of the map says so, and is in the list 
   // a new one: call `reportUse` of company-map/versions/uses.ts where its place is made, and write here which part it is, or why it is no place that stays
   expect(readers).toEqual(Object.keys(READERS).sort())
   for (const [path, part] of Object.entries(READERS)) if (!part.startsWith('no place: ')) expect([path, new RegExp(`reportUse\\([\\s\\S]*?part: '${part}'`).test(code.get(path)!)]).toEqual([path, true])
+})
+test('a watched number is a place from the moment that it is made until it is taken away', () => {
+  const text = code.get('company-map/watched-numbers/routes.ts')!
+  expect(text).toMatch(/store\.insertWatch\(tx, [\s\S]{0,400}?reportUse\(tx, \{ part: 'watch'/)
+  expect(text).toMatch(/store\.deleteWatch\(tx, row\.id\)[\s\S]{0,120}?endUse\(tx, 'watch', row\.id\)/)
+  expect([having(/\binsertWatch\(/), having(/\bdeleteWatch\b/)]).toEqual([['company-map/watched-numbers/routes.ts', 'company-map/watched-numbers/store.ts'], ['company-map/watched-numbers/routes.ts', 'company-map/watched-numbers/store.ts']])
 })
 test('wherever files of a project are written, the save says which copies of the map it has', () => {
   const service = code.get('studio/projects/service.ts')!

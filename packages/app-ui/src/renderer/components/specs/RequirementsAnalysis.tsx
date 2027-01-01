@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Info_Section } from '@/components/info'
 import { cn } from '@/lib/utils'
 import { analyzeRequirements, type FindingCategory, type RequirementsAnalysis as Analysis } from '@nexgile/shared/specs/analyze'
+import { useRoleAllows } from '@/host'
 
 const CATEGORY_ORDER: FindingCategory[] = ['inconsistency', 'ambiguity', 'missing-edge-case', 'ears', 'structure']
 
@@ -35,6 +36,7 @@ export interface RequirementsAnalysisProps {
 
 export function RequirementsAnalysis({ markdown, onAnalyzeWithAgent, busy }: RequirementsAnalysisProps) {
   const { t } = useTranslation()
+  const mayAsk = useRoleAllows('sessions:sendMessage')
   const [requested, setRequested] = React.useState(false)
   // Re-run live while the report is open, so it follows edits to requirements.md
   const analysis = React.useMemo(() => (requested ? analyzeRequirements(markdown) : null), [requested, markdown])
@@ -56,7 +58,7 @@ export function RequirementsAnalysis({ markdown, onAnalyzeWithAgent, busy }: Req
               <ScanSearch className="size-3.5" aria-hidden />
               {t('specs.analyze.run')}
             </Button>
-            {analysis && (
+            {analysis && mayAsk && (
               <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onAnalyzeWithAgent(analysis)}>
                 <Bot className="size-3.5" aria-hidden />
                 {t('specs.analyze.withAgent')}

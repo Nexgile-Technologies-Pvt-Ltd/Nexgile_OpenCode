@@ -274,7 +274,7 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
             type="password" {...KEY_FIELD}
             autoFocus
             aria-label={t('settings.browser.testAccounts.valueFor', { key: secretKey })}
-            className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
+            className="h-7 w-40 rounded border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
             value={value}
             onChange={e => setValue(e.target.value)}
             enterKeyHint="done"

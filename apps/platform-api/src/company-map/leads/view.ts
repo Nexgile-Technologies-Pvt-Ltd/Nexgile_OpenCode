@@ -25,7 +25,7 @@ import { orderThing } from './jobs.ts'
 import { lookNow, type LookOptions, type NoLook } from './look.ts'
 import { isOfNow } from './say.ts'
 import { askFields, fieldCounts } from './store.ts'
-import { type Looker, objectsIn, type Readable, readableIn, readerOf, readsField, type ThingHere, thingFor } from './thing.ts'
+import { isStillTheirs, type Looker, objectsIn, type Readable, readableIn, readerOf, readsField, type ThingHere, thingFor } from './thing.ts'
 
 /** Somebody waits for the list. */
 const WHOLE_MS = 30_000
@@ -86,7 +86,7 @@ function fieldView(table: AskableTable, here: Readable, field: string, found: Fi
   return {
     field, title: table.fields[field]?.title ?? field, parts: [first, ...all.filter((part) => part !== first)], state,
     ...(waits !== null && all.length > 1 && state !== 'elsewhere' && written !== leading && { waits: written }),
-    numbers: numbers && { compared: numbers.compared, differ: numbers.differ, spelling: numbers.spelling, apart: numbers.apart, empty: numbers.beside === first ? Math.max(0, ...Object.values(numbers.parts).map(({ alone }) => alone)) : 0 },
+    numbers: numbers && { compared: numbers.compared, differ: numbers.differ, spelling: numbers.spelling, apart: numbers.apart, empty: numbers.parts[first]?.missing ?? 0 },
     proposal: state === 'open' || state === 'decided' ? proposeLeading({ parts: all, leading: parts[0]!.name }, numbers) : null,
   }
 }
@@ -121,7 +121,10 @@ export async function listDifferences(env: WatchEnv, orgId: string, userId: stri
     throw error
   })
   // the right to it can be gone since. What was read is for nobody then
-  await env.db.withOrg(orgId, async (tx) => { if (!(await fieldsView(env, tx, await lookerNow(tx, userId), entryId)).may.list) throw new ApiError('forbidden') }, { name: 'company_map.differences_still' })
+  await env.db.withOrg(orgId, async (tx) => {
+    const who = await lookerNow(tx, userId)
+    if (!(await fieldsView(env, tx, who, entryId)).may.list || !isStillTheirs(thing, await thingFor(env.data, tx, who, entryId), found.ok ? found.parts : [])) throw new ApiError('forbidden')
+  }, { name: 'company_map.differences_still' })
   const head = { leads: own.state === 'decided' ? own.parts[0]! : null, at: new Date(env.now()).toISOString() }
   if (!found.ok) return { ...head, parts: [], all: 0, items: [], part: null, why: { reason: found.why, said: saidBy(found, thing, systems) } }
   const { list, fields } = found.looked

@@ -23,10 +23,9 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { madeSecret } from '../made-secret.ts'
 import { useTyped } from '../typed.ts'
-import { SecretTimes } from './SecretTimes.tsx'
+import { EVENTS, SecretTimes } from './SecretTimes.tsx'
 
-/** The part of the secret that it is, as the Runtime calls it. */
-const EVENTS = 'events'
+/** Where it is, as the Runtime calls it. */
 const PLACE = `secret.${EVENTS}`
 /** Where the page says what the Runtime found wrong with a field of the request, such as a secret that is too short. */
 const FIELD_AT = { value: PLACE, [`parts.${EVENTS}`]: PLACE, endsAt: 'endsAt' } as const
@@ -98,7 +97,7 @@ export function EventSecret({ area, name, held, mayChange, at, refresh }: EventS
     }
   }
   return (
-    <section ref={box} aria-labelledby={id} className="space-y-3 rounded-lg border bg-paper p-4">
+    <section ref={box} aria-labelledby={id} className="max-w-4xl space-y-3 rounded-lg border bg-paper p-4">
       <div className="space-y-1">
         <h2 id={id} className="text-title">
           {t('connect.secret.events')}
@@ -165,7 +164,7 @@ export function EventSecret({ area, name, held, mayChange, at, refresh }: EventS
           <OpenPage page={SHARED_SECRET} area={area} place={`connections.${name}#${EVENTS}`} title={t('connect.secret.events')} named={named} hasOwn={eventSecret.state === 'kept'} mayChange={mayChange && held.from === 'page'} at={at} refresh={() => void refresh()} own={open} />
         </>
       )}
-      <Said when={state} className="text-label font-medium empty:hidden">
+      <Said isResult when={state} className="text-label font-medium empty:hidden">
         {state === 'kept' ? t('connect.said.secret') : null}
       </Said>
       <div role="alert" className="empty:hidden">

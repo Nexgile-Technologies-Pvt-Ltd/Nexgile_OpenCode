@@ -1,7 +1,9 @@
 /** A drawn link, before and after it was tried (GRF-2): what is asked, what was found, and the entries that come out of it. */
 import { describe, expect, test } from 'bun:test'
-import type { CompanyMapTriedLink } from '@nexgile/platform-client'
+import { KeyReadingSchema } from '@nexgile/agent-spec/schema'
+import { CompanyMapLinkTry, type CompanyMapTriedLink } from '@nexgile/platform-client'
 import { keyOf, type MapText, type MapTexts } from '@nexgile/agent-ontology/edit'
+import lumina from '../../../example/lumina.json'
 import { askOf, endsOf, type Ends, foundOf, type Joined, linksBetween, linkStep, shareOf, sidesByHand } from '../link'
 
 const object = (id: string, title: string, connection: string, key: string[], fields: Record<string, object>): MapText => ({ kind: 'object', id, area: 'Sales', sources: [`database ${connection}`], content: { id, title, table: `t.${id}`, key, questions: { connection }, fields } })
@@ -29,6 +31,20 @@ describe('what is asked', () => {
     expect(open.to.places[0]).not.toHaveProperty('rule')
     const fixed = askOf(ends(SIDES), true, { ...joined, rule: {}, keyRule: { strip: 'C-' } })!
     expect([fixed.chosen!.rule, fixed.to.places[0]!.rule, fixed.from.places[0]!.rule]).toEqual([{}, { strip: 'C-' }, undefined])
+  })
+  test('between every two boxes of a whole company the question is one that the service takes, also where rows are merged or only the first counts', () => {
+    const all = new Map((lumina.entries as unknown as MapText[]).map((one): [string, MapText] => { const text = { ...one, id: String(one.content.id), sources: [] }; return [keyOf(text), text] }))
+    const boxes = [...all.keys()].filter((key) => /^(object|thing)\//.test(key))
+    let asked = 0
+    for (const from of boxes) for (const to of boxes) {
+      const both = endsOf(all, { from, to })
+      if ('why' in both) continue
+      const body = askOf(both, false, null)!
+      asked++
+      expect([from, to, CompanyMapLinkTry.safeParse(body).error?.issues ?? []]).toEqual([from, to, []])
+      for (const { rule } of [...body.from.places, ...body.to.places]) expect([from, to, KeyReadingSchema.safeParse(rule ?? {}).error?.issues ?? []]).toEqual([from, to, []])
+    }
+    expect(asked).toBeGreaterThan(400)
   })
   test('as long as a field is empty nobody is asked', () => expect(askOf(ends(SIDES), false, { holds: 'from', place: 0, fields: [''], rule: null, keyRule: null, many: '' })).toBeNull())
   test('a rule for each field of a key names the fields of the map here, and the columns there', () => {

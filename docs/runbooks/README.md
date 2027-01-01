@@ -67,6 +67,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [code-index.md](code-index.md) | SAG-07 | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket | 2026-12-02 |
 | [collector-dropping-data.md](collector-dropping-data.md) | OPS-04 | `CollectorDroppingData` | ticket | 2026-12-10 |
 | [comms-templates.md](comms-templates.md) | OPS-09 | started by people: status page and email texts for an incident's start, updates, resolved, planned maintenance and a security notice | n/a | 2026-12-03 |
+| [company-map.md](company-map.md) | PRV-4 | `CompanyMapAnswersFail`, `DataSourcesMostAway` (page), `DataSourcesAway`, `DataTogetherWaiting`, `CompanyMapTogetherSlow`, `DataQuestionsLost`, `DataClockLate`, `CompanyMapDraftLate` (ticket) (PRV-4): questions to databases of customers and to the company map | page, ticket | 2027-01-01 |
 | [cost.md](cost.md) | OPS-08 | `EnvironmentCostAnomaly` (OPS-08): a day's cost over 150 percent of the week before, next to OPS-02's budget alerts | ticket | 2026-12-10 |
 | [customer-keys.md](customer-keys.md) | CTL-9 | started by people: an organisation whose own key does not open its data, a change-over that stands still, the drill of a restore with such an organisation (CTL-9) | by the case | 2027-01-01 |
 | [data-breach.md](data-breach.md) | OPS-07 | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 | 2026-12-03 |

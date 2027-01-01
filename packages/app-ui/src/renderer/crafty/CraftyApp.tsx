@@ -974,7 +974,7 @@ export function CraftyApp() {
                 value={input}
                 rows={1}
                 placeholder={session ? 'Ask a follow-up…' : 'Ask about this…'}
-                className="max-h-28 min-h-control flex-1 resize-none rounded-md bg-sunken px-2.5 py-1.5 text-label outline-none placeholder:text-tertiary"
+                className="max-h-28 min-h-control flex-1 resize-none rounded-md border border-[color:var(--border-control)] bg-sunken px-2.5 py-1.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent placeholder:text-tertiary"
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => {
                   // Enter sends; not while an input method composes (dead keys, IME)

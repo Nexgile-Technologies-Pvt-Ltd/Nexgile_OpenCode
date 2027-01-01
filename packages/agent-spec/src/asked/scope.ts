@@ -7,6 +7,8 @@ import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
 import { type CommonKey, namesOfKey } from './things.ts'
 import { openColumns, queryName, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import type { CheckedTable } from './check.ts'
+import { namesElsewhere, sayNames } from './names.ts'
 import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
 
@@ -35,7 +37,11 @@ export interface JoinedBy {
   isManyOther: boolean
   /** Of a thing: what the two sides have in common. */
   keys?: { own: CommonKey; other: CommonKey }
+  /** Who refers to the other side should find it there: the order its customer, and not the customer an order. */
+  finds: 'own' | 'other'
 }
+/** What a question over several sources has to know of a link beside its columns. */
+export const partnerOf = ({ isAcross }: Pick<Askable, 'isAcross'>, { link, finds }: JoinedBy): Pick<NonNullable<CheckedTable['on']>, 'finds' | 'link' | 'missing'> => (isAcross ? { finds, link: link.id, ...(link.missing && { missing: link.missing }) } : {})
 
 const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
 const listOf = (names: readonly string[], most = 40): string => (names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.join(', '))
@@ -90,7 +96,7 @@ export class Scope {
       return sides.flatMap(([mine, theirs, isFrom]): JoinedBy[] => {
         if (mine.table !== own.table.id || theirs.table !== other.table.id) return []
         const [isManyFrom, isManyTo] = [link.many === 'from' || link.many === 'both', link.many === 'to' || link.many === 'both']
-        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom, ...(link.keys && { keys: isFrom ? { own: link.keys.from, other: link.keys.to } : { own: link.keys.to, other: link.keys.from } }) }]
+        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom, finds: isFrom === (link.many === 'to') ? 'own' : 'other', ...(link.keys && { keys: isFrom ? { own: link.keys.from, other: link.keys.to } : { own: link.keys.to, other: link.keys.from } }) }]
       })
     }))
     const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')
@@ -191,6 +197,8 @@ export class Scope {
   private insteadOf({ used, name }: UsedColumn): string {
     const groups = (table: AskableTable, called: string): string => listOf(openColumns(table).filter((one) => rightsOf(table.fields[one]).includes('group')).map((one) => `${called}.${one}`))
     const isKeyOf = (table: AskableTable, fields: readonly string[]): boolean => table.key.length === 1 && fields.length === 1 && fields[0] === table.key[0]
+    const names = namesElsewhere(this.askable, used.table, name)
+    if (names) return ` Write ${sayNames(names, used.called, name)}`
     if (isKeyOf(used.table, [name])) return groups(used.table, used.called) === '' ? '' : ` Group by another column of it: ${groups(used.table, used.called)}.`
     const ways = this.askable.links.flatMap(({ from, to }) => ([[from, to], [to, from]] as const).flatMap(([mine, theirs]) => {
       const table = mine.table === used.table.id && mine.fields.length === 1 && mine.fields[0] === name ? this.askable.tables.find(({ id }) => id === theirs.table) : undefined

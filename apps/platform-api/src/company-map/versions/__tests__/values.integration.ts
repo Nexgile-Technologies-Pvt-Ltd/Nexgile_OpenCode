@@ -47,6 +47,25 @@ describe('the value of a number before and after a change', () => {
     expect(await m.asked()).toBe(before + 2)
   })
 
+  test('the known answer is held against the text that waits, for its own days, and against nothing that counted once', async () => {
+    const known = (is: string, more: object = {}) => ({ known: { from: '2027-02-01', to: '2027-02-28', is, ...more } })
+    const held = async (content: Record<string, unknown>) => (await m.values({ id: 'known', before: { at: LATER }, after: { revision: await m.change('number/known', content) } })).known
+    const EUR = (value: string | null) => ({ value, unit: 'EUR', why: null, message: null })
+    await m.add('number/known', { title: 'Known' })
+    expect(await held({ description: 'Nobody has said one.' })).toBeNull()
+    // as many digits as somebody wrote down have to be right
+    expect(await held(known('523.52'))).toEqual({ from: '2027-02-01', until: '2027-02-28', is: '523.52', comesTo: EUR('523.523'), isRight: true })
+    expect(await held({ where: "state != 'cancelled'" })).toEqual({ from: '2027-02-01', until: '2027-02-28', is: '523.52', comesTo: EUR('123.123'), isRight: false })
+    expect(await held({ where: "country == 'XX'" })).toMatchObject({ comesTo: EUR('0'), isRight: false })
+    expect(await held({ formula: 'sum(amount) / count()' })).toMatchObject({ comesTo: EUR(null), isRight: false })
+    expect(await held({ ...known('523.523'), formula: 'sum(nothing_like_it)', where: undefined })).toBeNull()
+    expect(await held({ formula: 'sum(amount)', known: { is: '8765524.863' } })).toMatchObject({ from: null, until: null, is: '8765524.863', isRight: true })
+    // only some of the rows: the check of the map asks for these
+    expect(await held(known('420.42', { where: "state == 'cancelled'" }))).toBeNull()
+    await m.change('number/known', known('1'))
+    expect((await m.values({ id: 'known', before: { at: LATER }, after: { at: await m.approve('number/known') } })).known).toBeNull()
+  })
+
   test('a day that the source keeps without a time is that day, whatever clock the company has', async () => {
     const object = await m.entry('object/invoice')
     const fields = object.content.fields as Record<string, object>
@@ -202,6 +221,7 @@ describe('where there is no value, it says why, and the other side still has its
     expect(away.flatMap(({ before, after }) => [before.why, after.why])).toEqual(['away', 'away', 'away', 'away'])
     expect(await m.asked()).toBe(askedBefore + 2)
     await m.shop.admin.query(`alter role ${m.shop.reader} connection limit -1`)
+    await m.x.halfAMinute()
     expect(await m.short({ id: 'turnover', before: { at: then }, after: { at: LATER } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 123.123', 'year 2026-01-01..2026-12-31: 760000.76 -> 60000.06'])
   }, 60_000)
 })
@@ -250,6 +270,9 @@ describe('whose rights count', () => {
     const mine = await m.values({ id: 'turnover', before: { at: then }, after: { at: LATER } }, m.editor)
     // of the three in February only these two are from Austria
     expect([mine.isOwnRows, mine.periods[0]!.before.value, mine.periods[0]!.after.value]).toEqual([true, '403.403', '3.003'])
+    // their rows come to something else than the known answer of the company, and nothing is wrong with that
+    await m.add('number/own', { title: 'Own', known: { from: '2027-02-01', to: '2027-02-28', is: '523.523' } })
+    expect(await m.values({ id: 'own', before: { at: LATER }, after: { revision: 1 } }, m.editor)).toMatchObject({ isOwnRows: true, known: null })
     // nobody has said from which country the admin is, and a 0 would look like an answer
     const none = await m.values({ id: 'turnover', before: { at: then }, after: { at: LATER } })
     expect([none.isOwnRows, none.periods[0]!.after.value, none.periods[0]!.after.why]).toEqual([true, null, 'closed'])

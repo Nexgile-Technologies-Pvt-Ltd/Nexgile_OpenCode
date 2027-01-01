@@ -1,5 +1,6 @@
 /** `problems/rules`: what the rules for texts have found in this area, one line for each rule, with how bad it is, how often, and the way to its runs (GRD-4, docs/agents/checks-by-a-model.md). No word of a text. */
 import { useId } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
@@ -105,13 +106,13 @@ function OneRule({ area, found, days }: { area: string; found: FoundByRule; days
     <Row data-found={keyOfRule(found)}>
       <RowName>
         <span className="font-medium break-words">{nameOfRule(texts, found)}</span>
-        <span className="block text-secondary">{t(KINDS[what])}</span>
+        <span className="block text-secondary">{inWords(t, KINDS, what)}</span>
         <SetMarks sets={question?.sets ?? []} />
       </RowName>
       <Cell of="severity">
         <SeverityMark severity={severity} />
       </Cell>
-      <Cell of="follows">{t(FOLLOWED[follows])}</Cell>
+      <Cell of="follows">{inWords(t, FOLLOWED, follows)}</Cell>
       <Cell of="times" className="text-end @max-4xl:text-start">
         {inNumbers(count)}
       </Cell>

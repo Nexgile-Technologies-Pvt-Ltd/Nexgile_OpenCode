@@ -62,7 +62,7 @@ export interface KnowledgeConfig {
   ocrLanguages: readonly string[]
   /** KNOWLEDGE_OCR_LANGUAGE_DIR: a folder with the operator's own language files; null for only those that come with the product. */
   ocrLanguageDir: string | null
-  /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a scanned page that takes longer is not read. */
+  /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a scanned page that takes longer is read once more, with three times as long, and then not at all. */
   ocrPageTimeoutMs: number
   /** KNOWLEDGE_OCR_MAX_PAGES: scanned pages of one file that are read; the ones after them are not. */
   ocrMaxPages: number

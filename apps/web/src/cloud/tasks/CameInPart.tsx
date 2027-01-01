@@ -247,7 +247,7 @@ function AllMessages({ client, place, store, may, first, onOpenRun, onClose }: T
           </DialogHeader>
           <div className="flex min-w-0 flex-wrap gap-2" role="search">
             <Input type="search" className="min-w-0 flex-1 basis-48" value={q} maxLength={200} placeholder={t('cloud.taskStarts.cameIn.find')} aria-label={t('cloud.taskStarts.cameIn.find')} onChange={(event) => setQ(event.target.value)} data-task-messages-find="" />
-            <select className="h-control min-w-0 rounded-md bg-raised px-2.5 text-label text-foreground shadow-elev-1" value={state} aria-label={t('cloud.taskStarts.cameIn.stateFilter')} onChange={(event) => setState(event.target.value as TaskMessageState | '')} data-task-messages-state="">
+            <select className="h-control min-w-0 rounded-md border border-[color:var(--border-control)] bg-raised px-2.5 text-label text-foreground" value={state} aria-label={t('cloud.taskStarts.cameIn.stateFilter')} onChange={(event) => setState(event.target.value as TaskMessageState | '')} data-task-messages-state="">
               <option value="">{t('cloud.taskStarts.cameIn.everyState')}</option>
               {TASK_MESSAGE_STATES.map((one) => <option key={one} value={one}>{t(STATES[one].key)}</option>)}
             </select>

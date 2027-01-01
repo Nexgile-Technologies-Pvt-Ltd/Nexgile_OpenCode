@@ -2,10 +2,19 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
 import { sealSetting } from '@nexgile/agent-runtime/area-settings'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { MOST_ADDRESSES } from '@nexgile/agent-runtime/event-addresses'
+import { MOST_LINK_PLACES } from '@nexgile/agent-runtime/files'
+import { MOST_FACTS } from '@nexgile/agent-runtime/models'
+import { MOST_SCHEDULES } from '@nexgile/agent-runtime/schedules'
+import { MOST_SECRETS } from '@nexgile/agent-runtime/secrets'
 import { addSetting, holdSettings } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { MOST_PLANNED } from '@nexgile/agent-runtime/usage'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
+import { MOST_MODEL_CONNECTIONS } from '../area-settings/model-connections.ts'
 import { SETTINGS_OF_PAGES, type SettingOfPages } from '../area-settings/names.ts'
 import { AREA_FEATURES } from '../features.ts'
 import { main } from '../main.ts'
@@ -426,6 +435,37 @@ describe('each setting of a page', () => {
     expect(changes.map(({ reason, backTo, by }: any) => [reason, backTo, by.name])).toEqual([[`Not ${name}`, 0, 'Ada'], [`Set ${name}`, null, 'Ada']])
     const events = await w.t.owner`select details->>'reason' as reason from area_events where type = 'setting.changed' and details->>'name' = ${name} order by number`
     expect(events.map(({ reason }: { reason: string }) => reason)).toEqual([`Set ${name}`, `Not ${name}`])
+  })
+
+  /** How many of a kind a page can save, and what is another one. The name of the setting is in the sentence that says it. */
+  const LIMITS: Array<[id: SettingOfPages, most: number, other?: (value: any, k: number | string) => unknown]> = [
+    ['alerts', MOST_ALERTS], ['connections', 300], ['eventAddresses', MOST_ADDRESSES], ['linkPlaces', MOST_LINK_PLACES, (value, k) => ({ ...value, below: `plans/${k}` })], ['modelConnections', MOST_MODEL_CONNECTIONS],
+    ['modelFacts', MOST_FACTS, (value, k) => ({ ...value, model: `large-${k}` })], ['reports', MOST_PLANNED], ['schedules', MOST_SCHEDULES], ['secrets', MOST_SECRETS],
+  ]
+  test.each(LIMITS)('%s: of %d the last one goes to one of three who save at the same moment, the others read the number, and one that is there can still be changed', async (id, most, other = (value) => value) => {
+    const { program, ada } = w
+    const { store, clock, settings, areaSettings } = program.runtime
+    const { key, value } = SAMPLES[id]
+    const nameOf = (k: number | string) => `${id}.${key!.slice(0, -4)}${String(k).padStart(4, 'x')}`
+    // what stands in the settings file counts for itself
+    const count = () => [...areaSettings.stored('finance').values()].filter(({ row }) => row.name.startsWith(`${id}.`) && row.value !== null).length
+    await store.inArea('finance', async (tx) => {
+      for (let k = count() + 1; k < most; k++) {
+        const row = { number: (await holdSettings(tx))!.next, name: nameOf(k), value: other(value, k) as Json, replaces: null, backTo: null, by: ada.id, approvedBy: null, at: clock.now(), reason: 'One of many' }
+        await addSetting(tx, { ...row, ...sealSetting(settings.encryptionKeys, 'finance', row) })
+      }
+    })
+    await areaSettings.look()
+    expect(count()).toBe(most - 1)
+    const three = await Promise.all(['a', 'b', 'c'].map((k) => call(program, ada, 'PUT', `${FINANCE}/${nameOf(k)}`, { value: other(value, k), replaces: null, reason: 'The last one' })))
+    const refused = three.filter(({ status }) => status !== 200)
+    expect([three.map(({ status }) => status).toSorted(), count()]).toEqual([[200, 400, 400], most])
+    for (const { body } of refused) expect(body.error.fields).toEqual([{ field: 'value', message: expect.stringContaining(String(most)) }])
+    const [name, now] = Object.entries<any>(await list(program, ada)).find(([one, { change }]) => one.startsWith(`${id}.`) && change?.reason === 'The last one')!
+    await agreed(w, await call(program, ada, 'POST', `${FINANCE}/${name}/back`, { to: 0, replaces: now.change.number, reason: 'One fewer' }))
+    expect(count()).toBe(most - 1)
+    await agreed(w, await set(program, ada, nameOf('d'), other(value, 'd')))
+    expect([(await set(program, ada, nameOf('e'), other(value, 'e'))).status, count()]).toEqual([400, most])
   })
 
   test('one that names another area says which ones it can name: those for tests, and none for real work', async () => {

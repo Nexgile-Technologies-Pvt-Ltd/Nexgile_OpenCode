@@ -203,7 +203,7 @@ describe('the table', () => {
   /** What the workspace answers of a thread wherever it runs, from what its machine told it. A new call of these groups belongs here, or into `THERE`. */
   const ANSWERED_HERE: Record<string, string> = {
     // Its messages, files and marks are kept here; a message to it waits here until its machine has it
-    sessions: 'get getUnreadSummary markAllRead create getMessages getMetadata sendMessage getPendingPlanExecution getPermissionModeState getFiles getNotes setNotes watchFiles unwatchFiles searchContent export import',
+    sessions: 'get getUnreadSummary markAllRead create getMessages getMetadata sendMessage getPendingPlanExecution getPermissionModeState getFiles getNotes setNotes watchFiles unwatchFiles searchContent export getCopy import',
     // What a person picks or uploads comes to the workspace, and goes along with the message
     file: 'openDialog readUserAttachment storeAttachment generateThumbnail uploadToWorkspace',
     git: 'listRepos createWorktree',

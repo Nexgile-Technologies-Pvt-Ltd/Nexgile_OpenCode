@@ -152,7 +152,8 @@ A test reads both models with the import of the product and sees that it takes i
 
 ## The right map
 
-`infra/dev/company/right-map` holds the company map that Lumina Lamps would approve, written by hand before any program had drafted one. A draft is measured against it.
+`infra/dev/company/right-map` holds the company map that Lumina Lamps would approve, written by hand before any program had drafted one. A draft is measured against it. A second developer read its things, numbers and pairs against the papers and the data. The two places where the handbook left something open say it now: who has
+left us still counts as active until the 90 days are over, and a parcel to a test account is a parcel.
 
 | Part | What it holds |
 | --- | --- |

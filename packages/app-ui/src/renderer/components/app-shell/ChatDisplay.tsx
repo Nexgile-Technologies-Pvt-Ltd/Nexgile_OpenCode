@@ -425,6 +425,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const renderReactions = useResponseReactions(session?.id)
   // What the person's own roles leave out is not offered (CTL-3): highlights and comments, and the answers to a plan
   const mayComment = useMayReact()
+  // Reply, Edit, Restore and Try again all end in a message: whoever may not send one is not offered them
+  const mayWrite = useRoleAllows('sessions:sendMessage')
   const mayAnswerPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
   const mayProceedWithPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
 
@@ -1818,7 +1820,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   return (
     <RunCommandProvider value={session ? handleRunCommand : null}>
-    <ChatReplyContext.Provider value={chatReply}>
+    <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
     {/* flex-1: in a column it takes the room left (ChatPage's terminal panel keeps its own height until the chat is down to its chat box) */}
     <div ref={zoneRef} className="flex h-full flex-1 flex-col min-w-0" data-focus-zone="chat">
       {session ? (
@@ -1921,7 +1923,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             // runs (the server stops it first); only a message the server has not taken
                             // in yet has nothing to rewind to, and a thread's first one (`shownAs`), which
                             // stands for the brief that started it.
-                            restore={!compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
+                            restore={mayWrite && !compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
                               ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: !!turn.message.isPending }
                               : undefined}
                           />
@@ -2020,7 +2022,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             followedUp={turn.message.role === 'error' && turns.slice(index + 1).some(t => t.type === 'user')}
-                            onRetry={turn.message.role === 'error' ? () => {
+                            onRetry={mayWrite && turn.message.role === 'error' ? () => {
                               const msgs = session?.messages
                               if (!msgs) return
                               const errorIdx = msgs.findIndex(m => m.id === turn.message.id)

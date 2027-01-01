@@ -26,7 +26,7 @@ describe('what a person is to a thing', () => {
   })
   test('the guess says why', async () => {
     const { map } = await draft(people('s.agents'), teams('lead'))
-    expect(reasonOf(map, 'lead')).toEqual({ kind: 'guess', code: 'guessed_link', risk: 'middle', text: 'The database does not declare this link. Does "lead" hold the number of "Agent"?', reason: '"lead" says that a person stands here, and the other table holds people. All 3 different values that were looked at are there.' })
+    expect(reasonOf(map, 'lead')).toEqual({ kind: 'guess', code: 'guessed_link', risk: 'middle', text: 'The database does not declare this link. Does "lead" hold the number of "Agent"?', reason: '"lead" says that a person stands here, and the other table holds people. All 3 different values that were looked at are there.', evidence: { sure: 0.85, keys: { found: 3, of: 3 } } })
     expect(map.entries.find((one) => one.kind === 'link')!.content.title).toBe('Team → Agent (lead)')
   })
   test.each<[string, MadeTable[]]>([

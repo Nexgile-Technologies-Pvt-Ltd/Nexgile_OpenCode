@@ -24,7 +24,7 @@ export async function lookerOf(tx: OrgTx, { id, needs }: Pick<store.WrongRow, 'i
   for (const voice of [...voices.filter(({ right }) => right !== null), ...voices.filter(({ right }) => right === null)]) {
     const standing = await standingIn(tx, voice.person.id)
     if (!maySay(standing) || !isOpen(await openSources(tx, { userId: voice.person.id, standing }), needs)) continue
-    return { voice, asker: { orgId: tx.orgId, userId: voice.person.id, manages: memberAllows(standing, 'data.manage') } }
+    return { voice, asker: { orgId: tx.orgId, userId: voice.person.id, manages: memberAllows(standing, 'data.manage'), isProgram: true } }
   }
   return null
 }

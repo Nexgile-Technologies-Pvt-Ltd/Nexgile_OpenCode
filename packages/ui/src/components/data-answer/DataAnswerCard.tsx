@@ -1,12 +1,14 @@
 /**
  * The answer to a question about data (WIS-5, docs/cloud/data-questions.md): the number with its unit, the time it is about, the change, a chart, why, the statement,
  * what it read, and the notes that it went by. It says whether the number was counted in two ways, in words and not by colour alone. The same card stands in a chat
- * and on a page that was kept; what can be done with it is given from outside (`actions`). With the company map it says what of it counted (USE-1): the program knows that, and never a model.
+ * and on a page that was kept; what can be done with it is given from outside (`actions`). With the company map it says what of it counted (USE-1), where the answer comes from, and which rows
+ * found no partner in another source (ACR-6): the program knows that, and never a model.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { BadgeCheck, ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
 import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
+import { isBeside } from '@nexgile/shared/databases/missing'
 import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
@@ -14,8 +16,9 @@ import { csvFileText } from '../charts/chart-spec'
 import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table-export'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
-import { AnswerChart } from './AnswerChart'
-import { changeOf, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { AnswerChart, type AnswerMark } from './AnswerChart'
+import { changeOf, isSafe, numberInWords, olderInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
 export const ANSWER_BUTTON = 'motion-press inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-raised px-3 text-label font-medium text-foreground hover:bg-fill-hover disabled:pointer-events-none disabled:opacity-60 in-data-compact:min-h-11 [&_svg]:size-3.5'
@@ -27,6 +30,10 @@ export interface DataAnswerCardProps {
   actions?: React.ReactNode
   /** Beside the pill, such as "kept on 3 January". */
   said?: React.ReactNode
+  /** In the chart, each with a sentence below it. */
+  marks?: readonly AnswerMark[]
+  /** Below the chart, such as what it was asked of and what changed since. */
+  beside?: React.ReactNode
   /** A page of its own shows the question as its title. */
   hasTitle?: boolean
   /** The statement is there for whoever opens it. */
@@ -38,7 +45,7 @@ const CHECKS = { same: 'bg-success-tint text-success', differs: 'bg-info-tint te
 /** Longer ones are closed at first. */
 const OPEN_LINES = 12
 
-export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
+export function DataAnswerCard({ card, actions, said, marks, beside: below, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   const { kind, value, unit, check, points, why } = card
@@ -48,12 +55,16 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const beside = unitBeside(unit)
+  const older = card.older && olderInWords(card.older, language)
   const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
+  const many = card.missing?.filter(isBeside) ?? []
+  // the sources say by themselves which tables they were asked about, and when
+  const hasSources = (card.from?.length ?? 0) > 0
   const facts = [
-    ...(card.tables.length > 0 ? [card.tables.join(', ')] : []),
+    ...(card.tables.length > 0 && !hasSources ? [card.tables.join(', ')] : []),
     ...(card.bytes === null ? [] : [t('dataAnswer.read', { size: sizeInWords(card.bytes, language) })]),
     ...(card.usd === null ? [] : [priceInWords(card.usd, language)]),
-    ...(card.askedAt === null ? [] : [t('dataAnswer.askedAt', { time: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(card.askedAt)) })]),
+    ...(card.askedAt === null || hasSources ? [] : [t('dataAnswer.askedAt', { time: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(card.askedAt)) })]),
   ]
   return (
     <figure className={cn('m-0 flex min-w-0 flex-col gap-2', className)} aria-label={card.question} data-answer-card={kind} data-checked={check.state}>
@@ -68,18 +79,23 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {said}
             {card.checkedNumber !== undefined && <span className="inline-flex items-center gap-1 rounded-full bg-success-tint px-2.5 py-0.5 text-caption font-medium text-success" data-answer-checked-number={card.checkedNumber}><BadgeCheck aria-hidden className="size-3.5" />{t('dataAnswer.checkedNumber')}</span>}
-            {kind !== 'nothing' && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
+            {kind !== 'nothing' && !card.notOurs && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
           </span>
         </div>
+        {card.notOurs && <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-ours="">{t('dataAnswer.notOurs')}</div>}
+        {many.length > 0 && <Missing missing={many} isTinted />}
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
         {card.differs && card.differs.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
-        {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
+        {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} marks={marks} />}
+        {older && <div className="text-label text-secondary wrap-anywhere" data-answer-older={card.older!.labels.length}>{t(older.key, older.values)}</div>}
+        {below}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
         {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
         {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
         {card.counted && <Counted counted={card.counted} at={card.mapAt ?? card.askedAt} />}
+        <WhereFrom card={card} />
         {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed || card.counted !== undefined} isOfMap={card.across !== undefined} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">

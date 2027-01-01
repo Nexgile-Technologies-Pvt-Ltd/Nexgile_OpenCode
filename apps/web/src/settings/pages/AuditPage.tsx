@@ -61,7 +61,7 @@ import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
-const FIELD = 'h-9 min-w-0 w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 min-w-0 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The kinds of actor the filter offers besides members. */
 const ACTOR_KINDS = ['api_token', 'runner', 'system', 'webhook', 'operator'] as const

@@ -11,6 +11,7 @@ import { formatList, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { apart } from '../../shell/display'
 import { reasonOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
@@ -21,7 +22,7 @@ import { CARD, SECTION_TITLE, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath, studioWaysPath } from '../paths'
-import { useSeen } from '../seen'
+import { isNewer, useSeen } from '../seen'
 import { studioProblem, untilGone, type StudioProblem } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
@@ -31,6 +32,7 @@ import { averageWords, bringPath } from './words'
 
 const REFUSED: Readonly<Record<string, string>> = {
   newer_version: 'studio.ways.refused.newer', name_taken: 'studio.ways.refused.nameTaken', named_already: 'studio.ways.refused.named', no_such_place: 'studio.ways.refused.noPlace', no_way: 'studio.ways.refused.noWay',
+  changed_meanwhile: 'studio.errors.changedChoice',
 }
 export const wayProblem = (error: unknown): StudioProblem => (Object.hasOwn(REFUSED, reasonOf(error) ?? '') ? { key: REFUSED[reasonOf(error)!]! } : studioProblem(error))
 const problemOf: ProblemOf = (_, error) => wayProblem(error)
@@ -54,7 +56,7 @@ export const branchWords = (t: TFunction, branch: StudioProjectStep['branch']): 
 
 function Step({ step, isHere, values, around, orgSlug }: { step: StudioProjectStep; isHere: boolean; values: readonly StudioStepValue[]; around: Around; orgSlug: string }) {
   const { t } = useTranslation()
-  const own = values.filter(({ differs }) => differs).flatMap((value) => { const cell = value.cells.find((one) => one.step === step.id); return cell && cell.state === 'value' ? [`${shortName(around, value)} ${cellWords(around, value, cell)}`] : [] })
+  const own = values.filter(({ differs }) => differs).flatMap((value) => { const cell = value.cells.find((one) => one.step === step.id); return cell && cell.state === 'value' ? [`${apart(shortName(around, value))} ${cellWords(around, value, cell)}`] : [] })
   return (
     <li className={`flex min-w-0 flex-1 basis-0 flex-col gap-1 rounded-lg border px-4 py-3 ${isHere ? 'border-accent bg-accent-tint' : 'border-border bg-sunken'}`} data-way-step={step.name} data-here={isHere || undefined}>
       <p className="flex min-w-0 flex-wrap items-center gap-2">
@@ -251,25 +253,27 @@ export function Way({ client, params, orgSlug, around, news, last, onChanged }: 
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const press = usePress(problemOf)
-  const choose = async (chosen: string) => {
+  const choose = async (chosen: string, was: string) => {
     if (busy) return
     const now = press()
     setBusy(true)
     setFailed(null)
     try {
-      const body: StudioWayChoice = chosen === 'default' || chosen === 'none' ? { choice: chosen } : { choice: 'own', wayId: chosen }
-      await client.call('studio.ways.choose', { params, body })
+      const named = (one: string): NonNullable<StudioWayChoice['was']> => (one === 'default' || one === 'none' ? { choice: one } : { choice: 'own', wayId: one })
+      await client.call('studio.ways.choose', { params, body: { ...named(chosen), was: named(was) } })
       setSaid(t('studio.ways.said.chosen'))
       again()
       onChanged()
     } catch (caught) {
       setFailed(caught)
       now.failed(caught)
+      if (isNewer(caught)) again()
     }
     setBusy(false)
   }
   if (!way) return <section className={CARD} aria-label={t('studio.ways.title')}>{error !== null ? <Problem error={error} onRetry={again} reading={reading} /> : <LoadingRows label={t('studio.ways.reading')} />}</section>
   const { ways, may, choice, here } = way
+  const chosen = choice === 'own' ? (wayId ?? 'none') : choice
   const steps = way.way?.steps ?? []
   const standard = ways.find(({ isDefault }) => isDefault)
   const problem = failed === null ? null : wayProblem(failed)
@@ -281,7 +285,7 @@ export function Way({ client, params, orgSlug, around, news, last, onChanged }: 
           {may.choose && ways.length > 0 && (
             <span className="flex min-w-0 items-center gap-2">
               <label htmlFor={`${id}-way`} className="shrink-0 font-medium">{t('studio.ways.goes')}</label>
-              <select id={`${id}-way`} value={choice === 'own' ? (wayId ?? 'none') : choice} disabled={busy} onChange={(event) => void choose(event.target.value)} className={SELECT} data-choose-way="">
+              <select id={`${id}-way`} value={chosen} disabled={busy} onChange={(event) => void choose(event.target.value, chosen)} className={SELECT} data-choose-way="">
                 <option value="default">{standard ? t('studio.ways.default', { name: standard.name }) : t('studio.ways.defaultNone')}</option>
                 {ways.map(({ id: one, name }) => <option key={one} value={one}>{name}</option>)}
                 <option value="none">{t('studio.ways.none')}</option>

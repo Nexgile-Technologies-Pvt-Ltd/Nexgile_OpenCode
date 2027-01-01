@@ -132,6 +132,14 @@ export async function readPage(file: File): Promise<{ html: string } | PageFault
   }
 }
 
+/** How a page says that it is in UTF-8, where a browser looks for it. */
+const SAYS_UTF_8 = /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*utf-?8\b/i
+/**
+ * The page as a file for somebody's own computer. There nobody says any more that it is in UTF-8: one that does not say so itself, or that names
+ * what an old program wrote it in, would show "RÃ¼ckgabe". The sign at the start of the file counts before all that, for browsers and editors.
+ */
+export const pageToSave = (html: string): string => (!/[\u0080-\uffff]/.test(html) || SAYS_UTF_8.test(html.slice(0, 1_000)) ? html : `\ufeff${html}`)
+
 export const nameOfFile = (name: string): string => name.replace(/\.html?$/i, '').replace(/[_\s]+/g, ' ').trim().slice(0, DRAWINGS_LIMITS.titleChars).replace(/[\uD800-\uDBFF]$/, '')
 /** A page with slides in it is slides, unless the person says otherwise. */
 export const kindOfPage = (html: string): DrawingKind => (slidesOfDrawing(html) > 0 && marksOfDrawing(html).length === 0 ? 'slides' : 'clickable')

@@ -382,7 +382,7 @@ describe('the one that watches', () => {
     expect(alone.programs.read()).toMatchObject({ version: VERSION, wentBack: { version: NEXT, problem: 'not_connected', tries: 1 } })
     for (const w of [ends, alone]) (w.over.abort(), await w.done)
   })
-  test(`a version that went back ${TRIES} times is left alone, until a person asks or a newer one comes`, async () => {
+  test(`a version that went back ${TRIES} times is left alone`, async () => {
     serve(VERSION)
     const w = world({ now: '2027-01-20T02:30:00' })
     await w.updates.look()
@@ -390,6 +390,13 @@ describe('the one that watches', () => {
     serve(NEXT)
     expect(await lookOnce(w)).toMatchObject({ state: 'went_back', version: NEXT, problem: 'not_connected' })
     expect(w.left).toBe(0)
+  })
+  // This one starts the version that came, as the tests of 'a newer version' do.
+  test.skipIf(isWindows)('and a newer one that comes after it is taken', async () => {
+    serve(VERSION)
+    const w = world({ now: '2027-01-20T02:30:00' })
+    await w.updates.look()
+    for (let i = 0; i < TRIES; i++) w.programs.failed(NEXT, 'not_connected', new Date('2027-01-02T02:00:00Z'))
     const newer = world({ folder: w.settings.folder, now: '2027-01-20T02:30:00' })
     serve('9.0.1')
     await lookOnce(newer)

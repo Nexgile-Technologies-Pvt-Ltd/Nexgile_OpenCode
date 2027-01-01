@@ -2,18 +2,23 @@
 import { type CompanyMapDraftNumber, type CompanyMapDraftQuestion, type CompanyMapDraftRun, MAP_DRAFT_NUMBER_WHYS } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
-import { activeLanguage, formatDay, formatMonth, formatNumber, numberFormat } from '../../../format'
+import { activeLanguage, formatDay, formatList, formatMonth, formatNumber, numberFormat } from '../../../format'
 import { valueInWords } from '../../versions/words'
 import { whyWords as modelWhyWords } from '../model-words'
 import type { Tone } from './run-words'
 
 type Place = CompanyMapDraftNumber['places'][number]
 
+/** Stands in a formula where nobody has written down how many days or how much. */
+const LIMIT = '{limit}'
+const hasLimit = ({ formula, where }: Pick<CompanyMapDraftNumber, 'formula' | 'where'>): boolean => `${formula} ${where}`.includes(LIMIT)
 /** `sum(net)`, and behind it which rows count. Null: nobody can say it. */
-export const howWords = (t: TFunction, { formula, where }: Pick<CompanyMapDraftNumber, 'formula' | 'where'>): string | null =>
-  formula === null ? null : where === null ? written(formula) : t('companyMap.agent.numbers.where', { formula: written(formula), where: written(where) })
-/** "view v_sales_month", without the schema where the column says enough. */
-export const placeWords = (t: TFunction, { kind, name, times }: Place): string => t(`companyMap.agent.numbers.place.${kind}`, { name: name === null ? '' : written(shortName(name)), count: times ?? 0, number: formatNumber(times ?? 0) })
+export function howWords(t: TFunction, { formula, where }: Pick<CompanyMapDraftNumber, 'formula' | 'where'>): string | null {
+  const shown = (text: string): string => written(text.replaceAll(LIMIT, '?'))
+  return formula === null ? null : where === null ? shown(formula) : t('companyMap.agent.numbers.where', { formula: shown(formula), where: shown(where) })
+}
+/** "view v_sales_month", without the schema where the column says enough. A document has its name for whoever may open it. */
+export const placeWords = (t: TFunction, { kind, name, times }: Place): string => (kind === 'paper' && name !== null ? written(name) : t(`companyMap.agent.numbers.place.${kind}`, { name: name === null ? '' : written(shortName(name)), count: times ?? 0, number: formatNumber(times ?? 0) }))
 export const shortName = (name: string): string => name.slice(name.lastIndexOf('.') + 1)
 
 /** The time that was held against the place: "November 2026", "2026", or from one day to another. */
@@ -29,9 +34,15 @@ const lastOf = (month: string): string => new Date(Date.UTC(Number(month.slice(0
 /** "4%", "0.3%", and for very little "0.002%", because "0%" would say that they are the same. */
 const percentWords = (percent: number): string => numberFormat(activeLanguage(), { style: 'percent', ...(percent < 0.1 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 }) }).format(percent / 100)
 
-/** What came out, in a few words. Null: nothing was tried, and `reasonWords` says why. */
-export function triedWords(t: TFunction, number: CompanyMapDraftNumber, all: readonly CompanyMapDraftNumber[]): { text: string; tone: Tone } | null {
-  const { tried, state, unit, places: [place] } = number
+/** What came out, in a few words. Null: nothing was tried, and `reasonWords` says why. `asked`: the question about it that is open. */
+export function triedWords(t: TFunction, number: CompanyMapDraftNumber, all: readonly CompanyMapDraftNumber[], asked?: Pick<CompanyMapDraftQuestion, 'asks' | 'options' | 'rows'>): { text: string; tone: Tone } | null {
+  const { tried, state, unit, places } = number
+  if (asked?.asks === 'limit') {
+    const { rows, options } = asked
+    return { text: rows ? t('companyMap.agent.numbers.tried.rows', { what: written(rows.values === null ? rows.column : rows.values.join(', ')) }) : t('companyMap.agent.numbers.tried.limit', { choices: formatList(options.map(({ text }) => written(text)), { type: 'disjunction' }) }), tone: 'warn' }
+  }
+  // what a model read out of a document counts nothing: the value beside it is that of the view
+  const place = places.find(({ kind }) => kind !== 'paper' && kind !== 'table')
   const others = state === 'asks' ? all.filter((one) => one.state === 'asks' && one.title === number.title) : []
   const apart = others.map(({ differs }) => differs).filter((percent) => percent !== null)
   if (others.length > 1) {
@@ -41,14 +52,16 @@ export function triedWords(t: TFunction, number: CompanyMapDraftNumber, all: rea
   if (!tried) return null
   const value = tried.value === null ? null : valueInWords(tried.value, unit)
   if (tried.isSame === null) return value === null ? null : { text: t('companyMap.agent.numbers.tried.alone', { value }), tone: 'quiet' }
-  if (tried.isSame) return { text: value === null ? t('companyMap.agent.numbers.tried.sameHidden') : t(`companyMap.agent.numbers.tried.same.${place!.kind}`, { value }), tone: 'good' }
+  if (tried.isSame) return { text: value === null ? t('companyMap.agent.numbers.tried.sameHidden') : t(`companyMap.agent.numbers.tried.same.${place?.kind ?? 'view'}`, { value }), tone: 'good' }
   return {
     text: value === null || tried.there === null ? t('companyMap.agent.numbers.tried.otherHidden') : t('companyMap.agent.numbers.tried.other', { value, there: valueInWords(tried.there, unit) }), tone: 'warn',
   }
 }
 /** Why nothing was compared, or why it is not proposed. Null: there is nothing to say. */
-export function reasonWords(t: TFunction, { state, why, notTried, entry, title }: CompanyMapDraftNumber): string | null {
+export function reasonWords(t: TFunction, number: CompanyMapDraftNumber): string | null {
+  const { state, why, notTried, entry, title } = number
   if (why !== null) {
+    if (why.code === 'nobody_knows' && hasLimit(number)) return t('companyMap.agent.numbers.noLimit')
     if (why.code === 'not_readable' && why.name === null) return t('companyMap.agent.numbers.oddText')
     const name = written(why.name ?? '')
     return (MAP_DRAFT_NUMBER_WHYS as readonly string[]).includes(why.code)
@@ -68,6 +81,6 @@ export function choiceWords(t: TFunction, number: CompanyMapDraftNumber, all: re
   const [place] = number.places
   if (!place) return written(number.title)
   const isTwice = all.some((other) => other.id !== number.id && other.places[0]?.kind === place.kind && other.places[0].name === place.name)
-  if (place.name !== null) return written(isTwice && place.column !== null ? `${shortName(place.name)}.${place.column}` : shortName(place.name))
+  if (place.name !== null && place.column !== null) return written(isTwice ? `${shortName(place.name)}.${place.column}` : shortName(place.name))
   return isTwice ? `${placeWords(t, place)} (${formatNumber(all.indexOf(number) + 1)})` : placeWords(t, place)
 }

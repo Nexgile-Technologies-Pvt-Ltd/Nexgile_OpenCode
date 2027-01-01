@@ -37,6 +37,11 @@ describe('one table as the programs of people save it', () => {
 })
 
 describe('a cell of a workbook is what was meant, not what is shown', () => {
+  test('but a number that is a name, such as a version, is what is shown', () => {
+    const book = bookOf([['Name', 'Value', 'Version'], ['a', formatted(1.1, 0), formatted(1.1, 0)], ['b', formatted(2, 0), formatted(2, 0)], ['c', formatted(2, 0), '2.0']], ['0.00'])
+    expect(read(book, { asShown: ['version', 'revision'] }).slice(1)).toEqual([['a', '1.1', '1.10'], ['b', '2', '2.00'], ['c', '2', '2.0']])
+    expect(read(book).slice(1)).toEqual([['a', '1.1', '1.1'], ['b', '2', '2'], ['c', '2', '2.0']])
+  })
   const one = (value: Value, format = 'General', decimal: 'point' | 'comma' = 'point') => read(bookOf([['Name', 'Value'], ['a', typeof value === 'number' ? formatted(value, 0) : value]], [format]), { decimal })[1]![1]
   test('a number with all its digits, a key with its zeros, a share with its sign', () => {
     expect(one(1234.5678, '#,##0.00')).toBe('1234.5678')

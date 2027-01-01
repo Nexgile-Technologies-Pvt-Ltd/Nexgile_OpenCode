@@ -118,6 +118,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   onCloudSpecsChanged: REPLACED,
   // cloudAccount (5): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
   listCloudWorkspaces: REPLACED,
+  ownCompanyMap: REPLACED,
   signInToCloudAccount: REPLACED,
   signInToCloudWithCode: REPLACED,
   waitForCloudCode: REPLACED,

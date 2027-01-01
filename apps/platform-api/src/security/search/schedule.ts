@@ -109,7 +109,7 @@ export async function beginDue(env: SearchEnv, { orgId, repositoryId, search }: 
       await putOff(tx, settings, reason, new Date(now + AGAIN_MS))
       const repository = await repositoryRow(tx, repositoryId)
       const branch = reason === 'version' ? settings.versionDueBranch : (repository?.defaultBranch ?? null)
-      if (!env.enabled(orgId) || !env.hasRunners || !repository || branch === null) return (await isOver(tx, settings, reason, now)), null
+      if (!env.enabled(orgId) || !env.hasRunners(orgId) || !repository || branch === null) return (await isOver(tx, settings, reason, now)), null
       const base = await lastCompleted(tx, repositoryId, search, [branch, repository.defaultBranch ?? branch])
       const [whole] = await tx.named('code_search.last_whole')<{ at: Date }>`
         select max(finished_at) as at from code_searches where org_id = ${tx.orgId} and repository_id = ${repositoryId} and search = ${search} and scope = 'all' and status = 'completed'`

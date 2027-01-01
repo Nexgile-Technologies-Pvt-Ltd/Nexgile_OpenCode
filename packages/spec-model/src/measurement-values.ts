@@ -101,8 +101,14 @@ const NUMBERS: Readonly<Record<DecimalMark, RegExp>> = {
   point: /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/,
   comma: /^(?:\d{1,3}(?:[. \u00a0\u202f]\d{3})+|\d+)(?:,\d+)?$/,
 };
-const CLOCK = /^(?:\d{4}-\d\d-\d\d[T ])?(\d{1,2}):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?(?:\s?Uhr|Z|[+-]\d\d:?\d\d)?$/i;
-const PARTS = /^(\d{1,5}):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?$/;
+// a spreadsheet in America writes 22:00 as 10:00:00 PM, also where it is a length of time
+const CLOCK = /^(?:\d{4}-\d\d-\d\d[T ])?(\d{1,2}):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?(?:\s?Uhr|Z|[+-]\d\d:?\d\d|[\s\u202f]?([ap])\.?m\.?)?$/i;
+const PARTS = /^(\d{1,5}):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?(?:[\s\u202f]?([ap])\.?m\.?)?$/i;
+/** The hour of a day with two halves; null for one that no half has. */
+function hourOf(hour: string, half: string | undefined): number | null {
+  if (!half) return Number(hour);
+  return Number(hour) >= 1 && Number(hour) <= 12 ? (Number(hour) % 12) + (half.toLowerCase() === 'p' ? 12 : 0) : null;
+}
 
 /** Without what floating point adds at the end: 0.0003 s are 0.3 ms. */
 const tidy = (value: number) => Number(value.toPrecision(12));
@@ -113,14 +119,16 @@ export function readValue(text: string, unit: ReadUnit, decimal: DecimalMark): n
   if (unit.dimension === 'clock') {
     const m = CLOCK.exec(value);
     if (!m) return null;
-    const [h, min, s] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
-    if (min > 59 || s > 59 || h > 24 || (h === 24 && min + s > 0)) return null;
+    const [h, min, s] = [hourOf(m[1]!, m[4]), Number(m[2]), Number(m[3] ?? 0)];
+    if (h === null || min > 59 || s > 59 || h > 24 || (h === 24 && min + s > 0)) return null;
     return tidy((h % 24) * 60 + min + s / 60);
   }
   if (unit.form) {
     const m = PARTS.exec(value);
-    if (!m || Number(m[2]) > 59 || Number(m[3] ?? 0) > 59 || (unit.form === 'm:s' && m[3] !== undefined)) return null;
-    return unit.form === 'h:m' ? Number(m[1]) * HOUR + Number(m[2]) * MINUTE + Number(m[3] ?? 0) * SECOND : Number(m[1]) * MINUTE + Number(m[2]) * SECOND;
+    if (!m || Number(m[2]) > 59 || Number(m[3] ?? 0) > 59 || (unit.form === 'm:s' && (m[3] ?? m[4]) !== undefined)) return null;
+    const h = hourOf(m[1]!, m[4]);
+    if (h === null) return null;
+    return unit.form === 'h:m' ? h * HOUR + Number(m[2]) * MINUTE + Number(m[3] ?? 0) * SECOND : Number(m[1]) * MINUTE + Number(m[2]) * SECOND;
   }
   // a spreadsheet writes the sign of a share into its cell
   const number = unit.dimension === 'share' ? value.replace(/\s?%$/, '') : value;

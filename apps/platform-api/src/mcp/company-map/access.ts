@@ -51,17 +51,19 @@ export interface MapPerson {
   onlyOrgId?: string | null
   /** The token of a service: whoever made it can be gone. */
   isService?: boolean
+  /** Our own program asks (USE-2 #2466): what an administrator says about other AI tools is not about it. */
+  isOurs?: boolean
 }
 
 /** The organisations whose map other AI tools may read for this caller, and why there is none. */
-export async function organisationsWithMap({ flags, db }: { flags: Flags; db: Pick<Db, 'withOrg'> }, store: Pick<McpStore, 'organisations'>, { userId, onlyOrgId = null, isService = false }: MapPerson): Promise<Pick<MapCaller, 'organisations' | 'without'>> {
+export async function organisationsWithMap({ flags, db }: { flags: Flags; db: Pick<Db, 'withOrg'> }, store: Pick<McpStore, 'organisations'>, { userId, onlyOrgId = null, isService = false, isOurs = false }: MapPerson): Promise<Pick<MapCaller, 'organisations' | 'without'>> {
   // nobody has them while the switch is on for nobody, so nothing is read then
   if (!flags.isOpenForAnybody(COMPANY_MAP_FLAG)) return { organisations: [], without: MAP_OFF }
   const all = isService ? await ofService(db, onlyOrgId) : await store.organisations(userId, SPECS_MCP_LIMITS.organisations, onlyOrgId)
   const person = isService ? {} : { userId }
   const on = all.filter(({ id }) => flags.isEnabled(COMPANY_MAP_FLAG, { orgId: id, ...person }))
   const organisations: MapOrganisation[] = []
-  for (const org of on) if (await db.withOrg(org.id, letsIn, { ...person, name: 'mcp.company_map.lets_in' })) organisations.push({ ...org, asks: flags.isEnabled(DATA_FLAG, { orgId: org.id, ...person }) })
+  for (const org of on) if (isOurs || (await db.withOrg(org.id, letsIn, { ...person, name: 'mcp.company_map.lets_in' }))) organisations.push({ ...org, asks: flags.isEnabled(DATA_FLAG, { orgId: org.id, ...person }) })
   return { organisations, without: all.length === 0 ? NO_ORGANISATION : on.length === 0 ? MAP_OFF : MAP_CLOSED }
 }
 const letsIn = async (tx: OrgTx): Promise<boolean> => (await readHead(tx)).otherTools

@@ -9,6 +9,24 @@ export function wordsFor(field: ObjectField): { words?: Record<string, string> }
   return own.length === 0 ? {} : { words: Object.fromEntries(own.reverse()) }
 }
 
+/** So many values of one column, and each has its word. With more of them nobody reads a list. */
+const MOST_VALUES = 30
+type Lines = ReadonlyArray<ReadonlyArray<string | null>>
+/** For each column what people call the values in these lines. Null: only some of them have a word, and a list of both would be read as two kinds of things. */
+export const wordsIn = (columns: ReadonlyArray<{ words?: Readonly<Record<string, string>> }>, lines: Lines): Array<Readonly<Record<string, string>> | null> =>
+  columns.map(({ words }, at) => (words && lines.every((line) => line[at] == null || Object.hasOwn(words, line[at])) ? words : null))
+/** The lines as people read them: "web" for 10. */
+export const inWords = (columns: Parameters<typeof wordsIn>[0], lines: Lines): Array<Array<string | null>> => {
+  const words = wordsIn(columns, lines)
+  return lines.map((line) => line.map((value, at) => (value === null ? null : (words[at]?.[value] ?? value))))
+}
+/** `Channel: 10 is web, 20 is shop.` Whoever works on with the values needs them as the system writes them, and says them to a person in words. */
+export const sayWords = (columns: ReadonlyArray<{ title: string; words?: Readonly<Record<string, string>> }>, lines: Lines): string[] =>
+  wordsIn(columns, lines).flatMap((words, at) => {
+    const values = [...new Set(lines.flatMap((line) => line[at] ?? []))].filter((value) => words !== null && words[value] !== value)
+    return words === null || values.length === 0 || values.length > MOST_VALUES ? [] : [`${columns[at]!.title}: ${values.map((value) => `${value} is ${words[value]}`).join(', ')}.`]
+  })
+
 /** The same word in another form: "orders" and "order", "Umsätze" and "Umsatz", and "Quartalsumsatz" with "Umsatz" at its end. */
 export function isWordFor(a: string, b: string): boolean {
   if (a === b) return true

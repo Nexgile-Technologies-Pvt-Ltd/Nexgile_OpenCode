@@ -75,7 +75,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
         {...(onFound && { role: 'combobox', 'aria-expanded': hasList, 'aria-controls': `${id}-list`, 'aria-autocomplete': 'list' as const, ...(active && { 'aria-activedescendant': optionId(first.indexOf(active)) }) })}
         onChange={(event) => { setWords(event.target.value); setAt(0); setIsOpen(true) }}
         onFocus={() => setIsOpen(true)} onClick={() => setIsOpen(true)} onKeyDown={onKey}
-        className="h-9 w-full rounded-lg border border-border bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
+        className="h-9 w-full rounded-lg border border-[color:var(--border-control)] bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
         data-map-find=""
       />
       {words !== '' && (
@@ -95,7 +95,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
               // pressing it with the mouse must not take the focus from the field, or the list closes before the press counts
               <li
                 key={`${one.key} ${graphKey(entry)}`} id={optionId(place)} role="option" aria-selected={one === active} onMouseDown={(event) => event.preventDefault()} onClick={() => take(one)}
-                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:inset-ring-1 aria-selected:inset-ring-border pointer-coarse:min-h-11"
+                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:hover:inset-ring-1 aria-selected:hover:inset-ring-border pointer-coarse:min-h-11"
                 data-found={graphKey(entry)}
               >
                 <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />

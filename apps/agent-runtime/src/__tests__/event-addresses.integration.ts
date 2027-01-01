@@ -171,7 +171,10 @@ describe('the page', () => {
     })
     expect((await set(OWN, { ...VALUE, title: 'From the shop in Berlin' })).status).toBe(200)
     expect((await ask('GET', '?search=BERLIN')).body).toMatchObject({ count: 2, addresses: [{ id: OWN_ID, isOwn: true, isChanged: true, form: 'hmac' }] })
-    expect((await ask('GET', '?limit=1')).body).toMatchObject({ next: OWN_ID, addresses: [{ title: 'From the shop in Berlin' }] })
+    expect((await ask('GET', '?limit=1')).body).toMatchObject({ next: `${OWN_ID}~From the shop in Berlin`, addresses: [{ title: 'From the shop in Berlin' }] })
+    // it goes on behind its place, also when it is gone meanwhile, and with its id alone, as a page that is open since before today asks
+    for (const last of [OWN_ID, `${OWN_ID}~From the shop in Berlin`, 'gone~From the shop in Bonn']) expect((await ask('GET', `?limit=1&after=${encodeURIComponent(last)}`)).body).toMatchObject({ next: null, addresses: [{ id: BY_SHOP }] })
+    expect((await ask('GET', `?after=${encodeURIComponent('gone~Returns')}`)).body.addresses).toEqual([])
     expect((await ask('GET', '?state=on')).body).toMatchObject({ addresses: [], count: 2 })
     expect((await ask('GET', '', undefined, otto)).body).toMatchObject({ mayChange: false, mayAct: true })
     expect((await ask('GET', '', undefined, key)).body).toMatchObject({ mayChange: false, mayAct: true })

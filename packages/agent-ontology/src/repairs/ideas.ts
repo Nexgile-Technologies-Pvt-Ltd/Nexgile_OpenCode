@@ -52,6 +52,13 @@ const isOpenField = (field: ObjectField): boolean => field.personal !== true && 
 const sortOf = (field: ObjectField | undefined): string => (field === undefined ? '' : `${String(field.type)} ${'format' in field ? (field.format ?? '') : ''}`)
 /** One count over another: nearly everything that can be wrong with it is what its first count takes in. */
 const isShare = (tree: Expr): boolean => [...partsOfExpr(tree)].some((part) => part.kind === 'math' && part.op === '/' && [...partsOfExpr(part.left)].some((one) => one.kind === 'compare' || (one.kind === 'call' && one.name === 'count' && one.args.length > 0)))
+const callsIn = (tree: Expr | null) => (tree ? [...partsOfExpr(tree)].filter((part): part is Extract<Expr, { kind: 'call' }> => part.kind === 'call') : [])
+const ofOneCall = (calls: ReturnType<typeof callsIn>): boolean => calls.filter(({ name }) => name !== 'days_between' && name !== 'minutes_between' && name !== 'today').length === 1 && /^(?:sum|count|count_different)$/.test(calls[0]?.name ?? '')
+/** Of a sum or a count alone it is known that fewer rows give less. Of a share or an average nobody knows it. */
+export function isLessOfLess(formula: string): boolean {
+  const parsed = parseExpression(formula, { inRows: true, ofTables: true })
+  return parsed.ok && ofOneCall(callsIn(parsed.expr))
+}
 /** `sum(cost) / 100` times 100 is `sum(cost)`. Null: nothing stands there that goes away. */
 function withoutScale(formula: string, tree: Expr, text: string): string | null {
   const [op, by] = text.split(' ')
@@ -60,6 +67,8 @@ function withoutScale(formula: string, tree: Expr, text: string): string | null 
   const left = isBy(tree.right) ? tree.left : tree.op === '*' && isBy(tree.left) ? tree.right : null
   return left && formula.slice(left.from, left.to)
 }
+/** Words of three letters and more, and every number. */
+const wordsIn = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]{3,}|\p{N}+/gu) ?? []
 const quoted = (value: string | number | boolean): string => (typeof value === 'string' ? JSON.stringify(value) : String(value))
 
 class Ideas {
@@ -77,7 +86,7 @@ class Ideas {
     this.map = map
     this.asked = asked
     this.numbers = new Map(map.flatMap(({ kind, id, content }) => (kind === 'number' && typeof content.formula === 'string' ? [[id, content as NumberText] as const] : [])))
-    this.words = new Set(fold(asked.words).match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+    this.words = new Set(wordsIn(asked.words))
     const [now, right] = [asked.now, asked.right].map((one) => (one === null ? null : exactOf(one)))
     const difference = now && right ? minus(right, now) : null
     this.isMore = difference === null || difference.over === 0n ? null : difference.over > 0n
@@ -140,9 +149,8 @@ class Ideas {
     const set = (cause: Cause, weight: number, about: readonly string[], fields: Record<string, unknown>) => this.put(cause, weight, about, [{ kind: 'number', id, set: fields }])
     const parsed = parseExpression(number.formula, { inRows: true, ofTables: true })
     const tree = parsed.ok ? parsed.expr : null
-    const calls = tree ? [...partsOfExpr(tree)].filter((part): part is Extract<Expr, { kind: 'call' }> => part.kind === 'call') : []
-    /** Of a sum or a count alone it is known that less rows give less. */
-    const isOne = calls.filter(({ name }) => name !== 'days_between' && name !== 'today').length === 1 && /^(?:sum|count|count_different)$/.test(calls[0]?.name ?? '')
+    const calls = callsIn(tree)
+    const isOne = ofOneCall(calls)
     const fits = (isMore: boolean): number => (!isOne || this.isMore === null ? 0 : this.isMore === isMore ? 2 : -6)
 
     this.counted(number, table, calls, fits, set)
@@ -228,7 +236,7 @@ class Ideas {
       const field = own && last !== null && Object.hasOwn(own.fields, last) ? own.fields[last]! : undefined
       if (!field) continue
       for (const [other, what] of Object.entries(own!.fields)) {
-        if (other === last || sortOf(what) !== sortOf(field) || (isNumberField(field) && !mayUse(what, 'add_up')) || !isOpenField(what)) continue
+        if (other === last || sortOf(what) !== sortOf(field) || (isNumberField(field) && mayUse(field, 'add_up') && !mayUse(what, 'add_up')) || !isOpenField(what)) continue
         set('meaning', isNumberField(field) ? 4 : 1, [other], { formula: number.formula.slice(0, part.from) + before + other + number.formula.slice(part.to) })
       }
     }
@@ -327,7 +335,7 @@ class Ideas {
       else if (kind === 'thing') this.leads(id, content as EntryContent & Pick<MapThing, 'in' | 'leads'>)
     }
     const seen = new Set<string>()
-    const said = (about: string[]): number => (about.some((text) => (fold(text).match(/[\p{L}\p{N}]{3,}/gu) ?? []).some((word) => [...this.words].some((one) => one === word || (Math.min(one.length, word.length) >= 4 && (one.startsWith(word) || word.startsWith(one)))))) ? 2 : 0)
+    const said = (about: string[]): number => (about.some((text) => wordsIn(text).some((word) => [...this.words].some((one) => one === word || (Math.min(one.length, word.length) >= 4 && (one.startsWith(word) || word.startsWith(one)))))) ? 2 : 0)
     return this.found
       .map((one, at) => ({ one, at, weight: one.weight + said(one.about) }))
       .toSorted((a, b) => b.weight - a.weight || a.at - b.at)

@@ -107,6 +107,23 @@ const make = (over: Partial<LargeFilesOptions> = {}) =>
   new LargeFiles({ offered: () => true, repositoryAt: f => checkouts.repositoryAt(f), credentials: r => checkouts.credentialsOf(r), fetchImpl, env: () => ({}), free: () => null, ...over })
 const ORDERS = 'data/orders ü.csv'
 
+// A disk that becomes full in the middle, as a limit for the size of a file does it: the first 4 KB are taken, the rest is refused
+test.skipIf(process.platform === 'win32')('a file is not taken as whole when the disk did not take its last bytes', async () => {
+  const to = join(dir, 'half')
+  const program = `
+    const { keep } = await import(${JSON.stringify(join(import.meta.dir, '../large-files.ts'))})
+    const text = 'x'.repeat(12_000)
+    const pointer = { oid: new Bun.CryptoHasher('sha256').update(text).digest('hex'), size: text.length }
+    await keep(new Response(text).body, pointer, process.env.TO).then(() => console.log('whole'), (error) => console.log('refused', error.code ?? error.reason))`
+  const run = async (limit: string) => {
+    rmSync(to, { force: true })
+    const child = Bun.spawn(['bash', '-c', `trap '' XFSZ; ${limit} exec "$0" -e "$1"`, process.execPath, program], { env: { ...process.env, TO: to }, stdout: 'pipe', stderr: 'inherit' })
+    return (await new Response(child.stdout).text()).trim()
+  }
+  expect(await run('')).toBe('whole')
+  expect(await run('ulimit -f 4;')).toBe('refused EFBIG')
+})
+
 describe('fetch_large_file on the runner', () => {
   test('puts the content in the place of the pointer, and Git goes on seeing the pointer', async () => {
     expect(await make().fetch({ folder: checkout, path: ORDERS })).toEqual({ ok: true, path: join(checkout, ORDERS), bytes: CSV.length })

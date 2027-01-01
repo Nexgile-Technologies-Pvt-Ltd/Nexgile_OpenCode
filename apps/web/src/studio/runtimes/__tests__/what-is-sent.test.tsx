@@ -35,7 +35,7 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'name', 'package', 'replaced', 'moved', 'tests', 'rows', 'isLast'].map((name) => `CaseSet.${name}`), ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
   sources: [
-    'AreaNow.sources', 'Sources.secret', 'Sources.areas', ...['name', 'system', 'state', 'marks'].map((name) => `Source.${name}`),
+    'AreaNow.sources', 'Sources.secret', 'Sources.areas', ...['name', 'system', 'state', 'atOnce', 'marks'].map((name) => `Source.${name}`),
     ...['area', 'connection', 'digest', 'from', 'of', 'isCut', 'tables'].map((name) => `SourceTables.${name}`), ...['schema', 'name', 'kind', 'about', 'rows', 'columns', 'primaryKey', 'references'].map((name) => `SourceTable.${name}`),
   ],
 }

@@ -98,6 +98,28 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
     expect(await after('place', undefined, "Promise.resolve().then(() => document.getElementById('title').focus())")).toMatchObject({ focus: 'title', scrolled: false })
   }, 60_000)
 
+  test('a field that the form itself leads to shows its words as well where the browser scrolls to the field alone, as Safari does', async () => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      await page.evaluate(() => {
+        const focus = HTMLElement.prototype.focus
+        HTMLElement.prototype.focus = function () {
+          focus.call(this, { preventScroll: true })
+          this.scrollIntoView({ block: 'end' })
+        }
+      })
+      await answers(page, `const field = document.getElementById('place'); field.setAttribute('aria-describedby', 'hint words'); field.insertAdjacentHTML('afterend', '<p id="words">Write an amount.</p>'); field.setAttribute('aria-invalid', 'true'); field.focus()`)
+      await page.click('#add')
+      const seen = `document.activeElement.id === 'place' && document.getElementById('words').getBoundingClientRect().bottom <= document.getElementById('body').getBoundingClientRect().bottom`
+      await page.waitForFunction(`document.getElementById('words') !== null`)
+      await settled(page, seen, true)
+      expect(await page.evaluate<boolean>(seen)).toBe(true)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   test('does not move what somebody types in, nor a dialog that is closed', async () => {
     expect(await seenAfter(async (page) => (await page.click('#add'), await page.fill('#title', 'Coupon'), page.evaluate(`window.say()`)), false)).toBe(false)
     expect(await seenAfter(async (page) => (await page.evaluate(`window.stop()`), await answers(page, 'window.say()'), page.click('#add')), false)).toBe(false)

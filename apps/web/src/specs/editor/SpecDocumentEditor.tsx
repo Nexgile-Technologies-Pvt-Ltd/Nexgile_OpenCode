@@ -62,6 +62,7 @@ import { PageCasesProvider } from '../depth/use-page-cases'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, tellGonePlace } from './follow-place'
 import { usePlaceAsked } from './place-asked'
+import { StoredText } from './StoredText'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
@@ -87,7 +88,9 @@ import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { useCriterionTests } from '../tests/useCriterionTests'
 import { TermsToggle } from '../terms/TermsToggle'
+import { MapWordCards } from '../terms/MapWordCards'
 import { useTermMeanings } from '../terms/useTermMeanings'
+import type { ProjectMapWords } from '../terms/map-words'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
 import { useDocumentDemands } from '../demands/useDocumentDemands'
 import { useDocumentScope } from '../scope/useDocumentScope'
@@ -111,7 +114,7 @@ import { closeSheetOver } from '../components/sheet-address'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { SideSections } from './SideSections'
-import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
+import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey, statusLine } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
 import { useCollabDocument } from './useCollabDocument'
@@ -173,6 +176,8 @@ export interface SpecDocumentEditorProps {
   shared?: boolean
   /** SGN-2.2: the person is a guest of the organisation (with `shared`; see the header). */
   guest?: boolean
+  /** USE-5: with `guest`, what the words of the company map in it mean. */
+  mapWords?: ProjectMapWords | undefined
   /** The guest's page of the document that a link of this text leads to (`guest-links.ts`). */
   guestPathOf?: (href: string) => string | null
   /** PGE-7: with `shared`, it is a one-page summary (`SpecDocumentContext`). */
@@ -210,6 +215,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { hasOutline } = useFrameTabs()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
+  const [isStored, setStored] = useState(false)
   const denied = collab.status === 'denied'
   const allowed = denied ? NO_RIGHTS : projectAllowed
   // an organisation's flags are its members' to read; the server says so on the connection when editing is off there
@@ -336,7 +342,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   // Ctrl+S out of habit: the browser would offer to store the web page as a file, and somebody would think that it holds their work
   const mayWrite = usable.some((one) => one !== 'viewing')
-  const savedKey = collab.status !== 'synced' ? null : collab.pending > 0 ? 'specs.editor.status.saving' : 'specs.editor.status.savesItself'
+  const savedKey = collab.status !== 'synced' ? null : collab.isStoredLate ? statusLine('synced', null, 0, documentInfo.kind, collab.keepsCopy, false, true).key : collab.pending > 0 ? 'specs.editor.status.saving' : 'specs.editor.status.savesItself'
   useEffect(() => {
     if (!mayWrite) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -413,8 +419,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // IMP-3: which rules of a feature an open spec changes; not on a shared one (they name the project's specs)
   useRuleMarks(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
 
-  // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
-  const termMeanings = useTermMeanings(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
+  // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off. On a shared document only what came with it
+  const termMeanings = useTermMeanings(checkedEditor === editor && (!outside || props.mapWords) ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live', given: props.mapWords })
 
   // TRC-1.3: a mark after each place that has sources, followed as the text changes
   useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest: guest || part })
@@ -465,7 +471,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       reason={collab.readOnlyReason}
       pending={collab.pending}
       keepsCopy={collab.keepsCopy}
-      onlyReads={mode === 'viewing'}
+      noChanges={collab.noChanges || collab.isStoredLate}
+      onlyReads={mode === 'viewing' || isStored}
       featureOff={featureOff}
       contentError={contentError}
       staleSince={collab.staleSince}
@@ -529,6 +536,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       mode={mode}
       usable={usable}
       synced={collab.status === 'synced' || collab.status === 'read-only'}
+      isStored={isStored}
+      onStored={setStored}
       waitsFor={collab.status === 'connecting' || collab.status === 'connected' ? 'server' : collab.status === 'offline' ? 'network' : null}
       contentError={contentError}
       suggest={suggest}
@@ -550,6 +559,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <>
       {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
+      <MapWordCards card={termMeanings.card} map={termMeanings.map} orgId={orgId} orgSlug={orgSlug ?? ''} />
       <OpenQuestions ctx={ctx} client={platform} />
       <CompleteCard ctx={ctx} client={platform} />
       {!source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
@@ -864,6 +874,9 @@ interface LiveEditorProps {
   synced: boolean
   /** While the text is not here: what it waits for; null where the page says itself why there is none. */
   waitsFor: 'server' | 'network' | null
+  /** What the server stored last stands in its place, to read (`StoredText`). */
+  isStored: boolean
+  onStored: (isStored: boolean) => void
   contentError: boolean
   suggest: ReturnType<typeof useSuggestModeController>
   access: 'write' | 'read' | null
@@ -879,7 +892,7 @@ interface LiveEditorProps {
   guestPathOf: ((href: string) => string | null) | undefined
 }
 
-function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, waitsFor, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame, guestPathOf }: LiveEditorProps) {
+function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, waitsFor, isStored, onStored, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame, guestPathOf }: LiveEditorProps) {
   const { t } = useTranslation()
   const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
@@ -966,7 +979,15 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   }, [editor, onEditor])
 
   const ready = synced || hasContent
-  const wait = ready ? null : waitsFor
+  // Once a try to open it live came to nothing, each further one waits behind what stands there already
+  const [isAway, setAway] = useState(false)
+  const staysAway = !ready && waitsFor !== null && (isAway || waitsFor === 'network')
+  if (isAway !== staysAway) setAway(staysAway)
+  const wait = ready ? null : staysAway ? 'network' : waitsFor
+  useEffect(() => {
+    if (wait === 'network') return () => onStored(false)
+  }, [onStored, wait])
+  const showStored = useCallback(() => onStored(true), [onStored])
   // The editor draws the text before this component hears that it is there. What stands for the text goes in that moment:
   // it lies after the text, which would push it down the page first.
   useEffect(() => {
@@ -1164,10 +1185,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
 
   return (
     <div ref={area} className={wait ? 'spec-editor spec-editor-waits relative min-h-[max(50vh,22rem)]' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} className={wait === 'network' && isStored ? 'hidden' : undefined} />
       {/* A page without a word looks like one that nobody wrote yet. This lies over the empty line of the text, under the line of facts, so that the text stands where it stays when it comes */}
       {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 -mt-8" data-editor-loading="" />}
-      {wait === 'network' && <p className="absolute inset-x-0 -mt-8 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}
+      {wait === 'network' && <StoredText client={platform} orgId={ctx.orgId} documentId={ctx.documentId} kind={kind} title={title} onShown={showStored} />}
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}

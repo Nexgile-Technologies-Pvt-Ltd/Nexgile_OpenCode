@@ -4,6 +4,7 @@
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
 import type { Spot } from '../expr/tree.ts'
+import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
 import { tokensOf, type Token } from './tokens.ts'
 
@@ -517,6 +518,10 @@ class Reader {
     this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
     const only = this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
     if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. The answer says the total and the shares by itself. For the first ones, sort with ORDER BY and take LIMIT.')
+    // what stands there and would be left out without a word makes another number than the one that was asked for
+    const isOverRows = Object.hasOwn(FUNCTIONS, token.text)
+    if (isDistinct && !isOverRows) this.fail('not_allowed', `DISTINCT goes with count, and not with "${token.written}".`, token)
+    if (only !== null && args.length > 0 && !isOverRows && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
     return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
   }
 

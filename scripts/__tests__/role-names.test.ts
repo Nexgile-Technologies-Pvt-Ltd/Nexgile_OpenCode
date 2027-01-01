@@ -104,6 +104,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/cloud/agents/AgentsHomePage.tsx': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/agents-model.ts': { count: 4, why: PLACE },
   'apps/web/src/cloud/agents/first-message.ts': { count: 1, why: PLACE },
+  'apps/web/src/company-map/watched/tasks.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/personal-workspace.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/repository-search.ts': { count: 1, why: PLACE },
   'apps/web/src/settings/pages/WorkspacesPage.tsx': { count: 3, why: PLACE },

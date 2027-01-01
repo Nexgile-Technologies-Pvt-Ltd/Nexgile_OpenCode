@@ -52,7 +52,7 @@ What a value of the rules hides in the question ("eva@example.com" becomes a sig
 ## For administrators
 
 - **The model and the money** are changed with the button **Model and money** below the field, with a reason, and stand as the [setting](area-settings.md) `runQuestions` with its history. The most that a call can cost is set aside before it is made, so all programs together stay within the amount. When it is used up, the panel says so until midnight.
-- **The cost** of the answers is in the panel and in the [record of the area](record.md) (`run_question.asked`: who, which model, how many calls, what it cost, and never a word of the question). The page Cost and the [reports](usage.md) count runs, and a question is none.
+- **The cost** of the answers is in the panel and in the [record of the area](record.md) (`run_question.asked`: who, which model, how many calls, what it cost, and never a word of the question). The page Cost and the [reports](usage.md) count runs, and a question is none: what all questions cost stands on the page Cost [beside the runs](usage.md#beside-the-runs).
 - **Stops** hold here too: a stop of the area or of a model ends a question before its next call.
 - **Rights** are read again for each question, and when another program goes on with one. Whoever has only a role that a package names asks about the runs in their own name.
 - **Limits:** 8 calls of the model and two minutes for a question, 200 questions for a person and a day.

@@ -130,6 +130,8 @@ const ruleIn = ({ fields, rule }: AskablePart['key'], names: readonly string[]):
 /** The question to one other system: the keys, and its values of what the answer shows. Null: it has none of them, or they are not for whoever asks. */
 function otherPart(part: AskablePart, shown: readonly Shown[], thing: NonNullable<AskableTable['thing']>, isOpen: ToBeside['isOpen'], { today }: CheckedQuestion): OtherPart | null {
   const { name, table, key } = part
+  // only a match says which row is this one, and its source knows no number of the others by which it could be asked
+  if (key.paired?.isOnly) return null
   const here = shown.filter((one) => one.part !== name).flatMap((one) => {
     const field = thing.shared[one.field]!.find(({ part }) => part === name)?.field
     const own = field === undefined ? undefined : table.fields[field]

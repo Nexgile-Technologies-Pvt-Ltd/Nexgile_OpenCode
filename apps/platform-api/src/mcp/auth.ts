@@ -31,6 +31,7 @@ import { bearerChallenge } from '../modules/oauth/auth.ts'
 import { mapScopesOfToken } from './company-map/scopes.ts'
 import { coworkScopesOfToken } from './cowork/scopes.ts'
 import type { McpAuthFailureReason, McpMetrics } from './metrics.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 export interface McpTokenAuthDeps {
   rateLimitStore: RateLimitStore
@@ -93,7 +94,7 @@ export function withMcpApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps:
         throw new ApiError('bad_request', 'Send a session cookie or a bearer token, not both.', { details: { reason: 'ambiguous_credentials' } })
       }
       // PLT-14's per-address count of refused bearer tokens, shared with its routes
-      const failed = failedTokens(deps.rateLimitStore, `api_token_failed|ip:${input.clientIp}`, FAILED_AUTH_PER_IP_PER_MINUTE, token)
+      const failed = failedTokens(deps.rateLimitStore, `api_token_failed|ip:${networkOf(input.clientIp)}`, FAILED_AUTH_PER_IP_PER_MINUTE, token)
       const now = deps.now()
       const blocked = await failed.blocked()
       if (blocked) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)

@@ -3,10 +3,10 @@
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
  * suggestions, open comments, sources that changed (TRC-2), requirements without a source (TRC-7) and the open points that concern the spec (REG-1.3,
  * `PointsToDecide`), the first of these comments by their words (`OpenComments`), and what the checks still find in the text (`LeftInText`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
- * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
- * save of the text moves the revision without a project event). When the document changed since (409
- * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
- * has looked again. Finish completes a phase whose open approvals already
+ * The revision is the one of the read of the approvals that the workflow bar makes as the dialog opens (a save of the text
+ * moves the revision without a project event), also when the page reads them again behind the dialog. When the document
+ * changed since (409 `stale_revision`), the dialog says so and its button approves the newer revision the refusal names,
+ * once the person has looked again; an API contract that changed is said the same way. Finish completes a phase whose open approvals already
  * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
  * and requirements which cases of them have no answer (DPH-6, `CasesApproveNotice`), what they say about quality targets (SCP-5, `QualityApproveNotice`) and which topics the project's
  * documents miss (SCP-12, `TopicsApproveNotice`), which never keeps anyone from approving, which open specs change
@@ -27,10 +27,11 @@ import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApp
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { useOpenedWith } from '../components/SavedMeanwhile'
 import { unlessGone } from '../specs-errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
-import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
+import { approveContracts, missingReasons, otherContract, reasonAsks, type Reasons } from './contracts-model'
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { LeftInText, leftInText, type TextLeft } from './LeftInText'
@@ -128,11 +129,13 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
 /** The refusals after which the page reads the approvals again: the step is over, or stands otherwise than the dialog says. */
 export const STEP_CHANGED: ReadonlySet<string | undefined> = new Set(['open_points', 'already_approved', 'phase_approved', 'phase_not_approved', 'not_current_phase', 'step_not_open', 'not_found', 'forbidden'])
 
-export function ApproveDialog({ target, at, step, isOver = false, policy, rehearsal, points, assumptions, proposed, documentHref, impactHref, contractHref, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, at, step, isRead = true, isOver = false, policy, rehearsal, points, assumptions, proposed, documentHref, impactHref, contractHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   /** The project's pages. */
   at: { projectId: string; orgSlug: string; projectKey: string }
   step: StepView
+  /** False while the approvals are read for the dialog that just opened. */
+  isRead?: boolean
   /** The person can no longer approve the step (they did in another tab, or it is approved). */
   isOver?: boolean
   policy: ApprovalPolicy
@@ -169,7 +172,10 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
   const running = useRef(false)
   const { open, tellLeft } = useStillOpen(target.orgId, step.file, t('specs.approvals.approve.title', { file: step.file }), { label: t('specs.approvals.approve.note'), text: note })
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
-  const revision = approveRevision(step.revision, problem?.revision)
+  // the text that was there when the dialog opened: the bar behind it reads on, and nobody approves what they did not see
+  const text = useOpenedWith(step.revision, isRead)
+  const revision = approveRevision(text.seen, problem?.revision)
+  const contracts = useOpenedWith(step.contracts.map(({ documentId, name, revision: at }) => ({ documentId, name, revision: at })), isRead)
   const [round, setRound] = useState(0)
   const [reasons, setReasons] = useState<Reasons>({})
   const [touched, setTouched] = useState(false)
@@ -191,6 +197,11 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
     if (running.current || revision === null || tooLong || comparing || signingOff) return
     setTouched(true)
     if (reasonsMissing || (signing && meaning === null)) return
+    const other = otherContract(contracts.seen, step.contracts)
+    if (other !== null) {
+      contracts.refused()
+      return setProblem({ key: 'specs.contracts.approval.stale', values: { name: other }, contract: true })
+    }
     running.current = true
     setBusy(true)
     setProblem(null)
@@ -214,7 +225,12 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
       // the newer text is on the page: approving again approves the revision a stale refusal names
       const next = approvalProblem(error)
       setProblem(next)
+      if (next.revision !== undefined) {
+        text.refused()
+        onStale?.()
+      }
       if (next.contract) {
+        contracts.refused()
         // the dialog compares the contracts as they are now; the person looks again
         setRound((n) => n + 1)
         onStale?.()

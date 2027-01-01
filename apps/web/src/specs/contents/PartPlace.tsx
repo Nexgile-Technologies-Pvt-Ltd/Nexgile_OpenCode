@@ -15,6 +15,7 @@ import { ShellLink } from '../components/parts'
 import { useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { contentsPath } from '../paths'
+import { projectAllows } from '../permissions'
 import { FolderDialog, MoveDialog } from './FolderDialogs'
 import { contentsKey, folderPath, neighbours, partHref, pathNames, type PartRow } from './model'
 import { useContents } from './useContents'
@@ -33,7 +34,7 @@ export function PartPlace({ client, orgId, orgSlug, project, part }: { client: S
   const folders = contents?.tree.folders ?? []
   const names = item ? pathNames(folders, item.folderId) : []
   const isInMenu = useInDocumentMenu('place', [
-    item && contents?.mayEdit && contents.enabled && { id: 'move', group: 'place', order: 20, icon: FolderInput, label: t('specs.frame.menu.move'), data: { 'data-part-move': '' }, onSelect: () => setOpen('move') },
+    item && contents?.mayEdit && contents.enabled && projectAllows(project, 'document.edit') && { id: 'move', group: 'place', order: 20, icon: FolderInput, label: t('specs.frame.menu.move'), data: { 'data-part-move': '' }, onSelect: () => setOpen('move') },
     item && { id: 'place', group: 'place', order: 30, icon: ListTree, label: names.length > 0 ? t('specs.frame.menu.belongsTo', { folder: names.map(apart).join(' / ') }) : t('specs.frame.menu.index'), href: contentsPath(orgSlug, project.key, item.folderId), data: { 'data-part-place': place?.number ?? '' } },
   ])
   if (isInMenu) {

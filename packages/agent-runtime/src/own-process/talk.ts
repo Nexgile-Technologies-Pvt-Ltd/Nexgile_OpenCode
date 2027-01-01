@@ -54,6 +54,8 @@ export interface TalkingProcess {
   warm(): void
   /** Ends those that wait for work. */
   rest(): void
+  /** How much there is to do at this moment: work that has a process, work that waits for one, and processes that wait for work. */
+  now(): { atWork: number; waiting: number; ready: number }
 }
 
 const READY_MS = 5 * 60_000
@@ -221,6 +223,7 @@ export function talkingProcess({ child, atOnce, ready, readyMs = READY_MS, mostM
   return {
     warm,
     rest,
+    now: () => { const { taken, waiting: line } = places.now(); return { atWork: taken, waiting: line, ready: waiting.filter(isThere).length } },
     async talk(work, { signal } = {}) {
       signal?.throwIfAborted()
       await places.enter(signal)

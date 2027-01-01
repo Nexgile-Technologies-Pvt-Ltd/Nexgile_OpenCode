@@ -250,6 +250,38 @@ A file holds a sign that no page shows, or one that turns the text around it. A 
 - **The check says:** The word "pаypal" is not written in Latin letters alone: "а" is U+0430.
 - **Repair:** Type the word again in line 6 of skills/refund-letters/SKILL.md, unless you mean this letter.
 
+### BLANK_AT_AN_END
+
+**A warning.** A name or a text begins or ends with a blank. It came along when somebody copied it. The table "incident " is another one than "incident" for the system that is asked, and a value with a blank is never the one that a rule compares it with.
+
+`ontology/reads/get-invoice.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: get-invoice
+-title: Read an invoice
++title: Read an invoice
+ object: invoice
+```
+
+- **The check says:** "Read an invoice " ends with a blank that nobody sees (U+00A0).
+- **Repair:** Write "Read an invoice" in line 2 of ontology/reads/get-invoice.yaml.
+
+### TEXT_CUT_OFF
+
+**A warning.** A text without quotes has a "#" in it, and what stands behind it is a comment. `title: Order #5` is the title "Order". People and agents read half a sentence, and nobody sees in the file that the rest is lost.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: refund
+-title: Refund a customer of shop #5
++title: "Refund a customer of shop #5"
+ time_zone: Europe/Berlin
+```
+
+- **The check says:** This text ends at the "#": it is "Refund a customer of shop", and "#5" is a comment that nobody gets.
+- **Repair:** Put the whole text in quotes in line 2 of workflows/refund.yaml. For a comment, write a blank behind the "#".
+
 ### SAME_TITLE
 
 **A warning.** Two choices of a field, two fields beside each other, two ways of a step, or two actions, agents or workflows have the same title. A person reads titles and no ids. They choose, type or approve the one and mean the other.
@@ -2020,8 +2052,8 @@ Of several rows that are one thing the first one counts, and the field by which 
 
 ```diff
    # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
--  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: name }
-+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
+-  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: name, missing: { beside: 10, no_number: 30 } }
++  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }
  leading: crm
 ```
 
@@ -2534,7 +2566,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 
 | Code | What is wrong | Such as | The check says |
 | --- | --- | --- | --- |
-| `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
+| `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: write the name of a step that is there. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
 | `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
 | `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
@@ -2550,14 +2582,14 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
 | `mixed_and_or` | `and` and `or` stand side by side, and nobody sees which comes first. | `${input.amount} > 500 or ${input.amount} > 100 and ${input.invoiceId} == 'INV-1'` | "and" and "or" stand next to each other. Put brackets around the part that belongs together. At "approval.when" in ontology/actions/book-refund.yaml: put brackets around the part that belongs together. |
 | `chained_comparison` | A comparison has three sides. | `100 < ${input.amount} < 500` | A comparison has two sides. Write "a &lt; b and b &lt; c". At "approval.when" in ontology/actions/book-refund.yaml: write "a &lt; b and b &lt; c". |
 | `bad_number` | A number is not written as one. | `decimal(${input.amount}) > 1.2.3` | "1.2.3" is not a number. Write it like 5000 or 5000.00. At "approval.when" in ontology/actions/book-refund.yaml: write it like 5000 or 5000.00. |
-| `bad_date` | There is no such day. | `today() > 2027-02-30` | There is no day "2027-02-30". A date is written as year, month and day: 2027-03-31. At "approval.when" in ontology/actions/book-refund.yaml: write a day that exists as year, month and day, without quotes, such as 2027-01-31. |
+| `bad_date` | There is no such day. | `today() > 2027-02-30` | There is no day "2027-02-30". A date is written as year, month and day: 2027-03-31. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a day that is there. |
 | `bad_text` | A text holds a sign that it cannot hold. | `${input.invoiceId} == '\q'` | "\q" is not known in a text. Write "\\" for a backslash. At "approval.when" in ontology/actions/book-refund.yaml: write "\\" for a backslash. |
 | `unfinished` | A bracket, a quotation mark or a `${` is not closed. | `decimal(${input.amount} > 500` | "decimal(" has no ")". At "approval.when" in ontology/actions/book-refund.yaml: close the bracket, the quotation mark or the "${". |
 | `unexpected` | A sign or a word stands where it has no meaning. | `${input.amount} = 500` | "=" is not known here. Write "==" to compare. At "approval.when" in ontology/actions/book-refund.yaml: write "==" to compare. |
@@ -3106,6 +3138,48 @@ An agent may send more commits to a pull request, and can open none. A push goes
 
 - **The check says:** The agent "repairer" has the action "push-repair", which sends more commits to a pull request, and no action that opens one.
 - **Repair:** Give it an action with "git: open_pull_request" over the connection "code", too. For a server without pull requests, write "new_branch: true" into "call" in ontology/actions/push-repair.yaml.
+
+<!-- end -->
+
+## Approvals and branches that a word decides
+
+An approval can depend on what stands in the input of its action: `approval: { when: "${input.amount} > 500", … }`. A branch can depend on
+what an agent has answered. A number, a day and a choice (`enum`) have one way of writing. A free text of an agent has many, and only one of
+them leads to a person. A word for nothing, such as `none`, is not reported: no list of values can hold it.
+
+<!-- codes: approvals -->
+
+### APPROVAL_BY_A_WORD
+
+**A warning.** An action needs an approval only when a field is a certain word, and an agent writes this field freely. The agent writes "Gift", "a gift" or the same with a sign that nobody sees, or a text from outside tells it to, and then nobody is asked.
+
+`ontology/actions/move-delivery.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   day: { type: string, format: date, title: New day }
+-  reason: { type: string, title: Why, maxLength: 200 }
++  reason: { type: string, title: Why, enum: [strike, holiday, other] }
+ required: [number, day, reason]
+```
+
+- **The check says:** A person is asked about "move-delivery" only when "reason" has certain words in it, and the agent "dispatcher" writes it freely. The same in other letters or other words goes past the approval.
+- **Repair:** Name the possible values of "reason" with "enum" in "input". Or turn the condition around in line 30 of ontology/actions/move-delivery.yaml, so that each word that you do not know leads to a person: ${input.reason} != "…". Or write "when: always".
+
+### BRANCH_BY_A_WORD
+
+**A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.
+
+`agents/credit-expert.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ properties:
+-  reliable: { type: string, maxLength: 20 }
++  reliable: { type: string, enum: [good, unsure, bad] }
+   why: { type: string, maxLength: 1000 }
+```
+
+- **The check says:** This branch goes by what the agent "credit-expert" writes into "reliable", and it can write any text there. Only exactly "bad" counts: in other letters or other words, the case takes another way, and nobody is told.
+- **Repair:** Name the possible values of "reliable" with "enum" in "output" of agents/credit-expert.yaml: then the agent can write no other one.
 
 <!-- end -->
 

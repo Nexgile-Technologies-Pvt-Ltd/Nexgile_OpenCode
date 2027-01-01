@@ -11,7 +11,7 @@ export type MapKind = StudioMapKind | CompanyMapKind
 export interface MapKey { kind: MapKind; id: string }
 
 type OfProject = Pick<StudioMapItem, 'inPackage'>
-type OfCompany = Pick<CompanyMapItem, 'area' | 'counts' | 'leaving'>
+type OfCompany = Pick<CompanyMapItem, 'area' | 'counts' | 'leaving' | 'keeps' | 'proposed'>
 export interface MapItem extends Omit<StudioMapItem, 'kind' | 'id' | keyof OfProject>, MapKey, Partial<OfProject>, Partial<OfCompany> {}
 
 /** `counts`: an approved text of it is in use. Only the company map says it. */
@@ -39,11 +39,12 @@ export interface MapEntries extends Omit<StudioMapList, 'version' | 'entries' | 
   mayDecide?: boolean
   may?: CompanyMapList['may']
   leaving?: number
+  proposed?: number
   approvedByYou: { total: number; keys: MapKey[] }
 }
 
 export type MapDecide = StudioMapDecide | CompanyMapDecide
 export type MapDecided<Entry extends MapEntry = MapEntry> = { entry: Entry; version: number | null }
-/** Several entries that are approved at once: all of them, or none. */
-export interface MapApprove { entries: (MapKey & { seen: string; revision: number })[]; note?: string }
+/** Several entries that are approved at once: all of them, or none. `lead`: the one of them that the person has open, when the others belong to it. Only the company map knows it. */
+export interface MapApprove { entries: (MapKey & { seen: string; revision: number })[]; lead?: MapKey; note?: string }
 export interface MapApproved { approved: MapKey[]; version: number | null }

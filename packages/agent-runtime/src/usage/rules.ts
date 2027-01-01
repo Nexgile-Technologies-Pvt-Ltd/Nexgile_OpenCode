@@ -1,5 +1,6 @@
 /** What an area says about the reports of its use (OBS-3, #2049): how long the sums stay, whether they name people, and its cost centres. docs/agents/usage.md is the page. */
 import { IdSchema } from '@nexgile/agent-spec/schema'
+import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import type { CentreRules } from '../store/index.ts'
 
@@ -8,7 +9,7 @@ const MOST_CENTRES = 1_000
 const MOST_SAVES = 1_000
 const NOBODY_SEES = 'has signs in it that nobody can see'
 
-const text = (most: number) => z.string({ error: 'has to be a text, in quotation marks' }).trim().min(1, 'is empty').max(most).regex(/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]*$/u, NOBODY_SEES)
+const text = (most: number) => z.string({ error: 'has to be a text, in quotation marks' }).trim().min(1, 'is empty').max(most).refine(isSeenLine, NOBODY_SEES)
 
 const centreSchema = z.strictObject({
   /** As finance writes it. */

@@ -42,6 +42,24 @@ describe('a query about a number over several sources', () => {
     expect([keys, isGrouped, tables.map(({ id }) => id), used.numbers, order]).toEqual([[{ kind: 'field', field: 't0.region' }], true, ['customer'], ['claims-per-thousand', 'turnover', 'orders'], [{ by: { key: 0 }, isDescending: false }]])
   })
 
+  test('an amount whose currency stands in another table needs this table in the query', () => {
+    const over = askable()
+    const alone = refused('SELECT sum(net_amount) FROM order_line', over)
+    expect(alone).toStartWith('wrong_currency: These amounts are in the currency that "order.currency" names, and "order" does not stand in this query.')
+    const by = check('SELECT o.currency, sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no GROUP BY o.currency', over)
+    expect(by.ok && by.question.columns.map(({ title, unit }) => [title, unit])).toEqual([['currency', null], ['net_amount', null]])
+    const one = check("SELECT sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no WHERE o.currency = 'USD'", over)
+    expect(one.ok && one.question.columns.map(({ unit }) => unit)).toEqual(['USD'])
+    const turned = check('SELECT o.currency, sum(l.net_amount) FROM order o JOIN order_line l ON l.order_no = o.order_no GROUP BY o.currency', over)
+    expect(turned.ok && turned.question.columns.map(({ unit }) => unit)).toEqual([null, null])
+    expect(refused('SELECT o.channel, sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no GROUP BY o.channel', over)).toStartWith('wrong_currency:')
+    expect(refused("SELECT sum(l.net_amount) FROM order_line l JOIN order o ON l.order_no = o.order_no WHERE o.currency IN ('USD', 'EUR')", over)).toStartWith('wrong_currency:')
+  })
+  test('the order to which a line leads in two ways says no currency, because nobody knows which one is meant', () => {
+    const map = company()
+    map.links['line-instead'] = link('line-instead', 'order-line', 'product_no', 'order', 'order_no')
+    expect(refused("SELECT sum(l.net_amount) FROM order_line l JOIN order o ON l.product_no = o.order_no WHERE o.currency = 'USD'", askable(map))).toStartWith('wrong_currency:')
+  })
   test('brings what people call each value of the column that splits it', () => {
     const map = company()
     const { account } = map.objects

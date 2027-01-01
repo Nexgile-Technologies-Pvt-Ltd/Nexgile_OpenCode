@@ -352,6 +352,12 @@ describe('dispose while the shared app waits for an answer', () => {
     await expect(api.getWorkspaces()).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
   })
 
+  test('what fails because the disk of the workspace is full says what to do, and names no folder of the machine', async () => {
+    const { api, client } = setupHost()
+    client.invoke = (() => Promise.reject(new Error("ENOSPC: no space left on device, mkdir '/data/config/workspaces/cloud/made'"))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toThrow('This cloud workspace is out of disk space. Delete files until less than 90% of it is used.')
+  })
+
   test('a call lost with its connection fails in words for people, and is still known as a lost connection', async () => {
     const { api, client } = setupHost()
     for (const raw of ['Connection lost', 'WebSocket error during connection setup', 'Not connected (channel: threads:startSuggested)', 'Connection timeout after 10000ms']) {

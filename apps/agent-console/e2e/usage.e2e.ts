@@ -223,6 +223,21 @@ test('cost centres of the settings have their names; when the area names nobody,
   expect((await saved(page)).text).not.toContain('Mia')
 })
 
+test('what models cost that no run has asked stands below the report of the same days, and in no row of it', async ({ context, bench }) => {
+  const area = 'sestertius'
+  await bench.tell('besideRuns', { area, calls: [{ day: dayAgo(0), what: 'quality', usd: '0.4' }, { day: dayAgo(0), what: 'pages', usd: '0.1' }, { day: `${monthsAgo(2)}-15`, what: 'memory', usd: '3' }] })
+  const { page, id } = await open(bench, context, area)
+  await bench.tell('used', { area, month: thisMonth(), lines: [{ payer: id, usd: '2' }] })
+  await page.reload()
+  const beside = main(page).getByRole('region', { name: 'Beside the runs' })
+  await expect(beside.getByRole('listitem')).toHaveText([/^Judges of the quality of runs.*USD\s0\.40/, /^Pages of scans and photos that a model has read.*USD\s0\.10/])
+  await expect(beside).toContainText(/All together\s*USD\s0\.50/)
+  await expect(row(page, 'All together')).toContainText('2.00')
+  await choose(page, 'Time', longMonth(monthsAgo(2)))
+  await expect(beside.getByRole('listitem')).toHaveText([/^What agents remember: entries that say the same or something else.*USD\s3/])
+  await expectAccessible(page)
+})
+
 test('a limit that is reached stands above the report, and one that is not below it; both lead to the page with all of them', async ({ context, bench }) => {
   const area = 'shilling'
   await bench.tell('bookings', { area })
@@ -258,7 +273,8 @@ test('a thousand people are there in less than a second, and one of them is foun
   const ids = await Promise.all(strange.map((name) => newPerson(bench, area, name)))
   await bench.tell('used', { area, month: thisMonth(), lines: [...ids.map((payer) => ({ payer, usd: '9' })), ...Array.from({ length: 1_000 }, (_, i) => ({ payer: `${area}-${i + 1}`, usd: String((1_000 - i) / 1_000) }))] })
   const { page } = await open(bench, context, area, { asked: '?by=person' })
-  for (const name of strange) await expect(row(page, name)).toBeVisible()
+  // a name that is written from right to left keeps its place in the line with two signs that nobody sees
+  for (const name of strange) await expect(row(page, name === strange[1] ? `\u2068${name}\u2069` : name)).toBeVisible()
   await expect(table(page).getByRole('row')).toHaveCount(22)
   await expect(row(page, 'All together')).toContainText('1,003')
   const took: number[] = []
@@ -352,7 +368,8 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
 
   // the first one is open, and each of them opens with the keyboard
   await expect(table(page)).toHaveAccessibleName('Last 90 days: Cost centre, then Agent')
-  await expect(main(page).getByText(/^\d+ \w+( \d+)? – \d+ \w+ \d+, beside \d+ \w+( \d+)? – \d+ \w+ \d+$/)).toBeVisible()
+  // an older browser sets the dash between narrow spaces
+  await expect(main(page).getByText(/^\d+ \w+( \d+)?\s–\s\d+ \w+ \d+, beside \d+ \w+( \d+)?\s–\s\d+ \w+ \d+$/)).toBeVisible()
   await expect(table(page).getByRole('rowheader')).toHaveText(['▶4100 Service', 'writes · bookings', 'checks · bookings', '▶4200 Finance', 'All together'])
   const second = main(page).getByRole('button', { name: '4200 Finance: show what is in it' })
   await expect(second).toHaveAttribute('aria-expanded', 'false')
@@ -360,6 +377,13 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
   await expect(second).toHaveAttribute('aria-expanded', 'true')
   await expect(second).toBeFocused()
   await expect(table(page).getByRole('row')).toHaveCount(7)
+  // what was opened is open after a look at the runs of one of its lines
+  const runsOfIt = table(page).getByRole('row').nth(5).getByRole('link').first()
+  await runsOfIt.click()
+  await expect(page).toHaveURL(/\/runs\?/)
+  await page.goBack()
+  await expect(table(page).getByRole('row')).toHaveCount(7)
+  await expect(runsOfIt).toBeFocused()
   const numbers = async (column: string) => (await table(page).locator(`tbody [data-column="${column}"] ${column === 'runs' ? 'a > [aria-hidden]' : '> span:first-child'}`).allTextContents()).map((text) => Math.round(Number(text) * 1e6))
   for (const column of ['runs', 'cost', 'talks']) {
     const [service, writes, checks, finance, own, all] = await numbers(column)

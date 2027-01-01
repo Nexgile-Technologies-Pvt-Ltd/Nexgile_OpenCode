@@ -2,8 +2,10 @@
  * PDF files to text (SAG-02): the text of each page after an empty line, with the pdf.js that pdf-parse brings along (its lines and
  * gaps: `pdf-lines.ts`), and since DRD-8 a mark for each picture on a page (`pictures.ts`), after the page's text.
  *
- * To find the pictures the reader has to unpack them, so this is done only for a file that has some, for at most
- * `LOOK_MS`, and not for one with a picture above `PIXELS_MAX`. A picture that fills its page is a scan, not a picture on it.
+ * What a page draws says also which words have a line through them (`pdf-struck.ts`); each such passage counts in `struck_text`.
+ *
+ * To find the pictures the reader has to unpack them, so what a page draws is asked for at most `LOOK_MS`, and not for a file with a
+ * picture above `PIXELS_MAX`. A picture that fills its page is a scan, not a picture on it.
  *
  * DRD-5: for a file with scanned pages (`pdf-scans.ts`) the answer says where each page starts in the text and which
  * pages are scans, so that text recognition can add what they say in its place.
@@ -11,19 +13,25 @@
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { FileLocked } from './locked.ts'
-import { withoutMarks } from './marks.ts'
+import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import { linesOf, type PdfWords } from './pdf-lines.ts'
 import { ScanFinder } from './pdf-scans.ts'
+import { linesDrawn, struckThrough, times, type Matrix, type PdfLine } from './pdf-struck.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { MIN_SIDE, pictureKey, Pictures } from './pictures.ts'
 import { encodePng, type Pixels } from './png.ts'
 
+/** What a page draws, step by step. */
+interface PdfSteps {
+  fnArray: number[]
+  argsArray: unknown[][]
+}
 /** What is used of pdf.js, the version pdf-parse brings along. */
 interface PdfPage {
   view: [number, number, number, number]
   pageIndex: number
   getTextContent(options: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }): Promise<{ items: PdfWords[] }>
-  getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>
+  getOperatorList(): Promise<PdfSteps>
   objs: { get(id: string): unknown }
   cleanup(): void
 }
@@ -49,7 +57,7 @@ interface PdfJs {
 const load = createRequire(import.meta.url)
 const VERSION = 'v1.10.100'
 
-/** How long pictures are looked for in each `LOOK_PAGES` pages; the pages after that are read without. */
+/** How long it is asked what the pages draw in each `LOOK_PAGES` pages; the pages after that are read without it. */
 const LOOK_MS = 10_000
 const LOOK_PAGES = 100
 /** A picture with more pixels takes too much memory to unpack. */
@@ -58,26 +66,28 @@ const PIXELS_MAX = 40_000_000
 const SCAN = 0.8
 const PIXELS_PER_POINT = 96 / 72
 
-/** Whether the file has pictures that are worth a look, from the sizes it writes beside them. */
-function hasPictures(bytes: Uint8Array): boolean {
+/** Whether the file has pictures that are worth a look, from the sizes it writes beside them; `too_large` when one cannot be unpacked. */
+function picturesIn(bytes: Uint8Array): 'none' | 'some' | 'too_large' {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let found = false
   for (let at = file.indexOf('/Image'); at >= 0; at = file.indexOf('/Image', at + 6)) {
     const beside = file.toString('latin1', Math.max(0, at - 600), at + 600)
     const [width, height] = ['Width', 'Height'].map((name) => Math.max(0, ...[...beside.matchAll(new RegExp(`/${name}\\s+(\\d+)`, 'g'))].map((m) => Number(m[1]))))
-    if (width! * height! > PIXELS_MAX) return false
+    if (width! * height! > PIXELS_MAX) return 'too_large'
     found ||= width! >= MIN_SIDE && height! >= MIN_SIDE
   }
-  return found
+  return found ? 'some' : 'none'
 }
 
-/** The text of a page. */
-async function textOf(page: PdfPage): Promise<string> {
-  return linesOf((await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })).items)
-}
+/** A passage that is struck through goes on in the next line. */
+const GOES_ON_STRUCK = new RegExp(`${STRUCK_END}\\s*${STRUCK_START}`, 'g')
+const withoutMarksOr = (text: string | null): string | null => (text === null ? null : withoutMarks(text))
 
-type Matrix = [number, number, number, number, number, number]
-const times = (a: Matrix, b: Matrix): Matrix => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]
+/** The text of a page, with marks around what is struck through by one of these lines. */
+async function textOf(page: PdfPage, lines: readonly PdfLine[]): Promise<string> {
+  const { items } = await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })
+  return linesOf(struckThrough(items.map((item) => ({ ...item, str: withoutMarks(item.str) })), lines))
+}
 
 export interface PdfPicture {
   data: Pixels
@@ -87,8 +97,7 @@ export interface PdfPicture {
 }
 
 /** The pictures of a page that are none of its scans, unpacked. */
-export async function picturesOn(page: PdfPage, OPS: PdfJs['OPS']): Promise<PdfPicture[]> {
-  const { fnArray, argsArray } = await page.getOperatorList()
+export function picturesOn(page: PdfPage, { fnArray, argsArray }: PdfSteps, OPS: PdfJs['OPS']): PdfPicture[] {
   const out: PdfPicture[] = []
   const pageArea = Math.abs((page.view[2] - page.view[0]) * (page.view[3] - page.view[1]))
   let at: Matrix = [1, 0, 0, 1, 0, 0]
@@ -152,7 +161,7 @@ export async function openDocument(bytes: Uint8Array, password: string | null = 
 export async function openPdf(bytes: Uint8Array, password: string | null = null, { isMine = false } = {}): Promise<OpenFile> {
   const document = await openDocument(bytes, password)
   const { OPS } = pdfJs()
-  const looks = hasPictures(bytes)
+  const held = picturesIn(bytes)
   const total = document.numPages
   if (isMine) (bytes.buffer as ArrayBuffer).transfer(0)
 
@@ -161,26 +170,28 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
     let time = 0
     try {
       for (let number = from; number <= total; number++) {
-        if ((number - from) % LOOK_PAGES === 0) time = looks ? LOOK_MS : 0
+        if ((number - from) % LOOK_PAGES === 0) time = held === 'too_large' ? 0 : LOOK_MS
         const page = await document.getPage(number).catch(() => null)
-        const text = (page && (await textOf(page).catch(() => null))) ?? (await scans.textOf(number))
+        const start = performance.now()
+        const steps = page && time > 0 ? await page.getOperatorList().catch(() => null) : null
+        time -= performance.now() - start
+        const text = (page && (await textOf(page, steps ? linesDrawn(steps, OPS) : []).catch(() => null))) ?? withoutMarksOr(await scans.textOf(number))
         if (text === null) {
           yield null
           continue
         }
-        const words = withoutMarks(text)
-        const characters = words.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+        const characters = withoutMarks(text).match(/[\p{L}\p{N}]/gu)?.length ?? 0
+        const struck = text.split(STRUCK_START).length - 1 - (text.match(GOES_ON_STRUCK)?.length ?? 0)
         const pictures = new Pictures()
         const marks: string[] = []
-        if (page && time > 0) {
-          const start = performance.now()
-          for (const picture of await picturesOn(page, OPS).catch(() => [])) {
+        if (page && steps && held === 'some') {
+          for (const picture of picturesOn(page, steps, OPS)) {
             marks.push(pictures.mark({ name: pdfPictureName(picture), bytes: () => null, viewable: true, width: picture.width * PIXELS_PER_POINT, height: picture.height * PIXELS_PER_POINT, place: `on page ${number}` }))
           }
-          time -= performance.now() - start
         }
         page?.cleanup()
-        yield { ...pictures.place(`\n\n${[words, ...marks].filter((part) => part !== '').join('\n\n')}`), characters, scanned: await scans.isScan(number, characters) }
+        const { notes, ...placed } = pictures.place(`\n\n${[renderMarks(text), ...marks].filter((part) => part !== '').join('\n\n')}`)
+        yield { ...placed, notes: [...(struck > 0 ? [{ code: 'struck_text' as const, count: struck, places: [] }] : []), ...notes], characters, scanned: await scans.isScan(number, characters) }
       }
     } finally {
       await scans.close()
@@ -193,10 +204,11 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
 export async function pdfPicture(bytes: Uint8Array, key: string, maxBytes: number): Promise<Uint8Array | null> {
   const { OPS } = pdfJs()
   const document = await openDocument(bytes)
-  const until = performance.now() + (hasPictures(bytes) ? LOOK_MS * Math.min(5, Math.ceil(document.numPages / LOOK_PAGES)) : 0)
+  const until = performance.now() + (picturesIn(bytes) === 'some' ? LOOK_MS * Math.min(5, Math.ceil(document.numPages / LOOK_PAGES)) : 0)
   for (let number = 1; number <= document.numPages && performance.now() < until; number++) {
     const page = await document.getPage(number).catch(() => null)
-    const found = page && (await picturesOn(page, OPS).catch(() => [])).find((picture) => keyOf(picture) === key)
+    const steps = page && (await page.getOperatorList().catch(() => null))
+    const found = page && steps && picturesOn(page, steps, OPS).find((picture) => keyOf(picture) === key)
     if (found) return encodePng(found.data, maxBytes)
     page?.cleanup()
   }

@@ -3,8 +3,9 @@
  * shows whether one can be asked (USE-10) takes it from here. What is asked goes on over the door of its way, with the rights and limits of that one.
  */
 import type { OrgTx } from '@nexgile/db'
-import { type CompanySourceState, type CompanySourceWayState, STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
-import { stateNow } from '../../data-connections/views.ts'
+import { type CompanySourceShare, type CompanySourceState, type CompanySourceWayState, STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
+import { type LoadRow, loadsOf } from '../../data-connections/turns-store.ts'
+import { loadView, stateNow } from '../../data-connections/views.ts'
 import { type ConnectionRow, connectionsFor, relaysOf } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import type { SourcesEnv } from './env.ts'
@@ -20,6 +21,8 @@ interface WayBase {
   readAt: Date | null
   tables: number | null
   part: { key: string; name: string } | null
+  /** ACR-9: how many questions the source gets at the same time on this way, and how it answers there. Every way counts its own: no two know of each other. Null: nobody knows. */
+  share: CompanySourceShare | null
 }
 /** `connectionId`: what `ask()` of the databases of Cowork takes. Null: it was deleted. `overRelay`: it goes through a relay in the network of the company. */
 export type CoworkWay = WayBase & { kind: 'cowork'; connectionId: string | null; overRelay: boolean }
@@ -30,6 +33,7 @@ export type SourceWay = CoworkWay | RuntimeWay
 export interface Around {
   connections: ReadonlyMap<string, ConnectionRow>
   stateOfConnection: (row: ConnectionRow) => CompanySourceWayState
+  loads: ReadonlyMap<string, LoadRow>
   runtimes: ReadonlyMap<string, RuntimeOf>
   told: ReadonlyMap<string, ToldRow>
 }
@@ -43,6 +47,7 @@ export async function around(env: Pick<SourcesEnv, 'isDataOn'>, tx: OrgTx, asker
   const told = await toldSources(tx, runtimeIds)
   return {
     connections: new Map(rows.map((row) => [row.id, row])),
+    loads: await loadsOf(tx, rows.map(({ id }) => id)),
     stateOfConnection: (row) => {
       const state = isOn ? stateNow(row, relays) : 'off'
       // what is missing is said where it is done (Settings, Databases)
@@ -62,17 +67,22 @@ export function stateOfTold(runtime: RuntimeOf | undefined, area: string, row: T
   return now - (runtime.lastSeenAt?.getTime() ?? 0) > SILENT_MS ? 'silent' : row.state
 }
 
+function shareOfCowork({ budget }: ConnectionRow, load: LoadRow | undefined, now: number): CompanySourceShare {
+  const { away, slow } = loadView(load, budget, false, now)
+  return { atOnce: budget.atOnce, away, slow }
+}
 /** Null: a database of Cowork that is there, and not for this person. Whether it is there is asked apart (`isThere`), because what was deleted is said. */
 export function wayOf(row: WayRow, all: Around, now: number, isThere: (connectionId: string) => boolean): SourceWay | null {
   const { id, part } = row
   if (row.kind === 'cowork') {
     const connection = all.connections.get(row.connectionId!)
-    if (connection) return { kind: 'cowork', id, part, name: connection.name, state: all.stateOfConnection(connection), readAt: connection.catalogueAt, tables: connection.catalogueAt && connection.tablesSeen, connectionId: connection.id, overRelay: connection.relaySystemId !== null }
-    return isThere(row.connectionId!) ? null : { kind: 'cowork', id, part, name: row.name, state: 'gone', readAt: null, tables: null, connectionId: null, overRelay: false }
+    if (connection) return { kind: 'cowork', share: shareOfCowork(connection, all.loads.get(connection.id), now), id, part, name: connection.name, state: all.stateOfConnection(connection), readAt: connection.catalogueAt, tables: connection.catalogueAt && connection.tablesSeen, connectionId: connection.id, overRelay: connection.relaySystemId !== null }
+    return isThere(row.connectionId!) ? null : { kind: 'cowork', share: null, id, part, name: row.name, state: 'gone', readAt: null, tables: null, connectionId: null, overRelay: false }
   }
   const at = { runtimeId: row.runtimeId!, area: row.area!, connection: row.connection! }
   const [runtime, told] = [all.runtimes.get(at.runtimeId), all.told.get(toldKey(at))]
-  return { kind: 'runtime', id, part, name: at.connection, state: stateOfTold(runtime, at.area, told, now), readAt: told?.contentsAt ?? null, tables: told?.tables ?? null, ...at, runtimeName: runtime?.name ?? null, lastSeenAt: runtime?.lastSeenAt ?? null }
+  const share = told?.atOnce ? { atOnce: told.atOnce, away: null, slow: null } : null
+  return { kind: 'runtime', share, id, part, name: at.connection, state: stateOfTold(runtime, at.area, told, now), readAt: told?.contentsAt ?? null, tables: told?.tables ?? null, ...at, runtimeName: runtime?.name ?? null, lastSeenAt: runtime?.lastSeenAt ?? null }
 }
 
 /** The ways of some sources, each as this person may go it. */

@@ -67,6 +67,28 @@ describe('a model looks', () => {
     expect(await w.wrong(wrongId)).toMatchObject({ change: null })
   })
 
+  test('when nobody wrote a number, a program has counted the small changes before, and the model reads what the answer would be with each; none of them is offered without it', async () => {
+    await planted()
+    const got = looking([calls(['finish', { verdict: 'unknown' }])])
+    const { wrongId } = await w.said((await w.ask(OPEN)).id, { said: 'Somebody who writes twice has one claim.' })
+    expect(await w.work()).toEqual(['unsure'])
+    const shown = got.join('\n')
+    expect(shown).toContain('A program has changed one small thing at a time and counted.')
+    expect(shown).toContain(`[{"kind":"number","id":"open-claims","set":{"formula":"count_different(claim_no)"}}]: ${RIGHT.open}`)
+    // one that changes nothing helps nobody
+    expect(shown).not.toContain(`}}]: ${LETTERS_OPEN}\n`)
+    expect(await w.wrong(wrongId)).toMatchObject({ state: 'unsure', change: null })
+  })
+
+  test('a change with which the answer is the same as before is no repair of an answer that somebody calls wrong', async () => {
+    await planted()
+    const got = looking([calls(['try_change', { changes: [{ kind: 'number', id: 'open-claims', set: { where: 'not is_test and is_missing(closed_on)' } }] }]), calls(['finish', { verdict: 'change', try: 1, sentence: 'It leaves out our own ones now.' }]), calls(['finish', { verdict: 'unknown' }])])
+    const { wrongId } = await w.said((await w.ask(OPEN)).id, { said: 'There have to be fewer.' })
+    expect(await w.work()).toEqual(['unsure'])
+    expect(got.join('\n')).toContain(`Try 1: with it the answer is the same as before, ${LETTERS_OPEN}. The person says that this one is wrong.`)
+    expect(await w.wrong(wrongId)).toMatchObject({ change: null })
+  })
+
   test('what the change does to the known answers stands beside it: with it so many are right, before so many', async () => {
     await planted()
     await w.known(OPEN, { kind: 'number', is: RIGHT.open } as never)
@@ -77,6 +99,27 @@ describe('a model looks', () => {
     const { wrongId } = await w.said((await w.ask(OPEN)).id, { right: RIGHT.open })
     expect(await w.work()).toEqual(['found'])
     expect((await w.wrong(wrongId)).change!.known).toEqual({ of: 2, before: 1, after: 2, worse: 0 })
+  })
+
+  test.each([
+    { name: 'slips once', says: ['all', 'open', 'all', 'all'], becomes: 'found' },
+    { name: 'is wrong each time', says: ['all', 'open', 'all', 'open'], becomes: 'unsure' },
+  ] as const)('a change of words, and the model $name at a known answer: that is the model and not the change, and nobody hears that their answer was right', async ({ says, becomes }) => {
+    const [HAMBURG, BOTH] = ['How many claims has Hamburg?', 'How many claims have Hamburg and Lyon together?']
+    const { site, ...fields } = ENTRIES['object/claim-letter']!.fields as Record<string, object>
+    await w.plant('object/claim-letter', { fields: { ...fields, site: { ...site, value_words: [{ word: 'Hamburg', values: ['LYS'] }, { word: 'Lyon', values: ['HAM'] }] } } })
+    let at = 0
+    w.answers({
+      [HAMBURG]: ({ instructions }) => ({ calls: [withMap(`SELECT all_claims FROM claim_letter WHERE site = '${/'Hamburg' stands for '([A-Z]+)'/.exec(instructions)![1]}'`)] }),
+      [BOTH]: () => ({ calls: [withMap(`SELECT ${says[Math.min(at++, says.length - 1)] === 'all' ? 'all' : 'open'}_claims FROM claim_letter`)] }),
+    })
+    await w.known(BOTH, { kind: 'number', is: RIGHT.claims } as never)
+    await w.measure()
+    await w.measured()
+    const { wrongId } = await w.said((await w.ask(HAMBURG)).id, { right: RIGHT.ofHamburg })
+    expect(await w.work()).toEqual([becomes])
+    expect(at).toBe(says.length)
+    expect(await w.wrong(wrongId)).toMatchObject(becomes === 'found' ? { change: { fits: true, known: { of: 1, before: 1, after: 1, worse: 0 } } } : { reason: 'known', change: null, may: { again: true } })
   })
 
   test('that talks nonsense, calls tools that are not there and never ends is ended, and its cost is written down', async () => {
@@ -148,6 +191,7 @@ describe('something is away', () => {
     expect(await w.work({ sessions: gone })).toEqual(['looking'])
     expect(await state()).toMatchObject({ state: 'looking', reason: null })
     minutes(1)
+    await w.x.halfAMinute()
     expect(await w.work()).toEqual(['found'])
   })
 

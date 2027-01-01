@@ -58,7 +58,7 @@ describe('specs collab routes', () => {
 
   test('the close codes and message types of step 3', () => {
     expect(Object.values(SPECS_COLLAB_CLOSE_CODES).sort()).toEqual([4401, 4403, 4404, 4408, 4409, 4413, 4422, 4429, 4500, 4503])
-    expect(SPECS_COLLAB_MESSAGE).toEqual({ sync: 0, awareness: 1, access: 2, queryAwareness: 3 })
+    expect(SPECS_COLLAB_MESSAGE).toEqual({ sync: 0, awareness: 1, access: 2, queryAwareness: 3, stored: 4 })
   })
 
   test('a ticket answer is checked: access is write or read, the ticket at least 43 characters', () => {

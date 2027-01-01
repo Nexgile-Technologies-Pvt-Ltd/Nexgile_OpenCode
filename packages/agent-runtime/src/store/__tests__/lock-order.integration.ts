@@ -283,7 +283,7 @@ test('a set of tests is sent back with a reason while the run of one of them is 
     await store.holdRunRecord(tx, runId)
     reached.resolve()
     await goOn.promise
-    await store.deleteCaseTests(tx, [runId])
+    await store.forgetCase(tx, (await store.getRun(tx, runId))!.caseId)
   })
   await reached.promise
   const isBack = await inFinance((tx) => store.returnCaseSet(tx, { id: set, revision: 1 }, { by: 'finn', at, whyIn: test, body: new Uint8Array([2]) }))
@@ -484,4 +484,28 @@ test('a test in which two transactions waited for each other fails at its end, a
   expect(ends.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
   expect(other.drop()).rejects.toThrow('Once, two transactions waited for each other')
   expect(await countDeadlocks(t.ownerUrl).catch(() => -1)).toBe(0)
+}, 20_000)
+
+test('a webhook that has failed before goes at the moment in which one of its calls has arrived', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: 'dora', issuer: 'https://id.test', subject: 'dora', email: null, name: 'Dora', at }))
+  await inFinance(async (tx) => {
+    await store.addWebhook(tx, { id: 'hook-1', kind: 'address', address: 'https://erp.example.com/runs', events: ['run.finished'], workflows: null, withOutput: false, by: 'dora', at })
+    await store.addWebhookCalls(tx, [{ id: 'call-1', webhookId: 'hook-1', runId, number: 1, event: 'run.finished', at }])
+  })
+  await owner`update webhooks set fails = 1, failing_since = ${at} where id = 'hook-1'`
+  const held = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const gone = inFinance(async (tx) => {
+    await store.getWebhook(tx, { id: 'hook-1' }, { hold: true })
+    held.resolve()
+    await goOn.promise
+    await store.removeWebhook(tx, 'hook-1', at)
+  })
+  await held.promise
+  const sent = inFinance((tx) => store.endWebhookCall(tx, { id: 'call-1', webhookId: 'hook-1' }, { status: 204, code: null, tookMs: 12 }, at))
+  await untilOneWaits()
+  goOn.resolve()
+  await Promise.all([gone, sent])
+  expect(await inFinance((tx) => store.getWebhookCall(tx, 'call-1'))).toMatchObject({ state: 'not_needed' })
 }, 20_000)

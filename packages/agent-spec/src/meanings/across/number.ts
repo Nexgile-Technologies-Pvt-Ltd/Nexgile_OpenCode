@@ -243,10 +243,12 @@ class Across {
     const added = { fields: {} as Record<string, ObjectField> }
     for (const [name, { object, schema }] of fields) {
       const holder = schema.type === 'string' ? schema.currency_field : undefined
-      const beside = holder === undefined ? undefined : ([...fields.values()].find((one) => one.object === object && one.field === holder)?.written ?? `${inNames(object)}.${holder}`)
+      const at = holder === undefined ? undefined : this.holderOf(object, holder)
+      if (at === null) { this.say(['formula'], 'unknown_field', `The amounts in "${name}" are in the currency that "${holder}" names, and the map has no such field. So nobody can add them up.`); return end() }
+      const beside = at && ([...fields.values()].find((one) => one.object === at.object && one.field === at.field)?.written ?? (holder!.includes('.') ? holder! : `${inNames(object)}.${holder}`))
       const shown = beside === undefined ? schema : ({ ...schema, currency_field: beside } as ObjectField)
       table.fields[name] = shown
-      if (beside !== undefined && !Object.hasOwn(table.fields, beside)) table.fields[beside] = own(this.map.objects, object)!.fields[holder!]!
+      if (at && beside !== undefined && !Object.hasOwn(table.fields, beside)) table.fields[beside] = own(this.map.objects, at.object)!.fields[at.field]!
       const isAmount = schema.type === 'string' && (schema.currency !== undefined || holder !== undefined)
       added.fields[name] = changing && isAmount ? (({ currency_field: _, ...rest }) => ({ ...rest, currency: changing.rates.into }) as ObjectField)(schema as ObjectField & { currency_field?: string }) : shown
     }
@@ -316,14 +318,20 @@ class Across {
    * Where a field with this name is. A name alone is a field of the thing: with the tables beside it, a link that somebody draws later could give the name another
    * meaning, and the number another value. Null: nothing has it.
    */
-  private find(thing: MapThing, name: string): FieldAt | null {
-    if (!name.includes('.')) return this.inThing(thing, name)
+  private find(thing: MapThing | null, name: string): FieldAt | null {
+    if (!name.includes('.')) return thing && this.inThing(thing, name)
     const [table, column] = name.split('.') as [string, string]
     const named = Object.values(this.map.things).find((one) => inNames(one.id) === table)
     const ofThing = named && this.inThing(named, column)
     if (ofThing) return ofThing
     const object = Object.values(this.map.objects).find((one) => inNames(one.id) === table)
     return object && Object.hasOwn(object.fields, column) ? { object: object.id, field: column } : null
+  }
+
+  /** Where the currency of an amount stands: beside it, or in the table that the map names, such as `order.currency` for the lines of an order. Null: nowhere in this map. */
+  private holderOf(object: string, holder: string): FieldAt | null {
+    const found = holder.includes('.') ? this.find(null, holder) : { object, field: holder }
+    return found !== null && own(this.map.objects, found.object)?.fields[found.field]?.type === 'string' ? found : null
   }
 
   /** `article.cost` for `cost`, which the thing does not have: the nearest things and tables with such a field. */
@@ -503,12 +511,14 @@ class Across {
         const [of, field] = one.reference.path as [string, string]
         const schema = own(this.map.objects, of)!.fields[field]!
         if (schema.type !== 'string') return []
-        return schema.currency_field !== undefined ? [{ object: of, field: schema.currency_field }] : schema.currency !== undefined ? [schema.currency] : []
+        return schema.currency_field !== undefined ? [this.holderOf(of, schema.currency_field)!] : schema.currency !== undefined ? [schema.currency] : []
       })
-      const different = [...new Map(amounts.map((one) => [JSON.stringify(one), one])).values()]
+      const different = [...new Map(amounts.map((one) => [typeof one === 'string' ? one : `${one.object}\n${one.field}`, one])).values()]
       if (different.length > 1) this.say(['formula'], 'wrong_currency', `"${call.name}" puts amounts together here whose currencies stand in different places. Write a function for each of them: sum(one) + sum(other).`, call)
       const [one] = different
-      return one === undefined || one === changing.rates.into ? null : one
+      if (one === undefined || one === changing.rates.into) return null
+      if (typeof one !== 'string') lead(one.object, one.over, (reason) => this.say(['formula'], 'not_allowed', `The currency of these amounts stands in "${inNames(one.object)}.${one.field}", and nothing leads there from each of them. ${reason}`, call))
+      return one
     })
     const isChanged = changed.some((one) => one !== null)
     if (changing && isChanged && !lead(changing.day.object, changing.day.over, (reason) => this.say(['rates', 'day'], 'not_allowed', `The day of the rate is no day of these amounts. ${reason}`))) return null

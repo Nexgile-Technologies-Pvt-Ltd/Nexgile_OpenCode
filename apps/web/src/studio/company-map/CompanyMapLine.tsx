@@ -14,6 +14,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { entryName } from '../ontology/entry-words'
+import type { EarlyAnswer } from './early'
 import { MapDialogs, type OpenDialog } from './MapDialogs'
 import { Newer } from './Newer'
 import { useProjectMap } from './use-project-map'
@@ -28,6 +29,7 @@ export interface CompanyMapLineProps {
   version: number
   /** The view of the map: the line is there always. */
   isMap: boolean
+  early?: EarlyAnswer
   /** The project has a new version, or somebody else saved one. */
   onReload(): Promise<void>
 }
@@ -35,9 +37,9 @@ export interface CompanyMapLineProps {
 const names = (t: TFunction, copies: readonly StudioMapCopy[]): string =>
   formatList([...copies.slice(0, NAMED).map((one) => `“${entryName(one)}”`), ...(copies.length > NAMED ? [t('studio.companyMap.message.more', counted(copies.length - NAMED))] : [])])
 
-export default function CompanyMapLine({ client, project, version, isMap, onReload }: CompanyMapLineProps) {
+export default function CompanyMapLine({ client, project, version, isMap, early, onReload }: CompanyMapLineProps) {
   const { orgId } = useCurrentOrg()
-  const read = useProjectMap(client, { orgId, projectId: project.id }, version)
+  const read = useProjectMap(client, { orgId, projectId: project.id }, version, early)
   if (!read) return null
   // nobody misses it on another view when it could not be read: the project works as before
   if (!read.value) return isMap && read.error !== null ? <div className="border-b border-border px-4 py-3 sm:px-8"><Problem error={read.error} onRetry={read.again} reading={read.reading} /></div> : null

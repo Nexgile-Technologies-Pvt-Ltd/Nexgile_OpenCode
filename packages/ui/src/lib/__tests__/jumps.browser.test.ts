@@ -1,0 +1,100 @@
+/**
+ * What the pages of a run with NEXGILE_E2E_JUMPS (../jumps.ts) write down, in Chromium.
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it these tests are skipped with that reason.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Browser, Page } from '@playwright/test'
+import { type Jump, withJumps } from '../jumps'
+
+async function launch(): Promise<Browser | string> {
+  if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
+  try {
+    const { chromium } = await import('@playwright/test')
+    return await chromium.launch()
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const browser = await launch()
+if (typeof browser === 'string') console.warn(`[jumps.browser.test] skipped: Chromium is not installed (${browser})`)
+const folder = mkdtempSync(join(tmpdir(), 'jumps-'))
+let files = 0
+
+/** What a page writes down whose button has 100 pixels above it, while `act` happens to it. */
+const jumpsOf = async (act: (page: Page) => Promise<unknown>): Promise<Jump[]> => {
+  const file = join(folder, `${++files}.jsonl`)
+  const context = await withJumps(browser as Browser, file).newContext({ viewport: { width: 800, height: 600 } })
+  // a browser opens its contexts as before for the next test
+  delete (browser as Partial<Browser>).newContext
+  try {
+    const page = await context.newPage()
+    await page.setContent('<body style="margin:0"><div id="above" style="height:100px"></div><button>Delete</button><p style="margin:0">Below</p></body>')
+    await page.evaluate(() => {
+      Object.assign(window, {
+        put: (height: number, words: string) => {
+          const line = document.createElement('p')
+          line.style.cssText = `margin:0;height:${height}px`
+          line.textContent = words
+          document.querySelector('#above')!.after(line)
+        },
+      })
+    })
+    await act(page)
+    await page.waitForTimeout(200)
+    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Jump) : []
+  } finally {
+    await context.close()
+  }
+}
+const put = (page: Page, height: number, words: string) => page.evaluate(([to, text]) => (window as never as { put(height: number, words: string): void }).put(to, text), [height, words] as const)
+
+describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_JUMPS', () => {
+  afterAll(async () => {
+    await (browser as Browser).close()
+    rmSync(folder, { recursive: true })
+  })
+
+  test('a button that stood there is somewhere else, and the line says what came above it', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await page.waitForTimeout(600)
+      await put(page, 60, 'Two people wait for you')
+    })
+    const button = jumps.find(({ what }) => what.startsWith('button'))
+    expect(button).toMatchObject({ width: 800, what: 'button "Delete"', from: 100, to: 160, pressed: null, came: '60 px p "Two people wait for you"', gone: null })
+    expect(button!.stood).toBeGreaterThan(500)
+  })
+
+  test('what goes is named too, and what is pushed out of the window has no place any more', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await put(page, 60, 'One moment')
+      await page.waitForTimeout(600)
+      await page.evaluate(() => document.querySelectorAll('p')[0]!.remove())
+      await page.waitForTimeout(600)
+      await put(page, 900, 'A long list')
+    })
+    expect(jumps.filter(({ what }) => what.startsWith('button')).map(({ from, to, gone }) => [from, to, gone])).toEqual([[160, 100, 'One moment'], [100, null, null]])
+  })
+
+  test('nothing is written of what has only just come, of a few pixels, of what comes below, and of the answer to a press', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await put(page, 60, 'At once')
+      await page.waitForTimeout(600)
+      await put(page, 8, 'A line that is a little higher')
+      await page.evaluate(() => document.body.append('The end of the page'))
+      await page.waitForTimeout(600)
+      await page.getByRole('button').click()
+      await put(page, 60, 'Shall it be deleted?')
+    })
+    expect(jumps).toEqual([])
+  })
+
+  test('without a file the browser stays as it is', () => {
+    const one = { newContext: async () => { throw new Error('not asked') } }
+    expect(withJumps(one, '').newContext).toBe(one.newContext)
+  })
+})

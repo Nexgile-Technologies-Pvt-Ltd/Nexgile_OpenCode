@@ -248,9 +248,13 @@ export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }
   await sql`delete from agent_memory_proposals where area_id = ${tx.area} and expires_at <= ${now} and not proposal_is_held(area_id, memory_id, case_id)`
   // what a program has sent and somebody has deleted could come back from now on: it would be over by itself. The row of an entry that is there stays with it
   await sql`delete from agent_memory_sent where area_id = ${tx.area} and until <= ${now} and memory_id is null`
-  await sql`
-    delete from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
-      and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
+  // held by a statement of its own: one that waits here for somebody who writes an entry down would delete it with the memory. Who is writing in one now is left alone: it is not empty
+  const empty = JSON.stringify(all(await sql<{ id: string }>`
+    select m.id from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
+      and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id) order by m.id for update skip locked`).map(({ id }) => id))
+  if (empty !== '[]') await sql`
+    delete from agent_memories m where m.area_id = ${tx.area} and m.id in (select jsonb_array_elements_text(${empty}::text::jsonb))
+      and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id) and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
   return gone.length
 }
 

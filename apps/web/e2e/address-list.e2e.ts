@@ -18,6 +18,7 @@ import { askFrom, goTo } from './support/elsewhere.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { mailMessage, mailTo } from './support/notifications.ts'
+import { partsOn } from './support/parts.ts'
 import { signInAs, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
@@ -59,7 +60,12 @@ test('an Owner enters the ranges, lets the list watch, adds whom it would have r
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }])
   // off: nothing of it is there
   await gotoReady(page, `/o/${team.orgSlug}/settings/general`, () => expect(page.locator('main h1').first()).toBeVisible())
-  await expect(page.getByRole('link', { name: en('web.settings.signInData.title'), exact: true })).toHaveCount(0)
+  const link = page.getByRole('link', { name: en('web.settings.signInData.title'), exact: true })
+  if (partsOn().length > 0) {
+    await link.click()
+    await expect(page.locator('main h1').first()).toHaveText(en('web.settings.signInData.title'))
+    await expect(card(page)).toHaveCount(0)
+  } else await expect(link).toHaveCount(0)
 
   await turnOn(team)
   await showPage(page, team)

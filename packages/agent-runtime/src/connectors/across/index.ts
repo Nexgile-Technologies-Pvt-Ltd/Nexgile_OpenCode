@@ -107,12 +107,15 @@ export const planOf = ({ question, tables }: Pick<AskedAcross, 'question' | 'tab
 const REFUSED = { too_many_rows: 'too_expensive', not_possible: 'bad_query', no_rights: 'no_person' } as const
 export const notPlanned = ({ why, message }: Extract<PlanResult, { ok: false }>): NotDone => ({ kind: 'refused', code: REFUSED[why], message })
 
-/** What came of a question. `failed`: the connection whose source gave no rows, when that is why there is no answer. `told`: null when no source was asked for a row. */
-export interface Answered { outcome: ToolOutcome; failed: string | null; told: PutTogether | null }
+/** What came of a question. `failed`: the connection whose source gave no rows, when that is why there is no answer. `told`: also when no source was asked for a row. */
+export interface Answered { outcome: ToolOutcome; failed: string | null; told: PutTogether }
 type Options = Pick<RunOptions, 'closed'> & { signal: AbortSignal; now?: () => Date }
 
 /** What one part has taken so far. `id`: in the whole question, which can have several plans. */
 interface Taken extends Omit<PartAsked, 'ms'> { from: number; until: number }
+
+/** A part before its source is asked. */
+const nothingOf = ({ connection, title, tables }: PlanPart, id: string): Taken => ({ id, connection, title, tables: tables.map((table) => table.id), rows: 0, bytes: 0, readBytes: 0, times: 0, keys: null, from: 0, until: 0 })
 
 /** No rows for a reason of ours, in an outcome that says it. */
 class NoAnswer extends Error {
@@ -132,7 +135,8 @@ class Round {
   private readonly uses: ReadUse[] = []
   private readonly together = { ms: 0, memoryBytes: 0 }
 
-  constructor(private readonly all: AskedAcross, private readonly sources: Sources, private readonly options: Options) {
+  /** `first`: the parts that would be asked, as long as none of them was. */
+  constructor(private readonly all: AskedAcross, private readonly sources: Sources, private readonly options: Options, private readonly first: readonly PlanPart[] = []) {
     this.at = (options.now ?? (() => new Date()))()
   }
 
@@ -148,8 +152,8 @@ class Round {
   }
 
   /** Plans a question, asks its sources and puts their rows together. Rejects when there is no answer. */
-  async put(question: CheckedQuestion, tables: readonly AskableTable[]): Promise<Pick<Extract<RunResult, { ok: true }>['answer'], 'rows' | 'more'>> {
-    const planned = planQuestion({ question, tables, rowsOf: (object) => this.rows.get(object) ?? null, canChoose: (connection) => this.about.get(connection)?.canChoose ?? true })
+  async put(question: CheckedQuestion, tables: readonly AskableTable[], fits?: ReadonlyMap<string, number>): Promise<Pick<Extract<RunResult, { ok: true }>['answer'], 'rows' | 'more'>> {
+    const planned = planQuestion({ question, tables, rowsOf: (object) => this.rows.get(object) ?? null, canChoose: (connection) => this.about.get(connection)?.canChoose ?? true, ...(fits && { fits }) })
     if (!planned.ok) throw new NoAnswer(notPlanned(planned))
     const { plan } = planned
     const { signal, closed } = this.options
@@ -172,8 +176,7 @@ class Round {
   private askFor(plan: Plan, done?: (outcome: Extract<ToolOutcome, { kind: 'done' }>) => void) {
     const first = this.parts.length
     const idOf = (part: string): string => `p${first + plan.parts.findIndex(({ id }) => id === part)}`
-    this.parts.push(...plan.parts.map(({ id, connection, title, tables, keys }) =>
-      ({ id: idOf(id), connection, title, tables: tables.map((table) => table.id), rows: 0, bytes: 0, readBytes: 0, times: 0, keys: keys && { count: 0, from: idOf(keys.part) }, from: 0, until: 0 })))
+    this.parts.push(...plan.parts.map((part) => ({ ...nothingOf(part, idOf(part.id)), keys: part.keys && { count: 0, from: idOf(part.keys.part) } })))
     for (const note of plan.notes) this.notes.add(note)
     const { all, sources, notes, uses } = this
     const ownOf = (part: string): Taken => this.parts.find(({ id }) => id === idOf(part))!
@@ -206,11 +209,12 @@ class Round {
   private ms(): number { return Math.round(performance.now() - this.began) }
   private told(more: Pick<PutTogether, 'rows' | 'together' | 'code'>): PutTogether {
     const now = performance.now()
-    return { parts: this.parts.map(({ from, until, ...part }) => ({ ...part, ms: from === 0 ? 0 : Math.round((until || now) - from) })), ms: this.ms(), ...more }
+    const parts = this.parts.length > 0 ? this.parts : this.first.map((part, at) => nothingOf(part, `p${at}`))
+    return { parts: parts.map(({ from, until, ...part }) => ({ ...part, ms: from === 0 ? 0 : Math.round((until || now) - from) })), ms: this.ms(), ...more }
   }
 
   no(outcome: NotDone, failed: string | null = null): Answered {
-    return { outcome, failed, told: this.parts.length === 0 ? null : this.told({ rows: null, together: null, code: outcome.code }) }
+    return { outcome, failed, told: this.told({ rows: null, together: null, code: outcome.code }) }
   }
   /** What an error of this question means for whoever asked. One of our own goes on. */
   noFor(error: unknown): Answered {
@@ -241,7 +245,7 @@ class Round {
 
 /** `first`: as `planOf` has made it. Rejects only with an error of our own. */
 export async function askAcross(all: AskedAcross, first: Plan, sources: Sources, options: Options): Promise<Answered> {
-  const round = new Round(all, sources, options)
+  const round = new Round(all, sources, options, first.parts)
   try {
     await round.look(first.parts.flatMap(({ connection, title, tables }) => asked(tables).map((table) => ({ connection, title, table }))))
     const { rows, more } = await round.put(all.question, all.tables)
@@ -259,10 +263,10 @@ export async function askNumbers(all: AskedAcross & { question: AcrossQuestion }
   const round = new Round(all, sources, { ...options, signal: AbortSignal.any([options.signal, ends.signal]) })
   let looked: Promise<void> | undefined
   try {
-    const { columns, rows, more, notes } = await answerNumbers(question, { tables, overThings }, async (part, objects) => {
+    const { columns, rows, more, notes } = await answerNumbers(question, { tables, overThings }, async (part, objects, fits) => {
       // whether this person may ask all of them was looked at before
       await (looked ??= round.look(objects.flatMap(({ seen, ...table }) => (seen && question.across.objects.includes(table.id) ? [{ connection: table.connection, title: table.title, table: asked([{ ...table, seen }])[0]! }] : []))))
-      return round.put(part, objects)
+      return round.put(part, objects, fits)
     })
     return round.yes({ ...question, columns }, rows, more, notes)
   } catch (error) {

@@ -18,6 +18,11 @@ import { tooManyBytes } from './warehouse/asked.ts'
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
 /** What the database shall write, whatever its own settings are. */
+/**
+ * For tables that stand in lists. A condition of the statement stands in the list and around it, so the database counts it two times and expects one row where there are a thousand. Then it
+ * would read the whole other list for each of them. Asked of `pg_settings`, because not everything that speaks this protocol has the setting.
+ */
+const WITHOUT_LOOPS = "(select set_config(name, 'off', true) from pg_settings where name = 'enable_nestloop')"
 const FORMS: Record<string, string> = { TimeZone: 'UTC', DateStyle: 'ISO, YMD', IntervalStyle: 'iso_8601', bytea_output: 'hex', extra_float_digits: '1', lc_monetary: 'C' }
 /** A session that waits between two statements longer than this has lost its program. */
 const IDLE_MS = 15_000
@@ -204,6 +209,7 @@ export async function openPostgres(settings: Settings, secret: DatabaseSecret, s
 
 class PostgresSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   /** The number of this session at the server, to end its work from another one. */
   private pid: string | null = null
   private readonly ownKinds = new Map<number, ColumnKind>()
@@ -230,7 +236,7 @@ class PostgresSession implements Session {
       await this.run('begin isolation level repeatable read read only')
       const names = Object.keys(own)
       const start = await this.run(
-        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, pg_backend_pid(), ${BEHIND}`,
+        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, ${request.question.kind === 'query' && request.question.isInLists ? `${WITHOUT_LOOPS}, ` : ''}pg_backend_pid(), ${BEHIND}`,
         names.flatMap((name) => [name, own[name]!]),
       )
       const [pid, behind = null] = start[0]!.slice(-2)
@@ -408,7 +414,7 @@ class PostgresSession implements Session {
     const drop = () => { this.usable = false }
     const stop = () => {
       drop()
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     // everything that a query could set for the session is undone, also what it did not set for the transaction alone
     return guarded({ signal, isUsable: () => this.usable, stop, undo: () => this.run('rollback'), drop, failure }, work)
@@ -424,16 +430,19 @@ class PostgresSession implements Session {
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
-  private async cancel(): Promise<void> {
-    if (this.pid === null) return
+  private async cancel(): Promise<boolean> {
+    // no question has gone there yet
+    if (this.pid === null) return true
     try {
       const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
       const timer = setTimeout(helper.destroy, CANCEL_MS)
-      await helper.client.query('select pg_cancel_backend($1)', [this.pid]).catch(() => {})
+      const isTold = await helper.client.query('select pg_cancel_backend($1)', [this.pid]).then(() => true, () => false)
       clearTimeout(timer)
       helper.destroy()
+      return isTold
     } catch {
       // the time limit of the statement is still there
+      return false
     }
   }
 }

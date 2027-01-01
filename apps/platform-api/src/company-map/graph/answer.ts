@@ -12,21 +12,24 @@ const MANY = 200
 const short = (value: string): string => cut(value, SHORT) ?? ''
 const shortOf = (values: readonly string[]): string[] => [...new Set(values.map(short).filter((value) => value !== ''))].slice(0, MANY)
 
-export type SeenForGraph = Pick<SeenEntry, 'kind' | 'id' | 'title' | 'content' | 'state' | 'area'> & Partial<Pick<SeenEntry, 'leaving'>>
+export type SeenForGraph = Pick<SeenEntry, 'kind' | 'id' | 'title' | 'content' | 'state' | 'area'> & Partial<Pick<SeenEntry, 'leaving' | 'proposal' | 'proposed'>>
+
+const ofProposal = (proposal: SeenEntry['proposal']): Pick<GraphEntry, 'share' | 'keys' | 'keeps'> =>
+  proposal ? { ...(proposal.sure !== null && { share: proposal.sure }), ...(proposal.keys && { keys: proposal.keys }), ...(proposal.keeps && { keeps: proposal.keeps }) } : {}
 
 /** `sourceOf`: the key that a source has in the list, for one of the keys that lead to it. */
 export function graphEntriesOf(seen: readonly SeenForGraph[], sourceOf: (key: string) => string = (key) => key): CompanyMapGraphEntry[] {
-  const entries = seen.flatMap(({ kind, id, title, content: { area: _own, ...content }, state, area, leaving }): GraphEntry[] => {
+  const entries = seen.flatMap(({ kind, id, title, content: { area: _own, ...content }, state, area, leaving, proposal, proposed }): GraphEntry[] => {
     if (state === 'removed') return []
     const entry = graphEntryOf({ kind, content: { ...content, id, title }, state })
-    return entry ? [{ ...entry, ...(area !== null && { area }), ...(leaving && state === 'approved' && { leaving }) }] : []
+    return entry ? [{ ...entry, ...(area !== null && { area }), ...(leaving && state === 'approved' && { leaving }), ...(proposed && state === 'approved' && { proposed }), ...ofProposal(proposal) }] : []
   })
   const there = new Set(entries.map(graphKey))
   const named = (key: string | undefined): string | undefined => (key !== undefined && there.has(key) ? key : undefined)
   const some = <T>(values: readonly T[] | undefined, as: (values: readonly T[]) => T[]): T[] | undefined => { const kept = values && as(values); return kept?.length ? kept : undefined }
-  return placed(entries).map(({ kind, id, title, state, owner, area, sources, papers, also, place, fields, from, to, many, parts, about, unit, share, leaving }) => {
+  return placed(entries).map(({ kind, id, title, state, owner, area, sources, papers, also, place, fields, from, to, many, parts, about, unit, share, keys, keeps, leaving, proposed }) => {
     const said = {
-      owner: owner && short(owner), area, also: some(also, shortOf), papers: some(papers, shortOf), place: place && cut(place, 500), from: named(from), to: named(to), many: many && short(many), unit: unit && short(unit), share, leaving,
+      owner: owner && short(owner), area, also: some(also, shortOf), papers: some(papers, shortOf), place: place && cut(place, 500), from: named(from), to: named(to), many: many && short(many), unit: unit && short(unit), share, keys, keeps, leaving, proposed,
       fields: fields?.map(({ name, title: called, type, ...rest }) => ({ ...rest, name: short(name), title: short(called) || short(name), ...(type && { type: short(type) }) })),
       parts: some(parts, (keys) => keys.filter((key) => there.has(key)).slice(0, MANY)), about: some(about, (keys) => keys.filter((key) => there.has(key)).slice(0, MANY)),
     }

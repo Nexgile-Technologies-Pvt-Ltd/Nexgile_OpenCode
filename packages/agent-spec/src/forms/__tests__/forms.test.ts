@@ -188,6 +188,11 @@ describe('the names of things', () => {
         if (part === 'numbers' && path.at(-1) !== 'object' && path.at(-1) !== 'thing') continue
         const { input } = fields.get(path.join('/'))!
         if (input.kind !== 'name') throw new Error(`${file} ${path.join('.')} is no name.`)
+        // the field of another table that holds the currency: `parcel.currency`
+        if (part === 'objects' && path.at(-1) === 'currency_field') {
+          expect([file, path, input.names.map(({ name }) => name)]).toEqual([file, path, expect.arrayContaining([(whole(files, file).find((field) => field.path.join('/') === path.join('/'))!.value)])])
+          continue
+        }
         // "leading" and "leads" name a part of the thing. It has the name of its connection, and only the parts of this thing are offered
         if (part === 'things' && path[0] !== 'in') {
           expect([file, path, input.names.map(({ name }) => name)]).toEqual([file, path, expect.arrayContaining([id])])

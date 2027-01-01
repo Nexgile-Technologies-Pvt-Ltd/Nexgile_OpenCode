@@ -8,6 +8,7 @@
  * block of cells; Space the cell, Shift+Space the row, Ctrl+Space the column, Ctrl+A everything shown, and Enter opens the
  * form for what is chosen.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { useCallback, useEffect, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
@@ -149,24 +150,23 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
       return
     }
     if (!mayEdit) return
-    const key = event.key.toLowerCase()
-    if (key === 'a' && ctrl) {
+    if (latinOf(event) === 'a' && ctrl) {
       event.preventDefault()
       onChoose(everything(size))
-    } else if (key === ' ') {
+    } else if (event.key === ' ') {
       event.preventDefault()
       const one = headed(at)
       if (ctrl && at.column >= 0) onChoose(wholeColumns(at.column, at.column, size))
       else if (event.shiftKey && at.row >= 0) onChoose(wholeRow(at.row, size))
       else if (one) chooseHead(at)
       else onChoose({ from: at, to: at })
-    } else if (key === 'enter' && inCells) {
+    } else if (event.key === 'Enter' && inCells) {
       event.preventDefault()
       onOpen(block && inside(block, at) ? block : { from: at, to: at })
-    } else if (key === 'enter' && at.row < 0) {
+    } else if (event.key === 'Enter' && at.row < 0) {
       event.preventDefault()
       chooseHead(at)
-    } else if (key === 'escape' && block) {
+    } else if (event.key === 'Escape' && block) {
       event.preventDefault()
       onChoose(null)
     }

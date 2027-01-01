@@ -125,7 +125,7 @@ export function ModelWordsView({ stored, form, busy, done, problem, refused, onC
                 aria-invalid={isRefused || undefined}
                 aria-describedby={[`${id}-${word}-hint`, ...(note ? [`${id}-${word}-gone`] : []), ...(isRefused ? [`${id}-${word}-refused`] : [])].join(' ')}
                 onChange={event => onChange({ ...form, [word]: modelOfValue(event.target.value) })}
-                className={`h-9 w-full min-w-0 rounded-md border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${isRefused || lost ? 'border-destructive' : 'border-border'}`}
+                className={`h-9 w-full min-w-0 rounded-md border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${isRefused || lost ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
                 data-model-word={word}
               >
                 {lost && <option value={value}>{t('web.settings.ai.words.notOfferedOption', { model: form[word].model })}</option>}

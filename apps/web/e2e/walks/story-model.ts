@@ -105,7 +105,8 @@ export function storyModel() {
       return fenced({ findings: [...said.matchAll(/<untrusted_finding id="([^"]+)"[^>]*severity="([^"]+)"/g)].map(([, id, severity]) => ({ id, why: 'I read it.', holds: true, severity, certainty: 'sure' })), earlier })
     }
     reviews.push(`${cue} ${earlier.length > 0 ? 'again' : 'first'}`)
-    if (earlier.length > 0 || said.includes(REPAIRED)) return fenced({ summary: 'The voucher is taken off once.', findings: [], earlier })
+    // a later review reads only what is new, and the repairs come in any order: it finds the line where it sees it
+    if (earlier.length > 0 || said.includes(REPAIRED) || !said.includes(BROKEN)) return fenced({ summary: 'The voucher is taken off once.', findings: [], earlier })
     const line = { file: codeOf(cue), line: 4, endLine: 4, code: `  ${BROKEN}` }
     return fenced({
       summary: 'Takes the voucher off once.', earlier: [],

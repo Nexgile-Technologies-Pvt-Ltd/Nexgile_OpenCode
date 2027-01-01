@@ -33,7 +33,7 @@ Settings, Roles ([organisation-settings.md](organisation-settings.md)) is there 
   yourself, so you cannot add it. Save says how many people it changes.
 - **Give it.** To people, [groups](groups.md) and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
 - **Who has it** stands beside the role, also for the built-in ones, with whether somebody has it themselves or through a group.
-- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "All rights".
+- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "Show rights".
 - **Two people at one role**: whoever saves second is told who changed it, and chooses between their own changes on top of the others' and the saved role.
 - **Merging alone** is a role with one right: "Merge" needs no "Start threads".
 

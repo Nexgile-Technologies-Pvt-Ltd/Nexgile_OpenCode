@@ -10,8 +10,9 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
-import type { Backlink, DocumentMention, MentionTarget } from '@nexgile/platform-client'
+import { PlatformApiError, type Backlink, type DocumentMention, type MentionTarget } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
+import { NotRead, notRead } from '../../components/choices'
 import { MentionedInList, mentionerPath } from '../MentionedIn'
 import { mentionChipsKey, mentionChipsPlugin, mentionDecorations } from '../MentionChips'
 import { insertMention, MentionPickerDialog, mentionTriggerPlugin, typedMention } from '../MentionPicker'
@@ -291,6 +292,12 @@ describe('the picker dialog', () => {
     expect(html).toContain('role="listbox"')
     expect(textOf(html)).toContain('Search documents, work items, knowledge, feedback and themes')
     expect(textOf(html)).toContain('Type a title or a key, such as NEX-41.')
+  })
+  test('says that the people could not be read, where it offers them', () => {
+    const problem = <NotRead choices={{ problem: notRead('people', new PlatformApiError({ status: 500, code: 'internal', message: 'x', requestId: 'r' })), again: () => {} }} />
+    const html = render(<MentionPickerDialog orgId="o" projectId="p" documentId={null} people={null} peopleNotRead={problem} onChoose={() => {}} onClose={() => {}} />)
+    expect(html).toContain('data-specs-problem="specs.project.notRead.people"')
+    expect(textOf(html)).toContain('The people could not be read. Retry')
   })
 })
 

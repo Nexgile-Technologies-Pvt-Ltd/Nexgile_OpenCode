@@ -9,6 +9,7 @@ const at = '2026-12-04T10:30:00.000Z'
 export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { customer: 'Ada Example', order: 4711, amounts: [12.5, 0], note: null } },
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { order: 4711 }, headers: { 'x-acme-tenant': 'the shop of Ada Example' } },
+  { type: 'run.started', v: 3, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { order: 4711, for: 'Ada Example' }, headers: {}, connections: { shop: 'south' } },
   { type: 'file.came', v: 1, requestKey: 'work/1', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'file.sent', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada' },
   { type: 'file.fetched', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1' },
@@ -66,6 +67,7 @@ export const EXAMPLES: readonly RunEvent[] = [
     judges: [{ judge: 'good-letter', result: 4, least: 0, most: 5, reason: 'The letter to Ada Example names no date.' }],
   },
   { type: 'memory.used', v: 1, step: 'decide', does: 'recall', memory: 'memory-1', entries: ['3.1'], refused: null, input: { words: 'the parcels of Ada Example' }, output: { texts: ['Ada Example wants no parcels on Mondays.'] } },
+  { type: 'memory.used', v: 2, step: 'decide', does: 'remember', memory: null, entries: [], refused: 'classed', input: { text: 'Ada Example wants no parcels on Mondays.' }, output: {} },
   { type: 'memory.proposed', v: 1, step: 'decide', memory: 'memory-1', without: null, facts: [{ as: 'waits', proposal: 'proposal-1', against: '3.1' }, { as: 'left_out', why: 'no_sentence' }], output: { facts: [{ kind: 'How they want to be reached', text: 'Ada Example wants parcels on Mondays.', sentence: 'Please send my parcels on Mondays. Ada Example' }, { kind: 'How they want to be reached', text: 'Ada Example is deaf.', sentence: '' }] } },
   { type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found: ['customers'], values: { customers: ['Ada Example'] } },
   { type: 'knowledge.kept', v: 1, step: 'keep', base: 'solutions', what: 'put', count: 1, change: 7, documents: [{ key: 'ticket-42', title: 'What helped Ada Example', wasThere: true }] },
@@ -87,8 +89,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
+  { type: 'code.ended', v: 2, step: 'add-up', requestKey: 'add-up/2', result: 'done', limit: null, refusal: null, way: 'e2b', limits: null, times: { waitedMs: 0, startMs: 900, tookMs: 1200 }, exit: 0, output: 'Ada Example', errors: '', files: [] },
   { type: 'code.kept', v: 1, step: 'add-up', requestKey: 'add-up/tool-1', receipt: 'observation-2' },
   { type: 'computer.opened', v: 1, step: 'fetch', times: 1, sites: ['portal.acme.test'], never: [], forms: ['portal.acme.test'], ms: 2_400 },
+  { type: 'computer.opened', v: 2, step: 'fetch', times: 1, sites: ['portal.acme.test'], never: [], forms: [], ms: 3_100, place: 'browserbase' },
   {
     type: 'computer.acted', v: 1, step: 'fetch', number: 7, act: 'press', on: 'Order for Ada Example', with: null, why: 'Ada Example asked for it', end: 'asks', says: 'Ada Example has to say yes', asks: 'buy', approvalId: 'approval-1',
     page: { address: 'https://portal.acme.test/orders?for=Ada+Example', title: 'Order of Ada Example', text: 'Ada Example, 12 pieces' },
@@ -286,16 +290,29 @@ export const EXAMPLES: readonly RunEvent[] = [
     tables: ['order', 'customer'], links: ['order-of'], numbers: ['turnover'], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: 500_000_000 },
   },
   {
+    type: 'database.asked', v: 2, requestKey: 'ask-claims', connection: 'support', system: 'mysql', part: 'p1', sql: 'select `client_no` from `tickets` as t0 where `client` = ?', values: ['Ada Example'],
+    tables: ['ticket'], links: [], numbers: [], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: null },
+  },
+  {
     type: 'database.put_together', v: 1, requestKey: 'ask-sales', things: ['customer'], rows: 12, ms: 420, together: { ms: 38, memoryBytes: 41_000_000 }, code: null,
     sources: [
       { id: 'p0', connection: 'warehouse', title: 'Order and Order line', tables: ['order', 'order-line'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 },
       { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 640, bytes: 52_000, readBytes: null, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
     ],
   },
+  {
+    type: 'database.put_together', v: 2, requestKey: 'ask-sales', things: ['customer'], rows: 12, ms: 420, together: { ms: 38, memoryBytes: 41_000_000 }, code: null,
+    sources: [{ id: 'p0', connection: 'warehouse', title: 'Order', tables: ['order'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 }],
+    map: [{ entry: 'thing/customer', title: 'Customer', from: '2026-12-12T09:41:00.000Z' }, { entry: 'number/turnover', title: 'Turnover', from: null }],
+    partners: [{
+      kind: 'lost', of: { connection: 'warehouse', object: 'order', title: 'Order' }, partner: { connection: 'support', object: 'account', title: 'Customer' }, link: 'order-of', rows: 8_200, without: 190, share: 2.3, level: 'beside',
+    }],
+  },
   { type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn: 1, text: 'Where is the parcel of Ada Example?', data: { number: '88213' } },
   { type: 'other_agent.answered', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', talk: 'talk-1', turn: 1, state: 'completed', text: 'Ada Example has it.', data: [{ status: 'delivered' }], files: ['Ada Example.pdf'], marks: ['speaks_of_approval'] },
   { type: 'conversation.heard', v: 1, step: 'answer', turn: 24, from: 16, summary: { number: 3, digest: '5b2402ed'.repeat(8), upTo: 12, isCorrected: true, isNew: false }, leftOut: { from: 13, to: 15 }, noSummary: 'no_connection' },
   { type: 'case.given_out', v: 1, test: 'test-1', askedBy: 'person-1', agreedBy: 'person-4', replaced: [{ kind: 'name', count: 2 }, { kind: 'date', count: 3 }], digest: 'd'.repeat(64), file: 'title: A letter of Ada Example' },
+  { type: 'case.given_out', v: 2, test: 'test-2', askedBy: 'person-1', agreedBy: 'person-4', replaced: [], digest: 'd'.repeat(64), file: 'title: A letter of Ada Example', note: 'Ada Example was not asked.' },
   { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft: false },
   { type: 'case.classed', v: 1, class: 'protected', before: 'official', because: 'file', source: 'file-1' },
   { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },

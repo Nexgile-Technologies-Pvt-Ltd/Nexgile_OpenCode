@@ -16,7 +16,7 @@
  * - They are the document's, the same for everybody, so they are written by the platform, whoever's change it was. Who may
  *   see which document is the question of whoever counts.
  */
-import { asPlatform, type Db, type OrgTx } from '@nexgile/db'
+import { asPlatform, asUpkeep, type Db, type OrgTx } from '@nexgile/db'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { builtInFeatureTemplate, renderedFeatureBytes, renderFeatureTemplate } from '@nexgile/spec-model/feature-template'
@@ -253,7 +253,8 @@ export async function catchUpFacts(tx: OrgTx, of: { projectId?: string; document
 export async function catchUpDocumentFacts(db: Pick<Db, 'withOrg'>, orgId: string, of: { projectId?: string; documentId?: string }, limit: number): Promise<number> {
   let done = 0
   while (done < limit) {
-    const some = await asPlatform(() => db.withOrg(orgId, (tx) => catchUpFacts(tx, of), { name: 'specs.document_facts.catch_up' }))
+    let some = 0
+    await asPlatform(() => db.withOrg(orgId, (tx) => asUpkeep(tx, async () => { some = await catchUpFacts(tx, of) }), { name: 'specs.document_facts.catch_up' }))
     done += some
     if (some < TEXTS_AT_ONCE) break
   }

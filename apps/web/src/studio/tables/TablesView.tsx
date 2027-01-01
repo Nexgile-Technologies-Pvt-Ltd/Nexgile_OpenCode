@@ -15,7 +15,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import { useKnownSession } from '../../shell/session'
 import { draftKeeper, type DraftKeeper, type KeptDraft } from '../code/kept-drafts'
-import { today } from '../edit/new-things'
+import { startsOn } from '../edit/new-things'
 import { NewThingDialog } from '../edit/NewThingDialog'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
@@ -125,7 +125,7 @@ export default function TablesView({ project, version, files, read, findings, ma
       {isReading && (
         <Suspense fallback={null}>
           <DmnDialog
-            files={files} version={version} day={today()} onClose={() => setReading(false)}
+            files={files} version={version} day={startsOn(files)} onClose={() => setReading(false)}
             onOpen={(next) => {
               setReading(false)
               openNew(next)
@@ -150,7 +150,7 @@ export default function TablesView({ project, version, files, read, findings, ma
           part="rules" files={files} problem={null} heading={t('studio.tables.new.title')} onClose={() => setMaking(false)}
           onMake={(id, title) => {
             setMaking(false)
-            openNew({ file: newTable(id, { title, saidBy: saidBy.trim(), files, day: today() }) })
+            openNew({ file: newTable(id, { title, saidBy: saidBy.trim(), files, day: startsOn(files) }) })
           }}
           more={{
             isMissing: saidBy.trim() === '',

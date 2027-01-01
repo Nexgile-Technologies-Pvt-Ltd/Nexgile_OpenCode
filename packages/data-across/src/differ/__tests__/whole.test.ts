@@ -34,7 +34,7 @@ describe('the fields of a thing that several systems have', () => {
       // agents never hear what the ERP has there, and people may know that the two differ
       ['secret', 'crm', 1, 1, 0, 0],
     ].toSorted((a, b) => fields.findIndex(({ field }) => field === a[0]) - fields.findIndex(({ field }) => field === b[0])))
-    expect(fields.find(({ field }) => field === 'country')!.parts).toMatchObject({ erp: { there: 3, filled: 2, alone: 0 }, crm: { there: 3, filled: 3, alone: 1 }, shop: { there: 3, filled: 3, alone: 1 } })
+    expect(fields.find(({ field }) => field === 'country')!.parts).toMatchObject({ erp: { there: 3, filled: 2, missing: 1 }, crm: { there: 3, filled: 3, missing: 0 }, shop: { there: 3, filled: 3, missing: 0 } })
   })
   test('one field with each difference, by the name of the record', async () => {
     const { list, fields } = await look(thingOf(), { list: { field: 'country', kinds: ['different'], most: 10 } })

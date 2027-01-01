@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { setChatPrograms } from './support/chat-programs.ts'
 import { turnDoors } from './support/door.ts'
 import { expect, signedInRequestContext, signInAs } from './support/fixtures.ts'
+import { fakeGitlabAnswers, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
 import { EIGHT_WEEKS, GOAL_FLAG, goalAddress, goalOf, writeGoal } from './support/goals.ts'
 import { agentOf, madeUpIncidents, setIncidents } from './support/incidents.ts'
 import { MADE_UP_CHATS } from './support/made-up-chats.ts'
@@ -30,7 +31,7 @@ import { slack } from './support/slack.ts'
 import { engineWorkspace, openRpc } from './support/sources.ts'
 import { add, addressByApi, hex, offer, openTask, overviewOf, pageOf, report, row, send, start, T, TASK_STARTS_FLAG, taskId, test, type StartsWorkspace } from './support/task-starts.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, runnerCall, shareModels } from './support/workspace.ts'
+import { asOwner, onlySharedModels, runnerCall, shareModels } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 test.beforeEach(() => {
@@ -56,6 +57,7 @@ const minuteOf = (ms: number) => new Date(Math.ceil(ms / 60_000) * 60_000)
 const TYPES = TASK_TRIGGER_TYPES.filter((type) => !process.env.WAYS || process.env.WAYS.split(',').includes(type))
 
 test('@slow one task for each way to start one; each happens three times, and each time there is one run with its reason and its cost', async ({ page, startsWorkspace: ws, fakeGithub, requestGuard }) => {
+  test.skip(!await fakeGitlabAnswers(), NEEDS_FAKE_GITLAB)
   test.setTimeout(1_800_000)
   page.setDefaultTimeout(30_000)
   requestGuard.allow('https://host.docker.internal:4112')
@@ -81,7 +83,7 @@ test('@slow one task for each way to start one; each happens three times, and ea
   await page.goto(pageOf(ws, ws.route))
   await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
   // its own connection has no prices: that of the organisation takes its place
-  await page.evaluate(() => (window as unknown as { electronAPI: { deleteLlmConnection(slug: string): Promise<unknown> } }).electronAPI.deleteLlmConnection('pi-api-key'))
+  await onlySharedModels(page)
   // the events of GitHub that the workspace itself looks for come with its next look at its pull requests
   await startThreadsWithoutAsking(page, ws.route, { prPollMinutes: 1 })
   const rpc = await openRpc(page, { ...org, workspaceId: ws.workspace.id })
@@ -207,7 +209,8 @@ test('@slow the tasks, a goal and the incidents as somebody who may not, on a ph
   writeGoal(ws.workspace.id, slug, goalOf(EIGHT_WEEKS))
   // the workspace was awake before the switch was turned on, and hears of it within a minute
   await expect.poll(async () => (await runnerCall(page, at3, 'threads:getGoal', [engine, slug])) as { result?: unknown }, { timeout: 90_000 }).toMatchObject({ kind: 'result', result: { file: { version: 1 } } })
-  const [repository] = (await asOwner(ws.org, (client) => client.call('repositories.list', { params: org, query: { limit: 10 } }))).items
+  // the one of the workspace: the walk above connects more of them
+  const repository = (await asOwner(ws.org, (client) => client.call('repositories.list', { params: org, query: { limit: 10 } }))).items.find(({ fullName }) => fullName.endsWith('/hello-world'))
   const world = { org: ws.org, project: shop, repositories: [repository!], workspace: ws.workspace, address: '' } as never
   const agent = await agentOf(page.request, world)
   const [incident] = await madeUpIncidents(world, agent.id, [{ title: `Nobody can pay ${tag}`, state: 'not_looked', why: 'day_full' }])

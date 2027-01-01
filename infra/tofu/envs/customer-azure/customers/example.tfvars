@@ -39,6 +39,8 @@ customer = {
 
   # Everything else has a default. The most used ones:
   #
+  # previews_domain = "shop-previews.example"   # previews of apps, on a third registered domain (the guide, "Previews of apps")
+  # previews_certificate = { key_vault_id = "/subscriptions/…/vaults/shop1-previews", name = "previews" }
   # size    = "medium"                  # small (up to 50 people), medium (250), large (1,000)
   # sizes   = { max_hosts = 6 }         # single numbers over those of the size
   # mail    = { service = "own", from = "Nexgile <code@shop.example>" }

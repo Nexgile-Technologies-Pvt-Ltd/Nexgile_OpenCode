@@ -608,7 +608,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
                   <Icon aria-hidden="true" />
                   <span className="frame-tab-words">{words}</span>
                   <TabMark mark={mark} />
-                  {which === 'agent' && works && <span className="ms-1.5 inline-flex align-middle"><GoesOn /><span className="sr-only">. {t('specs.agent.chat.helpers.works')}</span></span>}
+                  {which === 'agent' && works && <span className="ps-1.5 inline-flex align-middle"><GoesOn /><span className="sr-only">. {t('specs.agent.chat.helpers.works')}</span></span>}
                 </button>
               ))}
             </div>

@@ -36,6 +36,13 @@ describe('the rules of this computer', () => {
     expect(ruleOf(write('/home/dana/Shop/src/1.sql'), places)).toBeNull()
     expect(ruleOf(write('/home/dana/Other/migrations/1.sql'), places)).toBeNull()
   })
+  it('asks for the hooks of Git and the settings of agents each time, as in every chat of this computer', () => {
+    for (const path of ['.git/hooks/pre-commit', '.git/config', '.GIT/config', 'lib/.git/config', '.mcp.json', '.claude/settings.json', '.claude/hooks/a.sh', '.nexgile/agents/a.md'])
+      for (const places of [[], [place('/home/dana/Shop')]]) expect({ path, says: ruleOf(write(`/home/dana/Shop/${path}`), places) }).toEqual({ path, says: { effect: 'ask', words: '', isProtected: true } })
+    for (const path of ['.gitignore', '.github/workflows/a.yml', 'src/git.ts', '.claude/CLAUDE.md']) expect({ path, says: ruleOf(write(`/home/dana/Shop/${path}`), []) }).toEqual({ path, says: null })
+    // what is forbidden stays forbidden
+    expect(ruleOf(write('/home/dana/Shop/.git/config'), [place('/home/dana/Shop', { capability: 'file_write', match: '**', effect: 'deny' })])?.effect).toBe('deny')
+  })
   it('a refusal says that a rule did it', () => {
     const says = ruleOf(run('git push'), [place('/w', { capability: 'shell', match: 'git push *', effect: 'deny' })])
     expect(says?.words).toContain('The command')

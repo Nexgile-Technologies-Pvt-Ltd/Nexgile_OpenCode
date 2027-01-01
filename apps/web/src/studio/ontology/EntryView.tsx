@@ -123,6 +123,47 @@ export function Points({ points, entry, onAnswer }: { points: readonly StudioMap
   )
 }
 
+/** What somebody else did with it while this person had it open, and why their own decision did not go through. */
+export function News({ entry, was, refused, onSeen }: { entry: MapEntry; was: MapEntry | null; refused: unknown; onSeen(): void }) {
+  const t = useMapText()
+  const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
+  if (!was && refused === null) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
+      <Problem error={refused} />
+      {was && (
+        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent p-3">
+          <p className="font-medium">{t(entry.state === was.state ? 'studio.map.changed.title' : 'studio.map.changed.decided', { state: t(`studio.map.state.${entry.state}`) })}</p>
+          {sinceSeen && sinceSeen.length > 0 && <Changes lines={sinceSeen} />}
+        </div>
+      )}
+      <SecondaryButton onClick={onSeen} className="self-start" data-entry-seen="">{t('studio.map.changed.seen')}</SecondaryButton>
+    </div>
+  )
+}
+
+/** Why this person cannot approve it as it is. Nothing, when they can. */
+export function WhyNot({ entry, mayDecide, children }: { entry: MapEntry; mayDecide: boolean; /** More about it, in the same box. */ children?: ReactNode }) {
+  const t = useMapText()
+  const id = useId()
+  // Who may not decide needs one sentence, and not all that would be in the way of somebody else
+  const userId = useKnownSession().session?.user.id
+  // to whoever answers for a variant, the page says that the table comes first: with it they may decide
+  const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
+  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
+  if (blocks.length === 1 && blocks[0] === 'you_did') return <div tabIndex={-1} data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div>
+  if (blocks.length === 0) return null
+  return (
+    <div role="group" tabIndex={-1} aria-labelledby={`${id}-says`} aria-describedby={`${id}-why`} className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
+      <p id={`${id}-says`} className="font-medium">{t('studio.map.blocked')}</p>
+      <ul id={`${id}-why`} className="list-disc ps-5">
+        {blocks.map((block) => <li key={block} className="wrap-anywhere">{t(`studio.map.refused.${block}`, { name: entry.ownerPerson?.name ?? ownerWords(t, entry.owner) })}</li>)}
+      </ul>
+      {children}
+    </div>
+  )
+}
+
 /** The variants of a table, each of which is an entry of its own. */
 const variantsNamedIn = ({ kind, content }: Pick<MapEntry, 'kind' | 'content'>): { id: string; title: string | null }[] =>
   (kind !== 'rule' ? [] : headsOf(content)).map(({ id, title }) => ({ id: String(id), title: typeof title === 'string' ? title : null }))
@@ -188,15 +229,9 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
 export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, givenFrom, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
   const t = useMapText()
   const id = useId()
-  const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content, entry.rule) : null), [t, entry])
   const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: changeLines(t, entry.kind, entry.content, withSide(entry.content, one.changes, 'after'), entry.rule) })), [t, entry])
   const isOnlyUnsaid = (entry.state === 'draft' || entry.state === 'tested') && entry.approved?.changes.length === 0
-  // Who may not decide needs one sentence, and not all that would be in the way of somebody else
-  const userId = useKnownSession().session?.user.id
-  // to whoever answers for a variant, the page says that the table comes first: with it they may decide
-  const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
-  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
   const name = entryName(entry)
   const checks = (
     <Section title={t('studio.map.part.checks')} name="checks">
@@ -319,18 +354,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           <p className="text-label-sm text-secondary">{t(`studio.map.about.${entry.kind}`)}</p>
         </header>}
 
-        {(was || refused !== null) && (
-          <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
-            <Problem error={refused} />
-            {was && (
-              <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent p-3">
-                <p className="font-medium">{t(entry.state === was.state ? 'studio.map.changed.title' : 'studio.map.changed.decided', { state: t(`studio.map.state.${entry.state}`) })}</p>
-                {sinceSeen && sinceSeen.length > 0 && <Changes lines={sinceSeen} />}
-              </div>
-            )}
-            <SecondaryButton onClick={onSeen} className="self-start" data-entry-seen="">{t('studio.map.changed.seen')}</SecondaryButton>
-          </div>
-        )}
+        <News entry={entry} was={was} refused={refused} onSeen={onSeen} />
 
         {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
@@ -338,14 +362,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (
           <Notice tone="info">{t('studio.map.approvedSoFar', { at: entry.approvals.given.length, of: entry.approvals.needed, names: entry.approvals.given.map(({ person }) => person?.name ?? t('studio.map.somebody')).join(', ') })}</Notice>
         )}
-        {blocks.length === 1 && blocks[0] === 'you_did' ? <div data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div> : blocks.length > 0 && (
-          <div className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
-            <p className="font-medium">{t('studio.map.blocked')}</p>
-            <ul className="list-disc ps-5">
-              {blocks.map((block) => <li key={block} className="wrap-anywhere">{t(`studio.map.refused.${block}`, { name: entry.ownerPerson?.name ?? ownerWords(t, entry.owner) })}</li>)}
-            </ul>
-          </div>
-        )}
+        <WhyNot entry={entry} mayDecide={mayDecide} />
         {entry.problems.length > 0 && (
           <Section title={t('studio.map.part.problems')} name="problems">
             <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">

@@ -8,6 +8,7 @@ import { formatDateTime } from '../../format'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useNameInTitle } from '../project/title'
+import { isNewer } from '../seen'
 import { mapProblem } from './map-words'
 import { FIELD, Problem } from './parts'
 
@@ -31,16 +32,17 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
   }, [client, orgId, projectId])
   useEffect(() => void read(), [read])
   const press = usePress(mapProblem)
-  const change = async (peopleForFinal: number) => {
+  const change = async (peopleForFinal: number, was: number) => {
     const now = press()
     setBusy(true)
     setError(null)
     try {
-      await client.call('studio.map.settings', { params, body: { peopleForFinal } })
+      await client.call('studio.map.settings', { params, body: { peopleForFinal, was: { peopleForFinal: was } } })
       onSettings()
     } catch (caught) {
       setError(caught)
       now.failed(caught)
+      if (isNewer(caught)) onSettings()
     }
     setBusy(false)
   }
@@ -68,7 +70,7 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
         <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-4">
           <label htmlFor={`${id}-final`} className="font-medium">{t('studio.map.people.final')}</label>
           <p id={`${id}-final-hint`} className="text-label-sm text-secondary">{t('studio.map.people.finalHint')}</p>
-          <select id={`${id}-final`} value={settings.peopleForFinal} disabled={!mayDecide || busy} aria-describedby={`${id}-final-hint`} onChange={(event) => void change(Number(event.target.value))} className={`${FIELD} h-9 w-24`}>
+          <select id={`${id}-final`} value={settings.peopleForFinal} disabled={!mayDecide || busy} aria-describedby={`${id}-final-hint`} onChange={(event) => void change(Number(event.target.value), settings.peopleForFinal)} className={`${FIELD} h-9 w-24`}>
             {[1, 2, 3].map((count) => <option key={count} value={count}>{count}</option>)}
           </select>
           {settings.approvers < settings.peopleForFinal && <p className="text-label-sm text-destructive" data-too-few="">{t('studio.map.people.tooFew', { count: settings.approvers })}</p>}

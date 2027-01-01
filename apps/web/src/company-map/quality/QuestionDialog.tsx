@@ -1,7 +1,7 @@
 /** A question and its known answer, written down or changed (PRV-2). The number that was understood stands below the field, because `1.234` is not the same in every language. */
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MAP_QUALITY_LIMITS as L, type MapKnownNew, type MapQuestion } from '@nexgile/platform-client'
+import { MAP_QUALITY_LIMITS as L, type MapKnownAnswer, type MapKnownNew, type MapQuestion } from '@nexgile/platform-client'
 import { FIELD, LABEL } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
 import { useStep } from '../../cloud/use-step'
@@ -18,21 +18,24 @@ import type { WhyClient } from './QuestionWhy'
 const KINDS = ['number', 'rows', 'none', 'page'] as const
 type Kind = (typeof KINDS)[number]
 
-export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld }: { client: WhyClient; orgId: string; before: MapQuestion | null; onClose(): void; onSaved(isNew: boolean): void; onOld(): void }) {
+/** What stands in the fields of a new one, such as an answer that somebody called wrong, with its right number (DRF-5). `id`: added twice it is there once. */
+export interface QuestionStart { id: string; question: string; known: Extract<MapKnownAnswer, { kind: 'number' | 'rows' }> | null; sources: MapQuestion['sources'] }
+
+export function QuestionDialog({ client, orgId, before, start = null, onClose, onSaved, onOld }: { client: WhyClient; orgId: string; before: MapQuestion | null; start?: QuestionStart | null; onClose(): void; onSaved(isNew: boolean): void; onOld(): void }) {
   const { t } = useTranslation()
   const place = useId()
-  const was = before?.known
-  const [question, setQuestion] = useState(before?.question ?? '')
+  const was = before?.known ?? start?.known
+  const [question, setQuestion] = useState(before?.question ?? start?.question ?? '')
   const [kind, setKind] = useState<Kind>(was?.kind ?? 'number')
   const [number, setNumber] = useState(was?.kind === 'number' ? typedWords(was.is) : '')
   const [also, setAlso] = useState(was?.kind === 'number' ? was.also.map((one) => typedWords(one)).join('; ') : '')
   const [rows, setRows] = useState(was?.kind === 'rows' ? rowsText(was.rows) : '')
   const [ranked, setRanked] = useState(was?.kind === 'rows' && was.ranked)
   const [page, setPage] = useState<{ id: string; title: string } | null>(was?.kind === 'page' ? was.page : null)
-  const [sources, setSources] = useState<ReadonlySet<string>>(new Set(before?.sources.map(({ key }) => key)))
+  const [sources, setSources] = useState<ReadonlySet<string>>(new Set((before ?? start)?.sources.map(({ key }) => key)))
   /** What is wrong is said after the first try to keep it, and not while somebody writes. */
   const [isTried, setTried] = useState(false)
-  const id = useRef<string | null>(null)
+  const id = useRef<string | null>(start?.id ?? null)
   const { busy, error, run } = useStep()
 
   const is = readNumber(number)
@@ -102,6 +105,7 @@ export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld 
         {kind === 'rows' && (
           <span className="flex min-w-0 flex-col gap-1.5">
             <label htmlFor={`${place}-rows`} className={LABEL}>{t('companyMap.quality.dialog.rows')}</label>
+            {start?.known?.kind === 'rows' && <p className="text-label-sm" data-all-rows="">{t('companyMap.wrong.card.allRows')}</p>}
             <textarea
               id={`${place}-rows`} rows={6} value={rows} dir="auto" aria-describedby={`${place}-rows-hint`} aria-invalid={isTried && known === null ? true : undefined} className={`${FIELD} resize-y py-2 tabular-nums`} spellCheck={false}
               placeholder={t('companyMap.quality.dialog.rowsExample')} onChange={({ target }) => setRows(target.value)} data-known-rows=""
@@ -116,7 +120,7 @@ export function QuestionDialog({ client, orgId, before, onClose, onSaved, onOld 
         )}
         {kind === 'none' && <p className="text-label-sm text-secondary">{t('companyMap.quality.dialog.noneHint')}</p>}
         {kind === 'page' && <PageField client={client} orgId={orgId} place={place} page={page} onPage={setPage} error={faultOf(page === null, 'companyMap.quality.dialog.noPage')} />}
-        <SourcesField place={place} chosen={sources} named={before?.sources ?? []} isNeeded={kind !== 'none'} onChange={setSources} error={faultOf(needsSource, 'companyMap.quality.dialog.noSource')} ofPage={kind === 'page'} />
+        <SourcesField place={place} chosen={sources} named={(before ?? start)?.sources ?? []} isNeeded={kind !== 'none'} onChange={setSources} error={faultOf(needsSource, 'companyMap.quality.dialog.noSource')} ofPage={kind === 'page'} />
         {error !== null && <div data-refused=""><RequestError problem={qualityProblem(error)} /></div>}
       </div>
     </SettingsDialog>

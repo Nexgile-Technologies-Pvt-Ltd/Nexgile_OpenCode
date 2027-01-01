@@ -33,6 +33,14 @@ test('who sees what: whoever only searches asks and changes nothing, another rol
   await expect(main(theirs).getByRole('textbox')).toHaveCount(0)
   await expect(button(theirs, 'Save')).toHaveCount(0)
 
+  // somebody who sees that the base is there, and no more: not their role says no, but for whom the base is
+  await bench.signInAs(other, 'Ada Auditor', { [FACT_AREA]: ['auditor'] })
+  for (const place of ['/facts', '/facts/kinds', '/facts/changes']) {
+    await theirs.goto(`${at}${place}`)
+    await expect(main(theirs)).toContainText('What stands in it is for the people with the role')
+    await expect(main(theirs)).not.toContainText(/Your role does not allow|4711/)
+  }
+
   const without = await madeBase(bench, { title: 'Without', changes: [[PLANT[0]!]] })
   await bench.signInAs(other, 'Bea Board', { [BASE_AREA]: ['administrator'] })
   await theirs.goto(`${bench.address}/areas/${BASE_AREA}/knowledge-bases/${without}`)

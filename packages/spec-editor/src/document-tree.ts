@@ -432,6 +432,8 @@ export interface PlacedText {
   suggestions: boolean
   /** Whether it stands in the document itself, not in a list, a table or a quote. */
   topLevel: boolean
+  /** No file shows it: a comment of the Markdown, or the lines of settings before the text. */
+  hidden: boolean
 }
 
 /** The document's text blocks as a file made from it has them, by their place. */
@@ -441,7 +443,7 @@ export function placedTexts(doc: ProseMirrorNode): PlacedText[] {
     const topLevel = doc.resolve(pos).depth === 0
     if (!node.isTextblock) {
       const text = node.type.name === N.specMetaLine ? `${node.attrs.key}: ${node.attrs.value}` : node.type.name === N.specEmbed ? String(node.attrs.label ?? '') : ''
-      return { text, positions: [pos], fingerprint: placeFingerprint(text), textual: false, suggestions: false, topLevel }
+      return { text, positions: [pos], fingerprint: placeFingerprint(text), textual: false, suggestions: false, topLevel, hidden: node.type.name === N.frontMatter }
     }
     let text = ''
     let words = ''
@@ -455,7 +457,7 @@ export function placedTexts(doc: ProseMirrorNode): PlacedText[] {
     })
     positions.push(pos + 1 + node.content.size)
     const suggestions = [N.suggestionInsert, N.suggestionDelete].every((name) => node.type.allowsMarkType(marks[name]!))
-    return { text, positions, fingerprint: placeFingerprint(words), textual: true, suggestions, topLevel }
+    return { text, positions, fingerprint: placeFingerprint(words), textual: true, suggestions, topLevel, hidden: node.type.name === N.frontMatter || (node.type.name === N.rawBlock && ONLY_COMMENTS.test(text)) }
   })
 }
 

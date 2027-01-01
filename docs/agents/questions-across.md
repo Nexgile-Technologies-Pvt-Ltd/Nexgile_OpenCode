@@ -42,21 +42,32 @@ WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state 
 
 **A thing is there once.** The source that leads says which customers there are. What another one says about them comes along, and a customer that only the CRM knows is none. Has a source two rows for one customer, the one that says more counts, and the answer says so. So "how many customers do we have" goes through the closed process too, unless the key of the thing is that of its table without a rule, or somebody knows that no two rows have the same one.
 
-**Every number of a thing names it.** The customer is `C-004711` in the CRM, `0000004711` in the ERP and the client 318 in Support. A link of the map to any of them leads to the whole customer, and behind ON or in `IN` each of these numbers can stand: `i.customer = c.customer_no` and `i.customer = c.number` are the same. A complaint names a client of Support, and Support may have two clients for one customer: the complaints of both are those of this customer.
+**Every number of a thing names it.** The customer is `C-004711` in the CRM, `0000004711` in the ERP and the client 318 in Support. A link of the map to any of them leads to the whole customer, and behind ON or in `IN` each of these numbers can stand: `i.customer = c.customer_no` and `i.customer = c.number` are the same. A complaint names a client of Support, and Support may have two clients for one customer: the complaints of both are those of this customer. That holds in a list, in `EXISTS` and in the sum of a number, and also when the complaint itself is a thing that lies in several sources.
+
+**One customer out of millions.** A source whose numbers are read by a rule has no index for them, so it would work out the key of each row: 5 million customers take seven seconds. Is it asked for at most 20 keys, a cheap condition stands in front: the column has the longest piece of the key in it, letter by letter, or a sign that no keyboard has, which the rule may read as another one. What passes it goes through the whole rule as before, so no row is lost and none is there too much, and the key is worked out for one row and not for 5 million. PostgreSQL, MySQL, MariaDB, SQL Server and Oracle do so. In the other systems, and where the rule has `only` or `values`, or a key has no piece of at least three signs that stands in the column as it is, each key is worked out as before.
+
+Where the map says which of several rows counts (`moved_to`, `first_by`), a condition is looked at only when all rows of a thing are there. Of a table with more than 100,000 rows its source is therefore asked twice: first for the keys of the rows that fit, and then for every row of these things, with the same cheap condition for the old and for the new number. A table that is too large to come as a whole was refused before, and now only when more than 50,000 of its rows fit.
+
+**Without a number in common.** Every fourth client of Support has no customer number. Where the map has an approved [match](matching.md) between the clients and the accounts of the CRM, each pair of it that is surely the same gives the client the number of its account, whatever stands in the field of its own number: so an empty one and a wrong one do no harm. The pairs are found before the sources of the question are asked: the kept ones, those that were found for a question of the same person in the last ten minutes, or the two lists are matched for this question. Then one source more can be asked, for the accounts that got another number. The answer says for how many records the match was needed. Where it gives no pairs, such as for lists that are too long to be matched for one question, the answer is the one that the numbers alone give, and it says that too. A record that somebody still has to look at counts as one without a partner, and keeps its own number.
+
+Which records of a source are in none of the others is asked from that source: `select count(*) from client c where not exists (select 1 from customer k where k.number = c.ref)`. Nobody has to write down this link between a part and its thing, because it is the rule of the key. The one that leads has none: it says which ones there are.
+
+A part of a thing can also name the match in place of a rule (`{ object: client, key: id, match: clients-of-support }`), when its source has no number of the others at all. The match goes from this object to that of another part, and the one that leads cannot be found by one. In a package of a Runtime there are no pairs, so there such a part is left out.
 
 **What is refused before anybody is asked**, always with what to ask in its place:
 
 | Limit | Value | What somebody reads |
 | --- | --- | --- |
 | Keys from one source to the next | 50,000. With more of them the next source is asked for all of its rows, when somebody knows that these are not too many | "… gives more than 50,000 keys, and … is too large to be asked for everything." |
+| Rows of a large thing that fit, where the map says which of several rows counts | 50,000. With more of them all of its rows come, when these are not too many | "More than 50,000 rows of … fit, and it is too large to be asked for everything. Ask for fewer of them, such as one customer or one product." |
 | Rows that are put together | 5 million | "… has about 6.2 million rows, and nothing in this question chooses among them. … Ask for a part of "Invoice", such as the last month by "booked", or for totals." |
 | Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
 
 With 5 million invoices in one PostgreSQL and 200,000 customers in each of two others, the turnover of a quarter by the region of the CRM takes about 4 seconds, that of one customer 0.7 seconds, and making a plan 1.3 ms (p95 of 111 queries). Most of the 4 seconds are the 580,000 rows on their way into the closed process.
 
-300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not. The same is tried with the parts asked in a real PostgreSQL, MySQL, MariaDB, SQL Server and Oracle.
+300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not. So have those in which numbers changed, and those in which a match knows the partner. The same is tried with the parts asked in a real PostgreSQL, MySQL, MariaDB, SQL Server and Oracle.
 
-The [made-up company](../../infra/dev/company/asked.ts) has 100 questions with a known answer, over a CRM, an ERP, Support, a warehouse and Salesforce. Written over the names of its map, they are 111 queries, and all of them have the answer of one database. Half of the questions have the known answer with one query. For the others the file names what keeps them from it: customers of Support without a number (they are found by name, which is the work of a `match`, still to come here), a claim with several letters, or two numbers for one customer.
+The [made-up company](../../infra/dev/company/asked.ts) has 100 questions with a known answer, over a CRM, an ERP, Support, a warehouse and Salesforce. Written over the names of its map, they are 111 queries, and all of them have the answer of one database. Half of the questions have the known answer with one query. For the others the file names what keeps them from it: customers of Support without a number (they are found by name, which is the work of a `match`, and these queries are tried without one), a claim with several letters, or two numbers for one customer.
 
 ## What happens
 
@@ -136,6 +147,8 @@ One process waits for the next question for 5 minutes. It holds about 90 MB. Whe
 
 "Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these. The first look goes to the rows of the amounts alone, without what other tables say about them: a currency too many does no harm, and no other source has to give a row for each amount.
 
+**Rows that only another source takes out are counted apart.** "Turnover without the orders of test customers": the orders lie in the ERP, and only the CRM knows who is a test. Asked in one go, the ERP would give its sums for each customer, so that a few of them can be taken out. So the CRM is first asked how many of its rows take something out, and how many it has. Up to a quarter of them, the ERP is asked for the sum of all orders, and then for that of the orders of these customers, by their keys. The first less the second is the number, to the last digit. It is done only where it gives the same: for sums and counts, and for a table that does nothing else in the question and whose missing row takes nothing out. In all other cases, and with more rows, everything is asked in one go.
+
 `EXISTS` beside a number chooses which rows count, and adds none: "turnover of the customers with an open complaint" counts an order once, also when its customer has five complaints. It stands in `WHERE` for the whole question, and in `FILTER` for one of its numbers. Each sum of the number is asked with it, each on its own way through the map. Is one of them without such a way, there is no number, and the sentence names the sum.
 
 ```sql
@@ -156,7 +169,7 @@ id: ask-sales
 title: Ask about customers, orders and tickets
 connection: shop
 call:
-  question: [order, order_line, product]
+  question: [order, order-line, product]
   across: [crm, support]
   things: [customer]
   limit: 200

@@ -225,7 +225,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
               setJustSaved(false)
               setProblem(null)
             }}
-            className="relative block min-h-32 w-full resize-y rounded-t-lg border border-border bg-background px-4 py-3 font-mono text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive"
+            className="relative block min-h-32 w-full resize-y rounded-t-lg border border-[color:var(--border-control)] bg-background px-4 py-3 font-mono text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive"
             data-network-hosts=""
           />
           <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">

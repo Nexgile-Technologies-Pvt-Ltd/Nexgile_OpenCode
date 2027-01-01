@@ -6,11 +6,12 @@ import { PlatformApiError } from '@nexgile/platform-client'
 import { Desk } from '../desk'
 import { withChanges } from '../entries'
 import { FakeMap, textOf } from './fake-map'
+import { forgetRefused } from '../../../../shell/steady-storage'
 
 const KEPT = new Map<string, string>()
 const windowBefore = globalThis.window
 const storage = { getItem: (key: string) => KEPT.get(key) ?? null, setItem: (key: string, value: string) => void KEPT.set(key, value), removeItem: (key: string) => void KEPT.delete(key) }
-beforeEach(() => { KEPT.clear(); Object.assign(globalThis, { window: { ...(windowBefore ?? {}), sessionStorage: storage } }) })
+beforeEach(() => { KEPT.clear(); forgetRefused(); Object.assign(globalThis, { window: { ...(windowBefore ?? {}), sessionStorage: storage } }) })
 afterEach(() => { Object.assign(globalThis, { window: windowBefore }) })
 
 let reads = 0

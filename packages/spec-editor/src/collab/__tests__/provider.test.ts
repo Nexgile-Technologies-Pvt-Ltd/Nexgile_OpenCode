@@ -287,6 +287,32 @@ describe('sync', () => {
     expect(provider.pendingUpdates()).toBe(0)
   })
 
+  it('what the server holds and cannot store is not called stored, until it is, or until the connection is a new one', async () => {
+    const server = new FakeServer()
+    const { provider, statuses } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(provider.isStoredLate()).toBe(false)
+    const say = (isStored: boolean) => server.open()[0]!.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.stored), encoding.writeVarUint(e, isStored ? 1 : 0))))
+    const heard = statuses.length
+    say(false)
+    await until(() => provider.isStoredLate(), 'late')
+    say(false)
+    say(true)
+    await until(() => !provider.isStoredLate(), 'stored')
+    // the page hears of both, and of nothing twice
+    expect(statuses.slice(heard)).toEqual(['synced', 'synced'])
+    say(false)
+    await until(() => provider.isStoredLate(), 'late again')
+    server.closeAll(4503)
+    await until(() => !provider.isStoredLate(), 'the connection is gone')
+    await until(() => provider.status() === 'synced', 'synced again')
+    expect(provider.isStoredLate()).toBe(false)
+    // a message that a later server knows is left out
+    server.open()[0]!.deliver(frame((e) => encoding.writeVarUint(e, 77)))
+    append(provider.doc(), 'After it.')
+    await until(() => md(server.doc).includes('After it.'), 'on the server')
+  })
+
   it('two writers through the server reach the same text', async () => {
     const server = new FakeServer()
     const a = start(server).provider

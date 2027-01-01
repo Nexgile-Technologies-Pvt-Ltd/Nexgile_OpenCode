@@ -3,6 +3,7 @@ import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } 
 import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_CASE_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { NotRead } from '../components/choices'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { COMMENT_BUTTON } from '../comments/buttons'
 import { selectionAnchor } from '../comments/CommentHighlights'
@@ -143,6 +144,7 @@ export function AskSomebodyForm(props: CaseFormProps) {
     <div role="group" aria-label={t('specs.depth.ask.label', { requirement: requirementName(requirement.anchor, t), name: one.name })} onKeyDown={closesWithEscape(close)} className="flex flex-col gap-1.5" data-case-form="ask">
       <p className="font-medium">{t('specs.depth.ask.title')}</p>
       {problem ? <p role="alert" className="text-destructive" data-case-problem={problem}>{t(problem)}</p> : <p className="text-secondary">{t(people.guestsRead ? 'specs.comments.audience.guestsRead' : 'specs.depth.ask.hint')}</p>}
+      {people.unread && <NotRead choices={people.unread} />}
       <CommentComposer label={t('specs.depth.ask.field')} sendLabel={t('specs.depth.ask.send')} people={people.mention} drafts={draftsOfTab()} draftKey={key} busy={isSending} onSend={send} onCancel={close} autoFocus caretAt={caretAt} />
     </div>
   )

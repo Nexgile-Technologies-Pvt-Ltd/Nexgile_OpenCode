@@ -81,7 +81,7 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, sco
   const box = useWanted<HTMLDivElement>(isWanted)
   const id = useId()
   return (
-    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 outline-none focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
+    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
       <p className="flex gap-2">
         <Dot tone={line.tone} className="mt-2" />
         <span id={id} className="min-w-0 break-words">{visible(line.text)}</span>

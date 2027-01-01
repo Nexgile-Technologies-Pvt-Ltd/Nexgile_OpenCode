@@ -360,6 +360,7 @@ describe('what happens to a way', () => {
       expect((await m.get(made.id)).isChecking).toBe(true)
       // once, however many ask
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).state).not.toBe('ok')
+      await m.x.halfAMinute()
       expect(await m.work()).toBe(1)
       expect(await m.source('shop')).toMatchObject({ state: 'not_ready', ways: [{ state: 'failing' }] })
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).state).not.toBe('ok')

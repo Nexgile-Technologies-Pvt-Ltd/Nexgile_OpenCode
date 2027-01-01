@@ -130,21 +130,30 @@ export interface ListedFinding {
   state: StudioFindingState
   /** Null: nobody looks for a word. */
   name: Uint8Array | null
+  /** It stands behind the one where the reader has stopped. */
+  isBehind: boolean
 }
+/**
+ * Whether `f` stands behind `after` in the order of the lists: the worst first, then the newest. `after` is looked for by itself, so its place is there
+ * also when the list does not show it any more, such as when somebody has closed it or it was put into another one.
+ */
+export const isBehind = (tx: OrgTx, after: string | undefined) => tx.fragment`(${after === undefined} or coalesce((
+  select (array_position(array['critical', 'high', 'medium', 'low'], f.severity), a.last_at, f.id) > (array_position(array['critical', 'high', 'medium', 'low'], a.severity), f.last_at, a.id)
+  from studio_findings a where a.org_id = f.org_id and a.id = ${after ?? null}::uuid), true))`
 const MOST_LISTED = 10_000
 const orAll = (values: readonly string[] | undefined, all: readonly string[]) => textArray([...(values ?? all)])
 
-export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'after' | 'limit' | 'timeZone'> {
+export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'limit' | 'timeZone'> {
   /** Who asks, and the day where they are. */
   reader: string
   today: string
 }
 /** Whatever its state is, the worst first, then the newest. What was found in a branch stands with its project too (BLD-8). */
-export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal, late, q, reader, today, unitId, owner, ...of }: FindingsAsked): Promise<ListedFinding[]> {
+export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal, late, q, reader, today, unitId, owner, after, ...of }: FindingsAsked): Promise<ListedFinding[]> {
   const [projectId, runtimeId, agent] = [of.projectId ?? null, of.runtimeId ?? null, of.agent ?? null]
   return tx.named('studio.findings.list')<ListedFinding>`
     with proposals as materialized (${proposalWaits(tx)})
-    select f.id, f.state, case when ${q !== undefined && q !== ''} then f.name_encrypted end as name
+    select f.id, f.state, case when ${q !== undefined && q !== ''} then f.name_encrypted end as name, ${isBehind(tx, after)} as "isBehind"
     from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id and p.deleted_at is null
     where f.org_id = ${tx.orgId} and f.joined_into is null and (${projectId}::uuid is null or f.project_id = ${projectId}::uuid or p.branch_of = ${projectId}::uuid) and (${runtimeId}::uuid is null or f.runtime_id = ${runtimeId}::uuid)
       and (${agent}::text is null or f.agent = ${agent}) and f.severity = any(${orAll(severity, STUDIO_SEVERITIES)}::text[]) and (${kind === undefined} or f.kind = any(${orAll(kind, [])}::text[])) and (${needs === undefined} or f.needs_encrypted is not null)

@@ -26,7 +26,7 @@ const BOTH = ['ai.connections.', 'ai.policy.', 'budgets.', 'me.apiTokens.', 'org
 export const ROUTE_PARTS_AREAS: readonly RoutePartsArea[] = [
   {
     module: '/apps/web/src/specs/route-parts.ts', name: 'SPECS_ROUTE_PARTS',
-    starts: [...BOTH, 'specs.', 'studio.assistant.stop', 'handover.', 'ticketStarts.', 'objects.', 'git.installations.', 'incidents.', 'me.oauthGrants.', 'me.push.', 'oauth.resourceMetadataMcp', 'orgs.home.', 'orgs.invitations.', 'orgs.keepRecordings.'],
+    starts: [...BOTH, 'specs.', 'companyMapNumbers.list', 'companyMapNumbers.value', 'studio.assistant.stop', 'handover.', 'ticketStarts.', 'objects.', 'git.installations.', 'incidents.', 'me.oauthGrants.', 'me.push.', 'oauth.resourceMetadataMcp', 'orgs.home.', 'orgs.invitations.', 'orgs.keepRecordings.'],
   },
   {
     module: '/apps/web/src/studio/route-parts.ts', name: 'STUDIO_ROUTE_PARTS',

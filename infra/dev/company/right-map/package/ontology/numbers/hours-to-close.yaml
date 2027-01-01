@@ -2,7 +2,7 @@ id: hours-to-close
 title: Hours to close a claim
 description: "How long it takes from the first letter until the claim is closed, by the day of the first letter. Open claims are left out."
 thing: claim
-formula: 24 * average(days_between(written_at, closed_at))
+formula: average(minutes_between(written_at, closed_at)) / 60
 where: not is_missing(closed_at)
 unit: hours
 day: written_at

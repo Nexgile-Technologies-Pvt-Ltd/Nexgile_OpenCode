@@ -10,7 +10,8 @@ const KEY_READING = [...KEY_RULE, 'join', 'byField'] as const
 /** The names that the kit takes for each thing of the format, as in `MAP_FIELDS`. */
 export const THING_FIELDS = {
   thing: ['in', 'leading', 'leads', ...ENTRY_FIELDS],
-  part: ['source', 'object', 'key', ...KEY_READING, 'movedTo', 'firstBy', 'match', 'fields'],
+  part: ['source', 'object', 'key', ...KEY_READING, 'movedTo', 'firstBy', 'match', 'missing', 'fields'],
+  missing: ['beside', 'noNumber'],
   keyRule: KEY_RULE,
   keyReading: KEY_READING,
   value: ['from', 'to'],
@@ -45,6 +46,14 @@ export interface KeyReading<Names extends string = string> extends KeyRule {
   byField?: { readonly [Name in Names]?: KeyRule }
 }
 
+/** What an answer does when rows have no partner in the other source, in whole percents of these rows. */
+export interface MissingPartners {
+  /** From more than so many on it stands beside the number, and not only below the answer. 2 when nothing is said. */
+  beside?: number
+  /** From more than so many on there is no number. 20 when nothing is said, and 100: there is always one. */
+  noNumber?: number
+}
+
 /** Where a thing lies in one source. */
 export interface ThingPart<F extends Shape = Shape> extends KeyReading<keyof F & string> {
   /** The connection in which it lies, when the part has another name. */
@@ -59,6 +68,8 @@ export interface ThingPart<F extends Shape = Shape> extends KeyReading<keyof F &
   firstBy?: keyof F & string
   /** In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. */
   match?: string
+  /** What an answer does when rows here have no partner in the other sources. */
+  missing?: MissingPartners
   /** Fields that have another name here than in the thing: `{ name: 'account_name' }`. */
   fields?: { readonly [common: string]: keyof F & string }
 }
@@ -107,6 +118,13 @@ export function shapeOfThing(thing: ThingEntry, compiler: Compiler): Shape {
   return shape
 }
 
+/** The same as it stands in the file. */
+export function missingOf(missing: MissingPartners | undefined, what: string) {
+  if (!missing) return undefined
+  only(missing, `"missing" of ${what}`, THING_FIELDS.missing)
+  return said({ beside: missing.beside, no_number: missing.noNumber })
+}
+
 /**
  * One thing that lies in several sources, such as the customer of the CRM and of the ERP. Each part says how its key becomes the common one.
  *
@@ -129,9 +147,9 @@ export function thing<const Parts extends { readonly [source: string]: Shape }>(
       const what = `the part "${name}" of a thing`
       only(part, `The part "${name}" of a thing`, THING_FIELDS.part)
       needs(part, 'object', 'key')
-      const { source, object, key, movedTo, firstBy, match, fields } = part
+      const { source, object, key, movedTo, firstBy, match, missing, fields } = part
       const { id: of } = compiler.use(object as Ref<ObjectEntry>, `in.${name}.object`, 'objects')
-      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), moved_to: movedTo, first_by: firstBy, match, fields: fields && { ...fields } })] as const
+      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), moved_to: movedTo, first_by: firstBy, match, missing: missingOf(missing, what), fields: fields && { ...fields } })] as const
     })
     return { ...headOf(id, spec), in: Object.fromEntries(parts), ...said({ leading: spec.leading, leads: spec.leads && { ...spec.leads } }), ...fieldsOf(spec) }
   })

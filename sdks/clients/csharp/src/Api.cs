@@ -56,6 +56,7 @@ internal static class Api
         agents.list GET /api/v1/areas/{area}/agents
         agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
         costs.list GET /api/v1/areas/{area}/costs
+        costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
         budgets.list GET /api/v1/areas/{area}/budgets
         alerts.list GET /api/v1/areas/{area}/alerts
         alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -1552,6 +1553,7 @@ public sealed record RunInfoNames
     [JsonPropertyName("undo")] public IReadOnlyList<string> Undo { get; init; } = null!;
     [JsonPropertyName("rules")] public IReadOnlyDictionary<string, RunInfoNamesRules> Rules { get; init; } = null!;
     [JsonPropertyName("agents")] public IReadOnlyDictionary<string, string> Agents { get; init; } = null!;
+    [JsonPropertyName("connections")] public IReadOnlyDictionary<string, string>? Connections { get; init; }
     [JsonPropertyName("others")] public IReadOnlyDictionary<string, RunInfoNamesOthers>? Others { get; init; }
 }
 

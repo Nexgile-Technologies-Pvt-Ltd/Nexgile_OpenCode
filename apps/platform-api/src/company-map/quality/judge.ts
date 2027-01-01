@@ -2,7 +2,7 @@
  * PRV-2 (#2477): whether an answer is the one that somebody knows to be right (docs/agents/company-map-measured.md). The page Quality and `bun run map:measure` judge with these lines, so a
  * customer's questions and ours are counted the same way.
  *
- * A number is right when it is the known one up to as many digits as the known one has. Rows are right when each known name has its number and no other name is there; their order counts only
+ * A number is right when it is the known one up to as many digits as the known one has. Rows are right when each known name has its number and no other name is there (a line without a name and without a number says nothing); their order counts only
  * where somebody said so. Where nobody can know an answer, right is that there is no number.
  */
 import { exactOf, isAsWritten, times } from '@nexgile/agent-ontology/questions'
@@ -38,7 +38,8 @@ export const plain = (label: string | null): string => (label ?? '').normalize('
 /** Each name with its numbers, one for each column. */
 function rowsOf({ points, value, unit }: DataAnswerCard): Array<{ label: string; values: Array<string | null> }> {
   if (!points) return value === null ? [] : [{ label: plain(unit), values: [value] }]
-  return points.labels.map((label, at) => ({ label: plain(label), values: points.series.map(({ values }) => values[at] ?? null) }))
+  // a line without a name that has no number in it says nothing, such as the claims of nobody over the orders of nobody
+  return points.labels.map((label, at) => ({ label: plain(label), values: points.series.map(({ values }) => values[at] ?? null) })).filter(({ label, values }) => label !== '-' || values.some((value) => value !== null))
 }
 
 function isSame(card: DataAnswerCard, known: Exclude<MapKnownAnswer, { kind: 'none' }>): boolean {

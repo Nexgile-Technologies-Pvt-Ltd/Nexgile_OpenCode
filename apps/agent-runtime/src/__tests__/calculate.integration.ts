@@ -115,9 +115,10 @@ describe.each([['the own sealed box', 'gvisor', inOwnBox], ['a machine at E2B', 
       // before something leaves the network the rules look at it, and say what they could not look at
       const [looks, events] = [true, false].map((isLook) => all.filter(({ type, place }) => (type === 'content.checked' && place === 'to_system') === isLook)) as [typeof all, typeof all]
       expect(looks).toMatchObject(way === 'e2b' ? [{ gaps: [{ kind: 'picture', count: 1 }] }] : [])
-      expect(events.filter(({ type }) => type === 'code.ended').map(({ way: said }) => said)).toEqual([way, way])
-      // what is another one in each run, and the 20 files that the made-up service of the boxes allows: without one, 100 are usual
-      const same = JSON.stringify(events, (name, value) => (name === 'way' || name === 'times' || /(?:At|Ms|ms)$/.test(name) ? undefined : value)).replaceAll(run, 'run').replaceAll(who.otto.id, 'Otto')
+      const v = way === 'e2b' ? 2 : 1
+      expect(events.filter(({ type }) => type === 'code.ended').map(({ way: said, v: version }) => [said, version])).toEqual([[way, v], [way, v]])
+      // what is another one in each run, the version of the event, which is the second one for a place that the first did not have, and the 20 files that the made-up service of the boxes allows: without one, 100 are usual
+      const same = JSON.stringify(events.map(({ v: version, ...event }) => (event.type === 'code.ended' ? event : { ...event, v: version })), (name, value) => (name === 'way' || name === 'times' || /(?:At|Ms|ms)$/.test(name) ? undefined : value)).replaceAll(run, 'run').replaceAll(who.otto.id, 'Otto')
         .replaceAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|obs-[0-9a-z-]+|\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'x').replaceAll(/"files":(?:20|100),/g, '')
       records.push(same)
       expect(same).toBe(records[0] as string)

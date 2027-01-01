@@ -1,7 +1,9 @@
 /** The Console from the running Runtime: which addresses are its, with which headers, and what a signed-in page hears about the build. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { openConsole } from '../console.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, NOBODY } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -49,6 +51,13 @@ describe('its pages', () => {
     expect(headers.get('cache-control')).toBe('no-cache')
     expect(headers.get('x-content-type-options')).toBe('nosniff')
     expect(headers.get('strict-transport-security')).toBe('max-age=31536000')
+    // the lines that the build writes into the document run by their sum, and no other ones
+    const lines = '(function () { addEventListener("error", function () {}) })()'
+    const other = join(t.folder, 'console-with-lines')
+    mkdirSync(other)
+    writeFileSync(join(other, 'index.html'), DOCUMENT.replace('<head>', `<head><script>${lines}</script>`))
+    const { headers: with1 } = openConsole(other, { basePath: '', version: '1.0.0' })!.answer(new Request('http://runtime.test/'), '/')!
+    expect(with1.get('content-security-policy')).toContain(`script-src 'self' 'sha256-${createHash('sha256').update(lines).digest('base64')}'; `)
     const again = await get('/', { headers: { 'if-none-match': headers.get('etag')! } })
     expect([again.status, await again.text()]).toEqual([304, ''])
   })

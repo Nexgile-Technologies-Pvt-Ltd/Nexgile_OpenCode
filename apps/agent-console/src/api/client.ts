@@ -31,6 +31,8 @@ export interface CallOptions {
 /** The Runtime said no, or a proxy in front of it to a request that is too large for it, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
 export class ApiError extends Error {
   override readonly name = 'ApiError'
+  /** Who may do it, when the Runtime says that it is not for the roles of this person. */
+  roles: readonly string[] | null = null
   constructor(
     readonly status: number,
     readonly code: string,
@@ -127,6 +129,8 @@ export const NO_CHANGES = 'no_changes'
 export const RUNTIME_FULL = 'runtime_full'
 /** The same where a text has to be looked at first and nobody can do that now: a check of the company or of its cloud, or the one for the data of people. Nothing was done. */
 const NOT_LOOKED_AT = ['check_away', 'names_not_possible', 'not_looked_at'] as const
+/** A part of what was asked for is gone from the object store of the Runtime, or was changed there. No second try helps. */
+export const VALUE_LOST = 'value_lost'
 /** This whole Runtime is a copy to look at (`restore.look.*`), so everything can be read and nothing changed. */
 export const ONLY_LOOK = 'only_look'
 
@@ -261,6 +265,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       // The Runtime is there and cannot do its work now: its database is away
       if (error === null || (error.code === 'unavailable' && !SAYS_WHAT_IS_AWAY.has(error.reason ?? ''))) throw lost(response)
       onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })
+      if (error.code === 'forbidden') error.roles = API_ROUTES[id].roles
       throw error
     }
     if (text === '' && response.status !== 204) throw lost(response)

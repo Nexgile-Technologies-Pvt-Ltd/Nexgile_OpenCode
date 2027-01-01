@@ -176,6 +176,12 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
   ]
 }
 
+/**
+ * What commands, MCP servers and the editor's extensions never get from the runner's environment, beside its `NEXGILE_RUNNER_*`: the
+ * `credentials` of the AI connections and of Git, and where it keeps everybody's own secrets (CTL-8).
+ */
+export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV])
+
 /** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
 export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[] = trustedFiles(process.env)): Record<string, string> {
   const hidden = runnerHiddenPaths(paths)

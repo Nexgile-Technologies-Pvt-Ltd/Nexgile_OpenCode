@@ -20,7 +20,7 @@ export interface PeriodFile {
   contentType: 'application/pdf' | 'text/csv' | 'application/zip' | 'application/json'
 }
 
-export async function periodFile(env: ReleaseEnv & { db: Db }, orgId: string, actor: RulesActor, { format, timeZone = 'UTC', separator, ...ask }: StudioRulesPeriodFileQuery): Promise<PeriodFile> {
+export async function periodFile(env: ReleaseEnv & { db: Db }, orgId: string, actor: RulesActor, { format, timeZone, separator, ...ask }: StudioRulesPeriodFileQuery): Promise<PeriodFile> {
   const days = format === 'zip' ? new DaysCsv(separator) : null
   // the words of secret lists stand in the signed files
   const mayHaveSigned = format === 'zip' && actor.mayWrite && seesSecrets(actor)
@@ -33,10 +33,10 @@ export async function periodFile(env: ReleaseEnv & { db: Db }, orgId: string, ac
 
   const t = translator()
   const report = periodJson(period, t, STUDIO_RULES_PERIOD_LIMITS.areasShown)
-  const pdf = format === 'pdf' || format === 'zip' ? await pdfOf(periodPdf(report, t, timeZone)) : null
+  const pdf = format === 'pdf' || format === 'zip' ? await pdfOf(periodPdf(report, t, timeZone ?? 'UTC')) : null
   const [bytes, contentType] = await (async (): Promise<[Uint8Array, PeriodFile['contentType']]> => {
-    if (format === 'zip') return [await zipOf(evidenceFiles({ period, report, days: days!, pdf: pdf!, signed, separator }, t), period.now), 'application/zip']
-    if (format === 'csv') return [new TextEncoder().encode(rulesCsv(period, t, separator)), 'text/csv']
+    if (format === 'zip') return [await zipOf(evidenceFiles({ period, report, days: days!, pdf: pdf!, signed, separator, timeZone }, t), period.now), 'application/zip']
+    if (format === 'csv') return [new TextEncoder().encode(rulesCsv(period, t, { separator, timeZone })), 'text/csv']
     return pdf ? [pdf, 'application/pdf'] : [new TextEncoder().encode(`${JSON.stringify(report, null, 2)}\n`), 'application/json']
   })()
   const sets = period.sets.map(({ id }) => id)

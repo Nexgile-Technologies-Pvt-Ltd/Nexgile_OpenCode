@@ -472,7 +472,7 @@ test('text from outside stands in a box that says so, is only text, and cannot r
   // 52,500 characters
   const data = page.getByRole('figure', { name: 'get-invoice' })
   await data.getByRole('button', { name: 'Show the whole text (52,500 characters)' }).click()
-  const whole = data.getByRole('region', { name: 'note' })
+  const whole = data.getByRole('group', { name: 'note' })
   expect((await whole.innerText()).length).toBeGreaterThan(52_000)
   expect((await whole.boundingBox())!.height).toBeLessThan(400)
   await whole.focus()

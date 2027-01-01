@@ -89,7 +89,7 @@ test.each(OF_BEFORE)('%s: what the format got since then has a switch, and what 
 test('a function of an expression has a switch exactly when it was not there before', () => {
   const before = 'contains starts_with ends_with matches lower trim len number decimal round min max days_between today where sort first unique pick sum join one_of is_missing'.split(' ')
   expect(FUNCTION_NAMES.filter((name) => groupsOfFunction(name) === undefined)).toEqual(before)
-  expect([groupsOfFunction('merge'), groupsOfFunction('toString')]).toEqual([['flw'], undefined])
+  expect([groupsOfFunction('merge'), groupsOfFunction('toString'), groupsOfFunction('minutes_between')]).toEqual([['flw'], undefined, ['map']])
 })
 
 describe('where a field stands', () => {

@@ -21,6 +21,7 @@ const FIND: Readonly<Record<TriggerGroup, string>> = {
   time: 'cloud.taskStarts.triggers.find.time',
   outside: 'cloud.taskStarts.triggers.find.outside',
   messages: 'cloud.taskStarts.triggers.find.messages',
+  numbers: 'cloud.taskStarts.triggers.find.numbers',
   alarms: 'cloud.taskStarts.triggers.find.alarms',
   tickets: 'cloud.taskStarts.triggers.find.tickets',
   code: 'cloud.taskStarts.triggers.find.code',

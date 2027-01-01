@@ -271,4 +271,7 @@ test('D2 three hundred connections that begin a request and never end it: everyb
   } finally {
     for (const socket of slow) socket.destroy()
   }
+  await Bun.sleep(300)
+  // whoever looks after the Runtime is not called for lines that broke
+  expect(t.lines.filter((line) => JSON.stringify(line).includes('request_failed'))).toEqual([])
 }, 30_000)

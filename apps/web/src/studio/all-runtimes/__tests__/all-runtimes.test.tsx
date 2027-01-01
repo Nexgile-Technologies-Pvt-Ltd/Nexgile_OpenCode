@@ -57,7 +57,7 @@ describe('the page', () => {
   })
   test('says each number, how it went against before, and what is marked with words', () => {
     const shown = view({ page: page([line('Berlin', 'finance'), line('Kiel', 'service', { failed: is(6), quality: { ...is('2.9'), judged: 1 }, waiting: is({ runs: 38, since: '2027-01-04T08:00:00.000Z' }) })]) })
-    for (const words of ['+12% against before', '−1.1 points against before', '−20% against before', 'Many runs fail', 'Low quality', '38, the oldest came', 'All of them are heard']) {
+    for (const words of ['Runs for tests are not counted here.', 'its cost counts, and it is no run of its own', '+12% against before', '−1.1 points against before', '−20% against before', 'Many runs fail', 'Low quality', '38, the oldest came', 'All of them are heard']) {
       expect(plain(shown).replaceAll('-', '−')).toContain(words)
     }
     expect(shown.match(/data-marked/g)).toHaveLength(2)

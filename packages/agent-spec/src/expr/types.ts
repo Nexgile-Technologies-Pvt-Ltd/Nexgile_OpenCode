@@ -21,7 +21,8 @@ export type ExprType =
    */
   | (Openable & { kind: 'money'; currency: string | null; currencyField?: string; lost?: string })
   | (Openable & { kind: 'boolean' })
-  | (Openable & { kind: 'date' })
+  /** `ofTime`: the day of a column that holds a time. Over rows a time counts by its day, and only `minutes_between` looks at the time. */
+  | (Openable & { kind: 'date'; ofTime?: true })
   | (Openable & { kind: 'time' })
   /** `most` and `least`: how many items it can have, when the schema says it. `gaps`: an item may be null. */
   | { kind: 'list'; of: ExprType; most?: number; least?: number; gaps?: boolean }

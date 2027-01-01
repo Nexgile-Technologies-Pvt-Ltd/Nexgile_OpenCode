@@ -1,8 +1,11 @@
 /** ONE-5 (#2445): the page's own routes over real databases: what each person sees of the fields, who has them counted, who gets the records, and what nobody gets. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { ownProcess } from '@nexgile/agent-runtime/own-process'
+import { DIFFER_PROCESS } from '@nexgile/data-across/differ'
 import { MAP_LEADS_ROUTES, MapFieldDifferences, MapThingFields } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FIELDS_JOB } from '../jobs.ts'
+import { listDifferences } from '../view.ts'
 import { CLIENTS, type ClientsWorld, clientsWorld, crmNo, PLANTED } from './clients-world.ts'
 
 let w: ClientsWorld
@@ -35,7 +38,7 @@ describe('what the page shows', () => {
     const seen = await view()
     expect(seen).toMatchObject({ isCounting: false, counted: { at: new Date(w.a.x.w.clock.now).toISOString(), things: CLIENTS, part: null } })
     expect(field(seen, 'name')!.numbers).toEqual({ compared: inBoth, differ: PLANTED.name, spelling: PLANTED.spelling, apart: 0, empty: 0 })
-    expect(field(seen, 'country')!.numbers).toEqual({ compared: inBoth - PLANTED.countryEmpty, differ: PLANTED.country, spelling: 0, apart: 0, empty: PLANTED.countryEmpty })
+    expect(field(seen, 'country')!.numbers).toEqual({ compared: inBoth - PLANTED.countryEmpty, differ: PLANTED.country, spelling: 0, apart: 0, empty: PLANTED.countryEmpty + PLANTED.onlyInCrm })
     // of the hundred that differ seventy were changed in the CRM last
     expect(field(seen, 'in_charge')!.proposal).toEqual({ part: 'crm', reason: { why: 'newer', times: PLANTED.newerInCrm, of: PLANTED.inCharge }, but: null })
     expect([field(seen, 'phone')!.numbers, field(seen, 'phone')!.proposal]).toEqual([null, null])
@@ -95,7 +98,7 @@ describe('who', () => {
     const { viewer, editor, admin } = w.a
     // a viewer may ask no database, so there is no thing over two of them
     expect((await call(viewer, 'GET')).status).toBe(404)
-    for (const rest of ['/count', '/name/differences']) expect([rest, (await call(viewer, 'POST', rest, {})).status >= 403]).toEqual([rest, true])
+    for (const rest of ['/count', '/name/differences']) { const { status, body } = await call(viewer, 'POST', rest, {}); expect([rest, status, body.error.code]).toEqual([rest, 403, 'forbidden']) }
     for (const { method } of Object.values(MAP_LEADS_ROUTES)) for (const rest of method === 'GET' ? [''] : ['/count', '/name/differences']) expect([rest, (await call(w.a.x.outsider, method, rest, method === 'GET' ? undefined : {})).status]).toEqual([rest, 404])
     for (const body of [{ kinds: [] }, { kinds: ['all'] }, { most: 0 }, { most: 50_001 }, { more: true }]) expect([body, (await call(editor, 'POST', '/name/differences', body)).status]).toEqual([body, 400])
     expect((await call(editor, 'POST', '/count', { now: true })).status).toBe(400)
@@ -112,6 +115,25 @@ describe('who', () => {
     expect((await call(w.a.editor, 'POST', '/name/differences', {})).status).toBe(404)
     expect((await call(w.a.editor, 'POST', '/count', {})).status).toBe(409)
     await w.a.set(w.a.erp, { audience: { of: 'everyone', people: [] } })
+  })
+  test('whoever loses the right while the records are read gets none of them', async () => {
+    const { erp, editor, x } = w.a
+    const everyone = { audience: { of: 'everyone', people: [] }, rows: { by: 'everyone', tables: [] }, hidden: [] } as never
+    const asks = (during?: Parameters<typeof w.a.set>[1]) => listDifferences(w.env, x.A, editor.userId, { entryId: 'client', field: 'country' }, { kinds: ['different'], most: 10 }, AbortSignal.timeout(20_000), during && {
+      own: { async run(...given) { await w.a.set(erp, during); return ownProcess(DIFFER_PROCESS).run(...given) } },
+    })
+    expect((await asks()).items).toHaveLength(10)
+    const clients = { schema: 'sales', table: 'debtors_of_clients' }
+    for (const during of [
+      { audience: { of: 'people', people: [w.a.owner.userId] } },
+      { rows: { by: 'column', tables: [{ schema: 'sales', name: clients.table, sees: 'own', column: 'country', is: 'field', field: 'country' }] } },
+      { hidden: [{ ...clients, column: 'country', shown: 'nothing' }] },
+    ] as Array<Parameters<typeof w.a.set>[1]>) {
+      expect([during, await asks(during).then(() => 'a list', (error: { code?: string }) => error.code)]).toEqual([during, 'forbidden'])
+      await w.a.set(erp, everyone)
+    }
+    // what has nothing to do with it does not take it away
+    expect((await asks({ about: 'Another sentence.' } as never)).items).toHaveLength(10)
   })
   test('whoever gets only some rows of one of them sees no number and no record', async () => {
     await w.a.set(w.a.erp, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'debtors_of_clients', sees: 'own', column: 'country', is: 'field', field: 'country' }] } })

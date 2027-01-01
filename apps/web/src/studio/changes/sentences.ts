@@ -123,6 +123,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // things, their key rules, and words
   ...all('key_rule.capitals', {}),
   ...all('link.from.key_rule link.to.key_rule', { as: v.keyRule }),
+  ...all('missing.beside missing.no_number', { as: v.percent }),
   ['key_rule.by_field', { as: v.rulesOfFields }],
   ['key_rule.only', { as: v.word('keyOnly') }],
   ['key_rule.values', { as: v.keyValues }],

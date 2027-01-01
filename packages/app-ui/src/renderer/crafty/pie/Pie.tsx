@@ -103,7 +103,7 @@ export function PieView({ ring, items, active, aim, drawn, hub, exit, listboxId,
                   aria-selected={i === active}
                   aria-disabled={off || undefined}
                   aria-label={itemAccessibleName(item)}
-                  className="absolute left-0 top-0"
+                  className="absolute left-0 top-0 shadow-none"
                   style={{ transform: `translate(${slot.x}px, ${slot.y}px)` }}
                 >
                   <div className="-translate-x-1/2 -translate-y-1/2">

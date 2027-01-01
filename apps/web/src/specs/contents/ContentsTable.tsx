@@ -65,7 +65,7 @@ export function DoneBar({ done, total, words }: { done: number; total: number; w
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className="h-1.5 w-14 overflow-hidden rounded-full bg-foreground/10">
-        <span className="block h-full rounded-full bg-accent-solid" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
+        <span className="block h-full rounded-full bg-accent" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
       </span>
       {words}
     </span>
@@ -182,7 +182,7 @@ const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, m
       onDragLeave={(event) => on.dragLeave(event, row)}
       onDrop={(event) => on.drop(event, row)}
       onDragEnd={on.dragEnd}
-      className={`group border-t border-border outline-none first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${chosen ? 'bg-accent-tint' : folder ? 'bg-foreground/[0.02]' : ''} ${row.onTheWay ? 'text-foreground/70' : ''} ${drop ? DROP_CLASS[drop] : 'hover:bg-fill-hover'}`}
+      className={`group border-t border-border first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${chosen ? 'bg-accent-tint outline-1 -outline-offset-1 outline-accent' : folder ? 'bg-foreground/[0.02]' : ''} ${row.onTheWay ? 'text-foreground/70' : ''} ${drop ? DROP_CLASS[drop] : 'hover:bg-fill-hover'}`}
       data-part={row.key}
       data-part-number={row.number}
       data-spec-row={spec?.slug}

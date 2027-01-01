@@ -126,7 +126,7 @@ export function PluginsCard({ orgId, orgSlug, rules, here, market = null, onAllM
         </SecondaryButton>
       )}
       {snapshot.status === 'error' && snapshot.items.length > 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.loadMore()} name="plugins-more" />}
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm">
+      <p className="flex flex-wrap gap-x-4 gap-y-2 text-label-sm">
         {wholeHref && <ShellLink href={wholeHref} className={LINK} data-plugins-whole="">{t('web.settings.plugins.whole', { count, number: formatNumber(count) })}</ShellLink>}
         <a href={guidePath('plugin-rules')} target="_blank" rel="noreferrer noopener" className={LINK} data-plugins-guide="">{t('web.settings.plugins.guide')}</a>
       </p>

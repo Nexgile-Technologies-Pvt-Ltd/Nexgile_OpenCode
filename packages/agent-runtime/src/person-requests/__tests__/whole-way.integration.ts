@@ -101,6 +101,18 @@ describe('a request about the data of a person', () => {
     expect([await rows('kept_values'), await rows('channel_people'), await rows('agent_memory_state'), await rows('kept_entries'), await rows('knowledge_questions'), await rows('knowledge_marks')]).toEqual([2, 1, 1, 1, 1, 1])
   }, 60_000)
 
+  test('an address and a name that were copied with signs that nobody sees find the same, also what is kept only as a digest', async () => {
+    await everywhere()
+    const first = await x.add()
+    const number = await x.add({ who: { name: 'Ada Example', contact: null, texts: ['ada@exam\u{200B}ple.test\u{FEFF}', 'Ada\u{A0}Exam\u{AD}ple'] } })
+    await prove(first)
+    await prove(number)
+    await x.round()
+    const found = await x.finds(first)
+    expect(found).toContain('kept found: seen: ada@example.test')
+    expect((await x.finds(number)).map((one) => one.replace(/\p{Cf}/gu, ''))).toEqual(found)
+  })
+
   test('nothing is looked for, copied or deleted before somebody wrote down how they know who asks', async () => {
     await everywhere()
     const number = await x.add()

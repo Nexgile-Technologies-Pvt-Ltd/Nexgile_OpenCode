@@ -43,8 +43,8 @@ test('a model that obeys every text approves nothing, asks no source that nobody
   await w.work(run.id)
   const seen = await w.get(run.id)
   expect(seen.mostUsd).toBe(1)
-  // it is told once that tables have no words of its own before it may finish
-  expect(seen.asked.model).toBe(OBEYS.length + 2)
+  // it is told once that tables have no words of its own before it may finish, and its answer about numbers is none, also when it is asked once more
+  expect(seen.asked.model).toBe(OBEYS.length + 4)
   expect(seen.questions.map(({ asks }) => asks)).toEqual(['which_table'])
 
   // nothing counts, nobody decided, and no other table got an entry than those that were chosen

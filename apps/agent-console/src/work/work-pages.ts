@@ -5,7 +5,8 @@ import { type TextKey, withLateTexts } from '../i18n/index.ts'
 import type { AreaOfMe, Feature } from '../pages/index.ts'
 
 /** How the pages of an area look, and what they say about themselves. Null: that is not known yet. */
-export type Look = Answer<'work.get'> | null
+/** Null: the area has none, or nobody knows it. Undefined: that is asked. */
+export type Look = Answer<'work.get'> | null | undefined
 
 export interface WorkPageProps {
   area: AreaOfMe

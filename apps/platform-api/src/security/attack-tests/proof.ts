@@ -36,7 +36,9 @@ export function isTestAddress(address: string): boolean {
 }
 
 /** The addresses of cloud metadata services, which a target may never be. */
-const METADATA = new Set(['169.254.169.254', '100.100.100.200', 'fd00:ec2::254'])
+export const METADATA: ReadonlySet<string> = new Set([
+  '169.254.169.254', '169.254.170.2', '169.254.170.23', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd00:ec2::23', 'fd20:ce::254',
+])
 
 /** The refusal an address's resolution forces, or null when it may be reached: a cloud's metadata service, or any inner address (loopback, private, link-local, …). */
 export function classifyResolved(addresses: readonly string[]): Extract<AttackTestRefusal, 'cloud_metadata' | 'internal_address'> | null {

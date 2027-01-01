@@ -99,11 +99,6 @@ export async function lastRefusedSite(tx: AreaTx): Promise<{ site: string; place
     select refused_site as site, place, refused_at as at from computers where area_id = ${tx.area} and refused_site is not null and place is not null order by refused_at desc limit 1`)
 }
 
-/** With the record of a run goes what is left of its computers. */
-export async function forgetComputers(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from computers where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}
-
 /** The files that came to the case or were written by this step and that nothing newer has replaced, the oldest first. `keys`: under which its agent wrote them. */
 export async function filesOfComputer(tx: AreaTx, { runId, field, keys }: { runId: string; field: string; keys: readonly string[] }): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`

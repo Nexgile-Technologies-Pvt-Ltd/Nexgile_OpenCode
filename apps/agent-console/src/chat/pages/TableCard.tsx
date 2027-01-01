@@ -1,9 +1,10 @@
 /** What a database answered to the question of a person: a chart, the lines, the file, and how it was asked (docs/agents/questions.md). */
-import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, SourcesAsked, type SourcesWords, TableAnswerCard, wayText } from '@nexgile/ui/figures'
+import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, SourcesAsked, TableAnswerCard, wayText } from '@nexgile/ui/figures'
 import { useMemo } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { lengthIn, tagOf } from '../../runs/lengths.ts'
+import { sourcesWords } from '../../runs/sources-words.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -67,13 +68,6 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
     </div>
   )
 }
-
-const sourcesWords = ({ t, language }: Texts): SourcesWords => ({
-  language: tagOf(language), source: t('figures.how.sources.source'), askedFor: t('figures.how.sources.askedFor'), rows: t('figures.how.sources.rows'), rowsOf: (count) => t('figures.how.sources.rowsOf', { count }),
-  read: t('figures.how.sources.read'), time: t('figures.how.sources.time'), statement: t('figures.how.sources.statement'), statementOf: (source) => t('figures.how.sources.statementOf', { source }), values: t('figures.how.values'),
-  here: t('figures.how.sources.here'), together: t('figures.how.sources.together'), text: visible, length: (ms) => lengthIn(language, ms),
-  ofKeys: (title, count, source) => t('figures.how.sources.ofKeys', { title, count, source }), notAsked: (title, source) => t('figures.how.sources.notAsked', { title, source }),
-})
 
 /** `0.4 s · 24 lines · 1.1 MB read of at most 500 MB`, or `1,204 documents looked at` */
 function aboutOf({ t, language }: Texts, { ms, readBytes, statedBytes, most, documents }: Query, count: number): string {

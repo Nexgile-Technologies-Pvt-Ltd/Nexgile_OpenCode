@@ -24,7 +24,7 @@ import { UsedNow } from './UsedNow.tsx'
 import { WhatStoresDo } from './WhatStoresDo.tsx'
 
 /** Whoever only looks which index is used needs no form. */
-const FORM = { path: 'knowledge-bases/index-form', load: async () => (await withLateTexts(import('./IndexForm.tsx'), 'bases', 'bases.index', 'changes', 'connect', 'connect.field', 'setting')).IndexForm }
+const FORM = { path: 'knowledge-bases/index-form', load: async () => (await withLateTexts(import('./IndexForm.tsx'), 'bases.index', 'changes', 'connect', 'connect.field', 'setting')).IndexForm }
 const OF_FILE = { path: 'knowledge-bases/index-of-file', load: async () => (await withLateTexts(import('./IndexOfFile.tsx'), 'bases.index', 'connect', 'connect.field', 'content.kind')).IndexOfFile }
 
 /** While vectors are written, their numbers move. */

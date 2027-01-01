@@ -194,6 +194,7 @@ interface Described extends TableColumn {
 
 class OracleSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   private readonly dialect: Dialect
 
   private constructor(
@@ -386,20 +387,22 @@ class OracleSession implements Session {
   private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     const stop = () => {
       this.usable = false
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     return guarded({ signal, timeoutMs, isUsable: () => this.usable && this.connection.isHealthy(), stop, undo: () => this.connection.rollback(), drop: () => { if (this.usable) this.destroy() }, failure }, work)
   }
 
   /** Asks the server to end what this session does. The connection is cut when it is over, or soon after. */
-  private async cancel(): Promise<void> {
+  private async cancel(): Promise<boolean> {
     const cutLater = setTimeout(() => cut(this.connection), CANCEL_MS)
     try {
       await this.connection.break()
       // waits behind the call that is ended
       await this.connection.close()
+      return true
     } catch {
       // it is cut
+      return false
     } finally {
       clearTimeout(cutLater)
       cut(this.connection)

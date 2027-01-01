@@ -1,9 +1,9 @@
 /** The chats that are shared with a person, those that they share, and for administrators all of them, with the rule of the organisation (SHW-4). */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, MessagesSquare } from 'lucide-react'
+import { MessagesSquare } from 'lucide-react'
 import { memberAllows, type SharedChatList as ListAnswer, type SharedChatListed, type SharedChatWhich } from '@nexgile/platform-client'
-import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
@@ -14,7 +14,7 @@ import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
-import { coworkPath } from '../agents/agents-model'
+import { BackToCowork } from '../BackToCowork'
 import { LINK } from '../looks'
 import type { VisitClient } from '../published/visit'
 import { sharedChatPath } from './paths'
@@ -72,8 +72,8 @@ export function SharedChatList({ client }: { client: VisitClient }) {
   ], [locale, org.slug, t, which])
   const isEmpty = pages.status === 'ready' && pages.items.length === 0
   return (
-    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-shared-chats={which}>
-      <ShellLink href={coworkPath(org.slug)} className={`${PROJECT_BACK} self-start`}><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('web.titles.cowork')}</ShellLink>
+    <div className="mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-shared-chats={which}>
+      <BackToCowork slug={org.slug} />
       <div className="flex min-w-0 flex-col gap-1">
         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.titles.sharedChats')}</h1>
         <p className={PAGE_DESCRIPTION}>{t('cloud.sharedChat.list.lead')}</p>

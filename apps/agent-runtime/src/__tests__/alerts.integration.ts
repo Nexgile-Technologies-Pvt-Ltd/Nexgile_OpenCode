@@ -137,6 +137,28 @@ describe('an administrator', () => {
     expect(((await w.t.owner`select details from area_events where area_id = 'finance' and type = 'alert.secret_stored' order by number desc limit 3`) as Array<{ details: { by: string } }>).map(({ details }) => details.by).toSorted()).toEqual(['slack', 'teams', 'webhook'])
   })
 
+  test('takes a secret while somebody changes the same alert: neither waits for the other, and two secrets at the same moment are two', async () => {
+    const rule = { when: FAILED, tell: [HOOK()] }
+    const secret = (n: number): string => `whsec_${Buffer.from(`secret number ${n} of the tests, long`).toString('base64')}`
+    expect(await save('runs-fail', rule, { 0: secret(0) })).toMatchObject({ status: 200 })
+    // the settings hold the area first, and then end the secrets of the ways that are gone
+    const held = Promise.withResolvers<void>()
+    const goOn = Promise.withResolvers<void>()
+    const change = w.t.owner.begin(async (sql) => {
+      await sql`select 1 from areas where id = 'finance' for no key update`
+      held.resolve()
+      await goOn.promise
+      await sql`update alert_secrets set good_until = now() + interval '1 day' where area_id = 'finance' and alert = 'runs-fail'`
+    })
+    await held.promise
+    const all = [1, 2, 3].map((n) => save('runs-fail', rule, { 0: secret(n) }))
+    await until('they wait', async () => ((await w.t.owner`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n >= 3)
+    goOn.resolve()
+    await change
+    expect((await Promise.all(all)).map(({ status }) => status)).toEqual([200, 200, 200])
+    expect(((await w.t.owner`select number from alert_secrets where area_id = 'finance' and good_until is null`) as Array<{ number: number }>).map(({ number }) => number)).toEqual([4])
+  })
+
   test('changes a secret alone: the new one signs at once, and the one before it for a day more', async () => {
     const rule = { when: FAILED, tell: [HOOK()] }
     expect(await save('runs-fail', rule)).toMatchObject({ status: 400, reason: 'wrong_secret', fields: [{ field: 'secrets.0', message: expect.stringContaining('is missing') }] })

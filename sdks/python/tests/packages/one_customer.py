@@ -150,6 +150,11 @@ order_line = business_object(
         ),
         "country": data.field(data.text(title="Country"), column="LAND1", agents_may=GROUP),
         "plant": data.field(data.text(title="Plant"), column="WERKS", agents_may=GROUP),
+        "customs_duty": data.field(
+            data.decimal(currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."),
+            column="ZOLLB",
+            agents_may=ADD_UP,
+        ),
     },
     questions=questions(erp, rows=EVERYBODY),
     state="approved",
@@ -263,7 +268,12 @@ customer = things.thing(
         ),  # C-004711 becomes 4711
         "erp": things.part(kna1, "kunnr", things.key_rule(zeros="none")),  # 0000004711 becomes 4711
         "support": things.part(
-            client, "ref", things.key_rule(only="digits", zeros="none"), moved_to="new_ref", first_by="since"
+            client,
+            "ref",
+            things.key_rule(only="digits", zeros="none"),
+            moved_to="new_ref",
+            first_by="since",
+            missing=things.missing(beside=10, no_number=30),
         ),  # c4711 becomes 4711
     },
     leading="crm",
@@ -370,6 +380,7 @@ customer_plant = link(
     from_=(customer, ["delivering_plant"], things.key_rule(zeros=4)),
     to=plant,
     many="from",
+    missing=things.missing(beside=5, no_number=40),
     state="approved",
     source=WAREHOUSE,
     owner=SALES,

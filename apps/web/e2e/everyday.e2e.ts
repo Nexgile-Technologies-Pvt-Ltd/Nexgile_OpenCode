@@ -16,7 +16,7 @@ import { onlyOf } from './support/all-work.ts'
 import { bash, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
 import { keyboardOf, thumb, type Hand } from './support/hands.ts'
-import { said, setLanguages } from './support/languages.ts'
+import { readsInTheirLanguage, said, setLanguages } from './support/languages.ts'
 import { hasLoaded } from './support/layout.ts'
 import { looksRight, shot } from './support/looks-right.ts'
 import { madeUpMicrophone } from './support/microphone.ts'
@@ -260,15 +260,7 @@ test.describe('everyday, as one way (#2304)', () => {
       guest.setDefaultTimeout(20_000)
       await madeUpMicrophone(guest)
       await onlyOf(guest, org)
-      // somebody who is signed out or in no organisation yet has a language once the switch is on for everybody; here it is on for this organisation alone
-      await guest.route('**/api/v1/auth/methods', async (route) => {
-        const answer = await route.fetch()
-        await route.fulfill({ response: answer, json: { ...(await answer.json()), languages: true } })
-      })
-      await guest.route('**/api/v1/me', async (route) => {
-        const answer = await route.fetch()
-        await route.fulfill({ response: answer, ...(route.request().method() === 'GET' && answer.ok() && { json: { languages: { mine: null, browser: null, orgs: {} }, ...(await answer.json()) } }) })
-      })
+      await readsInTheirLanguage(guest)
       const reads = async (what: string, except = '') => looksRight(guest, what, { except })
 
       await test.step('the invitation and the sign-in', async () => {
@@ -467,7 +459,8 @@ test('every page of the account and of the settings is in German, fits a phone a
       expect(await tabs.count()).toBeGreaterThan(5)
       for (let n = 0; n < await tabs.count(); n++) {
         await tabs.nth(n).click()
-        await looksRightEverywhere(new URL(one.url()).pathname.slice(1).replaceAll('/', '-'))
+        // a button that copies a command has the command in its name, and one of them says what an agent is told
+        await looksRightEverywhere(new URL(one.url()).pathname.slice(1).replaceAll('/', '-'), { except: '[data-terminal-command] button' })
       }
       await one.goto(`/o/${org.slug}/settings`)
       const links = one.locator(`a[href^="/o/${org.slug}/settings/"]`)

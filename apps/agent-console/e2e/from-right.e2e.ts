@@ -3,9 +3,9 @@
  * to the Runtime and into the clipboard is the name itself, without the signs that hold it in its place.
  */
 import type { Page } from '@playwright/test'
+import { answerInArabic, misplaced } from '@nexgile/ui/from-right-looks'
 import { expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
-import { answerInArabic, misplaced } from './support/from-right.ts'
 import { settled } from './support/settled.ts'
 
 const ARABIC = /[\u0590-\u08ff]/

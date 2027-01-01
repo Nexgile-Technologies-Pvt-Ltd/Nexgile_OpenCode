@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { createIdempotencyKey, type CompanySourceFound, type CompanySourceSide, type CompanySourceWayRef } from '@nexgile/platform-client'
 import { NotRead, Refused } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
@@ -25,7 +26,7 @@ const isFitting = (one: CompanySourceFound): one is Fitting => one.fits !== null
 const isWay = (side: CompanySourceSide): side is CompanySourceWayRef => side.kind !== 'source'
 /** A name of somewhere else has signs in it that nobody can see, or is there already. */
 const NAMES_TRIED = 9
-const cleanName = (name: string): string => name.replace(/[\p{Cc}\p{Cf}]+/gu, '').trim().slice(0, 190) || 'Source'
+const cleanName = (name: string): string => withoutStrange(name.replace(/\p{Cc}+/gu, '')).trim().slice(0, 190) || 'Source'
 
 /** "They are one": the one becomes a part of the source that is there, or both begin a new one. The answer: its key. */
 async function makeOne(orgId: string, { side, fits }: Fitting): Promise<string> {

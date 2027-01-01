@@ -1,6 +1,7 @@
 /** Guardrails as a service in words (GRD-6, docs/agents/checks-for-programs.md): what can come back, what was found, and what a policy asks for. */
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HIDDEN_DATES, HIDDEN_LINKS } from '@nexgile/agent-spec/content'
 import type { Answer, CallInput } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { kindsInWords, type Place } from '../pages/kinds.ts'
 import { nameOfRule } from '../rules/names.ts'
@@ -97,7 +98,7 @@ export function linesOf(texts: Texts, policy: unknown): PolicyLine[] {
     ...SETS.flatMap((set): PolicyLine[] => {
       const ids = isObject(judged.sets) ? strings(judged.sets[set]) : []
       const line = (some: readonly string[], places: readonly Place[]): PolicyLine[] =>
-        some.length === 0 ? [] : [{ what: t('guard.rule.set', { set: t(SET_NAMES[set]) }), about: inList(some.map((rule) => nameOfRule(texts, { what: 'rule', rule }))), places, ...thenOf('by_severity', 'by_severity') }]
+        some.length === 0 ? [] : [{ what: t('guard.rule.set', { set: inWords(t, SET_NAMES, set) }), about: inList(some.map((rule) => nameOfRule(texts, { what: 'rule', rule }))), places, ...thenOf('by_severity', 'by_severity') }]
       if (judged.places !== undefined) return line(ids, judgedAt)
       const comingIn = (id: string): boolean => ASKED_COMING_IN.some((one) => one === id)
       return [...line(ids.filter(comingIn), judgedAt), ...line(ids.filter((id) => !comingIn(id)), ['to_system'])]

@@ -1,8 +1,8 @@
 /** The files of the languages: the same keys with the same values in them, in order, each used, and none missing. */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LANGUAGES, languageOf, LOCALES, makeTexts, textsOf } from '../all.ts'
+import { LANGUAGES, languageOf, LOCALES, makeTexts, ownWord, textsOf } from '../all.ts'
 
 const SRC = join(import.meta.dir, '../..')
 const places = (text: string): string[] => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]!).sort()
@@ -61,6 +61,21 @@ test('a key without a text is an error, and never the name of the key on a page'
   expect(makeTexts('de', LOCALES.de).t('runs.yes')).toBe('ja')
   expect(() => makeTexts('de', lacking).t('runs.yes')).toThrow('There is no text runs.yes in de')
   expect(() => textsOf('de').t('runs.quoted')).toThrow('The text runs.quoted needs the value text')
+})
+
+test('on the page of a person, a word that is newer than the page stands there itself, and is told once', () => {
+  const told = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const { t } = makeTexts('de', { 'checks.kind.pii': 'Personen', 'runs.state.done.title': 'Fertig', 'runs.state.done.more': 'Alles fertig', 'runs.items_one': '{{count}} Element', 'runs.items_other': '{{count}} Elemente' }, ownWord)
+    const say = t as unknown as (key: string, values?: Record<string, string | number>) => string
+    expect(['checks.kind.azure-ai-language', 'runs.state.waits_for_budget.title', 'runs.state.waits_for_budget.more', 'runs.state.done.last'].map((key) => say(key))).toEqual(['azure-ai-language', 'waits for budget', 'waits for budget', 'last'])
+    expect(say('checks.kind.pii')).toBe('Personen')
+    expect(say('runs.things', { count: 2 })).toBe('things')
+    expect(say('checks.kind.azure-ai-language')).toBe('azure-ai-language')
+    expect(told.mock.calls.map(([words]) => words)).toEqual(['checks.kind.azure-ai-language', 'runs.state.waits_for_budget.title', 'runs.state.waits_for_budget.more', 'runs.state.done.last', 'runs.things'].map((key) => `There is no text ${key} in de`))
+  } finally {
+    told.mockRestore()
+  }
 })
 
 test('a value that looks like a place of a text stays what it is', () => {

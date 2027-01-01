@@ -495,7 +495,8 @@ resource "google_compute_global_forwarding_rule" "this" {
 
 locals {
   outputs = {
-    cdn_host_name = google_compute_global_address.this["IPV4"].address
+    api_cdn_origin_id = null
+    cdn_host_name     = google_compute_global_address.this["IPV4"].address
     dns_records = [
       { type = "A", values = [google_compute_global_address.this["IPV4"].address] },
       { type = "AAAA", values = [google_compute_global_address.this["IPV6"].address] },

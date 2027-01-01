@@ -1,8 +1,9 @@
 import { useLayoutEffect } from 'react'
-import { type ApiError, DISK_FULL, NO_CHANGES, ONLY_LOOK, RUNTIME_FULL } from '../api/client.ts'
+import { type ApiError, DISK_FULL, NO_CHANGES, ONLY_LOOK, RUNTIME_FULL, VALUE_LOST } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
+import { AsWhom } from './AsWhom.tsx'
 import { Said } from './Voice.tsx'
 
 const WORDS: Record<string, TextKey> = {
@@ -22,12 +23,13 @@ const WHY: Record<string, TextKey> = {
   [NO_CHANGES]: 'shell.error.noChanges',
   [RUNTIME_FULL]: 'shell.error.runtimeFull',
   [ONLY_LOOK]: 'shell.error.onlyLook',
+  [VALUE_LOST]: 'shell.error.valueLost',
   check_away: 'shell.error.checkAway',
   names_not_possible: 'shell.error.notLookedAt',
   not_looked_at: 'shell.error.notLookedAt',
 }
 
-type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null }
+type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null; roles?: ApiError['roles'] }
 
 /** The same in one sentence, for a place that has more to say. */
 export const errorText = (error: Said): TextKey => WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other'
@@ -51,6 +53,7 @@ export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: bo
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
       {!wasSignedOut && words === 'shell.error.notTaken' && <p>{t('shell.error.notTaken.more')}</p>}
+      {isPage && !wasSignedOut && (error.code === 'not_found' || error.code === 'forbidden') && <AsWhom roles={error.roles} />}
       {!wasSignedOut && error.requestId && <p className="wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
     </Notice>
   )

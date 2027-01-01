@@ -94,8 +94,15 @@ function forHere(kind: SharedKind, text: SharedEntry, names: SourceNames): Share
 function asSaidHere(entry: SharedEntry, here: SharedEntry): SharedEntry {
   const { owner: _owner, ...said } = entry
   const questions = isGroup(entry.questions) && isGroup(here.questions) ? { questions: { ...entry.questions, rows: here.questions.rows } } : {}
-  return { ...said, ...questions, ...(here.owner !== undefined && { owner: here.owner }) }
+  return { ...said, ...questions, ...(entry.source !== undefined && { source: withPeopleOf(entry.source, here.source) }), ...(here.owner !== undefined && { owner: here.owner }) }
 }
+/** The map knows a person by an id, which says nothing in a project: whom the project has named there stays. */
+function withPeopleOf(source: unknown, here: unknown): unknown {
+  const named = listOf(here)
+  const both = listOf(source).map((one, nth) => { const mine = named[nth]; return isGroup(one) && one.kind === 'person' && ID_IN_MAP.test(String(one.ref)) && isGroup(mine) && mine.kind === 'person' ? { ...one, ref: mine.ref } : one })
+  return Array.isArray(source) ? both : both[0]
+}
+const ID_IN_MAP = /^person:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** What an approval of the project is about. */
 const approvedIn = (entry: SharedEntry): JsonGroup => ({ ...without(entry, (name) => name === 'state' || name === 'approved' || name === 'company_map'), source: unread(entry.source) })

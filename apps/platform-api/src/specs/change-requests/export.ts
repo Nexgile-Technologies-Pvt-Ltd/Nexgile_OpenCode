@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, changeRequestKey, type ChangeEffect, type ChangeRequestUrgentFix } from '@nexgile/platform-client'
-import { csvFile, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { quarterOf } from '@nexgile/spec-model/urgent-fix'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 import { requestsWhere, urgentFixesBeside, verdictsOf, type ChangeRequestRow, type VerdictRow } from './store.ts'
@@ -48,7 +48,7 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words, s
   { header: 'specs.changes.export.askedBy', value: (e) => e.request?.askedBy ?? '' },
   { header: 'specs.changes.export.why', value: (e) => e.request?.why ?? '' },
   { header: 'specs.changes.export.what', value: (e) => e.request?.what ?? '' },
-  { header: 'specs.changes.export.release', value: (e) => e.request?.releaseName ?? '' },
+  { header: 'specs.changes.export.release', value: (e) => csvName(e.request?.releaseName ?? '') },
   { header: 'specs.changes.export.effort', value: (e, _, separator) => amount(e.request?.effortDays ?? null, separator) },
   { header: 'specs.changes.export.cost', value: (e, _, separator) => amount(e.request?.cost ?? null, separator) },
   { header: 'specs.changes.export.currency', value: (e) => e.request?.currency ?? '' },

@@ -401,3 +401,82 @@ run "a_small_one_with_a_mail_server_and_a_proxy_of_its_own" {
     error_message = "Single sizes, further settings and secrets are taken from the customer's file."
   }
 }
+
+# Previews of apps (CTL-16) come with one line of the customer's file. Without it
+# there are none, and nothing else is another than before (settings.json above).
+run "without_a_domain_for_them_there_are_no_previews" {
+  command = plan
+  assert {
+    condition     = output.previews_address == null && toset(keys(output.name_servers)) == toset(["nexgile.shop.example", "nexgile-shown.example"]) && !contains(keys(output.settings), "PLATFORM_PREVIEWS_ADDRESS")
+    error_message = "No third domain, and the platform says itself that there are no previews."
+  }
+}
+
+run "previews_of_apps_on_a_domain_of_their_own" {
+  command = plan
+
+  override_resource {
+    target = module.installation.module.dns_previews[0].aws_acm_certificate.cdn
+    values = {
+      arn                       = "arn:aws:acm:us-east-1:111111111111:certificate/55555555-5555-5555-5555-555555555555"
+      domain_validation_options = [{ domain_name = "*.shop-previews.example", resource_record_name = "_d.shop-previews.example.", resource_record_type = "CNAME", resource_record_value = "_d.acm-validations.aws." }]
+    }
+  }
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      backup_region      = "eu-west-1"
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      platform_image     = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      runner_image       = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 4000
+      alert_recipients   = ["it@shop.example"]
+      previews_domain    = "shop-previews.example"
+    }
+  }
+  assert {
+    condition     = output.previews_address == "https://shop-previews.example" && output.settings["PLATFORM_PREVIEWS_ADDRESS"] == output.previews_address
+    error_message = "The edge answers where the platform says that the previews are."
+  }
+  assert {
+    condition     = contains(keys(output.name_servers), "shop-previews.example") && length(output.name_servers) == 3
+    error_message = "Whoever owns the domain is told where to delegate it to."
+  }
+  assert {
+    condition     = { for k, v in output.settings : k => v if k != "PLATFORM_PREVIEWS_ADDRESS" } == { for k, v in jsondecode(file("tests/settings.json")) : k => v }
+    error_message = "One setting more, and no other one changes."
+  }
+}
+
+# The guide, "Previews of apps": the zone alone, so that its domain can be delegated
+# before anybody waits for a certificate.
+run "the_zone_of_the_previews_comes_first" {
+  command = plan
+  plan_options {
+    target = [module.installation.module.dns_previews[0].aws_route53_zone.this]
+  }
+  variables {
+    customer = {
+      name               = "shop1"
+      account            = "111111111111"
+      region             = "eu-central-1"
+      zones              = ["eu-central-1a", "eu-central-1b"]
+      backup_region      = "eu-west-1"
+      domain             = "nexgile.shop.example"
+      frames_domain      = "nexgile-shown.example"
+      administrators     = ["arn:aws:iam::111111111111:role/installers"]
+      platform_image     = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      runner_image       = "111111111111.dkr.ecr.eu-central-1.amazonaws.com/nexgile-custshop1/cloud-runner@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+      sign_in            = { issuer = "https://sign-in.shop.example", client_id = "nexgile" }
+      monthly_budget_usd = 4000
+      alert_recipients   = ["it@shop.example"]
+      previews_domain    = "shop-previews.example"
+    }
+  }
+}

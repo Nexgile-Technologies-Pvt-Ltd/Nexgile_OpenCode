@@ -4,6 +4,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { GuestsOnMap } from './GuestsOnMap'
 import { ProjectGuests } from './ProjectGuests'
 
 export function GuestsSettings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -11,6 +12,7 @@ export function GuestsSettings({ org, project, client }: { org: CurrentOrg; proj
   return (
     <div className="flex flex-col gap-4" data-guests-settings="">
       <ProjectSettingsHeading title={t('specs.guests.title')} description={t('specs.guests.description')} />
+      <GuestsOnMap orgId={org.orgId} project={project} client={client} />
       <ProjectGuests orgId={org.orgId} projectId={project.id} from="project" client={client} />
     </div>
   )

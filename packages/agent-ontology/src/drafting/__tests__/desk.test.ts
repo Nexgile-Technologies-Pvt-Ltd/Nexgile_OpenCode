@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { all, crm, inCrm, inErp } from '../../across/__tests__/tables.ts'
 import { memorySource, type Row } from '../../across/__tests__/worlds.ts'
 import { proposeThings } from '../../across/index.ts'
-import { type BusinessMap, EMPTY_MAP } from '../../entry/index.ts'
+import { type BusinessMap, EMPTY_MAP, mergeDrafts } from '../../entry/index.ts'
 import { memoryDatabase, type MadeTable, table } from '../../from-sql/__tests__/memory-database.ts'
 import { type Deed, Desk, type DeskOptions, type DraftSource, type DraftTool, type Inside, linksInstead, lookInside, noDecisions, Pool, without } from '../index.ts'
 
@@ -255,5 +255,62 @@ describe('what was found, in one place', () => {
     const moved = await linksInstead(source, { ...drafts, links: toFirst, questions: [] }, 'dbo.KNA1', 'dbo.CUST_ALL')
     // only the column whose customers are all in the other table: ZZ1 names many that it does not have
     expect(moved.map(({ from, to }) => [from.columns, to.name])).toEqual(toFirst.some(({ from }) => from.columns[0] === 'KUNNR') ? [[['KUNNR'], 'CUST_ALL']] : [])
+  })
+})
+
+/** An agent brings tables together only by a field whose table says so, so a link whose fields do not say it looks right on every page and answers nothing. */
+describe('the fields by which tables are brought together', () => {
+  type Fields = Record<string, { agents_may?: string[] | 'never'; personal?: boolean }>
+  const EVERYTHING = { tables: ['crm sales.accounts', 'crm sales.deals', 'erp dbo.KNA1', 'erp dbo.VBAK'], things: 'all' as const }
+  const mayBy = (finds: ReadonlyArray<{ content: Record<string, unknown> & { id?: string } }>) => Object.fromEntries(finds.map(({ content }) => [content.id!, Object.fromEntries(Object.entries(content.fields as Fields).flatMap(([name, { agents_may }]) => (agents_may?.includes('join') ? [[name, agents_may]] : [])))]))
+  /** The map after these tables were written alone, with what a person changed in them. */
+  const mapWith = async (tables: string[], changes: (id: string, fields: Fields) => void = () => {}): Promise<BusinessMap> => {
+    const { map } = await mergeDrafts(EMPTY_MAP, pool.finds({ tables }, AT).finds.map(({ find }) => structuredClone(find)), { kind: 'program', name: 'agent' }, AT)
+    for (const { content } of map.entries) if (content.fields) changes(content.id, content.fields as Fields)
+    return map
+  }
+
+  test.each([['while a person is asked which of two tables counts', () => {}, ['link', 'object']], ['when that is answered', answered, ['link', 'object', 'thing']]] as const)('say so in every table that is written with its link or its thing: %s', (_when, first, kinds) => {
+    first()
+    const { finds, opened } = pool.finds(EVERYTHING, AT)
+    expect(opened).toEqual([])
+    const may = mayBy(finds.flatMap(({ find }) => (find.kind === 'object' ? [find] : [])))
+    for (const { find: { kind, content } } of finds) {
+      const ends = kind === 'link' ? [content.from, content.to] as Array<{ object: string; fields: string[] }> : kind === 'thing' ? Object.values(content.in as Record<string, { object: string; key: string | string[] }>).map(({ object, key }) => ({ object, fields: [key].flat() })) : []
+      for (const { object, fields } of ends) for (const name of fields) expect([content.id, object, name, may[object]?.[name]]).toEqual([content.id, object, name, ['show', 'join']])
+    }
+    expect([...new Set(finds.map(({ find }) => find.kind))].sort()).toEqual([...kinds])
+    // the orders lead to one of two tables, whatever a person says to it
+    expect(may.vbak?.KUNNR).toEqual(['show', 'join'])
+  })
+
+  test('get it when the link or the thing comes after the table, and only those', async () => {
+    answered()
+    const map = await mapWith(EVERYTHING.tables, (_id, fields) => { for (const field of Object.values(fields)) if (Array.isArray(field.agents_may)) field.agents_may = ['show'] })
+    const before = mayBy(map.entries.filter(({ kind }) => kind === 'object'))
+    pool.knows(map)
+    const { finds, opened } = pool.finds({ tables: [], things: 'all' }, AT)
+    expect(finds.some(({ find }) => find.kind === 'thing')).toBe(true)
+    const after = mayBy(opened)
+    expect(opened.length).toBeGreaterThan(0)
+    for (const { content } of opened) {
+      const own = map.entries.find((entry) => entry.content.id === content.id)!.content
+      // it says all that it said, and the one word more
+      expect({ ...content, fields: {} }).toEqual({ ...own, fields: {} })
+      expect(Object.keys(after[content.id!]!).length).toBeGreaterThan(Object.keys(before[content.id!]!).length)
+    }
+    expect(after).toEqual({ account: { account_no: ['show', 'join'] }, kna1: { KUNNR: ['show', 'join'] } })
+    // the same once more changes nothing
+    pool.knows((await mergeDrafts({ ...map, entries: map.entries.map((entry) => ({ ...entry, content: (opened.find(({ content }) => content.id === entry.content.id)?.content ?? entry.content) as typeof entry.content })) }, finds.map(({ find }) => find), { kind: 'program', name: 'agent' }, AT)).map)
+    expect(pool.finds({ tables: [], things: 'all' }, AT)).toMatchObject({ finds: [], opened: [] })
+  })
+
+  test('stay closed when a person has closed them, or when they hold what is personal', async () => {
+    answered()
+    for (const close of [{ agents_may: 'never' as const }, { personal: true, agents_may: ['show'] }, { personal: true, agents_may: undefined }]) {
+      pool.knows(await mapWith(EVERYTHING.tables, (_id, fields) => { for (const name of Object.keys(fields)) fields[name] = { ...fields[name], ...close } }))
+      const { finds, opened } = pool.finds({ tables: [], things: 'all' }, AT)
+      expect([finds.length > 0, opened]).toEqual([true, []])
+    }
   })
 })

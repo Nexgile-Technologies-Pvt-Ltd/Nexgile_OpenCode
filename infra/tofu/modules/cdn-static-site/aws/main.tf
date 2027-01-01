@@ -588,7 +588,8 @@ resource "aws_cloudfront_distribution" "this" {
 
 locals {
   outputs = {
-    cdn_host_name = aws_cloudfront_distribution.this.domain_name
-    dns_records   = [{ type = "CNAME", values = [aws_cloudfront_distribution.this.domain_name] }]
+    api_cdn_origin_id = one(aws_cloudfront_vpc_origin.api[*].id)
+    cdn_host_name     = aws_cloudfront_distribution.this.domain_name
+    dns_records       = [{ type = "CNAME", values = [aws_cloudfront_distribution.this.domain_name] }]
   }
 }

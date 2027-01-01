@@ -657,7 +657,7 @@ every provider implementation enforces; `network_rules` is its output:
 | In | Only platform-api's identity (the gateway, PLT-08, and `callRunner`, PLT-15), on the RPC and health ports; no public address |
 | Out, direct | RUN-09's egress gateway port, platform-api's internal listener (address and port only, PLT-15's runner API), and the OpenTelemetry collector's OTLP/HTTP port (OPS-04, once it exists) |
 | Out, through the gateway | The workspace's allow-list (RUN-09), leaving through the NAT's fixed addresses (`egress_ips`) |
-| Always denied | `169.254.0.0/16`, `fe80::/10`, the metadata host names, the database's and platform-api's subnets, every runner subnet (other runners), port 25 |
+| Always denied | `169.254.0.0/16`, `fe80::/10`, on Azure `168.63.129.16` (a public address that gives a machine its settings and certificates), the metadata host names, the database's and platform-api's subnets, every runner subnet (other runners), port 25 |
 | DNS | Runners have no resolver, so no name resolves in a runner, the internal zones included; the names a runner needs are host entries (Kubernetes: `dnsPolicy: None` and `hostAliases`, see "The pod"), and the runner NetworkPolicy has no DNS. Only the gateway resolves names |
 
 Runners run in their own subnets: the network module gives each zone a runner subnet from blocks 6 and 7 of the range

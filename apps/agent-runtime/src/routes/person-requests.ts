@@ -410,7 +410,7 @@ export const personRequestRoutes = [
       await asked(begun.promise)
       // from here on nobody can be told otherwise
       work.catch(told)
-      return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${number}.jsonl"` } })
+      return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${area}-${number}.jsonl"` } })
     },
   }),
 ]

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { extractLabelId, flattenLabels, type LabelConfig } from '@nexgile/shared/labels'
 import type { PermissionMode } from '@nexgile/shared/agent/modes'
-import type { BackgroundTaskOutput } from '@nexgile/shared/protocol'
+import type { BackgroundTaskOutput, PermissionRequest } from '@nexgile/shared/protocol'
 import { pendingLabelValueEditAtom } from '@/atoms/label-value-edit'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { PageEditsOfChat } from '@/components/browser/PageEditsCard'
@@ -14,6 +14,7 @@ import type { BackgroundTask } from '../ActiveTasksBar'
 import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
+import { TrustBesideRequest } from './TrustBesideRequest'
 import { COMPOSER_META_CHIP } from './composer-styles'
 import { useRoleAllows } from '@/host'
 import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
@@ -97,6 +98,8 @@ export function ChatInputZone({
   const panelId = shell?.panelId
   const sendsWordsOnly = shell?.sendsWordsOnly
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
+  const asked = inputProps.structuredInput
+  const asksForCommand = asked?.type === 'permission' && (asked.data as PermissionRequest).type === 'bash'
   const inputResetKey = `${sessionId}::${inputProps.structuredInput?.type ?? 'freeform'}`
 
   // A pasted console snippet offers "Run in background" until it is run, dismissed, or deleted from
@@ -177,6 +180,10 @@ export function ChatInputZone({
 
       {pastedSnippet && onRunCommand && (
         <PastedCommandChip command={pastedSnippet.command} onRun={handleRunPasted} onDismiss={() => setPastedSnippet(null)} />
+      )}
+
+      {asksForCommand && inputProps.workingDirectory && inputProps.workingDirectory !== sessionFolderPath && !looksOnly && (
+        <TrustBesideRequest folder={inputProps.workingDirectory} sessionId={sessionId} workspaceId={inputProps.workspaceId} />
       )}
 
       {/* A question of the agent stays there for whoever may answer it (CTL-3) */}

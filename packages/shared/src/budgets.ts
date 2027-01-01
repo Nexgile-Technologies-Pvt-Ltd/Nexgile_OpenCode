@@ -19,9 +19,9 @@ const zoneOf = (timeZone: string): string => {
   }
 };
 
-/** An amount without needless cents: 25, 25.50, 1,400. */
+/** An amount without needless cents: 25, 25.50, 1,400. One is "1.00": the sentences say "{{amount}} US dollars" of every amount. */
 export const budgetAmount = (usd: number, language: string): string =>
-  new Intl.NumberFormat(language, { minimumFractionDigits: Number.isInteger(usd) ? 0 : 2, maximumFractionDigits: 2 }).format(usd);
+  new Intl.NumberFormat(language, { minimumFractionDigits: Number.isInteger(usd) && usd !== 1 ? 0 : 2, maximumFractionDigits: 2 }).format(usd);
 
 /** When the next period begins, in the words "tomorrow at 0:00" or "on Monday, 5 January at 0:00". */
 export function budgetGoesOn(end: Pick<BudgetEndNotice, 'resetsAt' | 'timeZone'>, say: Say, language: string, now: Date = new Date()): string {

@@ -7,7 +7,7 @@ import type { OrgTx } from '@nexgile/db'
 import { textList } from '../lists.ts'
 
 /** Two requests at once would both find room. */
-const alone = (tx: OrgTx, runtimeId: string) => tx.named('studio.runtimes.agents_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-agents:${runtimeId}`}, 0))`
+export const alone = (tx: OrgTx, runtimeId: string) => tx.named('studio.runtimes.agents_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-agents:${runtimeId}`}, 0))`
 
 /** As `storeNumbers`, for each agent: the lines take the place of those told before, and a day has room for so many. The answer is how many had none. */
 export async function storeAgentDays(tx: OrgTx, runtimeId: string, days: readonly StudioLinkAgentDay[], at: Date): Promise<number> {

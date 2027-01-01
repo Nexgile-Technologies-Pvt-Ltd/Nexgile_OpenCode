@@ -4,7 +4,8 @@ import { dataSchemaWith } from './data.ts'
 import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
-import { FieldNameSchema, text } from './text.ts'
+import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 import { CurrencySchema, ExpressionSchema } from './values.ts'
 
 export const ObjectFieldSchema = dataSchemaWith({
@@ -12,7 +13,7 @@ export const ObjectFieldSchema = dataSchemaWith({
   personal: z.boolean().describe('It says something about a person, such as a name or an address.').optional(),
   ignore_changes: z.boolean().describe('It changes all the time and decides nothing, such as the time of the last look.').optional(),
   ...columnMeaning,
-}, { string: TEXT_MEANING, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
+}, { string: { ...TEXT_MEANING, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional() }, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
 
 /** One currency is worth so much of another one, from a day on. */
@@ -54,7 +55,7 @@ export const ObjectSchema = z
       else if (!fits) ctx.addIssue({ code: 'custom', message: `"${name}" ${part === 'rate' ? 'is no number. Name a field with "type: string" and "format: decimal"' : part === 'since' ? 'holds no day. Name a field with "format: date"' : 'is no text. Name a field that holds the currency, such as USD'}.`, path: ['rates', part] })
     }
     value.key.forEach((name, index) => {
-      if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".`, path: ['key', index] })
+      if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".${didYouMean(name, Object.keys(value.fields))}`, path: ['key', index] })
       if (value.key.indexOf(name) !== index) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['key', index] })
     })
   })

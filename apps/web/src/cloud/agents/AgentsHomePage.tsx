@@ -9,7 +9,7 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, FolderGit2, Inbox, Plus } from 'lucide-react'
+import { ArrowLeft, FolderGit2, Hourglass, Inbox, Plus } from 'lucide-react'
 import type { MemberStanding, Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -273,7 +273,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>
                 {t('cloud.agents.title')}
               </h1>
-              <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
+              <p className={PAGE_DESCRIPTION}>{t(mayCreate ? 'cloud.agents.description' : 'cloud.agents.descriptionReader')}</p>
             </div>
             <div className="flex flex-wrap items-start gap-3">
               {waitingWork !== null && (
@@ -285,7 +285,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               {places.map(({ id, label, Icon, href }) => (
                 <ShellLink key={id} href={href} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} {...{ [`data-open-${id}`]: '' }}><Icon aria-hidden="true" className="size-4" />{t(label)}</ShellLink>
               ))}
-              {hasLine && <SecondaryButton ref={whoIsBusy} className="min-h-11" aria-haspopup="dialog" onClick={() => setAsking(true)} data-line-who="">{t('cloud.line.who')}</SecondaryButton>}
+              {hasLine && <SecondaryButton ref={whoIsBusy} className="min-h-11 gap-2" aria-haspopup="dialog" onClick={() => setAsking(true)} data-line-who=""><Hourglass aria-hidden="true" className="size-4" />{t('cloud.line.who')}</SecondaryButton>}
               {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
             </div>
           </div>

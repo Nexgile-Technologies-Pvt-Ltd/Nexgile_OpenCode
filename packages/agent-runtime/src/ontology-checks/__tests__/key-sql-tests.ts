@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { checkMap } from '@nexgile/agent-ontology/checks'
 import type { EntryContent, MapEntry } from '@nexgile/agent-ontology/entry'
 import type { AskedEngine, ColumnDescription, SqlEngine } from '@nexgile/agent-ontology/from-sql'
-import { commonKeySql, QUESTION_SQL, type KeyColumn } from '@nexgile/agent-ontology/questions'
+import { commonKeySql, keyIsNear, keyIsOneOf, QUESTION_SQL, type KeyColumn } from '@nexgile/agent-ontology/questions'
 import { commonKeyMaker, type KeyReading, type KeyValue } from '@nexgile/agent-spec/key-rules'
 import { keyRules, keyTexts, randomFrom, tableOf } from '@nexgile/agent-spec/testing'
 import { openDatabase } from '../../connectors/sql/index.ts'
@@ -19,7 +19,7 @@ const POSTGRES: Types = { text: 'varchar(400)', short: 'varchar(40)', fixed: 'ch
 const MYSQL: Types = { ...POSTGRES, long: 'longtext', whole: 'bigint(20) zerofill', exact: 'decimal(20, 4)', free: 'decimal(38, 0)', float: 'double', single: 'float', id: undefined }
 const TYPES: Record<SqlEngine | 'dynamics', Types> = {
   postgresql: POSTGRES, mysql: MYSQL, mariadb: MYSQL,
-  sqlserver: { ...POSTGRES, text: 'nvarchar(400)', short: 'nvarchar(40)', fixed: 'nchar(20)', long: 'nvarchar(max)', exact: 'money', free: 'decimal(38, 0)', float: 'float', id: 'uniqueidentifier' },
+  sqlserver: { ...POSTGRES, text: 'nvarchar(400)', short: 'nvarchar(40) collate Latin1_General_100_CS_AS_KS_WS', fixed: 'nchar(20)', long: 'nvarchar(max)', exact: 'money', free: 'decimal(38, 0)', float: 'float', id: 'uniqueidentifier' },
   oracle: { text: 'nvarchar2(400)', short: 'varchar2(40 char)', fixed: 'char(12 char)', long: 'nclob', whole: 'number(18)', exact: 'number(20, 4)', free: 'number', float: 'binary_double', single: 'binary_float', day: 'date' },
   snowflake: { ...POSTGRES, fixed: 'char(12)', long: 'varchar', exact: 'number(20, 4)', free: 'number(38, 0)', float: 'float', single: 'float', id: undefined },
   databricks: { ...POSTGRES, text: 'string', short: 'varchar(40)', long: 'string', exact: 'decimal(20, 4)', free: 'decimal(38, 0)', float: 'double', single: 'float', id: undefined },
@@ -112,6 +112,40 @@ export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<Mea
         expect({ rule, ...(await both(rule, [['long', texts]])) }).toMatchObject({ differ: [] })
       }
     }, 120_000)
+
+    test('a few keys are found by a cheap condition in front, and it loses no row that has one of them', async () => {
+      const whole = engine === 'mysql' || engine === 'mariadb' ? unsigned : wholes
+      const all: readonly Of[] = [['text', texts], ['short', shorts], ['fixed', shorts], ['long', texts], ['whole', whole], ['exact', exacts, true], ['free', wholes], ['day', days]]
+      const at = ([column]: Of): KeyColumn => ({ field: column, name: `t.${q(column)}`, sort: columns.get(column)! })
+      const makerOf = ([column, , isNumber]: Of, reading: KeyReading) => commonKeyMaker([column], reading, new Set(isNumber ? [column] : []))
+      let [asked, left] = [0, 0]
+      const wrong: unknown[] = []
+      const rules: KeyReading[] = [{ strip: 'C-', zeros: 'none' }, { zeros: 10 }, { capitals: true, strip_end: '.0' }, { after: '-', zeros: 'none' }, {}, ...keyRules(random, RULES / 2)]
+      for (const [n, rule] of rules.entries()) {
+        const [own, moved] = [all[n % all.length]!, n % 3 === 0 ? all[(n + 1) % all.length]! : undefined]
+        const [make, makeNew] = [makerOf(own, rule), moved && makerOf(moved, rule)]
+        const ours = texts.map((_, row) => makeNew?.([moved![1][row]]) ?? make([own[1][row]]))
+        // those that somebody typed with odd signs are the ones that could be lost
+        const known = [...new Set(ours.filter((key) => key !== null))].sort((a, b) => Number(/^[ -~]*$/.test(a)) - Number(/^[ -~]*$/.test(b)))
+        // and those that somebody typed on a keyboard, and that do not stand there as the key has them
+        const typed = ours.flatMap((key, row) => { const text = (key !== null && makeNew?.([moved![1][row]]) === key ? moved![1] : own[1])[row]; return key !== null && typeof text === 'string' && /^[ -~]*$/.test(text) && !text.includes(key) ? [key] : [] })
+        for (const keys of [...[...new Set(typed)].filter((key) => key.length > 2).slice(0, 4).map((key) => [key]), [known[0]!], [known.at(-1)!], [known[random.below(known.length)]!], known.slice(0, 6), Array.from({ length: 8 }, () => known[random.below(known.length)]!)]) {
+          const values: string[] = []
+          const put = (value: string) => QUESTION_SQL[engine].place(values.push(value))
+          const near = keyIsNear(engine, [at(own)], rule, keys, put, moved && at(moved))
+          if (near === null) continue
+          asked++
+          const key = keyIsOneOf(engine, commonKeySql(engine, [at(own)], rule, put, moved && at(moved)), keys, put)
+          const found = ((await opened.connection.query(`select t.${q('id')} as ${q('id')} from ${place} t where ${near} and ${key}`, values)) as { id: unknown }[]).map(({ id }) => Number(id)).sort((a, b) => a - b)
+          const right = ours.flatMap((one, row) => (one !== null && keys.includes(one) ? [row] : []))
+          if (JSON.stringify(found) !== JSON.stringify(right)) wrong.push({ rule, own: own[0], moved: moved?.[0], keys, lost: right.filter((row) => !found.includes(row)).slice(0, 3).map((row) => own[1][row]), tooMany: found.filter((row) => !right.includes(row)).length })
+          left += right.length
+        }
+      }
+      expect(wrong.slice(0, 5)).toEqual([])
+      // the systems that nobody has here to try it on work out each key, as before
+      expect([asked > 0, left > 0]).toEqual(Array(2).fill(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'].includes(engine)))
+    }, 240_000)
 
     test('numbers, also with digits behind the point and out of a spreadsheet, days and ids', async () => {
       const whole = engine === 'mysql' || engine === 'mariadb' ? unsigned : wholes

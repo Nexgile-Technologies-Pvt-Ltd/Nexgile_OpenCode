@@ -19,6 +19,8 @@ export interface ToldRow extends ToldAt {
   exact: string[]
   short: string[]
   isOnlyHere: boolean
+  /** So many questions each program of the Runtime asks it at the same time. Null: an older one that does not say it. */
+  atOnce: number | null
   contentsAt: Date | null
   tables: number | null
 }
@@ -33,7 +35,7 @@ export interface RuntimeOf {
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  r.runtime_id as "runtimeId", r.area, r.name as connection, r.system, r.state, to_jsonb(r.marks_exact) as exact, to_jsonb(r.marks_short) as short, r.is_only_here as "isOnlyHere", r.contents_at as "contentsAt",
+  r.runtime_id as "runtimeId", r.area, r.name as connection, r.system, r.state, to_jsonb(r.marks_exact) as exact, to_jsonb(r.marks_short) as short, r.is_only_here as "isOnlyHere", r.at_once as "atOnce", r.contents_at as "contentsAt",
   case when r.contents_at is null then null else (select count(*)::int from studio_runtime_source_tables t where t.org_id = r.org_id and t.runtime_id = r.runtime_id and t.area = r.area and t.connection = r.name and t.contents = r.contents_digest) end as tables`
 
 /** All of them, or those of these Runtimes. */

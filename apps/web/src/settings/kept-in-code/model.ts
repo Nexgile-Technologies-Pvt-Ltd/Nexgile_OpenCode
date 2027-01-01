@@ -29,7 +29,7 @@ export interface KeptGroup {
   kinds: KeptKind[]
 }
 
-/** The titles come from the platform, which says "the organisation"; a personal space is none (ADR 0014). */
+/** The titles come from the platform, in English in every language (show them with `lang="en"`), and say "the organisation"; a personal space is none (ADR 0014). */
 export const titleIn = (title: string, personal: boolean, space: string): string => (personal ? title.replace(/\bthe organisation\b/g, space) : title)
 
 /** What the card of a page is about: all of it, or, where the page shows its settings in several places, only these kinds. */

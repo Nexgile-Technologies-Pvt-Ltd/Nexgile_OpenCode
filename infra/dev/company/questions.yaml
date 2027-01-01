@@ -7,6 +7,7 @@
 #   sources    what one needs to ask for it. `is_test` stands in the CRM only, so nearly every question about orders needs the CRM too
 #   unit       EUR, %, days, hours, or what is counted
 #   sql        one column for a single value, two for a name and a value. Runs on `customers`, `sales` (the orders that count, in euros), `order_lines`, …
+#   also       right too, where the words of the question leave something open: a line for what belongs to nobody, or a customer who has left us
 #   wrong      what somebody asks who steps into a trap of `traps.yaml`: each gives another number, and a test shows it
 #   ranked     the order of the rows is part of the answer
 #
@@ -312,6 +313,7 @@
   sources: [crm, support]
   unit: customers
   sql: select count(distinct customer_no) from claims where is_open
+  also: select count(distinct customer_no) from claims where is_open and not has_left
   wrong:
     letters: select sum(letters) from claims where is_open and customer_no is not null
 - id: three-customers-with-most-claims
@@ -341,6 +343,7 @@
   sources: [crm, support]
   unit: stars
   sql: select branch, avg(stars) from claims where branch is not null and stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select coalesce(branch, 'unknown'), avg(stars) from claims where stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     letters: select branch, sum(stars * letters) * 1.0 / sum(letters) from claims where branch is not null and stars is not null and written_on between '2026-01-01' and '2026-12-31' group by 1
 - id: claims-of-service-contracts
@@ -442,6 +445,7 @@
   sources: [crm, salesforce]
   unit: EUR
   sql: select branch, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select coalesce(branch, 'unknown'), sum(eur) from (select branch, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     stages: select branch, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
 - id: open-opportunities-key-accounts
@@ -456,6 +460,7 @@
   sources: [crm, salesforce]
   unit: EUR
   sql: select region, sum(eur) from opportunities where is_open group by 1
+  also: select region, sum(eur) from (select region, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where is_open group by 1
   wrong:
     stages: select region, sum(eur) from opportunities where stage <> 'Closed Won' group by 1
 - id: won-of-left-customers
@@ -494,6 +499,7 @@
   sources: [erp, salesforce]
   unit: EUR
   sql: select country, sum(eur) from opportunities where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
+  also: select country, sum(eur) from (select country, eur, stage, closes_on, is_open from opportunities union all select null, eur, stage, closes_on, is_open from nobodys_opportunities) x where stage = 'Closed Won' and closes_on between '2026-01-01' and '2026-12-31' group by 1
   wrong:
     stages: select country, sum(eur) from opportunities where stage like 'Closed%' and closes_on between '2026-01-01' and '2026-12-31' group by 1
 - id: opportunities-over-credit-limit
@@ -518,14 +524,14 @@
   unit: EUR
   sql: select coalesce(branch, 'unknown'), sum(cost) from shipments where sent_on between '2026-10-01' and '2026-12-31' group by 1
   wrong:
-    tests: select coalesce(o.branch, 'unknown'), sum(k.cost) from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-10-01' and '2026-12-31' group by 1
+    which_day: select coalesce(branch, 'unknown'), sum(cost) from shipments where arrived_on between '2026-10-01' and '2026-12-31' group by 1
 - id: parcels-december-by-region
   question: How many parcels did we send in December 2026, by region?
   sources: [crm, warehouse]
   unit: parcels
   sql: select region, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1
   wrong:
-    tests: select o.region, count(*) from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-12-01' and '2026-12-31' group by 1
+    which_day: select region, count(*) from shipments where arrived_on between '2026-12-01' and '2026-12-31' group by 1
 - id: days-on-the-way-key-accounts
   question: How many days was a parcel to a key account on its way on average in the fourth quarter of 2026, among those that arrived?
   sources: [crm, warehouse]
@@ -544,7 +550,7 @@
   question: How many customers got parcels from more than one of our sites in the second half of 2026?
   sources: [crm, warehouse]
   unit: customers
-  sql: select count(*) from (select customer_no from shipments where sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct site) > 1) x
+  sql: select count(*) from (select customer_no from shipments where not is_test and sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct site) > 1) x
   wrong:
     tests: select count(*) from (select o.customer_no from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct k.site) > 1) x
 - id: returns-paid-on-time-third-quarter
@@ -738,9 +744,9 @@
   question: What are the orders worth whose parcel left us more than 30 days ago and has not arrived, in euros?
   sources: [crm, erp, warehouse]
   unit: EUR
-  sql: select coalesce(sum(eur), 0) from shipments where arrived_on is null and sent_on < '2026-12-01'
+  sql: select coalesce(sum(eur), 0) from shipments where not is_test and arrived_on is null and sent_on < '2026-12-01'
   wrong:
-    not_arrived: select sum(eur) from shipments where arrived_on is null
+    not_arrived: select sum(eur) from shipments where not is_test and arrived_on is null
 
 # ── One source ──
 - id: open-claims

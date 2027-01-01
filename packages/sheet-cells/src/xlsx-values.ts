@@ -46,8 +46,11 @@ const BUILTIN: Readonly<Record<number, string>> = {
 const isBuiltinDate = (id: number) => (id >= 27 && id <= 36) || (id >= 50 && id <= 58)
 
 const PLAIN = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 15, useGrouping: false })
-/** Every digit Excel keeps (15), without an exponent. */
-const plain = (value: number) => (Number.isInteger(value) && Math.abs(value) < 1e15 ? String(value) : PLAIN.format(value))
+/**
+ * Every digit Excel keeps (15), without an exponent. Other spreadsheets store a whole number of 16 digits as well, and a computer holds it to the
+ * last one: the number of a card or of an account is not rounded.
+ */
+const plain = (value: number) => (Number.isSafeInteger(value) ? String(value) : PLAIN.format(value))
 export { plain as plainNumber }
 
 /** The parts of a format for positive, negative and other numbers; a `;` in quotes parts nothing. */
@@ -129,7 +132,7 @@ const isSign = (token: Token, sign: string) => 'sign' in token && token.sign ===
 
 /** A number above 0 with so many decimals, rounded as Excel does: by its 15 digits, so 2.005 is 2.01. */
 function rounded(value: number, decimals: number): [whole: string, decimals: string] {
-  const [digits, exponent = '0'] = String(Number(value.toPrecision(15))).split('e') as [string, string?]
+  const [digits, exponent = '0'] = String(Number.isSafeInteger(value) ? value : Number(value.toPrecision(15))).split('e') as [string, string?]
   const all = Math.round(Number(`${digits}e${Number(exponent) + decimals}`))
   const text = (all < 1e21 ? String(all) : BigInt(all).toString()).padStart(decimals + 1, '0')
   return [text.slice(0, text.length - decimals), text.slice(text.length - decimals)]

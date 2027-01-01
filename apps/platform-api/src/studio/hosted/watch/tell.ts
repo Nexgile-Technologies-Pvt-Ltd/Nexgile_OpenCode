@@ -102,9 +102,10 @@ export async function sendMessages(env: MessageEnv, most = 200): Promise<number>
   const due = await env.db.system(
     'studio.hosted',
     (tx) => tx.named('studio.hosted.messages_due')<Due>`
-      with due as (
-        update studio_hosted_messages set next_at = ${new Date(at.getTime() + MINUTE)}, tries = tries + 1
-        where (org_id, id) in (select org_id, id from studio_hosted_messages where next_at <= ${at} order by next_at limit ${most} for update skip locked) returning org_id, id, hosted_id, body, tries, made_at
+      with next as materialized (select org_id, id from studio_hosted_messages where next_at <= ${at} order by next_at limit ${most} for update skip locked),
+      due as (
+        update studio_hosted_messages m set next_at = ${new Date(at.getTime() + MINUTE)}, tries = m.tries + 1 from next
+        where m.org_id = next.org_id and m.id = next.id returning m.org_id, m.id, m.hosted_id, m.body, m.tries, m.made_at
       )
       select d.org_id as "orgId", d.id, d.body::text as body, d.tries, d.made_at as "madeAt", d.hosted_id as "hostedId", w.tell_url as url, w.tell_secret_encrypted as secret
       from due d join studio_hosted_watch w on w.org_id = d.org_id and w.hosted_id = d.hosted_id order by d.made_at, d.id`,

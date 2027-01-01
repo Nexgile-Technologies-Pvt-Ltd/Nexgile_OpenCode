@@ -196,6 +196,41 @@ test('each person sees the questions whose sources they may ask, a viewer change
   })
 })
 
+test('how it goes under load stands beside the questions for whoever looks after the sources, and for nobody else', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 503/)
+  const card = (of: Page) => of.locator('[data-under-load]')
+  // nobody has asked over several sources yet, so there is nothing to say
+  await open(page, org)
+  await expect(page.locator('[data-known-questions]')).toBeVisible()
+  await expect(card(page)).toHaveCount(0)
+  const load = { days: 30, most: { people: 50, answers: 240, at: '2027-01-04T08:00:00.000Z', ms: 2_900 }, away: { questions: 1_200, ms: 5_000 }, stopped: 3, largest: { rows: 5_000_000, ms: 500, memoryBytes: 262_144_000 } }
+  let isAway = true
+  await page.route('**/company-map/quality/load', (route) => (isAway ? route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'x', requestId: 'r' } } }) : route.fulfill({ json: load })))
+  await open(page, org)
+  await expect(card(page).getByRole('heading', { name: words('load.title') })).toBeVisible()
+  isAway = false
+  await card(page).getByRole('button').click()
+  await expect(card(page).locator('dd')).toHaveText([/within 2\.9/, /^1,200 questions, refused within 5/, /^3 questions, and no half answer$/, /^5,000,000 rows, 0\.5.*250\.0.MB$/])
+  await expect(card(page)).toContainText('50 people at once')
+  await inBothThemes(page)
+  await shot(page, 'company-map-under-load')
+  await page.setViewportSize({ width: 360, height: 780 })
+  await expectNoSidewaysScroll(page, 'how it goes under load, on a phone')
+  await addMember(org, 'editor@acme.test', 'editor')
+  const context = await browser.newContext({ viewport: WIDE })
+  try {
+    const editor = await context.newPage()
+    await signInAs(editor, 'editor@acme.test', '/account')
+    const sent: string[] = []
+    editor.on('request', (request) => { if (request.url().endsWith('/quality/load')) sent.push(request.url()) })
+    await open(editor, org)
+    await expect(editor.locator('[data-known-questions]')).toBeVisible()
+    expect([sent, await card(editor).count()]).toEqual([[], 0])
+  } finally {
+    await context.close()
+  }
+})
+
 test('somebody else was faster, it is stopped in the middle, and the page that was left shows where it is', async ({ page, org, scriptedModel, consoleGuard }) => {
   consoleGuard.allow(/status of 4\d\d|ERR_INTERNET_DISCONNECTED|Failed to (fetch|load)/)
   let isSlow = true

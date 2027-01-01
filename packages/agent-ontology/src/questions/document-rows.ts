@@ -6,12 +6,12 @@
  * true or not true. What is empty fits no comparison, and "not" is everything else.
  */
 import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
-import type { Expr } from '@nexgile/agent-spec/expr'
+import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
 import { beginOf, dayAfter, type Clocks } from './clock.ts'
 import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, type Part } from './documents.ts'
-import { FLIPPED, isTrue, NotWritten, PARTS, textOf, type AskedRows, type Asking, type CompareOp } from './write.ts'
+import { FLIPPED, IS_NUMBER, isTrue, NotWritten, PARTS, textOf, type AskedRows, type Asking, type CompareOp } from './write.ts'
 
 /** What stands in a row: a text, a number, yes or no, a day as its midnight, or a time. */
 export type FieldSort = 'text' | 'number' | 'flag' | 'day' | 'time'
@@ -268,6 +268,12 @@ export class DocumentRows {
     const local = named('p', { $dateToParts: { date: this.value(field), timezone: field.clocks.to } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day`, hour: `${parts}.hour`, minute: `${parts}.minute` } }))
     return { $toLong: { $divide: [{ $subtract: [local, dayAt(FIRST_MONDAY)] }, 60_000] } }
   }
+  /** The whole minutes since 1970, by the clock of UTC. */
+  private minuteOf(path: string, own: string): Part {
+    const field = this.field(path, own)
+    if (field.sort !== 'time') throw new NotWritten(`"${field.name}" is a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).`)
+    return { $toLong: { $floor: { $divide: [{ $toLong: this.value(field) }, 60_000] } } }
+  }
   /** What stands in a field, for a line of an answer. */
   shown(path: string): Part {
     const field = this.field(path)
@@ -304,6 +310,11 @@ export class DocumentRows {
       }
       case 'call': {
         if (Object.hasOwn(PARTS, expr.name)) return made(this.part(nameOf(expr.args[0]!), PARTS[expr.name]!, own))
+        if (expr.name === 'minute_of') return made({ $subtract: [this.minuteOf(nameOf(expr.args[0]!), own), parseDay(FIRST_MONDAY)! * 1440] })
+        if (expr.name === 'minutes_between') {
+          const [from, to] = expr.args.map((arg) => this.minuteOf(nameOf(arg), own))
+          return made({ $subtract: [to!, from!] })
+        }
         if (expr.name !== 'days_between') throw new NotWritten(`"${expr.name}" gives no number in a database.`)
         const [from, to] = expr.args.map((arg): Part => {
           const side = this.side(arg, own)
@@ -334,7 +345,7 @@ export class DocumentRows {
       return field.sort === 'number' ? this.worked(expr, own) : { is: field.sort === 'text' ? 'text field' : field.sort === 'flag' ? 'flag field' : 'day field', field }
     }
     if (expr.kind === 'call' && expr.name === 'today') return { is: 'day', day: realDay(this.asking.today) }
-    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (expr.name === 'days_between' || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr, own)
+    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (IS_NUMBER.has(expr.name) || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr, own)
     return { is: 'flag', part: this.condition(expr, own) }
   }
   private ofPerson(field: 'id' | 'email'): Side {

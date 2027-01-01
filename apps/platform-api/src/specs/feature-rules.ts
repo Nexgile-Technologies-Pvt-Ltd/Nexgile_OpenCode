@@ -29,7 +29,7 @@
  *   the key of its words (`text_key`), which evidence, conclusions and confirmations are compared with.
  * - The kill switch `specs.rule_states` gates the routes; the callers of the other functions check it.
  */
-import { wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
+import { onlyReads, wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
 import { isTouchUp, kindOfRule, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRule, type FeatureRuleKind, type FeatureRuleSection, type RuleMatchInput, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
 import { writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
@@ -381,7 +381,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and kind = 'feature' and spec_id is null and deleted_at is null`
   if (!seen) return null
   const doc: FeatureDocumentRow = { id: seen.id, projectId: seen.projectId, name: seen.name, title: seen.title }
-  if (!seen.behind && !opts.force) return doc
+  // while the database takes no changes, a page shows the rules as they were read last
+  if ((!seen.behind || (await onlyReads(tx))) && !opts.force) return doc
   const [locked] = await tx.named('specs.feature_rules.lock')<{ markdown: string; revision: string; behind: boolean; createdAt: Date; isSameText: boolean }>`
     select markdown, revision::text as revision, ${BEHIND(tx)} as behind, created_at as "createdAt", rules_revision is null or rules_revision = revision as "isSameText"
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`

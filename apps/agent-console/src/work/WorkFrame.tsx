@@ -1,5 +1,6 @@
 /** The frame of the pages for employees: the sign and the name of the company, the three pages, and the way out. */
-import { useEffect, useId, type HTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { type AreaOfMe, isHere } from '../pages/index.ts'
 import { AfterRestore } from '../shell/AfterRestore.tsx'
 import { LanguageChoice, SELECT } from '../shell/Frame.tsx'
@@ -37,8 +38,10 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
     document.documentElement.classList.add('at-work')
     return () => document.documentElement.classList.remove('at-work')
   }, [])
+  const frame = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => fillsFromAbove(frame.current!), [])
   return (
-    <div className="flex min-h-dvh flex-col bg-paper">
+    <div ref={frame} className="flex min-h-dvh flex-col bg-paper">
       <button type="button" onClick={() => document.querySelector<HTMLElement>('main')?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:z-floating-menu focus:m-2 focus:rounded-md focus:bg-floating focus:px-3 focus:py-2">
         {t('shell.skip')}
       </button>

@@ -1,9 +1,11 @@
 /** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
-import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataLoad, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type { TFunction } from 'i18next'
-import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
+import { serverNow } from '../../server-clock'
 import type { SettingsProblem } from '../../settings/settings-errors'
-import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The part of the address that says which database is open. */
 export const DATABASE_PART = 'connection'
@@ -22,6 +24,28 @@ export function stateOf({ state, isChecking, confirmed }: Pick<DataConnection, '
   if (state === 'choose') return { key: 'web.data.state.choose', tone: 'warn' }
   // a person said it here, where the system does not tell it
   return { key: confirmed ? 'web.data.state.confirmed' : 'web.data.state.ready', tone: 'good' }
+}
+
+const ANSWERS_IN = /^The server answers in (\d+) ms\.$/
+const CAN_READ = /^It can read ([\d,]+) tables and views\.$/
+/** A line of the check. It is kept in English, as the platform cannot know who reads it; what a server said itself stays as it is. */
+export function checkWords(line: string, t: TFunction): string {
+  const ms = ANSWERS_IN.exec(line)?.[1]
+  if (ms !== undefined) return t('web.data.check.says.answers', { time: formatNumber(Number(ms)) })
+  const count = Number(CAN_READ.exec(line)?.[1]?.replaceAll(',', '') ?? NaN)
+  return Number.isNaN(count) ? builtIn(line) : t('web.data.check.says.tables', { count, number: formatNumber(count) })
+}
+
+const isSameDay = (one: Date, other: Date): boolean => one.toDateString() === other.toDateString()
+/** "10:12" today, and with the day before. */
+export function whenOf(at: string, now: number = serverNow()): string {
+  const date = new Date(at)
+  return isSameDay(date, new Date(now)) ? dateTimeFormat(activeLanguage(), { hour: '2-digit', minute: '2-digit' }).format(date) : formatDateTime(date)
+}
+/** ACR-9: how it answers now, in a sentence. Null: as usual. */
+export function loadWords({ away, slow }: Pick<DataLoad, 'away' | 'slow'>, t: TFunction): string | null {
+  if (away) return t('web.data.budget.away', { time: whenOf(away.since) })
+  return slow && t('web.data.budget.slow', { times: formatNumber(slow.times), count: slow.atOnce, number: formatNumber(slow.atOnce) })
 }
 
 const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls'])
@@ -110,7 +134,8 @@ export function dataProblem(error: unknown): DataProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.data.refused.notAllowed', notAllowed: true }
   if (code === 'not_found' || status === 404) return { key: 'web.data.refused.gone', gone: true, isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) }, retryAfterSeconds: retryAfterOf(error) }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

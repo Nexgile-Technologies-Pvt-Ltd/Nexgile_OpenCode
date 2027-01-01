@@ -408,7 +408,7 @@ describe('what starts', () => {
   test('a task that listens to a repository hears nothing for somebody who may not read it', async () => {
     const problem = async (who: Person, repositoryId: string) => {
       await x.rights.beforeWork({ orgId: x.org.id, userId: who.userId }, { repositoryIds: [repositoryId] })
-      return inOrg((tx) => new Access(tx, { flags: x.app.deps.flags, rights: x.rights, chat: undefined as never }, who.userId).problem({ type: 'pull_request_opened', repositoryId } as never))
+      return inOrg((tx) => new Access(tx, { flags: x.app.deps.flags, rights: x.rights, chat: undefined as never, now: () => Date.now() }, who.userId).problem({ type: 'pull_request_opened', repositoryId } as never))
     }
     expect([await problem(p.rita, pay), await problem(p.olivia, pay), await problem(p.olivia, main)]).toEqual([null, 'rights', null])
     expect(await problem(p.rita, Bun.randomUUIDv7())).toBe('gone')

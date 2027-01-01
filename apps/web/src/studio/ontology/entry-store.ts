@@ -24,8 +24,11 @@ export interface EntrySnapshot<Entry extends MapEntry = MapEntry> {
   refused: unknown
 }
 
-/** These say that the entry is not what was shown. In the company map somebody else can also have stopped it, taken it out or brought it back. */
-const STANDS_OTHERWISE: ReadonlySet<string> = new Set(['changed', 'decided', 'nothing_to_approve', 'nothing_to_reject', 'nothing_to_stop', 'taken_out', 'not_taken_out', 'no_such_proposal'] satisfies (CompanyMapRefusal | StudioMapRefusal)[])
+/**
+ * These say that the entry is not what was shown. In the company map somebody else can also have stopped it, taken it out or brought it back. The last three: something that it needs is not there
+ * any more, and the entry says what.
+ */
+const STANDS_OTHERWISE: ReadonlySet<string> = new Set(['changed', 'decided', 'nothing_to_approve', 'nothing_to_reject', 'nothing_to_stop', 'taken_out', 'not_taken_out', 'no_such_proposal', 'not_complete', 'owner_left', 'last_day_is_over'] satisfies (CompanyMapRefusal | StudioMapRefusal)[])
 
 const NOTHING: EntrySnapshot<never> = { key: null, entry: null, was: null, error: null, reading: false, sending: null, refused: null }
 

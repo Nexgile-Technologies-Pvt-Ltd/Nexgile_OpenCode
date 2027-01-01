@@ -1172,6 +1172,14 @@ export interface ApiRoutes {
         title: string
       } | null
       people: number
+      map: Array<{
+        id: string
+        title: string
+        kind: "thing" | "number" | "link" | "object"
+        package: string
+        others: Array<string>
+        goesOn: boolean
+      }>
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -4263,6 +4271,33 @@ export interface ApiRoutes {
         tokensOut: number
         connection: string | null
         model: string | null
+      }>
+    }
+  }
+  /** What models cost that no run of an agent has asked, such as judges, questions about a run, checks of texts and pages that are read, by what they were asked for. None of it is in the route `costs.list`, in the reports of the use or in a budget. Of today, when no days are given; 3660 days at most. */
+  'costs.beside_runs': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      to?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      from: string
+      to: string
+      countedFrom: string | null
+      costUsd: string
+      lines: Array<{
+        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests"
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensOut: number
+        costUsd: string
       }>
     }
   }
@@ -28147,6 +28182,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -28233,7 +28269,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large" | "lost"
         bytes?: number
       }>
       people: Record<string, string>
@@ -29452,6 +29488,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -29585,6 +29622,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -30122,6 +30160,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -30696,6 +30735,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31178,6 +31218,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31658,6 +31699,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31690,7 +31732,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large" | "lost"
         bytes?: number
       }>
       people: Record<string, string>
@@ -32328,6 +32370,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -32456,6 +32499,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -32581,6 +32625,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -35672,6 +35717,7 @@ identities.list 1identities boua
 agents.list 1agents boua
 .get 2{package}/{agent} boua
 costs.list 1costs boua
+.beside_runs 2* boua
 budgets.list 1budgets boua
 .give +2{budget}/more a
 alerts.list 1alerts

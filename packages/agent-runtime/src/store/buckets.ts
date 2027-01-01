@@ -41,6 +41,8 @@ interface Answer {
 interface Service {
   kind: 's3' | 'azure'
   name: string
+  /** Where it is asked: a wrong region, or an account that there is not, is seen in it. */
+  host: string
   /** The words for "nothing is there"; every other 404 is a wrong setting. */
   missing: string
   listQuery(prefix: string): Record<string, string>
@@ -89,7 +91,7 @@ class BucketObjects implements ObjectStore {
         // The second time nobody is there, and not only an old connection cut. A step has its own time, and has to know it before that is over
         if (last || (err instanceof Silent && attempt > 1)) {
           const why = codeOfFault(err)
-          throw new StoreError('unreachable', `The object store (${name}) cannot be reached (${why}).`, { cause: err, objectStore: why })
+          throw new StoreError('unreachable', `The object store (${name}) cannot be reached at ${this.service.host} (${why}).`, { cause: err, objectStore: why })
         }
         await Bun.sleep(FIRST_WAIT_MS * 2 ** attempt)
         continue
@@ -233,6 +235,7 @@ export class S3Objects extends BucketObjects {
       {
         kind: 's3',
         name: 'S3',
+        host: base.host,
         missing: 'NoSuchKey',
         keyElement: 'Key',
         listQuery: (under) => ({ 'list-type': '2', 'max-keys': '1000', prefix: under }),
@@ -270,6 +273,7 @@ export class AzureObjects extends BucketObjects {
       {
         kind: 'azure',
         name: 'Azure Blob Storage',
+        host: new URL(address).host,
         missing: 'BlobNotFound',
         keyElement: 'Name',
         listQuery: (under) => ({ restype: 'container', comp: 'list', maxresults: '1000', prefix: under }),

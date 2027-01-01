@@ -168,6 +168,16 @@ describe('what goes out', () => {
     expect((await m.list('?state=approved')).entries).toEqual([])
   })
 
+  test('the table with the currency of an amount goes when the text without it counts, and not before', async () => {
+    const fields = (net: object) => ({ line_no: { type: 'integer', agents_may: ['show'] }, net: { type: 'string', format: 'decimal', ...net } })
+    const invoice = await m.addApproved('object/invoice', crm)
+    const line = await m.addApproved('object/invoice-line', { ...crm, key: ['line_no'], fields: fields({ currency_field: 'invoice.currency', agents_may: ['show', 'add_up'] }) })
+    const saved = await save([change(line, { fields: fields({ agents_may: ['show'] }) }), takeOut(invoice)], m.admin)
+    expect(told(saved)).toEqual({ 'object/invoice-line': 'draft', 'object/invoice': 'leaving' })
+    await m.approve('object/invoice-line', m.owner)
+    expect(told(await save([takeOut(await m.entry('object/invoice'))], m.admin))).toEqual({ 'object/invoice': 'out' })
+  })
+
   test('a lookup keeps nothing from going: nobody can know whether its question is about the entry', async () => {
     const invoice = await m.addApproved('object/invoice', crm)
     await m.addApproved('example/count', crm)

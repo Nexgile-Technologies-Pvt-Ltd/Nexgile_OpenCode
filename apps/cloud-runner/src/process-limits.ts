@@ -26,7 +26,10 @@
  * other workspaces' commands from forking too (break-out check 12 measured it). The cap stays anyway: without
  * it a fork bomb fills the container's PID limit and the runner itself aborts (measured too). The runner logs
  * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
- * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
+ * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone. On a developer's machine that is the
+ * everyday case: with nine workspaces of the browser tests, whose Chromiums have about 130 threads each, the next Chromium
+ * could not start a thread and ended by itself, so the local stack says how many runners count together
+ * (`NEXGILE_RUNNERS_ON_ONE_HOST`, refused in staging and production).
  *
  * The agent's own subprocess (Pi) runs under a higher cap, `agentNproc` (half of the runner's 256 more, so
  * 1920 under a 2048 limit), and puts the commands' cap back in front of the bubblewrap of each Bash command
@@ -188,8 +191,10 @@ export function readUserTasks(
  * (a process may lower its hard limit, never raise it, so the cap is never above the runner's). Without a
  * PID limit, commands get `NPROC_WITHOUT_PID_LIMIT` above `userTasks`, the threads the user id runs at start.
  * The agent's subprocess gets `AGENT_EXTRA_PIDS` more, or half of what the PID limit leaves above `nproc`.
+ * `onOneHost` runners of one user id on one machine, which the kernel counts together, get a cap that holds for all of them
+ * (`NEXGILE_RUNNERS_ON_ONE_HOST`, development only); what one of them may start is then held by its container's PID limit alone.
  */
-export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0): CommandLimits {
+export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0, onOneHost = 1): CommandLimits {
   let nproc: number
   let problem: string | undefined
   const above = userTasks > 0 ? ` above the ${userTasks} this user id already runs` : ''
@@ -206,6 +211,8 @@ export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited'
     problem = `the container's PID limit ${pidsMax} leaves less than ${MIN_COMMAND_NPROC} processes after the runner's ${RUNNER_RESERVED_PIDS}: commands get ${nproc}`
   }
   let agentNproc = nproc + (typeof pidsMax === 'number' ? Math.min(AGENT_EXTRA_PIDS, Math.max(0, Math.floor((pidsMax - nproc) / 2))) : AGENT_EXTRA_PIDS)
+  nproc *= onOneHost
+  agentNproc *= onOneHost
   if (typeof runnerHard === 'number') {
     nproc = Math.min(nproc, runnerHard)
     agentNproc = Math.min(agentNproc, runnerHard)

@@ -86,6 +86,16 @@ export async function countQuestions(tx: OrgTx, open: OpenSources): Promise<Coun
 export const lockQuestions = (tx: OrgTx) => tx.named('map_quality.lock')`select pg_advisory_xact_lock(hashtextextended(${`map-quality:${tx.orgId}`}, 0))`
 export const countAll = async (tx: OrgTx): Promise<number> => (await tx.named('map_quality.count_all')<{ n: number }>`select count(*)::int as n from company_map_questions where org_id = ${tx.orgId}`)[0]!.n
 export const isThere = async (tx: OrgTx, id: string): Promise<boolean> => (await tx.named('map_quality.is_there')`select 1 from company_map_questions where org_id = ${tx.orgId} and id = ${id}`).length > 0
+/** Which of these are there, by their id or by their words, for whoever may see them. */
+export async function knownAmong(tx: OrgTx, open: OpenSources, asked: ReadonlyArray<{ id: string; question: string }>): Promise<Set<string>> {
+  const words = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase()
+  if (asked.length === 0) return new Set()
+  const rows = await tx.named('map_quality.known_among')<{ id: string; question: string }>`
+    select q.id, q.question from company_map_questions q
+    where q.org_id = ${tx.orgId} and (q.id::text = any(${textList(tx, asked.map(({ id }) => id))}) or lower(q.question) = any(${textList(tx, asked.map(({ question }) => words(question)))})) and ${isSeen(tx, open)}`
+  const there = new Set(rows.flatMap(({ id, question }) => [id, words(question)]))
+  return new Set(asked.filter(({ id, question }) => there.has(id) || there.has(words(question))).map(({ id }) => id))
+}
 
 export interface QuestionText { question: string; known: KeptKnown; pageId: string | null; needs: readonly string[] }
 export async function insertQuestion(tx: OrgTx, { id, question, known, pageId, needs, by, at }: QuestionText & { id: string; by: string; at: Date }): Promise<void> {

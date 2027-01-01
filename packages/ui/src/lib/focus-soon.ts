@@ -149,18 +149,19 @@ export function installFocusWhileTyping(): () => void {
   HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
     if (!wouldTakeLetters(this)) focus.call(this, options)
   }
-  document.addEventListener('input', onInput, true)
-  document.addEventListener('keydown', onKey, true)
-  document.addEventListener('pointerdown', forget, true)
+  // at the window, before whoever keeps a key for itself: the bar under a dictated field takes Tab that way
+  window.addEventListener('input', onInput, true)
+  window.addEventListener('keydown', onKey, true)
+  window.addEventListener('pointerdown', forget, true)
   // a screen reader presses without a pointer
-  document.addEventListener('click', forget, true)
+  window.addEventListener('click', forget, true)
   return () => {
     forget()
     port1.close()
     HTMLElement.prototype.focus = focus
-    document.removeEventListener('input', onInput, true)
-    document.removeEventListener('keydown', onKey, true)
-    document.removeEventListener('pointerdown', forget, true)
-    document.removeEventListener('click', forget, true)
+    window.removeEventListener('input', onInput, true)
+    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('pointerdown', forget, true)
+    window.removeEventListener('click', forget, true)
   }
 }

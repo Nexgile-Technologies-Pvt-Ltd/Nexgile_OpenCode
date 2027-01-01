@@ -1380,7 +1380,7 @@
         },
         "maxItems": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 1048576
         }
       },
@@ -1459,7 +1459,7 @@
             },
             "maxLength": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "minimum": {

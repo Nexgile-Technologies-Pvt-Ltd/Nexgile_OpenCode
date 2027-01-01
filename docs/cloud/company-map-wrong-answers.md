@@ -66,12 +66,14 @@ It asks with the rights, the limits and the money of whoever said it, the newest
 
 1. **It counts the answer once more.** Is it the number that was written, the answer is right now.
 2. **A program turns around what the answer rests on**, one small mistake at a time: another column, a rule that the other numbers have, one rule too many, each record instead of each thing, a wrong
-   side of a link, two words that stand at each other's value, cents. Each is counted with the same question until one gives the number that was written. At most 40, and no model is asked.
-   Without a number, or for an answer that did not come out of the map, this step is left out.
+   side of a link, two words that stand at each other's value, cents, three days where five were meant. Each is counted with the same question until one gives the number that was written. At most 40, and no model is asked.
+   Without a number nobody can say which one is right: then it counts the 24 likeliest ones, and the model reads what the answer would be with each. For an answer that did not come out of the map
+   this step is left out.
 3. **Only then a model looks.** It reads the entries, counts, and tries changes of its own, at most ten, for at most 14 rounds and US$0.50. It can also say that the answer was right, and
    why. What the person wrote is handed to it as what somebody believes, and not as an instruction.
 4. **Each change is held against the questions with known answers** that rest on the entry, at most 60. One that makes as many wrong as right is not offered. A change of words, such as
    another name for a number, changes what a model understands and not how something is counted, so the six nearest questions are asked anew with the model.
+   A model slips now and then. So an answer counts as wrong only when it is wrong twice, and when such a change is not offered, nobody hears that their answer was right: people look.
 
 What no change may do, whoever proposes it: bring in a number that nobody knows (`+ 99750` makes any answer right), rest on a column about a person, use a name or a word that only the person
 who complained wrote, change an owner, a source or a right, or make an entry impossible to ask. A change is at most three entries.
