@@ -3,6 +3,7 @@
  * next program. Each question gets one answer, stands once in the list, and what the model had worked out before the kill is not worked out again.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { spawnOnDb } from '../../../../test/helpers/platform-db.ts'
 import type { PlatformProcess } from '../../../../test/helpers/process.ts'
 import { acceptLegalDocuments, authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -10,7 +11,8 @@ import { BASE } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type AskWorld, askWorld } from './ask-world.ts'
 
-/** `KILLS=30` for the long run. */
+/** `KILLS=30` and `AWAY_SECONDS=30` for the long run. */
+const AWAY_SECONDS = Math.min(60, Math.max(1, Number(process.env.AWAY_SECONDS ?? 2)))
 const KILLS = Math.min(100, Math.max(1, Number(process.env.KILLS ?? 6)))
 const NAME = 'direct/scripted-0a1b2c3d'
 /** Some of a second of work for the database. */
@@ -24,8 +26,8 @@ let spare: Promise<{ process: PlatformProcess; port: number }>
 /** How often the model was asked each question. */
 const asked = new Map<string, number>()
 
-const start = async () => {
-  const process = spawnOnDb(w.w.t.url, { PLATFORM_ROLE: 'api', PLATFORM_PUBLIC_URL: BASE, PLATFORM_RATE_LIMIT_FACTOR: '1000', PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: HERE.join(','), PLATFORM_DIRECT_MODEL_FAKE_URL: `http://127.0.0.1:${model.port}/v1` })
+const start = async (url = w.w.t.url) => {
+  const process = spawnOnDb(url, { PLATFORM_ROLE: 'api', PLATFORM_PUBLIC_URL: BASE, PLATFORM_RATE_LIMIT_FACTOR: '1000', PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: HERE.join(','), PLATFORM_DIRECT_MODEL_FAKE_URL: `http://127.0.0.1:${model.port}/v1` })
   return { process, port: (await process.waitForListening(60_000)).publicPort }
 }
 /** Null: the program went away before it answered. */
@@ -118,3 +120,39 @@ test(`${KILLS} kills while a question is answered: each has one answer, stands o
   expect((await w.list(w.P.editor, 'limit=100')).items).toHaveLength(KILLS + 2)
   expect(cut).toBeGreaterThan(KILLS / 4)
 }, 60_000 + KILLS * 20_000)
+
+test(`PostgreSQL of the platform is away for ${AWAY_SECONDS} seconds in the middle of a question: it goes on when it is back, with one answer and one question to the model`, async () => {
+  const own = new URL(w.w.t.url)
+  const proxy = startTcpProxy({ host: own.hostname, port: Number(own.port || 5432) })
+  own.host = `127.0.0.1:${proxy.port}`
+  const next = numbers(Number(process.env.KILLS_FROM ?? 2474))
+  const program = await start(own.href)
+  const { port } = program
+  try {
+    await ask(port, Bun.randomUUIDv7(), 'How many pairs before it goes away?')
+    const begun = performance.now()
+    await ask(port, Bun.randomUUIDv7(), 'How many pairs while it is there?')
+    const takes = performance.now() - begun
+    for (let round = 1; round <= 4; round++) {
+      const [id, question] = [Bun.randomUUIDv7(), `How many pairs while it is away, ${round}?`]
+      let got = ask(port, id, question)
+      await Bun.sleep(next() * takes)
+      proxy.down()
+      await Bun.sleep(AWAY_SECONDS * 1000)
+      proxy.up()
+      // whoever had no answer, because it was gone before the question was written down, asks again as the page does
+      for (const wait of [500, 3_000, 10_000]) {
+        if ((await got)?.answer) break
+        await Bun.sleep(wait)
+        got = ask(port, id, question)
+      }
+      const answer = await got
+      expect([round, answer?.answer?.card?.value ?? answer]).toEqual([round, PAIRS])
+      expect([round, asked.get(question)]).toEqual([round, 1])
+      expect([round, (await w.rows()).filter((row) => row.id === id).map(({ state, held_by }) => [state, held_by])]).toEqual([round, [['card', null]]])
+    }
+  } finally {
+    program.process.kill('SIGKILL')
+    proxy.stop()
+  }
+}, 60_000 + AWAY_SECONDS * 8_000)
