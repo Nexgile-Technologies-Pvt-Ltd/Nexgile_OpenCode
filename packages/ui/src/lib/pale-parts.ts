@@ -79,22 +79,20 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
     if (!one || one === document.body || one.tagName === 'IFRAME') return null
     // the caret, and the part of a date that is written, say it themselves
     if (one.matches('[contenteditable="true"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) return []
-    // the line can be drawn by the thing itself, by what is in it, or by the box around a field
-    const drawn = [one, ...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, ...(one.nextElementSibling ? [one.nextElementSibling] : [])].filter((at) => at != null)
-    const seen = drawn.map((at) => {
-      const { outlineStyle, outlineWidth, outlineColor, outlineOffset } = getComputedStyle(at)
-      const inside = Number.parseFloat(outlineOffset) < 0
-      const around = area(inside ? at : at.parentElement)
+    // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, or by the box around a field
+    const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling].filter((at) => at != null).map((at): [Element] => [at])]
+    const seen = drawn.map(([at, part]) => {
+      const style = getComputedStyle(at, part)
+      if (part && style.content === 'none') return 1
+      const around = area(!part && Number.parseFloat(style.outlineOffset) < 0 ? at : at.parentElement)
       if (!around) return least
-      const line = outlineStyle === 'none' || Number.parseFloat(outlineWidth) < 1 ? 1 : contrast(over(parts(outlineColor), around), around)
-      const ring = /(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d)/.exec(getComputedStyle(at).boxShadow)?.[1]
-      return Math.max(line, ring ? contrast(over(parts(ring), around), around) : 1)
+      const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
+      // a line with a gap is two rings, and the first one has the colour of the ground
+      for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d)/g)) lines.push(ring!)
+      // the edge between two parts of a page shows it with a line that stands in it
+      if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
+      return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
     })
-    // the edge between two parts shows it with a line that stands in it
-    if (one.matches('[role="separator"]')) for (const part of ['::before', '::after']) {
-      const [line, around] = [getComputedStyle(one, part), area(one.parentElement)]
-      if (line.content !== 'none' && around) seen.push(contrast(over(parts(line.backgroundColor), around), around))
-    }
     if (Math.max(...seen) < least) say('the line of the focus', one, Math.max(...seen))
     return [...found]
   }

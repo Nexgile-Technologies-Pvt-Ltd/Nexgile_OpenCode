@@ -48,9 +48,13 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })
 
-  test('a line of the focus that grows is looked at when it is there, and the edge between two parts may show it with a line that stands in it', async () => {
+  test('a line of the focus that grows is looked at when it is there, one with a gap is its outer ring, and the edge between two parts may show it with a line that stands in it', async () => {
     const edge = (color: string) => `<style>.edge { position: relative; width: 9px; height: 40px } .edge:focus-visible { outline: none } .edge::after { content: ""; position: absolute; inset: 0 3px } .edge:focus-visible::after { background: ${color} }</style><div role="separator" tabindex="0" aria-label="Width" class="edge"></div>`
     expect(await found('<button style="transition: outline-color 400ms; outline: 2px solid transparent" class="grows">One</button><style>.grows:focus-visible { outline-color: #1a73e8 !important }</style>', 1)).toEqual([])
+    const gap = (color: string) => `<style>.gap:focus-visible { outline: none; box-shadow: #fff 0 0 0 2px, ${color} 0 0 0 4px }</style><button class="gap">One</button>`
+    expect(await found(gap('#1a73e8'), 1)).toEqual([])
+    expect(await found(gap('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): button "One" (.gap)'])
+    expect(await found('<style>.dot:focus-visible { outline: none } .dot::before { content: ""; display: block; width: 9px; height: 9px } .dot:focus-visible::before { box-shadow: 0 0 0 2px #1a73e8 }</style><button class="dot" aria-label="Note"></button>', 1)).toEqual([])
     expect(await found(edge('#1a73e8'), 1)).toEqual([])
     expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
   })
