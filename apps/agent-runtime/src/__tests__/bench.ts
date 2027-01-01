@@ -1457,7 +1457,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { bases } = program!.runtime
     await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
-      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, madeOn, ...one }) => ({ ...one, ...(madeOn !== undefined && { madeOn: new Date(madeOn) }), ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
+      // Longer than it takes: a bench that has just begun has much else to do. A test that is red here ends the bench, and the next one would begin in the same way
+      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, madeOn, ...one }) => ({ ...one, ...(madeOn !== undefined && { madeOn: new Date(madeOn) }), ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 40_000)
       if (!endedAt) throw new Error('Nobody has read the documents.')
     }
     return {}
