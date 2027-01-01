@@ -88,6 +88,7 @@ import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { useCriterionTests } from '../tests/useCriterionTests'
 import { TermsToggle } from '../terms/TermsToggle'
+import { MapWordCards } from '../terms/MapWordCards'
 import { useTermMeanings } from '../terms/useTermMeanings'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
 import { useDocumentDemands } from '../demands/useDocumentDemands'
@@ -555,6 +556,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <>
       {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
+      <MapWordCards card={termMeanings.card} map={termMeanings.map} orgId={orgId} orgSlug={orgSlug ?? ''} />
       <OpenQuestions ctx={ctx} client={platform} />
       <CompleteCard ctx={ctx} client={platform} />
       {!source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}

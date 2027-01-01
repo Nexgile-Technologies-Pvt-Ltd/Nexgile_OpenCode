@@ -330,6 +330,8 @@
   text-underline-offset: 0.2em;
   cursor: help;
 }
+/* USE-5: a word of the company map has more behind it than its meaning */
+.spec-editor .spec-term-map { text-decoration-thickness: 2px; text-decoration-color: var(--accent-solid); }
 .spec-editor .spec-term:focus-visible {
   border-radius: 0.125rem;
   outline: 2px solid var(--accent-solid);
@@ -353,6 +355,8 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
 }
 .spec-editor .spec-term-card p { margin: 0; }
+/* USE-5: the card of a word of the company map, which has a value and a button in it */
+.spec-editor .spec-term-card-drawn { width: min(30rem, 100%); max-width: 100%; max-height: 22rem; padding: 0.75rem 1rem; outline: none; }
 .spec-editor .spec-term-card-word { font-weight: 600; }
 .spec-editor .spec-term-card-meaning { margin-top: 0.125rem; white-space: pre-line; }
 .spec-editor .spec-term-card-more { margin-top: 0.25rem; color: var(--muted-foreground); }

@@ -812,9 +812,30 @@ export function isExportedGlossary(markdown: string): boolean {
 
 const cell = (text: string) => oneLine(text).replace(/\|/g, '\\|');
 
-/** `glossary.md`: the project's agreed terms as a table, in alphabetical order. Null without any. */
-export function glossaryMarkdown(terms: readonly Term[]): string | null {
-  if (terms.length === 0) return null;
+/** What the documents of a project use of the company map, as `glossary.md` says it (USE-5). */
+export interface MapGlossary {
+  words: ReadonlyArray<{ title: string; meaning: string; also: readonly string[]; avoid: readonly string[] }>;
+  /** `worked`: how it is worked out, where that says more than the meaning. */
+  numbers: ReadonlyArray<{ title: string; meaning: string; worked: string | null; also: readonly string[]; avoid: readonly string[] }>;
+  /** `many`: which of the two there can be several of for one of the other. */
+  links: ReadonlyArray<{ from: string; says: string; to: string; many: 'from' | 'to' | 'both' | null }>;
+}
+const row = (cells: readonly string[]): string => `| ${cells.map(cell).join(' | ')} |`;
+const MANY = { from: 'many to one', to: 'one to many', both: 'many to many' } as const;
+
+function mapLines({ words, numbers, links }: MapGlossary): string[] {
+  const part = (title: string, says: string, head: readonly string[], rows: readonly string[]): string[] => (rows.length === 0 ? [] : ['', `## ${title}`, '', says, '', row(head), row(head.map(() => '---')), ...rows]);
+  return [
+    ...part('Words of the company map', 'What these words mean in the whole company. Where the list above says something else of a word, that goes in this project.', ['Word', 'Meaning', 'Also fine', 'Do not use'], words.map((word) => row([word.title, word.meaning, joined(word.also), joined(word.avoid)]))),
+    ...part('Numbers of the company map', 'How the company counts. Build a number this way, and no other.', ['Number', 'Meaning', 'How it is worked out', 'Also fine', 'Do not use'], numbers.map((one) => row([one.title, one.meaning, one.worked ?? '', joined(one.also), joined(one.avoid)]))),
+    ...part('How things belong together', 'The links of the company map between what this project speaks of.', ['From', 'Link', 'To', 'How many'], links.map((link) => row([link.from, link.says, link.to, link.many ? MANY[link.many] : '']))),
+  ];
+}
+
+/** `glossary.md`: the project's agreed terms as a table, in alphabetical order, and behind them what its documents use of the company map. Null without any. */
+export function glossaryMarkdown(terms: readonly Term[], map: MapGlossary | null = null): string | null {
+  const ofMap = map === null ? [] : mapLines(map);
+  if (terms.length === 0 && ofMap.length === 0) return null;
   const rows = [...terms].sort((a, b) => compareWords(a.term, b.term) || (a.language < b.language ? -1 : 1));
   return [
     '---',
@@ -826,10 +847,13 @@ export function glossaryMarkdown(terms: readonly Term[]): string | null {
     '# Glossary',
     '',
     'One word for each thing. Use the term, or a word that is also fine, in documents, code and messages.',
-    '',
-    '| Term | Meaning | Also fine | Do not use | In the code |',
-    '| --- | --- | --- | --- | --- |',
-    ...rows.map((t) => `| ${[t.term, t.meaning, joined(t.allowed), joined(t.avoid), t.codeName ? `\`${oneLine(t.codeName).replace(/`/g, '')}\`` : ''].map((c) => cell(c)).join(' | ')} |`),
+    ...(rows.length === 0 ? [] : [
+      '',
+      '| Term | Meaning | Also fine | Do not use | In the code |',
+      '| --- | --- | --- | --- | --- |',
+      ...rows.map((t) => row([t.term, t.meaning, joined(t.allowed), joined(t.avoid), t.codeName ? `\`${oneLine(t.codeName).replace(/`/g, '')}\`` : ''])),
+    ]),
+    ...ofMap,
     '',
   ].join('\n');
 }

@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from '../editor/report'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -34,6 +35,7 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
   const translate = useRef(t)
   translate.current = t
   const { orgId, projectId, specId, documentId, kind, part } = target
+  const mapOn = useSetFlag('cloud.company_map', orgId)
   useEffect(() => {
     if (!editor || editor.isDestroyed || !checked(kind)) return
     return startSpecChecks(
@@ -42,9 +44,10 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
       {
         client: checksClient(),
         api,
+        mapOn,
         t: (key, values) => translate.current(key, values),
         report: (error) => reportEditorProblem(error, 'checks', documentId),
       },
     )
-  }, [api, documentId, editor, kind, orgId, part, projectId, specId])
+  }, [api, documentId, editor, kind, mapOn, orgId, part, projectId, specId])
 }

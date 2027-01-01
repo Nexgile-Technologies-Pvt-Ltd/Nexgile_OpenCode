@@ -103,12 +103,17 @@ export interface TermProblem extends Omit<SpecsProblem, 'field'> {
   stale?: boolean
 }
 
+const MAP_CONFLICTS: Readonly<Record<string, string>> = { not_on_map: 'specs.terms.errors.notOnMap', on_map: 'specs.terms.errors.onMap', not_taken: 'specs.terms.errors.notTaken' }
+
 export function termProblem(error: unknown): TermProblem {
   const code = codeOf(error)
   if (code === 'name_taken') return { key: 'specs.terms.errors.taken', term: 'term' }
   if (code === 'stale_revision') return { key: 'specs.terms.errors.stale', stale: true }
   // somebody took its meaning over into the company map while the form was open
   if (reasonOf(error) === 'in_company_map') return { key: 'specs.terms.errors.inMap', term: 'meaning', stale: true }
+  // USE-5: the map changed since the list was read
+  const reason = reasonOf(error) ?? ''
+  if (code === 'conflict' && Object.hasOwn(MAP_CONFLICTS, reason)) return { key: MAP_CONFLICTS[reason]!, stale: true }
   if (code === 'limit_reached') return { key: 'specs.terms.errors.full', values: { max: SPEC_TERM_LIMITS.perList } }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)

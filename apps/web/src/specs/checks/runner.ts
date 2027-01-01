@@ -13,6 +13,8 @@
  * - DSI-4: the terms agreed for the project (`terms/project-terms.ts`) go with each run, so the words it says not to use
  *   are marked with a hint; a list that arrives or changes after a run starts another one, and typing never waits for
  *   it. **Replace** proposes the agreed word in the place of the one found, as a suggestion (never a direct edit).
+ * - USE-5: what the company map says of its words goes with them (`terms/map-words.ts`), while the map is on: a word that it says not to use, and a
+ *   sentence that says something else of one than the map.
  * - LNG-3: a requirements document or a bug report that shows no language of its own is read in the project's, which is
  *   read once a page (`id-style.ts`) and goes with each run the same way.
  * - SCP-5: a quality target needs a proof: a test case or a named measurement. The criteria with an Active test case are
@@ -36,6 +38,7 @@ import { N } from '@nexgile/spec-editor'
 import type { SerializedLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
 import { SPEC_PLACEHOLDER, hasPlaceholder } from '@nexgile/spec-model/placeholders'
+import type { MapWord } from '@nexgile/spec-model/map-words'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
@@ -50,6 +53,7 @@ import { placeFindings, placeLines } from './placement'
 import { serializedDoc } from './serialized'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
 import { collabAnchor } from '../suggestions/suggest-remote'
+import { projectMapWords } from '../terms/map-words'
 import { projectTerms } from '../terms/project-terms'
 import { qualityTargetsOn } from '../quality/open-state'
 import { hasQualityTarget, testedCriteria } from '../quality/tested'
@@ -106,6 +110,8 @@ export interface SpecChecksDeps {
   qualityOn?: (orgId: string) => boolean
   /** DPH-1: whether the requirements on the page of a feature are checked (`specs.full_depth`). */
   depthOn?: (orgId: string) => boolean
+  /** USE-5: the company map is on in the organisation. */
+  mapOn?: boolean
   /** The project's event stream (the page's shared one). */
   onEvent?: (orgId: string, projectId: string, listener: (event: { verb: string }) => void) => () => void
 }
@@ -175,6 +181,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let othersAt = Number.NEGATIVE_INFINITY
   let othersLoading: Promise<void> | null = null
   let terms: { list: readonly Term[]; key: string } = { list: [], key: '[]' }
+  let mapWords: { from: unknown; list: readonly MapWord[]; key: string } = { from: null, list: [], key: '[]' }
   /** SCP-5: the criteria with an Active test case; undefined until they are read. */
   let tested: readonly string[] | undefined
   let testedAt = Number.NEGATIVE_INFINITY
@@ -228,6 +235,15 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       const key = JSON.stringify(list)
       const changed = key !== terms.key
       terms = { list, key }
+      if (changed) schedule()
+    })
+    if (!deps.mapOn) return
+    void projectMapWords(api, target.orgId, target.projectId, { now, refreshMs }).then((list) => {
+      if (stopped || list === mapWords.from) return
+      const words = list.items.map(({ entry, title, also, avoid, meaning }) => ({ entry, title, also, avoid, meaning }))
+      const key = JSON.stringify(words)
+      const changed = key !== mapWords.key
+      mapWords = { from: list, list: words, key }
       if (changed) schedule()
     })
   }
@@ -331,7 +347,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const aiTestSets = testSets && files.some((f) => f.kind === 'requirements' && usesAi(f.markdown)) ? testSets.facts() : null
     let result
     try {
-      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...(mapWords.list.length > 0 ? { mapWords: mapWords.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return

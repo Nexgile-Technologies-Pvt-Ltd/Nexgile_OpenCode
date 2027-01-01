@@ -49,6 +49,12 @@ They also see, in the panel **Depth**, which cases each requirement of the docum
 ([How complete a page is](features.md#on-the-page)). Why a case is not needed, who said so and what was asked about it stays with the members
 (`guest_requirement_cases()`, migration `0611_guest_requirement_cases.sql`).
 
+### Words of the company map
+
+Guests do not see that a word stands in [the company map](terms.md#words-of-the-company-map). **Project settings > Guests > Guests may read what a word of the company map means** changes that for the project. A guest then
+gets the meaning at the word, in the documents that they may read, and nothing else: no source, no formula, no value, no name of a colleague and no way to the map. A word is left out when it rests on a source that not every
+colleague may ask, and when its sentence names a source. The switch is there for whoever manages the project, while the map is on, and each change stands in the activity and in the audit log.
+
 ## Inviting
 
 A project's Owners and Admins invite. **Invite a guest** is in the **Share** dialog of a document and in the project's

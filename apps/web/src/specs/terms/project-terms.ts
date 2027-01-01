@@ -9,8 +9,8 @@
  */
 import type { SpecTerm } from '@nexgile/platform-client'
 import { effectiveTerms, type Term } from '@nexgile/spec-model/terms'
-import { codeOf, statusOf } from '../../shell/errors'
-import type { SpecsClient } from '../hooks/useSpecsProject'
+import { keptList } from './kept-list'
+import { forgetMapWords } from './map-words'
 
 /** A project's terms are read again when a document needs them and this much time has passed. */
 export const TERMS_REFRESH_MS = 30_000
@@ -20,45 +20,23 @@ export function agreedTerms(items: readonly SpecTerm[]): Term[] {
   const agreed = items.filter((item) => item.state === 'agreed')
   const own = agreed.filter((item) => item.scope === 'project')
   const base = agreed.filter((item) => item.scope === 'organisation')
-  return effectiveTerms(base, own).map(({ id, term, meaning, allowed, avoid, exceptions, codeName, language }) => ({ id, term, meaning, allowed, avoid, exceptions, codeName, language }))
-}
-
-interface Entry {
-  at: number
-  terms: readonly Term[]
-  loading: Promise<readonly Term[]> | null
+  // USE-5: one that says what the company map says belongs to its entry, so that the card shows what the map knows about it
+  return effectiveTerms(base, own).map(({ id, term, meaning, allowed, avoid, exceptions, codeName, language, map }) => ({
+    id, term, meaning, allowed, avoid, exceptions, codeName, language, ...((map?.state === 'taken_over' || map?.state === 'same') && { entry: map.entry }),
+  }))
 }
 
 const NONE: readonly Term[] = Object.freeze([])
-let entries = new WeakMap<SpecsClient, Map<string, Entry>>()
+const kept = keptList(NONE, TERMS_REFRESH_MS, async (api, params) => {
+  const answer = await api.call('specs.terms.list', { params })
+  return answer.enabled ? agreedTerms(answer.items) : NONE
+})
 
 /** The project's agreed terms, read again when the last read is older than `refreshMs`. Never throws. */
-export function projectTerms(api: SpecsClient, orgId: string, projectId: string, opts: { now?: () => number; refreshMs?: number } = {}): Promise<readonly Term[]> {
-  const now = opts.now ?? Date.now
-  let projects = entries.get(api)
-  if (!projects) entries.set(api, (projects = new Map()))
-  const key = `${orgId}/${projectId}`
-  const known = projects.get(key)
-  if (known?.loading) return known.loading
-  if (known && now() - known.at < (opts.refreshMs ?? TERMS_REFRESH_MS)) return Promise.resolve(known.terms)
-  const entry: Entry = { at: now(), terms: known?.terms ?? NONE, loading: null }
-  projects.set(key, entry)
-  entry.loading = (async () => {
-    try {
-      const answer = await api.call('specs.terms.list', { params: { orgId, projectId } })
-      entry.terms = answer.enabled ? agreedTerms(answer.items) : NONE
-    } catch (error) {
-      const status = statusOf(error)
-      if (status === 403 || status === 404 || codeOf(error) === 'feature_disabled') entry.terms = NONE
-    } finally {
-      entry.loading = null
-    }
-    return entry.terms
-  })()
-  return entry.loading
-}
+export const projectTerms = kept.read
 
 /** The next document that needs a list reads it again: a term was added, changed or deleted here. */
 export function forgetProjectTerms(): void {
-  entries = new WeakMap()
+  kept.forget()
+  forgetMapWords()
 }

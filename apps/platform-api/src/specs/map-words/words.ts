@@ -23,8 +23,8 @@ import { namesOfSources } from '../../company-map/sources/store.ts'
 const L = SPEC_MAP_WORD_LIMITS
 /** What people write in a document. */
 export const COMPANY_MAP_KINDS_OF_WORDS: readonly CompanyMapKind[] = ['word', 'number', 'thing']
-/** For a guest: what rests on nothing, or on sources that all colleagues may ask. Whoever manages the project said that its guests see the words, and not that a source which is shut is open. */
-const ANY_COLLEAGUE: Viewer = { userId: null, standing: { role: 'editor' }, isPerson: false }
+/** For a guest and for a file that leaves the product: what rests on nothing, or on sources that all colleagues may ask. Whoever manages the project said that its guests see the words, and not that a source which is shut is open. */
+export const ANY_COLLEAGUE: Viewer = { userId: null, standing: { role: 'editor' }, isPerson: false }
 /** A program of ours that reads every document. What it finds are names of entries, and each person gets them by their own rights. */
 export const PROGRAM: Viewer = { userId: null, standing: { role: 'owner' }, isPerson: false }
 
@@ -89,7 +89,7 @@ export async function wordsFor(tx: OrgTx, viewer: Viewer, now: number | Date): P
 }
 
 /** A sentence that names one of the sources says where the company keeps something, which is not for a guest. */
-const namesOne = (sentence: string, names: readonly string[]): boolean => { const text = sentence.toLowerCase(); return names.some((name) => name.length > 2 && text.includes(name.toLowerCase())) }
+export const namesOne = (sentence: string, names: readonly string[]): boolean => { const text = sentence.toLowerCase(); return names.some((name) => name.length > 2 && text.includes(name.toLowerCase())) }
 
 /**
  * What a guest gets. `tx`: a transaction of the product, because one of theirs sees nothing of the map. `standing`: the names of the entries whose words stand in the documents that they may read, as

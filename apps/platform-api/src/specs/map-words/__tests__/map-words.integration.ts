@@ -272,6 +272,20 @@ describe('a guest of the project', () => {
     const said = (await m.w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.company_map.settings_changed'`) as Array<{ details: object }>
     expect(said.map(({ details }) => details)).toEqual([{ project_id: mine, guests: true }])
   })
+
+  test('no download tells a guest more than the page does: the text of the document is the same for everybody, and the archives with `glossary.md` are not for guests', async () => {
+    const mine = await aProject()
+    const made = await document(mine, 'An active customer gets a refund for each customer number. Returns paid on time is above 95 %.')
+    await guestRows(m.w.t.admin, { orgId: A, projectId: mine, by: P.editor.userId, role: 'editor', now: m.w.clock.now, userId: P.guest.userId, email: P.guest.email })
+    await m.w.call(P.editor, 'PATCH', at('settings', mine), { companyMap: { guests: true } })
+    const download = async (who: Person, path: string) => m.w.fetch(`http://localhost:8080${path}`, { headers: { cookie: who.cookie } })
+    const [text, ...archives] = [`${org()}/documents/${made.id}/markdown`, `${org()}/specs/${made.specId}/archive.zip`, at('archive.zip', mine), at('download/combined?module=specs', mine)]
+    for (const who of [P.editor, P.guest]) expect(await (await download(who, text!)).text()).not.toMatch(/90 days|goes back|Olivia|crm|erp/i)
+    expect(await Promise.all(archives.map(async (path) => [(await download(P.editor, path)).status, (await download(P.guest, path)).status]))).toEqual(archives.map(() => [200, 404]))
+    const combined = await (await download(P.editor, archives[2]!)).text()
+    expect(combined).toContain('active customer')
+    expect(combined).not.toMatch(/90 days|goes back|crm|erp/i)
+  })
 })
 
 describe('the checks of a document', () => {

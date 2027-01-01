@@ -185,6 +185,12 @@ does not say its limit to a program: the page then shows the one it was set with
 
 Deleting a file takes its values off the page. Requirements that were set from them keep what they were set from.
 
+## Targets for numbers of the company map
+
+A requirement can name a number of [the company map](terms.md#the-value-of-a-number) as its target: "the number returns paid on time SHALL stay above 95 %". While the map is on, **What was measured** lists these requirements
+with the target of each. **Ask for its value** asks the sources with your rights and says whether the target is reached, before the release and again after it. Nobody has to bring a file for it, and nothing of the answer is
+kept. Who may not ask databases sees the targets without the button, and who may not see a number does not see its line.
+
 ## Results
 
 **Results** (`…/specs/<KEY>/results`, and `…/specs/results` for all projects of the organisation) has nothing to do with the files
