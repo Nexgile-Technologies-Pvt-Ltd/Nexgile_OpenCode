@@ -61860,6 +61860,7 @@
   "studio.map.olderHistory": "Show older decisions",
   "studio.map.openTable": "Open the table to try or change it",
   "studio.map.outdated": "Outdated since {{time}}: {{reason}}",
+  "studio.map.outdatedSince": "Outdated since {{time}}",
   "studio.map.part.approved": "The approved version",
   "studio.map.part.checks": "Automatic checks",
   "studio.map.part.history": "What was decided",

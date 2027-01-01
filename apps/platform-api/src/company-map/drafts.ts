@@ -32,8 +32,8 @@ export interface CompanyDrafts {
   /** Places in `finds`, when a person takes over only these. */
   only?: readonly number[]
   /**
-   * Whoever could have chosen the words: the person who sends a file, or whose token does. They count as the writer and do not approve it. Null only for an agent or a job of ours
-   * that reads a source by itself.
+   * Whoever could have chosen the words: the person who sends a file, or whose token does, also one of a service, which somebody made. They count as the writer and do not approve it. Null only
+   * for an agent or a job of ours that reads a source by itself.
    */
   writer: string | null
 }

@@ -639,8 +639,9 @@ interface DecisionRow {
   digest: string | null
   version: number | null
 }
-const decisionJson = (open: OpenSources, { personId, personName, at, version, ...row }: DecisionRow): CompanyMapDecision => ({
-  ...row, person: person(personId, personName), at: at.toISOString(), version: version === null ? null : markOf(open, { version, at }),
+const decisionJson = (open: OpenSources, { kind }: CompanyMapKey, { personId, personName, at, version, digest, ...row }: DecisionRow): CompanyMapDecision => ({
+  // the digest of a thing is that of the whole. Whoever does not see every source gets it of no thing, so that it does not tell in which one there is more
+  ...row, digest: kind === 'thing' && !open.all ? null : digest, person: person(personId, personName), at: at.toISOString(), version: version === null ? null : markOf(open, { version, at }),
 })
 
 /** What was decided about an entry, the last one first. `before`: only what was decided before this one. `counts`: only what made a version. `approved`: only approvals of this content. */
@@ -654,7 +655,7 @@ export async function decisionsOf(
       ${before === undefined ? tx.fragment`` : tx.fragment`and (d.decided_at, d.id) < (select d.decided_at, d.id from company_map_decisions d where ${ofEntry} and d.id = ${before})`}
       ${approved === undefined ? tx.fragment`` : tx.fragment`and d.decision = 'approve' and d.digest = ${approved}`}
     order by d.decided_at desc, d.id desc limit ${limit + 1}`
-  return { decisions: rows.slice(0, limit).map((row) => decisionJson(open, row)), more: rows.length > limit }
+  return { decisions: rows.slice(0, limit).map((row) => decisionJson(open, { kind, id }, row)), more: rows.length > limit }
 }
 
 export interface GivenApproval {

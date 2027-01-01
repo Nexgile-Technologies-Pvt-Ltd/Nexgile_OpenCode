@@ -27,15 +27,16 @@ import { ApiError } from '../http/errors.ts'
 import { writtenAs } from '../studio/ontology/catch-up.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
-import { mayApprove, mayWrite, openSources, seesDrafts, type Viewer } from './access.ts'
+import { mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
+import { seenRows } from './counting.ts'
 import { asNodes, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
 import {
-  approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, decisionsOf, endWrite, fromEntry, idsOf, insertDecisions, isContent, itemJson, listEntries, lockMap, markOf, readEntries, readEntry, readHead, readText, readTexts,
+  approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, idsOf, insertDecisions, isContent, itemJson, listEntries, lockMap, markOf, readEntries, readEntry, readHead, readText, readTexts,
   seenVersion, setArea, setPeopleForFinal, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
-import { blocksOf, entryFor, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
+import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
 
 export interface MapEnv {
   audit: AuditSink
@@ -107,8 +108,9 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const { page: rows, facets: { total, states, ...facets } } = await listEntries(tx, viewer, open, filter, place, query.limit + 1)
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined
+  const digests = await digestsOfParts(tx, viewer, open, page)
   return {
-    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson(row, open)), next: last ? cursorOf(last) : null, total, states, facets,
+    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open)), next: last ? cursorOf(last) : null, total, states, facets,
     settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people) },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },
@@ -124,9 +126,27 @@ export async function mapEntry(env: MapEnv, tx: OrgTx, viewer: Viewer, key: Comp
 /** The decisions about an entry, the last one first: those before the one that is named. */
 export async function mapHistory(tx: OrgTx, viewer: Viewer, key: CompanyMapKey, before: string | undefined): Promise<CompanyMapHistory> {
   const open = await openSources(tx, viewer)
-  const isWritten = seesDrafts(viewer) && (await readEntry(tx, key, open)) !== null
-  if (!isWritten && !(await readText(tx, key, open))) throw notThere()
-  return decisionsOf(tx, key, open, L.history, { before, counts: !isWritten })
+  const { written: [row], texts: [text] } = await seenRows(tx, viewer, open, [key])
+  const content = row?.entry.content ?? text?.content
+  if (!content) throw notThere()
+  const [cut] = await withoutClosedParts(tx, open, row ? 'entries' : 'texts', [{ kind: key.kind, content }])
+  return historyOf(tx, open, key, cut!.more, { before, counts: !row })
+}
+
+/**
+ * The things of a page of which this person sees only a part, with the digest of that part, as the page of the entry says it. The digest of the whole would be another one than there, and so tell that
+ * there is more.
+ */
+async function digestsOfParts(tx: OrgTx, viewer: Viewer, open: OpenSources, rows: readonly CompanyMapKey[]): Promise<ReadonlyMap<string, string>> {
+  const digests = new Map<string, string>()
+  const things = rows.filter(({ kind }) => kind === 'thing').map(({ kind, id }) => ({ kind, id }))
+  if (open.all || things.length === 0) return digests
+  const { written, texts } = await seenRows(tx, viewer, open, things)
+  for (const [table, contents] of [['entries', written.map(({ entry }) => entry.content)], ['texts', texts.map(({ content }) => content)]] as const) {
+    const cut = await withoutClosedParts(tx, open, table, contents.map((content) => ({ kind: 'thing', content })))
+    for (const { content, more } of cut) if (more) digests.set(content.id, (await digestOf(asEntry({ kind: 'thing', content } as CompanyEntry)))!)
+  }
+  return digests
 }
 
 export async function setMap(env: MapEnv, tx: OrgTx, act: Decider, to: CompanyMapSettings): Promise<CompanyMapSettings> {

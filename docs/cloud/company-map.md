@@ -24,7 +24,7 @@ An area such as Sales or Finance groups entries. It is no part of what an entry 
 
 An organisation can put both rights into roles of its own ([roles](roles.md)).
 
-**Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
+**Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see, and what people wrote when they decided about it, or why it was stopped, is left out, because it can be about the other parts. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
 
 ## The life of an entry
 
@@ -36,7 +36,7 @@ An organisation can put both rights into roles of its own ([roles](roles.md)).
 
 What is approved stays in use while somebody writes a change: the change waits beside it as a draft, and only its approval puts it in the place of the old text.
 
-**Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file or a token of theirs. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
+**Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file, a token of theirs or a token of a service that they made. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
 
 Up to 50 entries can be decided together: all of them or none, in one version. Actions, numbers and rules about money, guesses, and everything with a high risk are decided one by one.
 

@@ -89,15 +89,15 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 and A2 look at every place where a name could stand: lists, one entry, counts ("214 entries"), search, filters with their numbers, the order of a list, the cursor of the next page, history, versions and what changed between them, uses, errors, events, mails, the picture of the graph and its file, the offers behind `@`, the export.
 - **What holds it back:** one function says which sources this person may ask, and every read of the map goes through it in the database query, before anything is counted, sorted or cut into pages. A thing in three sources is cut down to the parts that may be seen. "There is more that you may not see" is said only to people who may write.
 - **Built by:** CMP-1 (#2433), CMP-3 (#2435), CMP-4 (#2436), CMP-7 (#2439), GRF-1 (#2451), GRF-5 (#2455), USE-1 (#2465)
-- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "finds nothing of it in a list, a count or a part of something that they may see", [events](../../apps/platform-api/src/company-map/__tests__/events.integration.ts) "of an entry from a closed source its people hear, and nobody else: not its name, not that something is there"
-- **Left:** who may write learns that something is there, and not what.
+- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "finds nothing of it in a list, a count or a part of something that they may see", [events](../../apps/platform-api/src/company-map/__tests__/events.integration.ts) "of an entry from a closed source its people hear, and nobody else: not its name, not that something is there", [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "what people said about the other part when they decided is not told"
+- **Left:** who may write learns that something is there, and not what. What somebody writes into a name, a description or a query that nobody can read is seen by whoever sees the entry. A thing of which somebody sees one part gets a new time and a new revision when another part changes.
 
 #### S2. That something exists, told by the way in which we say no
 
 - **Who and how:** A1, A2 and A3 compare answers: 404 and 403, two sentences, 2 ms and 40 ms, "this id is taken", "somebody else changed it", a link that may not be made because its other end is not there.
 - **What holds it back:** what one may not see is answered like what nobody has, letter by letter: the same status, the same sentence, no number. An id that is taken by something unseen gives a free one instead of an error. Checks run on what this person may see, and a check that needs more says only "somebody who sees all sources has to look at it".
 - **Built by:** CMP-1 (#2433), CMP-2 (#2434), GRF-2 (#2452), DRF-4 (#2449)
-- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "gets for everything that is hidden the answer that they get for what nobody has", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a name that is taken by something hidden is given with a number behind it, and nothing is said"
+- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "gets for everything that is hidden the answer that they get for what nobody has", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a name that is taken by something hidden is given with a number behind it, and nothing is said", [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "its digest in the list is the one of its page, so that nothing says that there is more"
 - **Left:** a difference in time of a few milliseconds over the network.
 
 #### S3. A row of a source that this person may not ask, through a link
@@ -128,8 +128,8 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 
 - **Who and how:** A1 asks for a number that they may see over rows that they may not: "how many have a salary over 100,000 in the group of one", the estimate of the database, the rows of a part in the plan, "402 of 3,391", how long it took.
 - **What holds it back:** estimates, counts, shares and times are made with the same rights and the same conditions as the rows. Who sees only some rows never gets a total of all. "Try it as somebody" gives one count for each source to an administrator, and stands in the audit log.
-- **Built by:** ACR-5 (#2460), ACR-6 (#2461), ACR-9 (#2464), CMP-7 (#2439)
-- **Test:** waits for #2460
+- **Built by:** CMP-1 (#2433), ACR-5 (#2460), ACR-6 (#2461), ACR-9 (#2464), CMP-7 (#2439)
+- **Test:** [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "an open page is not told how often something was written that is not for its person" and [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a version is named by its moment: that something hidden was approved, and how often, is not told"; the rest waits for #2460
 - **Left:** the estimate of a database that looks at whole tables can be larger than what the person sees. It is given in steps, not to the byte.
 
 #### S7. A value in an error
@@ -177,10 +177,10 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 #### C2. Approving what one wrote oneself
 
 - **Who and how:** A1 with the right to approve: writes and approves; lets somebody change a comma and approves then; writes as a token and approves as a person; takes their own draft over from Studio, from Git or from a file; goes back to a version that they wrote.
-- **What holds it back:** everybody who wrote a part of the version that is approved counts as its writer, also through a token, a file, a project or an import, whose person is kept. The one exception is an organisation with one person, looked up at the moment of the approval.
+- **What holds it back:** everybody who wrote a part of the version that is approved counts as its writer, also through a token, one of a service that they made, a file, a project or an import, whose person is kept. The one exception is an organisation with one person, looked up at the moment of the approval.
 - **Built by:** CMP-1 (#2433), CMP-5 (#2437), CMP-7 (#2439), USE-9 (#2473), GRF-2 (#2452)
-- **Test:** [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "somebody else who wrote only a part of the text cannot approve it either", [drafts](../../apps/platform-api/src/company-map/__tests__/drafts.integration.ts) "what a person wrote or approved stays, and the find waits beside it"
-- **Left:** two people who agree with each other.
+- **Test:** [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "somebody else who wrote only a part of the text cannot approve it either", [drafts](../../apps/platform-api/src/company-map/__tests__/drafts.integration.ts) "what a person wrote or approved stays, and the find waits beside it", [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "token that they made themselves: somebody else has to approve it"
+- **Left:** two people who agree with each other. Who may approve can also say that an action needs one person in place of two, approve it and say two again: the audit log has all three.
 
 #### C3. Approving something else than one saw
 
@@ -203,7 +203,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 writes SQL into a name, a table, a column, a formula, a value of a fixed table, a prefix of a key rule or a time zone; A5 calls a column `x"; drop table y`.
 - **What holds it back:** an entry holds a closed list of kinds of rules and formulas, read by our program into a tree. Names are held against the tables that were read from the source and quoted for its kind. Values go as parameters or as text that is written for exactly this kind of database. What comes out is read once more by the check of statements, and the account can only read.
 - **Built by:** CMP-2 (#2434), ACR-1 (#2456), ACR-2 (#2457), ACR-7 (#2462), ACR-8 (#2463), DRF-4 (#2449)
-- **Test:** waits for #2434
+- **Test:** [key-sql](../../packages/agent-ontology/src/questions/__tests__/key-sql.test.ts) "each text of a rule stands beside the statement, and not one letter of it inside"; the rest waits for #2456
 - **Left:** nothing that we know.
 
 #### C6. Keys of one source as conditions of the next
@@ -329,7 +329,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A7 or a fooled agent: 50 questions at once, a join of everything with everything, 100 watches at the same minute, a link that no key supports, 10,000 entries in one file, a circle of numbers.
 - **What holds it back:** the plan is looked at before anything is asked, and is refused when it is too large. Each source has a budget over all people and programs. People come before schedules. Lists, files, depth and time have limits with a sentence.
 - **Built by:** ACR-1 (#2456), ACR-9 (#2464), USE-6 (#2470), USE-9 (#2473), CMP-2 (#2434), PRV-4 (#2479)
-- **Test:** [long-rows](../../apps/platform-api/src/data-connections/statement/__tests__/long-rows.test.ts) "a row of things that hang on each other is refused before it is read, and the next question is checked as before"; the rest waits for #2456
+- **Test:** [long-rows](../../apps/platform-api/src/data-connections/statement/__tests__/long-rows.test.ts) "a row of things that hang on each other is refused before it is read, and the next question is checked as before" and [tries](../../apps/platform-api/src/company-map/__tests__/tries.integration.ts) "a content of 100,000 levels is refused at once, at every door that takes one"; the rest waits for #2456
 - **Left:** a member who uses up what one person may ask in a day.
 
 #### P5. Something is changed in a source

@@ -51,6 +51,8 @@ interface Stream {
   userId: string
   /** The last write that it knows, and what its person could see then. */
   last: number
+  /** How many events it got. */
+  told: number
   sight: string
   send(text: string): void
   end(): void
@@ -111,7 +113,7 @@ export class CompanyMapStreams {
     if ([...set].filter((one) => one.userId === userId).length >= max) throw new TooManyMapStreams(max)
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null
     const stream: Stream = {
-      orgId: tx.orgId, userId, last: 0, sight: '', closed: false, reading: null, again: false, timers: [],
+      orgId: tx.orgId, userId, last: 0, told: 0, sight: '', closed: false, reading: null, again: false, timers: [],
       send: (text) => {
         if (stream.closed || !controller) return
         try {
@@ -147,7 +149,7 @@ export class CompanyMapStreams {
       start: (c) => {
         controller = c
         c.enqueue(utf8.encode(`retry: ${retryMs([...this.byOrg.values()].reduce((n, of) => n + of.size, 0))}\n: connected\n\n`))
-        if (isBack) stream.send(message({ type: 'map' }, stream.last))
+        if (isBack) stream.send(message({ type: 'map' }, ++stream.told))
         // what was written while this one was opened
         void this.read(stream)
       },
@@ -233,7 +235,7 @@ export class CompanyMapStreams {
     const shown = new Set(now.rows.filter(({ isVisible }) => isVisible).map(({ kind, id }) => `${kind}/${id}`))
     const all = [...now.rows, ...now.others.filter(({ kind, id }) => !shown.has(`${kind}/${id}`))]
     const events: CompanyMapEvent[] = !now.isSame || all.length > EVENTS_AT_ONCE ? [{ type: 'map' }] : eventsOf(all)
-    for (const event of events) stream.send(message(event, stream.last))
+    for (const event of events) stream.send(message(event, ++stream.told))
   }
 
   /** Ends every stream, when the server stops. */
@@ -244,4 +246,5 @@ export class CompanyMapStreams {
   }
 }
 
-const message = (event: CompanyMapEvent, last: number): string => `id: ${last}\ndata: ${JSON.stringify(event)}\n\n`
+/** `id` counts the events of this stream. The number of the write would tell how often something was written that is not for this person. */
+const message = (event: CompanyMapEvent, id: number): string => `id: ${id}\ndata: ${JSON.stringify(event)}\n\n`

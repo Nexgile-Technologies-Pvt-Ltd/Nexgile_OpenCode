@@ -324,7 +324,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           </div>
         )}
 
-        {entry.outdated && <Notice tone="info">{t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
+        {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
         {isOnlyUnsaid && <Notice tone="info">{t('studio.map.approvalNotInFile')}</Notice>}
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (

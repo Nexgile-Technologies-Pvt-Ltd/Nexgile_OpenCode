@@ -6,7 +6,7 @@
  * drafts; it never writes, decides or approves. A map of another organisation is not there.
  */
 import type { COMPANY_MAP_ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../authz/authorize.ts'
+import { memberIdOf, orgScope } from '../authz/authorize.ts'
 import { auditActor } from '../audit/route-hook.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -80,8 +80,8 @@ export function companyMapHandlers(deps: AppDeps): Handlers<typeof COMPANY_MAP_R
       audit: OWN_ROWS,
       handle(ctx, { body: { from, entries, owner, valid, only } }) {
         const viewer = viewerOf(ctx)
-        // whoever sends words could have written them, whatever sent them: a person does not approve what came in with their own token
-        return putDrafts(env, orgScope(ctx).tx, doerOf(ctx), viewer, { from, finds: entries, standing: { ...(owner !== undefined && { owner }), ...(valid !== undefined && { valid }) }, ...(only && { only }), writer: viewer.userId })
+        // whoever sends words could have written them, whatever sent them: a person does not approve what came in with their own token, and not with one that they made for a service
+        return putDrafts(env, orgScope(ctx).tx, doerOf(ctx), viewer, { from, finds: entries, standing: { ...(owner !== undefined && { owner }), ...(valid !== undefined && { valid }) }, ...(only && { only }), writer: memberIdOf(ctx.principal) })
       },
     },
     'companyMap.compare': { authz: WRITE, rateLimit: DRAFTS, audit: NO_ROW, handle: (ctx, { body }) => compareWith(env, orgScope(ctx).tx, viewerOf(ctx), { from: body.from, finds: body.entries }) },

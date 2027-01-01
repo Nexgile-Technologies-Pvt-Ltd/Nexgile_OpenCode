@@ -34,7 +34,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, isOneLine, NAME_CURSOR_CHARS, noBidiControls, Timestamp, TOO_DEEP_MESSAGE } from './common.ts'
 import {
   STUDIO_MAP_ALONE, STUDIO_MAP_BECOMES, STUDIO_MAP_FILE_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, StudioMapChange, StudioMapPoint, StudioMapProblem, StudioMapSource,
 } from './studio-map.ts'
@@ -225,6 +225,7 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   problems: z.array(StudioMapProblem).max(L.problems),
   /** What the automatic checks said about this content. Null: nothing checked it. */
   checks: z.strictObject({ at: Timestamp, results: z.array(CheckResult) }).nullable(),
+  /** `reason` is empty where it can be about a part that the caller may not see. */
   outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
   /** The approval that counts: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
   approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
@@ -258,7 +259,7 @@ const note = z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_
 const Owner = z.string().trim().min(1).max(300)
 const Area = line(L.areaChars).min(1).nullable()
 /** The whole content, as `CompanyMapEntry.content` has it. `source` may stand in it: where it comes from. */
-const Content = z.record(z.string().max(200), z.unknown())
+const Content = z.record(z.string().max(200), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const seen = { seen: Digest, revision: Revision }
 
 /**
@@ -352,7 +353,7 @@ export type CompanyMapTried = z.infer<typeof CompanyMapTried>
 
 const ProgramName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
-const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) })
+const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) }).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const DraftEntries = z.array(z.strictObject({ kind: Kind, content: DraftContent, area: Area.optional(), open: z.array(DraftPoint).max(L.points).optional() })).min(1).max(L.entries)
 
 /**
