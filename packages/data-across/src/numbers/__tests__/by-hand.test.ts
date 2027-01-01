@@ -1,6 +1,6 @@
 /** Numbers of the map by chance (`counted-by-hand.ts`): what the map takes and refuses, by what each of them can be split, and its value, whole, by a field, by months and of some days. */
 import { expect, test } from 'bun:test'
-import { workOut } from '@nexgile/agent-ontology/numbers'
+import { NoNumber, workOut } from '@nexgile/agent-ontology/numbers'
 import { askableOf, type AskableTable, type CheckedQuestion, checkQuestion, objectsOf } from '@nexgile/agent-spec/asked'
 import { checkAcross, type MapForNumbers, Reach, splitsOf } from '@nexgile/agent-spec/meanings'
 import { dice, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
@@ -8,7 +8,7 @@ import { planQuestion } from '../../plan/index.ts'
 import { MadeUpSources } from '../../run/__tests__/made-up-sources.ts'
 import { runPlan } from '../../run/index.ts'
 import { asking, isAcross } from '../index.ts'
-import { aroundItsEnd, ByHand, conditionBy, FIELDS, mapWith, NotPossible, numberBy, numbersIn, rowsBy, seenBySales, shownField, type Wanted, whereText, type Written } from './counted-by-hand.ts'
+import { aroundItsEnd, ByHand, conditionBy, FIELDS, mapWith, moneyBy, NotPossible, numberBy, numbersIn, rowsBy, seenBySales, shownField, type Wanted, whereText, type Written } from './counted-by-hand.ts'
 
 const NUMBERS = Number(process.env.NUMBERS_BY_CHANCE ?? 30)
 /** `SEEDS=7,8,9 NUMBERS_BY_CHANCE=80`: others, and more of them. */
@@ -27,7 +27,8 @@ for (const seed of SEEDS) for (const role of ['boss', 'sales'] as const) test(`a
   const wrong: string[] = []
   const all = new Map<string, Written>()
   for (let at = 0; at < NUMBERS; at++) {
-    const number = numberBy(roll, `n-${at}`, written.slice(-12).filter(isShallow))
+    const before = written.slice(-12).filter(isShallow)
+    const number = roll.chance(0.25) ? moneyBy(roll, `n-${at}`, before) : numberBy(roll, `n-${at}`, before)
     all.set(number.id, number)
     const map = mapWith([...written, number]) as unknown as MapForNumbers
     const { number: made, problems } = checkAcross(number.id, map)
@@ -43,7 +44,7 @@ for (const seed of SEEDS) for (const role of ['boss', 'sales'] as const) test(`a
 
   const entries = mapWith(written)
   const map = entries as unknown as MapForNumbers
-  const askable = askableOf(entries, THREE_OBJECTS, () => true, [role], { things: Object.keys(entries.things!), connections: ['crm', 'erp', 'support'] })
+  const askable = askableOf(entries, [...THREE_OBJECTS, 'rate'], () => true, [role], { things: Object.keys(entries.things!), connections: ['crm', 'erp', 'support'] })
   const reach = new Reach(map)
   const hand = new ByHand(all, seen, THREE_TODAY)
   const sources = await MadeUpSources.with([...objectsOf(askable.tables).values()].map(({ id, fields }) => ({ id, fields, rows: rows[id]! })))
@@ -62,7 +63,7 @@ for (const seed of SEEDS) for (const role of ['boss', 'sales'] as const) test(`a
     const conditions = [...(wanted.where ? [whereText(wanted.where)] : []), ...(wanted.span ? [`during('${wanted.span.from} to ${wanted.span.to}')`] : [])]
     const shown = [...keys, ...(wanted.months ? ["date_trunc('month')"] : [])]
     const text = `SELECT ${[...shown, name].join(', ')}${froms.length > 0 ? ` FROM ${froms[0]}` : ''}${conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''}${shown.length > 0 ? ` GROUP BY ${shown.map((_, at) => at + 1).join(', ')}` : ''}`
-    const about = `${text}\n  ${JSON.stringify(map.numbers[number.id], ['object', 'thing', 'formula', 'where', 'day', 'looks_back'])}`
+    const about = `${text}\n  ${JSON.stringify(map.numbers[number.id], ['object', 'thing', 'formula', 'where', 'day', 'looks_back', 'rates'])}`
     const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: 2_000 })
     if (!checked.ok) {
       const message = checked.problems[0]!.message
@@ -73,9 +74,17 @@ for (const seed of SEEDS) for (const role of ['boss', 'sales'] as const) test(`a
     }
     if (!isAcross(checked.question)) { count('ordinary'); return }
     const { asked } = checked.question.across
-    const { lines, begins } = await workOut(asked.map((one) => one.number), asked.map((one) => one.wanted), asking({ map, tables: askable.tables, today: THREE_TODAY, run }))
-    const byHand = hand.count(number.id, wanted)
+    const work = () => workOut(asked.map((one) => one.number), asked.map((one) => one.wanted), asking({ map, tables: askable.tables, today: THREE_TODAY, run }))
     count('asked')
+    const byHand = ((): ReturnType<typeof hand.count> | null => { try { return hand.count(number.id, wanted) } catch (error) { if (error instanceof NotPossible) return null; throw error } })()
+    if (byHand === null) {
+      // an amount without a rate gives no number, and never one that is too small
+      count('without a rate')
+      const said = await work().then(() => 'a number', (error: unknown) => (error instanceof NoNumber ? null : String(error)))
+      if (said !== null) wrong.push(`${about}\n  there is no rate for an amount, and it gives ${said}`)
+      return
+    }
+    const { lines, begins } = await work().catch((error: unknown) => { throw new Error(`${about}\n${String(error)}`) })
     const got = new Map(lines.map(({ keys: line, values: [value] }) => [JSON.stringify(line), value!]))
     for (const key of new Set([...got.keys(), ...byHand.keys()])) {
       const [value, right] = [got.get(key), byHand.get(key)]
@@ -84,6 +93,7 @@ for (const seed of SEEDS) for (const role of ['boss', 'sales'] as const) test(`a
       const same = right === undefined || value === undefined ? (worth ?? 0) === 0 && (right ?? 0) === 0 : worth === null || right === null ? worth === right : Math.abs(worth - right) <= 1e-9 * Math.max(1, Math.abs(right!))
       if (!same) { wrong.push(`${about}\n  ${key}: got ${worth} (${value === undefined ? 'no line' : value.why}), by hand ${right}; begins ${JSON.stringify(begins)}`); break }
       count(worth ? 'lines with a value' : 'lines with 0 or none')
+      if (number.isMoney && worth) count('lines of money')
     }
   }
   for (const number of written) {
