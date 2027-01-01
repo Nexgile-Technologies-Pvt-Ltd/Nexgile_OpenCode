@@ -14085,6 +14085,8 @@
   "specs.handover.kinds.closingPoint_other": "{{count}} Punkte zum Ablösen eines alten Systems",
   "specs.handover.kinds.codeFinding_one": "{{count}} Sicherheitsfund",
   "specs.handover.kinds.codeFinding_other": "{{count}} Sicherheitsfunde",
+  "specs.handover.kinds.companySource_one": "{{count}} Quelle der Unternehmenskarte",
+  "specs.handover.kinds.companySource_other": "{{count}} Quellen der Unternehmenskarte",
   "specs.handover.kinds.connection_one": "{{count}} Verbindung",
   "specs.handover.kinds.connection_other": "{{count}} Verbindungen",
   "specs.handover.kinds.cutoverStep_one": "{{count}} Schritt einer Umstellung",

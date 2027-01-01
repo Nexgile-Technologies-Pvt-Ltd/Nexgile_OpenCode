@@ -26483,6 +26483,8 @@
   "specs.handover.kinds.closingPoint_other": "{{count}} points of closing an old system",
   "specs.handover.kinds.codeFinding_one": "{{count}} security finding",
   "specs.handover.kinds.codeFinding_other": "{{count}} security findings",
+  "specs.handover.kinds.companySource_one": "{{count}} source of the company map",
+  "specs.handover.kinds.companySource_other": "{{count}} sources of the company map",
   "specs.handover.kinds.connection_one": "{{count}} connection",
   "specs.handover.kinds.connection_other": "{{count}} connections",
   "specs.handover.kinds.cutoverStep_one": "{{count}} step of a switch-over",

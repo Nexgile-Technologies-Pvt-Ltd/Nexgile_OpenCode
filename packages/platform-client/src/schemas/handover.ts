@@ -62,6 +62,8 @@ export const HANDOVER_KINDS = [
   'rule_check',
   /** A finding of the page Security (SCN-1). Its title is the name of the repository: not everybody who hands work on may see findings. */
   'code_finding',
+  /** A source of the company map that they are responsible for (CMP-3). */
+  'company_source',
   'security_contact',
   'request_contact',
   'saved_view',
