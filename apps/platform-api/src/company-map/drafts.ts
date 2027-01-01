@@ -266,7 +266,9 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   const counts = { added: added.length, updated: updated.length, proposed: proposed.length, unchanged: unchanged.length, stayRemoved: stayRemoved.length }
   await record(env, tx, act, 'company_map.drafts_put', { from, ...counts })
   for (const { key, before: row, digestAfter } of decided) await record(env, tx, act, 'company_map.entry_changed', { entry: nameOf(key), digest: row.digest, digestAfter, version: null })
-  const sameNames = report.sameNames.slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
+  // only what came in now: whoever brings a model in is not asked about two entries that somebody else has put there
+  const came = new Set(report.placed)
+  const sameNames = report.sameNames.filter(({ kind, ids }) => ids.some((id) => came.has(entryKey(kind, id)))).slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
   const placed = finds.map((): string | null => null)
   for (const [index, place] of taken.places.entries()) placed[place] = report.placed[index]!
   return { drafted: { ...counts, withoutSource, notReadable: taken.notReadable, noSuchSource: taken.noSuchSource, sameNames }, placed, news: new Set([...added, ...updated, ...proposed]) }
