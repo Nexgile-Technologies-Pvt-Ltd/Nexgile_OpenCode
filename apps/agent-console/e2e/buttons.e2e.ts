@@ -202,6 +202,27 @@ for (const name of ['a database that is kept', 'yes on a card in a conversation'
   })
 }
 
+// red by chance in Firefox: the page hears in one answer that nothing is left, and the part with the button in another one what became of it
+test('the button is told what became of it after the page knows that nothing is left: it is read out all the same', async ({ bench, context }) => {
+  const wrong = await pressed(BUTTONS['something of ours that was deleted in the Neo4j of the company, and is put back']!, 'lost', bench, context)
+  const { page, repair, hears } = wrong
+  await expect.poll(() => saysOneOf(page, NOT_KNOWN)).not.toEqual([])
+  let isHeld = true
+  await page.route(/\/api\//, async (route) => {
+    while (isHeld && isOf('knowledge_facts.differences', route.request().method(), route.request().url())) await new Promise((done) => setTimeout(done, 50))
+    return route.fallback()
+  })
+  const knows = page.waitForResponse(async (answer) => isOf('knowledge_facts.graph', answer.request().method(), answer.url()) && answer.ok() && (await answer.json()).state?.differences === 0, { timeout: 40_000 })
+  repair()
+  await knows
+  // long enough to be drawn
+  await page.waitForTimeout(500)
+  isHeld = false
+  await expectDone(wrong)
+  await expectHeard(page, hears!)
+  await expect(page.locator('dl').getByText(TEXTS['bases.graph.changed.none']!, { exact: true })).toBeVisible()
+})
+
 test('the keyboard is on the button again when the question to sign in goes and the button comes back in the same moment', async ({ bench, context }) => {
   const button = BUTTONS['a release that is retired']!
   // the page hears that the session is over, and the rest of the answer comes when the question is gone, before the browser has drawn that
