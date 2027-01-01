@@ -80,11 +80,15 @@ export function fillsFromAbove(page: HTMLElement): () => void {
   const showAll = (): void => [...held.keys()].forEach(show)
 
   const watcher = new MutationObserver((changes) => {
-    for (const { addedNodes } of changes) for (const node of addedNodes) unseen.add(node)
+    for (const { type, target, addedNodes } of changes) {
+      // a window that has just opened was there before, and nobody saw it
+      if (type === 'attributes' && (target as Element).matches('dialog[open]')) unseen.add(target)
+      for (const node of addedNodes) unseen.add(node)
+    }
     look()
   })
   look()
-  watcher.observe(page, { subtree: true, childList: true, attributeFilter: ['data-waits'] })
+  watcher.observe(page, { subtree: true, childList: true, attributeFilter: ['data-waits', 'open'] })
   for (const act of ACTS) window.addEventListener(act, showAll, { capture: true, passive: true })
   return () => {
     watcher.disconnect()

@@ -241,6 +241,8 @@ function Values({ area, run, times, conversation }: { area: string; run: Got; ti
   const isSaid = began?.event.type === 'run.started' && ended !== undefined && notShown(texts, began) !== null && notShown(texts, began) === notShown(texts, ended)
   return (
     <>
+      <MayCome known={first} />
+      {isOver && run.events > 1 && <MayCome known={last} />}
       {began?.event.type === 'run.started' && <Shown view={began} words={words} fact={(event) => (conversation === null ? words.fact('runs.fact.input', event.input) : ofTalk(conversation))} isQuote />}
       {ended?.event.type === 'run.finished' && !isSaid && <Shown view={ended} words={words} fact={(event) => words.fact('runs.fact.output', event.output)} />}
     </>

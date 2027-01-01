@@ -164,6 +164,18 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await page.close()
   })
 
+  test('a window that opens a moment after it was drawn fills from the top down too', async () => {
+    const page = await opened(`<dialog id="asks">${WAITS('list')}<p id="ways">Open it</p></dialog>`)
+    await page.waitForTimeout(200)
+    await page.evaluate(() => (document.getElementById('asks') as HTMLDialogElement).showModal())
+    await soon(page)
+    expect(await seen(page, 'asks', 'ways')).toEqual(['asks'])
+    await answers(page, 'list')
+    await soon(page)
+    expect(await seen(page, 'asks', 'ways')).toEqual(['asks', 'ways'])
+    await page.close()
+  })
+
   test('what is not seen yet can have the focus and is read aloud', async () => {
     const page = await opened(`${WAITS('list')}<section id="next"><button id="make">Make a key</button></section>`)
     await soon(page)
