@@ -597,6 +597,21 @@ route needs an entry in `test/isolation-fixtures.ts` (a `setup` that makes the r
 names any route without one, and the type `Record<RouteId, IsolationFixture>` makes it a compile error.
 [Writing a fixture](organisations-and-roles.md#the-tenant-isolation-suite-and-writing-a-fixture).
 
+### What a form takes is kept, and read again
+
+The browser checks each answer against the schema of its route, and a page whose answer does not fit breaks for everybody, until somebody changes
+the row by hand. And what a schema lets through and the database or another part refuses is an "internal error" for whoever sent it. So:
+
+- **A limit is the same in all its places**: the schema of the request, the check of the table, and the answer. Where the database counts bytes,
+  it has room for three times as many as the form takes signs, because a Chinese or Hindi letter has three.
+- **A rule of a service that we write to is in the schema too**, such as the 64 signs before the @ of an email address (`Email`).
+- **A list in an answer has no smaller limit than what may be written**, counted over everybody who may add to it, or it comes in pages.
+
+`test/largest-values.integration.ts` calls each route of Studio that writes with the largest request that its schema takes
+(`test/helpers/largest.ts`), from the fixtures of the isolation suite, and then reads everything that shows the thing. A new route is in it by
+itself. Another part of the service is asked by hand: `LARGEST_OF='^specs\.' bun run test:platform largest-values`. Where a fixture writes a row
+that no program writes, the answer does not fit either: repair the fixture.
+
 ### Idempotency-Key
 
 A create route a client may retry (workspaces, tasks, work items, exports and similar) declares

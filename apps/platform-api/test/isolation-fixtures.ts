@@ -1713,7 +1713,7 @@ function outsideActionsFixture(
         insert into outside_action_lists (id, org_id, project_id, made_from, title, ask, state, asked_by) values (${listId}, ${A(ctx)}, ${t.projectId}, 'question', ${`What follows from ${secret}?`}, ${`What follows from ${secret}?`}, 'ready', ${by})`
       await admin`
         insert into outside_actions (id, org_id, project_id, list_id, position, kind, connection_id, system, target, content, short, why, quote, source, state, reason, words, approved_by, approved_at, approved_version, approved_digest)
-        values (${entryId}, ${A(ctx)}, ${t.projectId}, ${listId}, 1, 'ticket_create', ${t.connectionId}, 'Jira', ${{ what: 'project', key: secret, name: `The ${secret}`, trackerId: t.id, typeId: '1', type: 'Bug' }}::jsonb,
+        values (${entryId}, ${A(ctx)}, ${t.projectId}, ${listId}, 1, 'ticket_create', ${t.connectionId}, 'Jira', ${{ what: 'project', key: secret, name: `The ${secret}`, place: null, url: null, trackerId: t.id, typeId: '1', type: 'Bug' }}::jsonb,
           ${{ title: `Repair ${secret}`, text: `${secret} is broken.`, status: null, was: null, after: null }}::jsonb, ${`Repair ${secret}`}, ${`Somebody said ${secret}.`}, ${`${secret} is broken`}, ${{ from: 'question', name: 'What you asked' }}::jsonb,
           ${state}, ${state === 'failed' ? 'refused_there' : null}, ${state === 'failed' ? `No ${secret} here` : null}, null, null, null, null)`
       await admin`
@@ -5559,7 +5559,7 @@ function studioUnitFixture(request: (u: { top: string; unitId: string; other: st
       await admin`insert into studio_store_entries (id, org_id, project_id, last_number, unit_id) values (${entryId}, ${orgId}, ${p.projectId}, 1, ${unitId})`
       await admin`
         insert into studio_store_versions (org_id, entry_id, number, state, title, description, area, project_version, files, file_count, size_bytes, digest, summary, put_in_at, decided_at)
-        values (${orgId}, ${entryId}, 1, 'approved', ${`a-secret-entry-${n}`}, 'a secret of A', 'finance', 1, '[]'::json, 1, 0, ${'5e'.repeat(32)}, '{}'::jsonb, now(), now())`
+        values (${orgId}, ${entryId}, 1, 'approved', ${`a-secret-entry-${n}`}, 'a secret of A', 'finance', 1, '[]'::json, 1, 0, ${'5e'.repeat(32)}, ${{ needs: { connections: [], models: [], roles: [] }, holds: { agents: 1, workflows: 0, rules: 0, actions: 0, documents: 0, tests: 0 }, flow: null }}::jsonb, now(), now())`
       const { params = {}, query, body, namesNothing } = request({ top, unitId, other, projectId: p.projectId, runtimeId, textId, entryId, placeId, userId, name: names[1]! })
       const make = (org: string): FixtureRequest => ({ params: { orgId: org, ...params }, ...(query && { query }), ...(body !== undefined && { body }) })
       return { input: make(orgId), ids: [...p.ids, top, unitId, other, ...names, runtimeId, textId, entryId, placeId], ...(!namesNothing && { mixed: make(B(ctx)) }) }
