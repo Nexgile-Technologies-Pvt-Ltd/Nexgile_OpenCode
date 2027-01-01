@@ -7,6 +7,8 @@
  *    beside what the person changed meanwhile, and the tests run there. The record names who did what through which door.
  * 2. A build server with a service token: the numbers it ends with, a question that nobody can answer there, a colleague who may not see the thread,
  *    and a token that was taken back while the program watches.
+ * 3. The roles: the administrator and the editors work in the thread of a colleague, a viewer follows it and can change nothing, somebody of another
+ *    organisation finds nothing, and whoever is taken out of the workspace while the program watches hears nothing more.
  */
 import { offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
@@ -196,6 +198,88 @@ test('a build server: its numbers, a question without a person, and a token that
     expect(watching.said).toContain('does not know the token in NEXGILE_TOKEN')
     expect(`${watching.said}${watching.out}${long.said}${done.said}`).not.toContain(token)
   } finally {
+    await computer.close()
+  }
+})
+
+test('each person does with the program what their role allows, and nothing once they are taken out @slow', async ({ page, org, fakeGithub, scriptedModel, addMember }) => {
+  const computer = new TerminalComputer()
+  const model = await scriptedModel(plays((body, done) => (done < 3 ? bash(body, 'sleep 600') : report(body, 'Too late.'))))
+  const made: Array<() => Promise<unknown>> = []
+  const tokenOf = async (email: string, orgId?: string) => {
+    const { request } = await signedInRequestContext(email)
+    const client = platformClient(request)
+    const own = orgId ?? (await client.call('orgs.list', {})).items[0]!.id
+    const { token, apiToken } = await client.call('me.apiTokens.create', { params: { orgId: own }, body: { name: `terminal ${org.slug}`, scopes: ['threads:read', 'threads:write'], expiresInDays: 1 } })
+    made.push(async () => {
+      if (orgId === undefined) await client.call('me.apiTokens.revoke', { params: { orgId: own, tokenId: apiToken.id } })
+      await request.dispose()
+    })
+    return { NEXGILE_API: stack.web, NEXGILE_TOKEN: token }
+  }
+  try {
+    const { workspace, installed } = await createReadyWorkspace(page, org, { fakeGithub, model }, { name: 'shop-demo', files: FILES })
+    const repo = installed.repositories[0]!.fullName
+    await turnDoors(org, true)
+    const people = [['admin@acme.test', 'admin', 'editor'], ['editor@acme.test', 'editor', 'editor'], ['member@acme.test', 'editor', 'editor'], ['viewer@acme.test', 'viewer', 'viewer']] as const
+    const ids = new Map<string, string>()
+    for (const [email, role] of people) ids.set(email, await addMember(org, email, role))
+    await asOwner(org, async (client) => {
+      for (const [email, , role] of people) await client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId: ids.get(email)! }, body: { role } })
+    })
+
+    const owner = await tokenOf(org.owner.email, org.id)
+    const began = await computer.run(['cloud', 'run', 'Take your time', '--repo', repo, '--json'], { env: owner })
+    const { id } = JSON.parse(began.out) as { id: string }
+    const state = async () => (JSON.parse((await computer.run(['cloud', 'list', '--json'], { env: owner })).out) as Array<{ id: string; state: string }>).find((one) => one.id === id)!.state
+    await expect.poll(state, { timeout: LONG }).toBe('working')
+
+    // Those who may work there start a thread of their own, write into the one of a colleague, and stop theirs
+    const tokens: Array<Awaited<ReturnType<typeof tokenOf>>> = []
+    for (const email of ['admin@acme.test', 'editor@acme.test', 'member@acme.test']) {
+      const env = await tokenOf(email, org.id)
+      tokens.push(env)
+      const own = await computer.run(['cloud', 'run', `For ${email}`, '--repo', repo, '--json'], { env })
+      expect([email, own.code, own.said]).toEqual([email, 0, ''])
+      expect([email, (await computer.run(['cloud', 'send', id, `Hello from ${email}`], { env })).code]).toEqual([email, 0])
+      expect([email, (await computer.run(['cloud', 'stop', (JSON.parse(own.out) as { id: string }).id], { env })).code]).toEqual([email, 0])
+    }
+
+    // A viewer follows it, and each of the words that would change something is refused, in words
+    const eyes = await tokenOf('viewer@acme.test', org.id)
+    expect((await computer.run(['cloud', 'list', '--json'], { env: eyes })).out).toBe('[]\n')
+    expect((await computer.run(['cloud', 'list', '--json', '--everyone'], { env: eyes })).out).toContain(id)
+    expect(await computer.run(['cloud', 'logs', id], { env: eyes })).toMatchObject({ code: 0, out: expect.stringContaining('> Take your time') })
+    for (const args of [['run', 'x', '--repo', repo], ['send', id, 'x'], ['stop', id]]) {
+      const refused = await computer.run(['cloud', ...args], { env: eyes })
+      expect([args[0], refused.code, refused.out]).toEqual([args[0], 1, ''])
+      expect(refused.said).toMatch(args[0] === 'run' ? 'you may not start threads there' : 'You do not have permission to do this.')
+    }
+
+    // Somebody of another organisation: nothing of this one, not even that it exists
+    const grace = await tokenOf('owner@globex.test')
+    for (const args of [['list', '--everyone'], ['logs', id], ['send', id, 'x'], ['stop', id], ['diff', id], ['list', '--org', org.slug]]) {
+      const answer = await computer.run(['cloud', ...args], { env: grace })
+      expect(`${answer.out}${answer.said}`).not.toMatch(/Take your time|shop-demo|E2E/)
+      if (args[1] !== '--everyone') expect([args.join(' '), answer.code === 0]).toEqual([args.join(' '), false])
+    }
+    expect(await state()).toBe('working')
+
+    // Taken out of the workspace while the program watches, and out of the organisation: it ends with words, and the thread goes on
+    const [eddie, mia] = tokens.slice(1) as [typeof owner, typeof owner]
+    const watching = [eddie, mia].map((env) => computer.start(['cloud', 'watch', id, '--json'], { env }))
+    for (const one of watching) await expect.poll(() => one.out, { timeout: LONG }).toContain('"state":"working"')
+    await asOwner(org, async (client) => {
+      await client.call('workspaces.access.remove', { params: { orgId: org.id, workspaceId: workspace.id, userId: ids.get('editor@acme.test')! } })
+      await client.call('orgs.members.remove', { params: { orgId: org.id, userId: ids.get('member@acme.test')! } })
+    })
+    expect(await Promise.all(watching.map((one) => one.code))).toEqual([1, 1])
+    expect(watching.map((one) => one.said)).toEqual(['This thread was not found.\n', expect.stringContaining('does not know the token in NEXGILE_TOKEN')])
+    expect(await computer.run(['cloud', 'send', id, 'Still here'], { env: eddie })).toMatchObject({ code: 1, said: expect.stringContaining('that you may see') })
+    expect((await computer.run(['cloud', 'send', id, 'Still here'], { env: mia })).code).toBe(1)
+    expect(await state()).toBe('working')
+  } finally {
+    for (const end of made) await end()
     await computer.close()
   }
 })
