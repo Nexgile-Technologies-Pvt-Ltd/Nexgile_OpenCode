@@ -12,7 +12,7 @@ import { type MadeUpSentence, sayInTones, writtenDown } from '../../../infra/dev
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import { setFlag } from './support/admin.ts'
 import { BUDGETS_FLAG, budgetsOn, seedSpend } from './support/budgets.ts'
-import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
+import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, forgetOwnModel, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -462,6 +462,7 @@ test('a personal space: one person has the whole of it, and no word is about an 
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
   const client = platformClient(page.request)
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
+  await forgetOwnModel(page, space)
   const own = { connection: '', model: '' }
   try {
     await page.goto(pathOf(space))

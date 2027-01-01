@@ -108,13 +108,15 @@ const ownPages = (org: TestOrg) => [
 const only = process.env.NEXGILE_WALK_ONLY?.split(',')
 
 /** Opens the page, in German, and every window of it. */
-async function walk(page: Page, name: string, address: string, ready: string): Promise<string[]> {
+async function walk(page: Page, org: TestOrg, name: string, address: string, ready: string): Promise<string[]> {
   const open = async () => {
     await expect(async () => {
+      // a page of the account has the language of the organisation where the person was last, and that may be in the window of another test
+      if (address.startsWith('/account')) await platformClient(page.request).call('me.currentOrg.set', { body: { orgId: org.id } })
       await page.goto(address)
       await expect(page.locator(ready).first()).toBeVisible({ timeout: 8_000 })
-    }).toPass({ timeout: 40_000 })
-    await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de', { timeout: 8_000 })
+    }).toPass({ timeout: 60_000 })
   }
   await open()
   const opened = await everyWindow(page, name, open, { except: WRITTEN })
@@ -136,7 +138,7 @@ test('the pages of who may do what, and what it may cost, in German, on a phone 
   await fakeGithub.installApp(org, { repositories: ['shop-demo', 'hello-world'] })
   await company(page, org, addMember as never)
   for (const [name, address, ready] of [...SETTINGS.map(([name, ready]) => [name, `/o/${org.slug}/settings/${name}`, ready] as const), ...ownPages(org)]) {
-    if (!only || only.includes(name)) await test.step(name, () => walk(page, name, address, ready))
+    if (!only || only.includes(name)) await test.step(name, () => walk(page, org, name, address, ready))
   }
 })
 
@@ -194,12 +196,12 @@ test('somebody who may decide nothing of it: an Editor and a Viewer are offered 
         const closed = own.getByText(german['web.settings.notAllowedTitle']!, { exact: true })
         if (await closed.count() > 0) continue
         opens.push(name)
-        if (!only || only.includes(name)) await walk(own, `${who}-${name}`, `/o/${org.slug}/settings/${name}`, 'main h1')
+        if (!only || only.includes(name)) await walk(own, org, `${who}-${name}`, `/o/${org.slug}/settings/${name}`, 'main h1')
       }
       // everybody may know what it costs and which code is connected
       expect(opens).toEqual(['usage', 'git'])
       await expect(own.locator('nav a[href*="/settings/"]').filter({ hasText: german['web.roles.title']! })).toHaveCount(0)
-      for (const [name, address, ready] of ownPages(org)) if (!only || only.includes(name)) await walk(own, `${who}-${name}`, address, ready)
+      for (const [name, address, ready] of ownPages(org)) if (!only || only.includes(name)) await walk(own, org, `${who}-${name}`, address, ready)
       const answers = await sentByHand(platformClient(own.request), org, made)
       // that somebody else asked for more is nothing that they learn
       expect(answers, `what an ${who} sends by hand`).toEqual({ ...Object.fromEntries(Object.keys(answers).map(key => [key, 403])), moreMoney: 404 })

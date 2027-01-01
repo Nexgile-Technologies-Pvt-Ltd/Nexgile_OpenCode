@@ -252,7 +252,7 @@ test('proposals are decided with A and R, and a second press decides nothing', a
     expect(await stateOf(page, org, 'thing/customer')).toBe('draft')
     await keyboard.press('a')
     await expect.poll(() => stateOf(page, org, 'thing/customer')).toBe('approved')
-    expect(await left()).toBe(all - 2)
+    await expect.poll(left).toBe(all - 2)
     await expect(proposal(page)).not.toHaveAttribute('data-proposal', 'thing/customer')
     expect(await isLost(page)).toBe(false)
   })
@@ -392,7 +392,8 @@ test('the proposals hold on a phone, at 200 %, in the dark, and with the keyboar
   await test.step('with the keyboard alone', async () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openProposals(page, org)
-    await expect(line(page, 'link/sent').locator('[data-line-approve]')).toBeEnabled()
+    // the focus goes on to what the next line can do in that moment: to its name, while what it rests on is still being read
+    for (const key of ['link/sent', 'thing/customer']) await expect(line(page, key).locator('[data-line-approve]')).toBeEnabled()
     await line(page, 'link/sent').locator('[data-proposal-open]').focus()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')

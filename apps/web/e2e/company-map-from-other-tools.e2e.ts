@@ -6,6 +6,7 @@
  * 2. All of it: looked up, read, asked over both systems, with the number that ERP itself gives, and how it was worked out. Taken back under Connected apps, the next call is refused.
  * 3. An administrator keeps other AI tools out of the map, and lets them in again.
  */
+import { randomBytes } from 'node:crypto'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { MAP_MCP_TOOL_NAMES, type MapMcpToolInput, type MapMcpToolName, type MapMcpToolOutput } from '@nexgile/platform-client/company-map-mcp-tools'
@@ -59,7 +60,7 @@ async function connected(access: string) {
   }
 }
 
-test('another AI tool: the map alone, then the systems too; taken back; kept out by an administrator', async ({ page, signInAs, org, requestGuard }) => {
+test('another AI tool: the map alone, then the systems too; taken back; kept out by an administrator', async ({ page, signInNew, addMember, org, requestGuard }) => {
   test.setTimeout(240_000)
   // ---- while the switch is off there is nothing of it ----
   await signIn(page, org.owner.email, `/o/${org.slug}/settings/api-tokens`)
@@ -68,11 +69,13 @@ test('another AI tool: the map alone, then the systems too; taken back; kept out
 
   sources = await twoSources(page, org)
   const turnover = Number(await sources.turnover(page))
-  const { email } = org.owner
+  // Somebody of their own: the owner is in the organisations of the tests beside this one, and whoever is in several with a map is asked which one they mean
+  const { email } = await signInNew(page, `other-tool-${randomBytes(4).toString('hex')}@example.test`)
+  await addMember(org, email, 'admin')
 
   // ---- the page ----
   await page.setViewportSize(WIDE)
-  const first = await opens(page, signInAs, email, MAP)
+  const first = await opens(page, signInNew, email, MAP)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(words('title'))
   await expect(card(page).locator('[data-oauth-client-name]')).toHaveText(words('asksIn', { client: 'Desk assistant', places: org.name }))
   await expect(card(page).locator('[data-oauth-scope]')).toHaveText([right('companyMapRead'), right('companyMapWrite'), right('dataRead')])
@@ -110,7 +113,7 @@ test('another AI tool: the map alone, then the systems too; taken back; kept out
   await reader.client.close()
 
   // ---- and the systems ----
-  const second = await opens(page, signInAs, email, MAP, first.tool)
+  const second = await opens(page, signInNew, email, MAP, first.tool)
   await expect(card(page).locator('[data-oauth-scope="company_map:read"]')).toHaveText(`${right('companyMapRead')} ${en('web.oauth.consent.alreadyAllowed')}`)
   const all = await exchange(await decide(page, requestGuard, '[data-oauth-allow]'), second.tool, second.verifier)
   expect(all.scope).toBe(MAP)
@@ -141,7 +144,7 @@ test('another AI tool: the map alone, then the systems too; taken back; kept out
   expect(await tool.refused('data_ask', { question: TURNOVER_IN_ALL })).toContain('An administrator of the organisation keeps other AI tools out of the company map.')
   expect(await tool.names()).toEqual([])
   // who signs in now is asked for nothing that they cannot give
-  await opens(page, signInAs, email, MAP, await registerClient('Late assistant'))
+  await opens(page, signInNew, email, MAP, await registerClient('Late assistant'))
   await expect(card(page)).toHaveAttribute('data-oauth-tool-consent', 'nowhere')
   await expect(card(page).locator('[data-oauth-client-name]')).toHaveText(words('nowhereAny', { client: 'Late assistant' }))
   await expect(page.locator('[data-oauth-actions] button')).toHaveText([words('refuse')])

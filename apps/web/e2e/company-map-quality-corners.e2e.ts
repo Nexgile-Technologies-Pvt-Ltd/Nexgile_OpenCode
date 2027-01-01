@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { MapKnownNew } from '@nexgile/platform-client'
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
-import { answersWith, askable, counted, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { answersWith, askable, counted, forgetOwnModel, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { ask, bodyOf, change, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -299,9 +299,13 @@ test('a personal space: one person has the whole of it, and no word is about an 
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((texts) => texts.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|\bothers\b/i)
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
+  await forgetOwnModel(page, space)
   const own = { connection: '', model: '' }
   try {
-    // the space of this person is the same one in every run: a source of an earlier one is not of this one
+    // the space of this person is the same one in every run: a source, a question or a measurement of an earlier one is not of this one
+    const { running } = await client.call('companyMap.quality.get', { params: { orgId: space.id } })
+    if (running) await client.call('companyMap.quality.stop', { params: { orgId: space.id, measureId: running.id }, body: {} })
+    for (const { id } of (await client.call('companyMap.quality.questions', { params: { orgId: space.id }, query: {} })).items) await client.call('companyMap.quality.remove', { params: { orgId: space.id, questionId: id } })
     for (const { key } of (await client.call('companySources.list', { params: { orgId: space.id }, query: {} })).items) await client.call('companySources.delete', { params: { orgId: space.id, source: key } })
     await open(page, space)
     await speaksOfNoOrganisation('nothing there yet')
@@ -347,6 +351,7 @@ test('@speed with 1,000 questions the page stands within a second and finds one'
   // as many as there may be: it says so, and no more can be written
   await expect(page.locator('[data-add-question]')).toBeDisabled()
   await expect(page.getByText(words('refused.tooMany'))).toBeVisible()
+  await expect(page.locator('[data-more-questions]')).toBeVisible()
   const first = await page.locator('[data-question]').count()
   await page.locator('[data-more-questions]').click()
   await expect(page.locator('[data-question]')).toHaveCount(first * 2)

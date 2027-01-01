@@ -43,6 +43,13 @@ export async function useModel(org: TestOrg, { model }: Pick<ScriptedModel, 'mod
   }))
 }
 
+/** A personal space outlives the test: the model that a run left there which was stopped half way goes before the next one. */
+export async function forgetOwnModel(page: Page, org: Pick<TestOrg, 'id'>): Promise<void> {
+  const [client, params] = [platformClient(page.request), { orgId: org.id }]
+  const left = (await client.call('ai.connections.list', { params })).items.find(({ slug }) => slug === 'quick-ask')
+  if (left) await client.call('ai.connections.delete', { params: { ...params, connectionId: left.id } })
+}
+
 interface Turn { role: string; content?: unknown }
 /** How many answers of tools the model has since the question. */
 export const resultsOf = (body: unknown): number => {
