@@ -7,11 +7,14 @@ import { type Draft, guess } from './company-map-proposals.ts'
 
 type Content = Record<string, any>
 const from = (ref: string, place: string) => ({ kind: 'database', ref, place })
+/** A thing and a table never have one id (`sharedIds`), and a program that sends such a thing gets another one for it. So these two get theirs here, and the rest of the seventy names them by it. */
+const OWN: Readonly<Record<string, string>> = { order: 'sale', product: 'article' }
+const renamed = (content: Content): Content => JSON.parse(JSON.stringify(content), (name, value) => (name === 'thing' ? OWN[value] ?? value : value)) as Content
 const right = (folder: string, kind: Draft['kind']) => {
   const all = entriesOf(folder as never) as Map<string, Content>
   return (id: string, change: Content = {}): Draft => {
     const { state: _, ...content } = all.get(id)!
-    return { kind, content: { ...content, ...change } }
+    return { kind, content: renamed({ ...content, ...(kind === 'thing' && { id: OWN[id] ?? id }), ...change }) }
   }
 }
 const [object, thing, link, number, word] = [right('objects', 'object'), right('things', 'thing'), right('links', 'link'), right('numbers', 'number'), right('words', 'word')]
