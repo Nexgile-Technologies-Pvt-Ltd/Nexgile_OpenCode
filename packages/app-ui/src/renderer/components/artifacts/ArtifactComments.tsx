@@ -1007,7 +1007,7 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
       className={cn(
         'group rounded-xl px-2.5 py-3 outline-none [&+&]:mt-0.5',
         // In All comments a row is chosen like a link; a pin's card is the comment itself
-        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover',
+        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
         !onClose && focused && 'bg-fill-hover',
       )}
       tabIndex={onClose ? undefined : 0}

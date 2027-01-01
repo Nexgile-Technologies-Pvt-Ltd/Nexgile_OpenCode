@@ -44,6 +44,9 @@ const WAYS: readonly [name: string, tag: string, on: string, off: string][] = [
   ['a filter', 'button', 'aria-pressed="true"', 'aria-pressed="false"'],
   ['the page one is on', 'a', 'href="#here" aria-current="page"', 'href="#there"'],
 ]
+/** Shadows with a name of ours. In the app they come after Tailwind's own classes. */
+const SHADOWS = ['thin', 'minimal', 'middle', 'medium', 'strong', 'modal-small', 'hero', 'dragging'].map((name) => `shadow-${name}`)
+const asInTheApp = (await compile(`@layer theme, base, components, utilities; @layer utilities { @tailwind utilities; } ${read('tokens.css')} ${read('base.css')}`)).build(['bg-background', 'bg-raised', 'ring-2', 'ring-accent', 'ring-offset-1', ...FOCUS.split(' ')])
 const pageOf = (theme: string, body: string) =>
   `<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles} div { padding: 8px } button, a { padding: 6px 10px }</style></head><body class="bg-background">${body}</body></html>`
 
@@ -55,6 +58,21 @@ describe.skipIf(typeof browser === 'string')('what is chosen can be told from wh
         `<div class="${ground}"><${tag} ${on} class="${look}">${name}</${tag}><${tag} ${off} class="${REST} ${look.includes('border') ? 'border border-border' : ''}">another</${tag}></div>`))).join('')
       await page.setContent(pageOf(theme, body))
       expect(await palePartsOf(page, { chosen: true })).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
+  test.each(['light', 'dark'])('a ring beside a shadow with a name of ours is drawn, and the shadow stays, in %s', async (theme) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(pageOf(theme, SHADOWS.map((shadow) => `<button class="bg-raised ${shadow}">${shadow}</button><button class="bg-raised ${shadow} ring-2 ring-accent">${shadow}</button>`).join('')).replace(styles, asInTheApp))
+      const shadows = await page.getByRole('button').evaluateAll((all) => all.map((one) => getComputedStyle(one).boxShadow.replaceAll('rgba(0, 0, 0, 0) 0px 0px 0px 0px, ', '')))
+      for (const [n, name] of SHADOWS.entries()) {
+        const [alone, ringed] = [shadows[2 * n]!, shadows[2 * n + 1]!]
+        expect([name, alone]).not.toEqual([name, 'none'])
+        expect([name, ringed]).toEqual([name, `${ringed.slice(0, ringed.indexOf(')') + 1)} 0px 0px 0px 2px, ${alone}`])
+      }
     } finally {
       await page.close()
     }

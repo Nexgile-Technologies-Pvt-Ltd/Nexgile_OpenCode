@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, LayoutTemplate } from 'lucide-react'
 import { cn } from '../../../lib/utils'
 import { compileCanvasSpec, CanvasSpecError, type CanvasTheme, type CompiledCanvas } from '../../canvas/canvas-spec'
-import { CanvasExportMenu, CanvasFrameImage } from '../../canvas/CanvasViews'
+import { CanvasExportMenu, CanvasFrameImage, FRAME_BUTTON, frameLines, frameName } from '../../canvas/CanvasViews'
 import { measureDesignCanvas, type DesignRuleFinding } from '../../canvas/design-rules'
 import { ZoomControls } from '../../overlay/ZoomControls'
 import { RICH_BLOCK_DEFAULTS } from '../../overlay/rich-block-interaction-spec'
@@ -180,7 +180,7 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
             const count = findingsFor(f.id)
             return (
               <figure key={f.id} className="m-0 flex shrink-0 flex-col gap-2" data-design-frame={f.id}>
-                <figcaption className="text-secondary" style={{ fontSize: Math.max(14, 13 / scale) }}>
+                <figcaption className="text-secondary" style={frameName(scale, 13)}>
                   {f.name} <span className="text-tertiary">{f.width}×{f.height}</span>
                   {count > 0 && <span className="ml-2 text-info">⚠ {count}</span>}
                 </figcaption>
@@ -193,8 +193,8 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
                     setSelected(index)
                     setAlone(true)
                   }}
-                  className={cn('block p-0 shadow-minimal outline-none focus-visible:ring-4 focus-visible:ring-accent', !alone && index === selected && 'ring-4 ring-accent/60')}
-                  style={{ width: f.width, height: f.height }}
+                  className={FRAME_BUTTON}
+                  style={{ width: f.width, height: f.height, ...frameLines(scale, !alone && index === selected) }}
                 >
                   <CanvasFrameImage canvas={canvas} images={images} frame={f} alt={f.name} style={{ width: f.width, height: f.height }} />
                 </button>

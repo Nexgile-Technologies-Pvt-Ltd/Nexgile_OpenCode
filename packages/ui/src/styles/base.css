@@ -189,24 +189,32 @@ html[data-font="inter"] {
     mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 32px), transparent 100%);
   }
 
-  /* Elevation. New code uses shadow-elev-0…3; these names map onto the same scale. */
-  .shadow-thin {
-    box-shadow: var(--elev-0);
-  }
+  /* Elevation. New code uses shadow-elev-0…3; these names map onto the same scale. They come after Tailwind's own classes, so each leaves the
+     `ring` beside it and the line of what is chosen their place, as `shadow-elev-1` does: with a shadow alone both were gone. */
+  .shadow-thin,
   .shadow-minimal,
-  .shadow-middle {
-    box-shadow: var(--elev-1);
+  .shadow-middle,
+  .shadow-medium,
+  .shadow-strong,
+  .shadow-modal-small,
+  .shadow-hero,
+  .shadow-dragging {
+    --tw-shadow: var(--elev-1);
+    box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+  }
+  .shadow-thin {
+    --tw-shadow: var(--elev-0);
   }
   .shadow-medium,
   .shadow-strong,
   .shadow-modal-small {
-    box-shadow: var(--elev-2);
+    --tw-shadow: var(--elev-2);
   }
   .shadow-hero {
-    box-shadow: var(--elev-3);
+    --tw-shadow: var(--elev-3);
   }
   .shadow-dragging {
-    box-shadow: var(--shadow-dragging);
+    --tw-shadow: var(--shadow-dragging);
   }
 
   /* Inset separators for table rows/headers */

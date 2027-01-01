@@ -329,6 +329,19 @@ export function SlidesOverlay({ canvas, images, isOpen, onClose, index, onIndexC
 const FRAME_GAP = 96
 const LABEL_SPACE = 36
 
+/** A frame that can be pressed, on a canvas that is made smaller as a whole; its lines are `frameLines`. */
+export const FRAME_BUTTON = 'block p-0 shadow-minimal outline-none focus-visible:outline-solid focus-visible:outline-accent'
+
+/** The lines around such a frame, as wide at each size of the canvas: on its edge when it is chosen, and outside of that while it has the focus. */
+export const frameLines = (scale: number, isChosen: boolean): React.CSSProperties => ({
+  outlineWidth: 2 / scale,
+  outlineOffset: 3 / scale,
+  ...(isChosen ? { boxShadow: `0 0 0 ${2 / scale}px var(--focus-ring)` } : {}),
+})
+
+/** The name above such a frame: its letters and its distance are as large at each size of the canvas. */
+export const frameName = (scale: number, size = 14): React.CSSProperties => ({ fontSize: Math.max(14, size / scale), lineHeight: 1.3, marginBottom: 5 / scale })
+
 export interface DesignCanvasOverlayProps extends CanvasViewProps {
   isOpen: boolean
   onClose: () => void
@@ -403,7 +416,7 @@ export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected,
         >
           {frames.map((f, i) => (
             <figure key={i} className="m-0 flex shrink-0 flex-col gap-2">
-              <figcaption className="text-label text-secondary" style={{ fontSize: Math.max(14, 14 / scale) }}>
+              <figcaption className="text-label text-secondary" style={frameName(scale)}>
                 {f.name} <span className="text-tertiary">{f.width}×{f.height}</span>
               </figcaption>
               <button
@@ -411,8 +424,8 @@ export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected,
                 aria-label={t('canvas.selectFrame', { name: f.name })}
                 aria-pressed={i === selected}
                 onClick={() => onSelect(i)}
-                className={cn('block p-0 shadow-minimal outline-none', i === selected && 'ring-4 ring-accent')}
-                style={{ width: f.width, height: f.height }}
+                className={FRAME_BUTTON}
+                style={{ width: f.width, height: f.height, ...frameLines(scale, i === selected) }}
               >
                 <CanvasFrameImage canvas={canvas} images={images} frame={f} style={{ width: f.width, height: f.height }} />
               </button>
