@@ -29,7 +29,7 @@ import { WithProject } from '../pages/WithProject'
 import { recoveryPath, runReportPath, takeOverPath } from '../paths'
 import { seesLess } from '../permissions'
 import { groupsOf } from '../take-over/model'
-import { readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
+import { namesLostRun, readRecoveryQuery, recoveryProblem, type RecoveryProblem } from './model'
 import { headline, isMoving, lineOf, reportProblem, sayOf, type RunReportStore } from './run-report'
 import { SomethingOdd } from './SomethingOdd'
 import { WhatComesNext, WhatIsMissing, WhatWasLeftOut, WhatWasWritten } from './RunReportCards'
@@ -197,8 +197,10 @@ export function RunReportHere(props: PageProps) {
   const asked = useMemo(() => readRecoveryQuery(search).run, [search])
   const { runs, problem, again } = useRuns(props)
   const runId = asked ?? runs?.[0]?.runId ?? null
+  const place = { orgSlug: props.org.slug, projectKey: props.project.key }
+  if (namesLostRun(search)) return <NoReport place={place} runId={null} isGone isPart={seesLess(props.project)} />
   // the address names the run already: its report does not wait for the list of the others
-  if (!runId) return problem ? <SpecsProblemNotice problem={problem} onRetry={again} /> : runs ? <NoReport place={{ orgSlug: props.org.slug, projectKey: props.project.key }} runId={null} isPart={seesLess(props.project)} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
+  if (!runId) return problem ? <SpecsProblemNotice problem={problem} onRetry={again} /> : runs ? <NoReport place={place} runId={null} isPart={seesLess(props.project)} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
   return <Report key={runId} {...props} runId={runId} others={(runs ?? []).filter((r) => r.runId !== runId)} />
 }
 

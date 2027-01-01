@@ -417,6 +417,7 @@ first task**; the comment itself shows only while it is selected (Ctrl+A), and n
 | Saving… | Changes are on their way to the server |
 | Saved | Everything typed is on the server |
 | Offline. Your changes are kept on this device and sent when you are back. | No connection; typing goes on |
+| Offline. What others write comes when you are back. | No connection, for somebody who only reads the page |
 | Read only | The server lets this person read only (the reason is shown) |
 | You were signed out. Sign in again to send your changes. | The session ended; **Sign in again** comes back to this document |
 | You no longer have access | The person was removed from the project |

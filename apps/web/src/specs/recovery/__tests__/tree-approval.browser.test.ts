@@ -407,8 +407,11 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await page.locator('[data-tree-stuck="refused"]').waitFor()
       await row(page, 'BSK').filter({ hasText: 'Cart' }).waitFor()
       expect(await page.locator('[data-tree-stuck]').textContent()).toContain('Shopping bag')
+      // #2231: below it stood that the feature is called so now
+      await page.locator('[data-tree-said]').waitFor({ state: 'detached' })
       await page.locator('[data-tree-again]').click()
       await row(page, 'BSK').filter({ hasText: 'Shopping bag' }).waitFor()
+      await said(page, /“Cart” is called “Shopping bag” now\./)
       await isStored(page)
       expect((await featureOf(page, 'BSK')).name).toBe('Shopping bag')
     })

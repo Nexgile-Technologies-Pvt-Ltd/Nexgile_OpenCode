@@ -357,6 +357,10 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
   latest.current = features
   // the same sentence twice is said again: a screen reader passes over a text that did not change
   const say = useCallback((text: string, isRefused = false) => setSaid((was) => ({ text: was?.text === text ? `${text}\u00a0` : text, isRefused })), [])
+  // #2231: what was said to be done at the press was refused since: it does not stand below the words that say so
+  useEffect(() => {
+    if (stuck?.is === 'refused') setSaid(null)
+  }, [stuck])
 
   const change = useCallback(
     (one: RecoveryTreeFeatureChange) => {
@@ -591,7 +595,7 @@ function NotStored({ stuck, features, store, onSaid }: { stuck: Stuck; features:
           <SecondaryButton
             onClick={() => {
               const reason = store.retry()
-              if (reason === null) return
+              if (reason === null) return is === 'refused' ? onSaid(changes.flatMap(({ changes: asked }) => asked.map((change) => doneWords(change, features, store.get().features, t))).join(' '), false) : undefined
               const why = localProblem(reason)
               onSaid(t(why.key, why.values), true)
             }}

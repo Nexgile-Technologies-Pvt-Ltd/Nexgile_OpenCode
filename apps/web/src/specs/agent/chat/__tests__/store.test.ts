@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatMessage, AgentChatProposal } from '@nexgile/platform-client'
-import { changedFeedback, PROPOSAL_APPLIED } from '../applied'
+import { changedFeedback, changedHere, PROPOSAL_APPLIED } from '../applied'
 import { BREAK_SAID_AFTER_MS, chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, STREAM_SILENCE_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -511,6 +511,7 @@ describe('the open chat', () => {
       globalThis.window = before
     }
     expect(heard.map((event) => [changedFeedback(event, ORG), changedFeedback(event, OTHER)])).toEqual([[true, false]])
+    expect(heard.map((event) => [changedHere(event, ORG), changedHere(event, OTHER)])).toEqual([[true, false]])
   })
 
   test('AGT-2.2: a confirmed move or delete sends confirm: true; refused without it, the sentence says to confirm', async () => {

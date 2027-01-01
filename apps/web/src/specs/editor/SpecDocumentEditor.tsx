@@ -465,6 +465,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       reason={collab.readOnlyReason}
       pending={collab.pending}
       keepsCopy={collab.keepsCopy}
+      onlyReads={mode === 'viewing'}
       featureOff={featureOff}
       contentError={contentError}
       staleSince={collab.staleSince}

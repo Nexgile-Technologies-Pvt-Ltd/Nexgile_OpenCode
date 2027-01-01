@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument, type RecoveryRun } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, endedWithoutReason, fewerAtOnce, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readProgress, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, endedWithoutReason, fewerAtOnce, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, namesLostRun, openedRun, PAUSE_KEYS, readProgress, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -36,6 +36,10 @@ test('the reading says how much is read, and once the tree is made how much of i
 })
 
 describe('the address', () => {
+  test('#2231: a link that was cut off names no run, and is not answered with the newest one', () => {
+    expect(['', '?run=', `?run=${uid(1)}`, `?run=${uid(1).toUpperCase()}&show=failed`].map(namesLostRun)).toEqual([false, false, false, false])
+    expect([`?run=${uid(1)}x`, `?run=${uid(1).slice(0, -3)}`, '?run=%20', '?run=1&plan=new'].map(namesLostRun)).toEqual([true, true, true, true])
+  })
   test('names the run, the filter and the repository, and keeps what is not its own', () => {
     expect(readRecoveryQuery('')).toEqual({ run: null, show: 'all', repository: null, owner: null, rules: null })
     expect(readRecoveryQuery(`?run=${uid(1).toUpperCase()}&show=failed&repository=${uid(2)}`)).toEqual({ run: uid(1), show: 'failed', repository: uid(2), owner: null, rules: null })

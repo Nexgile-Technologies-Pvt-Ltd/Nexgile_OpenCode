@@ -77,9 +77,13 @@ test('one press takes over the five without a flag, those with one stay, Undo br
   await expect(all(page)).toHaveAccessibleDescription(en('specs.takeOver.all.means'))
   await expectNoSeriousViolations(page)
 
+  const steps = page.locator('nav[data-project-menu] [data-place="getStarted"]')
+  await expect(steps).toContainText('0 of 6')
   const requests = presses(page)
   await all(page).click()
   await expect(bar(page, 'done')).toBeVisible(soon)
+  // #2231: the menu says so at once, and not a minute later
+  await expect(steps).not.toContainText('0 of 6')
   await expect(page.locator('dialog[open]')).toHaveCount(0)
   expect(requests).toEqual([''])
   await expect(page.locator('[data-take-words]')).toHaveText(en('specs.takeOver.all.done_other', { count: 5, n: '5' }))

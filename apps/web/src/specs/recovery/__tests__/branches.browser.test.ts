@@ -137,9 +137,15 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
       const field = raise(page).locator('input')
       // what is offered is enough
       expect(Number(await field.inputValue())).toBeGreaterThanOrEqual(6.45)
-      await field.fill('6.20')
+      // whatever is too little is told the amount that is enough, also what is less than was spent, and less than any run may cost
+      for (const tooLittle of ['6.20', '3', '0.5', '0']) {
+        await field.fill(tooLittle)
+        await page.keyboard.press('Enter')
+        await raise(page).getByText('With less than $6.45 the run would pause again at once.').waitFor()
+      }
+      await field.fill('a lot')
       await page.keyboard.press('Enter')
-      expect(await raise(page).innerText()).toContain('With less than $6.45 the run would pause again at once.')
+      await raise(page).getByText('Enter an amount from $1.00').waitFor()
       expect(await calls(page)).toEqual([])
       expect(await raise(page).locator('[data-recovery-save]').innerText()).toBe('Save and go on')
       await field.fill('6.45')

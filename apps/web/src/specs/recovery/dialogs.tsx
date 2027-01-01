@@ -228,7 +228,8 @@ export function BudgetDialog({ client, params, run, goesOn, onClose, onStale, on
   const [typed, setTyped] = useState(() => (least !== null ? String(raiseOffered(run)) : run.budgetUsd === null ? '' : String(run.budgetUsd)))
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()(typed, run.spentUsd)
-  const fault = amountFault ?? (least !== null && amountOf(typed)! < least ? t('specs.recovery.budget.belowLeast', { least: usd(least) }) : null)
+  // #2231: the one amount that is enough stands there at once, not first "from $1.00" and "at least what is spent", which are not enough either
+  const fault = least !== null && (amountOf(typed) ?? least) < least ? t('specs.recovery.budget.belowLeast', { least: usd(least) }) : amountFault
   const shown = touched ? fault : null
   const isUnpriced = useWithoutPrice(params.projectId)
   return (

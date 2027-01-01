@@ -7,7 +7,7 @@
  */
 import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeFeatureChange, type RecoveryTreeLeftOut, type RecoveryTreeQuestion, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryTreeSource, type RecoveryUnreadKind } from '@nexgile/platform-client'
 import { branchOf, builtOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type BuiltState, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
-import { formatDay, formatDollars, formatMonth, formatNumber } from '../../format'
+import { formatDay, formatDollars, formatMonth, formatNumber, lowerCase } from '../../format'
 import { reasonOf } from '../../shell/errors'
 import { budgetOffered } from '../old-specs/model'
 import { recoveryProblem, type RecoveryProblem } from './model'
@@ -440,14 +440,23 @@ export function timeRoughly(minutes: number): { key: string; values: { count: nu
 
 // ---- words ----
 
+/** #2231: " ORD has this name too.", of another feature of the tree that is called so: nobody forbids it, and two pages of one name are easily taken for each other. */
+function alsoCalled(name: string, own: string | null, features: readonly RecoveryFeature[], t: T): string {
+  const key = (words: string) => lowerCase(words.trim())
+  const same = features.filter((f) => f.state === 'in' && key(f.name) === key(name))
+  // the new one is the last of them
+  const other = own === null ? same.at(-2) : same.find((f) => f.id !== own)
+  return other ? ` ${t('specs.recovery.tree.done.sameName', { code: other.code })}` : ''
+}
+
 /** What was done, in one sentence: said after a change, and shown over the tree. `features`: as they are after it. */
 export function doneWords(change: RecoveryTreeFeatureChange, before: readonly RecoveryFeature[], features: readonly RecoveryFeature[], t: T): string {
   const nameOf = (id: string | null) => (features.find((f) => f.id === id) ?? before.find((f) => f.id === id))?.name ?? ''
-  if (change.do === 'add') return t('specs.recovery.tree.done.add', { name: change.name })
+  if (change.do === 'add') return t('specs.recovery.tree.done.add', { name: change.name }) + alsoCalled(change.name, null, features, t)
   const name = before.find((f) => f.id === change.id)?.name ?? ''
   switch (change.do) {
     case 'rename':
-      return change.name === undefined || change.name === name ? t('specs.recovery.tree.done.change', { name }) : t('specs.recovery.tree.done.rename', { before: name, name: change.name })
+      return change.name === undefined || change.name === name ? t('specs.recovery.tree.done.change', { name }) : t('specs.recovery.tree.done.rename', { before: name, name: change.name }) + alsoCalled(change.name, change.id, features, t)
     case 'move': {
       const row = treeRows(features, new Set()).find((r) => r.feature.id === change.id)
       if (!row) return ''

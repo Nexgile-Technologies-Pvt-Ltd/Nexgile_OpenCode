@@ -59,6 +59,12 @@ export function readRecoveryQuery(search: string): RecoveryQuery {
   return { ...(params.get('plan') === 'new' ? { plan: 'new' as const } : {}), run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null, rules: RULE_SHOWN.find((s) => s === params.get('rules')) ?? null }
 }
 
+/** #2231: the address names a run with what no run can have, such as a link that an email cut off: the newest run is not the one it means. */
+export function namesLostRun(search: string): boolean {
+  const run = new URLSearchParams(search).get('run')
+  return Boolean(run) && idOf(run) === null
+}
+
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
   const params = new URLSearchParams(search)

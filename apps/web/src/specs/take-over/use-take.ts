@@ -58,7 +58,7 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
         const now = await client.call('specs.pageTakes.get', { params: { orgId, projectId, takeId: askedFor } })
         if (isOver) return
         setOwn(now)
-        if (!isAtWork(now)) return tell()
+        if (!isAtWork(now)) return
       } catch {
         // it goes on without this page; what is shown stays until somebody answers again
         next = SLOW_MS
@@ -70,7 +70,14 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
       isOver = true
       clearTimeout(timer)
     }
-  }, [askedFor, client, orgId, projectId, tell])
+  }, [askedFor, client, orgId, projectId])
+
+  // the end of it comes from the question above or with the list, which is read again after each event of the project: whichever is first, it is told once (#2231)
+  const wasAtWork = useRef(false)
+  useEffect(() => {
+    if (wasAtWork.current && askedFor === null) tell()
+    wasAtWork.current = askedFor !== null
+  }, [askedFor, tell])
 
   const working = useRef(false)
   const act = async (what: TakeAct, ask: (key: string) => Promise<PageTake>): Promise<void> => {

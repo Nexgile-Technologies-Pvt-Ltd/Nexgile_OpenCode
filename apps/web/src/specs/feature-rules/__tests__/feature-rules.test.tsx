@@ -342,6 +342,10 @@ describe('RUL-2: how far a rule can be relied on', () => {
     expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
     for (const c of [counts, { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 0 }, { read: 1, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 3 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
     expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
+    const isNew = { read: 0, concluded: 8, observed: 0, confirmed: 2, withoutEvidence: 1 }
+    const said = (c: typeof isNew) => en(countsWords(c, true).key, countsWords(c, true).values)
+    expect([said(isNew), said({ ...isNew, withoutEvidence: 0 })]).toEqual(['11 rules: 8 concluded, 2 confirmed, 1 neither', '10 rules: 8 concluded, 2 confirmed'])
+    expect(textOf(list({ state: { status: 'ready', value: { ...marked(), certainty: isNew, withoutCode: true } } }))).toContain('11 rules: 8 concluded, 2 confirmed, 1 neither')
   })
 
   test('why, who and when, the words of an earlier wording, and what the code says since', () => {
@@ -382,6 +386,15 @@ describe('RUL-2: how far a rule can be relied on', () => {
     expect(further({ told: 1 })).toContain('≈ Concluded: it goes further than its source')
     expect(further({ told: 1 })).toContain('Why: The brief names no day.')
     for (const evidence of [{}, { told: 1, pieces: 1 }]) expect(further(evidence)).toContain('≈ Concluded, not read in the code')
+    // #2231: in a project without code "no code named" stood beside every criterion that a person wrote
+    const isNew = (o: Partial<FeatureRuleCertainty>) => textOf(render(createElement(RuleCertaintyState, { certainty: certainty({ evidence: NONE, ...o }), marked: true, withoutCode: true, date: String })))
+    expect(isNew({ state: 'without_evidence' })).toBe('○ Neither concluded nor confirmed, and no source is named for it')
+    expect(isNew({ state: 'without_evidence', evidence: { ...NONE, told: 1 } })).toBe('◆ A source says it. Nobody confirmed it yet')
+    expect(isNew({ state: 'concluded', reason: 'The brief names no day.' })).toBe('≈ Concluded by the agent Why: The brief names no day.')
+    for (const state of RULE_CERTAINTIES.filter((s) => s !== 'read' && s !== 'observed')) expect(isNew({ state })).not.toContain('code')
+    const both = [certainty({ state: 'without_evidence', evidence: NONE }), certainty({ state: 'concluded', evidence: NONE })].map((c, i) => ({ ...reworded.items[0]!, id: `r${i}`, certainty: c }))
+    expect(ruleMarksOf({ ...reworded, items: both }, t).map((m) => m.text)).toEqual(['no code named', 'concluded'])
+    expect(ruleMarksOf({ ...reworded, items: both, withoutCode: true }, t).map((m) => m.text)).toEqual(['concluded'])
     // DBR-7: read in a test alone, in a test beside the code, and a test that somebody switched off since
     const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
     expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')

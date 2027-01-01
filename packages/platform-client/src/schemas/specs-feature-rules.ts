@@ -237,6 +237,8 @@ export const FeatureRuleList = z.strictObject({
   }),
   /** RUL-2: of the rules in the text; null while `specs.rule_certainty` is off. */
   certainty: RuleCertaintyCounts.nullable(),
+  /** #2231: the project has no code, and nobody read or saw any rule of this feature: that no code is named for a rule says nothing here. Absent for any other, while `specs.rule_certainty` is off, and from an older server. */
+  withoutCode: z.literal(true).optional(),
   /** DBR-3.2: what the agent's answer to one **Why?** costs, in US dollars; only for who may ask. */
   whyPrice: AgentPrice.optional(),
 })

@@ -171,7 +171,7 @@ export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; 
   const { t } = useTranslation()
   const id = useId()
   if (!rules) return null
-  const counts = countsWords(rules.counts)
+  const counts = countsWords(rules.counts, rules.withoutCode)
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-rules={rules.features}>
       <BlockHeading id={id}>{t('specs.project.rules.title')}</BlockHeading>

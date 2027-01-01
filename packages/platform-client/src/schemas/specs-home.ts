@@ -644,8 +644,8 @@ export const ProjectHome = z.strictObject({
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),
   areas: ProjectAreas.nullable(),
-  /** RUL-2: how far the rules of the project's features can be relied on: the sum of what their documents say. Null while nobody said anything of them. */
-  rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).nullable(),
+  /** RUL-2: how far the rules of the project's features can be relied on: the sum of what their documents say. Null while nobody said anything of them. `withoutCode`: as in the list of a feature's rules. */
+  rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts, withoutCode: z.literal(true).optional() }).nullable(),
   /** TRC-7: how many of the project's requirements have a source; null while there is none, or it is switched off. */
   sources: SourceCounts.nullable(),
   /** SHL-2: the five numbers. Optional: a server that is older than the page does not send them. */

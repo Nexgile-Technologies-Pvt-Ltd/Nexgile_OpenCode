@@ -787,7 +787,8 @@ system, such as the overview, stand below **Whole system**.
   - **A press on a part** marks it, or opens it when it has pieces, and the card has its text, features, flags, work, tests and code with their numbers.
   - **Say where it lives**, for whoever may edit the page: carry the mark with the mouse to another part, or from the line under the picture that has the features that are not on the map yet; or tick
     the parts in a list, which is also the way with the keys and with a finger (a finger moves the map). A note says what changed, with **Undo**.
-  - The list has the features under each row, the text a section "What lives where", and the picture that is saved or printed the same marks.
+  - The list has the features under each row, the text a section "What lives where" (the documents below it wait for it a moment, so that nothing
+    moves), and the picture that is saved or printed the same marks.
   - When the features cannot be read, the parts are there with a note and Retry; when they take longer than a moment, the parts are drawn before them.
 - **On a phone** the bar has the name of the page and one menu, with Map, List and Text, what can be taken away, and **Update from the code**.
 - **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
