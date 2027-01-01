@@ -244,6 +244,7 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
     content: {
       id: idFrom(`${from.id} ${role ?? ''} ${to.id}`, 'link'),
       title: upTo(`${from.title} → ${to.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+      ...(link.reason === 'texts' && { description: 'There is one row for each language. Choose one of them.' }),
       from: { object: from.id, fields: fromFields },
       to: { object: to.id, fields: toFields },
       many: link.many,
@@ -275,11 +276,12 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     together: `They belong to the same tables as the key of the other table.`,
     key_part: `"${column}" is a part of the key of its table, and only one other table has a column of this name.`,
     same_number: `"${column}" has the name of a number of the other table to which one more table points.`,
+    texts: `The other table has one row for each language, and "${column}" is the other part of its key.`,
     values: 'No name speaks for it, only the values.',
     none: '',
   }
   const share = link.matches ? shareOf(link.matches) : null
-  const isOneWitness = link.how === 'model' || link.reason === 'values' || link.many === 'both'
+  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts')
   const missing = link.matches ? link.matches.values - link.matches.found : 0
   const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
   return {
