@@ -86,6 +86,37 @@ describe('a question over two systems', () => {
     expect(await offers(null)).toContain('Billed in the North')
     for (const away of [w.erp.id, w.crm.id]) expect(await offers(away)).not.toContain('Billed in the North')
   })
+  test('a table that the map left out is not offered under the name of a thing that only the source has which is away', async () => {
+    // ERP has a table "carriers" that the map does not know, and the thing of this name is one of the CRM
+    await w.write('thing/carrier', { title: 'Carrier', in: { crm: { object: 'complaint', key: 'id', zeros: 'none' } } })
+    await w.approve('thing/carrier')
+    onTestFinished(async () => { await w.map(w.admin, 'POST', '/entries/thing/carrier', { decision: 'stop', revision: (await w.map(w.admin, 'GET', '/entries/thing/carrier')).revision, note: 'Made up' }) })
+    const offers = async (sourceAway: string) => {
+      model.reset(first([withMap({ unit: 'EUR' })]))
+      const by: DataEnv = { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
+        ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(sourceAway)) throw new SqlFailure('not_sent', 'not_reachable', 'connect ECONNREFUSED 10.0.0.1:5432', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }
+        : Reflect.get(target, key)) }) }
+      const { answer } = await ask('What is the turnover of our carriers with an open complaint?', { by })
+      expect(answer).toMatchObject({ result: 'no', no: { why: 'away' } })
+      await w.x.halfAMinute()
+      return answer!.closest.map(({ text }) => text)
+    }
+    const withoutCrm = await offers(w.crm.id)
+    expect([withoutCrm.length > 0, withoutCrm.filter((text) => /carrier/i.test(text))]).toEqual([true, []])
+  })
+  test('whoever may see no row of a table is offered nothing that reads it, neither at the start nor in the place of a number, and the open tables of the same source are', async () => {
+    const offered = async (who: Person) => ((await app.call(who, 'GET', `/api/v1/orgs/${w.x.A}/company-map/ask`)).body as { examples: Array<{ text: string }> }).examples.map(({ text }) => text)
+    const before = await offered(w.editor)
+    expect(before).toContain('Turnover')
+    const open = (name: string) => ({ schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })
+    await w.set(w.erp, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'invoices', sees: 'own', column: 'customer_no', is: 'field', field: 'customer' }, ...['debtors', 'old_customers', 'carriers', 'offices'].map(open)] } })
+    const after = await offered(w.editor)
+    expect([after.length > 0, after.filter((text) => /turnover|invoice/i.test(text))]).toEqual([true, []])
+    model.reset(first([withMap({ unit: 'EUR' })]))
+    const { answer } = await ask('What is the turnover of our debtors with an open complaint?')
+    expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'closed' } })
+    expect([answer!.closest.length > 0, answer!.closest.filter(({ text }) => /turnover|invoice/i.test(text))]).toEqual([true, []])
+  })
   test('a table that one of the two needs was renamed: nothing of that source is offered in the place of the number, also when the same is asked again', async () => {
     const renamed: DataEnv = { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
       ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(w.erp.id)) throw new SqlFailure('refused', 'no_table', 'relation "sales.invoices_of_2026" does not exist', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }

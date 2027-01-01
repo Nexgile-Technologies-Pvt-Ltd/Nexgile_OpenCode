@@ -161,19 +161,20 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     if (ending.no?.why === 'changed' || ending.no?.why === 'stopped') {
       await inOrg('offers_anew', async (tx) => {
         const { sources } = await sourcesFor(tx, asker, row.question, now(), q.mapAt)
-        ;[offered, asks] = [await offersFor(tx, asker, sources, row.question), sources]
+        ;[offered, asks] = [await offersFor(tx, asker, sources, now(), row.question), sources]
       })
     }
-    const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(ending.no, broken ?? (ending.no.why === 'away' ? ending.connection?.name : undefined))) : [])).filter(({ connection }) => open.has(connection))
+    const without = ending.no ? (ending.no.source ?? broken ?? (ending.no.why === 'away' ? ending.connection?.name : undefined)) : undefined
+    const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(without), without) : [])).filter(({ connection }) => open.has(connection))
     deps.logger.info('A question to the company map was answered', { event: 'company_map.asked', org_id: orgId, question_id: id, result: ending.result, rounds: took.rounds, is_again: ending.isAgain === true, ms: Math.round(performance.now() - begun) })
     q.emit({ answer: answerOf(row, { ...ending, closest }) })
   }
   /** What has an answer where this question has none: nothing of the source that is away, or that is not any more what it was. */
-  const besideNo = ({ source }: NonNullable<MapAnswer['no']>, broken: string | undefined) => { const without = source ?? broken; return nearest(without === undefined ? offered : offered.filter((offer) => isWithout(without, offer))) }
+  const besideNo = (without: string | undefined) => nearest(without === undefined ? offered : offered.filter((offer) => isWithout(without, offer)))
   const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
     id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
   })
-  const closestOf = async (sources: readonly Source[], closest: MapAskExample[]): Promise<MapAskExample[]> => (closest.some(({ kind }) => kind === 'table') ? inOrg('closest', (tx) => inNamesOfMap(tx, asker, sources, closest, now())) : closest)
+  const closestOf = async (sources: readonly Source[], closest: MapAskExample[], without?: string): Promise<MapAskExample[]> => (closest.some(({ kind }) => kind === 'table') ? inOrg('closest', (tx) => inNamesOfMap(tx, asker, sources, closest, now(), without)) : closest)
   /** The question stays in the list, to be asked once more. */
   async function fail(why: Failing): Promise<void> {
     if (isHeld) {
@@ -240,7 +241,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const chosen = q.isMeasured ? undefined : await chosenWords(tx, userId)
       return { map: await toldOfMap(env, tx, askingMap, { words }, chosen), mark: await markOfMap(tx, sources, q.mapAt, chosen) }
     })
-    const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
+    const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, now(), row.question))
     ;[offered, asks] = [offers, sources]
 
     // CMP-8: what gives no answer now says why, and no model looks for another way to it
@@ -266,7 +267,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         // it ended: its number is counted again, and the rest is asked anew
         if (current.state === 'none') {
           const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, current.question, now(), q.mapAt))
-          const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, current.question))
+          const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, now(), current.question))
           q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: await closestOf(sources, nearest(offers)), isAgain: true }) })
           return null
         }
