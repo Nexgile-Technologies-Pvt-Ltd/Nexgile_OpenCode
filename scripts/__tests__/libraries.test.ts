@@ -163,9 +163,9 @@ describe('the packages of npm, built', () => {
   })
 
   test.each([
-    ...['ngp', 'ngs', 'ngat', 'ngrt', 'ngac', 'ngdc', 'nrb', 'nrs', 'nfs', 'nfa', 'nfb', 'nxs', 'nxkp', 'nxr', 'nxp', 'nxd', 'whsec'].map((kind) => [`${kind}_${'a1B-'.repeat(10)}`, 'a token of Nexgile']),
-    ...['sk-ant-api03-', 'sk-proj-', 'sk-', 'AIza', 'fm2_'].map((begin) => [`${begin}${'a1B2c'.repeat(9).slice(0, begin === 'AIza' ? 35 : 45)}`, 'a key of a cloud or of a model']),
-  ])('%.5s… in a package is found, and the message does not repeat it', (key, what) => {
+    ...['ngp', 'ngs', 'ngat', 'ngrt', 'ngac', 'ngdc', 'nrb', 'nrs', 'nfs', 'nfa', 'nfb', 'nxs', 'nxkp', 'nxr', 'nxp', 'nxd', 'whsec'].map((kind) => [`${kind}_`, `${kind}_${'a1B-'.repeat(10)}`, 'a token of Nexgile']),
+    ...['sk-ant-api03-', 'sk-proj-', 'sk-', 'AIza', 'fm2_'].map((begin) => [begin, `${begin}${'a1B2c'.repeat(9).slice(0, begin === 'AIza' ? 35 : 45)}`, 'a key of a cloud or of a model']),
+  ])('a key that begins with %s is found, and the message does not repeat it', (_, key, what) => {
     const problems = after('npm-runtime', (files) => files.set('package/dist/index.js', bytes(`const key = "${key}"`))).join('\n')
     expect(problems).toContain(`holds ${what}`)
     expect(problems).not.toContain(key!)
