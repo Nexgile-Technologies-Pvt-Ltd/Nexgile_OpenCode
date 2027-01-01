@@ -174,7 +174,7 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
       }
       await field.fill('a lot')
       await page.keyboard.press('Enter')
-      await raise(page).getByText('Enter an amount from $1.00').waitFor()
+      await raise(page).getByText('Enter an amount from $1.00').first().waitFor()
       expect(await calls(page)).toEqual([])
       expect(await raise(page).locator('[data-recovery-save]').innerText()).toBe('Save and go on')
       await field.fill('6.45')
