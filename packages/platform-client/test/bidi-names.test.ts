@@ -66,6 +66,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.demandLists\.fillWorkbook |^specs\.rehearsals\.create checks/, 'a sheet of the file, or a check of the document, that is looked up'],
       [/ expected\./, 'the settings as the person had them: compared with the stored ones, never stored (specs/__tests__/settings-together.integration.ts)'],
       [/^specs\.phases\.update was\./, 'the phase as the person had it: compared with the stored one, never stored (work-items/__tests__/views.integration.ts)'],
+      [/^studio\.(groups\.update|projects\.update|runtimes\.rename|tests\.updateSet) was\./, 'what the person saw there: compared with the stored name, never stored (studio/meanwhile.ts)'],
       [/^specs\.projectDocs\.update from\./, 'the title and the name as the page showed them: compared with the stored ones, never stored'],
       [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
       [/^companyMap\.(drafts|compare) /, 'what a program found: one with such a sign anywhere is left out and counted, so that the others come in (company-map/__tests__/drafts.integration.ts)'],
