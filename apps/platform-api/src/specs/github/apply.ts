@@ -315,12 +315,14 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
  */
 async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings: PrSyncSettings, source: PullRequestSource, isTakenBack: boolean, notifier: SpecsNotifier | undefined): Promise<StatusMove | null> {
   if (!settings.moveItems && !isTakenBack) return null
+  // The lock that every other change of an item takes, and not more. `for update` also waits for whoever only names the item: a cloud run that
+  // reports this pull request at the same moment has written a row that does, and waits for the item, which this transaction has changed already
   const rows = await tx.named('specs.pr_sync.item_for_rules')<ItemForRules>`
     select w.status, w.blocked_source as "blockedSource", w.project_id as "projectId", p.key as "projectKey", w.number, w.assignee_user_id as "assigneeId",
       w.created_by as "createdBy", w.blocked_reason as "blockedReason"
     from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     where w.id = ${itemId} and w.org_id = ${tx.orgId}
-    for update of w`
+    for no key update of w`
   const item = rows[0]
   if (!item) return null
   const prs = await tx.named('specs.pr_sync.item_pr_states')<LinkedRequestState>`

@@ -361,8 +361,11 @@ and such a field is `invalid_data`). Each event is judged on its own:
   threadId, title, data }` as `payload`, kept 30 days) and handed to the sinks of their type, each event in its own
   transaction with them. A sink that throws rolls that event back and rejects it (`invalid_data`, log
   `runner_event_rejected` with `sink_failed: true` and the error message with secrets redacted, cut to 300
-  characters); the others are kept. A database error
-  outside the sinks fails the call (5xx), and the runner sends the batch again.
+  characters); the others are kept. The runner never sends a rejected event again, so what is no fault of the event does
+  not reject it: an event whose sink gave way to another transaction (a deadlock, for example) is taken again at once, up
+  to 4 times (`runner_event_again`). When that does not help, when a sink finds the database away, and on a database error
+  outside the sinks, the call fails (5xx) and the runner sends the batch again; what was stored before counts once. An
+  event that fails so in a sink an hour after it happened is rejected after all, for those behind it wait for it.
 - `userId` is kept only when that person may connect to the workspace (`workspace.connect`: its owner, editors and
   viewers); otherwise it is stored as null and `runner_event_user_dropped` is logged (never the value sent).
 - At most 20 rejections are logged per call (`runner_event_rejected`), then one `runner_event_rejected_more` with
@@ -667,7 +670,7 @@ refused 401`) and keeps answering health, and never prints a token. `GET /stub` 
   `closed` or why it ended), `runner_subscription_dropped`, `runner_watch_dropped`, `runner_github_wake`,
   `runner_github_wake_limited`, `runner_github_wake_refused`, `runner_registered`, `runner_auth_refused`,
   `runner_disk_full`, `runner_protector_key_missing`, `disabled_features_source_failed`,
-  `runner_git_credentials_refused`, `runner_event_rejected`, `runner_event_rejected_more`,
+  `runner_git_credentials_refused`, `runner_event_again`, `runner_event_rejected`, `runner_event_rejected_more`,
   `runner_event_user_dropped`, `runner_control_cleanup`. A token is never logged.
 - Audit: `runner.registered`, `runner.register_refused`, `runner.token_refreshed`, `runner.protector_key_delivered`,
   `secret.delivered`, `git.token.issued` with `runner_instance_id`, and `workspace.started` with reason

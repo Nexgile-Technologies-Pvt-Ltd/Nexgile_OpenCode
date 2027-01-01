@@ -18,9 +18,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import { CLOUD_RUN_LIMITS } from '@nexgile/platform-client'
 import { workItemThreadTask, type StartWorkItemThreadRequest } from '@nexgile/shared/threads/work-items'
+import { answeredOrWaiting } from './helpers/at-once.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
@@ -32,6 +33,8 @@ import { RunnerEventSinks } from '../src/modules/runners/event-sinks.ts'
 import { forgetRunnerWorkspace } from '../src/specs/agent-jobs/runner-workspace.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { specsActivityJobKind } from '../src/specs/activity.ts'
+import { applyPullRequest } from '../src/specs/github/apply.ts'
+import type { FollowedRequest } from '../src/specs/repo-sync/followed-request.ts'
 import { registerSpecsJobs } from '../src/specs/jobs.ts'
 import { addDependency, createWorkItem, removeDependency, unlinkLeftOut, updateWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { registerHandoffJobs } from '../src/handoff/dispatcher.ts'
@@ -317,6 +320,13 @@ const auditOf = async (runId: string) =>
 const callsOf = (channel: string) => runner.calls.filter((x) => x.kind === 'call' && x.channel === channel)
 const startsOf = (runId: string) => starts.filter((s) => (s.input?.item.runId ?? s.task?.runId) === runId)
 const pr = (n: number, state: 'open' | 'draft' | 'merged' | 'closed' = 'open') => ({ url: `https://github.com/${repoName}/pull/${n}`, number: n, state })
+
+/** Pull request `number` of the branch `headRef`, which names `key`, as the Git host's own news of it is applied (specs/github/pr-sync.ts). */
+const fromHost = (tx: OrgTx, number: number, key: string, headRef: string) => {
+  const at = new Date(w.clock.now)
+  const request: FollowedRequest = { number, title: `${key}: the toggle`, body: '', url: `https://github.com/${repoName}/pull/${number}`, state: 'open', headRef, author: 'a-runner', updatedAt: at.toISOString(), mergedAt: null, checks: 'none', review: 'none' }
+  return applyPullRequest(tx, wctx, { id: repoId, provider: 'github', fullName: repoName, installationId: Bun.randomUUIDv7() }, number, request, { rules: true, at })
+}
 
 /** What a merged export leaves for each of its documents (repo-sync/webhook.ts): the text the repository has of it now. */
 async function inRepository(connectionId: string, documentIds: readonly string[]): Promise<void> {
@@ -1364,6 +1374,66 @@ describe('status sync', () => {
     expect((await comments(key)).some((x) => x.body.startsWith('The cloud run finished without a pull request'))).toBe(false)
     expect(w.lines.some((l) => l.includes('handoff.no_pr_checked') && l.includes(run.id) && l.includes('"commented":false'))).toBe(true)
     expect((await auditOf(run.id)).filter((a) => a.action === 'work_item.cloud_run_finished')).toHaveLength(1)
+  })
+
+  test('the runner reports the pull request in the moment in which the Git host does: neither waits for the other for good, and the run has it', async () => {
+    const { key } = await newItem()
+    const run = await running(P.dana, key)
+    await event(run, { state: 'working' })
+    await event(run, { state: 'finished', summary: 'Added the toggle.' })
+    w.clock.now += 2000
+    let report: Promise<unknown> = Promise.resolve()
+    const applied = await w.t.db.withOrg(A, (tx) => {
+      // once the host's news has linked the item and before it moves it, the runner's report comes and waits for the item
+      const paused: OrgTx = { ...tx, named: ((name: string) => {
+        const query = tx.named(name)
+        if (name !== 'specs.pr_sync.item_for_rules') return query
+        return async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          report = event(run, { state: 'finished', summary: 'Added the toggle.', pr: pr(41) })
+          expect(await answeredOrWaiting(w, report)).toBe('waiting')
+          return query(strings, ...(values as never[]))
+        }
+      }) as OrgTx['named'] }
+      return fromHost(paused, 41, key, run.branch!)
+    })
+    await report
+    expect(applied.linked).toEqual([key])
+    const it = await item(key)
+    expect(it.status).toBe('in_review')
+    expect(it.links.filter((l) => l.kind === 'pull_request').map((l) => [l.ref.number, l.origin])).toEqual([[41, 'mention']])
+    expect((await runRow(run.id))!).toMatchObject({ status: 'finished', prUrl: pr(41).url, errorMessage: null })
+  })
+
+  test('a pull request that only the Git host reports, for the workspace went away before it did: the run has it once the wait is over, and nobody is told that there is none', async () => {
+    const { key } = await newItem()
+    const run = await running(P.dana, key)
+    await event(run, { state: 'working' })
+    await event(run, { state: 'finished', summary: 'Added the toggle.' })
+    await w.t.db.withOrg(A, (tx) => fromHost(tx, 42, key, run.branch!))
+    w.clock.now += NO_PR_GRACE_MS + 1000
+    await due(RESYNC_JOB, run.id)
+    expect((await runQueued(RESYNC_JOB)).every((e) => e === null)).toBe(true)
+    expect((await runRow(run.id))!).toMatchObject({ status: 'finished', prUrl: pr(42).url, errorMessage: null })
+    expect((await comments(key)).some((x) => x.body.startsWith('The cloud run finished without a pull request'))).toBe(false)
+    expect((await item(key)).status).toBe('in_review')
+  })
+
+  test("a pull request that names the item and is not the run's: of another branch, or of the branch and older than the run. The run still says that it has none", async () => {
+    const { key } = await newItem()
+    const earlier = await running(P.dana, key)
+    await event(earlier, { state: 'working' })
+    await event(earlier, { state: 'stopped', stopReason: 'person' })
+    await w.t.db.withOrg(A, (tx) => fromHost(tx, 43, key, earlier.branch!))
+    w.clock.now += 60_000
+    const run = await running(P.dana, key)
+    await event(run, { state: 'working', branch: earlier.branch! })
+    await event(run, { state: 'finished', branch: earlier.branch!, summary: 'Nothing to change: the toggle exists.' })
+    await w.t.db.withOrg(A, (tx) => fromHost(tx, 44, key, 'somebody/else'))
+    w.clock.now += NO_PR_GRACE_MS + 1000
+    await due(RESYNC_JOB, run.id)
+    expect((await runQueued(RESYNC_JOB)).every((e) => e === null)).toBe(true)
+    expect((await runRow(run.id))!).toMatchObject({ status: 'finished', prUrl: null })
+    expect((await comments(key)).filter((x) => x.body.startsWith('The cloud run finished without a pull request'))).toHaveLength(1)
   })
 
   test('a thread that finishes without a pull request: one comment with its summary once the wait is over, as the run acting for the person; the status stays', async () => {
