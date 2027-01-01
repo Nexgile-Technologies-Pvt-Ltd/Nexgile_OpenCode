@@ -24,6 +24,23 @@ describe('what is on the screen', () => {
     expect(screen.elements.map(lineOf)).toEqual(['  @e1 [textbox] "Email"', '  @e2 [textbox] "Email" value="mia@notes.test" (focused)', '  @e3 [textbox] "Password" (password)'])
   })
 
+  test('before Android 16 the dump shows a hint as the text of an empty field: the keyboard says which it is for the field with the cursor, and until then it is said', () => {
+    const hints = new Map<string, string>()
+    const field = (id: string, text: string, focused = false) => node({ class: 'android.widget.EditText', text, 'resource-id': `com.example.notes:id/${id}`, clickable: true, focused })
+    const look = (keyboard: string, ...nodes: string[]) => screenOf(`<?xml version='1.0' ?><hierarchy rotation="0">${nodes.join('')}`, keyboard, hints).elements.map(lineOf)
+    const keyboard = (hint: string, app = 'com.example.notes') => `        packageName=com.android.inputmethod.latin\n    hintText=${hint} label=null\n    packageName=${app} autofillId=1 fieldId=2 fieldName=null\n`
+    expect(look('', field('email', 'Email'), field('name', 'Mia'))).toEqual(['  @e1 [textbox] "" value="Email" #email (perhaps only its hint)', '  @e2 [textbox] "" value="Mia" #name (perhaps only its hint)'])
+    // What the keyboard had last in another app says nothing about this field
+    expect(look(keyboard('Search', 'com.example.other'), field('email', 'Email', true))).toEqual(['  @e1 [textbox] "" value="Email" #email (perhaps only its hint, focused)'])
+    expect(look(keyboard('Email'), field('email', 'Email', true), field('name', 'Mia'))).toEqual(['  @e1 [textbox] "Email" #email (focused)', '  @e2 [textbox] "" value="Mia" #name (perhaps only its hint)'])
+    expect(look(keyboard('null'), field('email', 'mia@notes.test'), field('name', 'Mia', true))).toEqual(['  @e1 [textbox] "Email" value="mia@notes.test" #email', '  @e2 [textbox] "" value="Mia" #name (focused)'])
+    // and it is known from then on
+    expect(look('', field('email', 'Email'), field('name', 'Mia'))).toEqual(['  @e1 [textbox] "Email" #email', '  @e2 [textbox] "" value="Mia" #name'])
+    // Rows with one id for all their fields: what one says holds for that one alone
+    expect(look(keyboard('First name'), field('row', 'First name', true), field('row', 'Last name'))).toEqual(['  @e1 [textbox] "First name" #row (focused)', '  @e2 [textbox] "" value="Last name" #row (perhaps only its hint)'])
+    expect(look('', field('row', 'Last name'))).toEqual(['  @e1 [textbox] "" value="Last name" #row (perhaps only its hint)'])
+  })
+
   test('other kinds, their states, words with signs of XML, and parts without a size', () => {
     const screen = dump(
       node({ class: 'com.google.android.material.materialswitch.MaterialSwitch', text: 'Dark &amp; quiet', checkable: true, checked: true }),

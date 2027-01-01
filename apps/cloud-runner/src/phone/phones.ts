@@ -356,7 +356,7 @@ export class WorkspacePhones implements IPhonesHost {
     const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
     const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
     await phone.prepare()
-    await phone.settings()
+    if ((await phone.settings()).hasNetwork) await phone.isConnected()
     return phone
   }
 

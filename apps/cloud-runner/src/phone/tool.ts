@@ -342,7 +342,8 @@ export class PhoneTool implements PhoneToolHost {
     if (element.isPassword) return `${PASSWORD_FILL_MARKER} ${ref}`
     const now = sameElement({ ...EMPTY, elements: [element] }, element.ref, await turn.device.screen())
     if (now && (now.value ?? '') !== text.replace(/\s+/g, ' ').trim()) return `Typed into ${element.ref}, and it holds ${JSON.stringify(now.value ?? '')} now.`
-    return `Filled ${lineOf({ ...element, value: text }).trim()}.`
+    // Once it has the cursor a field's own name can be known that was not before
+    return `Filled ${lineOf({ ...element, name: now?.name || element.name, value: text, isPerhapsHint: undefined }).trim()}.`
   }
 
   private readonly type = async (turn: Turn, words: string[]): Promise<string> => {
@@ -383,8 +384,7 @@ export class PhoneTool implements PhoneToolHost {
   private async act(turn: Turn, asked: unknown, done: string, example: string): Promise<string> {
     const action = phoneAction(asked)
     if (!action) throw new Error(`The phone cannot do this. Example: ${example}`)
-    await turn.phone.act(action)
-    return done
+    return (await turn.phone.act(action)) ?? done
   }
 
   private readonly back = (turn: Turn): Promise<string> => this.act(turn, { do: 'back' }, 'Went back.', 'back')
