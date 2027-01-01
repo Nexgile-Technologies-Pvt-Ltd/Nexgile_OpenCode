@@ -146,13 +146,16 @@ describe('what somebody does meanwhile', () => {
     await end(id)
     late(response(line({ answer: answer(id, { seconds: 1 }) })))
     await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(now(id).answer!.seconds).toBe(2)
+    expect(now(id)).toMatchObject({ state: 'done', answer: { seconds: 2 }, problem: null })
   })
   test('deleted: it is gone from the page, its request ends, and the page does not open with it', async () => {
-    const { book } = bookOf([() => response('hangs')], { quietMs: 5_000 })
+    const { book, sent } = bookOf([() => response('hangs')], { quietMs: 5_000 })
     const id = book.ask('How many?')
     book.last = id
+    await Promise.resolve()
+    expect(sent[0]!.signal.aborted).toBe(false)
     book.forget([id])
+    expect(sent[0]!.signal.aborted).toBe(true)
     expect(book.snapshot().size).toBe(0)
     expect(book.last).toBeNull()
   })
@@ -175,16 +178,28 @@ describe('what somebody does meanwhile', () => {
     expect((await end(id)).question).toBe('How many customers?')
     expect(sent.map(({ body }) => body)).toEqual([{ id, timeZone: 'Europe/Berlin' }])
   })
+  test('asked again after an answer it goes by its id alone, and after a failure with its words, which the platform may not have', async () => {
+    const { book, sent, end } = bookOf([({ body }) => response(line({ answer: answer(body.id) })), () => response(line({ error: 'limited' })), ({ body }) => response(line({ answer: answer(body.id) }))])
+    const id = book.ask('How many customers do we have?')
+    await end(id)
+    book.again(id)
+    expect((await end(id)).state).toBe('failed')
+    book.again(id)
+    expect((await end(id)).state).toBe('done')
+    expect(sent.map(({ body }) => body.question)).toEqual(['How many customers do we have?', undefined, 'How many customers do we have?'])
+  })
 })
 
 describe('the rules for messages', () => {
   const key = 'k'.repeat(43)
   const found = 'f'.repeat(22)
+  const other = 'o'.repeat(22)
   test('one that asks first: the words wait, go on with the word of the person, and are not asked about again in a follow-up', async () => {
     const of = '00000000-0000-4000-8000-0000000000ab'
     const { book, sent, end } = bookOf([
       () => response(line({ ruled: 'asks', of, asked: [found], key, rules: ['Addresses'] })),
       ({ body }) => response(line({ ruled: 'kept', did: 'let_through', message: 'Is ana@lumina.test a customer?', key, through: [found], rules: ['Addresses'] }), line({ answer: answer(body.id) })),
+      ({ body }) => response(line({ ruled: 'kept', did: 'let_through', message: body.question!, key, through: [other], rules: ['Addresses'] }), line({ answer: answer(body.id, { follows: body.follows ?? null }) })),
       ({ body }) => response(line({ answer: answer(body.id, { follows: body.follows ?? null }) })),
     ])
     const id = book.ask('Is ana@lumina.test a customer?')
@@ -192,8 +207,12 @@ describe('the rules for messages', () => {
     book.answerRule(id, true)
     expect(await end(id)).toMatchObject({ state: 'done', underRules: { did: 'let_through', rules: ['Addresses'] } })
     expect(sent[1]!.body.rules).toEqual({ key, through: [], said: { of, goesOn: true, asked: [found] } })
-    await end(book.ask('And now?', { follows: id }))
+    const next = book.ask('And now ben@lumina.test?', { follows: id })
+    await end(next)
     expect(sent[2]!.body.rules).toEqual({ key, through: [found] })
+    // what was let through there is known beside what was let through here
+    await end(book.ask('And both?', { follows: next }))
+    expect(sent[3]!.body.rules).toEqual({ key, through: [found, other] })
   })
   test('the person takes it back: nothing goes', async () => {
     const { book, sent, end, now } = bookOf([() => response(line({ ruled: 'asks', of: '00000000-0000-4000-8000-0000000000ab', asked: [], key, rules: ['Addresses'] }))])
@@ -209,9 +228,19 @@ describe('the rules for messages', () => {
   })
 })
 
-test('a stream that somebody left is not read on', async () => {
+test('a stream that somebody left is not read on, and whoever sends it hears that', async () => {
   const stop = new AbortController()
-  const reading = readLines(response('\n', 'hangs'), stop.signal, { onStep: () => {}, onRules: () => {}, quietMs: 30 })
-  stop.abort()
-  await expect(reading).rejects.toThrow()
+  let isLeft = false
+  const stream = new Response(new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      controller.enqueue(new TextEncoder().encode(line({ step: { do: 'read', source: null } })))
+    },
+    cancel() { isLeft = true },
+  }, { highWaterMark: 0 }))
+  const steps: unknown[] = []
+  const reading = readLines(stream, stop.signal, { onStep: (step) => { steps.push(step); stop.abort(new Error('left')) }, onRules: () => {}, quietMs: 2_000 })
+  await expect(reading).rejects.toThrow('left')
+  expect(steps).toHaveLength(1)
+  expect(isLeft).toBe(true)
 })
