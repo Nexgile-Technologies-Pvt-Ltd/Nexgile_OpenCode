@@ -153,8 +153,11 @@ export function InOtherWords({ words, children }: { words(texts: Texts): Texts; 
 export function FromHere({ children }: { children: ReactNode }) {
   const shared = useConsole()
   usePlace()
-  const { pages } = shared.address
-  const own = useMemo<Shared>(() => ({ ...shared, address: shared.address.ofPage() }), [shared, pages])
+  const { address: everywhere } = shared
+  const { pages } = everywhere
+  // another language is no other page: what reads the address again when it is another one would forget what was chosen a moment ago
+  const address = useMemo(() => everywhere.ofPage(), [everywhere, pages])
+  const own = useMemo<Shared>(() => ({ ...shared, address }), [shared, address])
   return <Context.Provider value={own}>{children}</Context.Provider>
 }
 
