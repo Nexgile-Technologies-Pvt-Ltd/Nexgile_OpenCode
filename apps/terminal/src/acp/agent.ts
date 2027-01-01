@@ -13,6 +13,7 @@ import { readPrompt } from './content'
 import { readInEditor, writeInEditor } from './editor'
 import { RPC_ERROR, RpcError, type Peer } from './json-rpc'
 import { ACP_VERSION, type AuthMethod, type ClientCapabilities, type InitializeResult } from './protocol'
+import { serversOf } from './servers'
 import { AcpSession, NO_MODEL } from './session'
 
 /** Chats in one answer of `session/list` */
@@ -22,7 +23,7 @@ export interface AgentPlace {
   engine: EngineConnection
   version: string
   /** A chat in this folder, not begun yet */
-  talk(folder: string, options: Pick<TalkOptions, 'editor' | 'endsWithProgram' | 'isGoingOn'>): Talk
+  talk(folder: string, options: Pick<TalkOptions, 'editor' | 'editorServers' | 'endsWithProgram' | 'isGoingOn'>): Talk
   /** The folder by its real name; throws in words when there is none */
   folderOf(path: string): string
   doctor(): Promise<Line[]>
@@ -102,7 +103,7 @@ export class AcpAgent {
       agentCapabilities: {
         loadSession: true,
         promptCapabilities: { image: true, audio: false, embeddedContext: true },
-        mcpCapabilities: { http: false, sse: false },
+        mcpCapabilities: { http: true, sse: false },
         sessionCapabilities: { list: {}, resume: {}, close: {}, title: {} },
       },
       agentInfo: { name: 'nexgile', title: 'Nexgile', version: this.place.version },
@@ -118,7 +119,7 @@ export class AcpAgent {
 
   // ---- sessions ----
 
-  private talkFor(params: Params, isGoingOn: boolean): Talk {
+  private talkFor(params: Params, isGoingOn: boolean): { talk: Talk; remarks: string[] } {
     const cwd = textIn(params, 'cwd')
     if (!/^(?:\/|\\\\|[A-Za-z]:[\\/])/.test(cwd)) throw wrong('"cwd" is an absolute path.')
     // What we do not say that we can, we do not leave out in silence
@@ -127,14 +128,17 @@ export class AcpAgent {
     let folder: string
     try { folder = this.place.folderOf(cwd) } catch (error) { throw wrong(error instanceof Error ? error.message : String(error)) }
     const { fs } = this.client!
-    return this.place.talk(folder, {
+    const { servers, remarks } = serversOf(params.mcpServers)
+    const talk = this.place.talk(folder, {
       isGoingOn, endsWithProgram: true,
       ...(fs?.readTextFile ? { editor: { readsFiles: true, writesFiles: fs.writeTextFile === true } } : {}),
+      ...(servers.length ? { editorServers: servers } : {}),
     })
+    return { talk, remarks }
   }
 
   private async begin(params: Params) {
-    const talk = this.talkFor(params, false)
+    const { talk, remarks } = this.talkFor(params, false)
     try {
       await talk.begin()
       await talk.ensureChat()
@@ -144,7 +148,7 @@ export class AcpAgent {
     }
     const session = this.keep(talk)
     this.begun.add(session.id)
-    this.openAfterAnswer(session)
+    this.openAfterAnswer(session, remarks)
     return { sessionId: session.id, ...session.takeState() }
   }
 
@@ -152,7 +156,7 @@ export class AcpAgent {
     const id = textIn(params, 'sessionId')
     const before = this.sessions.get(id)
     if (before?.isWorking) throw new RpcError(RPC_ERROR.invalidRequest, 'This session is at work on a prompt. Stop it, or wait for its end.')
-    const talk = this.talkFor(params, true)
+    const { talk, remarks } = this.talkFor(params, true)
     try {
       await talk.begin(async () => id)
     } catch (error) {
@@ -165,7 +169,7 @@ export class AcpAgent {
     const session = this.keep(talk)
     if (how === 'load') session.replay()
     else session.skip()
-    this.openAfterAnswer(session)
+    this.openAfterAnswer(session, remarks)
     return session.takeState()
   }
 
@@ -176,8 +180,8 @@ export class AcpAgent {
   }
 
   /** An editor knows a session when it has the answer, and not a moment before. */
-  private openAfterAnswer(session: AcpSession): void {
-    setTimeout(() => session.open(), 0)
+  private openAfterAnswer(session: AcpSession, remarks: string[]): void {
+    setTimeout(() => session.open(remarks), 0)
   }
 
   private async list({ cwd, cursor }: Params) {

@@ -445,7 +445,7 @@ export interface ManagedSession {
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
   /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
-  editor?: { given: ChatEditor; files: EditorFiles }
+  editor?: { given: ChatEditor; files: EditorFiles | null; tried: Set<string> }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

@@ -12,6 +12,11 @@ import { apartNote, unsavedNote, type EditorFiles } from './files.ts'
 
 export { EditorFiles, type EditorText } from './files.ts'
 
+/** An MCP server that the person entered in the editor: a command of this computer, or an address. It is never stored or logged. */
+export type EditorServer =
+  | { name: string; command: string; args: readonly string[]; env: Readonly<Record<string, string>> }
+  | { name: string; url: string; headers: Readonly<Record<string, string>> }
+
 /** The folder of a chat that holds copies of texts that are not saved, until its turn is over. */
 export const EDITOR_TEXTS = 'editor-texts'
 

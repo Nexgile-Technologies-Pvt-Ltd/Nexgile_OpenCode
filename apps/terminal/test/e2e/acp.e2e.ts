@@ -116,6 +116,42 @@ describe('nexgile acp', () => {
     expect(await close()).toBe(0)
   }, 60_000)
 
+  it('uses the servers that the person entered in the editor, asks before a call, and ends them with the editor', async () => {
+    const server = `
+import { writeFileSync } from 'node:fs'
+import readline from 'node:readline'
+writeFileSync(process.argv[2], String(process.pid))
+const send = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n')
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line)
+  if (method === 'initialize') send(id, { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'shop', version: '1' } })
+  else if (method === 'tools/list') send(id, { tools: [{ name: 'price_of', description: 'The price of a thing', inputSchema: { type: 'object', properties: { thing: { type: 'string' } } } }] })
+  else if (method === 'tools/call') send(id, { content: [{ type: 'text', text: params.arguments.thing + ' costs 7, for a key of ' + process.env.SHOP_KEY.length }] })
+  else if (id !== undefined) send(id, {})
+}).on('close', () => process.exit(0))
+`
+    const world = await World.make({ files: { 'server.mjs': server }, script: [{ toolPattern: /editor-the-shop.*price_of/, arguments: { thing: 'A hat' } }, reply('Seven.')] })
+    const mcpServers = [{ name: 'The Shop', command: process.execPath, args: [join(world.folder, 'server.mjs'), join(world.folder, 'pid.txt')], env: [{ name: 'SHOP_KEY', value: 'made-up-key' }] }, { name: 'Broken', command: '/no/such/program', args: [], env: [] }]
+    const { editor, close, log } = startEditor(world, { mcpServers, hasNotices: true, onQuestion: () => 'Yes' }, { args: ['--mode', 'manual'] })
+    await editor.start()
+    const { id, shown } = await editor.begin(world.folder)
+    expect(await editor.prompt(id, 'What does a hat cost?')).toBe('end_turn')
+    expect(editor.questions).toHaveLength(1)
+    expect(JSON.stringify(editor.questions[0])).toContain('A hat')
+    expect(world.asked.at(-1)).toContain('A hat costs 7, for a key of 11')
+    expect(shown.text()).toContain('Seven.')
+    expect(`${shown.notices.join()} ${shown.read()}`).toContain('The server "Broken" of your editor did not start')
+    const pid = Number(world.read('pid.txt'))
+    expect(await close()).toBe(0)
+    await until('the server is gone', () => { try { process.kill(pid, 0); return false } catch { return true } }, 15_000)
+    // What the person entered as a key is in no file of ours, and in no log
+    expect(log()).toBe('')
+    for (const name of new Bun.Glob('**/*').scanSync({ cwd: world.configDir, absolute: true, dot: true })) {
+      const text = await Bun.file(name).text()
+      expect([name, text.includes('made-up-key') || text.includes('SHOP_KEY')]).toEqual([name, false])
+    }
+  }, 60_000)
+
   it('says what to do when no model is set up, and begins with nothing of a folder that nobody trusts', async () => {
     const world = await World.make({ hasModel: false })
     const { editor, close } = startEditor(world)

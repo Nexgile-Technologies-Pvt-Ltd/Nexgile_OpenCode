@@ -121,7 +121,7 @@ describe('the beginning', () => {
   it('says what it can do, and answers an editor of another version with its own', async () => {
     const { editor } = join()
     const answer = await editor.start()
-    expect(answer).toMatchObject({ protocolVersion: 1, agentInfo: { name: 'nexgile' }, agentCapabilities: { loadSession: true, promptCapabilities: { image: true, embeddedContext: true }, sessionCapabilities: { list: {}, resume: {}, close: {} } } })
+    expect(answer).toMatchObject({ protocolVersion: 1, agentInfo: { name: 'nexgile' }, agentCapabilities: { loadSession: true, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: true, embeddedContext: true }, sessionCapabilities: { list: {}, resume: {}, close: {} } } })
     for (const protocolVersion of [0, 2]) expect(await editor.request('initialize', { protocolVersion })).toMatchObject({ protocolVersion: 1 })
   })
 
@@ -865,5 +865,44 @@ describe('the texts of the editor', () => {
   it('say why when the editor cannot save', async () => {
     const { engine, id } = await begun({ files: new Map(), onRequest: () => { throw new Error('The file is locked.') } })
     await expect(Promise.resolve(engine.services.get(CLIENT_EDITOR_WRITE)!(id, '/work/shop/a.ts', 'x'))).rejects.toThrow('The file is locked.')
+  })
+})
+
+describe('the servers of the editor', () => {
+  const shop = { name: 'Shop', command: '/bin/shop', args: ['--fast'], env: [{ name: 'KEY', value: 'x' }] }
+  const wiki = { type: 'http', name: 'Wiki', url: 'https://wiki.test/mcp', headers: [{ name: 'Authorization', value: 'Bearer x' }] }
+
+  it('go to the engine with each chat, begun, loaded or gone on with', async () => {
+    const { engine, editor } = join({ mcpServers: [shop, wiki] })
+    await editor.start()
+    const { id, shown } = await editor.begin('/work/shop')
+    engine.sessions.set('old', { id: 'old', messages: [], isProcessing: false, lastMessageAt: 1, workingDirectory: '/work/shop' } as never)
+    await editor.load('old', '/work/shop')
+    await editor.load('old', '/work/shop', 'session/resume')
+    const editorServers = [{ name: 'Shop', command: '/bin/shop', args: ['--fast'], env: { KEY: 'x' } }, { name: 'Wiki', url: 'https://wiki.test/mcp', headers: { Authorization: 'Bearer x' } }]
+    expect(engine.called(RPC_CHANNELS.terminalProgram.SHELL).map(([chat, , options]) => [chat, options])).toEqual([id, 'old', 'old'].map((chat) => [chat, { endsWithClient: true, editorServers }]))
+    await Bun.sleep(30)
+    expect(shown.text()).toBe('')
+  })
+
+  it('that speak the older way are named to the person, and the chat begins all the same', async () => {
+    const { editor } = join({ mcpServers: [{ type: 'sse', name: 'Old one', url: 'https://old.test/sse', headers: [] }] })
+    await editor.start()
+    const { shown } = await editor.begin('/work/shop')
+    await until('the words', () => shown.read().includes('The server "Old one" of your editor is not used here'))
+    const beside = join({ hasNotices: true, mcpServers: [{ type: 'sse', name: 'Old one', url: 'https://old.test/sse', headers: [] }] })
+    await beside.editor.start()
+    const other = await beside.editor.begin('/work/shop')
+    await until('the notice', () => other.shown.notices.length)
+    expect(other.shown.text()).toBe('')
+  })
+
+  it('that are written in no way that the protocol knows are refused', async () => {
+    const { engine, editor } = join()
+    await editor.start()
+    for (const mcpServers of ['x', [null], [{ command: '/bin/x' }], [{ name: 'x' }], [{ name: 'x', url: 'file:///etc/passwd' }], [{ name: 'x', command: 'y', args: [1] }], [{ name: 'x', command: 'y', env: { KEY: 'x' } }], [{ name: 'x', command: 'y', env: [{ name: 'KEY' }] }]]) {
+      await expect(editor.request('session/new', { cwd: '/work/shop', mcpServers }, { isChecked: false })).rejects.toMatchObject({ code: RPC_ERROR.invalidParams })
+    }
+    expect(engine.called('createSession')).toEqual([])
   })
 })

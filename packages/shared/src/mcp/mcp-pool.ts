@@ -644,38 +644,70 @@ export class McpClientPool {
   }
 
   // ============================================================
-  // Servers started by skills (MCP-11)
+  // Servers started by skills (MCP-11), and those of the person's editor (CLI-3)
   // ============================================================
 
-  /** Servers a skill loaded in this session started: kept by `sync()`, which only knows sources. */
-  private skillServers = new Map<string, SdkMcpServerConfig>();
+  /** Servers of this session alone, which a skill or the editor brought: kept by `sync()`, which only knows sources. */
+  private broughtServers = new Map<string, { config: SdkMcpServerConfig; by: 'skill' | 'editor'; isGoing?: boolean }>();
 
-  /**
-   * Start a server a skill brings, in this pool only (so for this session only). It stays
-   * through every `sync()` until `removeSkillServer` or `disconnectAll`.
-   */
-  async addSkillServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
-    this.skillServers.set(slug, config);
+  private async bring(slug: string, config: SdkMcpServerConfig, by: 'skill' | 'editor'): Promise<void> {
+    const entry: { config: SdkMcpServerConfig; by: 'skill' | 'editor'; isGoing?: boolean } = { config, by };
+    this.broughtServers.set(slug, entry);
+    const isWanted = () => this.broughtServers.get(slug) === entry && !entry.isGoing;
     try {
-      await this.connect(slug, config);
+      await this.connect(slug, config, isWanted);
     } catch (error) {
-      this.skillServers.delete(slug);
+      if (isWanted()) this.broughtServers.delete(slug);
       throw error;
     }
     this.onToolsChanged?.();
   }
 
-  /** Stop a server a skill started. */
-  async removeSkillServer(slug: string): Promise<void> {
-    if (!this.skillServers.has(slug)) return;
+  private async takeBack(slug: string, by: 'skill' | 'editor'): Promise<void> {
+    const entry = this.broughtServers.get(slug);
+    if (entry?.by !== by) return;
+    // One that is still starting is stopped when it is there. Until it is gone it is known for what it is
+    entry.isGoing = true;
     await this.disconnect(slug);
-    this.skillServers.delete(slug);
+    if (this.broughtServers.get(slug) === entry) this.broughtServers.delete(slug);
     this.onToolsChanged?.();
+  }
+
+  /** Whether `slug` is a server that a skill or the editor brought to this session, and no source. */
+  isBroughtServer(slug: string): boolean {
+    return this.broughtServers.has(slug);
+  }
+
+  /**
+   * Start a server a skill brings, in this pool only (so for this session only). It stays
+   * through every `sync()` until `removeSkillServer` or `disconnectAll`.
+   */
+  addSkillServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
+    return this.bring(slug, config, 'skill');
+  }
+
+  /** Stop a server a skill started. */
+  removeSkillServer(slug: string): Promise<void> {
+    return this.takeBack(slug, 'skill');
   }
 
   /** Whether `slug` is a server a skill started (not a source). */
   isSkillServer(slug: string): boolean {
-    return this.skillServers.has(slug);
+    return this.broughtServers.get(slug)?.by === 'skill';
+  }
+
+  /** Connect a server that the editor brought, in this pool only. It stays through every `sync()` until `removeEditorServer` or `disconnectAll`. */
+  addEditorServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
+    return this.bring(slug, config, 'editor');
+  }
+
+  removeEditorServer(slug: string): Promise<void> {
+    return this.takeBack(slug, 'editor');
+  }
+
+  /** The servers of the editor that are connected, or are about to be. */
+  editorServers(): ReadonlyMap<string, SdkMcpServerConfig> {
+    return new Map([...this.broughtServers].filter(([, { by }]) => by === 'editor').map(([slug, { config }]) => [slug, config]));
   }
 
   // ============================================================
@@ -758,7 +790,7 @@ export class McpClientPool {
     this.clients.clear();
     this.wantedServers.clear();
     this.silentServers.clear();
-    this.skillServers.clear();
+    this.broughtServers.clear();
     this.ownServers.clear();
     this.toolCache.clear();
     this.features.clear();
@@ -844,8 +876,8 @@ export class McpClientPool {
     // A source of that name comes first: it takes the place of the app's own server
     for (const slug of [...Object.keys(filteredMcp), ...apiSlugs.keys()]) await this.removeOwnServer(slug);
 
-    // Servers skills started (MCP-11) and the app's own (CWK-1) are this session's: a sources change never stops them
-    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys(), ...this.ownServers]);
+    // Servers that skills (MCP-11) or the editor (CLI-3) brought and the app's own (CWK-1) are this session's: a sources change never stops them
+    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.broughtServers.keys(), ...this.ownServers]);
     const currentSlugs = new Set(this.clients.keys());
     const failures: string[] = [];
     this.wantedServers = new Map(Object.entries(filteredMcp));
@@ -882,7 +914,7 @@ export class McpClientPool {
     }
 
     for (const [slug, { instance, key }] of apiSlugs) {
-      const isAnother = !this.skillServers.has(slug) && (this.activeConfigs.has(slug) || this.inProcess.get(slug) !== key);
+      const isAnother = !this.broughtServers.has(slug) && (this.activeConfigs.has(slug) || this.inProcess.get(slug) !== key);
       if (currentSlugs.has(slug) && !isAnother) continue;
       await this.disconnect(slug);
       toConnect.push({ slug, connectFn: () => this.connectInProcess(slug, instance, key) });

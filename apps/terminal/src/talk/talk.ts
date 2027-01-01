@@ -3,6 +3,7 @@
  * itself: the full screen (`screen/app.ts`) and the plain reading (`plain/plain.ts`) both stand on this.
  */
 import { homedir } from 'node:os'
+import type { EditorServer } from '@nexgile/shared/agent/editor'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import { permissionModeCycle } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -52,6 +53,8 @@ export interface TalkOptions {
   endsWithProgram?: boolean
   /** What the editor that the program speaks for does for the agent (`nexgile acp`) */
   editor?: { readsFiles: boolean; writesFiles: boolean }
+  /** The MCP servers that the person entered in that editor */
+  editorServers?: readonly EditorServer[]
   signIn(sourceSlug: string, show: (url: string) => void, sessionId: string, requestId: string): Promise<void>
   signInCode(sourceSlug: string, code: string): Promise<boolean>
 }
@@ -229,8 +232,9 @@ export class Talk {
 
   /** The shell commands of this chat see the environment of this terminal, also when the engine was started from another one. */
   private async giveShell(id: string): Promise<void> {
-    const { engine, env, endsWithProgram, editor } = this.options
-    await engine.invoke(RPC_CHANNELS.terminalProgram.SHELL, id, env, ...(endsWithProgram || editor ? [{ ...(endsWithProgram ? { endsWithClient: true } : {}), ...(editor ? { editor } : {}) }] : []))
+    const { engine, env, endsWithProgram, editor, editorServers } = this.options
+    const options = { ...(endsWithProgram ? { endsWithClient: true } : {}), ...(editor ? { editor } : {}), ...(editorServers?.length ? { editorServers } : {}) }
+    await engine.invoke(RPC_CHANNELS.terminalProgram.SHELL, id, env, ...(Object.keys(options).length ? [options] : []))
   }
 
   // ---- what stands in the head of the screen ----

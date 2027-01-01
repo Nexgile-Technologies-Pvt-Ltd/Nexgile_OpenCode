@@ -75,6 +75,9 @@ Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each ch
 - **Send pictures, files and parts of files** with the `@` of the editor.
 - **Use our commands.** Type `/` for the list: the commands of the terminal, your skills and your own commands. What the
   editor does itself (a new chat, the model, the mode, the list of chats, copying) is left to it.
+- **Use the servers (MCP) that you entered in the editor.** The chat has their tools as long as the editor is open, beside
+  the sources of the app. They are asked about like every other tool. One that does not start, or that your
+  organisation does not allow, is named in the chat, and the chat works without it.
 - **Choose the mode, the model and the effort** in the editor's own lists. A mode that your organisation does not allow is
   refused, and the editor goes back to the one that holds.
 - **Stop** the work at any time.
@@ -95,9 +98,6 @@ agent began beside this one.
 **Keys are never asked for in an editor**, because the protocol would carry them in plain text through a program that is not
 ours. When a source needs a key, the agent says which one, and where to type it: in the app, or with
 `nexgile resume <chat>` in a terminal. A sign-in at a source opens its page in your browser.
-
-Servers (MCP) that you entered for agents in the editor's own settings are not used yet. Enter them in the app or with
-`nexgile mcp add` ([commands](README.md)).
 
 ## When something does not work
 
@@ -124,6 +124,11 @@ Servers (MCP) that you entered for agents in the editor's own settings are not u
 - **No new door.** The program uses the same engine over the same channels as the terminal. Rights, approvals, limits,
   rules of the organisation and the audit log are held in the engine, so an editor that answers wrongly changes nothing:
   an answer that is not one of those offered counts as no, and an editor cannot raise a mode over what is allowed.
+- **Servers of the editor** (`mcpServers`): commands, and addresses that speak "streamable HTTP"; the older SSE is not
+  offered. They are called `editor-<name>`, so that none passes for a source or a server of the app. The list of servers
+  that the organisation allows, the rules of the chat, *Enable MCP Servers* and the switch for servers of this computer
+  hold for them, when they start and at each call. What the editor sends of them (commands, environment, headers) is
+  kept in memory only.
 - **Trust.** The question about a folder comes with the first message. The option `--trust` or `NEXGILE_ACP_TRUST=1` in the
   environment answers it with yes, for computers without a person.
 

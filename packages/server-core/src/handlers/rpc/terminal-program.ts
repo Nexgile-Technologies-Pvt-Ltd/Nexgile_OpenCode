@@ -22,7 +22,14 @@ const ShellEnv = z.record(z.string().max(1_000), z.string().max(262_144)).refine
 
 /** What the editor does for the chat, where the program speaks for one (CLI-3). */
 const Editor = z.strictObject({ readsFiles: z.boolean(), writesFiles: z.boolean() })
-const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional(), editor: Editor.optional() })
+const ServerName = z.string().min(1).max(200)
+const ServerWords = z.string().max(32_767)
+/** The MCP servers that a person entered in that editor. They are never stored or logged. */
+const EditorServers = z.array(z.union([
+  z.strictObject({ name: ServerName, command: ServerWords.min(1), args: z.array(ServerWords).max(1_000), env: z.record(z.string().max(1_000), z.string().max(262_144)) }),
+  z.strictObject({ name: ServerName, url: z.url({ protocol: /^https?$/ }).max(8_192), headers: z.record(z.string().max(1_000), ServerWords) }),
+])).max(100)
+const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional(), editor: Editor.optional(), editorServers: EditorServers.optional() })
 
 /** By client: how to stop the chats that work only as long as it is there (`-p`, whose reader is gone when its program was ended). */
 const runsOfClients = new Map<string, Map<string, () => void>>()
@@ -59,7 +66,7 @@ function editorText(server: RpcServer, clientId: string, sessionId: string, isWr
 export function registerTerminalProgramHandlers(server: RpcServer, deps: HandlerDeps): void {
   server.handle(RPC_CHANNELS.terminalProgram.SHELL, async (ctx, sessionId: unknown, env: unknown, options: unknown): Promise<boolean> => {
     const id = SessionId.parse(sessionId)
-    const { endsWithClient, maxSteps, editor } = ShellOptions.parse(options ?? {})
+    const { endsWithClient, maxSteps, editor, editorServers } = ShellOptions.parse(options ?? {})
     if (!deps.sessionManager.setSessionShellEnv(id, ShellEnv.parse(env))) return false
     deps.sessionManager.setStepLimit(id, maxSteps ?? null)
     if (endsWithClient) {
@@ -73,8 +80,8 @@ export function registerTerminalProgramHandlers(server: RpcServer, deps: Handler
     const editors = editorsOfClients.get(ctx.clientId) ?? new Map<string, () => void>()
     editors.get(id)?.()
     editors.delete(id)
-    if (editor?.readsFiles) {
-      const given = { text: editorText(server, ctx.clientId, id, editor.writesFiles) }
+    if (editor?.readsFiles || editorServers?.length) {
+      const given = { ...(editor?.readsFiles ? { text: editorText(server, ctx.clientId, id, editor.writesFiles) } : {}), ...(editorServers?.length ? { servers: editorServers } : {}) }
       deps.sessionManager.setSessionEditor(id, given)
       editors.set(id, () => deps.sessionManager.takeSessionEditor(id, given))
     }

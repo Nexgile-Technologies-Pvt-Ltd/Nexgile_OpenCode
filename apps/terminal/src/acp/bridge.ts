@@ -98,7 +98,7 @@ export class Bridge {
       this.cards.set(card, text)
       this.say(fenced(text))
     }
-    if (talk.notice && talk.notice !== this.notice) this.tellNotice(talk.notice)
+    if (talk.notice && talk.notice !== this.notice) this.tell(talk.notice)
     this.notice = talk.notice
   }
 
@@ -107,7 +107,8 @@ export class Bridge {
     this.text(`nexgile-${crypto.randomUUID()}`, markdown, 'agent_message_chunk')
   }
 
-  private tellNotice({ text, tone }: Notice): void {
+  /** Beside the chat where the editor has a place for it, and else in it. */
+  tell({ text, tone }: Notice): void {
     const words = clean(text).trim()
     if (!words) return
     if (this.place.hasNotices) this.send({ sessionUpdate: 'notice', severity: tone === 'bad' ? 'error' : tone === 'warn' ? 'warning' : 'info', title: words })

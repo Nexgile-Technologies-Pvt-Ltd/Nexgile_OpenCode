@@ -95,6 +95,7 @@ import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain
 import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
+import { editorServerRefusal } from './editor-servers'
 import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from './source-servers'
 import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
@@ -219,6 +220,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.mcpPool.callGuard = (slug) => {
       // A server a skill started (MCP-11): the skills policy or Enable MCP Servers may have turned it off since
       if (managed.mcpPool?.isSkillServer(slug)) return skillMcpRefusal()
+      // One that the person's editor brought (CLI-3)
+      if (managed.mcpPool?.isBroughtServer(slug)) return editorServerRefusal(managed, slug)
       // A server of the app itself (the specs of a Cowork workspace, CWK-1): no source
       if (managed.mcpPool?.isOwnServer(slug)) return isMcpServersEnabled() ? null : MCP_SERVERS_DISABLED_MESSAGE
       const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)

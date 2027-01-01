@@ -67,6 +67,8 @@ export interface EditorOptions {
   /** Texts of the editor that are not saved, by their paths; `null` capability: the editor does not offer files */
   files?: Map<string, string> | null
   isReadOnly?: boolean
+  /** The servers that the person entered, as the protocol writes them */
+  mcpServers?: Json[]
   /** What the editor saves goes to the disk, as it does in a real one */
   isOnDisk?: boolean
   hasForms?: boolean
@@ -151,14 +153,14 @@ export class MadeUpEditor {
   }
 
   async begin(cwd: string, more: Json = {}): Promise<{ id: string; shown: Shown }> {
-    const answer = await this.request('session/new', { cwd, mcpServers: [], ...more })
+    const answer = await this.request('session/new', { cwd, mcpServers: this.options.mcpServers ?? [], ...more })
     const id = answer.sessionId as string
     return { id, shown: this.opened(id, answer) }
   }
 
   async load(sessionId: string, cwd: string, method: 'session/load' | 'session/resume' = 'session/load'): Promise<Shown> {
     this.shown.delete(sessionId)
-    const answer = await this.request(method, { sessionId, cwd, mcpServers: [] })
+    const answer = await this.request(method, { sessionId, cwd, mcpServers: this.options.mcpServers ?? [] })
     return this.opened(sessionId, answer)
   }
 

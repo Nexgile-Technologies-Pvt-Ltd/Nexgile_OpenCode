@@ -102,8 +102,9 @@ export class AcpSession {
   skip(): void { this.bridge.skip() }
 
   /** The editor knows the session now: what happens in it is told from here on. */
-  open(): void {
+  open(remarks: string[] = []): void {
     this.isOpen = true
+    for (const text of remarks) this.bridge.tell({ text, tone: 'warn' })
     this.look()
     void this.tellCommands()
   }
