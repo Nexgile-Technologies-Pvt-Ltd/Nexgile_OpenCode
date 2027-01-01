@@ -1,5 +1,5 @@
 /** The company map as a graph (GRF-1, docs/cloud/company-map-graph.md): the picture or the list, what is shown of it, and the entry that is open. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, List, Minus, Plus, Printer, SlidersHorizontal, Waypoints, X } from 'lucide-react'
 import { FIRST_KINDS, GRAPH_KINDS, type GraphEntry, graphKey, graphOf } from '@nexgile/agent-ontology/graph'
@@ -68,7 +68,10 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     answer, again, open: wanted.entry, hrefOf: hrefOfEntry, waitingHref,
     // what somebody does to a box is done where they are: the picture moves only when the box would not be seen
     onOpen: (key) => { withKeys.current = key !== null; pressed.current = key; if (key !== null) setLying(null); change({ entry: key }, true) },
-    onShowChanges: () => { setLying('changes'); setTimeout(() => changesTitle()?.focus()) },
+    onShowChanges: () => {
+      setLying('changes')
+      setTimeout(() => { const title = changesTitle(); title?.focus(); title?.closest('section')?.scrollIntoView({ block: 'nearest' }) })
+    },
   })
   const { entries, names, own } = editing
   const shownAnswer = useMemo(() => (entries === answer.entries && names === answer.names ? answer : { ...answer, entries, names }), [answer, entries, names])
@@ -224,6 +227,9 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const shut = <button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setLying(null)} className="grid size-8 shrink-0 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11" data-close-show=""><X aria-hidden="true" className="size-4" /></button>
   const changes = editing.hasCard && editing.card
   const sheet = isWide ? null : lying === 'changes' && changes ? <div className="relative">{changes}<div className="absolute end-2.5 top-2.5">{shut}</div></div> : isOpen ? entry : isChoosing ? show(shut) : null
+  // what somebody has just asked for stands first: their changes, or the entry
+  const beside = [<Fragment key="entry">{entry}</Fragment>, <Fragment key="changes">{changes}</Fragment>]
+  if (lying === 'changes') beside.reverse()
   const inset = { top: 52, left: 0, right: sheet && isRoomy ? 344 : 0, bottom: 12 }
   // max-h-[60%] of the sheet, and the space below it
   const lid = sheet && !isRoomy ? 0.62 : 0
@@ -297,7 +303,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
           {sheet && <div className="absolute inset-x-1.5 bottom-1.5 z-10 max-h-[60%] overflow-y-auto overscroll-contain rounded-xl shadow-elev-2 sm:inset-x-auto sm:top-1.5 sm:right-1.5 sm:max-h-none sm:w-[21rem]" data-map-sheet="">{sheet}</div>}
         </div>
       </div>
-      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{entry}{changes}{show()}</aside>}
+      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{beside}{show()}</aside>}
       {editing.bar}
       {editing.over}
     </div>

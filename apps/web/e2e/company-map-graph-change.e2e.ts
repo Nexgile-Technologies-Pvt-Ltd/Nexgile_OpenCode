@@ -10,10 +10,10 @@
  * `apps/platform-api/src/company-map/graph/__tests__`.
  */
 import type { Browser, Page } from '@playwright/test'
-import { box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, smallMap, versionOf, word } from './support/company-map-graph.ts'
+import { box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
 import { approveAll, sendDrafts } from './support/company-map.ts'
 import { askable, setCompanyMap } from './support/company-map-ask.ts'
-import { closeShop, setDatabases, type Shop } from './support/databases.ts'
+import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { englishLeft, setLanguages } from './support/languages.ts'
@@ -123,9 +123,15 @@ test('somebody draws a link, joins two boxes, changes a name, goes back and forw
   await page.keyboard.press('ControlOrMeta+Shift+z')
   await expect.poll(() => keys(page)).toEqual(all)
 
+  // the open entry stands above the changes: a press on their number brings all of them onto the screen, and so does Save with what became of them
+  await pickBox(page, 'number/buyers')
+  await expect(page.locator('[data-map-entry="number/buyers"]')).toBeVisible()
+  await page.locator('[data-desk-count]').click()
+  await expect(changes(page).locator('[data-changes-back]')).toBeInViewport()
   await expect(save(page)).toHaveText(word('saveAs', { number: before + 1 }))
   await save(page).dblclick()
   await saved(page)
+  await expect(changes(page).locator('[data-changes-saved]')).toBeInViewport({ ratio: 1 })
   const took = Date.now() - pressed
   expect(await versionOf(page, org)).toBe(before + 1)
   await expect(page.locator('[data-desk-count]')).toHaveCount(0)
@@ -580,6 +586,42 @@ test('two tabs of one person, a Save that takes five seconds, Back and Forward, 
   await setCompanyMap(page, org, false)
   const answer = await platformClient(page.request).call('companyMapGraph.save', { params: { orgId: org.id }, body: { entries: [{ do: 'change', kind: 'object', id: 'ticket', revision: 1, content: { title: 'x' } }], approve: false, note: '' } }).then(() => null, (error: { code: string }) => error.code)
   expect(answer).toBe('feature_disabled')
+})
+
+test('a personal space: the first entry is made in the picture, and no word is about an organisation', async ({ org, browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  await signInAs(page, 'member@acme.test')
+  const client = platformClient(page.request)
+  const { org: personal } = await client.call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
+  await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
+  const { id: connectionId } = await connect(page.request, space, bodyOf(shop!, { name: 'company' }))
+  const speaksOfNoOrganisation = async (): Promise<void> =>
+    expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n'))).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|somebody|nobody/i)
+  const named = `Space ${Date.now()}`
+  try {
+    await sendDrafts(page, space, [SMALL_MAP[0]!])
+    await approveAll(page, space, ['object/buyer'])
+    await openGraph(page, space)
+    // in the empty room of the picture, and there it stands
+    await page.mouse.click(700, 600, { button: 'right' })
+    await page.locator('[data-map-menu=""] [data-entry-new="word"]').click()
+    await dialog(page, 'new').locator('[data-write="title"]').fill(named)
+    await dialog(page, 'new').locator('[data-write="description"]').fill('What I mean by it.')
+    await dialog(page, 'new').locator('button[type="submit"]').click()
+    await steps(page, 1)
+    await expect(save(page)).toContainText(/version/i)
+    await speaksOfNoOrganisation()
+    await save(page).click()
+    await saved(page)
+    await expect(changes(page).locator('[data-saved-as="counts"]')).toContainText(named)
+    await speaksOfNoOrganisation()
+  } finally {
+    await client.call('data.delete', { params: { orgId: space.id, connectionId } })
+    await Promise.all([setDatabases(page.request, space, false), setCompanyMap(page, space, false)])
+    await context.close()
+  }
 })
 
 test('@speed a map of 1,000 entries is there within a second, and a change stands in it at once', async ({ page, org, browserName }) => {

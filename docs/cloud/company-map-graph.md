@@ -14,6 +14,7 @@ way it is says [decision 0055](../adr/0055-own-drawing-of-the-company-map.md).
 | A solid border | Somebody approved it. |
 | A broken border | Nobody has approved it yet. Of a proposed link the word says how sure the proposal is, from 0 to 1. |
 | A dotted border | It was approved, and its source has changed since. |
+| A dot at the corner | You have changed it and not saved it yet. Nobody else sees that. |
 
 Only what somebody may see is there. A link to an entry that they may not see is not there either, and is not counted in a folded group. It is worked out anew with each look: whoever
 loses the right to a source sees nothing more of it with the next one. Whoever may neither write nor approve sees what is approved, as it was approved.
@@ -46,6 +47,7 @@ The address of the page keeps the open entry, the filters and the groups. Whoeve
 | Esc | Closes the entry. The focus goes back to its box. |
 | + and −, 0 | Closer, farther away, everything. |
 | Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
+| Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
 
 ## Where the boxes stand
 
@@ -59,6 +61,9 @@ What others change comes by itself: the page hears of each change in the map and
 
 Whoever may write changes the map in the picture. Nothing is saved while they do: each step stands under **Your changes**, can be taken back and made again, and is there again after a reload, in
 this browser and for this person in this organisation only. Nobody else sees any of it before **Save**.
+
+The steps are in three places, and it does not matter which one somebody takes: the menu of a box (right mouse button), **Change** beside the open entry (for a finger and the keyboard), and **New entry**
+beside the name of the map. The right mouse button on the empty ground makes something new there. For a second box the page asks for it: press it in the picture, or find it with the field.
 
 | Step | What it does |
 | --- | --- |
@@ -74,7 +79,11 @@ one until then. Somebody who is alone in the organisation can let it count at on
 themselves. What goes out goes at once when nobody had approved it, or when the person may approve and nothing that counts names it any more. Otherwise somebody
 [wants it out](company-map.md#the-life-of-an-entry) until the other entries are approved.
 
-When somebody else changed one of the entries meanwhile, nothing is saved. Both texts stand beside each other, and the person takes one of them or writes a third.
+When somebody else changed one of the entries meanwhile, nothing is saved. Both texts stand beside each other, and the person takes one of them or writes a third. When the map says all of it already,
+for example because the same person saved it in another tab, the page says so and nothing is left to save.
+
+When the line is gone or the sign-in ends while it is saved, the changes stay where they are, and the same save goes on by itself as soon as the map can be reached again. It has the same key
+each time, so nothing is saved twice. What the person has taken back in the meantime is not sent by itself.
 
 ### A link is tried with the rights of whoever draws it
 
@@ -83,6 +92,8 @@ link*). A source that is not for them gets the same answer as one that nobody ha
 with sources that Cowork reaches; of a source that only a Runtime reaches the page says that the link cannot be tried, and it can be saved all the same.
 
 Two objects of one source are compared as they are. Between two sources one of the two has to be a thing, because only a thing has a key that all sources share; the page makes one in the same step.
+How the key is written is looked for on both sides then: when the shop says `42` and the help desk `C-00042`, the rule belongs to the help desk's part of the new thing, and the link of the shop needs none.
+When made-up keys of the same form would find a partner nearly as often, the page says that the share proves little.
 
 ## The routes
 
@@ -105,9 +116,12 @@ moved 120 times, links tried and changes saved 30 times each, and all of them an
 | `packages/agent-ontology/src/edit` | The steps: join, split, take out, a new link, undo and redo, and what each does to everything else. No browser and no server. `across/link-between.ts` finds the fields and the rule of a link. |
 | `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. |
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
+| `apps/web/src/company-map/graph/edit` | Changing the map: `desk.ts` keeps the steps of one person in their browser, saves them with one key and compares them with what others did; `use-editing.tsx` brings them into the picture; `link.ts` what the dialog of a link asks and makes; one file for each dialog. |
 | `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` how it is read and how places are kept. |
 | `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
 | `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
 
-Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`. The numbers of the test about speed count with one worker:
+Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`. Changing the map has
+`packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
+`save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.
