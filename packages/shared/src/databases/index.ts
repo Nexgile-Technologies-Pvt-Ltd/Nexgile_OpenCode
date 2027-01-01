@@ -28,7 +28,7 @@ export interface AgentDatabase {
   name: string;
   about: string;
   system: string;
-  state: 'checking' | 'choose' | 'ready' | 'failing' | 'paused';
+  state: 'checking' | 'choose' | 'ready' | 'failing' | 'paused' | 'confirm';
   tables: number;
   readAt: string | null;
   limits: { seconds: number; rows: number; bytes: number; dayBytes: number; usedToday: number };
@@ -92,6 +92,7 @@ const STATES: Readonly<Record<AgentDatabase['state'], string>> = {
   ready: '',
   failing: 'it does not work at the moment: whoever looks after it sees why under Settings, Databases',
   paused: 'it is paused',
+  confirm: 'nobody has confirmed yet that its account can only read, so it cannot be asked: whoever looks after it does that under Settings, Databases',
 };
 const SHOWN: Readonly<Record<string, string>> = {
   nothing: 'hidden: it can neither be read nor compared', whether: 'hidden: you see only whether there is a value', last_four: 'shown in part: the last four characters', behind_at: 'shown in part: what stands behind the @',
