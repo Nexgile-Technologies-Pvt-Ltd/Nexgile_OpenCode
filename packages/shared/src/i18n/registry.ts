@@ -5,27 +5,22 @@
  * other languages (`app-languages.ts`) come in parts, for whoever reads them:
  * `apps/web/build/languages.ts` and docs/translations.md. A saved language that
  * the registry does not have (a `uiLanguage` or `i18nextLng` from before) is
- * ignored and the app shows English.
+ * ignored and the app shows English. How dates are written is in
+ * `date-locale.ts`, which a page loads when it has a date to write.
  */
-
-import type { Locale } from "date-fns";
 
 // ─── Translation resources ───────────────────────────────────────────────────
 import enMessages from "./locales/en.json";
-
-// ─── date-fns locales ────────────────────────────────────────────────────────
-import { enUS } from "date-fns/locale/en-US";
 
 // ─── Registry ────────────────────────────────────────────────────────────────
 
 interface LocaleEntry {
   nativeName: string;
   messages: Record<string, string>;
-  dateLocale: Locale;
 }
 
 export const LOCALE_REGISTRY = {
-  en: { nativeName: "English", messages: enMessages, dateLocale: enUS },
+  en: { nativeName: "English", messages: enMessages },
 } satisfies Record<string, LocaleEntry>;
 
 export type LanguageCode = keyof typeof LOCALE_REGISTRY;

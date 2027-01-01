@@ -8,6 +8,8 @@
  * - the development runner connection (`DEV_RUNNER_MARKER`) must not reach a production chunk,
  *   nor the call counter of the development and test builds (`PENDING_CALLS_GLOBAL`, WEB-02), nor
  *   their frame reports (`FRAME_REPORTS_GLOBAL`, WEB-13);
+ * - what keeps the atoms of Jotai when a file is loaded again (`ATOMS_KEPT_TEXT`) is not in a build, neither in one for
+ *   people nor in the one for the browser tests: `chunksWithKeptAtoms`;
  * - a staging or production build (`NEXGILE_ENV`) must not set `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`, the local
  *   stack's model addresses the AI connection form accepts (WEB-06);
  * - no code and no string of Studio (STU-1) is in what the app loads at its start: `studioAtStart`;
@@ -27,6 +29,12 @@ export const PENDING_CALLS_GLOBAL_TEXT = '__nexgileWebPendingCalls'
 
 /** `FRAME_REPORTS_GLOBAL` of `src/host/frames.ts` (WEB-13): development and test builds only. */
 export const FRAME_REPORTS_GLOBAL_TEXT = '__nexgileWebFrameReports'
+
+/**
+ * What `jotai-babel/plugin-react-refresh` writes into every file it gets. It is for the development server (vite.config.ts): a file with
+ * this line counts as one that does something when it is loaded, so a build keeps it, and what it brings, where nobody uses it.
+ */
+export const ATOMS_KEPT_TEXT = 'globalThis.jotaiAtomCache'
 
 const LOCALE_FILE = resolve(__dirname, '../../../packages/shared/src/i18n/locales/en.json')
 
@@ -55,6 +63,10 @@ export function chunksWithDevRunnerMarker(bundle: Rolldown.OutputBundle, text = 
     .filter(item => (item.type === 'chunk' ? item.code : typeof item.source === 'string' ? item.source : '').includes(text))
     .map(item => item.fileName)
 }
+
+/** The chunks that a development plugin wrote into (`ATOMS_KEPT_TEXT`). */
+export const chunksWithKeptAtoms = (bundle: Rolldown.OutputBundle): string[] =>
+  Object.values(bundle).filter(item => item.type === 'chunk' && item.code.includes(ATOMS_KEPT_TEXT)).map(item => item.fileName)
 
 export interface BundleSizes { files: string[]; bytes: number; gzipBytes: number }
 export interface BundleReport {
@@ -282,6 +294,10 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
         if (frameReports.length > 0) {
           this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
         }
+      }
+      const kept = chunksWithKeptAtoms(bundle)
+      if (kept.length > 0) {
+        this.error(`A plugin for the development server ran in a build and wrote into ${kept.length} files (${kept.slice(0, 3).join(', ')}): the Babel plugins of Jotai belong to \`command === 'serve'\` (vite.config.ts).`)
       }
       const early = studioAtStart(bundle)
       if (early.length > 0) {

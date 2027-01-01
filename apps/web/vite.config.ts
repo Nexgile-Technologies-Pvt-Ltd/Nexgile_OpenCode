@@ -57,7 +57,9 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     shortPreloadLists(),
     watchPackages(ROOT),
     keepDiffStyles(),
-    react({
+    // The two plugins are for the development server only. The second one writes a line into every file, which then counts as
+    // one that does something when it is loaded: a build loaded files at the start that nobody uses there (build/guards.ts)
+    react(command === 'build' ? {} : {
       babel: {
         plugins: [
           // As the desktop renderer (apps/electron/vite.config.ts): stable atoms across HMR
@@ -142,8 +144,9 @@ export default defineConfig(({ command, mode }): UserConfig => ({
       // Asked for by the reader of Outlook's messages alone, and made for Node (FIL-3)
       'iconv-lite': resolve(__dirname, 'src/studio/documents/iconv-lite.ts'),
     },
-    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
-    dedupe: ['react', 'react-dom', 'zod'],
+    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10).
+    // One copy of the three small files that every part of Radix brings along: 19 of each differ by one patch version from the root one
+    dedupe: ['react', 'react-dom', 'zod', '@radix-ui/react-slot', '@radix-ui/react-primitive', '@radix-ui/react-context'],
   },
   optimizeDeps: {
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it
