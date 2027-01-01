@@ -331,6 +331,10 @@ describe('what waits for whom', () => {
     host.open({ title: 'Of a colleague', openedAt: '2026-12-05T10:00:00.000Z' })
     host.open({ title: 'By our App', author: { id: '5', login: 'nexgile[bot]', name: 'nexgile[bot]' }, isByProgram: true })
     host.open({ title: 'By another program', author: { id: '6', login: 'updates[bot]', name: 'updates[bot]' }, isByProgram: true })
+    // GitHub's GraphQL leaves out "[bot]", and a person can have the same name
+    host.open({ title: 'By our App, as GraphQL calls it', author: { id: '5', login: 'nexgile', name: 'nexgile' }, isByProgram: true })
+    host.open({ title: 'By a person with its name', author: { id: '7', login: 'nexgile', name: 'nexgile' } })
+    host.open({ title: 'By a thread of a workspace, in the name of a person', headRef: 'nexgile/thread-voucher-1a2b', author: person('zoe') })
     const threadId = await thread(1, '2026-12-05T09:00:00Z', me.userId)
     await thread(1, '2026-12-05T09:30:00Z', x.P.admin.userId)
     await thread(2, '2026-12-05T11:00:00Z', me.userId)
@@ -338,7 +342,10 @@ describe('what waits for whom', () => {
     await x.work()
     const agents = await x.list(`view=agents&repositoryId=${id}`, me)
     const [{ name }] = (await x.w.t.admin`select display_name as name from users where id = ${me.userId}`) as [{ name: string }]
-    expect(agents.items.map((i) => [i.title, i.author.agent]).sort()).toEqual([['By a thread', { forName: name, threadId }], ['By our App', { forName: null, threadId: null }]])
+    expect(agents.items.map((i) => [i.title, i.author.agent]).sort()).toEqual([
+      ['By a thread of a workspace, in the name of a person', { forName: null, threadId: null }], ['By a thread', { forName: name, threadId }],
+      ['By our App, as GraphQL calls it', { forName: null, threadId: null }], ['By our App', { forName: null, threadId: null }],
+    ])
     expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title)).toEqual(['By a thread'])
     expect((await x.page(id, 1, me)).author.agent).toEqual({ forName: name, threadId })
     expect((await x.page(id, 2, me)).author.agent).toBeNull()

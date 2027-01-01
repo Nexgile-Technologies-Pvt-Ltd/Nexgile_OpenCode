@@ -3,6 +3,7 @@
  * last, for as long as the Git host does not answer. Never a line of code.
  */
 import type { OrgTx } from '@nexgile/db'
+import { THREAD_BRANCH_PREFIX } from '@nexgile/shared/threads/worktrees'
 import type { PullRequestProblem, PullRequestSort, PullRequestView } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
 import type { CommitToRead, FileToRead, HostReviewer, OpenRequest, RequestToRead } from '../specs/repo-sync/request-to-read.ts'
@@ -391,7 +392,8 @@ const isPerson = (tx: OrgTx, accounts: readonly HostAccount[], id: ReturnType<Or
 /**
  * Whose agent opened `p`: the thread or the run of a work item that has it as its pull request and was there before it (a thread that a person starts on the pull
  * request of somebody else did not open it), a chat or a thread of the app in a workspace (`chats.ts`), a repair of a found weakness, or anything of ours that
- * opened it as our App.
+ * opened it as our App. A thread is known by its branch too, also when it works in the name of a person. GitHub's GraphQL calls a bot by its name without
+ * "[bot]" (`isBotLogin`).
  */
 export const byAgent = (tx: OrgTx, botLogin: string | null) => tx.fragment`lateral (
   select a.thread_id, a.for_user, a.rank from (
@@ -400,7 +402,8 @@ export const byAgent = (tx: OrgTx, botLogin: string | null) => tx.fragment`later
     union all (select null, w.requested_by, 2 from work_item_runs w where w.org_id = p.org_id and w.pr_url = p.url and w.created_at <= coalesce(p.opened_at, 'infinity') order by w.created_at, w.id limit 1)
     union all (select null, w.owner_user_id, 3 from workspaces w where w.org_id = p.org_id and w.id = p.agent_workspace_id)
     union all (select null, null, 4 from security_repairs s where s.org_id = p.org_id and s.repository_id = p.repository_id and s.pr_number = p.number limit 1)
-    union all (select null, null, 5 where r.provider = 'github' and lower(p.author_login) = lower(${botLogin}::text))
+    union all (select null, null, 5 where starts_with(p.head_ref, ${THREAD_BRANCH_PREFIX})
+      or (r.provider = 'github' and (lower(p.author_login) = lower(${botLogin}::text) or (p.by_program and lower(p.author_login || '[bot]') = lower(${botLogin}::text)))))
   ) a order by a.rank limit 1)`
 
 const base = (tx: OrgTx, who: Whose) => tx.fragment`
