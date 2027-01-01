@@ -140,8 +140,10 @@ export interface GitHubEvent {
   body: string
   /** What its filters read. */
   fields: Partial<Record<GitHubEventField, string | string[]>>
-  /** Its author may write to the repository. */
+  /** Its author may write to the repository, as far as the event says. */
   writeAccess: boolean
+  /** Its author can be somebody who may only read, so GitHub is asked before it counts. */
+  isAuthorAsked?: true
   /** The commit that a push brought the branch to. */
   commit?: string
 }
@@ -189,6 +191,16 @@ export function parsePulls(json: unknown): GitHubPull[] {
   })
 }
 
+/**
+ * What begins a workflow and is done only by who may write
+ * (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows). Everybody can write a comment, open an issue, or ask for
+ * two branches to be merged.
+ */
+const EVENTS_OF_WRITERS = new Set([
+  'push', 'schedule', 'dynamic', 'workflow_dispatch', 'repository_dispatch', 'merge_group', 'create', 'delete', 'release', 'deployment', 'deployment_status', 'registry_package', 'page_build',
+])
+export const isEventOfWriters = (event: unknown): boolean => EVENTS_OF_WRITERS.has(text(event))
+
 /** `gh api repos/{owner}/{repo}/actions/runs?status=completed`. */
 export function parseWorkflowRuns(json: unknown): GitHubEvent[] {
   const runs = (json as Json | null)?.workflow_runs
@@ -212,6 +224,7 @@ export function parseWorkflowRuns(json: unknown): GitHubEvent[] {
       fields: { branch },
       // A run of a fork's code (a pull request from a fork) is not the repository's own.
       writeAccess: !!repo && repo.toLowerCase() === headRepo.toLowerCase(),
+      ...(isEventOfWriters(raw.event) ? {} : { isAuthorAsked: true as const }),
     }]
   })
 }
@@ -289,6 +302,7 @@ export function pullEvent(pull: GitHubPull, kind: GitHubEventKind, at: string, k
       merged: String(!!pull.mergedAt),
     },
     writeAccess: WRITERS.has(pull.association),
+    ...(pull.association === 'MEMBER' || pull.association === 'COLLABORATOR' ? { isAuthorAsked: true as const } : {}),
   }
 }
 

@@ -45,6 +45,7 @@ import type { OpenedFor } from '@nexgile/shared/git/person-git'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import { parseRemoteUrl } from '../services/pr-watch/remote-url'
 import { startFailure } from '../utils/start-failure'
+import { GitHubWriters } from './github-writers'
 import { repositoryTemplate, type TemplateFor } from './pr-template'
 
 export interface CommandResult {
@@ -198,6 +199,9 @@ export interface PrToMerge {
 /** PRQ-8: the right that reading a job's log needs, as GitHub's settings name it. */
 export const GITHUB_LOGS_RIGHT = 'the permission "Actions: Read"'
 
+/** In the place of GitHub's word for somebody who belongs to the repository and may not write to it. */
+const MAY_ONLY_READ = 'NONE'
+
 const TEMPLATES_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequestTemplates{filename body}}}'
 
 const OWNER_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
@@ -233,12 +237,15 @@ export function setGitHubViewerLogin(login: string | null): void {
 export class ThreadGitHub {
   /** Fields this `gh` does not know: asked for once, then left out (an older `gh`). */
   private readonly unknownFields = new Set<string>()
+  private readonly writers: GitHubWriters
 
   constructor(
     private readonly run: CommandRunner = runCommand,
     private readonly now: () => Date = () => new Date(),
     private readonly binary = 'gh',
-  ) {}
+  ) {
+    this.writers = new GitHubWriters(run, binary, () => now().getTime())
+  }
 
   /** The PR whose head is `branch`: the open one, else the newest. Undefined when it has none. */
   async prForBranch(cwd: string, branch: string): Promise<ThreadPr | undefined> {
@@ -351,7 +358,13 @@ export class ThreadGitHub {
     for (;;) {
       const fields = PR_VIEW_FIELDS.filter(field => !this.unknownFields.has(field))
       const result = await this.run(this.binary, ['pr', 'view', String(pr.number), '-R', target.repo, '--json', fields.join(',')], { cwd, timeoutMs: VIEW_MS })
-      if (result.code === 0) return parsePrView(result.stdout)
+      if (result.code === 0) {
+        const view = parsePrView(result.stdout)
+        const said = [...(view.comments ?? []), ...(view.reviews ?? [])]
+        const readers = await this.writers.readersAmong(cwd, { repository: target.ownerName, hostArgs: target.hostArgs }, said.map(one => ({ login: one.author?.login, association: one.authorAssociation })))
+        for (const one of said) if (readers.has(one.author?.login?.toLowerCase() ?? '')) one.authorAssociation = MAY_ONLY_READ
+        return view
+      }
       const unknown = /Unknown JSON field: "?(\w+)"?/i.exec(result.stderr)?.[1]
       if (!unknown || !PR_VIEW_OPTIONAL_FIELDS.includes(unknown) || this.unknownFields.has(unknown)) throw failure(result, `Could not read pull request #${pr.number}`)
       this.unknownFields.add(unknown)
@@ -394,7 +407,10 @@ export class ThreadGitHub {
     let result = await read(['--paginate', '--slurp'])
     if (result.code !== 0 && /unknown flag:? .*slurp/i.test(result.stderr)) result = await read([])
     if (result.code !== 0) throw failure(result, `Could not read the review comments of #${pr.number}`)
-    return parseInlineComments(result.stdout)
+    const comments = parseInlineComments(result.stdout)
+    const readers = await this.writers.readersAmong(cwd, { repository: target.ownerName, hostArgs: target.hostArgs }, comments.map(one => ({ login: one.user?.login, association: one.author_association })))
+    for (const one of comments) if (readers.has(one.user?.login?.toLowerCase() ?? '')) one.author_association = MAY_ONLY_READ
+    return comments
   }
 
   /**
