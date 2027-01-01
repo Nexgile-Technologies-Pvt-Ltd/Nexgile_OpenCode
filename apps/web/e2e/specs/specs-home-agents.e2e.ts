@@ -81,17 +81,29 @@ test('what starts while the home is open is there within five seconds, changes i
     await expect(box(p)).toHaveCount(0)
     await mark(p)
   }
+  // #2500: Mia writes a question in the box below, and it stays under her fingers whatever comes above it
+  const question = mia.locator('[data-home-ask] textarea')
+  await question.pressSequentially('What waits for me')
+  const stands = async () => Math.round((await question.boundingBox())!.y)
+  const place = await stands()
 
   // the platform's own: an automation that somebody runs now
   const { automation } = await nightShift(team, project.id)
   await clientOf(team).call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: automation.id } })
   for (const p of [page, mia]) await expect(line(p, 'automation_run')).toContainText('Automation Tell the night shift', LIVE)
 
+  expect(await stands()).toBe(place)
+  await question.pressSequentially(' today?')
+
   // a cloud run, from its first step to its pull request
   const [run] = await agentsDo(o, [['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['plan:done', 'build:running'] }]])
   const building = line(page, 'cloud_run')
   await expect(building).toContainText('Merge the older basket', LIVE)
   await expect(building).toHaveAttribute('data-work-state', 'running')
+  await expect(line(mia, 'cloud_run')).toBeVisible(LIVE)
+  expect(await stands()).toBe(place)
+  await expect(question).toBeFocused()
+  await expect(question).toHaveValue('What waits for me today?')
   await expect(building.locator('[data-work-side]')).toHaveText(new RegExp(`^${w('step.building')}, 1[89] min$`))
   await nextStep(run!, 'build', 'tests')
   await expect(building.locator('[data-work-side]')).toContainText(w('step.testing'), LIVE)
