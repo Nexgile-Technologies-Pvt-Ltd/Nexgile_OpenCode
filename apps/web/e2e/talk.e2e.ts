@@ -13,6 +13,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { besideALoudspeaker, madeUpMicrophone, refuse, unplug } from './support/microphone.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
+import { freshOwner } from './support/notifications.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
@@ -47,6 +48,8 @@ const WAYS: Readonly<Record<string, TalkWay>> = {
   'Goodbye.': { says: (body) => (toolResultTexts(body).length === 0 ? { content: 'Until later.', toolCalls: [{ name: 'end_talk', arguments: {} }] } : { content: '' }) },
 }
 
+// A person of their own: a message about somebody else's organisation, from a test beside this one, would lie over the page
+test.use({ orgOwner: freshOwner('talk') })
 test.beforeEach(async ({ page, org }) => {
   await talkIs(true, org)
   await madeUpMicrophone(page)
