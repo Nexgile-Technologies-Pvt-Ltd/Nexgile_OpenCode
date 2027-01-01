@@ -347,11 +347,11 @@ export function decide(line: Line, mine: readonly Wants[], clock: number): Decid
   const isTry = awaySince !== null
   if (isTry) {
     const nextAt = (triedAt ?? 0) + TRIED_EVERY_MS
-    const [first] = now >= nextAt ? whoIsNext(inLine, { places, isSlow }, 1) : []
+    const [first] = now >= nextAt ? whoIsNext(inLine, { places, isSlow, now }, 1) : []
     // somebody tries it in this moment: the others wait for what comes of it. Else the second question of an answer would be sent away when the source is back
     const isOut = first !== undefined || (triedAt !== null && now - triedAt < TRY_TELLS_MS && turns.some(({ tookAt }) => tookAt !== null && tookAt >= triedAt))
     if (!isOut) for (const { id, waitsWhileAway } of mine) if (!waitsWhileAway) refuse(id, new NoTurn('away', Math.max(now, nextAt), awaySince))
     return { next: [...before, ...(first && own.has(first.id) ? [first.id] : [])], refused, places, isTry }
   }
-  return { next: [...before, ...whoIsNext(inLine, { places, isSlow }).map(({ id }) => id).filter((id) => own.has(id))], refused, places, isTry }
+  return { next: [...before, ...whoIsNext(inLine, { places, isSlow, now }).map(({ id }) => id).filter((id) => own.has(id))], refused, places, isTry }
 }

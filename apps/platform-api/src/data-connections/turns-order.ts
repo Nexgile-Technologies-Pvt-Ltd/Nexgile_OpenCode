@@ -2,7 +2,8 @@
  * ACR-9 (#2464): who asks a source next (docs/cloud/data-connections.md, "A source has so many places"). No database and no clock in here: what stands in `data_turns` goes in, and who gets a
  * place comes out, so that every copy of the platform says the same.
  *
- * 1. People before programs. A program is what nobody waits for: an order by the clock, the keys of two lists, the daily check.
+ * 1. People before programs. A program is what nobody waits for: an order by the clock, the keys of two lists, the daily check. One of them goes first when it has waited for ten seconds and no
+ *    program has a place, so that what is due gets its turn on a day on which people ask without a pause.
  * 2. Among those, whoever has the fewest places is next, and then whoever asked first. Of two questions of one person the second counts as if they had one place already, so somebody who asks ten
  *    things at once stands behind somebody who asks one.
  * 3. Nobody has all places: a person has three at most, and one is always left for others where there is more than one. Programs together leave one for people.
@@ -22,6 +23,8 @@ export interface TurnRow {
 
 /** Questions of one person at one source at the same time, whatever the source takes. */
 export const PERSON_PLACES = 3
+/** After so long a program goes before people, one at a time. */
+export const PROGRAM_WAITS_MS = 10_000
 /** A source that answers slower than usual gets half. */
 export const placesNow = (atOnce: number, isSlow: boolean): number => (isSlow ? Math.max(1, Math.floor(atOnce / 2)) : atOnce)
 export const placesOfPerson = (places: number): number => Math.max(1, Math.min(PERSON_PLACES, places - 1))
@@ -45,16 +48,20 @@ export interface Places {
   /** All of them, as it is now. */
   places: number
   isSlow: boolean
+  now: number
 }
 /** Who gets a place now. `only`: no more than so many of them, for a source that is tried out. */
-export function whoIsNext(turns: readonly TurnRow[], { places, isSlow }: Places, only = Infinity): TurnRow[] {
+export function whoIsNext(turns: readonly TurnRow[], { places, isSlow, now }: Places, only = Infinity): TurnRow[] {
   const held = turns.filter(({ tookAt }) => tookAt !== null)
   let free = Math.min(only, places - held.length)
   const ofPerson = new Map<string, number>()
   for (const { userId, isProgram } of held) if (!isProgram) ofPerson.set(userId ?? '', (ofPerson.get(userId ?? '') ?? 0) + 1)
   let ofPrograms = held.filter(({ isProgram }) => isProgram).length
   const next: TurnRow[] = []
-  for (const turn of inOrder(turns)) {
+  const line = inOrder(turns)
+  // with one place alone everybody would stand behind each of them
+  const late = places > 1 && ofPrograms === 0 ? line.find(({ isProgram, askedAt }) => isProgram && now - askedAt >= PROGRAM_WAITS_MS) : undefined
+  for (const turn of late ? [late, ...line.filter((one) => one !== late)] : line) {
     if (free <= 0) break
     const own = ofPerson.get(turn.userId ?? '') ?? 0
     if (turn.isProgram ? ofPrograms >= placesOfPrograms(places, isSlow) : own >= placesOfPerson(places)) continue
@@ -66,7 +73,7 @@ export function whoIsNext(turns: readonly TurnRow[], { places, isSlow }: Places,
   return next
 }
 
-/** So many others get a place before this one. Null: it does not wait. */
+/** So many others get a place before this one, as it looks now: programs that have waited for long are not counted for people. Null: it does not wait. */
 export function beforeIt(turns: readonly TurnRow[], id: string): number | null {
   const at = inOrder(turns).findIndex((turn) => turn.id === id)
   return at < 0 ? null : at

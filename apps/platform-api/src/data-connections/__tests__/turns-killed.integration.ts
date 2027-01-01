@@ -99,6 +99,13 @@ afterAll(async () => {
   await shop?.close()
 }, 60_000)
 
+/** Two minutes later the questions of a dead copy have their end. Until then they count for whoever asked them, who has three at once. */
+async function lostOnesEnd(): Promise<void> {
+  x.w.clock.now = Date.now()
+  await x.w.t.admin`update data_questions set seen_at = seen_at - interval '5 minutes' where state = 'running'`
+  await x.due()
+}
+
 test('a copy that dies with all three places: nobody new comes while the source goes on with them, and everybody who waits is answered afterwards', async () => {
   const program = await spare
   spare = start()
@@ -149,13 +156,10 @@ test(`${KILLS} kills at a random moment: never more than ${PLACES} at once, noth
     // what the dead copy had at the source is over by now: half a minute goes by at once
     await until(async () => (await running()) === 0)
     await x.w.t.admin`update data_turns set seen_at = seen_at - interval '40 seconds' where connection_id = ${made.id}`
+    await lostOnesEnd()
   }
   console.log(`${KILLS} kills: ${ended.program} answers of the program before it died, ${ended.here} of the copy beside it, at most ${Math.max(...most)} of ${PLACES} at the same time`)
   expect(Math.max(...most)).toBeLessThanOrEqual(PLACES)
-  // two minutes later the questions of the dead copies have their end
-  x.w.clock.now = Date.now() + 120_000
-  await x.w.t.admin`update data_questions set seen_at = seen_at - interval '5 minutes' where state = 'running'`
-  await x.due()
   const rows = (await x.w.t.admin`
     select q.state, q.reason, count(a.id)::int as told from data_questions q left join audit_events a on a.details->>'question' = q.id::text and a.action = 'data.asked'
     where q.id = any(${`{${ids.join(',')}}`}::uuid[]) group by q.id, q.state, q.reason`) as Array<{ state: string; reason: string | null; told: number }>

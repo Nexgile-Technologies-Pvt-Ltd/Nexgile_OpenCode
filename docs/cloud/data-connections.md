@@ -129,10 +129,11 @@ and other programs, and every copy of the platform. It stands under **Settings, 
 
 **Who is next.** A question that finds no free place waits for its turn. People come before programs: an order by the clock, a nightly look and a number that another program fetches are programs,
 because nobody sits there and waits. Whoever has the fewest questions there is the next one, and then whoever asked first. One person has three places at most, and nobody has all. Programs always leave
-one for people. While a question waits, its card says "waits for its turn, 3 before you". It says how many, and never who.
+one for people. So that reports are made on a busy day too, a program that has waited for ten seconds goes before people, one at a time. Where a source has one place alone, programs wait until
+nobody else does. While a question waits, its card says "waits for its turn, 3 before you". It says how many, and never who.
 
 **What has ended.** A question waits 45 seconds for its turn at most, and a part of a question over several sources two minutes. After that it is not asked and says so. Does the right to ask end while somebody waits, or does somebody hide a
-table, the question is looked at once more when its turn comes, and is not asked. Programs that were not asked because of the hour or the work of the hour come again later by themselves.
+table, the question is looked at once more when its turn comes, and is not asked. Programs that were not asked because of the hour, the work of the hour or a turn that did not come are tried again later by themselves.
 
 **When somebody stops a question,** it is stopped in the database too. Its place is free when the database says that it has ended. A database that cannot be stopped goes on until its limit of time, and
 the place stays taken for so long.

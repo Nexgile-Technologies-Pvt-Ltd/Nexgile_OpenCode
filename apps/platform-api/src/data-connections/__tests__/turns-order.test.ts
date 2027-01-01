@@ -1,7 +1,7 @@
 /** ACR-9 (#2464): who asks a source next. Without a database: what the line of a source says goes in, and who gets a place comes out. */
 import { describe, expect, test } from 'bun:test'
 import type { DataPeopleOnly } from '@nexgile/platform-client'
-import { beforeIt, hourIsFull, onlyPeopleUntil, placesNow, placesOfPerson, placesOfPrograms, slowerBy, type TurnRow, whoIsNext, withWork, workOfHour } from '../turns-order.ts'
+import { beforeIt, hourIsFull, onlyPeopleUntil, placesNow, placesOfPerson, placesOfPrograms, PROGRAM_WAITS_MS, slowerBy, type TurnRow, whoIsNext, withWork, workOfHour } from '../turns-order.ts'
 import { decide, NoTurn, type Wants } from '../turns.ts'
 import type { Line } from '../turns-store.ts'
 
@@ -11,7 +11,7 @@ let asked = 0
 const turn = (id: string, userId: string | null, more: Partial<TurnRow> = {}): TurnRow => ({ id, userId, isProgram: false, askedAt: AT + ++asked, tookAt: null, ...more })
 const program = (id: string, more: Partial<TurnRow> = {}): TurnRow => turn(id, null, { isProgram: true, ...more })
 const holds = { tookAt: AT - 1_000 }
-const next = (turns: readonly TurnRow[], atOnce: number, isSlow = false, only?: number): string[] => whoIsNext(turns, { places: placesNow(atOnce, isSlow), isSlow }, only).map(({ id }) => id)
+const next = (turns: readonly TurnRow[], atOnce: number, isSlow = false, only?: number, now = AT): string[] => whoIsNext(turns, { places: placesNow(atOnce, isSlow), isSlow, now }, only).map(({ id }) => id)
 
 describe('who is next', () => {
   test('people come before programs, whoever asked first', () => {
@@ -47,6 +47,23 @@ describe('who is next', () => {
     expect(next([...many, turn('a', 'anna')], 1)).toEqual(['a'])
     // five of them run, and somebody comes: the sixth place is there for them at once
     expect(next([...many.slice(0, 5).map((one) => ({ ...one, ...holds })), ...many.slice(5), turn('a', 'anna')], 6)).toEqual(['a'])
+  })
+
+  test('a program that has waited for ten seconds gets one place, also while people ask without a pause', () => {
+    const people = Array.from({ length: 50 }, (_, n) => turn(`a${n}`, `person-${n}`))
+    const due = Array.from({ length: 20 }, (_, n) => program(`p${n}`))
+    const first = due[0]!.askedAt
+    const at = (now: number, all: readonly TurnRow[] = [...people, ...due], places = 4, isSlow = false): string[] => next(all, places, isSlow, undefined, now)
+    expect(at(first + PROGRAM_WAITS_MS - 1)).toEqual(['a0', 'a1', 'a2', 'a3'])
+    expect(at(first + PROGRAM_WAITS_MS)).toEqual(['p0', 'a0', 'a1', 'a2'])
+    // never a second one beside it, so 200 that are due do not stand before people
+    expect(at(first + 60_000)).toEqual(['p0', 'a0', 'a1', 'a2'])
+    const runs = [{ ...due[0]!, ...holds }, ...people.slice(0, 2).map((one) => ({ ...one, ...holds })), ...people.slice(2), ...due.slice(1)]
+    expect(at(first + 60_000, runs)).toEqual(['a2'])
+    // the one place of a source is for people as long as they ask
+    expect(at(first + 60_000, undefined, 1)).toEqual(['a0'])
+    expect(at(first + 60_000, undefined, 2, true)).toEqual(['a0'])
+    expect(at(first + 60_000, undefined, 4, true)).toEqual(['p0', 'a0'])
   })
 
   test('two people who may have been given other rights have a line of their own each, and the orders of one person are one', () => {
