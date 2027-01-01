@@ -30,6 +30,8 @@ signIn:
 | `number` | Who has the same number (`sub`) as at the service of before | The service is the same one and only its address is new, such as Keycloak with another host name or Okta with a domain of your own. Ask its administrator, and try it with one account |
 | `address` | Who has the same email address. Both services have to say that it is verified, or the settings have [`trustAddresses`](runtime.md#settings). `until` is the last day on which this counts | Another service, which gives everybody a number of its own |
 
+In a [Runtime that Nexgile hosts](hosted-runtime.md#sign-in) you write nothing of this: the page asks whether they are the same people.
+
 `formerly` is a list, the newest service first. Leave it there: whoever was on leave for half a year comes then. With `address`, take a day on which almost everybody has been here once, some three months from now. An address goes to a new colleague when somebody leaves, and the longer it counts, the sooner it finds the wrong person.
 
 Write `formerly: []` when they are other people, such as in a [copy](copies.md) for a trial with a sign-in service for tests.

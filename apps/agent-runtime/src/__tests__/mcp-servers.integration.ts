@@ -4,10 +4,14 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import { readTool } from '@nexgile/agent-spec/mcp'
 import { BY_HAND, KEY, type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
+import { main } from '../main.ts'
 import type { PartsBase, Program } from '../program.ts'
+import { cookieName } from '../sign-in/session.ts'
 import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
@@ -22,6 +26,7 @@ let ada: TestCaller
 let max: TestCaller
 let bea: TestCaller
 let port: number
+let lastText = ''
 
 const freePort = (): Promise<number> => new Promise((resolve) => {
   const one = createServer().listen(0, '127.0.0.1', () => {
@@ -30,7 +35,7 @@ const freePort = (): Promise<number> => new Promise((resolve) => {
   })
 })
 const settingsWith = (lines = '    mcpServers: { hosts: [127.0.0.1] }\n', features: Parameters<typeof withFeatures> = ['mcp', 'settings']) =>
-  t.settings((text) => withFeatures(...features)(text).replace(/^( {2}finance:\n)/m, `$1${lines}`).replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`).replace('127.0.0.1:0', `127.0.0.1:${port}`), features.includes('settings') ? undefined : ['settings'])
+  t.settings((text) => (lastText = withFeatures(...features)(text).replace(/^( {2}finance:\n)/m, `$1${lines}`).replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`).replace('127.0.0.1:0', `127.0.0.1:${port}`)), features.includes('settings') ? undefined : ['settings'])
 const PARTS = ({ areaSettingsPart, actions }: PartsBase) => [areaSettingsPart, actions]
 
 beforeAll(async () => {
@@ -242,6 +247,41 @@ describe('a server that is saved', () => {
   })
 })
 
+describe('the Runtime has another address now', () => {
+  test('a server at which the program registered itself knows the new one once an administrator saves the connection again. Until then whoever is connected goes on', async () => {
+    const { counts } = servers.of('tickets').signIn!
+    const { service } = await look(urlOf('tickets'))
+    const again = { address: urlOf('tickets'), signIn: { way: 'person', issuer: service.issuer, client: null } }
+    if (!(await listed('tickets'))) await save('tickets', again)
+    await agrees('tickets', ada)
+    const before = counts.registrations
+    await program.runtime.installation.beat()
+    await program.stop()
+
+    port = await freePort()
+    const own = settingsWith()
+    const file = join(t.folder, 'moved.yaml')
+    writeFileSync(file, lastText)
+    const said: string[] = []
+    expect([await main(['recovery', 'moved', '--settings', file], { out: () => {}, err: (line) => said.push(line) }, t.env), said]).toEqual([0, []])
+    program = await t.start({ parts: PARTS }, own)
+    // they sign in once more, because a browser keeps a sign-in for one address
+    ;[ada, max, bea] = [ada, max, bea].map(({ id, headers }) => ({ id, headers: { cookie: headers.cookie!.replace(/^[^=]+/, cookieName(own.address)), origin: own.address.origin } })) as [TestCaller, TestCaller, TestCaller]
+
+    expect(namesOf((await api('POST', '/tickets/look')).offer)).toEqual(TOOLS)
+    // the service sends nobody to an address that it does not know
+    expect((await agreesAt('tickets')).response.status).toBe(400)
+    expect(await save('tickets', { ...again, replaces: (await listed('tickets')).change })).toMatchObject({ status: 200, state: 'changed', secret: 'none' })
+    expect(counts.registrations).toBe(before + 1)
+    await agrees('tickets', max)
+    expect(namesOf((await api('POST', '/tickets/look', undefined, max)).offer)).toEqual(TOOLS)
+    // it is another client now, so what the one of before got is over
+    expect(await api('POST', '/tickets/look')).toMatchObject({ offer: null, problem: { code: 'no_person_access' } })
+    await agrees('tickets', ada)
+    expect(namesOf((await api('POST', '/tickets/look')).offer)).toEqual(TOOLS)
+  })
+})
+
 describe('who may, and where', () => {
   test('an auditor and a builder see the list, only an administrator looks at another one and saves, and an area without the part hears nothing', async () => {
     expect((await api('GET', '', undefined, bea)).status).toBe(200)
@@ -273,11 +313,14 @@ describe('who may, and where', () => {
   })
 })
 
-/** The person agrees on the page of the service, as the browser would bring it back. */
-async function agrees(connection: string, who: TestCaller): Promise<void> {
+async function agreesAt(connection: string): Promise<{ response: Response; verifier: string }> {
   const verifier = crypto.randomUUID() + crypto.randomUUID()
   const url = new URL((await program.runtime.personAccess.begin('finance', connection, { state: 's-1', challenge: createHash('sha256').update(verifier).digest('base64url') }))!)
   url.searchParams.set('made_up_answer', 'mia')
-  const back = new URL((await fetch(url, { redirect: 'manual' })).headers.get('location')!)
+  return { response: await fetch(url, { redirect: 'manual' }), verifier }
+}
+async function agrees(connection: string, who: TestCaller): Promise<void> {
+  const { response, verifier } = await agreesAt(connection)
+  const back = new URL(response.headers.get('location')!)
   expect(await program.runtime.personAccess.complete('finance', connection, who.id, { code: back.searchParams.get('code')!, verifier, issuer: back.searchParams.get('iss') })).toEqual({ kind: 'connected' })
 }

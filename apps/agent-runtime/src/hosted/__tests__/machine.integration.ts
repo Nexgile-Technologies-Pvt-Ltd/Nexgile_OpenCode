@@ -86,6 +86,41 @@ test('it waits for its spec, then for a sign-in, and then the first administrato
   }
 }, 90_000)
 
+test('with another sign-in service everybody is new as long as the customer did not say that they are the same, and then they are found', async () => {
+  const other = await signInService()
+  try {
+    const machine = await start()
+    await put(machine, specOf(service.issuer))
+    await machine.settled()
+    const whoIs = async (email: string) => {
+      const cookie = await signIn(machine.port, email)
+      return { cookie, id: ((await (await go(machine.port, '/api/v1/me', { cookie })).json()) as { id: string }).id }
+    }
+    const [ada, bo] = [await whoIs('ada@acme.test'), await whoIs('bo@acme.test')]
+    const begin = async (generation: number, formerly: NonNullable<Spec['signIn']>['formerly']) => {
+      const spec = specOf(other.issuer, { generation })
+      await put(machine, { ...spec, signIn: { ...spec.signIn!, formerly } })
+      await machine.settled()
+      expect(await stateOf(machine)).toMatchObject({ generation, answers: true, refused: null })
+    }
+    await begin(2, null)
+    expect(lines.join('\n')).toContain('"event":"people_of_another_sign_in_service"')
+    const stranger = await whoIs('bo@acme.test')
+    expect(stranger.id).not.toBe(bo.id)
+
+    lines = []
+    await begin(3, [{ issuer: service.issuer, until: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) }])
+    expect(lines.join('\n')).not.toContain('people_of_another_sign_in_service')
+    expect((await whoIs('ada@acme.test')).id).toBe(ada.id)
+    // whoever came in the meantime is somebody already
+    expect((await whoIs('bo@acme.test')).id).toBe(stranger.id)
+    // the session of before is over
+    expect((await go(machine.port, '/api/v1/me', { cookie: ada.cookie })).status).toBe(401)
+  } finally {
+    await other.close()
+  }
+}, 90_000)
+
 /** A bucket that takes everything, at a port that can be shut. */
 function bucket() {
   const files = new Map<string, Uint8Array<ArrayBuffer>>()

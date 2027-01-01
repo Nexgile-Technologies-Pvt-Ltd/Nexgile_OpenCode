@@ -30,7 +30,7 @@ const stepsTo = (last: StudioHostedStep | null): StudioHosted['steps'] => {
 const READY: StudioHosted = {
   id: IDS.created, state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'medium', steps: stepsTo('release'), edits: 3, orderedBy: OLIVIA, orderedAt: AT, readyAt: AT, address: 'https://agents.acme.example',
   redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'own', provider: 'aws-kms', id: 'arn:aws:kms:eu-central-1:111122223333:key/one', renewedAt: '2027-01-03T10:00:00.000Z' },
-  signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' }, goesOutFrom: ['203.0.113.14', '203.0.113.15'],
+  signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] }, goesOutFrom: ['203.0.113.14', '203.0.113.15'],
   addresses: ['erp.acme.example', 'crm.acme.example:8443', '*.maps.example'].map((address) => ({ address, note: address === 'erp.acme.example' ? 'Orders <b>' : '', addedBy: OLIVIA, addedAt: AT })),
   ownAddresses: [{ address: 'app.example.test', why: 'studio' }, { address: 'login.acme.example', why: 'sign_in' }],
   domain: { name: 'agents.acme.example', state: 'used', target: 'abcdefghijabcdefghij.eu.hosted.example.net', problem: null, lookedAt: AT, validUntil: '2027-04-02T10:00:00.000Z' },
@@ -84,6 +84,16 @@ describe('the page', () => {
     expect(steps(markup)).toEqual([])
     // what somebody typed is a text
     expect(markup).toContain('data-address-note="">Orders &lt;b&gt;</span>')
+  })
+
+  test('after a change of the sign-in service the card says how long those of before are found', () => {
+    expect(page(lookOf(READY))).not.toContain('data-hosted-formerly')
+    const markup = page(lookOf({ ...READY, signIn: { ...READY.signIn!, formerly: [{ issuer: 'https://old.acme.example/main', until: '2027-04-01' }] } }))
+    expect(textOf(markup)).toMatch(/Who came through old\.acme\.example before is found by their address until (?:Apr 1|1 Apr)/)
+    // two tenants of one provider have the same name
+    const tenants = textOf(page(lookOf({ ...READY, signIn: { ...READY.signIn!, formerly: [{ issuer: 'https://login.acme.example/old/', until: '2027-04-01' }] } })))
+    expect(tenants).toContain('login.acme.example/main')
+    expect(tenants).toContain('Who came through login.acme.example/old before')
   })
 
   test('an Admin changes how it is reached, and a Viewer nothing', () => {
@@ -184,8 +194,13 @@ describe('what the forms find wrong', () => {
   })
 
   test('the sign-in service: an https address, a client and a claim', () => {
-    expect(checkSignIn({ issuer: 'https://login.acme.example/main', clientId: 'agents', groupsClaim: 'groups' })).toEqual({})
-    expect(Object.keys(checkSignIn({ issuer: 'http://login.acme.example', clientId: ' ', groupsClaim: '' }))).toEqual(['issuer', 'clientId', 'groupsClaim'])
+    const ofSignIn = (fields: object, hosted: Partial<StudioHosted> = {}) => checkSignIn({ issuer: 'https://login.acme.example/main', people: '', clientId: 'agents', groupsClaim: 'groups', ...fields }, { ...READY, ...hosted })
+    expect(ofSignIn({})).toEqual({})
+    expect(Object.keys(ofSignIn({ issuer: 'http://login.acme.example', people: 'same', clientId: ' ', groupsClaim: '' }))).toEqual(['issuer', 'clientId', 'groupsClaim'])
+    // another service: whether its people are the same somebody has to say, when anybody can have come through the one before
+    expect(ofSignIn({ issuer: 'https://login.acme.example/other' })).toEqual({ people: { key: 'studio.hosted.signIn.peopleMissing' } })
+    expect(ofSignIn({ issuer: 'https://login.acme.example/other', people: 'others' })).toEqual({})
+    for (const [fields, hosted] of [[{ issuer: ' https://login.acme.example/main/ ' }], [{ issuer: 'https://login.acme.example/other' }, { signIn: null }], [{ issuer: 'https://login.acme.example/other' }, { steps: stepsTo('keys') }]] as const) expect(ofSignIn(fields, hosted)).toEqual({})
   })
 
   test('a refusal says why, and one that names a place goes to its field', () => {
