@@ -18,6 +18,7 @@ import type { GitRelayPort } from '../../../relay/git.ts'
 import { changedInRepository, refusalOf } from '../export.ts'
 import { gitBlobSha, GitHostBranchMovedError, type RepoRef } from '../git-host.ts'
 import { TreeFailedError, TreeReadingError } from '../../design-docs/tree-store.ts'
+import { gitlabComments, writeHostComment } from '../host-comments.ts'
 import { hostFailureOf } from '../host-errors.ts'
 import { hostUnavailable } from '../host-refusals.ts'
 import {
@@ -463,6 +464,20 @@ describe("SYNC-6: a drift check's merge request, its files, its commit status an
     const err = await s.client.updateMergeRequestNote(mr.iid, someone, 'x').catch((e: unknown) => e)
     expect((err as GitLabHostRequestError).status).toBe(403)
     expect(await s.client.listMergeRequestNotes(mr.iid, 2)).toEqual([])
+  })
+
+  test('no text of ours is an order to GitLab, however often it is written', async () => {
+    const s = setup()
+    const mr = gitlab.openMergeRequest(s.projectId, { source: 'main', target: 'develop', title: 'Notes' })
+    const comments = await gitlabComments(s.client, '<!-- ours -->')
+    const said = '<!-- ours -->\nThe spec says:\n/merge\n/approve\n/close'
+    expect(await writeHostComment(comments, mr.iid, said, { skipSame: true })).toBe('created')
+    expect(await writeHostComment(comments, mr.iid, said, { skipSame: true })).toBe('unchanged')
+    expect(await writeHostComment(comments, mr.iid, `${said}\nAgain.`, { skipSame: true })).toBe('updated')
+    await s.client.updatePullRequestBody(REF, mr.iid, 'Ready.\n/merge\n/approve')
+    const now = gitlab.mergeRequest(s.projectId, mr.iid)
+    expect([now.state, now.approvedBy, now.description.replaceAll('\u200b', '')]).toEqual(['opened', [], 'Ready.\n/merge\n/approve'])
+    expect(gitlab.notes(s.projectId, mr.iid).map((n) => n.body.replaceAll('\u200b', ''))).toEqual([`${said}\nAgain.`])
   })
 })
 

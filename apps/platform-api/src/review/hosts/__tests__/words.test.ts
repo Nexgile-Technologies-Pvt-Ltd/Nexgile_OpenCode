@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { findingIn, findingMark, fixMark, SUMMARY_MARK } from '../../host.ts'
 import { checkState, fileComment, findingComment, fixAnswer, fixRefusal, reasonWords, reviewWords, solvedComment, summaryComment, type FindingWords, type SummaryInput } from '../../texts.ts'
-import { productOf, withoutQuickActions, wordsOfHost, type ReviewProduct } from '../words.ts'
+import { withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
+import { productOf, wordsOfHost, type ReviewProduct } from '../words.ts'
 
 const PRODUCTS: ReviewProduct[] = ['github', 'gitlab', 'azure_devops', 'bitbucket_cloud', 'bitbucket_server']
 const OTHERS = PRODUCTS.slice(1)

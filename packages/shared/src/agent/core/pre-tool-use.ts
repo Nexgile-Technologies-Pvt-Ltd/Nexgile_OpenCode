@@ -104,7 +104,7 @@ import { isArbitraryExecutionShellRule } from '../auto-mode/index.ts';
 import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
-import { threadMergeRefusal } from '../../threads/pr-watch.ts';
+import { threadMergeRefusal, threadToolMergeRefusal } from './thread-merge.ts';
 import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession, sessionTriesOut } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
@@ -1369,8 +1369,14 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
 
   // ============================================================
   // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
-  // within an hour of the person's Merge it on that PR; a merge through `gh api` never does.
+  // within an hour of the person's Merge it on that PR; any other way to merge, on any host, never does.
   // ============================================================
+  const ofSource = isThreadSession(sessionId) ? personCall(toolName, input) : undefined;
+  const toolMergeRefusal = ofSource?.source !== undefined ? threadToolMergeRefusal(ofSource.tool ?? '', input) : undefined;
+  if (toolMergeRefusal) {
+    onDebug?.(`Thread: blocking ${toolName} — ${toolMergeRefusal}`);
+    return { type: 'block', reason: toolMergeRefusal };
+  }
   if (isThreadSession(sessionId) && typeof input.command === 'string') {
     const mergeRefusal = threadMergeRefusal(input.command, getThreadMergeGrant(sessionId), Date.now());
     if (mergeRefusal) {

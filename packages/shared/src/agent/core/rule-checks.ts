@@ -24,7 +24,7 @@ import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts'
 import { isPluginOutOfChat } from '../../plugins/roots.ts'
 import { isOfOwnPlugin } from '../claude-agent/own-plugins.ts'
 import { READ_ONLY_COMMANDS } from './always-ask.ts'
-import { mergesChange, MERGE_TOOL } from './person-rights.ts'
+import { mergesChange, toolMerges } from './person-rights.ts'
 import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts'
 
 type SourceOf = { config: Pick<FolderSourceConfig, 'slug' | 'name' | 'type' | 'mcp' | 'api' | 'local' | 'plugin'> }
@@ -99,7 +99,7 @@ export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, 
     }
   }
   if (rules.mergeWhenReady === false) {
-    const merges = source ? MERGE_TOOL.test(source.tool) : typeof input.command === 'string' && mergesChange(input.command)
+    const merges = source ? toolMerges(source.tool, input) : typeof input.command === 'string' && mergesChange(input.command)
     if (merges) return refused('mergeWhenReady', `The rules of this chat do not let an agent merge a change or push to the main branch${saidBySets(sessionId, 'mergeWhenReady')}. Leave the pull request to a person.`)
   }
   return undefined

@@ -200,7 +200,8 @@ belongs to, reads the list of the repositories of `*`, and looks whether each re
 - Backups hold what was deleted for 35 days more.
 
 Everybody in your organisation in Nexgile sees the list of the repositories, also people who cannot open them on your server. Whoever may use a
-workspace can reach the repositories that it was made with, and no others of your server.
+workspace can reach the repositories that it was made with, and no others of your server. It cannot approve a merge request there, neither with a request of its
+own nor with a line `/approve` in a comment: for GitLab, [a text gives no orders](gitlab.md#a-text-gives-no-orders).
 
 ## How to stop it
 

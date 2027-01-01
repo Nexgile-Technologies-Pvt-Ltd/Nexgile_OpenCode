@@ -1411,6 +1411,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const b = await readBody(req)
       if (typeof b.title === 'string') mr.title = b.title
       if (typeof b.description === 'string') mr.description = b.description
+      obey(tok, p, mr, b.description)
       // PRQ-10: an open one goes into another branch
       if (typeof b.target_branch === 'string' && mr.state === 'opened') mr.targetBranch = b.target_branch
       if (b.state_event === 'close') mr.state = 'closed'
@@ -1439,10 +1440,13 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       return page(commitsJson(p, shas), url)
     }
     if (rest === 'reviewers') return page([...mr.reviewers].map(([name, state]) => ({ user: user(name), state, created_at: mr.createdAt })), url)
-    if (rest === 'notes') return notesRoute(req, url, tok, mr, noteId)
+    if (rest === 'notes') return notesRoute(req, url, tok, p, mr, noteId)
     // merge
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-    const b = await readBody(req)
+    return mergeNow(p, mr, await readBody(req))
+  }
+
+  function mergeNow(p: FakeGitLabProject, mr: FakeGitLabMergeRequest, b: { sha?: unknown; squash?: unknown }): Response {
     if (mr.state !== 'opened' || mr.draft) return json({ message: '405 Method Not Allowed' }, { status: 405 })
     const head = headOf(mr)
     if (typeof b.sha === 'string' && b.sha !== head) return json({ message: `SHA does not match HEAD of source branch: ${head}` }, { status: 409 })
@@ -1460,6 +1464,21 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     mr.state = 'merged'
     touch(mr)
     return json(mrJson(mr))
+  }
+
+  /**
+   * What GitLab does for a text that somebody writes at a merge request: a line that begins with `/merge`, `/approve` or `/close`, outside code, is done
+   * with the rights of the token (https://docs.gitlab.com/user/project/quick_actions/, read 2027-01-01). When the request is made there is nothing to
+   * merge yet, so the line stays in the description, and is done when that is written again.
+   */
+  function obey(tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, text: unknown): void {
+    if (typeof text !== 'string' || !mayWrite(tok, p)) return
+    for (const line of text.replace(/^```[^\n]*\n[\s\S]*?^```[^\S\n]*$/gm, '').split('\n')) {
+      const order = /^\s*\/(merge|approve|close)\b/i.exec(line)?.[1]?.toLowerCase()
+      if (order === 'merge') mergeNow(p, mr, {})
+      else if (order === 'approve' && mayApprove(tok, p, mr)) mr.approvedBy.push(tokenUser(tok).username)
+      else if (order === 'close' && mr.state === 'opened') mr.state = 'closed'
+    }
   }
 
   // ─── SYNC-6: diffs, notes and commit statuses ─────────────────────────────
@@ -1563,6 +1582,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       n.position = spot
     }
     nextNoteId++
+    obey(tok, p, mr, b.body)
     touch(mr)
     if (found) {
       found.notes.push(n)
@@ -1673,7 +1693,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   }
 
   const allNotes = (mr: FakeGitLabMergeRequest) => mr.discussions.flatMap((d) => d.notes)
-  async function notesRoute(req: Request, url: URL, tok: FakeGitLabToken, mr: FakeGitLabMergeRequest, noteId: number | null): Promise<Response> {
+  async function notesRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, noteId: number | null): Promise<Response> {
     const me = tokenUser(tok)
     if (noteId === null) {
       if (req.method === 'GET') {
@@ -1690,6 +1710,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (b.body.length > 1_000_000) return json({ message: { note: ['is too long (maximum is 1000000 characters)'] } }, { status: 400 })
       const n: FakeGitLabNote = { id: nextNoteId++, body: b.body, author: me.username, authorId: me.id, bot: me.bot, createdAt: new Date().toISOString() }
       mr.discussions.push({ id: randomBytes(20).toString('hex'), notes: [n] })
+      obey(tok, p, mr, b.body)
       touch(mr)
       return json(noteJson(mr, n, false), { status: 201 })
     }
@@ -1702,6 +1723,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const b = await readBody(req)
     if (typeof b.body !== 'string' || !b.body.trim()) return json({ error: 'body is missing' }, { status: 400 })
     n.body = b.body
+    obey(tok, p, mr, b.body)
     touch(mr)
     return json(noteJson(mr, n, false))
   }
