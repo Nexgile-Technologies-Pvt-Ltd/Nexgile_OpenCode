@@ -13,7 +13,7 @@ import { deleteFolder } from '../folders/service.ts'
 import { deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { forgetNoticesOf } from '../purged-notices.ts'
 import { recoveryDocumentTakenBack } from '../recovery/work-store.ts'
-import { deleteSpec, type SpecsChangeActor } from '../store.ts'
+import { deleteSpec, getProject, type SpecsChangeActor } from '../store.ts'
 import { pageLeftDocument } from '../depth/check-store.ts'
 import { takeChangeBack } from './changes.ts'
 import type { PageTakesEnv } from './env.ts'
@@ -61,6 +61,8 @@ async function takeOneBack(env: PageTakesEnv, orgId: string, take: TakeRow & { t
         if (page.messageId) await tx.named('specs.page_takes.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${page.messageId} for update`
         if (!(await holdPage(tx, page.id, 'taken'))) return
         await checkSpecs(tx, actor, 'spec.create', { projectId: take.projectId })
+        // the project before its pages, as whoever moves or deletes one of them
+        await getProject(tx, take.projectId, { forUpdate: true })
         const at = new Date(now())
         const stays = await whyItStays(tx, take.projectId, page)
         if (stays.length === 0) await remove(env, tx, take, page, actor)

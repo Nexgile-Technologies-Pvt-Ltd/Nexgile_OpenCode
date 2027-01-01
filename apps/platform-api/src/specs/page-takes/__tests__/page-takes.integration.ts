@@ -580,6 +580,23 @@ describe('Undo', () => {
     expect(states(await undone(projectId, take.id))).toEqual([['value', 'back'], ['value-decided', 'stays', 'used'], ['value-asked-for', 'stays', 'used'], ['differs', 'back'], ['differs-decided', 'stays', 'used']])
   })
 
+  test('somebody moves a page in the very moment in which it is taken back: neither waits for the other', async () => {
+    const projectId = await aProject()
+    const { id, pages } = await taken(projectId, await proposed(projectId, [page('a')]), 1)
+    await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/undo`)))
+    let undoing: Promise<void> | undefined
+    // a move holds the project, and then writes the place of the page
+    await w.t.admin.begin(async (sql) => {
+      await sql`select 1 from spec_projects where id = ${projectId} for no key update`
+      undoing = work(id)
+      for (let i = 0; i < 200 && ((await w.t.admin`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%spec_projects%'`) as unknown[]).length === 0; i++) await Bun.sleep(20)
+      await sql`set local lock_timeout = '500ms'`
+      await sql`update spec_documents set position = 'a5' where id = ${pages[0]!.created!.id}`
+    })
+    await undoing
+    expect(states(await get(projectId, id))).toEqual([['a', 'back']])
+  })
+
   test('a project in which much happened since: whether somebody works with a page is asked quickly all the same', async () => {
     const projectId = await aProject()
     const take = await taken(projectId, await proposed(projectId, [page('a'), page('b'), page('c')]), 3)
