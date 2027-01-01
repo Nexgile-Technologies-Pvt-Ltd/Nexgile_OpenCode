@@ -42,7 +42,7 @@ const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases
 const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'bases.adding', 'inside', 'sending')).Documents }
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
 const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'inside', 'pieces', 'sending')).HowSearched }
-const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.problem', 'inside', 'pieces', 'sending')).TestSearch }
+const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.problem', 'inbox.values', 'inside', 'pieces', 'sending')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending')).KnownQuestions }
 const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'pieces', 'sending')).OneMeasurement }
 const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'inbox.problem', 'inside', 'sending')).Facts }

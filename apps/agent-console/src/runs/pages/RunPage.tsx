@@ -80,7 +80,7 @@ const READ = { path: 'runs/file-read', load: async () => (await import('./FileIs
 /** Only those who may put words on a run, and it stands below what everybody reads first. */
 const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
 /** Only in an area where work is judged. */
-const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes')).RunClass }
+const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes', 'shell.nobodyElse')).RunClass }
 /** What judges and people say about it. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
 /** Only for a run that is tried again as a whole when it fails. */

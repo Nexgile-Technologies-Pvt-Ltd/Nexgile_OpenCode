@@ -159,7 +159,7 @@ const nameToSort = ({ title, workflowTitle, workflow }: ScheduleToSee): string =
 
 async function changed(runtime: Runtime, area: string, change: ScheduleChange): Promise<z.input<typeof Schedule>> {
   if (change.kind === 'not_there') throw notThere()
-  if (change.kind === 'gone') throw new HttpError('conflict', 'No active release has the workflow of this schedule any more, so the clock does not start it.')
+  if (change.kind === 'gone') throw new HttpError('conflict', 'No active release has the workflow of this schedule any more, so the clock does not start it.', { reason: 'gone' })
   return toSee(change.schedule, await whoOf(runtime, area, peopleIn([change.schedule])), await lastTries(runtime, area, [change.schedule]))
 }
 

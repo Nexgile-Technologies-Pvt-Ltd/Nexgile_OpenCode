@@ -10,13 +10,13 @@ import { useTyped } from '../../connections/typed.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { SHARED_CHOICE, SHARED_SECRET } from '../../secrets/shared.ts'
+import { Refused } from '../../settings/pages/Refused.tsx'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Proposal, Setting } from '../../settings/words.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button, type Look } from '../../ui/Button.tsx'
-import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
@@ -445,7 +445,7 @@ export function WhyNot({ form, words: ofForm, way, failure: { error, isHeard }, 
   const { t } = useTexts()
   if (error === null) return <Notice kind="bad">{t(isOnlySecret && isHeard ? 'connect.secret.unsure' : isHeard ? 'shell.notDone' : 'changes.unsure')}</Notice>
   const words = REASONS[(error.reason ?? '') as keyof typeof REASONS]
-  if (!words && error.fields.length === 0) return <ErrorWords error={error} />
+  if (!words && error.fields.length === 0) return <Refused failure={{ error, isHeard }} />
   return (
     <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
       {error.fields.length > 0 && (

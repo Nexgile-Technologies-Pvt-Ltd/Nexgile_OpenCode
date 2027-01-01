@@ -2864,10 +2864,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /**
    * What the made-up Studio does from now on: `{ code, organization }` is one that it takes once, `{ keys: ['2027'] }` are made anew and sign its releases from now on, the last one first, and
-   * with `{ release: { package, version } }` or `{ designs: [{ name, title, number }] }` the first of them has signed one. Without `isOff`, it answers.
+   * with `{ release: { package, version } }` or `{ designs: [{ name, title, number }] }` the first of them has signed one. Without `isOff` and `isAway`, it answers.
    */
-  async studio({ code, organization, keys, release, designs = [], isOff = false }: { code?: string; organization?: string; keys?: string[]; release?: { package: string; version: string }; designs?: Array<{ name: string; title: string; number: number }>; isOff?: boolean }) {
-    studio.does = isOff ? () => Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 }) : 'work'
+  async studio({ code, organization, keys, release, designs = [], isOff = false, isAway = false }: { code?: string; organization?: string; keys?: string[]; release?: { package: string; version: string }; designs?: Array<{ name: string; title: string; number: number }>; isOff?: boolean; isAway?: boolean }) {
+    studio.does = isAway ? () => new Response('<html>503</html>', { status: 503 }) : isOff ? () => Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 }) : 'work'
     if (code) studio.codes.set(code, organization ?? 'Acme GmbH')
     if (!keys) return {}
     const signers = await Promise.all(keys.map((name) => testKey(name)))

@@ -1,4 +1,4 @@
 /** What stands under "more" on a card in a conversation. A start does not load it: it comes once the card stands there. */
 import { withLateTexts } from '../i18n/index.ts'
 
-export const MORE_TO_KNOW = { path: 'inbox/more', load: async () => (await withLateTexts(import('./pages/MoreToKnow.tsx'), 'content.kind', 'inbox.changes', 'inbox.data', 'inbox.now', 'inbox.problem', 'inbox.why', 'runs.content')).MoreToKnow }
+export const MORE_TO_KNOW = { path: 'inbox/more', load: async () => (await withLateTexts(import('./pages/MoreToKnow.tsx'), 'content.kind', 'inbox.changes', 'inbox.data', 'inbox.now', 'inbox.problem', 'inbox.values', 'inbox.why', 'runs.content')).MoreToKnow }

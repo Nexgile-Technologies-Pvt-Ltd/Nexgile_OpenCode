@@ -26,6 +26,7 @@ const HERE: Partial<Record<TextKey, TextKey>> = {
   'shell.error.runtimeFull': 'work.shell.error.runtimeFull',
   'shell.error.tooLarge': 'work.shell.error.tooLarge',
   'shell.error.tooLargeOnTheWay': 'work.shell.error.tooLargeOnTheWay',
+  'shell.error.valueLost': 'work.shell.error.valueLost',
   'shell.nothingYet': 'work.shell.nothingYet',
   'shell.pageNotLoaded.away': 'work.shell.pageNotLoaded.away',
   'shell.signOut.unsure': 'work.shell.signOut.unsure',

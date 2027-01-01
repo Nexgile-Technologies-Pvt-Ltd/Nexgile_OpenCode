@@ -277,11 +277,11 @@ export const peopleRoutes = [
     answer: null,
     handle: async ({ runtime, area, caller, params }) => {
       const actor = personOf(caller)
-      if (params.person === actor.id) throw new HttpError('conflict', 'You cannot say this about yourself. Ask another administrator of the area.')
+      if (params.person === actor.id) throw new HttpError('conflict', 'You cannot say this about yourself. Ask another administrator of the area.', { reason: 'yourself' })
       const at = runtime.clock.now()
       await runtime.store.inArea(area, async (tx) => {
         const roles = await takeEveryRole(tx, params.person)
-        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.')
+        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.', { reason: 'last_administrator' })
         if (roles.length === 0) throw new HttpError('not_found', 'This person has no role in the area.')
         for (const role of roles) await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, ...endOf(role), hasLeft: true } })
         // the reports of the use name them no more from this moment on

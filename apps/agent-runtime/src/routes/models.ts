@@ -570,7 +570,7 @@ export const modelRoutes = [
 async function endOf(runtime: Runtime, area: string, chosen: ModelChoice, as: TestedAs, begin: () => Promise<ModelTestRow | 'running'>): Promise<z.input<typeof TestAnswer>> {
   const work = begin().then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, chosen, WAITS_MS, as) : test)).catch((error: unknown) => {
     runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, error: (error as Error).message })
-    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.')
+    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.', { reason: 'not_now' })
   })
   const { promise: isLong, resolve } = Promise.withResolvers<'running'>()
   const timer = setTimeout(() => resolve('running'), WAITS_MS)
