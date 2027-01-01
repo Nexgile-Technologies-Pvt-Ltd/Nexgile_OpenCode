@@ -336,6 +336,7 @@ export const FRAME_BUTTON = 'block p-0 shadow-minimal outline-none focus-visible
 export const frameLines = (scale: number, isChosen: boolean): React.CSSProperties => ({
   outlineWidth: 2 / scale,
   outlineOffset: 3 / scale,
+  // eslint-disable-next-line craft-styles/no-nonstandard-shadows -- a line and no shadow: its width depends on the size of the canvas, which no class knows
   ...(isChosen ? { boxShadow: `0 0 0 ${2 / scale}px var(--focus-ring)` } : {}),
 })
 
