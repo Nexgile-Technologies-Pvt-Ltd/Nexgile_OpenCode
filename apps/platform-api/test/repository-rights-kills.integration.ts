@@ -3,7 +3,7 @@
  * there changes all the time, and one after the other is killed (SIGKILL) at a random place: while it asks a host, while it writes the answer, while it closes places
  * in workspaces or gives them back. Afterwards nobody's place is lost, nobody has one twice, each is as it was given, and the audit log tells each step once.
  *
- * RIGHTS_KILLS: how often one is killed. 8 take a minute; CTL-5 was closed after a run with 30.
+ * RIGHTS_KILLS: how often one is killed. 8 take a minute; CTL-5 was closed after a run with 30 (two minutes).
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { rightsWorld, type HostName, type RightsWorld } from './helpers/rights-world.ts'

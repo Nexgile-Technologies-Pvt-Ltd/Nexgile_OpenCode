@@ -19,6 +19,7 @@ import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { madeUpWorkspaces, type MadeUpWorkspace } from './support/made-up-workspaces.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner } from './support/workspace.ts'
@@ -28,6 +29,7 @@ import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 const FLAG = 'cloud.repository_rights'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
+const MEMBER = 'member@acme.test'
 const AT_GITHUB = 'acme-editor'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.git.rights.${key}`, values)
 const mine = (key: string, values?: Record<string, string | number>) => en(`cloud.rights.${key}`, values)
@@ -372,6 +374,32 @@ test('1,000 closed places and 1,000 repositories: the pages are there within a s
   for (const [what, took] of Object.entries({ card, places, closed })) {
     expect(took.toSorted((x, y) => x - y)[4], `${what}: the middle one`).toBeLessThan(1_000)
     expect(Math.max(...took), `${what}: the slowest, on a busy machine`).toBeLessThan(2_000)
+  }
+})
+
+test('somebody alone in their own space is not asked which repositories they may see, and can always go back to seeing all of them', async ({ page }) => {
+  await signInAs(page, MEMBER, '/')
+  const mia = platformClient(page.request)
+  const { org: space } = await mia.call('me.personalSpace.create', {})
+  const chooses = (by: 'list' | 'person') => mia.call('git.settings.update', { params: { orgId: space.id }, body: { repositories: { by } } })
+  await setFlag(FLAG, '--allow-org', space.slug)
+  try {
+    await chooses('list')
+    await page.goto(`/o/${space.slug}/settings/git`)
+    await expect(page.locator('[data-person-access-switch]')).toBeVisible()
+    await expect(card(page)).toHaveCount(0)
+    // a program of theirs chose it
+    await chooses('person')
+    await page.reload()
+    await expect(card(page)).toHaveAttribute('data-repository-rule', 'person')
+    expect(await card(page).innerText()).not.toMatch(/organisation|\badmins?\b|colleague|\bteam/i)
+    await expectNoSidewaysScroll(page)
+    await rule(page, 'list').click()
+    await dialog(page, 'repository-rule').getByRole('button', { name: en('web.settings.git.commitNames.takeAway') }).click()
+    await expect(card(page)).toHaveCount(0)
+  } finally {
+    await chooses('list')
+    await setFlag(FLAG, '--remove-allow-org', space.slug)
   }
 })
 
