@@ -96,8 +96,8 @@ export function EntityPanel<T>({
             trailing={mapped.trailing}
             isSelected={selectedId === getId(item)}
             isInMultiSelect={rowProps.isInMultiSelect}
-            onMouseDown={(e) => {
-              rowProps.onMouseDown(e)
+            onPress={(e) => {
+              rowProps.onPress(e)
               if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button !== 2) {
                 onItemClick(item)
               }

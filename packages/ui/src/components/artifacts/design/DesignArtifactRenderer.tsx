@@ -61,7 +61,7 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
   const [selected, setSelected] = React.useState(0)
   const [alone, setAlone] = React.useState(false)
   const containerRef = React.useRef<HTMLDivElement>(null)
-  const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, onMouseDown, onDoubleClick } =
+  const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, surface } =
     useRichBlockInteractions({ isOpen: true, containerRef, keyboardShortcuts: false, minScale: DESIGN_MIN_SCALE })
 
   const frames = compiled.ok ? compiled.canvas.frames : []
@@ -155,10 +155,9 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
       <div
         ref={containerRef}
         data-testid="design-artifact-canvas"
-        className={cn('relative flex select-none items-center justify-center overflow-hidden', fill && 'min-h-0 flex-1')}
+        className={cn('relative flex select-none items-center justify-center overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring', fill && 'min-h-0 flex-1')}
         style={{ height: fill ? undefined : height, cursor: isDragging ? 'grabbing' : 'grab' }}
-        onMouseDown={onMouseDown}
-        onDoubleClick={onDoubleClick}
+        {...surface}
         // Pan and zoom place the frames; focusing a frame that is partly outside (Tab) must not scroll the view
         onScroll={(e) => {
           e.currentTarget.scrollTop = 0
@@ -188,8 +187,9 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
                   type="button"
                   aria-label={t('designArtifact.viewFrame', { name: f.name })}
                   aria-pressed={alone ? undefined : index === selected}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={() => {
+                  onClick={(e) => {
+                    // once it is the only one, a press brings that place of it to the middle
+                    if (!alone) e.stopPropagation()
                     setSelected(index)
                     setAlone(true)
                   }}

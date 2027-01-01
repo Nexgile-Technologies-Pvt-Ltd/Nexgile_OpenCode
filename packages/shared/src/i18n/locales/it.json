@@ -11150,6 +11150,7 @@
   "overlay.mermaidDiagram": "Diagramma Mermaid",
   "overlay.nextItem": "Elemento successivo",
   "overlay.openPreview": "Apri anteprima",
+  "overlay.pictureMoves": "Immagine. Premi un punto per portarlo al centro oppure spostati con i tasti freccia.",
   "overlay.preview": "Anteprima",
   "overlay.previousItem": "Elemento precedente",
   "overlay.selectItem": "Seleziona elemento",

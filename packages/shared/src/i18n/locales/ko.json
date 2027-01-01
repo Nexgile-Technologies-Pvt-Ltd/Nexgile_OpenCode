@@ -10147,6 +10147,7 @@
   "overlay.mermaidDiagram": "Mermaid 다이어그램",
   "overlay.nextItem": "다음 항목",
   "overlay.openPreview": "미리보기 열기",
+  "overlay.pictureMoves": "그림입니다. 한 곳을 누르면 그곳이 가운데로 옵니다. 화살표 키로도 움직일 수 있습니다.",
   "overlay.preview": "미리보기",
   "overlay.previousItem": "이전 항목",
   "overlay.selectItem": "항목 선택",

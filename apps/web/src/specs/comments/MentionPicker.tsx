@@ -45,10 +45,8 @@ export function MentionPicker({ id, candidates, active, hasMore = false, onPick 
           role="option"
           aria-selected={i === active}
           className={`cursor-pointer px-2 py-1 ${i === active ? 'bg-accent/15 font-medium' : ''}`}
-          onMouseDown={(e) => {
-            e.preventDefault()
-            onPick(p)
-          }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(p)}
           data-mention-option={p.userId}
         >
           {p === AGENT ? (

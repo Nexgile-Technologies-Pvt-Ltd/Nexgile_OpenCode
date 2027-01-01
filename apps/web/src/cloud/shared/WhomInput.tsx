@@ -121,7 +121,8 @@ export function WhomInput({ chatId, orgName, store, value, exclude, problem, inp
                 id={`${id}-${index}`}
                 role="option"
                 aria-selected={index === at}
-                onMouseDown={(event) => { event.preventDefault(); pick(whom) }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => pick(whom)}
                 onMouseMove={() => setActive(index)}
                 className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-label max-sm:min-h-11 pointer-coarse:min-h-11 ${index === at ? 'bg-fill-hover' : ''}`}
                 data-share-found={idOfTo(whom.to)}
@@ -135,7 +136,7 @@ export function WhomInput({ chatId, orgName, store, value, exclude, problem, inp
           {nobody && (
             <p role="status" className="flex flex-wrap items-center gap-x-2 px-2 py-1.5 text-label-sm text-secondary" data-share-nobody="">
               {t(nobody.key, nobody.values)}
-              {!!answer?.error && <button type="button" className="font-medium text-accent underline-offset-2 hover:underline" onMouseDown={(event) => { event.preventDefault(); setAnswer(null); setTurn((n) => n + 1) }}>{t('common.retry')}</button>}
+              {!!answer?.error && <button type="button" className="font-medium text-accent underline-offset-2 hover:underline" onMouseDown={(event) => event.preventDefault()} onClick={() => { setAnswer(null); setTurn((n) => n + 1) }}>{t('common.retry')}</button>}
             </p>
           )}
           {isKnown && answer.found?.hasMore && <p className="px-2 py-1.5 text-label-sm text-secondary">{t('cloud.sharedChat.share.whom.more')}</p>}

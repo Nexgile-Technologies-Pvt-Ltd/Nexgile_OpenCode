@@ -38,7 +38,7 @@ import {
 import { cn } from '@/lib/utils'
 
 /** Window the long-press / right-click handler keeps `suppressNextActivation`
- *  asserted for after the drawer opens. Activation events (`onMouseDown` /
+ *  asserted for after the drawer opens. Activation events (`onPress` /
  *  `onClick`) within this window are dropped so the row doesn't get selected
  *  underneath the drawer when the user releases the press. A normal tap is
  *  <300ms, so the window doesn't eat real taps. */
@@ -126,8 +126,11 @@ export interface EntityRowProps {
    *  when an outer wrapper draws its own accent stripe (e.g. project color) at
    *  the same leading edge and the two would collide. */
   suppressSelectionBar?: boolean
-  /** Click handler — use onMouseDown for modifier key detection (Session), or onClick for simple cases */
-  onMouseDown?: (e: React.MouseEvent) => void
+  /**
+   * The row was pressed, with the event for its modifier keys. The main button counts when it is let go on the row, so whoever has hit the wrong row
+   * goes off it first and nothing happens (WCAG 2.5.2). The second button counts at once, before the menu opens. Use onClick for simple cases.
+   */
+  onPress?: (e: React.MouseEvent) => void
   /** Simple click handler (used when modifier key detection isn't needed) */
   onClick?: () => void
   /** @deprecated Every row draws its own hairline now (mail-style); kept for API compatibility, renders nothing. */
@@ -187,7 +190,7 @@ export function EntityRow({
   isSelected = false,
   isInMultiSelect = false,
   suppressSelectionBar = false,
-  onMouseDown,
+  onPress,
   onClick,
   menuContent,
   contextMenuContent,
@@ -300,15 +303,18 @@ export function EntityRow({
         e.stopPropagation()
         return
       }
-      onMouseDown?.(e)
+      if (e.button === 2) onPress?.(e)
+      // with a modifier key rows are chosen, and not the words in them
+      else if (onPress && (e.shiftKey || e.metaKey || e.ctrlKey)) e.preventDefault()
     },
-    [onMouseDown],
+    [onPress],
   )
 
-  const wrappedOnClick = React.useCallback(() => {
+  const wrappedOnClick = React.useCallback((e: React.MouseEvent) => {
     if (suppressNextActivationRef.current) return
-    onClick?.()
-  }, [onClick])
+    if (onPress) onPress(e)
+    else onClick?.()
+  }, [onPress, onClick])
 
   // In compact mode we don't render Radix ContextMenu, so don't expose the
   // override either — the batch menu / right-click is handled by the drawer.
@@ -371,7 +377,7 @@ export function EntityRow({
           (buttonProps as Record<string, unknown>)?.className as string | undefined,
         )}
         onMouseDown={wrappedOnMouseDown}
-        onClick={!onMouseDown ? wrappedOnClick : undefined}
+        onClick={wrappedOnClick}
         onPointerDown={useCompactMenu ? onPointerDown : undefined}
         onPointerMove={useCompactMenu ? onPointerMove : undefined}
         onPointerUp={useCompactMenu ? cancelLongPress : undefined}

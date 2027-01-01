@@ -10147,6 +10147,7 @@
   "overlay.mermaidDiagram": "Mermaid 図",
   "overlay.nextItem": "次の項目",
   "overlay.openPreview": "プレビューを開く",
+  "overlay.pictureMoves": "画像です。場所を押すとその場所が中央に来ます。矢印キーでも動かせます。",
   "overlay.preview": "プレビュー",
   "overlay.previousItem": "前の項目",
   "overlay.selectItem": "項目を選択",

@@ -353,7 +353,7 @@ export interface DesignCanvasOverlayProps extends CanvasViewProps {
 export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected, onSelect }: DesignCanvasOverlayProps) {
   const { t } = useTranslation()
   const containerRef = React.useRef<HTMLDivElement>(null)
-  const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, onMouseDown, onDoubleClick } =
+  const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, surface } =
     useRichBlockInteractions({ isOpen, containerRef })
 
   const frames = canvas.frames
@@ -399,9 +399,8 @@ export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected,
       <div
         ref={containerRef}
         data-testid="design-canvas"
-        className="flex items-center justify-center select-none"
-        onMouseDown={onMouseDown}
-        onDoubleClick={onDoubleClick}
+        className="flex items-center justify-center select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        {...surface}
         style={{ marginTop: -72, marginBottom: -24, height: '100vh', cursor: isDragging ? 'grabbing' : 'grab', overflow: 'hidden' }}
       >
         <div
@@ -423,7 +422,11 @@ export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected,
                 type="button"
                 aria-label={t('canvas.selectFrame', { name: f.name })}
                 aria-pressed={i === selected}
-                onClick={() => onSelect(i)}
+                onClick={(e) => {
+                  // once it is chosen, a press brings that place of it to the middle
+                  if (i !== selected) e.stopPropagation()
+                  onSelect(i)
+                }}
                 className={FRAME_BUTTON}
                 style={{ width: f.width, height: f.height, ...frameLines(scale, i === selected) }}
               >

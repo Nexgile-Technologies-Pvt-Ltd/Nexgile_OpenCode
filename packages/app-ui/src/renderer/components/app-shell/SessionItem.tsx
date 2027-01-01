@@ -228,7 +228,7 @@ export function SessionItem({
       // own multi-select bar so they don't stack. The row's background tint
       // continues to convey "selected".
       suppressSelectionBar={!!projectColor}
-      onMouseDown={handleClick}
+      onPress={handleClick}
       buttonProps={{
         ...itemProps,
         onKeyDown: (e: React.KeyboardEvent) => {

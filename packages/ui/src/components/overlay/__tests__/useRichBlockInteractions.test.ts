@@ -3,6 +3,7 @@ import {
   clampScale,
   computeFitScale,
   cursorAnchoredTranslate,
+  steppedTranslate,
   zoomStepScale,
 } from '../useRichBlockInteractions'
 
@@ -32,5 +33,14 @@ describe('useRichBlockInteractions helpers', () => {
     )
     // min((1000*0.9)/2000 = 0.45, (800*0.9)/1000 = 0.72) = 0.45
     expect(fit).toBeCloseTo(0.45)
+  })
+
+  it('goes by an arrow key as far as the edge of the picture in the middle, and leaves the other direction as it is', () => {
+    const content = { width: 200, height: 100 }
+    expect(steppedTranslate({ x: 0, y: 7 }, [1, 0], content)).toEqual({ x: 60, y: 7 })
+    expect(steppedTranslate({ x: 60, y: 7 }, [1, 0], content)).toEqual({ x: 100, y: 7 })
+    // pulled farther away with the mouse, the other direction does not bring it back by itself
+    expect(steppedTranslate({ x: 0, y: 900 }, [-1, 0], content)).toEqual({ x: -60, y: 900 })
+    expect(steppedTranslate({ x: 0, y: -40 }, [0, -1], content)).toEqual({ x: 0, y: -50 })
   })
 })
