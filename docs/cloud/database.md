@@ -3271,6 +3271,10 @@ Channels in use:
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The
   cure is the order: whoever changes several rows takes them in the order in which everybody else does.
+- A table that gets a column while the service runs, as in an update: a statement that reads all columns and was prepared on a connection before fits no more
+  (SQLSTATE `0A000`, "cached plan must not change result type"), once for each statement and connection. That is `DbNewShapeError`. It wrote nothing, and the next
+  try goes through: the request answers 503 `unavailable` with `Retry-After: 1` and logs `db_new_shape` with the query name, and a job runs again. Some of these lines during an
+  update are as it should be.
 - A row that is read first and changed later is held `for no key update`. `for update` is for a row that **goes** in this transaction, and for one
   that nobody may name meanwhile: with it everybody waits who stores a row that refers to it, such as the source of a requirement that an
   agent writes while the file is only read again. In Knowledge, `knowledge/__tests__/holds.test.ts` names the few places that hold a file or
@@ -3457,6 +3461,8 @@ database copied from the template in about 50 ms, `withOrg` overhead about 0.4 m
 - **`db_statement_timeout` lines**: the named query needs an index or a smaller batch.
 - **`db_deadlock` lines**: two changes take the same rows in opposite orders. One line in a day harms nobody; the same query name again and
   again is a mistake in the code. Look for the other one in PostgreSQL's own log, which has both statements.
+- **`db_new_shape` lines**: a migration gave a table a column while the service ran. Some of them during an update are as it should be: nothing was written,
+  and the next try goes through. Lines at any other time mean that somebody changed a table by hand.
 - **A migration exits 1 with `lock timeout`**: a long transaction holds a lock on the table. Find it in
   `pg_stat_activity` and run the migration again when it is gone.
 - **`/readyz` `database` failing**: check PostgreSQL, the network, and `database_unavailable` lines.
