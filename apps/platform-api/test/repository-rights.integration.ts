@@ -321,7 +321,7 @@ describe('places in workspaces', () => {
       expect([res.status, res.body.error.code, res.body.error.details]).toEqual([403, 'forbidden', { reason: 'repository_rights', closed: { why: 'no_access', provider: 'gitlab', baseUrl: at('GitLab').baseUrl, host: 'git.contoso.test/gitlab' }, workspaceId: id }])
       expect(res.text).not.toContain('pay')
     }
-    expect((await x.g.w.t.admin`select workspace_id as id from workspace_events where org_id = ${x.org.id} and actor_id = ${p.olivia.userId} and reason = 'cowork_personal'`).map((made) => made.id as string)).toEqual([id])
+    expect((await x.g.w.t.admin`select workspace_id as id from workspace_events where org_id = ${x.org.id} and actor_id = ${p.olivia.userId} and reason = 'cowork_personal'`).map((made: { id: string }) => made.id)).toEqual([id])
     // somebody else has their own
     expect((await start(p.rita)).status).toBe(201)
     expect((await x.choose('list')).status).toBe(200)

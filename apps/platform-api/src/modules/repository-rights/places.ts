@@ -29,8 +29,7 @@ export interface At {
 
 export const closedJson = ({ why, provider, baseUrl }: At): ClosedPlace => ({ why, provider, baseUrl, host: serverName(baseUrl) })
 
-/** What whoever has a closed place in a workspace is told there. Which repository it is, is not. */
-/** `workspaceId` where the person did not name the workspace: the one of their own chats. */
+/** What whoever has a closed place in a workspace is told there. Which repository it is, is not. `workspaceId` where they did not name the workspace: the one of their own chats. */
 export const workspaceClosed = (at: At, workspaceId?: string): ApiError =>
   new ApiError('forbidden', 'This workspace is closed for you: its Git host does not say that you may read all of its repositories.', {
     details: { reason: 'repository_rights', closed: closedJson(at), ...(workspaceId === undefined ? {} : { workspaceId }) },
