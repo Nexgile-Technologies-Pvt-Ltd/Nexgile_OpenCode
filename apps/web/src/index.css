@@ -123,9 +123,21 @@ html {
     min-height: 1.5rem;
   }
 
+  /* Also where the words stand beside the box and not around it, alone or over their explanation: nothing moves for it */
+  :is(input[type="checkbox"], input[type="radio"]) + label,
+  :is(input[type="checkbox"], input[type="radio"]) + :not(label) > label:first-child {
+    margin-block: -0.3rem;
+    padding-block: 0.3rem;
+  }
+
   /* Studio and the dialogs for a finger, where `data-finger-room` does not stand (finger-room.css): what is only as high as its words takes 24 px too.
      A link that stands alone gets its room above and below it, so no line of a text moves; a switch stays as it is drawn and takes the presses around it. */
   @media (pointer: coarse) {
+    /* The pages with `data-finger-room` have 44 px for what is a button; a link of theirs that stands alone takes its room here */
+    :root[data-finger-room] :is(main, dialog) a[href]:not([class*="after:inset-0"]) {
+      padding-block: 0.3rem;
+    }
+
     :is([data-studio-area], body > dialog) {
       a[href]:not([class*="after:inset-0"]) {
         padding-block: 0.3rem;

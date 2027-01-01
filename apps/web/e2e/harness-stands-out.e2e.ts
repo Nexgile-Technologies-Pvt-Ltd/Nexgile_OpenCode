@@ -16,6 +16,7 @@ const RIGHT = [
   card('<button style="position: absolute; left: 400px">floats</button>'),
   card('<span style="display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">A text that is cut with three points at its end, as it should be</span>'),
   '<input aria-label="without a box" style="width: 600px">',
+  card('<button style="width: 90px">below</button><div style="position: absolute; margin-top: -20px; border: 1px solid black"><button style="width: 90px">a message over the page</button></div>'),
 ]
 
 test('what stands out over its box is found once for each width, and nothing else', async ({ browser }) => {

@@ -40,26 +40,31 @@ function lookForIt(mark: string): void {
     }
     return null
   }
+  /** What an element floats in, as a message at the foot of the window: it may lie over the page below it, and is looked at by itself. */
+  const floatsIn = (element: Element): Element | null => {
+    for (let at: Element | null = element; at && at !== document.body; at = at.parentElement) if (/absolute|fixed|sticky/.test(getComputedStyle(at).position)) return at
+    return null
+  }
   const isShown = (element: Element): boolean => element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   function look(): void {
     const now = new Map<string, { kind: string; what: string; box: string; by: number }>()
     const say = (kind: string, what: string, box: string, by: number) => now.set(JSON.stringify([kind, what, box]), { kind, what, box, by: Math.round(by) })
     const pressed = [...document.querySelectorAll('button, input:not([type="hidden"]), select, textarea, [role="switch"], [role="tab"]')]
     if (pressed.length > MOST) return
-    const boxes: { element: Element; at: DOMRect }[] = []
+    const boxes: { element: Element; at: DOMRect; layer: Element | null }[] = []
     for (const element of pressed) {
       const at = element.getBoundingClientRect()
       if (at.width < 5 || at.height < 5 || at.bottom < 0 || at.top > innerHeight || !isShown(element) || element.closest('.sr-only, [aria-hidden="true"], .cm-editor, .monaco-editor, .react-flow')) continue
       const around = boxAround(element)
       if (!around) continue
-      boxes.push({ element, at })
+      boxes.push({ element, at, layer: floatsIn(element) })
       const edge = around.getBoundingClientRect()
       const by = Math.max(at.right - edge.right, edge.left - at.left)
       if (by > SPARE_PX) say('over', nameOf(element), nameOf(around), by)
     }
     for (let a = 0; a < boxes.length && boxes.length < 400; a++) for (let b = a + 1; b < boxes.length; b++) {
       const [one, two] = [boxes[a]!, boxes[b]!]
-      if (one.element.contains(two.element) || two.element.contains(one.element)) continue
+      if (one.layer !== two.layer || one.element.contains(two.element) || two.element.contains(one.element)) continue
       const wide = Math.min(one.at.right, two.at.right) - Math.max(one.at.left, two.at.left)
       const high = Math.min(one.at.bottom, two.at.bottom) - Math.max(one.at.top, two.at.top)
       if (wide > SPARE_PX && high > SPARE_PX) say('on', nameOf(one.element), nameOf(two.element), Math.min(wide, high))
