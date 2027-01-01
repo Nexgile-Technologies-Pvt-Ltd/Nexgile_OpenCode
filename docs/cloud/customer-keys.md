@@ -107,7 +107,7 @@ waits some days before it deletes a key, and the lock comes as soon as the delet
 
 That is no "no". The platform goes on with what it has in memory for ten minutes, which covers a short failure. The card says that the key does not answer. After ten
 minutes there is nothing left to work with, so the organisation is locked as above, and it opens by itself with the next answer. Too many calls count as no
-answer too. The platform asks a key seldom: once a minute, and once in five minutes for each data key in use and each copy of the service.
+answer too. While your key service says nothing, a request that needs it waits for two seconds at most; other organisations notice nothing of it. The platform asks a key seldom: once a minute, and once in five minutes for each data key in use and each copy of the service.
 
 ## In your cloud's records
 
