@@ -37,12 +37,16 @@ type About = Omit<MapEntry, 'kind' | 'content' | 'state'> & {
   approvers?: string[]
   /** Who put in each find that waits beside the entry, by its digest. */
   putBy?: Record<string, string>
-  /** Somebody wants it out of the map, and nobody has decided yet. `by`: their id. */
-  leaving?: { by: string; at: string; note: string }
+  /** Somebody wants it out of the map, and nobody has decided yet. `by`: their id, and null when its file is not in the code any more. */
+  leaving?: { by: string | null; at: string; note: string }
+  /** What the code of the organisation said about it last (files/kept.ts). */
+  inCode?: InCode
 }
+/** `text`: everything that stands in its file, under `digest` as an entry, and under `waits` while it waits beside another text. `gone`: the code has no such file any more. */
+export type InCode = { at: string; content: EntryContent; digest: string; waits: string } | { at: string; gone: true }
 
 /** An entry as it is written now. `entry.state` is what it was before when the entry is out. */
-export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' | 'approvers' | 'putBy' | 'leaving'> {
+export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' | 'approvers' | 'putBy' | 'leaving' | 'inCode'> {
   entry: CompanyEntry
   area: string | null
   revision: number
@@ -188,11 +192,11 @@ interface EntryRow {
 }
 
 function fromRow({ kind, state, content, about, ...row }: EntryRow): MapRow {
-  const { removed, documents, writers, approvers, putBy, leaving, ...rest } = JSON.parse(about) as About
+  const { removed, documents, writers, approvers, putBy, leaving, inCode, ...rest } = JSON.parse(about) as About
   const before = rest.approved === undefined ? 'draft' : rest.outdated === undefined ? 'approved' : 'outdated'
   return {
     ...row, entry: { kind, content: JSON.parse(content) as EntryContent, state: state === 'removed' ? before : state, ...rest },
-    ...(removed && { removed }), ...(documents && { documents }), ...(writers && { writers }), ...(approvers && { approvers }), ...(putBy && { putBy }), ...(leaving && { leaving }),
+    ...(removed && { removed }), ...(documents && { documents }), ...(writers && { writers }), ...(approvers && { approvers }), ...(putBy && { putBy }), ...(leaving && { leaving }), ...(inCode && { inCode }),
   }
 }
 
@@ -225,6 +229,20 @@ export async function objectsOfSources(tx: OrgTx, keys: readonly string[], open:
     select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind = 'object' and e.state <> 'removed' and e.sources && ${textList(tx, keys.map((key) => `${DATABASE}${key}`))} and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
     order by e.entry_id`
   return rows.map(fromRow)
+}
+
+/** The entries of which something counts, and those about which the code of the organisation said something (files/kept.ts), in the order of `number-turnover`. `written`: also what does not count yet. */
+export async function keysInCode(tx: OrgTx, open: OpenSources, { after, written, limit }: { after: string | null; written: boolean; limit: number }): Promise<CompanyMapKey[]> {
+  const nameIn = (row: SqlFragment) => tx.fragment`(${row}.kind || '-' || ${row}.entry_id) collate "C"`
+  return tx.named('company_map.in_code')<CompanyMapKey>`
+    select k.kind, k.id from (
+      select t.kind, t.entry_id as id, ${nameIn(tx.fragment`t`)} as name from company_map_texts t
+      where t.org_id = ${tx.orgId} and t.to_version is null and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)} and ${after === null ? tx.fragment`true` : tx.fragment`${nameIn(tx.fragment`t`)} > ${after}`}
+      union
+      select e.kind, e.entry_id as id, ${nameIn(tx.fragment`e`)} as name from company_map_entries e
+      where ${written} and e.org_id = ${tx.orgId} and e.state <> 'removed' and e.about->'inCode' is not null and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+        and ${after === null ? tx.fragment`true` : tx.fragment`${nameIn(tx.fragment`e`)} > ${after}`}) k
+    order by k.name limit ${limit}`
 }
 
 /** The links that have one of these objects on each side, and are not out. */
@@ -309,11 +327,11 @@ export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsF
 const PART = 200
 const inParts = <T>(rows: readonly T[]): T[][] => Array.from({ length: Math.ceil(rows.length / PART) }, (_, part) => rows.slice(part * PART, (part + 1) * PART))
 
-function aboutText({ entry, removed, documents, writers, approvers, putBy, leaving }: NewRow): string {
+function aboutText({ entry, removed, documents, writers, approvers, putBy, leaving, inCode }: NewRow): string {
   const { kind: _kind, content: _content, state: _state, ...rest } = entry
   const waiting = Object.entries(putBy ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
   return JSON.stringify({
-    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(writers && writers.length > 0 && { writers: [...new Set(writers)] }), ...(approvers && approvers.length > 0 && { approvers }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }), ...(leaving && !removed && { leaving }),
+    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(writers && writers.length > 0 && { writers: [...new Set(writers)] }), ...(approvers && approvers.length > 0 && { approvers }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }), ...(leaving && !removed && { leaving }), ...(inCode && { inCode }),
   } satisfies About)
 }
 

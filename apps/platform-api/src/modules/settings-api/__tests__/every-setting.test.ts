@@ -145,8 +145,8 @@ describe('every setting of an organisation', () => {
     const shows = ['audit', 'activity', 'unread-files']
     const said = new Set<string>([...SETTINGS_KIND_NAMES.map((k) => settingsKind(k).page), ...NOT.flatMap((n) => n.page ?? []), ...shows])
     expect(pages.filter((p) => !said.has(p))).toEqual([])
-    const ofSpecs = ['project', 'templates', 'terms', 'topics', 'quality-questions', 'controls', 'security', 'incidents', 'setup', 'sso', 'new-parts', 'mail-designs']
-    expect([...said].filter((p) => !pages.includes(p) && !ofSpecs.includes(p))).toEqual([])
+    const elsewhere = ['company-map', 'project', 'templates', 'terms', 'topics', 'quality-questions', 'controls', 'security', 'incidents', 'setup', 'sso', 'new-parts', 'mail-designs']
+    expect([...said].filter((p) => !pages.includes(p) && !elsewhere.includes(p))).toEqual([])
   })
 
   test('each kind is said in words, tried on a real database, and its fields are what its schema has', () => {

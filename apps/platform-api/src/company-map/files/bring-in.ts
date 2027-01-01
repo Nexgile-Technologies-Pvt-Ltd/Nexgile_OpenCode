@@ -43,7 +43,7 @@ export interface FilesEnv extends MapEnv {
 }
 
 /** One file, with the entry that it is for this person. */
-interface Filed extends Pick<ReadFile, 'kind' | 'id' | 'file' | 'area' | 'mistakes'> {
+export interface Filed extends Pick<ReadFile, 'kind' | 'id' | 'file' | 'area' | 'mistakes'> {
   content: EntryContent
   digest: string
   row: MapRow | undefined
@@ -53,7 +53,7 @@ interface Filed extends Pick<ReadFile, 'kind' | 'id' | 'file' | 'area' | 'mistak
   /** It comes in all the same: whoever sends it wants what was there before, or what somebody refused. */
   again?: true
 }
-interface Found {
+export interface Found {
   whole: WholeMap
   filed: Filed[]
   /** The number of the last write of the map. */
@@ -116,7 +116,7 @@ async function ownersOf(tx: OrgTx, files: readonly ReadFile[]): Promise<Readonly
 // ── what the files would do ──────────────────────────────────────────────────
 
 /** The text of an entry that was approved last, also when it is outdated: that is what stands in a file of it. */
-const approvedIn = ({ entry }: MapRow): EntryContent | null => (entry.state === 'approved' || entry.state === 'outdated' ? entry.content : entry.inUse?.content ?? null)
+export const approvedIn = ({ entry }: MapRow): EntryContent | null => (entry.state === 'approved' || entry.state === 'outdated' ? entry.content : entry.inUse?.content ?? null)
 
 /** Lets everybody else have a turn: what follows is work of seconds. */
 function turns(): () => Promise<void> {
@@ -148,7 +148,7 @@ function waitsBeside({ entry }: MapRow, decider: Decider | null): boolean {
   return decider === null || (isDraft && entry.writtenBy.kind === 'person' && personIdIn(entry.writtenBy.id) !== decider.person.userId)
 }
 
-async function look(tx: OrgTx, by: BringingIn, read: ReadMap, again: boolean): Promise<Found> {
+export async function look(tx: OrgTx, by: BringingIn, read: ReadMap, again: boolean): Promise<Found> {
   const viewer = await by.viewerNow(tx)
   const { changes } = await readHead(tx)
   const whole = await readWhole(tx, viewer)
@@ -206,7 +206,7 @@ async function look(tx: OrgTx, by: BringingIn, read: ReadMap, again: boolean): P
 }
 
 /** Those that change something. */
-const coming = ({ filed }: Pick<Found, 'filed'>): Filed[] => filed.filter(({ becomes, again }) => becomes === 'new' || becomes === 'changed' || again === true)
+export const coming = ({ filed }: Pick<Found, 'filed'>): Filed[] => filed.filter(({ becomes, again }) => becomes === 'new' || becomes === 'changed' || again === true)
 
 /** The map as it would be, for what has to be held against the entries beside it. */
 function lookIn({ whole: { open, rows }, filed }: Pick<Found, 'whole' | 'filed'>): Look {
@@ -225,7 +225,7 @@ function lookIn({ whole: { open, rows }, filed }: Pick<Found, 'whole' | 'filed'>
 }
 
 /** Everything that is wrong with what would come in. What the map says already is no mistake, whatever it says. */
-async function mistakesIn(found: Found, read: ReadMap): Promise<Found['mistakes']> {
+export async function mistakesIn(found: Found, read: ReadMap): Promise<Found['mistakes']> {
   const mistakes = [...found.mistakes]
   // files that nobody can read: what names one of them cannot be held against it, and that file says what is wrong
   const broken = new Set(read.mistakes.flatMap(({ file }) => { const key = keyOfFile(file); return key ? [nameOf(key)] : [] }))
@@ -252,7 +252,7 @@ async function mistakesIn(found: Found, read: ReadMap): Promise<Found['mistakes'
   }
   return mistakes
 }
-const findOf = ({ kind, content, area }: Filed): CompanyFind => ({ kind, content, area })
+export const findOf = ({ kind, content, area }: Filed): CompanyFind => ({ kind, content, area })
 
 /** What somebody saw when they compared: another draft, another approval or another file is another one. */
 const seenOf = (found: Found): string => `sha256:${new Bun.CryptoHasher('sha256').update(JSON.stringify([
@@ -268,13 +268,18 @@ function countsOf({ filed, moves, missing }: Pick<Found, 'filed' | 'moves' | 'mi
 
 const ORDER: readonly CompanyMapFileResult[] = ['changed', 'new', 'older', 'refused', 'waits', 'out']
 
+/** Every mistake of the files with its line, one file after the other. */
+export async function allMistakes({ files }: Pick<FilesEnv, 'files'>, archive: Uint8Array, read: ReadMap, found: Found): Promise<FileMistake[]> {
+  const mistakes = await mistakesIn(found, read)
+  return [...read.mistakes, ...(await files.places(archive, mistakes.filter(({ path }) => path.length > 0))), ...mistakes.filter(({ path }) => path.length === 0).map(({ mistake }) => mistake)]
+    .sort((left, right) => (left.file === right.file ? (left.line ?? 0) - (right.line ?? 0) : left.file < right.file ? -1 : 1))
+}
+
 /** What these files would do. Nothing changes. */
 export async function compareFiles(env: FilesEnv, by: BringingIn, archive: Uint8Array): Promise<CompanyMapFilesCompared> {
   const read = await env.files.read(archive)
   const found = await env.db.withOrg(by.orgId, (tx) => look(tx, by, read, false), { name: 'company_map_files.compare' })
-  const mistakes = await mistakesIn(found, read)
-  const all = [...read.mistakes, ...(await env.files.places(archive, mistakes.filter(({ path }) => path.length > 0))), ...mistakes.filter(({ path }) => path.length === 0).map(({ mistake }) => mistake)]
-    .sort((left, right) => (left.file === right.file ? (left.line ?? 0) - (right.line ?? 0) : left.file < right.file ? -1 : 1))
+  const all = await allMistakes(env, archive, read, found)
   const { closed } = found.whole.open
   const isPerson = by.decider !== null
   const changing = found.filed.filter(({ becomes }) => becomes !== 'same').sort((left, right) => ORDER.indexOf(left.becomes) - ORDER.indexOf(right.becomes) || (left.file < right.file ? -1 : 1))

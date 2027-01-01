@@ -12,11 +12,18 @@
  * GET    /          companyMapFiles.get       company_map.read     the archive
  * POST   /compare   companyMapFiles.compare   company_map.write    what these files would change; it changes nothing
  * POST   /          companyMapFiles.take      company_map.write    brings them in
+ *
+ * What a program keeps in code, one entry after the other (the kind `company-map` of the settings API, and the Terraform provider, work with these):
+ *
+ * GET    /entries                   companyMapFiles.entries   company_map.read     what the map says, as far as the code is concerned
+ * GET    /entries/:kind/:entryId    companyMapFiles.entry     company_map.read     one of them
+ * PUT    /entries/:kind/:entryId    companyMapFiles.keep      company_map.write    what its file says now: a draft, or it waits beside what a person wrote
+ * DELETE /entries/:kind/:entryId    companyMapFiles.leave     company_map.write    it is not in the code any more: what counts stays until a person takes it out
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id } from './common.ts'
-import { COMPANY_MAP_KINDS } from './company-map.ts'
+import { Id, Timestamp } from './common.ts'
+import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS } from './company-map.ts'
 import { STUDIO_MAP_LIMITS, StudioMapChange } from './studio-map.ts'
 
 export const COMPANY_MAP_FILE_LIMITS = {
@@ -29,6 +36,8 @@ export const COMPANY_MAP_FILE_LIMITS = {
   entries: 500,
   mistakes: 200,
   others: 50,
+  /** What is kept in code, on a page. */
+  page: 100,
 } as const
 const L = COMPANY_MAP_FILE_LIMITS
 
@@ -86,11 +95,36 @@ export type CompanyMapFilesCompared = z.infer<typeof CompanyMapFilesCompared>
 export const CompanyMapFilesTaken = z.strictObject({ counts: Counts })
 export type CompanyMapFilesTaken = z.infer<typeof CompanyMapFilesTaken>
 
+/**
+ * How an entry stands to what the code said last. `approved`, `outdated`: somebody approved what is here. `waits`: the code said this, and nobody has approved it yet. `in_work`: the code said this, and a
+ * person writes on with it. What they write is not told before it counts.
+ */
+export const COMPANY_MAP_KEPT_STATES = ['approved', 'outdated', 'waits', 'in_work'] as const
+export type CompanyMapKeptState = (typeof COMPANY_MAP_KEPT_STATES)[number]
+
+/** Everything that stands in the file of an entry. */
+const Content = z.record(z.string().max(100), z.unknown())
+export const CompanyMapKept = z.strictObject({
+  kind: z.enum(COMPANY_MAP_KINDS), id: z.string(), title: z.string(), area: z.string().nullable(),
+  /** Its path, as in the archive. */
+  file: z.string(),
+  state: z.enum(COMPANY_MAP_KEPT_STATES),
+  content: Content,
+  /** Of the whole content, also of words of a document that the caller may not read and that are left out of it. */
+  digest: z.string(),
+  /** When the code said this last. Null: it said nothing about it yet. */
+  saidAt: Timestamp.nullable(),
+})
+export type CompanyMapKept = z.infer<typeof CompanyMapKept>
+
 const FILES = '/api/v1/orgs/:orgId/company-map/files' as const
+const ENTRY = `${FILES}/entries/:kind/:entryId` as const
 const params = z.strictObject({ orgId: Id })
 /** Of `curl --data-binary @map.zip`, of a browser, and of a script. */
 const ARCHIVE = { contentTypes: ['application/zip', 'application/gzip'], timeoutSeconds: 110 } as const
 const sends = { auth: 'session_or_token', scopes: ['company_map:write'], scope: 'org', rawBody: ARCHIVE, maxBodyBytes: L.archiveBytes, params } as const
+const ofEntry = params.extend({ kind: z.enum(COMPANY_MAP_KINDS), entryId: z.string().min(1).max(64) })
+const one = { auth: 'session_or_token', scope: 'org', path: ENTRY, params: ofEntry } as const
 const Again = z.enum(['true', 'false']).default('false').transform((text) => text === 'true')
 
 export const COMPANY_MAP_FILE_ROUTES = {
@@ -100,4 +134,13 @@ export const COMPANY_MAP_FILE_ROUTES = {
   }),
   'companyMapFiles.compare': defineRoute({ ...sends, id: 'companyMapFiles.compare', method: 'POST', repeatable: true, path: `${FILES}/compare`, response: CompanyMapFilesCompared }),
   'companyMapFiles.take': defineRoute({ ...sends, id: 'companyMapFiles.take', method: 'POST', path: FILES, query: z.strictObject({ seen: Seen, again: Again }), response: CompanyMapFilesTaken }),
+  'companyMapFiles.entries': defineRoute({
+    id: 'companyMapFiles.entries', auth: 'session_or_token', scopes: ['company_map:read'], scope: 'org', method: 'GET', path: `${FILES}/entries`, params,
+    query: z.strictObject({ limit: z.coerce.number().int().min(1).max(L.page).default(L.page), cursor: z.string().max(200).optional() }),
+    response: z.strictObject({ items: z.array(CompanyMapKept).max(L.page), nextCursor: z.string().max(200).nullable() }),
+  }),
+  'companyMapFiles.entry': defineRoute({ ...one, scopes: ['company_map:read'], id: 'companyMapFiles.entry', method: 'GET', response: CompanyMapKept }),
+  'companyMapFiles.keep': defineRoute({ ...one, scopes: ['company_map:write'], id: 'companyMapFiles.keep', method: 'PUT', body: z.strictObject({ content: Content }), response: CompanyMapKept, maxBodyBytes: COMPANY_MAP_LIMITS.entryBytes }),
+  /** `waits`: it counts on until a person takes it out. */
+  'companyMapFiles.leave': defineRoute({ ...one, scopes: ['company_map:write'], id: 'companyMapFiles.leave', method: 'DELETE', response: z.strictObject({ waits: z.boolean() }) }),
 } as const

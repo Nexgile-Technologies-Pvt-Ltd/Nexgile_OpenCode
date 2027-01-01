@@ -378,7 +378,7 @@ async function given(now: Situation, row: MapRow, owner: string, note: string): 
 }
 
 /** Whether taking it out is a decision about what counts. What nobody approved counts for nobody, and whoever writes could have written something else over it. */
-const isApproved = ({ entry }: MapRow): boolean => entry.inUse !== undefined || entry.approved !== undefined
+export const isApproved = ({ entry }: Pick<MapRow, 'entry'>): boolean => entry.inUse !== undefined || entry.approved !== undefined
 
 /** Somebody wants it out who does not decide about what counts. It waits for somebody who does, and counts as before. */
 function wantedOut(now: Situation, row: MapRow, note: string): Outcome {

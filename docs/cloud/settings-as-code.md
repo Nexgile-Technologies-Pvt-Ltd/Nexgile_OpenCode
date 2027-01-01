@@ -146,6 +146,11 @@ is what makes a run that was killed go on: start it again.
 - `role` is `admin`, `editor` or `viewer`. Roles of your own come on top with `nexgile_role_holder`. Who owns the organisation is decided on the page, and no token changes the role of its own person.
 - Where people come from a directory (SCIM), change them there.
 
+## The company map
+
+The entries of the company map can stand in the files too. They are the only ones that somebody has to approve: what the files say waits in the map, and nothing counts before a person looked at it.
+How that works, with the files for it, stands in [The company map for programs](/guides/company-map-as-code#the-map-in-terraform-and-one-entry-at-a-time).
+
 ## Secrets
 
 The state of Terraform and OpenTofu is a file that holds what the files said last, also the secrets: `value = var.npm_token` stands there in plain text, although no plan shows it.

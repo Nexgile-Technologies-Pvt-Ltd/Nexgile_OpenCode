@@ -167,9 +167,23 @@ function strangeIn(value: unknown, path: string[] = []): string[] | null {
   return null
 }
 
+type Place = ReturnType<typeof readYamlFile>['place']
+
 function readEntry(file: string, key: CompanyMapKey, bytes: Uint8Array): Omit<ReadFile, 'area'> | { problems: FileMistake[] } {
   const { value, problems, place } = readYamlFile(bytes)
-  if (problems.length > 0) return { problems: problems.map((problem) => mistakeAt(file, problem)) }
+  return problems.length > 0 ? { problems: problems.map((problem) => mistakeAt(file, problem)) } : entryIn(file, key, value, place)
+}
+
+/** One entry of which somebody sends the content of its file, and not the file. */
+export function readContent(key: CompanyMapKey, value: Record<string, unknown>): ReadMap {
+  const file = fileOf(key)
+  const wrongId = idProblem(key.id)
+  const read = wrongId === null ? entryIn(file, key, value, (problem) => ({ ...problem, line: 1, column: 1 })) : { problems: [mistakeIn(file, wrongId, 'id')] }
+  return 'problems' in read ? { entries: [], mistakes: read.problems, others: [], hasHead: false } : { entries: [{ ...read, area: null }], mistakes: [], others: [], hasHead: false }
+}
+
+/** What stands in the file of an entry. */
+function entryIn(file: string, key: CompanyMapKey, value: unknown, place: Place): Omit<ReadFile, 'area'> | { problems: FileMistake[] } {
   const at = (path: string[], message: string, code: 'wrong_value' | 'wrong_type' = 'wrong_value') => mistakeAt(file, place({ path, code, message }))
   if (!isGroup(value)) return { problems: [at([], 'The file of an entry has fields, such as "title".', 'wrong_type')] }
   if (value.id !== undefined && value.id !== key.id) return { problems: [at(['id'], `This is "${String(value.id)}", but the file is called "${key.id}". Both have to be the same.`)] }

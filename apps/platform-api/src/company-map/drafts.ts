@@ -242,6 +242,7 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
       // who had put something in before stays, because the owner and the days that they said can stay in it
       ...(row?.writers || (isNews && by.length > 0) ? { writers: [...(row?.writers ?? []), ...(isNews ? by : [])] } : {}),
       ...(row?.putBy || (put.length > 0 && writer) ? { putBy: { ...row?.putBy, ...(writer && Object.fromEntries(put.map(({ digest }) => [digest, writer]))) } } : {}),
+      ...(row?.leaving && { leaving: row.leaving }), ...(row?.inCode && { inCode: row.inCode }),
       ...(isNews && { restart: true as const }),
     })
   }

@@ -19,6 +19,7 @@ import { SetCodeFindingSettingsBody } from './code-findings.ts'
 import { CODE_SEARCHES, SetCodeSearchSettingsBody } from './code-searches.ts'
 import { Id, Timestamp } from './common.ts'
 import { SetDomainJoinBody } from './company.ts'
+import { COMPANY_MAP_KINDS } from './company-map.ts'
 import { SetOrgContainersBody } from './containers.ts'
 import { DataConnectionBody, DataConnectionPatch } from './data-connections.ts'
 import { PutOrgDictationBody } from './dictation.ts'
@@ -180,6 +181,7 @@ export const SETTINGS_KINDS = {
   'outside-actions': { area: 'tools', page: 'connections', one: true, may: change, sets: ['kinds'] },
   'publish-targets': { area: 'tools', page: 'connections', may: all, key: 'name', fixed: ['kind', 'name', 'tenant', 'address', 'place', 'through'], writeOnly: ['credential'] },
   'data-connections': { area: 'tools', page: 'databases', may: all, key: 'name', fixed: ['system'], writeOnly: ['secret'], refs: { people: 'members', relaySystemId: 'network-systems' }, sets: ['people'] },
+  'company-map-entries': { area: 'company_map', page: 'company-map', named: true, may: all, fixed: ['kind'] },
   'chat-programs': { area: 'tools', page: 'chat-programs', may: ['change', 'delete'], key: 'about.name' },
   'chat-rooms': { area: 'tools', page: 'chat-programs', may: change, key: 'about.name', refs: { repositoryId: 'repositories', people: 'members' }, sets: ['people'] },
   'ticket-answers': { area: 'tools', page: 'connections', one: true, may: change },
@@ -401,6 +403,11 @@ export const SETTINGS_VALUES = {
     audience: has(data.audience).shape.of.default('people'),
     people: has(data.audience).shape.people.default([]),
     isPaused: has(data.isPaused).default(false),
+  }),
+  'company-map-entries': z.strictObject({
+    kind: z.enum(COMPANY_MAP_KINDS),
+    /** Everything that stands in the file of the entry, as the map gives it out (`company-map-files.ts`), with its `id`. */
+    content: z.record(z.string().max(100), z.unknown()),
   }),
   'chat-programs': z.strictObject({ isPaused: z.boolean() }),
   'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean(), data: z.boolean().optional() }) }),

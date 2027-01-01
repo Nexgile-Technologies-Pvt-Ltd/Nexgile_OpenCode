@@ -114,6 +114,10 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 - [`nexgile_ticket_answers`](resources/ticket_answers.md) What is written back to a ticket
 - [`nexgile_ticket_start`](resources/ticket_start.md) Whether a ticket starts a thread, for whom and in which repository
 
+### Company map
+
+- [`nexgile_company_map_entry`](resources/company_map_entry.md) The entries of the company map, as they stand in its files. What a token writes waits until a person approves it
+
 ### Budgets and limits
 
 - [`nexgile_budget`](resources/budget.md) Budgets of the organisation and of single people

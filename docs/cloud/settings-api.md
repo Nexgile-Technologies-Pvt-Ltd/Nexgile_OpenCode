@@ -306,6 +306,14 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | `automations` | Automations of projects (several) | read, make, change, delete | nothing | nothing |
 | `incident-agents` | Which agent looks into an incident, in which repositories, and where it reports (several) | read, make, change, delete | `address` | nothing |
 
+### The company map
+
+Scopes: `company_map:read` and `company_map:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `company-map-entries` | The entries of the company map, as they stand in its files. What a token writes waits until a person approves it (several) | read, make, change, delete | nothing | Only people approve an entry, and only a person takes out what counts. |
+
 <!-- end kinds -->
 
 ## What only a person sets

@@ -242,8 +242,10 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   checks: z.strictObject({ at: Timestamp, results: z.array(CheckResult) }).nullable(),
   /** `reason` is empty where it can be about a part that the caller may not see. */
   outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
+  /** When the code of the organisation said last what this entry is (company-map-files.ts). Null: it is not kept in code, or the caller neither writes nor approves. */
+  inCode: Timestamp.nullable(),
   /** Who wants it out, and why. Null: nobody, or the caller neither writes nor approves. */
-  leave: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, note: z.string() }).nullable(),
+  leave: z.strictObject({ by: StudioPerson.nullable(), /** Nobody asked: its file is not in the code any more. */ byCode: z.boolean(), at: Timestamp, note: z.string() }).nullable(),
   /** The approval that counts: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
   approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
   /** What a program found since a person wrote or approved the entry. */

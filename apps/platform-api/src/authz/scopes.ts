@@ -84,9 +84,10 @@ export const SCOPES = {
   'code_index:write': ['repo.list', 'git.installation.manage'],
   // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
   'data:read': ['data.ask'],
-  // CMP-1: the company map. Writing is proposing: what a token sends is a draft, and no scope approves one
-  'company_map:read': ['company_map.read'],
-  'company_map:write': ['company_map.read', 'company_map.write'],
+  // CMP-1: the company map. Writing is proposing: what a token sends is a draft, and no scope approves one. Its entries are also a kind of the settings API (USE-9), whose routes ask for
+  // `org.read` besides
+  'company_map:read': ['org.read', 'company_map.read'],
+  'company_map:write': ['org.read', 'company_map.read', 'company_map.write'],
   // USE-9: only the numbers that a person chose for the token (company-map/numbers/). It reads nothing of the map, no connection and no note
   'company_map:ask': ['data.ask'],
   // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)

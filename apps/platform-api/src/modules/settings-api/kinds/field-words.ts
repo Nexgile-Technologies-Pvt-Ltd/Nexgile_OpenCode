@@ -258,6 +258,10 @@ export const FIELD_WORDS: Readonly<Record<SettingsKind, Readonly<Record<string, 
   'person-sources': { mode: 'Whether everybody works with an own account only, or the one of the workspace does too', unattended: 'Whether work that nobody waits for, such as a schedule, goes out with the account of its owner', client: 'The application with which people sign in, for a system that needs one', 'client.id': 'Its id', 'client.secret': 'Its secret' },
   'outside-actions': { kinds: 'What an automation may do outside of the organisation' },
   'publish-targets': { kind: 'Which system it is', name: 'What people read as its name', address: 'Its address', place: 'The space or the folder, by its address there', credential: 'What the platform signs in with', 'credential.secret': 'The secret of the application', 'credential.certificate': 'The certificate, as PEM', 'credential.privateKey': 'Its private key, as PEM', 'credential.token': 'An access token', 'credential.email': 'The address that belongs to the token' },
+  'company-map-entries': {
+    kind: 'What it is: a table (`object`), a number, a word and so on',
+    content: 'Everything that stands in the file of the entry, with its `id`: `yamldecode(file(…))` of a file that the map gave out',
+  },
   'data-connections': {
     name: 'What people read as its name',
     about: 'What is in it, for people and agents',

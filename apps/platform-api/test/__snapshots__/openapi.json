@@ -22236,6 +22236,18 @@
                         }
                       ]
                     },
+                    "inCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "leave": {
                       "anyOf": [
                         {
@@ -22278,6 +22290,9 @@
                                 }
                               ]
                             },
+                            "byCode": {
+                              "type": "boolean"
+                            },
                             "at": {
                               "type": "string",
                               "format": "date-time",
@@ -22289,6 +22304,7 @@
                           },
                           "required": [
                             "by",
+                            "byCode",
                             "at",
                             "note"
                           ],
@@ -22803,6 +22819,7 @@
                     "problems",
                     "checks",
                     "outdated",
+                    "inCode",
                     "leave",
                     "approved",
                     "proposals",
@@ -23611,6 +23628,634 @@
           }
         },
         "x-repeatable": true
+      }
+    },
+    "/api/v1/orgs/{orgId}/company-map/files/entries": {
+      "get": {
+        "operationId": "companyMapFiles.entries",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "action",
+                              "rule",
+                              "number",
+                              "example",
+                              "link",
+                              "read",
+                              "object",
+                              "thing",
+                              "word",
+                              "match"
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "area": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "approved",
+                              "outdated",
+                              "waits",
+                              "in_work"
+                            ]
+                          },
+                          "content": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "additionalProperties": {}
+                          },
+                          "digest": {
+                            "type": "string"
+                          },
+                          "saidAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "title",
+                          "area",
+                          "file",
+                          "state",
+                          "content",
+                          "digest",
+                          "saidAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/company-map/files/entries/{kind}/{entryId}": {
+      "delete": {
+        "operationId": "companyMapFiles.leave",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "action",
+                "rule",
+                "number",
+                "example",
+                "link",
+                "read",
+                "object",
+                "thing",
+                "word",
+                "match"
+              ]
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "waits": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "waits"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "companyMapFiles.entry",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "action",
+                "rule",
+                "number",
+                "example",
+                "link",
+                "read",
+                "object",
+                "thing",
+                "word",
+                "match"
+              ]
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "action",
+                        "rule",
+                        "number",
+                        "example",
+                        "link",
+                        "read",
+                        "object",
+                        "thing",
+                        "word",
+                        "match"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "area": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "approved",
+                        "outdated",
+                        "waits",
+                        "in_work"
+                      ]
+                    },
+                    "content": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "additionalProperties": {}
+                    },
+                    "digest": {
+                      "type": "string"
+                    },
+                    "saidAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id",
+                    "title",
+                    "area",
+                    "file",
+                    "state",
+                    "content",
+                    "digest",
+                    "saidAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "companyMapFiles.keep",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "action",
+                "rule",
+                "number",
+                "example",
+                "link",
+                "read",
+                "object",
+                "thing",
+                "word",
+                "match"
+              ]
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "action",
+                        "rule",
+                        "number",
+                        "example",
+                        "link",
+                        "read",
+                        "object",
+                        "thing",
+                        "word",
+                        "match"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "area": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "approved",
+                        "outdated",
+                        "waits",
+                        "in_work"
+                      ]
+                    },
+                    "content": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "additionalProperties": {}
+                    },
+                    "digest": {
+                      "type": "string"
+                    },
+                    "saidAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id",
+                    "title",
+                    "area",
+                    "file",
+                    "state",
+                    "content",
+                    "digest",
+                    "saidAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/orgs/{orgId}/company-map/graph": {
@@ -28835,6 +29480,18 @@
                         }
                       ]
                     },
+                    "inCode": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "leave": {
                       "anyOf": [
                         {
@@ -28877,6 +29534,9 @@
                                 }
                               ]
                             },
+                            "byCode": {
+                              "type": "boolean"
+                            },
                             "at": {
                               "type": "string",
                               "format": "date-time",
@@ -28888,6 +29548,7 @@
                           },
                           "required": [
                             "by",
+                            "byCode",
                             "at",
                             "note"
                           ],
@@ -29402,6 +30063,7 @@
                     "problems",
                     "checks",
                     "outdated",
+                    "inCode",
                     "leave",
                     "approved",
                     "proposals",
@@ -29871,6 +30533,7 @@
               "settings_budgets:read",
               "settings_rules:read",
               "settings_workspaces:read",
+              "company_map:read",
               "settings_general:write",
               "settings_people:write",
               "settings_git:write",
@@ -29879,7 +30542,8 @@
               "settings_tools:write",
               "settings_budgets:write",
               "settings_rules:write",
-              "settings_workspaces:write"
+              "settings_workspaces:write",
+              "company_map:write"
             ]
           }
         ],
@@ -29893,6 +30557,7 @@
           "settings_budgets:read",
           "settings_rules:read",
           "settings_workspaces:read",
+          "company_map:read",
           "settings_general:write",
           "settings_people:write",
           "settings_git:write",
@@ -29901,7 +30566,8 @@
           "settings_tools:write",
           "settings_budgets:write",
           "settings_rules:write",
-          "settings_workspaces:write"
+          "settings_workspaces:write",
+          "company_map:write"
         ],
         "parameters": [
           {
@@ -29984,6 +30650,7 @@
                               "outside-actions",
                               "publish-targets",
                               "data-connections",
+                              "company-map-entries",
                               "chat-programs",
                               "chat-rooms",
                               "ticket-answers",
@@ -30039,7 +30706,8 @@
                               "tools",
                               "budgets",
                               "rules",
-                              "workspaces"
+                              "workspaces",
+                              "company_map"
                             ]
                           },
                           "page": {
@@ -30249,6 +30917,7 @@
                                   "outside-actions",
                                   "publish-targets",
                                   "data-connections",
+                                  "company-map-entries",
                                   "chat-programs",
                                   "chat-rooms",
                                   "ticket-answers",
@@ -30356,6 +31025,7 @@
               "settings_budgets:read",
               "settings_rules:read",
               "settings_workspaces:read",
+              "company_map:read",
               "settings_general:write",
               "settings_people:write",
               "settings_git:write",
@@ -30364,7 +31034,8 @@
               "settings_tools:write",
               "settings_budgets:write",
               "settings_rules:write",
-              "settings_workspaces:write"
+              "settings_workspaces:write",
+              "company_map:write"
             ]
           }
         ],
@@ -30378,6 +31049,7 @@
           "settings_budgets:read",
           "settings_rules:read",
           "settings_workspaces:read",
+          "company_map:read",
           "settings_general:write",
           "settings_people:write",
           "settings_git:write",
@@ -30386,7 +31058,8 @@
           "settings_tools:write",
           "settings_budgets:write",
           "settings_rules:write",
-          "settings_workspaces:write"
+          "settings_workspaces:write",
+          "company_map:write"
         ],
         "parameters": [
           {
@@ -30469,6 +31142,7 @@
                               "outside-actions",
                               "publish-targets",
                               "data-connections",
+                              "company-map-entries",
                               "chat-programs",
                               "chat-rooms",
                               "ticket-answers",
@@ -30724,6 +31398,7 @@
                             "outside-actions",
                             "publish-targets",
                             "data-connections",
+                            "company-map-entries",
                             "chat-programs",
                             "chat-rooms",
                             "ticket-answers",
@@ -30799,7 +31474,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 95,
+                    "maxItems": 96,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -30857,6 +31532,7 @@
                         "outside-actions",
                         "publish-targets",
                         "data-connections",
+                        "company-map-entries",
                         "chat-programs",
                         "chat-rooms",
                         "ticket-answers",
@@ -30928,6 +31604,7 @@
               "settings_budgets:read",
               "settings_rules:read",
               "settings_workspaces:read",
+              "company_map:read",
               "settings_general:write",
               "settings_people:write",
               "settings_git:write",
@@ -30936,7 +31613,8 @@
               "settings_tools:write",
               "settings_budgets:write",
               "settings_rules:write",
-              "settings_workspaces:write"
+              "settings_workspaces:write",
+              "company_map:write"
             ]
           }
         ],
@@ -30950,6 +31628,7 @@
           "settings_budgets:read",
           "settings_rules:read",
           "settings_workspaces:read",
+          "company_map:read",
           "settings_general:write",
           "settings_people:write",
           "settings_git:write",
@@ -30958,7 +31637,8 @@
           "settings_tools:write",
           "settings_budgets:write",
           "settings_rules:write",
-          "settings_workspaces:write"
+          "settings_workspaces:write",
+          "company_map:write"
         ],
         "parameters": [
           {
@@ -31040,6 +31720,7 @@
                 "outside-actions",
                 "publish-targets",
                 "data-connections",
+                "company-map-entries",
                 "chat-programs",
                 "chat-rooms",
                 "ticket-answers",
@@ -31155,6 +31836,7 @@
                               "outside-actions",
                               "publish-targets",
                               "data-connections",
+                              "company-map-entries",
                               "chat-programs",
                               "chat-rooms",
                               "ticket-answers",
@@ -31321,6 +32003,7 @@
               "settings_budgets:read",
               "settings_rules:read",
               "settings_workspaces:read",
+              "company_map:read",
               "settings_general:write",
               "settings_people:write",
               "settings_git:write",
@@ -31329,7 +32012,8 @@
               "settings_tools:write",
               "settings_budgets:write",
               "settings_rules:write",
-              "settings_workspaces:write"
+              "settings_workspaces:write",
+              "company_map:write"
             ]
           }
         ],
@@ -31343,6 +32027,7 @@
           "settings_budgets:read",
           "settings_rules:read",
           "settings_workspaces:read",
+          "company_map:read",
           "settings_general:write",
           "settings_people:write",
           "settings_git:write",
@@ -31351,7 +32036,8 @@
           "settings_tools:write",
           "settings_budgets:write",
           "settings_rules:write",
-          "settings_workspaces:write"
+          "settings_workspaces:write",
+          "company_map:write"
         ],
         "parameters": [
           {
@@ -31424,6 +32110,7 @@
                 "outside-actions",
                 "publish-targets",
                 "data-connections",
+                "company-map-entries",
                 "chat-programs",
                 "chat-rooms",
                 "ticket-answers",
@@ -386150,6 +386837,508 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/config/company-map-entries": {
+      "get": {
+        "operationId": "settingsApi.list.company-map-entries",
+        "summary": "The entries of the company map, as they stand in its files. What a token writes waits until a person approves it: read page by page",
+        "description": "Not here: only people approve an entry, and only a person takes out what counts. Set when it is made, and never changed: kind.",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:read",
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:read",
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.company-map-entries"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "settingsApi.create.company-map-entries",
+        "summary": "The entries of the company map, as they stand in its files. What a token writes waits until a person approves it: make one; what is there already answers 409 with its id",
+        "description": "Not here: only people approve an entry, and only a person takes out what counts. Set when it is made, and never changed: kind.",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "action",
+                          "rule",
+                          "number",
+                          "example",
+                          "link",
+                          "read",
+                          "object",
+                          "thing",
+                          "word",
+                          "match"
+                        ]
+                      },
+                      "content": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "content"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.company-map-entries"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/company-map-entries/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.company-map-entries",
+        "summary": "The entries of the company map, as they stand in its files. What a token writes waits until a person approves it: read one",
+        "description": "Not here: only people approve an entry, and only a person takes out what counts. Set when it is made, and never changed: kind.",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:read",
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:read",
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.company-map-entries"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "settingsApi.change.company-map-entries",
+        "summary": "The entries of the company map, as they stand in its files. What a token writes waits until a person approves it: change the fields that are given",
+        "description": "Not here: only people approve an entry, and only a person takes out what counts. Set when it is made, and never changed: kind.",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "action",
+                          "rule",
+                          "number",
+                          "example",
+                          "link",
+                          "read",
+                          "object",
+                          "thing",
+                          "word",
+                          "match"
+                        ]
+                      },
+                      "content": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.company-map-entries"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "settingsApi.delete.company-map-entries",
+        "summary": "The entries of the company map, as they stand in its files. What a token writes waits until a person approves it: delete one",
+        "description": "Not here: only people approve an entry, and only a person takes out what counts. Set when it is made, and never changed: kind.",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/config/chat-programs": {
       "get": {
         "operationId": "settingsApi.list.chat-programs",
@@ -412973,6 +414162,78 @@
               "audience",
               "people",
               "isPaused"
+            ],
+            "additionalProperties": false
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Setting.company-map-entries": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "company-map-entries"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "action",
+                  "rule",
+                  "number",
+                  "example",
+                  "link",
+                  "read",
+                  "object",
+                  "thing",
+                  "word",
+                  "match"
+                ]
+              },
+              "content": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "kind",
+              "content"
             ],
             "additionalProperties": false
           },

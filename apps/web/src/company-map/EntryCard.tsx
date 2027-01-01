@@ -136,10 +136,11 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       {entry.counts && entry.state !== 'approved' && entry.state !== 'outdated' && <p className="text-label-sm text-secondary" data-entry-counts="">{t('companyMap.card.stillCounts')}</p>}
       {entry.leave && (
         <Notice tone="info">
-          <span data-entry-leaving="">{t(entry.leave.by ? 'companyMap.decide.leaving' : 'companyMap.decide.leavingSomebody', { name: entry.leave.by?.name, time: formatDate(entry.leave.at) })}</span>
+          <span data-entry-leaving="">{t(entry.leave.by ? 'companyMap.decide.leaving' : entry.leave.byCode ? 'companyMap.decide.leavingCode' : 'companyMap.decide.leavingSomebody', { name: entry.leave.by?.name, time: formatDate(entry.leave.at) })}</span>
           {entry.leave.note !== '' && <span dir="auto" className="mt-1 block whitespace-pre-line wrap-anywhere">{written(entry.leave.note)}</span>}
         </Notice>
       )}
+      {entry.inCode && <p className="text-label-sm text-secondary" data-entry-in-code="">{t('companyMap.card.inCode', { day: formatDate(entry.inCode) })}</p>}
       {waitsFor.length > 0 && <Notice tone="info"><span data-entry-waits-for="">{t('companyMap.card.waitsFor', { count: waitsFor.length, names: formatList(waitsFor.map((one) => entryName(one))) })}</span></Notice>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
       {/* where each part lies, and its rule, stands in the table below. A word that stands for nothing else means what its description says, which is above */}

@@ -259,6 +259,143 @@ Before anything comes in, the page shows each entry that would change, with what
 
 Limits: a zip or tar.gz up to 32 MB with up to 64 MB in it, files up to 1 MB, 30 requests a minute for each token. A map of 10,000 entries takes a few seconds each way.
 
+## The map in Terraform, and one entry at a time
+
+Does your company keep its settings in [Terraform or OpenTofu](settings-as-code.md)? Then the map can stand there too: each file is a resource, `plan` shows what the files would change, and people approve in the map as always. With the folder `map` from [Out](#out):
+
+```terraform
+locals {
+  map   = "${path.module}/map/ontology"
+  kinds = { objects = "object", things = "thing", links = "link", reads = "read", rules = "rule", numbers = "number", matches = "match", words = "word", examples = "example", actions = "action" }
+}
+
+# what others name goes first, and goes away last
+resource "nexgile_company_map_entry" "tables" {
+  for_each = fileset(local.map, "objects/*.yaml")
+  kind     = "object"
+  content  = yamldecode(file("${local.map}/${each.value}"))
+}
+
+resource "nexgile_company_map_entry" "on_tables" {
+  for_each   = fileset(local.map, "{things,links,reads,rules}/*.yaml")
+  kind       = local.kinds[dirname(each.value)]
+  content    = yamldecode(file("${local.map}/${each.value}"))
+  depends_on = [nexgile_company_map_entry.tables]
+}
+
+resource "nexgile_company_map_entry" "numbers" {
+  for_each   = fileset(local.map, "{numbers,matches}/*.yaml")
+  kind       = local.kinds[dirname(each.value)]
+  content    = yamldecode(file("${local.map}/${each.value}"))
+  depends_on = [nexgile_company_map_entry.on_tables]
+}
+
+resource "nexgile_company_map_entry" "on_numbers" {
+  for_each   = fileset(local.map, "{words,examples,actions}/*.yaml")
+  kind       = local.kinds[dirname(each.value)]
+  content    = yamldecode(file("${local.map}/${each.value}"))
+  depends_on = [nexgile_company_map_entry.numbers]
+}
+```
+
+The tools send ten entries at a time, and an entry that names one that is not there yet is refused. That is why there are four steps.
+
+The first time the entries are in the map already. This takes them over (it needs Terraform or OpenTofu 1.7), and can go after the first `apply`:
+
+```terraform
+import {
+  for_each = fileset(local.map, "objects/*.yaml")
+  to       = nexgile_company_map_entry.tables[each.value]
+  id       = "object-${trimsuffix(basename(each.value), ".yaml")}"
+}
+
+import {
+  for_each = fileset(local.map, "{things,links,reads,rules}/*.yaml")
+  to       = nexgile_company_map_entry.on_tables[each.value]
+  id       = "${local.kinds[dirname(each.value)]}-${trimsuffix(basename(each.value), ".yaml")}"
+}
+
+import {
+  for_each = fileset(local.map, "{numbers,matches}/*.yaml")
+  to       = nexgile_company_map_entry.numbers[each.value]
+  id       = "${local.kinds[dirname(each.value)]}-${trimsuffix(basename(each.value), ".yaml")}"
+}
+
+import {
+  for_each = fileset(local.map, "{words,examples,actions}/*.yaml")
+  to       = nexgile_company_map_entry.on_numbers[each.value]
+  id       = "${local.kinds[dirname(each.value)]}-${trimsuffix(basename(each.value), ".yaml")}"
+}
+```
+
+`plan` then says how many it imports, and that nothing changes.
+
+**What `plan` shows.** The map remembers what your files said last:
+
+- Your change waits for somebody, or somebody is still writing on the draft that came from your file: `plan` is empty. Nobody has decided yet, so there is nothing for you to do.
+- Somebody approved your change: `plan` is empty.
+- Somebody approved something else, later than your files: `plan` shows it as a difference. Take it over into your file, or `apply` proposes yours again.
+- Somebody said no to your change: `plan` shows it again, and `apply` stops with that reason as long as the file says the same. Ask them, or write something else.
+
+**When a file goes away,** `apply` takes out what nobody has approved. What was approved goes on counting, and its page says that your files do not have it any more: a person takes it out there, or keeps it. What a person wrote on a draft stays too. An entry that a person took out is not brought back by a file: `apply` says so.
+
+Without Terraform a program does the same with one address for each entry. Say what the entry is, as often as you like:
+
+```sh
+curl -sS -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @- "$MAP/files/entries/word/gross-margin" <<'JSON'
+{
+  "content": {
+    "id": "gross-margin",
+    "title": "Gross margin",
+    "description": "What is left of the turnover after the cost of the goods.",
+    "source": { "kind": "person", "ref": "Finance" },
+    "owner": "role:finance-lead",
+    "valid": { "from": "2026-01-01", "until": null }
+  }
+}
+JSON
+```
+
+```json
+{
+  "kind": "word",
+  "id": "gross-margin",
+  "title": "Gross margin",
+  "area": null,
+  "file": "ontology/words/gross-margin.yaml",
+  "state": "waits",
+  "content": {
+    "id": "gross-margin",
+    "title": "Gross margin",
+    "description": "What is left of the turnover after the cost of the goods.",
+    "owner": "role:finance-lead",
+    "source": { "kind": "person", "ref": "Finance" },
+    "valid": { "from": "2026-01-01", "until": null }
+  },
+  "digest": "sha256:…",
+  "saidAt": "2027-01-01T06:56:21.729Z"
+}
+```
+
+| `state` | What the map says to the program |
+| --- | --- |
+| `approved` | This counts |
+| `outdated` | This was approved, and something below it has changed since. A person looks at it again |
+| `waits` | This is what the program said. It waits for a person |
+| `in_work` | This is what the program said, and a person is writing on that draft now. What they write is not told |
+
+Is it still like that, what is there at all, and it is not ours any more:
+
+```sh
+curl -sS -H "Authorization: Bearer $TOKEN" "$MAP/files/entries/word/gross-margin"
+curl -sS -H "Authorization: Bearer $TOKEN" "$MAP/files/entries?limit=100"
+curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" "$MAP/files/entries/word/gross-margin"
+```
+
+The last one answers `{ "waits": true }` when the entry counts, and a person still has to say that it goes. When one is not taken, `error.details.reason` is `refused` (somebody said no to exactly this), `taken_out` (a person took the entry out) or `more` (there are parts in it that you may not see), each with 409. A mistake is 400 and names the field. A token writes 120 entries a minute at most, and reads 600 times. A token without `company_map:write` gets only what counts.
+
+**Which way is the right one?** The whole map at once, as in [the files](#the-map-as-files), is one step: everything comes in or nothing. That is the way for a large map, and for a change that goes through many entries. Terraform sends one entry after the other, at most 120 a minute, asks for each one again at every `plan`, and when it stops in the middle the first ones are in: as drafts, so nothing counts because of it. Use it when the map is small, or for the few entries that belong to a team. With 10,000 entries in the map, reading all of them takes about two seconds and writing one of them a third of a second.
+
 ## What is written down
 
 - `api_token.numbers_chosen` in the [audit log](audit-log.md): who chose which numbers for which token, and which ones were taken out.
@@ -271,6 +408,6 @@ Limits: 60 values and 120 lists a minute for each token, besides the limits of e
 
 ## For developers
 
-`apps/platform-api/src/company-map/files/`: `format.ts` says how each entry is written and reads the files, `archive.ts` opens what somebody sends, both on a thread (`worker.ts`, `thread.ts`), `bring-in.ts` compares and writes drafts (`putFinds` with `named`, so that a file is the entry of its own name), and `routes.ts` has the routes. Reading, comparing and checking happen without holding the map; the write holds it, and only happens when nobody has written since. `format.test.ts` tries thousands of made-up entries: whatever one of them says, its file says it, and the file of that is the same byte for byte.
+`apps/platform-api/src/company-map/files/`: `format.ts` says how each entry is written and reads the files, `archive.ts` opens what somebody sends, both on a thread (`worker.ts`, `thread.ts`), `bring-in.ts` compares and writes drafts (`putFinds` with `named`, so that a file is the entry of its own name), `kept.ts` keeps one entry in code (`InCode` beside the entry is what the code said last), and `routes.ts` has the routes. The kind `company-map-entries` of the settings API (`modules/settings-api/kinds/company-map.ts`) calls these. Reading, comparing and checking happen without holding the map; the write holds it, and only happens when nobody has written since. `format.test.ts` tries thousands of made-up entries: whatever one of them says, its file says it, and the file of that is the same byte for byte.
 
 `apps/platform-api/src/company-map/numbers/`: `offers.ts` makes out of the map which numbers there are and the one statement for each, `chosen.ts` keeps what was chosen (`api_token_numbers`), `give.ts` asks and words the answer, `routes.ts` has the routes. The statement goes the same way as a question of an agent over several sources (`company-map/across/ask.ts`), with the same checks, rights, limits and the same record. `more-than-its-numbers.integration.ts` holds 25 ways to get more than was chosen; whoever finds another one adds it there.

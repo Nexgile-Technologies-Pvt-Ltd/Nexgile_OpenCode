@@ -150,6 +150,8 @@ export class Settings {
     return d.twin ? d.twin(c, value) : ((await this.every(kind, c)).find((i) => isTwin(kind, value, i))?.id ?? null)
   }
 
+  private asKept = async (kind: SettingsKind, c: Calls, given: Json, was: Found<Json>): Promise<Json> => (await this.drivers[kind].asKept?.(c, given, was)) ?? given
+
   /** Marks are read and written in the transaction of the change, or, without one, in their own. */
   private withMarks<T>(ctx: RequestContext, tx: OrgTx | undefined, work: (tx: OrgTx) => Promise<T>): Promise<T> {
     return tx ? work(tx) : this.deps.db.withOrg(ctx.org!.orgId, work, { name: 'settings_api.marks' })
@@ -247,7 +249,7 @@ export class Settings {
       const was = await this.find(kind, c, id)
       if (!was) throw missing()
       const ifMatch = needsTag(given)
-      const { value, changed } = changedValue(kind, was, body.value)
+      const { value, changed } = changedValue(kind, was, await this.asKept(kind, c, body.value, was))
       // what is asked for is there already: it may be this very request, whose answer did not arrive
       let found = was
       // and who asks for no change says that it is as they read it
@@ -426,7 +428,7 @@ export class Settings {
       if (one.as) names.set(one.as, typeof made === 'string' ? made : randomUUID())
       return
     }
-    const { value, changed } = changedValue(kind, was!, given)
+    const { value, changed } = changedValue(kind, was!, await this.asKept(kind, c, given, was!))
     if (changed.size === 0) answer.what = 'nothing'
     answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], one.value![field]))
     answer.isTried = isTried || changed.size === 0

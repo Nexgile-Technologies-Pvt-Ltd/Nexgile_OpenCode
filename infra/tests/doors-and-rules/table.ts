@@ -159,6 +159,7 @@ export const NO_ROW: ReadonlyArray<{ why: string; kinds: readonly string[] }> = 
   { why: 'It says who may see something that was shared. The kind "sharing" of a set of rules is the row for who may share.', kinds: ['previews', 'published-pages', 'shared-chats'] },
   { why: 'It lets people in, and takes nothing from anybody.', kinds: ['invitations', 'guests', 'git-sign-ins'] },
   { why: 'It gives a person more money for a while, on top of a budget. The row about budgets tries the end.', kinds: ['budget-raises'] },
+  { why: 'It says what the words and numbers of the company mean, and forbids nothing. What a program says there waits for a person, whoever asks it to (`kept.integration.ts`).', kinds: ['company-map-entries'] },
   { why: 'It stops all automations of the organisation at once, for everybody the same.', kinds: ['automation-pause', 'automations', 'outside-actions'] },
 ]
 

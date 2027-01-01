@@ -66,6 +66,20 @@ describe('an entry of the company map', () => {
     }
   })
 
+  test('an entry that files outside of the map say too tells so, and one that went out of them waits for somebody', async () => {
+    const server = madeUpMap()
+    const { kind, content } = [...server.rows.values()][0]!
+    const entry = await entryOf(server, OLIVIA, kind, content.id)
+    expect(page(server, OLIVIA, entry)).not.toMatch(/data-entry-(?:in-code|leaving)/)
+    expect(textOf(page(server, OLIVIA, { ...entry, inCode: NOW }))).toContain('Your company also keeps this entry in files outside of this page.')
+    const leave = { by: null, byCode: true, at: NOW, note: '' }
+    const gone = textOf(page(server, OLIVIA, { ...entry, leave }))
+    expect(gone).toContain('this entry is not in them any more. It counts as before until somebody decides.')
+    expect(gone).not.toContain('also keeps this entry')
+    // somebody who left, and no program
+    expect(textOf(page(server, OLIVIA, { ...entry, leave: { ...leave, byCode: false } }))).not.toContain('files outside')
+  })
+
   test('a name with markup in it is a text', async () => {
     const server = madeUpMap()
     server.add('number', { id: 'bad', title: '<img src=x onerror=alert(1)> [click](javascript:alert(1))', description: '<script>alert(1)</script>' })
