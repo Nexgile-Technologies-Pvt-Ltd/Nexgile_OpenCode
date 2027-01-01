@@ -318,9 +318,9 @@ export interface Channel {
   readsRoom?(room: string, personId: string): Promise<boolean>
   /**
    * Who is in a channel now, without this bot, by the numbers that stand in an event of each. Another program is one of them, because it reads along. Null: the bot is not in it. `isMore`: there
-   * are more than `most`, so nobody knows all of them.
+   * are more than `most`, so nobody knows all of them. `isShared`: another company can read there, also while nobody of it has come in; a chat program that knows such channels says it.
    */
-  peopleIn?(room: string, most: number): Promise<{ people: ReadonlyArray<{ id: string; /** Where the list says it. */ stranger?: ChannelEvent['stranger'] }>; isMore: boolean } | null>
+  peopleIn?(room: string, most: number): Promise<{ people: ReadonlyArray<{ id: string; /** Where the list says it. */ stranger?: ChannelEvent['stranger'] }>; isMore: boolean; isShared?: boolean } | null>
   /** Somebody of a channel, by their number. Null: nobody knows them there. */
   personIn?(room: string, personId: string): Promise<{ name: string; stranger?: ChannelEvent['stranger'] } | null>
   /** A message of a channel as it stands now, by its place and its key. Null: it is not there any more. */

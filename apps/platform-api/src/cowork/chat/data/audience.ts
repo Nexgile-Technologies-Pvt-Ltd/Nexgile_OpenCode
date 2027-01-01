@@ -41,9 +41,9 @@ export async function audienceOf(
   if (room.isShared) return alone('other_company')
   if (!room.showsData) return alone('room')
   if (!channel.peopleIn) return alone('unknown')
-  // whether another company reads it is asked with the people: nobody tells the bot when a channel is shared
-  const [now, there] = await Promise.all([channel.lookAtRoom?.(room.outsideId), channel.peopleIn(room.outsideId, MOST_READERS)])
-  if (now?.isShared) return alone('other_company')
+  const there = await channel.peopleIn(room.outsideId, MOST_READERS)
+  // nobody tells the bot when a channel is shared, so the answer about its people says it
+  if (there?.isShared) return alone('other_company')
   if (there === null || there.people.length === 0) return alone('unknown')
   if (there.isMore) return alone('too_many')
   const strange = there.people.find(({ stranger }) => stranger)

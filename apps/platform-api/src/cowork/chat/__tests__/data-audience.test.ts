@@ -12,8 +12,7 @@ type Asked = Partial<{ people: Array<{ id: string; stranger?: string }> | null; 
 async function of({ people = [{ id: 'mia' }, { id: 'eddie' }], isMore = false, isShared = false, rows = [row('mia', MIA), row('eddie', EDDIE)], asker = MIA, room = {}, channel = {} }: Asked): Promise<{ said: Audience; looked: string[] }> {
   const looked: string[] = []
   const program = {
-    lookAtRoom: async () => { looked.push('room'); return { name: 'sales', isShared } },
-    peopleIn: async () => { looked.push('people'); return people === null ? null : { people, isMore } },
+    peopleIn: async () => { looked.push('people'); return people === null ? null : { people, isMore, isShared } },
     personIn: async (_: string, id: string) => ({ id, name: `${id} there`, ...(people?.find((one) => one.id === id)?.stranger && { stranger: people.find((one) => one.id === id)!.stranger }) }),
     ...channel,
   } as unknown as Channel

@@ -114,6 +114,10 @@ test('a number for everybody in a channel, one with your own rights, the link fo
   expect(JSON.stringify(await slack.messages(ROOM))).not.toContain(BOTH)
   await keep('slack-channel')
 
+  // many at the same moment: Slack takes one message a second of a channel, so some wait for their turn, and each gets its number
+  const together = await Promise.all(Array.from({ length: 12 }, (_, nth) => slack.does('say', { person: 'mia', channel: ROOM, text: `${QUESTION} Number ${nth + 1}` })))
+  for (const { ts: one } of together) await slack.waitFor(ROOM, one, NORTH)
+
   // Olivia, with her own rights, alone
   await slack.press('olivia', ROOM, answer, MINE)
   const own = async (person: string) => (await slack.messages((await slack.direct(users[person]!))!)).at(-1)!.text

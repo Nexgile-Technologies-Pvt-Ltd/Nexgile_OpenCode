@@ -111,6 +111,8 @@ The list of the channel is asked at the chat program for each question, before i
 - **What is a question and what is a task** the bot sees by the words, without a model: how many, how much, the name of a number of the company map, of a kept answer. Work on code is a task, also
   with a number in it. Write `data:` or `task:` before it when it takes one for the other. It never answers a question that does not name it, and none in the conversation of a thread that works.
 - **Limits:** 200 questions in a channel and 100 of a person in 24 hours, beside the limits and the budget that hold on the page Ask.
+- **Many questions at once:** a chat program takes only so much at a time; Slack, for example, one message a second in a channel. When more people ask in the same moment, the answers come
+  one after the other, and "I look it up" stands there until then. An answer that could not be brought for ten minutes ends with a sentence and **Try again**.
 
 ## Questions and approvals
 

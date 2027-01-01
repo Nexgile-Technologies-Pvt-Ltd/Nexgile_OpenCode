@@ -494,6 +494,24 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
         expect([problem, W.fake.shown(at).length, last(at).text.includes(BOTH)]).toEqual([problem, 1, true])
       }
     })
+
+    test('the chat program asks to wait again and again, because so much is said there: the answer comes when it is its turn, and after ten minutes a sentence', async () => {
+      const { at } = await asRoom('dana')
+      // more often than anything else may fail
+      meanwhile(async () => W.fake.fail(...Array.from({ length: 60 }, () => 'busy' as const)))
+      await says(who.dana, at, QUESTION)
+      await W.later(8 * MINUTE)
+      expect([W.fake.shown(at).length, last(at).text.includes(BOTH), X.model.asked.length]).toEqual([1, true, 1])
+
+      const other = await asRoom('dana')
+      counts()
+      meanwhile(async () => { W.fake.fail(...Array.from({ length: 60 }, () => 'busy' as const)); X.w.clock.now += 11 * MINUTE })
+      await says(who.dana, other.at, QUESTION)
+      await W.later(5 * MINUTE)
+      expect([W.fake.shown(other.at).length, last(other.at).text]).toEqual([1, 'I could not answer this now. Try it again in a moment.'])
+      await press(who.dana, other.at, last(other.at), 'Try again')
+      expect(last(other.at).text).toContain(BOTH)
+    })
   })
 
   describe('limits', () => {

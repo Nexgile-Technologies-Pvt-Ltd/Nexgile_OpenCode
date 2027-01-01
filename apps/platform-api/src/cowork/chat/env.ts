@@ -19,6 +19,8 @@ export interface ChatEnv {
   db: Db
   audit: AuditSink
   now: () => number
+  /** Waits without giving the work away. Tests do not wait. */
+  sleep?: (ms: number) => Promise<void>
   logger: Logger
   publicUrl: string
   /** Its own switch, and that of all threads from outside. */

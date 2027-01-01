@@ -19,7 +19,7 @@ import { registerCoworkThreadJobs } from '../../src/cowork/threads/dispatcher.ts
 import { chatFetch } from '../../src/cowork/chat/network.ts'
 import { onThreadChange, STOP_JOB, WORK_JOB } from '../../src/cowork/threads/service.ts'
 import { changeFlag } from '../../src/flags/store.ts'
-import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
+import { JobRegistry, type JobContext, RetryJobAt } from '../../src/jobs/registry.ts'
 import { createJobQueue } from '@nexgile/db'
 import { threadsWorld, type RunnerThread, type ThreadSays, type ThreadsWorld } from './threads-world.ts'
 import type { Answer, Person } from './two-orgs.ts'
@@ -296,6 +296,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   const { w, P, A } = T
   const fake = await make(() => w.clock.now)
   const env = chatEnvOf(w.deps)
+  env.sleep = () => Promise.resolve()
   ;(env.kinds as Map<string, ChatProgramKind>).set(fake.kind.kind, fake.kind)
   env.runnerCalls = T.runner.deps
   if (fake.at !== undefined) Object.assign(env.kindDeps, { at: fake.at, fetch: chatFetch(undefined, fake.at) })
@@ -360,14 +361,18 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   })
   async function run(job: Job, registry: JobRegistry): Promise<void> {
     const ctx: JobContext = {
-      jobId: job.id, kind: job.kind, orgId: job.org_id, attempt: job.attempts + 1, maxAttempts: 25, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now),
+      jobId: job.id, kind: job.kind, orgId: job.org_id, attempt: job.attempts + 1, maxAttempts: (job.kind === DATA_JOB && registry.get(job.kind)!.maxAttempts) || 25, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now),
     }
     try {
       await registry.get(job.kind)!.handler(job.payload, ctx)
       await w.t.admin`update jobs set status = 'done', attempts = attempts + 1 where id = ${job.id}`
     } catch (error) {
       errors.push(`${job.kind}: ${error instanceof Error ? `${error.message} ${(error.stack ?? '').split('\n').slice(1, 5).join(' ')}` : String(error)}`)
-      await w.t.admin`update jobs set status = 'queued', attempts = attempts + 1, run_at = ${new Date(w.clock.now + 1_000)} where id = ${job.id}`
+      // an answer has only so many tries, unless it waits for its turn
+      const again = job.kind === DATA_JOB && error instanceof RetryJobAt ? error : null
+      const isOver = job.kind === DATA_JOB && job.attempts + 1 >= ctx.maxAttempts && !again?.isNotCounted
+      await w.t.admin`
+        update jobs set status = ${isOver ? 'dead' : 'queued'}, attempts = attempts + ${again?.isNotCounted ? 0 : 1}, run_at = ${again?.retryAt ?? new Date(w.clock.now + 1_000)} where id = ${job.id}`
     }
   }
 

@@ -428,7 +428,7 @@ export class SlackChannel implements Channel {
   }
 
   /** https://docs.slack.dev/reference/methods/conversations.members: numbers alone, of people, guests, people of another company and bots. Who each of them is takes a question for each. */
-  async peopleIn(room: string, most: number): Promise<{ people: Array<{ id: string }>; isMore: boolean } | null> {
+  async peopleIn(room: string, most: number): Promise<{ people: Array<{ id: string }>; isMore: boolean; isShared: boolean } | null> {
     const [own, found] = await Promise.all([this.whoAmI(), this.roomOf(room, { isNew: true })])
     if (found === null) return null
     const all = new Set<string>()
@@ -440,7 +440,7 @@ export class SlackChannel implements Channel {
       cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
       if (cursor === undefined || all.size > most) break
     }
-    return { people: [...all].map((id) => ({ id })), isMore: all.size > most }
+    return { people: [...all].map((id) => ({ id })), isMore: all.size > most, isShared: found.isShared === true }
   }
 
   async messageNow(place: string, key: string): Promise<StandingMessage | null> {

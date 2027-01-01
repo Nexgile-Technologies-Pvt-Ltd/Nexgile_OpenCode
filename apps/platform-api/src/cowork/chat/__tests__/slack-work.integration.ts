@@ -360,7 +360,7 @@ test('who is in a channel: everybody of its list, also guests, other companies a
   const own = members().filter((id) => !now!.people.some((one) => one.id === id))
   // the bot itself reads nothing that it has not written
   expect(own).toHaveLength(1)
-  expect(now).toEqual({ people: members().filter((id) => id !== own[0]).map((id) => ({ id })), isMore: false })
+  expect(now).toEqual({ people: members().filter((id) => id !== own[0]).map((id) => ({ id })), isMore: false, isShared: false })
   const strangers = { guest: { id: `U-guest-${n}`, name: 'Gail Guest' }, bot: { id: `U-bot-${n}`, name: 'Another program' }, other_company: { id: `U-other-${n}`, name: 'Otto Other' } }
   for (const [kind, account] of Object.entries(strangers)) await W.fake.moves!(account, room, true, kind as keyof typeof strangers)
   const ids = (await channel.peopleIn!(room.id, 2_000))!.people.map(({ id }) => id)

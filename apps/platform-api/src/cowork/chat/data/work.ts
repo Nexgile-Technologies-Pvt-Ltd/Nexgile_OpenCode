@@ -33,6 +33,13 @@ const ROWS = [20, 10, 5, 0] as const
 /** An answer that could not be brought is not counted anew for each short moment in which the chat program does not take it. */
 const SENDS = 4
 const LONGEST_WAIT_MS = 10_000
+/**
+ * A chat program takes only so many calls in a minute of everybody in a company together, and a channel only so many messages in a second. Whoever has to wait for that has failed in
+ * nothing: "I look it up" stands there, and the answer comes when it is their turn. Nobody waits longer than this.
+ */
+const IN_LINE_MS = 10 * 60_000
+/** Those who wait for the same do not all come back in the same moment. */
+const soon = (ms: number): number => Math.round(ms * (1 + Math.random()))
 
 interface Work {
   env: ChatEnv
@@ -83,8 +90,9 @@ export async function answerData(env: ChatEnv, orgId: string, id: string, job: {
     if (signal.aborted) throw error
     const problem = problemOf(error)
     env.logger.warn('An answer about a number did not go out', { event: 'cowork_chat.data_not_sent', org_id: orgId, program_id: w.program.id, message_id: id, code: problem.code, word: problem.word })
-    if (job.isLast || problem.code === 'gone' || problem.code === 'refused') return ends(of, worker, w.message, { what: 'not', why: 'away' })
-    throw new RetryJobAt(new Date(env.now() + Math.max(1_000, waitAfter(problem, 2))), `An answer waits for the chat program (${problem.code})`)
+    const isInLine = problem.code === 'busy' && env.now() - w.message.createdAt.getTime() < IN_LINE_MS
+    if ((job.isLast && !isInLine) || problem.code === 'gone' || problem.code === 'refused') return ends(of, worker, w.message, { what: 'not', why: 'away' })
+    throw new RetryJobAt(new Date(env.now() + soon(Math.max(1_000, waitAfter(problem, 2)))), `An answer waits for the chat program (${problem.code})`, isInLine)
   }
 }
 
@@ -101,7 +109,7 @@ async function ends(of: Pick<Work, 'env' | 'orgId'>, worker: string, m: Pick<Dat
 
 // ── in a channel ──────────────────────────────────────────────────────────
 
-const audience = (w: Work): Promise<Audience> => audienceOf((name, work) => inOrg(w, name, work), w.channel, w.room!, w.person.userId)
+const audience = (w: Work): Promise<Audience> => patiently(w.env, () => audienceOf((name, work) => inOrg(w, name, work), w.channel, w.room!, w.person.userId))
 const isSame = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((id, i) => id === other[i])
 
 async function inRoom(w: Work, signal: AbortSignal): Promise<void> {
@@ -200,7 +208,7 @@ async function show(w: Work, answer: MapAnswer, part: readonly RowsPart[], o: { 
   const place = await placeOf(w)
   // the person may have lost it while the last words were put together
   if (!(await inOrg(w, 'may', async (tx) => (await standing(tx, env, m)) !== null))) return ends(w, w.worker, m, { what: 'not', why: 'access' })
-  const sentId = await patiently(() => sendOnce(channel, { id: m.id, place, createdAt: m.createdAt, outsideId: m.sent[0]!.id, version: 2, mayBeSent: false }, channel.parts(whole)[0]!, () => Promise.reject(new Error('an answer has no file'))))
+  const sentId = await patiently(env, () => sendOnce(channel, { id: m.id, place, createdAt: m.createdAt, outsideId: m.sent[0]!.id, version: 2, mayBeSent: false }, channel.parts(whole)[0]!, () => Promise.reject(new Error('an answer has no file'))))
   await inOrg(w, 'shown', async (tx) => {
     const { question: _, source: _before, ...rest } = content
     const isMine = await endData(tx, m.id, w.worker, { ...rest, question: null, end: { what: 'shown' }, ...(source ? { source } : {}) }, { isSent: true, sentId: sentId ?? m.sent[0]!.id, at: new Date(env.now()) })
@@ -229,14 +237,14 @@ async function placeOf({ message: { place }, account, channel, ...w }: Work): Pr
 }
 
 /** The chat program asks to wait a moment, or has a problem of its own: what was counted is still in hand. */
-async function patiently<T>(work: () => Promise<T>): Promise<T> {
+async function patiently<T>({ sleep = Bun.sleep }: Pick<ChatEnv, 'sleep'>, work: () => Promise<T>): Promise<T> {
   for (let n = 1; ; n++) {
     try {
       return await work()
     } catch (error) {
       const problem = problemOf(error)
       if (n >= SENDS || !['busy', 'away'].includes(problem.code)) throw error
-      await Bun.sleep(Math.min(LONGEST_WAIT_MS, waitAfter(problem, n - 1)))
+      await sleep(soon(Math.min(LONGEST_WAIT_MS, waitAfter(problem, n - 1))))
     }
   }
 }
