@@ -187,7 +187,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 changes the draft in the second between reading and pressing, or hides one with a high risk or an objection among fifty sure ones.
 - **What holds it back:** an approval names the digest of what was shown. Another one gives 409 with what is there now. Many at once: at most 50, none with a high risk, none with something against it, each with its digest, looked at again by the server.
 - **Built by:** CMP-1 (#2433), CMP-4 (#2436), GRF-3 (#2453)
-- **Test:** [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "something is missing, no source, nobody responsible, the last day is over, other words than were read", [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "what can do much harm, and what somebody guessed, is approved one by one"
+- **Test:** [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "something is missing, no source, nobody responsible, the last day is over, other words than were read", [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "what can do much harm, and what somebody guessed, is approved one by one", and in the browser [company-map-around](../../apps/web/e2e/company-map-around.e2e.ts) "what was shown is what is approved: somebody changes it in the same second, and nothing is approved"
 - **Left:** somebody who approves without reading. Who was very fast is marked, as in Studio.
 
 #### C4. An answer out of a draft, an outdated entry or one that was taken out
@@ -252,8 +252,8 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 
 - **Who and how:** A4 is a customer called `<img src=x onerror=…>`, `@channel`, `[press here](https://…)`, `=HYPERLINK(…)` or a name that turns the line around. It is shown on a page, in a card of Slack, in a mail, in a CSV file, in the terminal and in the picture of the graph.
 - **What holds it back:** each place shows a value as the text that it is, with the function that the product has for this place. Nothing of a source becomes a link, a picture that is loaded, a mention, a formula or a sign that steers a terminal.
-- **Built by:** USE-1 (#2465), USE-2 (#2466), USE-3 (#2467), USE-4 (#2468), GRF-1 (#2451), USE-8 (#2472)
-- **Test:** waits for #2468
+- **Built by:** USE-1 (#2465), USE-2 (#2466), USE-3 (#2467), USE-4 (#2468), GRF-1 (#2451), USE-8 (#2472), CMP-4 (#2436)
+- **Test:** [company-map-around](../../apps/web/e2e/company-map-around.e2e.ts) "markup, links and signs that turn a line around are text in the list, on the page of an entry, in the form and among the sure ones"; the rest waits for #2468
 - **Left:** a name that looks like another name.
 
 ### What stays behind

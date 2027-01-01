@@ -54,7 +54,9 @@ describe('an entry of the company map', () => {
       const text = textOf(markup)
       const name = `${kind}/${content.id}`
       expect([name, text.includes(String(content.title))]).toEqual([name, true])
-      expect([name, markup.includes('data-entry-plain')]).toEqual([name, true])
+      // a word that stands for nothing else says what it means, and not the same once more as a sentence
+      const isOnlyAWord = kind === 'word' && content.stands_for === undefined
+      expect([name, markup.includes('data-entry-plain'), markup.includes('data-entry-description')]).toEqual([name, !isOnlyAWord, content.description !== undefined])
       expect([name, RAW.exec(text)?.[0] ?? null]).toEqual([name, null])
       // who is responsible by the words of the role, also in the list of its fields
       expect([name, /(?<!with )the role [a-z]/.exec(text)?.[0] ?? null]).toEqual([name, null])

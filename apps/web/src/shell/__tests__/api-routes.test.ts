@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
@@ -170,5 +170,16 @@ describe('the routes the shell starts with', () => {
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(COMPANY_MAP_AREA_ROUTES)])].toSorted())
     // whoever gives the map another route writes it into company-map-routes.ts
     expect(Object.keys(ROUTES).filter((id) => id.startsWith('companyMap') && !Object.hasOwn(COMPANY_MAP_AREA_ROUTES, id))).toEqual([])
+  })
+
+  test('a page of the company map that loads all routes is known by name', async () => {
+    const root = join(import.meta.dir, '../../company-map')
+    const others: string[] = []
+    for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan(root)) {
+      if (file.includes('__tests__')) continue
+      const known = (id: string) => Object.hasOwn(SHELL_API_ROUTES, id) || Object.hasOwn(COMPANY_MAP_AREA_ROUTES, id) || Object.hasOwn(COMPANY_SOURCE_ROUTES, id) || Object.hasOwn(STUDIO_AREA_ROUTES, id)
+      for (const [, id] of (await Bun.file(join(root, file)).text()).matchAll(/\.(?:call|download)\('([\w.]+)'/g)) if (!known(id!)) others.push(`${file.replaceAll('\\', '/')} ${id}`)
+    }
+    expect(others.toSorted()).toEqual(['quality/QuestionDialog.tsx data.pages', 'sources/SourceRows.tsx data.list', 'sources/SourceRows.tsx data.update'])
   })
 })

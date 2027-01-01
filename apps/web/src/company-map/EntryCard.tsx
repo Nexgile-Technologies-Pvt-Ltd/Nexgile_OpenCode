@@ -142,8 +142,8 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       )}
       {waitsFor.length > 0 && <Notice tone="info"><span data-entry-waits-for="">{t('companyMap.card.waitsFor', { count: waitsFor.length, names: formatList(waitsFor.map((one) => entryName(one))) })}</span></Notice>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
-      {/* where each part lies, and its rule, stands in the table below */}
-      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : sentences} />
+      {/* where each part lies, and its rule, stands in the table below. A word that stands for nothing else means what its description says, which is above */}
+      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : kind === 'word' && description !== null && content.stands_for === undefined ? [] : sentences} />
       {formula !== null && (
         <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
       )}
