@@ -23348,7 +23348,7 @@
   "web.data.no.away": "O banco de dados não responde agora. Tente novamente em alguns minutos.",
   "web.data.no.awayOf": "“{{source}}” não responde agora. Tente novamente em alguns minutos.",
   "web.data.no.changed": "O banco de dados mudou, então não há número.",
-  "web.data.no.closed": "O banco de dados não permite mais esta pergunta.",
+  "web.data.no.closed": "O banco de dados não permite esta pergunta.",
   "web.data.no.limit": "Esta pergunta passou de um limite, então não foi feita.",
   "web.data.no.no_rows": "O banco de dados não tem linhas para esta pergunta agora.",
   "web.data.no.no_value": "A resposta não tem mais número onde antes havia.",

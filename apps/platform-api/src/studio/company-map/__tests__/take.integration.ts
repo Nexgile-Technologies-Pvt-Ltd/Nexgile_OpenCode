@@ -127,7 +127,7 @@ describe('taking from the company map', () => {
     const [one, other] = [await t.project(), await t.project()]
     const effect = await t.effect(one, ['object/region'])
     // the roles that the project names, and the one that everybody has
-    expect(effect.rows).toEqual({ tables: 1, roles: ['role:employee', 'role:customer-service-lead'] })
+    expect(effect.rows).toEqual({ tables: 1, roles: ['role:employee', 'role:customer-service-lead'], own: [] })
     await t.take(one, ['object/region'], { rowsFor: 'role:customer-service-lead' })
     expect((await t.file(one, 'object/region')).questions).toEqual({ connection: 'crm', rows: [{ who: 'role:customer-service-lead', all: true }] })
     await t.take(other, ['object/region'])
@@ -137,6 +137,33 @@ describe('taking from the company map', () => {
     expect((await t.effect(one, [])).rows.tables).toBe(0)
     await t.take(one, [])
     expect(await t.file(one, 'object/region')).toMatchObject({ description: 'Where a customer is.', questions: { rows: [{ who: 'role:customer-service-lead', all: true }] } })
+  })
+
+  test('a source that shows each person only their own rows is named before anything is taken, because this rule stands on its connection and does not come along', async () => {
+    const sql = m.w.t.admin
+    const org = m.c.orgA.id
+    await m.addApproved('object/depot', { source: from('crm', 'sales.depot'), table: 'sales.depot', questions: { connection: 'crm', rows: [] }, valid: { from: '2026-01-01', until: null } })
+    const [crm] = (await sql`select id from data_connections where org_id = ${org} and name = 'CRM'`) as unknown as Array<{ id: string }>
+    const rules = (by: string, tables: object[] = []) => sql`update data_connections set row_rules = ${JSON.stringify({ by, tables })}::text::jsonb where org_id = ${org} and id = ${crm!.id}`
+    const own = async () => (await t.effect(await t.project(), ['object/depot'])).rows.own
+    const rule = { schema: 'sales', name: 'depot', column: null, is: null, field: null }
+    await sql`insert into data_tables (org_id, connection_id, schema_name, name, kind, columns, state) values (${org}, ${crm!.id}, 'sales', 'depot', 'table', '[{"name": "region", "type": "text"}]'::text::jsonb, 'seen')`
+    try {
+      expect(await own()).toEqual([])
+      await rules('column', [{ ...rule, sees: 'own', column: 'region', is: 'field', field: 'region' }])
+      expect(await own()).toEqual(['CRM'])
+      // the same rules open this table to everybody
+      await rules('column', [{ ...rule, sees: 'all' }])
+      expect(await own()).toEqual([])
+      // nobody has said who sees it: closed there
+      await rules('column')
+      expect(await own()).toEqual(['CRM'])
+      await rules('database', [{ ...rule, sees: 'own' }])
+      expect(await own()).toEqual(['CRM'])
+    } finally {
+      await rules('everyone')
+      await sql`delete from data_tables where org_id = ${org} and connection_id = ${crm!.id} and name = 'depot'`
+    }
   })
 
   test('whoever wrote it in the map does not approve it in the project alone', async () => {

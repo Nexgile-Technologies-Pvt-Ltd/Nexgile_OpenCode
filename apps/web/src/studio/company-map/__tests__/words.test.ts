@@ -69,13 +69,13 @@ describe('a version and an entry of the map', () => {
 
 describe('what one press takes', () => {
   const entry = { kind: 'number', id: 'turnover', title: 'Turnover', becomes: 'newer', chosen: true, at: AT, changes: [], moreChanges: 0, approveAgain: false } as const
-  const effect = { map: MAP, projectVersion: 3, entries: [entry], refused: [], conflicts: [], sources: [], rows: { tables: 0, roles: [] }, readers: { closed: [] }, withoutPaper: 0 } as unknown as StudioTakeEffect
+  const effect = { map: MAP, projectVersion: 3, entries: [entry], refused: [], conflicts: [], sources: [], rows: { tables: 0, roles: [], own: [] }, readers: { closed: [] }, withoutPaper: 0 } as unknown as StudioTakeEffect
   test('only what asks nobody anything', () => {
     expect(asksNothing(effect)).toBe(true)
     const others: Record<string, Partial<StudioTakeEffect>> = {
       'a place that both changed': { conflicts: [{ file: 'f', path: ['formula'], what: 'value' }] as never },
       'an entry that does not come': { refused: [{ kind: 'number', id: 'margin', title: 'Margin', why: 'full' }] as never },
-      'a table whose rows nobody has given to a role': { rows: { tables: 1, roles: [] } },
+      'a table whose rows nobody has given to a role': { rows: { tables: 1, roles: [], own: [] } },
       'somebody who works on the project and may not ask the source': { readers: { closed: [{ key: 'erp' }] } as never },
       'a source that the project does not connect': { sources: [{ key: 'erp', is: 'new' }] as never },
       'a document that somebody of the project may not open': { withoutPaper: 1 },

@@ -107,6 +107,8 @@ export default function NumberChoice({ orgId, chosen, onChoose, error, fieldId, 
 
 const BOX = 'mt-0.5 size-4 shrink-0 accent-accent-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
 
+/** "Refunds" that are counted in refunds: the title says it. */
+const isInTitle = ({ title, unit }: Pick<CompanyMapNumberOffer, 'title' | 'unit'>): boolean => unit !== null && title.toLowerCase().includes(unit.toLowerCase())
 export function NumberRow({ number, chosen, isFull, id, onTick, onSplit }: {
   number: CompanyMapNumberOffer
   chosen: ChosenNumbers[number] | null
@@ -125,7 +127,7 @@ export function NumberRow({ number, chosen, isFull, id, onTick, onSplit }: {
         <input id={id} type="checkbox" className={BOX} disabled={isOff} checked={chosen !== null} aria-labelledby={`${id}-name`} aria-describedby={`${id}-more`} onChange={event => onTick(event.target.checked)} data-token-number-box="" />
         <span className="min-w-0 flex-1 wrap-anywhere">
           <span id={`${id}-name`} className="font-medium">
-            <span dir="auto">{number.title}</span>{number.unit !== null && <span className="text-secondary"> {number.unit}</span>}
+            <span dir="auto">{number.title}</span>{number.unit !== null && !isInTitle(number) && <span className="text-secondary"> {number.unit}</span>}
           </span>
           <span id={`${id}-more`} className="mt-0.5 block text-secondary">
             <code className="font-mono text-caption">{number.id}</code>

@@ -118,7 +118,7 @@ export function TakeDialog({ client, project, keys, mayTake, onClose, onBack, on
           {effect.rows.tables > 0 && mayTake && (
             <div className="flex min-w-0 flex-col gap-1" data-take-rows={effect.rows.tables}>
               <label htmlFor={`${id}-rows`} className="text-label-sm font-medium">{t('studio.companyMap.rows.label', counted(effect.rows.tables))}</label>
-              <p id={`${id}-rows-hint`} className="text-label-sm text-secondary">{t('studio.companyMap.rows.hint')}</p>
+              <p id={`${id}-rows-hint`} className="text-label-sm text-secondary">{effect.rows.own.length === 0 ? t('studio.companyMap.rows.hint') : t('studio.companyMap.rows.own', { sources: formatList(effect.rows.own.map((name) => written(name))) })}</p>
               <select
                 id={`${id}-rows`} aria-describedby={`${id}-rows-hint`} value={said.rowsFor ?? ''} disabled={busy} className={`${FIELD} min-h-9 max-w-full self-start pointer-coarse:min-h-11`} data-rows-for=""
                 onChange={({ target: { value } }) => setSaid((now) => ({ ...now, rowsFor: value === '' ? null : value }))}

@@ -26336,7 +26336,7 @@
   "web.data.no.away": "Die Datenbank antwortet gerade nicht. Versuch es in ein paar Minuten erneut.",
   "web.data.no.awayOf": "„{{source}}“ antwortet gerade nicht. Versuch es in ein paar Minuten erneut.",
   "web.data.no.changed": "Die Datenbank hat sich geändert, daher gibt es keine Zahl.",
-  "web.data.no.closed": "Die Datenbank erlaubt diese Frage nicht mehr.",
+  "web.data.no.closed": "Die Datenbank erlaubt diese Frage nicht.",
   "web.data.no.limit": "Diese Frage überschreitet eine Grenze und wurde deshalb nicht gestellt.",
   "web.data.no.no_rows": "Die Datenbank hat für diese Frage gerade keine Zeilen.",
   "web.data.no.no_value": "Die Antwort hat keine Zahl mehr, wo vorher eine war.",

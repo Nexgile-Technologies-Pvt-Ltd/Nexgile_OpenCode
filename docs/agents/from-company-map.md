@@ -34,6 +34,9 @@ does, so it changes no approval, and the Runtime does not look at it.
   the connection is called. Taking never writes a password or an address: whoever runs the project enters them in the Runtime.
 - **Who may see which rows** is a rule of the project. Where the map lets everybody who may ask the source see all rows, you choose a role of the project
   that sees them. Without one the agents get no row of the table, so a release opens it for nobody by accident.
+  A source can show each person only their own rows, such as those of their region ([Databases](../cloud/data-rows.md)). That rule stands on the connection of the
+  platform and not in an entry, so it does not come along. Studio names these sources before you take anything: in a Runtime, the account with which a person signs in
+  to the database decides.
 - **What a document says stays with the people who may open it.** An entry can rest on a document of Knowledge. The sentence itself never comes along.
   The copy names the document and its page, and has words that the entry took out of it, only when whoever takes it and everybody who can open the
   project may open the document. Otherwise the copy says that there is a document, and not which, and Studio says so before you take it.

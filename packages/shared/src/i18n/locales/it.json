@@ -23348,7 +23348,7 @@
   "web.data.no.away": "Il database non risponde ora. Riprova tra qualche minuto.",
   "web.data.no.awayOf": "“{{source}}” non risponde ora. Riprova tra qualche minuto.",
   "web.data.no.changed": "Il database è cambiato, quindi non c'è un numero.",
-  "web.data.no.closed": "Il database non consente più questa domanda.",
+  "web.data.no.closed": "Il database non consente questa domanda.",
   "web.data.no.limit": "Questa domanda supera un limite, quindi non è stata posta.",
   "web.data.no.no_rows": "Il database non ha righe per questa domanda ora.",
   "web.data.no.no_value": "La risposta non ha più un numero dove prima c'era.",

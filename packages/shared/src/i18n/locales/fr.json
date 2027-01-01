@@ -27330,7 +27330,7 @@
   "web.data.no.away": "La base de données ne répond pas pour le moment. Réessayez dans quelques minutes.",
   "web.data.no.awayOf": "« {{source}} » ne répond pas pour le moment. Réessayez dans quelques minutes.",
   "web.data.no.changed": "La base de données a changé, il n’y a donc pas de nombre.",
-  "web.data.no.closed": "La base de données n’autorise plus cette question.",
+  "web.data.no.closed": "La base de données n’autorise pas cette question.",
   "web.data.no.limit": "Cette question dépasse une limite et n’a donc pas été posée.",
   "web.data.no.no_rows": "La base de données n’a plus de lignes pour cette question.",
   "web.data.no.no_value": "La réponse n’a plus de nombre là où il y en avait un avant.",

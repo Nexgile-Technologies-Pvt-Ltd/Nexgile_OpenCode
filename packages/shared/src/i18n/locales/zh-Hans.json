@@ -21435,7 +21435,7 @@
   "web.data.no.away": "数据库当前无响应。请几分钟后重试。",
   "web.data.no.awayOf": "“{{source}}”当前无响应。请几分钟后重试。",
   "web.data.no.changed": "数据库已更改，因此没有数字。",
-  "web.data.no.closed": "数据库不再允许此问题。",
+  "web.data.no.closed": "数据库不允许此问题。",
   "web.data.no.limit": "此问题超出上限，因此未被询问。",
   "web.data.no.no_rows": "数据库当前没有此问题的行。",
   "web.data.no.no_value": "答案中原来的位置已不再有数字。",
