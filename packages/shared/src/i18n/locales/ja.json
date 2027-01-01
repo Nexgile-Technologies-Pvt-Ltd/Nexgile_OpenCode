@@ -17861,7 +17861,7 @@
   "web.account.terminal.systems": "お使いのシステム",
   "web.account.terminal.text": "ウィンドウのないデスクトップアプリのエージェントです。自分のコンピューターのファイルで動作し、SSH やスクリプトからも使えます。",
   "web.account.terminal.title": "ターミナルで使う Nexgile",
-  "web.account.terminal.workspaces": "4. ここから workspace に接続する",
+  "web.account.terminal.workspaces": "{{step}}. ここから workspace に接続する",
   "web.account.terminal.workspacesText": "このコンピューターの SSH に、クラウドの workspace を伝えます。すると「ssh shop-demo.nexgile」で workspace「Shop Demo」に入れ、エディターも同じ方法で接続できます。",
   "web.account.title": "アカウント",
   "web.account.usage.all_other": "すべて表示（{{count}} 件）",

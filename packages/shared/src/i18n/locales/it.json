@@ -19437,7 +19437,7 @@
   "web.account.terminal.systems": "Il tuo sistema",
   "web.account.terminal.text": "L'agente dell'app desktop senza finestra. Lavora sui file del tuo computer, anche via SSH e negli script.",
   "web.account.terminal.title": "Nexgile nel tuo terminale",
-  "web.account.terminal.workspaces": "4. Raggiungi i tuoi workspace da qui",
+  "web.account.terminal.workspaces": "{{step}}. Raggiungi i tuoi workspace da qui",
   "web.account.terminal.workspacesText": "Questo comunica a SSH su questo computer i tuoi workspace nel cloud. Poi «ssh shop-demo.nexgile» ti porta nel workspace «Shop Demo», e il tuo editor ci arriva allo stesso modo.",
   "web.account.title": "Account",
   "web.account.usage.all_many": "Mostra tutti {{count}}",

@@ -17862,7 +17862,7 @@
   "web.account.terminal.systems": "내 시스템",
   "web.account.terminal.text": "창 없는 데스크톱 앱의 에이전트입니다. SSH와 스크립트에서도 내 컴퓨터의 파일로 작업합니다.",
   "web.account.terminal.title": "터미널에서 Nexgile 사용",
-  "web.account.terminal.workspaces": "4. 여기서 workspace에 접속하기",
+  "web.account.terminal.workspaces": "{{step}}. 여기서 workspace에 접속하기",
   "web.account.terminal.workspacesText": "이 컴퓨터의 SSH에 클라우드의 workspace를 알려 줍니다. 그러면 “ssh shop-demo.nexgile”로 workspace “Shop Demo”에 들어가고, 에디터도 같은 방식으로 접속합니다.",
   "web.account.title": "계정",
   "web.account.usage.all_other": "{{count}}개 모두 보기",

@@ -17862,7 +17862,7 @@
   "web.account.terminal.systems": "你的系统",
   "web.account.terminal.text": "没有窗口的桌面应用智能体。它在你本机的文件上工作，也支持通过 SSH 和在脚本中使用。",
   "web.account.terminal.title": "在终端中使用 Nexgile",
-  "web.account.terminal.workspaces": "4. 从这里访问你的 workspace",
+  "web.account.terminal.workspaces": "{{step}}. 从这里访问你的 workspace",
   "web.account.terminal.workspacesText": "这会让此电脑上的 SSH 了解你在云端的 workspace。然后“ssh shop-demo.nexgile”会带你进入 workspace“Shop Demo”，你的编辑器也能以同样方式访问。",
   "web.account.title": "账号",
   "web.account.usage.all_other": "显示全部 {{count}} 项",
