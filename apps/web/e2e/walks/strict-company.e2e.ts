@@ -178,9 +178,9 @@ test('what a company forbids is refused at every door for the reason of its rule
   const task = async (room: Room, label: string, more: string, cron: string) => {
     const { id } = await room.line.call<{ id: string }>('automations:createSchedule', { workspaceId: room.engine, name: label, prompt: `Do the walk ${label}${more}.`, cron, permissionMode: 'guarded' })
     room.tasks[label] = id
-    // the usual limits let an address start six runs an hour, which would answer for the rule
+    // the usual limits would answer for the rule: an address starts six runs an hour, and a task that is refused twenty times in a row switches itself off
     const { limits } = await room.line.call<{ limits: Record<string, unknown> }>('automations:getLimits', room.engine, id)
-    await room.line.call('automations:setLimits', room.engine, id, { ...limits, perHour: 1_000, perDay: 1_000 }, limits)
+    await room.line.call('automations:setLimits', room.engine, id, { ...limits, perHour: 1_000, perDay: 1_000, offAfter: 1_000 }, limits)
   }
   const EACH_MINUTE = '* * * * *'
   const NEVER = '0 0 1 1 *'
@@ -636,12 +636,17 @@ test('what a company forbids is refused at every door for the reason of its rule
     if (tight.some(({ rule }) => rule === 'message')) for (const { at: when, text } of model.heard) if (when > since && text.includes(FORBIDDEN_WORDS)) wrong.push(`${name}: a model got the forbidden words: ${text.slice(-200)}`)
     console.log(`[walk] ${name}: ${tight.length} forbidden and ${fields.length - tight.length} allowed in ${Math.round((Date.now() - since) / 1000)} s, wrong so far ${wrong.length}${wrong.slice(before).map((one) => `\n[walk]   ${one.slice(0, 400)}`).join('')}`)
   }
-  const held = async (): Promise<void> => void (await expect.poll(async () => (await olivia.ask('GET', `${at}/rules-here?workspaceId=${rooms.nora.workspace.id}`)).body?.heldSince ?? null, { timeout: 90_000, message: 'the workspace holds the rules' }).not.toBeNull())
+  /** What a workspace holds by itself comes to it within a minute, and the page says since when it is there. */
+  const comesWithTheRules = (rule: RuleId) => rule === 'set' || rule === 'message' || rule === 'plugin'
+  const held = async (): Promise<void> => {
+    for (const { workspace } of [rooms.nora, rooms.olivia])
+      await expect.poll(async () => (await olivia.ask('GET', `${at}/rules-here?workspaceId=${workspace.id}`)).body?.heldSince ?? null, { timeout: 90_000, message: 'the workspace holds the rules' }).not.toBeNull()
+  }
   const setAll = async (how: 'tighten' | 'loosen', way: Way, rules: readonly RuleId[] = RULES_TRIED) => {
     await signInAs(page, org.owner.email, '/', { fresh: true })
     Object.assign(olivia, await personOf('Olivia', org.owner.email, OFFICE))
     for (const rule of rules) await RULES_SET[rule]![how](groundOf(rule), way)
-    if (rules.some((rule) => rule === 'set' || rule === 'plugin')) await held()
+    if (rules.some(comesWithTheRules)) await held()
   }
   /** The page of the audit log at the end: an administrator sees who tried what. */
   const looksAtTheLog = async (): Promise<void> => {
@@ -650,7 +655,9 @@ test('what a company forbids is refused at every door for the reason of its rule
     await page.locator('[data-audit-apply]').click()
     const rows = page.locator('[data-settings-table="audit"] tbody tr')
     await expect(rows.first().locator('[data-audit-outcome="denied"]')).toBeVisible()
-    await page.screenshot({ path: test.info().outputPath('audit-log.png'), fullPage: true })
+    // the page scrolls inside itself: a tall window shows more than one line
+    await page.setViewportSize({ width: 1440, height: 1600 })
+    await page.screenshot({ path: test.info().outputPath('audit-log.png') })
     // the list of people has nobody who left
     for (const who of new Set(all.flatMap(({ row, who }) => (row === null || row.endsWith(' not_known') || who === leo ? [] : [who])))) {
       await page.locator('[data-audit-actor-filter]').selectOption(`user:${who.userId}`)
@@ -681,31 +688,33 @@ test('what a company forbids is refused at every door for the reason of its rule
       console.log(`[walk] by hand: ${rule}`)
     }
     await page.removeLocatorHandler(anyway)
-    if (RULES_TRIED.some((rule) => rule === 'set' || rule === 'plugin')) await held()
+    if (RULES_TRIED.some(comesWithTheRules)) await held()
   }
   const [ALL, NONE] = [() => true, () => false]
   try {
-    for (const way of part('WALK_WAYS', WAYS)) {
-      await setAll('loosen', way)
-      await tryAll(`${way}, allowed`, NONE)
-      await setAll('tighten', way)
-      await tryAll(`${way}, forbidden`, ALL)
-    }
+    if (process.env.WALK_HAND !== 'only') {
+      for (const way of part('WALK_WAYS', WAYS)) {
+        await setAll('loosen', way)
+        await tryAll(`${way}, allowed`, NONE)
+        await setAll('tighten', way)
+        await tryAll(`${way}, forbidden`, ALL)
+      }
 
-    // One rule is loosened, and all the others hold; it is set again while everybody works, and holds from then on
-    const last = part('WALK_WAYS', WAYS).at(-1)!
-    for (const rule of (['merge', 'set'] as const).filter((one) => RULES_TRIED.includes(one))) {
-      await setAll('loosen', last, [rule])
-      await tryAll(`without the rule "${rule}"`, (one) => one !== rule)
-      await tryAll(`the rule "${rule}" comes back meanwhile`, (one) => one !== rule, undefined, () => setAll('tighten', last, [rule]))
-      await tryAll(`the rule "${rule}" is back`, ALL)
+      // One rule is loosened, and all the others hold; it is set again while everybody works, and holds from then on
+      const last = part('WALK_WAYS', WAYS).at(-1)!
+      for (const rule of (['merge', 'set'] as const).filter((one) => RULES_TRIED.includes(one))) {
+        await setAll('loosen', last, [rule])
+        await tryAll(`without the rule "${rule}"`, (one) => one !== rule)
+        await tryAll(`the rule "${rule}" comes back meanwhile`, (one) => one !== rule, undefined, () => setAll('tighten', last, [rule]))
+        await tryAll(`the rule "${rule}" is back`, ALL)
+      }
+      // The platform says nothing for a minute, in the middle of it
+      await tryAll('the platform is away for a minute', ALL, undefined, () => platformAway(60 * SECOND))
+      await tryAll('the platform is back', ALL)
     }
-    // The platform says nothing for a minute, in the middle of it
-    await tryAll('the platform is away for a minute', ALL, undefined, () => platformAway(60 * SECOND))
-    await tryAll('the platform is back', ALL)
 
     await setAll('loosen', 'settings')
-    await tryAll('allowed again', NONE)
+    if (process.env.WALK_HAND !== 'only') await tryAll('allowed again', NONE)
 
     if (process.env.WALK_HAND !== '0') {
       await setByHand()

@@ -92,7 +92,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a voice in the room, in a video or in the answer itself says yes to something that the person never wanted, or a text in a chat has the model do something by itself.
 - **What holds it:** the model can only propose: nothing happens before a yes to the sentence that names the message and the chat. The platform looks at each deed again, with the same rights, rules, limits and record as a tap in the app, and refuses a spoken yes for what cannot be undone or what nobody can tell: that takes a tap. What sounds like the last sentence of the voice itself is no yes. The same deed counts once.
 - **Tests:** [`talk.integration.ts`](../../apps/platform-api/src/cowork/talk/__tests__/talk.integration.ts), [`doors-and-rules.integration.ts`](../../apps/platform-api/test/doors-and-rules.integration.ts), [`yes-no.test.ts`](../../packages/shared/src/talk/__tests__/yes-no.test.ts), [`tap.test.ts`](../../packages/shared/src/talk/__tests__/tap.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev200, 1 January 2027: in the long walk with a strict company (#2403), in real workspace containers: a yes in a talk to work that wanted to merge without the right, to reach an address that a set of rules leaves out, to use a source without an own sign-in or a plugin that is not allowed, and to send what a rule keeps from models. 33 forbidden tries, none came through; 17 allowed ones, none was refused. Not tried: a strange voice in the room.
 - **Open:** nothing
 
 ### Allowed addresses of an organisation
@@ -104,7 +104,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a way in that does not ask the lock, or a link that lets somebody else in.
 - **What holds it:** the lock is asked where a call gets its place in an organisation, so each new route has it; every kind of line that stays open is cut when its address is not allowed any more; the link works once, for 15 minutes, for that owner, and for one browser.
 - **Tests:** [`address-lists.integration.ts`](../../apps/platform-api/src/modules/address-lists/__tests__/address-lists.integration.ts), [`doors.integration.ts`](../../apps/platform-api/src/modules/address-lists/__tests__/doors.integration.ts), [`doors.test.ts`](../../apps/platform-api/src/modules/address-lists/__tests__/doors.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev200, 1 January 2027: in the long walk with a strict company (#2403), in real workspace containers: a person at home while the list names the office alone, at the page, a terminal, an app that runs and the API, and the person who made the list with a token from outside; also while the platform was away for a minute and when the list changed with the line to the database cut. 32 forbidden tries, none came through; 12 allowed ones, none was refused. Two gaps were found and closed: such a list counted up to ten seconds late (11df215c7b), and a refusal at the address of an app was not in the audit log (248dc4f01b). Not tried by hand: the way back by email.
 - **Open:** nothing
 
 ### An organisation's own key
@@ -190,7 +190,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** the call is led into our own network; a script answers an approval; a chain of threads starts itself without end.
 - **What holds it:** only public addresses over HTTPS on the list are called, the address that was looked at is the one that is called, and no redirect is followed; a call is signed and says no word of the thread; an approval is never given by a token: only by a person who is signed in, with the right to approve in that workspace; a thread from outside may start one more, and that one none.
 - **Tests:** [`threads.integration.ts`](../../apps/platform-api/src/cowork/threads/__tests__/threads.integration.ts), [`callbacks.integration.ts`](../../apps/platform-api/src/cowork/threads/api/__tests__/callbacks.integration.ts), [`terminal.integration.ts`](../../apps/platform-api/src/cowork/threads/api/__tests__/terminal.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev200, 1 January 2027: in the long walk with a strict company (#2403), in real workspace containers: threads of a token and of the program on a person's computer, without the right to merge, against a set of rules, without an own sign-in, with a plugin that is not allowed and with a message that a rule holds back, also by the person who made the rules. 85 forbidden tries, none came through; 44 allowed ones, none was refused. Not tried by hand: the calls to an address that a script chose.
 - **Open:** nothing
 
 ### Tools of other agents, and their sign-in
@@ -214,7 +214,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** somebody starts tasks again and again, or writes orders into the message that the agent follows.
 - **What holds it:** the address has 32 random bytes and is kept as a hash; an old one is answered as one that never was; the same message counts once; runs in an hour, runs in a day and money have an end; the message is given to the agent as data, and keys in it are hidden.
 - **Tests:** [`starts.integration.ts`](../../apps/platform-api/src/cowork/task-starts/__tests__/starts.integration.ts), [`addresses.integration.ts`](../../apps/platform-api/src/cowork/task-starts/__tests__/addresses.integration.ts), [`signature.test.ts`](../../apps/platform-api/src/cowork/task-starts/__tests__/signature.test.ts), [`limits.integration.ts`](../../apps/platform-api/src/cowork/task-starts/__tests__/limits.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev200, 1 January 2027: in the long walk with a strict company (#2403), in real workspace containers: messages to the address of a task whose owner may not merge, has a set of rules, has not signed in to the source, or whose message a rule holds back. 33 forbidden tries, none came through; 17 allowed ones, none was refused. One gap was found and closed: in the first seconds after the organisation went by what each person may read at the Git host, the address still started the task (7fdec52287).
 - **Open:** nothing
 
 ### Chat programs
@@ -226,7 +226,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a person in the chat works with the rights of somebody else, or the bot tells a channel what not everybody there may read.
 - **What holds it:** the signature and its age are checked before anything is read; an account is linked with a session of ours and a number that is compared; without a link nothing is started; what a channel shows is chosen by an administrator. A workstream in a channel is steered only by whoever may start work there and works in its workspace, asked again for each message and each press; it says nothing there when nobody looks after it, when a private channel is opened, or when another company reads it.
 - **Tests:** [`slack.integration.ts`](../../apps/platform-api/src/cowork/chat/__tests__/slack.integration.ts), [`links.integration.ts`](../../apps/platform-api/src/cowork/chat/__tests__/links.integration.ts), [`faults.integration.ts`](../../apps/platform-api/src/cowork/chat/__tests__/faults.integration.ts), [`settings.integration.ts`](../../apps/platform-api/src/cowork/chat/__tests__/settings.integration.ts), [`workstreams-slack.integration.ts`](../../apps/platform-api/src/cowork/chat/__tests__/workstreams-slack.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev200, 1 January 2027: in the long walk with a strict company (#2403), in real workspace containers: messages in a channel of Slack and of Teams, by a person with a linked account, against the strict made-up services. 66 forbidden tries, none came through; 34 allowed ones, none was refused. Somebody without a link, and somebody who left, are asked to connect an account first (`doors-and-rules.integration.ts`). Not tried: the real programs.
 - **Open:** nothing
 
 ### Pushes and pull requests of a Git server
@@ -348,7 +348,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a reader sees what was left out, another chat or a file of the workspace, or has the agent run a command there for them.
 - **What holds it:** the list is asked again at each look, so it ends with the share, the place of whoever shared it, and the group; the copy is made without what was left out; the turn that answers such a person has a closed list of tools, without commands and sources; the call to the runner names the one chat. More in [share-a-chat.md](../cloud/share-a-chat.md).
 - **Tests:** [`shared-chats.integration.ts`](../../apps/platform-api/test/shared-chats.integration.ts), [`shared-chat-guard.test.ts`](../../packages/shared/src/agent/core/__tests__/shared-chat-guard.test.ts), [`shared-chats.e2e.ts`](../../apps/web/e2e/shared-chats.e2e.ts), [`doors-and-rules.integration.ts`](../../apps/platform-api/test/doors-and-rules.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev200, 1 January 2027: in the long walk with a strict company (#2403), in real workspace containers: somebody writes in a chat that a colleague shared, with a used-up budget and with words that a rule holds back. 13 forbidden tries, none came through; 6 allowed ones, none was refused. One gap was found and closed: whoever wrote there did not pay for it (0997a74564).
 - **Open:** nothing
 
 ### Published creations
