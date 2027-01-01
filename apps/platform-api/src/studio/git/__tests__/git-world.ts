@@ -118,6 +118,9 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
   }
   const claimAndRun = async (kinds: string[]): Promise<Array<Error | null>> => {
     const out: Array<Error | null> = []
+    // The queue goes by the clock of the database. On a busy machine a minute has gone since the clock of this world was set: "again in a
+    // minute" would be due at once, and a job that waits would ask for itself for ever.
+    w.clock.now = Math.max(w.clock.now, Date.now())
     for (const job of await queue.claim('studio-git-test', kinds, 100, 60)) {
       const ctx: JobContext = { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) }
       try {

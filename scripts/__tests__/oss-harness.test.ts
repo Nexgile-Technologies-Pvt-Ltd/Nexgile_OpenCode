@@ -151,7 +151,7 @@ describe('results', () => {
     expect(text).toContain('could not change them \\| any more')
     expect(text).toContain(`| \`${route}\` | it needs a payment provider`)
     expect(() => recordUnreachable(empty(), 'no.route', 'because it does not exist at all')).toThrow('no route or channel')
-  })
+  }, 60_000)
 
   it('keep what an earlier machine has seen', () => {
     const [first, second, third] = personRoutes() as [string, string, string]

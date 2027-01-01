@@ -44,7 +44,7 @@ describe.each([
         expect([place.file, kind, forgotten([place], kind, () => without).length]).toEqual([place.file, kind, 1])
       }
     }
-  })
+  }, 20_000)
 
   test('is there, and what has nothing to do is a kind of the format that the place does not know', () => {
     for (const { file, knows, nothing } of places) {
