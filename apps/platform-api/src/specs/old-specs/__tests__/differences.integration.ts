@@ -15,6 +15,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, OpenPointDetail, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
+import { whileHeld } from '../../../../test/helpers/at-once.ts'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -413,6 +414,17 @@ describe('what a person says', () => {
     expect((await about(s, s.id, 'age')).decision).toMatchObject({ outcome: 'handbook' })
     const changes = (await w.t.admin`select data from spec_activity where project_id = ${s.projectId} and verb = 'specs.old_specs.changed' and data ->> 'change' in ('decided', 'taken_back') order by id`) as Array<{ data: object }>
     expect(changes.map((c) => c.data)).toEqual([{ change: 'decided', differences: 3, outcome: 'code' }, { change: 'taken_back', differences: 3 }, { change: 'decided', differences: 3, outcome: 'handbook' }].map((c) => expect.objectContaining(c)))
+  })
+
+  test('decided, asked and taken back while somebody writes the page of the rule and then its point: nobody ends in an error', async () => {
+    const s = await compared()
+    const age = await about(s, s.id, 'age')
+    const atOnce = (body: object) =>
+      whileHeld(w, s.feature, () => decide(s, s.id, { differences: [age.id], ...body }), (theirs) => theirs`update open_points set rule_text = rule_text where project_id = ${s.projectId} and number = ${age.point!.number}`)
+    for (const [body, state] of [[{ outcome: 'code', reason: 'It is old.' }, 'decided'], [{ outcome: 'open' }, 'open'], [{ outcome: 'expert', personId: P.expert.userId }, 'asked'], [{ outcome: 'open' }, 'open']] as const) {
+      const res = await atOnce(body)
+      expect([res.status, res.body?.error ?? null, (await about(s, s.id, 'age')).state]).toEqual([200, null, state])
+    }
   })
 
   test('decided or opened at its open point: the list says the same', async () => {

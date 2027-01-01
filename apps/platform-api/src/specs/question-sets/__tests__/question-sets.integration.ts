@@ -26,6 +26,7 @@ import {
   type QuestionInput,
 } from '@nexgile/platform-client'
 import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { TOO_OLD_MS } from '../../../modules/address-lists/address-lists.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -688,6 +689,36 @@ describe('somebody outside the organisation', () => {
       ok(await call(P.owner, 'PUT', `/api/v1/orgs/${A}/guest-settings`, { enabled: true, allowedDomains: [], allowWithSso: false }))
     }
     expect(typeof (await guestSet(eve, more.id))).toBe('object')
+  })
+
+  test('opened again, or reminded, at the moment in which somebody’s access is taken back: neither waits for the other', async () => {
+    const p = await aProject()
+    const start = w.clock.now
+    /** Whoever changes a guest has the organisation's guests first and comes to the person of the set then. */
+    const whileGuestsAreChanged = async (setId: string, mine: () => Promise<unknown>) => {
+      let sent: Promise<unknown> | undefined
+      await w.t.admin.begin(async (theirs) => {
+        await theirs`select pg_advisory_xact_lock(hashtextextended(${`guests:${A}`}, 0))`
+        sent = mine()
+        expect(await answeredOrWaiting(w, sent)).toBe('waiting')
+        await theirs`set local lock_timeout = '2s'`
+        await theirs`update question_set_people set ended_at = ended_at where set_id = ${setId}`
+      })
+      return sent!
+    }
+    try {
+      const never = await outsidePerson('Nora Meanwhile')
+      const set = await sent(p, [change], [never.email])
+      ok(await call(P.lead, 'POST', setsUrl(p, `/${set.id}/close`)))
+      ok((await whileGuestsAreChanged(set.id, () => call(P.lead, 'PUT', setsUrl(p, `/${set.id}/until`), { dueOn: '2027-02-08' }))) as Answer)
+      await mail()
+      // the working day before the last one: who never opened their link gets a new one
+      w.clock.now = Date.parse('2027-02-05T06:01:00Z')
+      await whileGuestsAreChanged(set.id, daily)
+      expect((await mail()).filter((m) => m.to === never.email).map((m) => linkIn(m.text) !== '')).toEqual([true])
+    } finally {
+      w.clock.now = start
+    }
   })
 
   test('a guest who is there already hears of new questions by email, and their documents stay after the set', async () => {

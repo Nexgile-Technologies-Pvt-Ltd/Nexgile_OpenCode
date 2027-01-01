@@ -18,6 +18,7 @@ import { RetryJobAt, type JobRegistry } from '../../../jobs/registry.ts'
 import { documentActionsOf } from '../../authz.ts'
 import { syncFeatureRules } from '../../feature-rules.ts'
 import { commentPoint, decidePoint } from '../../open-points/service.ts'
+import { holdPages } from '../../open-points/store.ts'
 import { checkableRules } from '../../rule-certainty.ts'
 import { unlessRefused } from '../../rule-checks/code-wrong.ts'
 import { answerCheck, takeSuggestionBack } from '../../rule-checks/service.ts'
@@ -297,10 +298,12 @@ async function letGoOfPoint(worker: Worker, file: FileRecord, row: RowToWrite, c
   const said = `${row.expert}'s verdict in ${file.name}, row ${row.row}, was taken back.`
   await unlessRefused(() =>
     inOrg(worker, 'point_back', async (tx) => {
+      // the page, then its rule, then the point: as whoever answers for the rule does
+      await holdPages(tx, file.projectId, { points: [check.openPoint!], pages: [check.documentId] })
       const others = (await checksOfRules(tx, [check.ruleId])).filter((c) => c.id !== check.id)
       const rule = await lockRule(tx, check.ruleId)
       const stays = !row.madePoint || (check.codeWrong === true ? others.some((c) => c.openPointId === check.openPointId) : rule !== null && verdictOf(rule, others).disagree)
-      const [point] = await tx.named('specs.verdict_files.point_seen')<{ updatedAt: Date }>`select updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${check.openPointId} for update`
+      const [point] = await tx.named('specs.verdict_files.point_seen')<{ updatedAt: Date }>`select updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${check.openPointId} for no key update`
       if (!point) return
       if (stays) await commentPoint(tx, env.checks.openPoints, reader, actor, file.projectId, check.openPoint!, said)
       else await decidePoint(tx, env.checks.openPoints, reader, actor, file.projectId, check.openPoint!, { outcome: 'dismissed', reason: said, updatedAt: point.updatedAt.toISOString() })

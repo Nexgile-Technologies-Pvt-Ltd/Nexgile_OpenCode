@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, OldSystemView, OpenPointList, RuleSample, RuleSampleNext, RuleSampleRules, RuleSampleView, VerdictFile, VerdictFileHeads, VerdictFileView, type GradeRuleBody, type RuleGrade, type VerdictFileRow } from '@nexgile/platform-client'
+import { whileHeld } from '../../../../test/helpers/at-once.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -554,6 +555,18 @@ describe('taking it back', () => {
     expect((await pointsOf(s)).map((p) => p.state)).toEqual(['open'])
     await takenBack(s, id, lou.id)
     expect((await confirmed(s)).map(([, e]) => e)).toEqual(['Kim', 'Kim', 'Kim'])
+    expect((await pointsOf(s)).map((p) => p.state)).toEqual(['dismissed'])
+  })
+
+  test('taken back while somebody writes the page and then its rule and the point of it: both are done', async () => {
+    const s = await aSystem(1)
+    const { id } = await drawn(s)
+    const file = await there(s, id, () => ({ verdict: 'The handbook is right', right: `The ${SECRET} goes by letter.` }))
+    expect((await pointsOf(s)).map((p) => p.state)).toEqual(['open'])
+    await whileHeld(w, s.features[0]!.id, () => takenBack(s, id, file.id), async (theirs) => {
+      await theirs`update feature_rules set text = text where document_id = ${s.features[0]!.id}`
+      await theirs`update open_points set rule_text = rule_text where project_id = ${s.id}`
+    })
     expect((await pointsOf(s)).map((p) => p.state)).toEqual(['dismissed'])
   })
 })

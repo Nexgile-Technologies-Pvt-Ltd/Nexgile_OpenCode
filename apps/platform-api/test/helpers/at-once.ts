@@ -1,3 +1,4 @@
+import { expect } from 'bun:test'
 import type { OrgsWorld } from './two-orgs.ts'
 
 /**
@@ -14,4 +15,20 @@ export async function answeredOrWaiting(w: OrgsWorld, answer: Promise<unknown>):
     await Bun.sleep(25)
   }
   throw new Error('neither an answer nor a wait for a lock within five seconds')
+}
+
+/**
+ * What somebody does who writes a page at the same moment: `then` comes, in the transaction that has the page, while `mine` waits for it. Neither
+ * of the two ends in a deadlock, and `mine` is done afterwards.
+ */
+export async function whileHeld<T>(w: OrgsWorld, documentId: string, mine: () => Promise<T>, then: (theirs: OrgsWorld['t']['admin']) => Promise<unknown>): Promise<T> {
+  let sent: Promise<T> | undefined
+  await w.t.admin.begin(async (theirs) => {
+    await theirs`select 1 from spec_documents where id = ${documentId} for no key update`
+    sent = mine()
+    expect(await answeredOrWaiting(w, sent)).toBe('waiting')
+    await theirs`set local lock_timeout = '2s'`
+    await then(theirs as unknown as OrgsWorld['t']['admin'])
+  })
+  return sent!
 }

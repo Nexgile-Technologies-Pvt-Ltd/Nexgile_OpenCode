@@ -94,10 +94,28 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   p.chosen_side as "chosenSide", p.decision, p.reason, p.decided_by as "decidedBy", (select u.display_name from users u where u.id = p.decided_by) as "decidedByName", p.decided_at as "decidedAt",
   p.source, p.created_by as "createdBy", (select u.display_name from users u where u.id = p.created_by) as "createdByName", p.created_at as "createdAt", p.updated_at as "updatedAt"`
 
-/** One point of a project by its number. `lock`: its row locked until the transaction ends. */
-export async function readPoint(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean } = {}): Promise<OpenPointRow | null> {
+/**
+ * One order for everybody, so that no two changes wait for each other: first the pages, then the lock of the project's numbers
+ * (`lockProjectPoints`), then the points. Whoever writes a page, answers for one of its rules or reads its rules anew has the page before they
+ * come to the points about it. A change that can go on from a point to a page has that page first too: the one of the point's rule
+ * (`points`, or `ruleId` of a point that is still to be made), and those that it is linked to (`pages`).
+ */
+export async function holdPages(tx: OrgTx, projectId: string, of: { points?: readonly number[]; ruleId?: string | null | undefined; pages?: readonly (string | undefined)[] }): Promise<void> {
+  const pages = (of.pages ?? []).flatMap((id) => (id ? [id] : []))
+  await tx.named('specs.open_points.pages')`
+    select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(array(
+      select r.document_id from open_points p join feature_rules r on r.org_id = p.org_id and r.id = p.rule_id
+      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.number = any(array(select n::int from jsonb_array_elements_text(${[...(of.points ?? [])]}::jsonb) n))
+      union select r.document_id from feature_rules r where r.org_id = ${tx.orgId} and r.id = ${of.ruleId ?? null}::uuid
+      union select unnest(${uuidArray(pages)}::uuid[]))) order by d.id for no key update of d`
+}
+
+/** One point of a project by its number. `lock`: its row is held until the transaction ends, after the pages (`holdPages`). */
+export async function readPoint(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean; pages?: readonly (string | undefined)[] } = {}): Promise<OpenPointRow | null> {
+  if (opts.lock) await holdPages(tx, projectId, { points: [number], ...(opts.pages ? { pages: opts.pages } : {}) })
+  // no key update: what only names the point (a rule's check, a test, an item) does not wait for whoever changes it
   const rows = await tx.named('specs.open_points.one')<OpenPointRow>`
-    select ${COLUMNS(tx)} from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.number = ${number} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${COLUMNS(tx)} from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.number = ${number} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return rows[0] ?? null
 }
 
@@ -106,7 +124,7 @@ export async function pointRows(tx: OrgTx, which: ReturnType<OrgTx['fragment']>)
   return tx.named('specs.open_points.rows')<OpenPointRow>`select ${COLUMNS(tx)} from open_points p where p.org_id = ${tx.orgId} and ${which} order by p.project_id, p.number`
 }
 
-/** Serializes what counts a project's points: their numbers, their limit and whether a pair is there already. */
+/** Serializes what counts a project's points: their numbers, their limit and whether a pair is there already. The pages come first (`holdPages`). */
 export async function lockProjectPoints(tx: OrgTx, projectId: string): Promise<{ count: number; next: number; proposed: number }> {
   await tx.named('specs.open_points.lock')`select pg_advisory_xact_lock(hashtextextended(${`open_points:${projectId}`}, 0))`
   const [row] = await tx.named('specs.open_points.next')<{ count: number; next: number; proposed: number }>`

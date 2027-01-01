@@ -19,7 +19,7 @@ import { pointsLike } from '../open-points/alike.ts'
 import { answerAlike, holdPoints, likePoint } from '../open-points/answer-alike.ts'
 import { cutBug, mayFileBugs, placeLine, plain, projectAddress } from '../open-points/behaviour.ts'
 import { createPoint, dayOf, decidePoint, updatePoint, type OpenPointsEnv } from '../open-points/service.ts'
-import { readPoint, sideRowsOf, sourceName } from '../open-points/store.ts'
+import { holdPages, readPoint, sideRowsOf, sourceName } from '../open-points/store.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { projectOf, requireRuleChecks, sendRules, type RuleChecksEnv } from '../rule-checks/service.ts'
 import { mayAnswer, release } from '../rule-checks/store.ts'
@@ -70,6 +70,7 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const who = { tx, env, ctx, actor, plan }
   if (body.outcome === 'open') {
     const back = seen.filter((d) => d.state !== 'open' || d.decision !== null)
+    await holdPagesOf(tx, plan, back, false)
     for (const d of back) await takeBack(who, d)
     if (back.length > 0) await said(tx, ctx, actor, plan, 'taken_back', { differences: back.length })
     await queueWork(tx, plan.id)
@@ -83,6 +84,7 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const changed = left.filter((d) => d.shown.today.changed)
   if (changed.length > 0) throw refusal('rule_changed', 'Some of these rules have other words by now. Continue the comparison, then decide.', changed.map((d) => d.id))
   if (outcome === 'handbook') refuseTwoWords(left)
+  await holdPagesOf(tx, plan, left, outcome === 'expert')
   if (outcome === 'expert') await askExpert(who, left, body.personId)
   else {
     const reason = await enforceText(tx, body.reason.trim(), OPEN_POINT_LIMITS.reasonChars)
@@ -163,10 +165,21 @@ async function oldWords(tx: OrgTx, plan: PlanRow, d: Seen): Promise<string> {
   return (await isRestricted(tx, plan, d.fileIds)) ? 'What the old document says. Not everybody of the project may read it: who may finds its words in Old specs.' : cut(d.shown.handbook?.quote ?? '', OPEN_POINT_LIMITS.decisionChars)
 }
 
-/** The open point as it is at this moment, held until this is done. */
+/**
+ * The pages of everything that this can decide, before the first of it: of the points, of the questions to experts, and of the rules that an
+ * expert is asked about. Whoever writes a page, or answers for one of its rules, has the page first too (`holdPages`).
+ */
+async function holdPagesOf(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean): Promise<void> {
+  const rows = await decisionsOf(tx, plan)
+  const points = differences.flatMap((d) => [...(d.point ? [d.point.number] : []), ...questionsOf(d, rows.filter((r) => isSameDifference(r, d))).values()])
+  const pages = isForExpert ? differences.flatMap((d) => (d.shown.today.ruleId !== null && d.documentId ? [d.documentId] : [])) : []
+  if (points.length + pages.length > 0) await holdPages(tx, plan.projectId, { points: [...new Set(points)], pages: [...new Set(pages)] })
+}
+
+/** The open point as it is at this moment, held until this is done. Its page is held already (`holdPagesOf`). */
 async function pointNow(tx: OrgTx, id: string): Promise<{ state: OpenPointState; ownerId: string | null; updatedAt: string } | null> {
   const [row] = await tx.named('specs.old_specs.point_now')<{ state: OpenPointState; ownerId: string | null; updatedAt: Date }>`
-    select state, owner_user_id as "ownerId", updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${id} for update`
+    select state, owner_user_id as "ownerId", updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${id} for no key update`
   return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null
 }
 
@@ -297,14 +310,16 @@ interface SaidRow extends Sides {
   pointNumber: number | null
 }
 
-/** All that was said of the difference, the newest first: of an expert who was asked before somebody else said something too. */
-async function saidOf(tx: OrgTx, plan: PlanRow, d: Seen): Promise<SaidRow[]> {
-  const rows = await tx.named('specs.old_specs.decisions_like')<SaidRow>`
+/** All that was said of the plan's project, the newest first. */
+async function decisionsOf(tx: OrgTx, plan: PlanRow): Promise<SaidRow[]> {
+  return tx.named('specs.old_specs.decisions_like')<SaidRow>`
     select x.id, x.outcome, x.old_keys as "oldKeys", x.now_keys as "nowKeys", x.now_side as "nowSide", x.expert_user_id as "expertId", p.id as "pointId", p.number as "pointNumber"
     from old_spec_decisions x left join open_points p on p.org_id = x.org_id and p.id = x.point_id
     where x.org_id = ${tx.orgId} and x.project_id = ${plan.projectId} order by x.decided_at desc, x.id desc`
-  return rows.filter((r) => isSameDifference(r, d))
 }
+
+/** All that was said of the difference, the newest first: of an expert who was asked before somebody else said something too. */
+const saidOf = async (tx: OrgTx, plan: PlanRow, d: Seen): Promise<SaidRow[]> => (await decisionsOf(tx, plan)).filter((r) => isSameDifference(r, d))
 
 /** The questions that were made for experts, without the open point of the difference itself. */
 const questionsOf = (d: Seen, rows: readonly SaidRow[]): Map<string, number> =>

@@ -15,7 +15,7 @@ import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { ApiError } from '../../http/errors.ts'
 import { placeHunk, planSuggestions } from '../agent-jobs/block-diff.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
-import { createProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, lockProject } from '../project-docs.ts'
 import { insertSources, observationSource } from '../requirement-sources.ts'
 import { allocateRuleIds } from '../rule-ids.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -74,6 +74,8 @@ const ROOM = REQUIREMENT_SOURCE_LIMITS.perDocument - 100
 
 /** Reads what is new, numbers it, and makes the document where there is none. */
 async function prepare(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, programId: string): Promise<{ made: Written } | { suggest: ToSuggest; program: ProgramRow }> {
+  // the project first, as whoever starts a session of the program does: a new document takes it
+  await lockProject(tx, projectId)
   const program = await requireProgram(tx, projectId, programId, true)
   const { document, rules } = await newRules(tx, program, await store.screensOf(tx, programId), await store.triesOf(tx, programId))
   if (document?.approved) throw refused('document_locked', 'The document is approved: open it for editing again first.')
