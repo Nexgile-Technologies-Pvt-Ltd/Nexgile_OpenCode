@@ -359,16 +359,18 @@ export async function beginRepair(env: IncidentsEnv, orgId: string, incidentId: 
     const problem = problemOf(error) ?? (at.isLast ? 'not_started' : null)
     if (!problem) throw error
     const wait = waitOf(error)
-    if (wait !== null && !at.isLast) throw error
     await env.db.withOrg(
       orgId,
       async (tx) => {
         const incident = await lockIncident(tx, incidentId)
-        if (incident?.repairState === 'asked' && incident.repairRound === round) await saveIncident(tx, incident, { repairState: 'failed', repairWhy: problem }, new Date(env.now()))
+        if (incident?.repairState !== 'asked' || incident.repairRound !== round) return
+        // its person started as many threads as one may in an hour: there is room again at a time that is known
+        if (wait !== null) return enqueueRepair(tx, incidentId, round, env.now() + wait)
+        await saveIncident(tx, incident, { repairState: 'failed', repairWhy: problem }, new Date(env.now()))
       },
       { name: 'incidents.not_repaired' },
     )
-    env.logger.warn('A repair of an incident did not begin', { event: 'incidents.not_repaired', org_id: orgId, incident_id: incidentId, why: problem })
+    env.logger.warn('A repair of an incident did not begin', { event: 'incidents.not_repaired', org_id: orgId, incident_id: incidentId, why: problem, waits: wait !== null })
   }
 }
 
