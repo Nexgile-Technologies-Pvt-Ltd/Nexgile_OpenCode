@@ -4,12 +4,12 @@
  * The lists are those of `ROUTES`, so a new one is in here with its first day. What is in them was made by a good request to each route.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { repeatRows } from '@nexgile/agent-runtime/testing'
 import type { Route } from '../http/routes.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { repeatRows } from '../../../../packages/agent-runtime/src/testing/many-rows.ts'
 import { PARTS_IN_FILE, ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
