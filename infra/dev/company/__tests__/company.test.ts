@@ -27,7 +27,7 @@ describe('the rows', () => {
     // who changes the made-up company on purpose writes the new values here, and a new SHAPE in install.ts, so that every machine makes its databases again
     expect(found).toMatchInlineSnapshot(`
       {
-        "crm": "27d6f593df0346a8",
+        "crm": "b5e9c8f2acc1e279",
         "erp": "ec67c17379a4107d",
         "salesforce": "17b1af17c45920fb",
         "support": "6693c635f6ff8361",
@@ -134,7 +134,7 @@ describe('the databases', () => {
   test('are only written on this machine', async () => {
     for (const host of ['nexgile-staging-db.fly.dev', '10.0.0.5', 'db.example.test']) await expect(installInPostgres({ ...given, adminUrl: `postgres://postgres@${host}:5432/postgres` })).rejects.toThrow(/this machine/)
   })
-  test('carry a mark that names their size, number and shape', () => { expect(markOf({ size: 'full', seed: FIXED_NUMBER })).toBe('Lumina Lamps, a made-up company (infra/dev/company): full, number 20270101, shape 3') })
+  test('carry a mark that names their size, number and shape', () => { expect(markOf({ size: 'full', seed: FIXED_NUMBER })).toBe('Lumina Lamps, a made-up company (infra/dev/company): full, number 20270101, shape 4') })
 })
 
 describe('no product holds it', () => {

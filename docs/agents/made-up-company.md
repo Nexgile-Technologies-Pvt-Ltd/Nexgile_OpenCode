@@ -35,6 +35,21 @@ The warehouse and Salesforce take a key. The command makes one for each on your 
 
 Without Docker, the ERP and Support lie in the PostgreSQL, with the same tables and rows. So does the ERP on a processor that is not x86-64, because SQL Server does not run there. The command says so. Statements that only SQL Server or MySQL understands cannot be tried there. `--stand-ins` asks for it on any machine.
 
+## Ask it in the application
+
+With `bun run local:dev --local-db --detach` beside it, a question goes the whole way: the application, its rights and limits, a model, and the systems.
+
+1. Turn on what is behind a switch, for the made-up organisation of your machine:
+   `bun run admin flags set cloud.data_agent --allow-org acme-dev --reason "On my machine" --operator owner@acme.test`, and the same with `cloud.company_map`.
+2. Sign in as `owner@acme.test`. Under **Settings**, **Databases** press **Connect a database** and enter what `bun run company:dev status` prints: PostgreSQL for the CRM, SQL Server
+   for the ERP, Snowflake for the warehouse. The user is `lumina_reader`. Under **More settings** turn on **Without encryption**. Then choose the schema (`crm`, `dbo`), because a
+   table that nobody has chosen is not there for anybody who asks.
+3. Under **Settings**, **AI** connect a model with a key of your own.
+4. Ask, and hold the answer against `bun run company:dev answers <question>`, which says what each person gets. Somebody who asks without the meanings of the map often steps into a trap:
+   on 1 January 2027 a model counted the orders of test accounts, and took the old copy of the orders in the CRM for the real ones.
+
+Never connect it to staging or to an installation that others use. Its accounts stand in this file.
+
 ## Who sees what
 
 | Person | Customers of | May not ask |

@@ -11,7 +11,8 @@ import { checkMap, postgresRows } from '../../../../packages/agent-ontology/src/
 import type { MapEntry } from '../../../../packages/agent-ontology/src/entry/index.ts'
 import { postgresReader } from '../../../../packages/agent-ontology/src/from-sql/index.ts'
 import { ANSWERS } from '../answers.ts'
-import { installInPostgres, removeFromPostgres, SCHEMAS, SOURCES, SYSTEMS, TRUTH } from '../install.ts'
+import { PEOPLE as ALL_PEOPLE, PERSON_SETTING } from '../crm.ts'
+import { type Installed, installInPostgres, removeFromPostgres, SCHEMAS, SOURCES, SYSTEMS, TRUTH } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
 import { answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps } from '../questions.ts'
 import { entriesOf, knownAnswers, readKnown, written } from '../right-map.ts'
@@ -24,9 +25,11 @@ const company = makeCompany()
 const questions = readQuestions()
 let client: pg.Client
 let url: string
+let made: Installed
 
 beforeAll(async () => {
-  ;({ url } = await installInPostgres({ adminUrl, database, company, withTruth: true }))
+  made = await installInPostgres({ adminUrl, database, company, withTruth: true })
+  url = made.url
   client = new pg.Client({ connectionString: url })
   await client.connect()
 }, 60_000)
@@ -63,6 +66,43 @@ test('each answer is the same in both ways, and the same out of the systems, for
   expect(differ).toEqual([])
   expect(asked).toBeGreaterThan(800)
 }, 120_000)
+
+test('an account of whom the database decides sees the rows of the person it asks for, and without a person none at all', async () => {
+  const own = new pg.Client({ connectionString: made.personUrl })
+  await own.connect()
+  try {
+    const counts = async (person: string | null) => {
+      await own.query(`select set_config('${PERSON_SETTING}', $1, false)`, [person ?? ''])
+      const { rows: [row] } = await own.query(`select (select count(*) from crm.accounts)::int accounts, (select count(*) from crm.contracts)::int contracts, (select count(*) from dbo."KNA1")::int customers, (select count(*) from dbo."VBAK")::int orders, (select count(*) from dbo."VBAP")::int lines`)
+      return row as Record<'accounts' | 'contracts' | 'customers' | 'orders' | 'lines', number>
+    }
+    const nothing = { accounts: 0, contracts: 0, customers: 0, orders: 0, lines: 0 }
+    // a connection that never said for whom it asks has no such setting at all
+    expect((await own.query('select count(*)::int as n from crm.accounts')).rows).toEqual([{ n: 0 }])
+    for (const person of [null, 'nobody@acme.test', 'viewer@acme.test']) expect(await counts(person)).toEqual(nothing)
+    for (const { mail, regions, mayNotAsk } of ALL_PEOPLE.filter((one) => one.regions.length > 0)) {
+      const orders = company.orders.customer.reduce((sum, customer) => sum + (regions.includes(company.customers[customer]!.town.region) ? 1 : 0), 0)
+      const seen = await counts(mail)
+      // who may not ask a system is a stranger to it
+      const [inCrm, inErp] = [!mayNotAsk.includes('crm'), !mayNotAsk.includes('erp')]
+      expect({ mail, orders: seen.orders, accounts: seen.accounts > 0, contracts: seen.contracts > 0, customers: seen.customers > 0, lines: seen.lines > 0 }).toEqual({ mail, orders: inErp ? orders : 0, accounts: inCrm, contracts: inCrm, customers: inErp, lines: inErp })
+    }
+  } finally { await own.end() }
+}, 30_000)
+
+test('the account for reading changes nothing, and the one that a connection has to refuse can change rows', async () => {
+  const change = async (address: string, statement: string): Promise<number | string> => {
+    const own = new pg.Client({ connectionString: address })
+    await own.connect()
+    try { await own.query('begin'); return (await own.query(statement)).rowCount ?? 0 } catch (error) { return (error as { code?: string }).code ?? 'other' } finally { await own.query('rollback'); await own.end() }
+  }
+  for (const table of ['crm.accounts', 'crm.calls', 'dbo."VBAK"', 'dbo."MARA"', 'support.clients', '"LOGISTICS"."SHIPMENTS"']) {
+    const statement = `delete from ${table} where ctid = (select min(ctid) from ${table})`
+    for (const address of [made.readerUrl, made.personUrl]) expect({ table, answer: await change(address, statement) }).toEqual({ table, answer: '42501' })
+  }
+  expect(await change(made.writerUrl, 'update crm.calls set topic = topic where id = (select min(id) from crm.calls)')).toBe(1)
+  expect(await change(made.writerUrl, 'update dbo."VBAK" set "ERDAT" = "ERDAT" where "VBELN" = (select min("VBELN") from dbo."VBAK")')).toBe(1)
+}, 30_000)
 
 test('each trap is in the systems', async () => {
   const missing: string[] = []

@@ -84,7 +84,7 @@ export function crmTables(company: Company): Table[] {
     },
     {
       schema, name: 'user_regions', note: 'Whose customers somebody sees.', key: ['email', 'region'], columns: columns({ email: 'text:120', region: 'text:10' }),
-      rows(put) { for (const { mail, regions } of PEOPLE) for (const region of regions) put(mail, region) },
+      rows(put) { for (const { mail, regions, mayNotAsk } of PEOPLE) if (!mayNotAsk.includes('crm')) for (const region of regions) put(mail, region) },
     },
   ]
 }
@@ -96,7 +96,7 @@ export const PERSON_SETTING = 'nexgile.person'
 export function crmRowRights(everything: readonly string[], byPerson: string): string[] {
   const tables = ['contacts', 'contracts', 'calls', 'orders_export']
   return [
-    ...['accounts', ...tables].flatMap((table) => [`alter table crm.${table} enable row level security`, `create policy everything on crm.${table} for select to ${everything.join(', ')} using (true)`]),
+    ...['accounts', ...tables].flatMap((table) => [`alter table crm.${table} enable row level security`, `create policy everything on crm.${table} to ${everything.join(', ')} using (true)`]),
     `create policy own_regions on crm.accounts for select to ${byPerson} using (region in (select r.region from crm.user_regions r where r.email = current_setting('${PERSON_SETTING}', true)))`,
     ...tables.map((table) => `create policy own_regions on crm.${table} for select to ${byPerson} using (account_no in (select a.account_no from crm.accounts a))`),
   ]
