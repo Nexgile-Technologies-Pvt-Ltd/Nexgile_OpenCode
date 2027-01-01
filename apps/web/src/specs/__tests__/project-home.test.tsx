@@ -219,6 +219,14 @@ describe('the question box with the project\'s chat', () => {
     }
   })
 
+  test('a question with signs for the direction in it, as they come with copied words, goes at once as well, and stays once when it is refused', async () => {
+    const asked = 'What does \u2068سلة\u2069 need?'
+    expect(await askFromHome(fakeAgent().agent, asked)).toBe('sent')
+    const { agent, held } = fakeAgent({ sendAnswers: false, problem: PROBLEM('specs.agent.errors.agentNotReady') })
+    expect(await askFromHome(agent, asked)).toBe('kept')
+    expect(held.draft).toBe('')
+  })
+
   test('words that somebody began in the drawer stay below the question, and nothing goes before they have seen it', async () => {
     const { agent, calls } = fakeAgent({ draft: 'Is the limit per day' })
     expect(await askFromHome(agent, 'Hello')).toBe('filled')

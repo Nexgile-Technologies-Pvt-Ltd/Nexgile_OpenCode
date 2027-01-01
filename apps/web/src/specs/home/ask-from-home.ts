@@ -57,15 +57,16 @@ export async function askFromHome(agent: HomeAgent, text: string, from?: Element
     return 'kept'
   }
   // what the person began in the drawer stays below it; only what a button put there, and nobody changed, gives way
-  const begun = chat.snapshot().draft
-  const words = draftToAskAgain(text, begun === lastFilled.get(agent.box)?.request ? '' : begun)
+  const { draft } = chat.snapshot()
+  const begun = draft === lastFilled.get(agent.box)?.request ? '' : draft
+  const words = draftToAskAgain(text, begun)
   chat.setDraft(words)
   agent.openDrawer(from)
-  if (!atOnce || words !== text) return 'filled'
+  if (!atOnce || begun.trim() !== '') return 'filled'
   if (await chat.send({ context: agent.context() })) return 'sent'
   // the connection went away at this moment: the card takes the place of the box, with the question in it
-  const { problem, draft } = chat.snapshot()
-  if (!problem || !NOT_READY_PROBLEMS.has(problem.key)) return 'filled'
-  chat.setDraft(writtenSince(text, draft))
+  const now = chat.snapshot()
+  if (!now.problem || !NOT_READY_PROBLEMS.has(now.problem.key)) return 'filled'
+  chat.setDraft(writtenSince(words, now.draft))
   return 'kept'
 }
