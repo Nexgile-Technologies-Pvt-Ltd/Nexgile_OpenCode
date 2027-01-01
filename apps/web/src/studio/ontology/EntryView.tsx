@@ -12,7 +12,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
 import { changeLines, withSide } from './entry-changes'
-import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { approveWords, checkWords, entryName, fieldLabel, ownerWords, placeInText, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import type { MapDecide, MapEntry, MapKey } from './map-entry'
 import { SourceNames, useMapText } from './map-text'
@@ -341,7 +341,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {entry.problems.length > 0 && (
           <Section title={t('studio.map.part.problems')} name="problems">
             <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">
-              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}</>}</li>)}
+              {entry.problems.map(({ path, message, at }, index) => <li key={index} className="wrap-anywhere">{sayProblem ? sayProblem({ path, message, at }) : <>{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}{placeInText(t, at)}</>}</li>)}
             </ul>
           </Section>
         )}

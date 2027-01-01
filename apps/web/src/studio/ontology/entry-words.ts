@@ -7,7 +7,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { i18n } from '@nexgile/shared/i18n'
-import { formatList } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
@@ -185,6 +185,9 @@ const TECHNICAL: Readonly<Record<MapKind, ReadonlySet<string>>> = {
   variant: new Set(),
   action: new Set(['depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call']),
 }
+
+/** Behind the sentence of a mistake in a formula or a condition: where in its text to look. */
+export const placeInText = (t: TFunction, at: number | undefined): string => (at === undefined ? '' : ` ${t('studio.map.problemAt', { place: formatNumber(at) })}`)
 
 /** The words of a field in a label. A field that only a newer version of the app knows is called as in the file. */
 export function fieldLabel(t: TFunction, kind: MapKind, field: string): string {

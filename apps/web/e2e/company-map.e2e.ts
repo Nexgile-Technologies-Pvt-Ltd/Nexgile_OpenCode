@@ -21,7 +21,7 @@ let connectionId = ''
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   test.slow()
-  ;({ shop, connectionId } = await askable(page, org))
+  ;({ shop, connectionId } = await askable(page, org, { notes: false }))
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 test.afterEach(async ({ page, org }) => {

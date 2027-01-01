@@ -173,7 +173,8 @@ export const StudioMapChange = z.strictObject({ path: z.array(z.string()), befor
 export type StudioMapChange = z.infer<typeof StudioMapChange>
 
 /** What is missing or wrong in an entry: the field, and a sentence. */
-export const StudioMapProblem = z.strictObject({ path: z.array(z.string()), message: z.string() })
+/** `at`: the place in the text of the field where it goes wrong, counted from 1, when the mistake is at one. */
+export const StudioMapProblem = z.strictObject({ path: z.array(z.string()), message: z.string(), at: z.number().int().positive().optional() })
 export type StudioMapProblem = z.infer<typeof StudioMapProblem>
 
 /**

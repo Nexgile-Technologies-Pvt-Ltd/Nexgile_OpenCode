@@ -22133,6 +22133,11 @@
                           },
                           "message": {
                             "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -25454,6 +25459,11 @@
                           },
                           "message": {
                             "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -26823,6 +26833,11 @@
                           },
                           "message": {
                             "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -226715,6 +226730,11 @@
                           },
                           "message": {
                             "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [

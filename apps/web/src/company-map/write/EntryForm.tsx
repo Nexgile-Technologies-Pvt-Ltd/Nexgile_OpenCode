@@ -13,7 +13,7 @@ import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
 import { SECTION_TITLE } from '../../studio/layout'
-import { fieldLabel, kindWord, rowsOf } from '../../studio/ontology/entry-words'
+import { fieldLabel, kindWord, placeInText, rowsOf } from '../../studio/ontology/entry-words'
 import { CheckLines } from '../../studio/ontology/EntryView'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapEntry } from '../../studio/ontology/map-entry'
@@ -191,7 +191,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
               <SourceField id={fieldId} name="connection" label={label} describedBy={describedBy} isWrong={isWrong} disabled={disabled} value={name} keys={sources} onChange={(key) => set(key || undefined)} />
             )
           }}
-          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : found.message }}
+          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : `${written(found.message)}${placeInText(t, found.at)}` }}
         />
       )}
     </>
@@ -299,7 +299,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
                   <>
                     <p className="font-medium">{t('companyMap.write.problems', { count: problems.length })}</p>
                     <ul role="list" className="flex list-disc flex-col gap-1 ps-5">
-                      {problems.map(({ path, message }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message })}</li>)}
+                      {problems.map(({ path, message, at }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message, at })}</li>)}
                     </ul>
                   </>
                 )}

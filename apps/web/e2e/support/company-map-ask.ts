@@ -26,11 +26,14 @@ export async function setCompanyMap(page: Page, org: TestOrg, on: boolean): Prom
   if (on) await noMapTours(page, org)
 }
 
-/** The switches are on, and the company is connected with what its people wrote about it. */
-export async function askable(page: Page, org: TestOrg): Promise<{ shop: Shop; connectionId: string }> {
+/**
+ * The switches are on, and the company is connected with what its people wrote about it. Out of that the platform makes drafts by itself, a little later (CMP-6), so a test
+ * that says exactly what is in the map takes the company without it (`notes: false`).
+ */
+export async function askable(page: Page, org: TestOrg, { notes = true }: { notes?: boolean } = {}): Promise<{ shop: Shop; connectionId: string }> {
   await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
   const shop = await openShop(`ask_${randomUUID().slice(0, 8)}`)
-  return { shop, connectionId: (await openCompanyFor(page, org, shop)).connectionId }
+  return { shop, connectionId: (await openCompanyFor(page, org, shop, { notes })).connectionId }
 }
 /** The model of the organisation, as the platform asks it. */
 export async function useModel(org: TestOrg, { model }: Pick<ScriptedModel, 'model'>): Promise<void> {

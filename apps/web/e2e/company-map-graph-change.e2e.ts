@@ -12,7 +12,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
 import { approveAll, sendDrafts } from './support/company-map.ts'
-import { askable, setCompanyMap } from './support/company-map-ask.ts'
+import { askable, noMapTours, setCompanyMap } from './support/company-map-ask.ts'
 import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -28,7 +28,7 @@ let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   test.slow()
-  ;({ shop } = await askable(page, org))
+  ;({ shop } = await askable(page, org, { notes: false }))
   await connectHelpDesk(page, org, shop)
   await smallMap(page, org)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -62,7 +62,9 @@ async function asOther(browser: Browser, org: TestOrg, email: string, use: (page
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   try {
     const page = await context.newPage()
-    await signInAs(page, email, graphPath(org))
+    await signInAs(page, email, '/account')
+    await noMapTours(page, org)
+    await page.goto(graphPath(org))
     await expect(page.locator('[data-stop]').first()).toBeVisible({ timeout: 30_000 })
     await rests(page)
     await use(page)

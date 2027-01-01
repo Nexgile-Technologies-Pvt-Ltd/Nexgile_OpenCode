@@ -21,13 +21,13 @@ export interface DataAnswerSaid {
 }
 
 /** The company in the place of the shop, connected, with the notes that its people wrote. */
-export async function openCompanyFor(page: Page, org: TestOrg, shop: Shop): Promise<{ connectionId: string; company: ReturnType<typeof shopCompany> }> {
+export async function openCompanyFor(page: Page, org: TestOrg, shop: Shop, { notes = true }: { notes?: boolean } = {}): Promise<{ connectionId: string; company: ReturnType<typeof shopCompany> }> {
   await companyIn(shop)
   const company = shopCompany()
   const { id: connectionId } = await connect(page.request, org, bodyOf(shop, { name: 'company', about: 'Everything about our shop: customers, orders, stock, deliveries, money and support.' }))
   await change(page.request, org, connectionId, { seen: { schemas: [...company.schemas], tables: [] } })
   const client = platformClient(page.request)
-  for (const { about, note } of company.notes) {
+  if (notes) for (const { about, note } of company.notes) {
     const [schema, table] = 'table' in about ? about.table.split('.') : []
     await client.call('data.addNote', { params: { orgId: org.id, connectionId }, body: { about: 'term' in about ? { term: about.term } : { schema: schema!, table: table! }, note } })
   }

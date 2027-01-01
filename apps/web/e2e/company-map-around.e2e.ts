@@ -62,8 +62,21 @@ test('markup, links and signs that turn a line around are text in the list, on t
 test('what was shown is what is approved: somebody changes it in the same second, and nothing is approved', async ({ page, browser, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 409/)
   await addMember(org, SECOND, 'admin')
-  await send(org, [{ id: 'takings', title: 'Takings', description: 'What comes in on one day.' }])
+  await send(org, [{ id: 'takings', title: 'Takings', description: 'What comes in on one day.' }, { id: 'deposit', title: 'Deposit', description: 'What a bottle brings back.' }])
+  const change = async (entryId: string, description: string) => {
+    const before = await readEntry(page, org, `word/${entryId}`)
+    await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind: 'word', entryId }, body: { decision: 'change', revision: before.revision, content: { ...before.content, description } } })
+  }
   await asPerson(browser, org, SECOND, async (theirs) => {
+    // a page that did not hear of the change, because its line for that is cut, still shows the old words
+    await theirs.route((url) => url.pathname.endsWith('/company-map/events'), (route) => route.abort())
+    await openEntry(theirs, org, 'word/deposit')
+    await change('deposit', 'What a crate brings back.')
+    await expect(card(theirs)).toContainText('What a bottle brings back.')
+    await decide(theirs, 'approve').click()
+    await expect(card(theirs)).toContainText('What a crate brings back.')
+    expect(await readEntry(theirs, org, 'word/deposit')).toMatchObject({ state: 'draft', counts: false })
+
     await openEntry(theirs, org, 'word/takings')
     await expect(card(theirs)).toContainText('What comes in on one day.')
     // the change is saved while the press is on its way, so this page cannot have shown it
@@ -72,10 +85,7 @@ test('what was shown is what is approved: somebody changes it in the same second
     await theirs.route(approves, async (route) => {
       if (!isChanged && route.request().method() === 'POST' && route.request().postDataJSON()?.decision === 'approve') {
         isChanged = true
-        const before = await readEntry(page, org, 'word/takings')
-        await platformClient(page.request).call('companyMap.decide', {
-          params: { orgId: org.id, kind: 'word', entryId: 'takings' }, body: { decision: 'change', revision: before.revision, content: { ...before.content, description: 'What comes in, and what goes out.' } },
-        })
+        await change('takings', 'What comes in, and what goes out.')
       }
       await route.continue()
     })

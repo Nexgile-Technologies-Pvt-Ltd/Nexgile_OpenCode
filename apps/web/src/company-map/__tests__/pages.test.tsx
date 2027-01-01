@@ -159,6 +159,12 @@ describe('what is not right yet', () => {
     expect(says('number', {}, ['object'], 'The map has no business object "".')).toBe('Whose rows it counts: still missing')
     expect(says('action', { check: {} }, ['check', 'read'], 'Required.')).toBe('How the result is checked, Looked at with: still missing')
   })
+  test('a mistake in a formula names its place in it, and what has none says nothing of one', () => {
+    const number = { formula: 'sum(total) + * 2' }
+    const at = (place?: number) => textOf(html(problemWords(i18n.t, 'number', number, { path: ['formula'], message: '"*" is not expected here.', at: place }))).trim()
+    expect(at(14)).toBe('How it is worked out: "*" is not expected here. Look at place 14.')
+    expect(at()).toBe('How it is worked out: "*" is not expected here.')
+  })
   test('a value of a rule is found by the number of its case and by what people call the field', () => {
     const field = (title: string) => ({ type: 'object', properties: { x: { type: 'integer', title } } })
     const rule = { input: field('Amount of the order'), output: field('Discount'), table: { rows: [{ when: { x: 1 } }, { when: { x: 'many' }, then: { x: 'much' } }], otherwise: { x: 'much' } } }

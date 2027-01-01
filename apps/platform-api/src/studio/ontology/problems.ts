@@ -22,7 +22,10 @@ export interface Look {
   beside(names: readonly string[]): Promise<MapEntry[]>
 }
 
-export const asProblems = (problems: readonly { path: readonly (string | number)[]; message: string }[]): StudioMapProblem[] => problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
+interface Found { path: readonly (string | number)[]; message: string; code?: string; from?: number; to?: number }
+/** Where it goes wrong in a formula or a condition. What is wrong with the whole of it has no place, and neither has what stands in no text. */
+const placeOf = ({ code, from = 0, to = 0 }: Found): { at?: number } => (to === 0 || (from === 0 && code === 'wrong_type') ? {} : { at: from + 1 })
+export const asProblems = (problems: readonly Found[]): StudioMapProblem[] => problems.slice(0, L.problems).map((one) => ({ path: one.path.map(String), message: one.message, ...placeOf(one) }))
 
 /** The same for every kind but a variant, which stands in the file of its rule. */
 export async function problemsIn(look: Look, { kind, content }: { kind: EntryKind; content: EntryContent }): Promise<StudioMapProblem[]> {
