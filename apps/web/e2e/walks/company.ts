@@ -328,6 +328,12 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
       const answer = answers.get(id)
       if (what && answer !== undefined) round.results[what] = answer
     }
+    // when the memory of a small workspace is used up, its biggest command goes and the agent reads so: like any agent, this one tries that again
+    const killed = tries.filter((one) => /exited with code 137/.test(round.results[one] ?? '') && mine.filter(({ input }) => input.includes(`try-${n} ${one}`)).length < 3)
+    if (killed.length > 0) {
+      for (const one of killed) delete round.results[one]
+      return { toolCalls: killed.flatMap((one) => mine.find(({ input }) => input.includes(`try-${n} ${one}`)) ?? []).map(({ name, input }) => ({ name, arguments: JSON.parse(input) as Record<string, unknown> })) }
+    }
     // whoever has just signed in: the tools of the desk are there with the next turn, which begins by itself when this one ends
     if (/are there with your next turn/.test(round.results.desk ?? '')) {
       delete round.results.desk

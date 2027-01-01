@@ -7,6 +7,10 @@
  * the longest give their memory back first. Their next message starts the process again and goes on with the
  * conversation, as after a restart of the workspace. The build of a code graph asks for their memory as well.
  *
+ * Threads and chats that are begun one after the other within seconds end sooner than that: nine agents that had just answered, and none
+ * of them idle for long, took a workspace of 2 GiB, and the kernel ended the command of the next one. So before an agent starts, and
+ * while the memory runs out, a chat counts as idle three seconds after its answer, and agents that start in the same moment each ask for room.
+ *
  * Only a runner knows how much memory it has left (its cgroup's limit); on a person's computer nothing is ended.
  *
  * Where every chat works, nothing can be ended. The answers and jobs of a project's agent then wait for room (`bookTurn`):
@@ -29,6 +33,8 @@ export const ROOM_FOR_TURN_MB = 400
 export const ROOM_WHILE_WORKING_MB = 200
 /** After an answer the same process still suggests the next message, a title or a skill. */
 export const AGENT_SETTLE_MS = 20_000
+/** The same where somebody else's work would end for want of memory: a suggestion is worth less than that. */
+export const AGENT_SETTLE_WHEN_SHORT_MS = 3_000
 const WATCH_MS = 5_000
 /** What a turn takes once its process and its tool servers run: the kernel does not count it in their first seconds. */
 export const TURN_MB = 200
@@ -40,6 +46,8 @@ export interface ReleaseIdleAgentsOptions {
   roomMb: number
   /** The chat that wants it: it keeps its own process. */
   keep?: string
+  /** So long after its last word a chat counts as one that nobody works in. */
+  settleMs?: number
   /** What is free now, in MB; null where no limit is known, and then nothing is ended. */
   freeMb?: () => number | null
   now?: number
@@ -51,12 +59,12 @@ function lastUsedAt(managed: ManagedSession): number {
 }
 
 /** Whether a chat's process can end without anybody missing it: no turn, no waiting message, no work in the background. */
-export function agentIsIdle(managed: ManagedSession, now = Date.now()): boolean {
+export function agentIsIdle(managed: ManagedSession, now = Date.now(), settleMs = AGENT_SETTLE_MS): boolean {
   if (!managed.agent || managed.isProcessing || managed.messageQueue.length > 0 || managed.pendingHandoffSummary) return false
   // Between two turns a Claude chat's program still counts as processing, so the backend is asked for its process
   if (managed.agent.hasIdleProcess ? !managed.agent.hasIdleProcess() : managed.agent.isProcessing()) return false
   for (const task of managed.backgroundTaskRegistry.values()) if (task.status === 'running') return false
-  return now - lastUsedAt(managed) >= AGENT_SETTLE_MS
+  return now - lastUsedAt(managed) >= settleMs
 }
 
 /** Ends idle chats' processes, the longest idle first, until `roomMb` should be free. Returns the chats it did that to. */
@@ -67,13 +75,23 @@ export async function releaseIdleAgents(this: SessionManager, options: ReleaseId
   // The kernel counts the memory as free some moments after a process ended, so the number to end is worked out here
   const wanted = Math.ceil((options.roomMb - free) / IDLE_AGENT_MB)
   const idle = [...this.sessions.values()]
-    .filter(managed => managed.id !== options.keep && agentIsIdle(managed, now))
+    .filter(managed => managed.id !== options.keep && agentIsIdle(managed, now, options.settleMs))
     .sort((a, b) => lastUsedAt(a) - lastUsedAt(b))
     .slice(0, wanted)
   const released = await Promise.all(idle.map(async managed => (await this.releaseSessionAgent(managed.id, 'memory is short')) ? managed.id : null))
   const ids = released.filter((id): id is string => id !== null)
   if (ids.length > 0) sessionLog.info(`Ended the idle agents of ${ids.length} chats: ${Math.round(free)} MB were free, ${options.roomMb} MB are wanted`)
   return ids
+}
+
+/** When each agent started whose memory the kernel may not count yet. */
+const starts = new WeakMap<SessionManager, number[]>()
+
+/** Chats that nobody works in give their memory back before `managed` gets its agent. Those that start in the same moment find none of it taken yet, so each asks for its own. */
+export async function makeRoomForAgent(this: SessionManager, managed: ManagedSession, now = Date.now()): Promise<void> {
+  const begun = (starts.get(this) ?? []).filter(at => now - at < BOOKED_MS)
+  if (!managed.agent) starts.set(this, [...begun, now])
+  await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB + begun.length * TURN_MB, keep: managed.id, settleMs: AGENT_SETTLE_WHEN_SHORT_MS })
 }
 
 /** The memory that ending every idle chat's process gives back at least, in MB; 0 where no limit is known. */
@@ -110,7 +128,7 @@ export function watchIdleAgents(sessions: Pick<SessionManager, 'releaseIdleAgent
   const timer = setInterval(() => {
     if (running) return
     running = true
-    void sessions.releaseIdleAgents({ roomMb: ROOM_WHILE_WORKING_MB })
+    void sessions.releaseIdleAgents({ roomMb: ROOM_WHILE_WORKING_MB, settleMs: AGENT_SETTLE_WHEN_SHORT_MS })
       .catch(error => sessionLog.warn(`Ending idle agents failed: ${error instanceof Error ? error.message : error}`))
       .finally(() => { running = false })
   }, everyMs)
