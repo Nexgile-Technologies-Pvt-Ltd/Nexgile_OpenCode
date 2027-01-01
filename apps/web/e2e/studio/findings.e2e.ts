@@ -560,7 +560,8 @@ test('@speed 1,000 findings: on the page within a second, searched, filtered, an
 })
 
 test('nothing there yet, and a service that is slow or away: a waiting state, one sentence with a way to try again, and what was typed stays', async ({ page, org, consoleGuard }) => {
-  consoleGuard.allow(/status of 502/)
+  // 409: what was pressed while the service was away is from before the page said "seen", and goes out once more as it is now
+  consoleGuard.allow(/status of (409|502)/)
   await page.goto(findingsPath(org))
   await isListed(page)
   await expect(press(page, 'findings-never')).toContainText('No look has found a mistake that comes again and again.')
