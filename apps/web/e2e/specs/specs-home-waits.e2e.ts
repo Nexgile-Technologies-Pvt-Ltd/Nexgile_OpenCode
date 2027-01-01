@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { toastsHere } from '../support/toasts.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { basketDifference, basketShop, found, marksOn, QUESTION, REQUIREMENT } from './support/differences.ts'
 import { alertCard, putAside } from './support/page-alerts.ts'
@@ -400,7 +401,7 @@ test('one of each kind: the first button of the home opens the exact place, the 
       await page.goBack()
       await expect(read(page, after.length)).toBeVisible(soon)
       await expect(row(page, kind)).toHaveCount(after.filter((other) => other === kind).length)
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+      await expect(toastsHere(page)).toHaveCount(0)
     })
   }
   await expect(card(page).locator('[data-waits-none]')).toContainText(w('none'))
@@ -445,6 +446,15 @@ test('in real documents the open comment, the passage that differs, the suggesti
   await press('suggestion', 'Saved basket')
   await expect(page.locator('[data-suggestion-id]').first()).toBeInViewport({ timeout: 20_000 })
   await expect(text.getByText('The job runs every').first()).toBeInViewport(soon)
+  // also where the slide to it ends on its way, as it does in Safari when something above the text comes late
+  await page.addInitScript(() => {
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (how) {
+      if (typeof how !== 'object' || how.behavior !== 'smooth') scroll.call(this, how)
+    }
+  })
+  await press('suggestion', 'Saved basket')
+  await expect(text.getByText('The job runs every').first()).toBeInViewport({ timeout: 20_000 })
 
   await press('approval', 'Saved basket')
   await expect(approveOf(page, 'requirements')).toBeInViewport({ timeout: 20_000 })

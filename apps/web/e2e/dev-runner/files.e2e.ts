@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
 import { DESIGN_STYLES } from '@nexgile/shared/artifacts/design-styles'
 import { savedAt } from '../support/downloads.ts'
+import { toastsHere } from '../support/toasts.ts'
 import { lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server'
 import { sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
 import { connect, DEV_RUNNER, describeViolations, FAKE_LLM_PORT, FRAME_PAGE, openWorkspace, REPLY, serverToken, seriousViolations, sha256, watch, workspaceRoot, type Watch } from './support'
@@ -570,7 +571,7 @@ test('Open in browser opens the creation in a tab of its own with no opener; Exp
   expect(readFileSync(await savedAt(file), 'utf8')).toContain(PLAN_TEXT)
 
   // The download's notice goes on its own; axe reads the tab without it
-  await expect(tab.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+  await expect(toastsHere(tab)).toHaveCount(0, { timeout: 15_000 })
   for (const width of [1280, 390]) {
     await tab.setViewportSize({ width, height: 800 })
     await expect(tab.getByTestId('artifact-browser-window')).toBeVisible()

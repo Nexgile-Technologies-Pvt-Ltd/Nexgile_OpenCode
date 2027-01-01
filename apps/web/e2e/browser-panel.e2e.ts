@@ -53,6 +53,7 @@ import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 import { setFlag } from './support/admin.ts'
+import { toastsHere } from './support/toasts.ts'
 
 const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 390, height: 844 }
@@ -494,7 +495,7 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       const v = viewer.page
       await expect(v.locator('[data-view-only]')).toBeVisible()
       // The chat that opens is no change of the viewer's: nothing says one was refused
-      await holds(() => v.locator('[data-sonner-toast]').count(), 0, 3_000, 'the toasts after the chat opened')
+      await holds(() => toastsHere(v).count(), 0, 3_000, 'the toasts after the chat opened')
 
       // The Browser panel shows the chat's browser, watch-only: nothing opened for the viewer, nothing to take over,
       // no New tab, the address as text, and no input sent
@@ -510,7 +511,7 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await v.keyboard.type('zz')
       await v.mouse.wheel(0, 200)
       await holds(() => calls(viewer.log, 'browser-pane:input').length, 0, 1_000, 'the viewer\'s input calls')
-      await expect(v.locator('[data-sonner-toast]')).toHaveCount(0)
+      await expect(toastsHere(v)).toHaveCount(0)
       await expectNoSeriousViolations(v, { include: '[data-browser-panel]' })
       await shot(v, 'browser-panel-viewer')
 

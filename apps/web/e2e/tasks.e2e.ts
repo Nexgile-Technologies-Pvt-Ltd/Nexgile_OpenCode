@@ -30,6 +30,7 @@ import { askedBy, cardState, gate, hasTools, lastToolCallName, personSaid, start
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, sentByHand } from './support/workspace.ts'
+import { toastsHere } from './support/toasts.ts'
 
 /** The file's workspace, ready on its project. */
 interface TaskWorkspace {
@@ -122,7 +123,7 @@ async function send(page: Page, text: string): Promise<void> {
 
 /** Waits for every toast to go (one lies over the chat box's buttons while it shows). */
 async function toastsGone(page: Page): Promise<void> {
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 30_000 })
+  await expect(toastsHere(page)).toHaveCount(0, { timeout: 30_000 })
 }
 
 /** A message in the open chat's transcript. */
