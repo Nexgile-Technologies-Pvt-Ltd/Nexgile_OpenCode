@@ -28,7 +28,7 @@ export async function startKeyService(keyFile: string): Promise<{ port: number; 
     if (action === 'Decrypt') {
       const blob = Buffer.from(body.CiphertextBlob ?? '', 'base64')
       try {
-        const opened = createDecipheriv('aes-256-gcm', key, blob.subarray(0, IV)).setAAD(contextOf(body)).setAuthTag(blob.subarray(IV, IV + TAG))
+        const opened = createDecipheriv('aes-256-gcm', key, blob.subarray(0, IV), { authTagLength: TAG }).setAAD(contextOf(body)).setAuthTag(blob.subarray(IV, IV + TAG))
         return [200, { KeyId: KEY_ARN, EncryptionAlgorithm: 'SYMMETRIC_DEFAULT', Plaintext: Buffer.concat([opened.update(blob.subarray(IV + TAG)), opened.final()]).toString('base64') }]
       } catch {
         return refused('InvalidCiphertextException')
