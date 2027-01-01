@@ -366,7 +366,8 @@ test('a file of 70 MB in an area that takes 100: the bar says how much is there 
   expect(Buffer.compare(await content.body(), bytes)).toBe(0)
 })
 
-test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench }, info) => {
+test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
   const large = info.outputPath('plans-hall-3.pdf')
   await mkdir(info.outputDir, { recursive: true })
   await writeFile(large, pdf().buffer).then(() => truncate(large, 100 * MB))

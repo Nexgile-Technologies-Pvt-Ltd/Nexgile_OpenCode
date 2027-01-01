@@ -12,7 +12,8 @@ const said = (words: string): string => `«${words}»`
 /** What ends a page: React does not find what it wants to take away. */
 const errorsOf = (page: Page): string[] => {
   const errors: string[] = []
-  page.on('pageerror', ({ message }) => errors.push(message))
+  // so WebKit names a question of the page that nobody waits for any more, because the next page comes
+  page.on('pageerror', ({ message }) => void (message.endsWith('due to access control checks.') || errors.push(message)))
   page.on('console', (one) => { if (one.type() === 'error' && /not a child|NotFoundError/.test(one.text())) errors.push(one.text()) })
   return errors
 }
