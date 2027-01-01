@@ -55,7 +55,16 @@ The table `schema_migrations` holds the migrations that ran, and `program_versio
 
 A migration can also let a column take another word, such as one more role of an access key. The program from before meets that word after a step back. In an answer it gives it out as it stands (`inForm` in `apps/agent-runtime/src/http/newer-words.ts`), so one row takes no list away. In code of your own, count with a word that is not in the list: no `WORDS[row.kind].title` without a way out, and no work that stops for all rows because of one. Who may do something is never decided by leaving the unknown word out: an unknown role may nothing.
 
-How long it takes: 97 migrations at once, over 500,000 runs with 2 million entries of their records (4 GB), took 12 seconds. The longest that a program waited for a table meanwhile was 1.4 seconds. Both grow with the number of runs.
+How long it takes, measured on 1 January 2027 from migration 0069 to 0270 in one step, where each run has 4 entries in its record, one file and one look at its quality:
+
+| Runs | Size before | All 201 migrations | The longest that a program waited for a table |
+| --- | --- | --- | --- |
+| 100,000 | 0.8 GB | 7 seconds | 2.5 seconds, for `files` and `releases` |
+| 220,000 | 1.7 GB | 15 seconds | 6.6 seconds, for the same |
+
+Both grow with the number of rows. Nearly all of the wait comes from two migrations: 0149 (3 seconds for each 100,000 files) and 0197 (1 second for each 100,000 runs whose quality was looked at). Nobody waits for anything else longer than 0.2 seconds. The program of before gives a statement 15 seconds, so **with more than about 400,000 files stop the programs for an update that goes past 0149**, or do it when little is on: otherwise some requests get `too_slow` meanwhile. Whoever has both migrations already has none of this before them.
+
+So a new migration does not go through the rows of a table while it has shut one: first a migration that changes the tables, and in the one after it the rows. Then only whoever changes the same row waits. [A test](../../packages/agent-runtime/src/store/__tests__/migrations.test.ts) says so, unless a line `-- few rows: …` gives the reason why it is quick. An index over a table that exists is built `concurrently`.
 
 An upgrade may skip versions: the migrations run in their order. Both are tested with the images of the versions in [`upgrades.json`](../../packages/agent-runtime/upgrades.json), while 100 cases are open and 30 of them wait for a person ([`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts)). From the versions with `everyKind`, the same is done with [a package](../../infra/agent-runtime/every-kind/package.ts) whose cases stand at every place at which one can wait: a time, an event, a form, two people, another run, an item of a list, a worker, an agent of another kit, and so on. From the newest of them, a database with 1,000 cases that are over and 100 that wait is upgraded while people look and new cases come (`NEXGILE_UPGRADE_RUNS=10000` for more), then goes back one version and forward again: every case is paid once, and what the older version wrote about a case reads the same. There, the disk of the database is also full in the middle of an upgrade: the new version says so and ends, the old one works on, and with room again the upgrade goes on.
 
