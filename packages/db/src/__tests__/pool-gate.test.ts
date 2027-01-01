@@ -160,4 +160,79 @@ describe('PoolGate', () => {
     ;((await left) as () => void)()
     expect([gate.inUse, gate.waiting]).toEqual([0, 0])
   })
+
+  describe('when more ask than can be served in time', () => {
+    /** Requests that come at once and ask the database four times each. What they got, and how many turns went to those that came to nothing. */
+    async function crowd(gate: PoolGate, size: number, of: (n: number) => string = () => '') {
+      const out = { served: [] as number[], sentAway: [] as Array<{ n: number; ms: number; message: string }>, lostTurns: 0 }
+      await Promise.all(Array.from({ length: size }, async (_, n) => {
+        const from = performance.now()
+        let turns = 0
+        try {
+          await asOneRequest(2_000, async () => {
+            for (; turns < 4; turns++) {
+              const release = await gate.acquire('q', of(n))
+              await Bun.sleep(5)
+              release()
+            }
+          })
+          out.served.push(n)
+        } catch (err) {
+          out.lostTurns += turns
+          out.sentAway.push({ n, ms: performance.now() - from, message: (err as Error).message })
+        }
+      }))
+      return out
+    }
+
+    test('whoever would come too late hears it at once, and those in the line are served to the end', async () => {
+      const gate = new PoolGate(4, 150)
+      // it has learnt how fast the line moves and how much a request asks
+      await crowd(gate, 30)
+      const { served, sentAway, lostTurns } = await crowd(gate, 400)
+      // without it all 400 wait, get their first answers, and hardly anyone gets the last one
+      expect(served.length).toBeGreaterThan(10)
+      expect(lostTurns).toBeLessThan(served.length / 2)
+      const atOnce = sentAway.filter(({ message }) => /^No database connection will be free in time: \d+ wait already$/.test(message))
+      expect(atOnce.length).toBeGreaterThan(300)
+      expect(Math.max(...atOnce.map(({ ms }) => ms))).toBeLessThan(100)
+      expect([gate.inUse, gate.waiting]).toEqual([0, 0])
+      // and afterwards it is as it was
+      expect((await crowd(gate, 8)).served).toHaveLength(8)
+    })
+
+    test('the line of one organisation sends nobody of another one away', async () => {
+      const gate = new PoolGate(4, 150)
+      await crowd(gate, 30)
+      const { served, sentAway } = await crowd(gate, 400, (n) => (n % 100 === 99 ? 'small' : 'large'))
+      expect(served.filter((n) => n % 100 === 99)).toHaveLength(4)
+      expect(sentAway.length).toBeGreaterThan(300)
+    })
+
+    test('whoever is sent away comes again later and later while it goes on, and after a second when it begins', async () => {
+      const gate = new PoolGate(1, 30, undefined, () => 1)
+      const again = () => gate.acquire('late').then(() => null, (err: DbPoolTimeoutError) => err.againMs)
+      const release = await gate.acquire('holder')
+      const first = await again()
+      await Bun.sleep(200)
+      const later = await again()
+      release()
+      ;(await gate.acquire('next'))()
+      const held = await gate.acquire('holder')
+      const fresh = await again()
+      held()
+      expect(first).toBeWithin(1_000, 1_020)
+      expect(later).toBeWithin(1_200, 1_400)
+      expect(fresh).toBeWithin(1_000, 1_020)
+    })
+
+    test('work that nobody waits for, such as a job, stands in the line as ever', async () => {
+      const gate = new PoolGate(1, 40)
+      const release = await gate.acquire('holder')
+      const jobs = Array.from({ length: 200 }, () => gate.acquire('job').catch((err: Error) => err.message))
+      expect(gate.waiting).toBe(200)
+      expect(new Set((await Promise.all(jobs)).map((said) => String(said).replace(/\d+/, 'n')))).toEqual(new Set(['No free database connection after n ms']))
+      release()
+    })
+  })
 })

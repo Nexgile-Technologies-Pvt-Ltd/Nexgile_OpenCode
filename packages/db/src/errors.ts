@@ -22,6 +22,8 @@ export class DbUnavailableError extends Error {
   readonly closed: boolean = false
   /** COMMIT was sent and no answer came: the database may have stored the whole transaction, or nothing of it. */
   maybeDone = false
+  /** When whoever asked should come again. */
+  againMs = 1_000
 }
 
 /** `Db.close()` was called. */
@@ -32,11 +34,17 @@ export class DbClosedError extends DbUnavailableError {
   }
 }
 
-/** No free connection within DATABASE_ACQUIRE_TIMEOUT_MS. */
+/** No free connection within DATABASE_ACQUIRE_TIMEOUT_MS. `ahead`: it was told so at once, because so many wait already that its turn would come later than that. */
 export class DbPoolTimeoutError extends DbUnavailableError {
   override readonly name = 'DbPoolTimeoutError'
-  constructor(queryName: string, waitedMs: number) {
-    super('pool_timeout', `No free database connection after ${waitedMs} ms`, queryName)
+  constructor(
+    queryName: string,
+    waitedMs: number,
+    againMs = 1_000,
+    ahead?: number,
+  ) {
+    super('pool_timeout', ahead === undefined ? `No free database connection after ${waitedMs} ms` : `No database connection will be free in time: ${ahead} wait already`, queryName)
+    this.againMs = againMs
   }
 }
 

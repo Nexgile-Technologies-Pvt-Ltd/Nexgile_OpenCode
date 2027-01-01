@@ -3227,6 +3227,9 @@ Channels in use:
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`. A connection that is free again goes to the organisation that holds the fewest, so one
   that asks for hundreds of things at once does not hold up the others. While nobody else waits it may have them all.
+- When more ask than can be served in time, as after an outage, a new request is not put into the line: the gate knows how long a connection is held
+  and how many turns a request takes, and says 503 at once when its turn would come too late. `Retry-After` is one second at first, and grows up to 20 while
+  it goes on, with chance in it, so that not all come back together. Work outside of a request, such as a job, waits as ever.
 - What decides about the threads and cloud runs of an organisation holds its lock. Many such decisions at once wait for each other in the program
   (`handoff/turns.ts`) and not at the lock, where each of them would hold a connection.
 - A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. So is a server that has no connection left (SQLSTATE

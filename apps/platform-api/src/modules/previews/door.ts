@@ -23,7 +23,7 @@ import {
   isPreviewCallProblem, PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_RESULT_HEADER, PREVIEW_CALL_TOKEN_TYP,
   type PreviewCallClaims, type PreviewCallProblem,
 } from '@nexgile/platform-client/internal'
-import { isDbUnavailable } from '@nexgile/db'
+import { asOneRequest, isDbUnavailable } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { showsEdgeSecret } from '../../http/middleware/edge-secret.ts'
 import { NOT_REACHED_HEADER } from '../own-machines/loopback.ts'
@@ -52,6 +52,8 @@ import { mayThere, type PersonPlace, type WebEditorStatus, writeAddress } from '
 /** So long an answer about a pass, and about where the app is, is taken as it was. */
 export const KNOWN_MS = 5_000
 const MOST_KNOWN = 10_000
+/** How long a visitor waits for connections of the database in all, before the page says that it does not go now. */
+export const COME_IN_MS = 10_000
 /** What stays open is asked about again this often. */
 export const RECHECK_MS = 10_000
 /** An answer of the app begins within this time. */
@@ -251,7 +253,7 @@ export class PreviewsDoor {
     try {
       if (name === COMMENT_HOST) return await this.comments.answer(request, url, meta)
       if (url.pathname.startsWith(`${PREVIEW_PATHS}/`) || url.pathname === PREVIEW_PATHS) return await this.own(request, url, name, meta)
-      const came = await this.comeIn(request, url, name, meta, 'http')
+      const came = await asOneRequest(COME_IN_MS, () => this.comeIn(request, url, name, meta, 'http'))
       if (came instanceof Response) return came
       return await this.pass(request, url, came.visitor, came.pass, meta)
     } catch (err) {

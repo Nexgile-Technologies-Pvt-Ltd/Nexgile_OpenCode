@@ -97,6 +97,9 @@ Each of these came out of the walk, was repaired, and has a test that fails with
 - **A request stood in the line of the database again for each of its questions.** After an outage thousands waited, each got one answer and went to the
   end: all of them reached their time limit, and the work that was done for them was lost. Now a request that had its turn keeps its place, so the first
   ones are ready first.
+- **The line got no shorter after an outage.** Whoever could not be served in time heard "come again in a second", so 7,500 messages that waited at their
+  senders came 1,300 times a second, and the platform was busy with saying no: after six minutes it still was. Now a request whose turn would come too
+  late hears it at once, and `Retry-After` grows up to 20 seconds while it is too much. Those who are in the line are served.
 - **News of a runner that the full disk of the database refused** were counted as taken, and the answer of a model was missing in the chat. Now the
   platform asks the runner for them again when the disk has room.
 - **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.

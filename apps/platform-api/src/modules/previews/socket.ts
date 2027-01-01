@@ -6,10 +6,11 @@
  * every `PING_MS`, and the visitor one from the listener. A side that does not read what the other sends is closed when too much waits.
  */
 import type { ServerWebSocket } from 'bun'
+import { asOneRequest } from '@nexgile/db'
 import { PREVIEW_CALL_PREFIX } from '@nexgile/platform-client/internal'
 import type { UpgradeMeta, WebSocketData, WebSocketRoute } from '../../server.ts'
 import type { CameFrom } from '../address-lists/came-from.ts'
-import type { PreviewsDoor, Visitor } from './door.ts'
+import { COME_IN_MS, type PreviewsDoor, type Visitor } from './door.ts'
 import type { PreviewResult } from './metrics.ts'
 
 export const PREVIEW_SOCKET_KIND = 'preview'
@@ -160,7 +161,7 @@ export function previewSocketRoute(door: PreviewsDoor): WebSocketRoute<PreviewSo
       let came: Awaited<ReturnType<PreviewsDoor['comeIn']>>
       let way: Awaited<ReturnType<PreviewsDoor['wayTo']>>
       try {
-        came = await door.comeIn(request, url, name, { ...meta, allowSilence: () => {} }, 'socket')
+        came = await asOneRequest(COME_IN_MS, () => door.comeIn(request, url, name, { ...meta, allowSilence: () => {} }, 'socket'))
         if (came instanceof Response) return came.status === 303 ? new Response(null, { status: 401 }) : came
         way = await door.wayTo(came.visitor)
       } catch (err) {
