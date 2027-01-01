@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { isGood, runTests, type RunTestsOptions, type TestReport } from '@nexgile/agent-runtime/evals'
+import { ACQUIRE_TIMEOUT_MS } from '@nexgile/agent-runtime/store'
 import { companyServer, COMPANY_SECRET } from '@nexgile/agent-runtime/testing'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { ProgramBench } from '../bench.ts'
@@ -292,6 +293,25 @@ describe('could not run is no result', () => {
     }
     // it is back: nobody has to start the command anew
     expect(saysOf(await run(bench, withTests(...others.slice(0, 2)), { atOnce }))).toEqual([['one', 'passed', null, []], ['two', 'passed', null, []]])
+  }, 60_000)
+
+  test('every connection to the database is in use for longer than a person waits for a page: the tests wait, and all of them run', async () => {
+    const settings = world.settings()
+    const bench = world.bench({}, { ...settings, database: { ...settings.database, connections: 2 } })
+    // the program is there before the connections are taken
+    expect(saysOf(await run(bench, withTests(small)))).toEqual([['small-refund', 'passed', null, []]])
+    const many = ['one', 'two', 'three', 'four', 'five', 'six'].map((id) => ({ ...small, id }))
+    const isLocked = Promise.withResolvers<void>()
+    // the first two that install the package hold both connections, and the others get none
+    const held = world.installation.owner.begin(async (sql) => {
+      await sql`lock table releases in access exclusive mode`
+      isLocked.resolve()
+      await Bun.sleep(ACQUIRE_TIMEOUT_MS + 2_000)
+    })
+    await isLocked.promise
+    const report = await run(bench, withTests(...many), { atOnce: many.length })
+    await held
+    expect(saysOf(report)).toEqual(many.map(({ id }) => [id, 'passed', null, []]))
   }, 60_000)
 
   test('a start that the system cannot have, and a mistake in the package', async () => {

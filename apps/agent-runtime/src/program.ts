@@ -201,6 +201,8 @@ export interface ProgramOptions {
   sharedTime?: () => Promise<Date>
   /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. `WAIT_FOR_DATABASE_MS` without it. */
   waitForDatabaseMs?: number
+  /** How long work waits for a connection to the database while all of them are in use. Without it, as long as a person waits for a page (`ACQUIRE_TIMEOUT_MS`). */
+  waitForConnectionMs?: number
   /** How the sign-in service is reached: the way of all other calls, with the proxy of the settings. */
   fetch?: Fetch
   /** Calls the programs of webhooks (OPN-2). A test answers in their place. */
@@ -435,7 +437,7 @@ async function assertOwnDatabase(ownerUrl: string): Promise<void> {
 /** What `putAreas` writes into an area in development. */
 const isDevelopment = (settings: unknown): boolean => (settings as { development?: unknown } | null)?.development === true
 
-async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, { signal, connectionsIn = 'settings' }: Pick<ProgramOptions, 'signal' | 'connectionsIn'>): Promise<Store> {
+async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, { signal, connectionsIn = 'settings', waitForConnectionMs }: Pick<ProgramOptions, 'signal' | 'connectionsIn' | 'waitForConnectionMs'>): Promise<Store> {
   const { url, ownerUrl, connections } = settings.database
   const end = clock.now().getTime() + waitMs
   let field = 'database.url'
@@ -450,7 +452,7 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
       field = 'database.url'
       return await openStore({
         url, objects, connections, onNewer: ({ version, migrations }) => log.warn('database_is_newer', { version, migrations: migrations.join(', ') }),
-        ...(connectionsIn === 'settings' && { setConnections: setConnections(connectionsNow, log) }),
+        ...(connectionsIn === 'settings' && { setConnections: setConnections(connectionsNow, log) }), ...(waitForConnectionMs !== undefined && { acquireTimeoutMs: waitForConnectionMs }),
         // a defect of ours: it goes on, and stands still only when as many of them come together as there are connections
         onInside: ({ outer, inner }) => log.warn(CALL_INSIDE, { outer, inner }),
       })
