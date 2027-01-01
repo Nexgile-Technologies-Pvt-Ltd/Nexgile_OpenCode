@@ -11,7 +11,8 @@
  * - the error goes to the web crash reporter once, tagged with the route's area, with the
  *   component stack;
  * - Reload loads the page again;
- * - moving to another route of the shell shows that page: the boundary does not stick.
+ * - moving to another route of the shell shows that page: the boundary does not stick;
+ * - a page that stops again after Reload, and has read words that the tab keeps, can be opened without them.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
  */
@@ -177,6 +178,45 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
       await page.getByRole('alert').waitFor({ timeout: 30_000 })
       expect(await reportsOf(page)).toHaveLength(2)
       expect(pageErrors).toEqual([])
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('a page that stops again on words of another version of the app opens without them, and nothing else is deleted', async () => {
+    const { page } = await open('/o/acme-dev/agents')
+    const alert = page.getByRole('alert')
+    const without = alert.getByRole('button', { name: 'Delete those words and reload' })
+    try {
+      await page.getByRole('heading', { name: 'Another page' }).waitFor({ timeout: 30_000 })
+      await page.evaluate(() => {
+        sessionStorage.setItem('words', '{"text":"of an older version"}')
+        sessionStorage.setItem('others', '{"text":"of another page"}')
+      })
+      await page.goto(`${origin}/try-models`)
+      await alert.waitFor({ timeout: 30_000 })
+      // once is no reason to delete anything
+      expect(await without.count()).toBe(0)
+      await Promise.all([page.waitForEvent('load'), alert.getByRole('button', { name: 'Reload', exact: true }).click()])
+      await without.waitFor({ timeout: 30_000 })
+      expect(await alert.textContent()).toContain('This page stopped again. Words that you typed here and did not send may be the reason. You can open the page without them.')
+      expect(await alert.getByRole('button', { name: 'Reload', exact: true }).count()).toBe(1)
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('H1')
+      await Promise.all([page.waitForEvent('load'), without.click()])
+      await page.getByRole('heading', { name: 'Nothing typed' }).waitFor({ timeout: 30_000 })
+      expect(await page.evaluate(() => [sessionStorage.getItem('words'), sessionStorage.getItem('others')])).toEqual([null, '{"text":"of another page"}'])
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
+  test('a page that stops again and has read no such words offers Reload alone', async () => {
+    const { page } = await open(WORKSPACE_PATH)
+    try {
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()])
+      await page.getByRole('alert').waitFor({ timeout: 30_000 })
+      expect(await page.getByRole('alert').getByRole('button').allTextContents()).toEqual(['Reload'])
     } finally {
       await page.close()
     }

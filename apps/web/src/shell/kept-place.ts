@@ -49,7 +49,9 @@ function entries(): Map<string, Kept> {
   return known
 }
 /** A tab that is open since another version of the page may have kept it in another form. */
-const isKept = (kept: Partial<Kept> | null): boolean => typeof kept?.spots === 'object' && Object.values(kept.spots).every((spot) => Array.isArray(spot.path)) && Array.isArray(kept.unfolded) && typeof kept.values === 'object'
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isSpot = (spot: unknown): boolean => isGroup(spot) && Array.isArray(spot.path) && typeof spot.top === 'number' && typeof spot.off === 'number'
+const isKept = (kept: unknown): boolean => isGroup(kept) && isGroup(kept.spots) && Object.values(kept.spots).every(isSpot) && Array.isArray(kept.unfolded) && isGroup(kept.values)
 function store(): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify([...entries()].slice(-MOST)))
@@ -266,6 +268,12 @@ export function keptCount(name: string): number {
   return typeof count === 'number' ? Math.min(count, KEPT_AT_MOST) : 0
 }
 
+/** Pairs of a name and a value, as a `Map` takes them. */
+export function keptPairs<Value>(name: string): [string, Value][] {
+  const kept = keptPlace(name)
+  return Array.isArray(kept) ? kept.filter((one): one is [string, Value] => Array.isArray(one) && one.length === 2 && typeof one[0] === 'string') : []
+}
+
 /** Keeps `value` with the place. Undefined: nothing. While a list is still read again, give what `keptPlace` said. */
 export function useKeepPlace(name: string, value: unknown): void {
   const now = useRef(value)
@@ -291,10 +299,7 @@ export function useKeptMost(name: string, first: number, of = ''): [most: number
 
 /** What the person opened (true) and closed in a list, by the ids of its lines. */
 export function useKeptTurned(name: string): [turned: ReadonlyMap<string, boolean>, setTurned: (next: ReadonlyMap<string, boolean>) => void] {
-  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(() => {
-    const kept = keptPlace(name)
-    return new Map(Array.isArray(kept) ? (kept as [string, boolean][]) : [])
-  })
+  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(() => new Map(keptPairs<boolean>(name)))
   useKeepPlace(name, turned.size > 0 ? [...turned] : undefined)
   return [turned, setTurned]
 }

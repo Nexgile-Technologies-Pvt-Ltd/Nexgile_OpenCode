@@ -83,6 +83,30 @@ test('a browser that does not understand the page reads after 15 seconds what to
   await expect(page.getByText('Diese Seite braucht lange zum Starten.')).toBeVisible()
 })
 
+test('the Runtime was replaced while the window was open, and answers with words that the window has no text for: it goes on without them', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'the first one')
+  await expect(answer(page)).toHaveText('You said: the first one')
+  await page.route('**/talks/*', async (route) => {
+    const now = await (await route.fetch()).text()
+    await route.fulfill({ contentType: 'application/json', body: now.replaceAll('"state":"answered"', '"state":"newer_word"') })
+  })
+  await write(page, 'the second one')
+  await expect(answer(page)).toHaveText('You said: the second one')
+  await page.reload()
+  await expect(answer(page)).toHaveText('You said: the second one')
+  await expect(page.locator('.said')).toHaveText(['You: the first one', 'You: the second one'])
+
+  await page.route('**/proofs/*', (route) => route.fulfill({ contentType: 'application/json', body: '{"result":"newer_word"}' }))
+  await write(page, 'Where is my parcel P-7?')
+  await page.getByLabel('Your customer number').fill('K-5512')
+  await page.getByLabel('Your customer number').press('Enter')
+  await expect(page.getByText('That does not work any more. Ask your question once more.')).toBeVisible()
+  await write(page, 'one more')
+  await expect(answer(page)).toHaveText('You said: one more')
+  await expect(page.locator('main')).not.toContainText('newer_word')
+})
+
 test('the model is away: the turn says so, and the same goes once more', async ({ page, bench }) => {
   await page.goto(`${bench.address}/talk/finance/help`)
   await bench.tell('model', { isDown: true })

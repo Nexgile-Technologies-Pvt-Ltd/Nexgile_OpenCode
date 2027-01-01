@@ -34,6 +34,7 @@ import { AsPeople } from './AsPeople'
 import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, type Draft } from './fields'
 import { JudgeFacts, ReadyFacts, readFile } from './JudgeFacts'
 import { JudgeForm } from './JudgeForm'
+import { isJudgeDraft } from './kept-draft'
 import { whyWords } from './fit-words'
 import { OrgSeverity } from './OrgSeverity'
 import { Card, Refused, Segments } from './parts'
@@ -53,7 +54,7 @@ interface Kept {
   draft: Draft
   base: number
 }
-const isKept = (kept: unknown): kept is Kept => isGroup(kept) && isGroup(kept.draft) && typeof (kept.draft as { title?: unknown }).title === 'string' && typeof kept.base === 'number'
+const isKept = (kept: unknown): kept is Kept => isGroup(kept) && isJudgeDraft(kept.draft) && typeof kept.base === 'number'
 const NOTHING_REFUSED: ReadonlyMap<string, string> = new Map()
 
 /** What was typed, kept in the tab. Null: nothing. */
