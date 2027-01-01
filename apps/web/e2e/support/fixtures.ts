@@ -28,7 +28,7 @@
  *
  * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
-import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
@@ -43,10 +43,11 @@ import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
+import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
-import { orgsGoneElsewhere, recordGoneOrg, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
 import { withSizeShown } from './window-size.ts'
@@ -237,7 +238,6 @@ async function json<T>(response: Response, what: string): Promise<T> {
 export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
-  recordGoneOrg(org.id)
   try {
     await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
   } catch (error) {
@@ -540,10 +540,14 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // and so does a tab that the page opens
     const onTab = (tab: Page) => { stops.push(rescueCutLoads(tab)) }
     page.context().on('page', onTab)
+    // the page of an organisation has a button that deletes it
+    const onRequest = (request: Request) => noteGoneOrg(request.method(), request.url())
+    page.context().on('request', onRequest)
     // the second press of something that is done already may be refused; the log of press-again.ts has it
     if (pressAgain() !== null) guard.allow(/status of 4(04|09|12|22)\b/)
     await use(guard)
     page.context().off('page', onTab)
+    page.context().off('request', onRequest)
     for (const stop of stops) stop()
     guard.check()
   }, { auto: true }],
