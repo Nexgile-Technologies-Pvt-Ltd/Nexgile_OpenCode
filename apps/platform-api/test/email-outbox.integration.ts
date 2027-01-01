@@ -229,6 +229,44 @@ describe('sending', () => {
   })
 })
 
+describe('an email of a newer release', () => {
+  const ofNewer = (which: string) => w.t.admin`update email_outbox set template = 'of.tomorrow' where data->>'title' = ${which}`
+
+  test('waits for it a day, without a try that counts, and the release that knows it sends it', async () => {
+    await thread(await workspace(ctx.members.A.owner), 'thread.needs_you', 'Later')
+    await ofNewer('Later')
+    for (let at = 0; at < 3; at++) {
+      expect(await run()).toMatchObject({ claimed: 1, deferred: 1, failed: 0, sent: 0 })
+      expect((await run()).claimed).toBe(0)
+      minutes(5)
+    }
+    expect(await outbox()).toEqual([expect.objectContaining({ status: 'pending', attempts: 0, data: expect.objectContaining({ title: 'Later' }) })])
+    await w.t.admin`update email_outbox set template = 'thread.needs_you'`
+    expect((await run()).sent).toBe(1)
+    expect(provider.messages.map(({ subject }) => subject)).toEqual(['The agent needs you: Later'])
+  })
+
+  test('that nobody knows after a day ends as failed', async () => {
+    await thread(await workspace(ctx.members.A.owner), 'thread.needs_you', 'Never')
+    await ofNewer('Never')
+    await w.t.admin`update email_outbox set created_at = ${new Date(w.clock.now - 24 * 3_600_000)}`
+    expect(await run()).toMatchObject({ claimed: 1, deferred: 0, failed: 1 })
+    expect(await outbox()).toEqual([expect.objectContaining({ status: 'failed', last_error: 'unknown template of.tomorrow', data: null })])
+  })
+
+  test('is not lost in the digest of others', async () => {
+    const owner = ctx.members.A.owner
+    await emailOn(owner, 'thread.finished')
+    const ws = await workspace(owner)
+    for (const title of ['One', 'Two', 'Of tomorrow']) await thread(ws, 'thread.finished', title)
+    await ofNewer('Of tomorrow')
+    minutes(11)
+    expect(await run()).toMatchObject({ sent: 1, failed: 0, cancelled: 0 })
+    expect(provider.messages.map(({ subject }) => subject)).toEqual([`2 updates in ${ctx.orgA.name}`])
+    expect((await outbox()).filter((row) => row.status !== 'sent')).toEqual([expect.objectContaining({ template: 'of.tomorrow', status: 'pending', data: expect.objectContaining({ title: 'Of tomorrow' }) })])
+  })
+})
+
 describe("a person's personal space (ADR 0014)", () => {
   test('its email says "your personal space": not an organisation, and not the stored name', async () => {
     const owner = ctx.members.A.owner

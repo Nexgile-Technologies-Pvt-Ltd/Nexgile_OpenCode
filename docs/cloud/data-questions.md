@@ -143,6 +143,8 @@ Each person orders this for themselves, and only they see and change it. The ans
   after all. When something changed in the map since the last time, the next answer says it once.
 - On a locked phone the first line of such a mail is the question, and never the number.
 - Whoever switches the feature off stops all of it. A time that was more than 12 hours ago when it is on again is left out and not caught up.
+- While a release from before the company map runs, beside a newer one during an update or alone after a step back, an answer over several sources waits for a release that knows the map. After 12
+  hours that time is left out, and the next one comes as always.
 
 ## Where it is in the app
 

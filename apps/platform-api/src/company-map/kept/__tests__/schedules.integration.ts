@@ -187,6 +187,47 @@ describe('who gets it', () => {
   })
 })
 
+describe('beside a release that does not know the map', () => {
+  const db = () => k.a.x.w.t.db
+  /** Its clock takes a run and then ends it, if the run is its own: the page it finds no more, so it stops the order for good. Answers whether it could take one. */
+  async function takenByTheOneBefore(): Promise<boolean> {
+    const holder = `data:${Bun.randomUUIDv7()}`
+    return db().withOrg(k.a.x.A, async (tx) => {
+      await tx.sql`update data_schedule_runs set held_by = ${holder}, held_until = now() + interval '5 minutes', tries = tries + 1, question_id = ${Bun.randomUUIDv7()}, check_question_id = ${Bun.randomUUIDv7()} where org_id = ${tx.orgId} and state = 'waiting'`
+      return (await tx.sql`select 1 from data_schedule_runs where held_by = ${holder}`).length > 0
+    })
+  }
+
+  test('an order over the map waits for one that knows it, and a question to one database goes on with both', async () => {
+    const one = await k.order(page)
+    await k.to(MONDAY)
+    await k.a.x.due()
+    expect(await takenByTheOneBefore()).toBe(false)
+    expect((await k.schedule(page, one.id)).runs).toEqual([expect.objectContaining({ dueAt: MONDAY, state: 'waiting' })])
+    expect(await k.work()).toBe(1)
+    expect((await k.told()).map(({ type, payload }) => [type, payload.value])).toEqual([['data.answer', turnoverOf(12)]])
+    expect(await k.schedule(page, one.id)).toMatchObject({ paused: null, nextAt: NEXT_MONDAY, runs: [{ state: 'sent' }] })
+
+    await k.a.sql`update data_schedule_runs set state = 'waiting', next_try_at = now(), ended_at = null`
+    expect(await takenByTheOneBefore()).toBe(false)
+    await k.a.sql`update data_pages set connection_id = ${k.a.crm.id}, source_ids = '{}'`
+    expect(await takenByTheOneBefore()).toBe(true)
+  })
+
+  test('after days with it alone the answers of those days do not come all at once', async () => {
+    const one = await k.order(page)
+    await k.to(MONDAY)
+    await k.a.x.due()
+    await k.to(MONDAY, 3 * 24 * HOUR)
+    await k.work()
+    expect(await k.told()).toEqual([])
+    expect(await k.schedule(page, one.id)).toMatchObject({ paused: null, nextAt: NEXT_MONDAY, runs: [{ dueAt: MONDAY, state: 'left_out', reason: 'late' }] })
+    await k.to(NEXT_MONDAY)
+    await k.work()
+    expect((await k.told()).map(({ type }) => type)).toEqual(['data.answer'])
+  })
+})
+
 describe('the map changed', () => {
   const note = 'Cancelled orders no longer count.'
   const mine = async (who: Person = k.a.editor) => (await k.pageOf(page.id, who)).changes

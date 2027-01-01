@@ -751,6 +751,43 @@ describe('the token endpoint (M2)', () => {
     ])
   })
 
+  test('what a newer release allowed stays with the program: this one gives nothing for it, and neither a refresh nor a new consent takes it away', async () => {
+    const person = await w.signIn(uniqueEmail('token-newer'))
+    const clientId = await aClient('Of tomorrow')
+    const one = await issueTestGrant({ db: w.t.db, userId: person.userId, clientId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const give = async (scopes: string) => {
+      await w.t.admin`update oauth_tokens set scopes = ${scopes}::text[] where grant_id = ${one.grantId}`
+      await w.t.admin`update oauth_grants set scopes = ${scopes}::text[] where id = ${one.grantId}`
+    }
+    const listed = async () => (await w.call(person, 'GET', '/api/v1/me/oauth-grants')).body.grants.map((grant: { scopes: string[] }) => grant.scopes)
+    const inNewest = async () => ((await w.t.admin`select distinct scopes from oauth_tokens where grant_id = ${one.grantId} and created_at = (select max(created_at) from oauth_tokens where grant_id = ${one.grantId})`) as Array<{ scopes: string[] }>).map(({ scopes }) => scopes)
+    await give('{specs:read,of_tomorrow:read}')
+    w.clock.now += 1_000
+    const next = await refresh({ refreshToken: one.refreshToken, clientId })
+    expect([next.status, next.body.scope]).toEqual([200, 'specs:read'])
+    expect(await inNewest()).toEqual([['specs:read', 'of_tomorrow:read']])
+    // whoever asks for fewer gets those alone
+    w.clock.now += 1_000
+    expect((await refresh({ refreshToken: next.body.refresh_token, clientId, scope: 'specs:read' })).body.scope).toBe('specs:read')
+    expect(await inNewest()).toEqual([['specs:read']])
+
+    // a code that was given for it there and is exchanged here
+    w.clock.now += 1_000
+    const code = await codeFor({ clientId, person, scope: 'specs:read' })
+    await w.t.admin`update oauth_codes set scopes = '{specs:read,of_tomorrow:read}'::text[] where grant_id = ${one.grantId}`
+    const given = await exchange({ code: code.code, verifier: code.verifier, clientId })
+    expect([given.status, given.body.scope]).toEqual([200, 'specs:read'])
+    expect(await inNewest()).toEqual([['specs:read', 'of_tomorrow:read']])
+
+    // one that has nothing else can still be seen and disconnected
+    await give('{of_tomorrow:read}')
+    expect(await listed()).toEqual([[]])
+    await codeFor({ clientId, person, scope: 'specs:read' })
+    expect(await listed()).toEqual([['specs:read']])
+    expect(((await w.t.admin`select scopes from oauth_grants where id = ${one.grantId}`) as Array<{ scopes: string[] }>).map(({ scopes }) => scopes)).toEqual([['specs:read', 'of_tomorrow:read']])
+    expect((await w.call(person, 'DELETE', `/api/v1/me/oauth-grants/${one.grantId}`)).status).toBe(204)
+  })
+
   test('a refresh may narrow its scopes, never widen them; it switches resources only within the grant and the client', async () => {
     const person = await w.signIn(uniqueEmail('token-narrow'))
     const desktop = await issueTestGrant({ db: w.t.db, userId: person.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp', '/api'], now: new Date(w.clock.now) })

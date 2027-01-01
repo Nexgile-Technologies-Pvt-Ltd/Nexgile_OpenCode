@@ -2878,6 +2878,9 @@ The base tables:
   deletes or renames; the request role only reads it. Expand only: the version before leaves the table alone.
 - `0849_audit_target_index.sql` (END-5, `-- migrate: no-transaction`) builds `audit_events_one_target_idx` on the target of an entry and drops `audit_events_target_idx` of `0662`, which was on
   `left(target_id, 200)` and never served the request role: under row-level security a condition is looked up in an index only when its functions are leakproof. The version before reads as it did.
+- `0850_map_answers_by_the_clock.sql` ([a page over the company map](data-questions.md#a-page-over-the-company-map)) adds the trigger `data_schedule_runs_map_guard`: a release from before
+  0839 cannot take an answer by the clock that is worked out over the company map. It knows no such page, and would stop the order for good. The answer waits for a release that knows it.
+  Expand only: a function and a trigger.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

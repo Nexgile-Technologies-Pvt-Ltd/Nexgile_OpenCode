@@ -224,6 +224,8 @@ characters (32 random bytes). Only their SHA-256 is stored. Logs redact these pr
   optional narrower `scope` (a wider one is `invalid_scope`). The refresh token rotates: the answer has a new one. A
   rotated token presented again within 10 seconds is only refused (two requests of the client racing); later it
   revokes the whole grant, audited `oauth.refresh_reuse` and `oauth.grant_revoked` (actor `system`).
+  Scopes that a newer release gave, and that this one does not know, stay with the new token: this release gives nothing
+  for them and does not name them, and they work again once the newer one is back.
 
 - `grant_type=urn:ietf:params:oauth:grant-type:device_code`: [Sign in with a code](#sign-in-with-a-code).
 
