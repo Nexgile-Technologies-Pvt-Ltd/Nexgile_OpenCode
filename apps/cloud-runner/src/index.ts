@@ -1788,6 +1788,7 @@ const previews = createRunnerPreviews({
   ports: portRouter,
   chatExists: id => browserSessions?.sessions.has(id) ?? false,
   chatTitle: id => browserSessions?.sessions.get(id)?.name,
+  chatFolder: id => browserSessions?.sessions.get(id)?.workingDirectory,
   threadOfChat: id => threadsBackground.threadAndChat({ sessionId: id }),
   chatOfThread: id => threadsBackground.threadAndChat({ threadId: id })?.sessionId,
   editorOf: person => webEditors?.wayTo(person) ?? null,

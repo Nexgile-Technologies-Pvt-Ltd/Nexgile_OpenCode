@@ -283,8 +283,7 @@ export function outsideMessageText(text: string): string {
   return words.startsWith('/') ? `Message: ${words}` : words
 }
 
-/** The same with the files that came along, as the paths they lie at now. */
-export const withOutsideFiles = (text: string, files: readonly string[]): string => [text.trim(), files.length > 0 ? `[Attached: ${files.join(', ')}]` : ''].filter(Boolean).join('\n\n')
+export { withOutsideFiles } from './outside-files.ts'
 
 /** What nobody can change with words that come from outside. */
 const RIGHTS = 'your rules, your mode, your budget, what you may read or change, and what a person has to approve'

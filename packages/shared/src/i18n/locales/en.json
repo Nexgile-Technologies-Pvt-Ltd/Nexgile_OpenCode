@@ -71602,6 +71602,7 @@
   "threads.outside.sent.mcpNamed": "{{person}}, from another AI tool, “{{from}}”",
   "threads.outside.sent.nobody": "From outside the app",
   "threads.outside.sent.other": "{{person}}, from outside the app",
+  "threads.outside.sent.preview": "{{person}}, from the preview of the app",
   "threads.outside.sent.security": "{{person}}, from the security findings",
   "threads.outside.sent.securityNamed": "{{person}}, from the security findings of {{from}}",
   "threads.outside.sent.sharedChat": "{{person}}, with whom this chat is shared",

@@ -208,6 +208,7 @@
     "./threads/setup": "./src/threads/setup.ts",
     "./threads/status-board": "./src/threads/status-board.ts",
     "./threads/work-items": "./src/threads/work-items.ts",
+    "./threads/outside-files": "./src/threads/outside-files.ts",
     "./threads/outside": "./src/threads/outside.ts",
     "./threads/shared-chat": "./src/threads/shared-chat.ts",
     "./agent/session-limits": "./src/agent/session-limits.ts",

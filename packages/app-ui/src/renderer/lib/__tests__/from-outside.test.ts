@@ -52,6 +52,7 @@ describe('a message from outside', () => {
     expect(sent('slack', '#shop')).toBe('Mia Member, from Slack, #shop')
     expect(sent('cli')).toBe('Mia Member, from the terminal')
     expect(sent('shared_chat')).toBe('Mia Member, with whom this chat is shared')
+    expect(sent('preview')).toBe('Mia Member, from the preview of the app')
     expect(messageFromOutside({ door: 'slack', from: '#shop' }, undefined)).toEqual({ key: 'threads.outside.sent.nobody', values: {} })
   })
 })

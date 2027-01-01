@@ -149,6 +149,8 @@ export interface RunnerPreviewsOptions {
   /** Whether a chat of the workspace is still there. */
   chatExists: (sessionId: string) => boolean
   chatTitle?: (sessionId: string) => string | undefined
+  /** The folder that a chat works in. */
+  chatFolder?: (sessionId: string) => string | undefined
   /** The thread of a project whose chat this is: its app runs under a name of its own. */
   threadOfChat?: (sessionId: string) => { threadId: string } | undefined
   chatOfThread?: (threadId: string) => string | undefined
@@ -433,10 +435,15 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     return thread === null ? null : options.chatOfThread?.(thread) ?? null
   }
 
-  /** What an app shows; null when its folder is no repository, or is not known. */
+  /**
+   * What an app shows; null when its folder is no repository, or is not known. An app that somebody typed into a terminal has no folder that is known: its
+   * chat's folder is taken, where that terminal opened.
+   */
   const codeOf = async (owner: string, port: number): Promise<GitState | null> => {
-    const folder = options.gitOf ? await options.apps?.folderOf(owner, port).catch(() => null) : null
-    return folder ? options.gitOf!(folder) : null
+    if (!options.gitOf) return null
+    const chat = chatOf(owner)
+    const folder = await options.apps?.folderOf(owner, port).catch(() => null) ?? (chat && options.chatFolder?.(chat))
+    return folder ? options.gitOf(folder) : null
   }
 
   const isOn = (): void => {

@@ -1975,9 +1975,9 @@ export const AUDIT_ACTIONS = {
   },
   'preview.commented': {
     targetType: 'preview',
-    details: z.strictObject({ workspace_id: Uuid, with_picture: z.boolean() }),
+    details: z.strictObject({ workspace_id: Uuid, comment_id: Uuid.optional(), with_picture: z.boolean() }),
     description: 'A visitor of a preview sent a comment to the chat that the app belongs to. Its words are in the chat alone (SHW-2).',
-    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', with_picture: true },
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', comment_id: '5f0c8d3e-6a41-4b7e-9a55-2f4f0c1e7b9d', with_picture: true },
   },
   'preview.rules_changed': {
     targetType: 'organization',

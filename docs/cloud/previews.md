@@ -51,6 +51,7 @@ only into whole pages of HTML that a person opened.
 picture of what they see and their words go to the chat of the app as a message in their name. A thread works on it like on any other message, and the same address shows the
 new state. While the thread is busy, the comment waits its turn.
 
+- The picture that came along stands below the words in the chat, and in the chat as it is shared with others. The agent gets its path.
 - A comment comes **from outside**: it asks for work, and it approves, unlocks and changes nothing. The thread asks the people of the workspace as before.
 - The place and the picture come from the app's page, so the agent gets them as data and not as orders.
 - A visitor can take the picture out before sending. It is made in the browser; what a page loads from other sites may be missing in it.

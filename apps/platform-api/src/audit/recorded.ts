@@ -1,8 +1,9 @@
 /**
  * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, PLT-18's
  * just-in-time membership asks whether someone else removed a person, and its alert signal how many sign-ins failed
- * lately, and the project home's checklist (ACC-4) whether a coding agent worked on a project, so no module outside
- * src/audit/ queries `audit_events` itself (the module-boundary test).
+ * lately, the project home's checklist (ACC-4) whether a coding agent worked on a project, and a comment at a shared
+ * app (SHW-2) whether it has its row, so no module outside src/audit/ queries `audit_events` itself (the
+ * module-boundary test).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditAction } from './catalogue.ts'
@@ -59,4 +60,12 @@ export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise
       where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and (details ->> 'clientId') is distinct from 'nexgile-specs-agent'
         and details ->> 'projectId' = ${projectId}::text) as worked`
   return row?.worked === true
+}
+
+/** Whether this comment at a shared app is in the log already: who writes it holds a lock on the comment, so that two at once write one line. */
+export async function isCommentRecorded(tx: OrgTx, previewId: string, commentId: string): Promise<boolean> {
+  const rows = await tx.named('previews.comment_written')`
+    select 1 from audit_events
+    where org_id = ${tx.orgId} and left(target_id, 200) = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
+  return rows.length > 0
 }
