@@ -363,6 +363,10 @@ What is refused, each time with a sentence that says what to write instead:
    a table with millions of rows, when PostgreSQL, MySQL, MariaDB, SQL Server or Oracle has an index on this column. Without one the database reads the whole table, and a large one is then too much
    (`too_expensive` or `timeout`). So make an index for each column by which people ask for the newest or the largest: the day of the order, its amount. Where nearly no row fits the
    condition of the question, the index is the long way; the Runtime ends it after half of the time and asks without it.
+
+   **So does one row by its number.** "What is with order 4711?" goes to the index of this column, whatever the column is in the table: a text, a whole number that the map calls a text, an id of the type
+   `uuid` or `uniqueidentifier`, a `char(10)` as old systems have it, a `varchar` of SQL Server or of MySQL with one of the older orders of letters. The number has to be written as the database shows it.
+   Words in it that begin with something (`like '47%'`) are looked for in every row, because capitals do not count there.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
    for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
    100, and the person sees them all.

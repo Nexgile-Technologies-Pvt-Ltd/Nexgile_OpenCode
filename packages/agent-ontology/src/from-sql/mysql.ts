@@ -138,7 +138,7 @@ export function mysqlReader(connection: SqlConnection, name: string, engine: 'my
       const chosen = wanted.flatMap((one) => [one.schema, one.name])
       const heads = await connection.query(`select t.table_schema as \`schema\`, t.table_name as name, t.table_type as kind, t.table_rows as \`rows\`, t.table_comment as comment ${TABLES} and (t.table_schema, t.table_name) in ${WANTED}`, chosen)
       const columns = await connection.query(
-        `select c.table_schema as \`schema\`, c.table_name as \`table\`, c.column_name as name, c.data_type as base, c.column_type as type, c.is_nullable as nullable, c.character_maximum_length as max_length, c.numeric_scale as scale, c.extra as extra, c.column_default as filled, c.column_comment as comment, find_in_set('select', c.privileges) as readable
+        `select c.table_schema as \`schema\`, c.table_name as \`table\`, c.column_name as name, c.data_type as base, c.column_type as type, c.is_nullable as nullable, c.character_maximum_length as max_length, c.character_set_name as letters, c.collation_name as letter_order, c.numeric_scale as scale, c.extra as extra, c.column_default as filled, c.column_comment as comment, find_in_set('select', c.privileges) as readable
         from information_schema.columns c where (c.table_schema, c.table_name) in ${WANTED} order by c.table_schema, c.table_name, c.ordinal_position`,
         chosen,
       )
@@ -249,6 +249,7 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined,
     type,
     nullable: String(row.nullable).toUpperCase() !== 'NO',
     ...(kind === 'text' && base !== 'enum' && base !== 'set' && row.max_length !== null && row.max_length !== undefined ? { maxLength: asNumber(row.max_length) } : {}),
+    ...(kind === 'text' && row.letters && String(row.letters) !== 'utf8mb4' ? { signs: { set: String(row.letters), order: String(row.letter_order) } } : {}),
     ...(base === 'bigint' || (kind === 'integer' && (base === 'decimal' || base === 'bit')) ? { big: true } : {}),
     ...(base === 'decimal' ? digitsOf(kind, scale) : {}),
     ...(/auto_increment/i.test(String(row.extra)) || /^\(?nextval\(/i.test(String(row.filled ?? '')) ? { counted: true } : {}),

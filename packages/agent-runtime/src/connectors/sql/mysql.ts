@@ -38,8 +38,12 @@ const sameLetters = (own: string, other: () => string): string =>
   `${['upper', 'lower'].map((made) => `${made}(convert(${own} using utf8mb4)) collate utf8mb4_bin = ${made}(convert(${other()} using utf8mb4)) collate utf8mb4_bin`).join(' and ')}`
 
 const isUnicode = ({ charset }: TableColumn): boolean => charset === undefined || charset === 'utf8mb4'
-/** The value in the signs of the column, so that its index is used. What it loses on the way there is found by the look at the letters. */
-const inSignsOf = (column: TableColumn, place: string): string => (isUnicode(column) || !/^\w+$/.test(column.charset!) ? place : `convert(${place} using ${column.charset})`)
+/**
+ * The value in the signs of the column, so that its index is used. What it loses on the way there is found by the look at the letters. Without `cast`, MySQL takes the value itself as one in these signs
+ * and refuses what they do not have. Without the order of letters of the column, both refuse every value as soon as it is not the usual one of its signs, such as `utf8mb3_unicode_ci`.
+ */
+const inSignsOf = ({ charset, collation, ...column }: TableColumn, place: string): string =>
+  isUnicode({ ...column, charset }) || !/^\w+$/.test(charset!) ? place : `convert(cast(${place} as char) using ${charset})${/^\w+$/.test(collation ?? '') ? ` collate ${collation}` : ''}`
 const asText = ({ kind }: TableColumn, name: string): string => (kind === 'json' ? `cast(${name} as char)` : name)
 
 const number = (text: string, place: Place): string => {
@@ -451,6 +455,7 @@ function columnOfTable([name, type, whole, nullable, charset, collation, fractio
     type: base,
     canBeEmpty: String(nullable).toUpperCase() !== 'NO',
     ...(charset !== null && { charset: String(charset) }),
+    ...(collation !== null && { collation: String(collation) }),
     ...(kind === 'text' && collation !== null && { compared: comparedBy(String(collation)) }),
     ...((kind === 'moment' || kind === 'local_moment') && { fraction: Number(fraction ?? 0) }),
   }
