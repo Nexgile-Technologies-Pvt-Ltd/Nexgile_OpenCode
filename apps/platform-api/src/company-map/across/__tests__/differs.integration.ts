@@ -126,6 +126,26 @@ describe('who hears it', () => {
     expect(JSON.stringify([answer, question])).not.toMatch(/ERP|erp|Söhne/)
     expect((await a.ask(about(2, 'name, country'), { who: a.admin })).answer!.rows).toEqual([['Lind AG', 'DE']])
   })
+  test('whoever gets only some rows of the other system hears nothing of the one that is not theirs, also not that there is one', async () => {
+    const table = { schema: 'sales', name: 'debtors_of_firms', sees: 'own' as const, column: 'country', is: 'field' as const, field: 'country' }
+    await a.fields(a.editor, { country: ['IE'] })
+    await a.fields(a.admin, { country: ['IE', 'DE'] })
+    await a.set(a.erp, { rows: { by: 'column', tables: [table] } })
+    try {
+      // the one of Ireland is theirs, and the two systems disagree about it
+      expect((await a.ask(about(4, 'name'))).answer!.differs).toEqual([expect.stringContaining("O'Hara Ltd")])
+      // of a record that is hidden in the ERP, and of one that the ERP never had, every word is the same
+      const words = async (n: number, name: string) => { const { answer } = await a.ask(about(n)); return [answer!.rows, [answer!.notes, answer!.differs, answer!.facts, answer!.plan].map((all) => JSON.stringify(all).replaceAll(name, 'x'))] as const }
+      const [[hidden, ofHidden], [none, ofNone]] = [await words(2, 'Lind AG'), await words(5, 'Nobody else')]
+      expect([hidden, none]).toEqual([[['Lind AG', 'FR', 'Lind']], [['Nobody else', 'AT', 'Berg']]])
+      expect(ofHidden).toEqual(ofNone)
+      expect(ofHidden.join(' ')).not.toMatch(/Söhne|Kern|DE"/)
+      expect((await a.ask(about(2), { who: a.admin })).answer!.differs!.join(' ')).toContain('Söhne')
+    } finally {
+      await a.fields(a.editor, {})
+      await a.fields(a.admin, {})
+    }
+  })
   test('a hidden column of the other system is not asked for', async () => {
     await a.set(a.erp, { hidden: [{ schema: null, table: 'debtors_of_firms', column: 'name1', shown: 'nothing' }] })
     const { question, answer } = await a.ask(about(2, 'name'))

@@ -14,11 +14,11 @@ This page is for whoever decides if the company map may be asked about the compa
 
 | What | For how long | Who sees it | Rules |
 | --- | --- | --- | --- |
-| The entries of the map: names of tables and columns, what they mean, rules, shares such as "98 of 100", who wrote and who approved it | until the organisation is deleted, also in older versions | who may ask the sources that the entry is about | S1, S2, D3, K4 |
-| Names and types of tables and columns, as they were read last | as long as the source is connected | who may ask the source, without the tables and columns that are hidden | S2, S3 |
+| The entries of the map: names of tables and columns, what they mean, rules, shares such as "98 of 100", who wrote and who approved it | as long as the organisation is there, also in older versions | who may ask the sources that the entry is about | S1, S2, D3, K4 |
+| Names and types of tables and columns, as they were read last | as long as the source is connected | who may ask the source, without the tables and columns that are hidden | S1, S4 |
 | Which records are the same one, such as a customer in two systems: the two keys of a pair, encrypted. Only where a person switched it on for this match | until it is switched off, or one of the sources, the match or the person who switched it on goes | who may ask both sources | K2 |
 | What a source was asked: the statement, who asked, how many rows came. Never the rows. A statement can hold a name that somebody looked for | 180 days | the person, and whoever looks after the source | K1, K5 |
-| What somebody asked on the page Ask, in their words, without the answer | 90 days, or until they delete it | that person alone | K5 |
+| What somebody asked on the page Ask, in their words, without the answer | 90 days, or until they take it out of their list | that person alone | K5 |
 | Who changed, approved or stopped what, and when, in the audit log. Without a value of a source | as the [audit log](audit-log.md) | who may read the audit log | C1, K1 |
 | How a source is reached: the address and the account, with its password encrypted | until the source is taken away | the address: whoever looks after the source. The password: nobody | K3 |
 
@@ -37,9 +37,9 @@ This page is for whoever decides if the company map may be asked about the compa
 
 - **The source decides.** Who may not ask a source does not find it in the map: no entry, no name, no count, no gap in a list, no error that gives it away (S1, S2, S6).
 - **Rows too.** Where a person gets [only some rows](data-rows.md) of a source, they get the same ones through the map, in each step of a question over several sources (S3, S5).
-- **No half sum.** When one of the sources refuses, there is no number. The answer names what is missing if the person may know of it (S4).
+- **No half sum.** When one of the sources refuses, there is no number. The answer names what is missing if the person may know of it (S3, P3).
 - **Together as alone.** A chat, a channel or an agent in which several people read gets only what each of them may see (S9).
-- **A right that is taken away** holds from the next step on, also in the middle of a question (S8, D3).
+- **A right that is taken away** holds from the next step on, also in the middle of a question (D3, D4).
 - **Another organisation** gets the answer for something that does not exist, for each address of the map (S1).
 - **Whoever looks after the databases** sees what a source was asked and by whom. They do not see the rows that came back, and not the list of questions of others on the page Ask (K5).
 - **To try it as somebody** shows how many rows a person would get, never the rows. Who looked at whom stands in the audit log ([test](../../apps/platform-api/src/data-connections/__tests__/rows.integration.ts)).
@@ -55,14 +55,14 @@ This page is for whoever decides if the company map may be asked about the compa
 
 ## What is changed in your systems
 
-Nothing by a question. Each statement is checked before it goes, and the account should only be able to read (C5, C6). [Actions](../agents/actions.md) are another thing: each one says what it writes, and a person approves it (C4).
+Nothing by a question. Each statement is checked before it goes, and the account should only be able to read (C5, C6, P5). [Actions](../agents/actions.md) are another thing: each one says what it writes, and a person approves it (C1).
 
 ## When you end it
 
 - **The switch goes off:** every page, address, tool and program of the map is closed at once, also for work that has begun (K4).
 - **A source is taken away:** its account, its tables and the pairs with it go. Entries about it stay, and only people who look after the databases still see them (K2, [test](../../apps/platform-api/src/company-map/__tests__/privacy.integration.ts)).
-- **The organisation is deleted:** everything in the first table goes with it (K4).
-- **A person is deleted:** what they wrote stays without their name. Their own questions go with them (K5, [test](../../apps/platform-api/src/company-map/__tests__/privacy.integration.ts)).
+- **The organisation goes:** everything in the first table goes with it (K4).
+- **The account of a person goes:** what they wrote stays without their name. Their own questions go with them (K5, [test](../../apps/platform-api/src/company-map/__tests__/privacy.integration.ts)).
 - **Before that** an owner can take out everything of the first table, but the secrets, as files ([test](../../apps/platform-api/src/company-map/__tests__/privacy.integration.ts)).
 
 ## What nobody can promise

@@ -9,9 +9,9 @@ import { problemsOfTries, readPage, type TriesPage } from '../security-tries.ts'
 const TRIED: TriesPage = {
   page: 'docs/security/company-map-tries.md',
   model: 'docs/security/company-map.md',
-  doors: ['Files that are brought in', 'Keys of two systems', 'Matching of customers', 'The closed process', 'Questions without a workspace', 'The list of sources', 'The map and its entries', 'Systems that are no database', 'One question over several sources'],
+  doors: ['Files that are brought in', 'Keys of two systems', 'Matching of customers', 'The closed process', 'Questions without a workspace', 'The list of sources', 'The map and its entries', 'Systems that are no database', 'One question over several sources', 'Other AI tools'],
   ofADoor: 10,
-  tries: 316,
+  tries: 331,
 }
 const problemsOf = (page: string) => problemsOfTries(TRIED, page, model)
 const [page, model] = [readPage(TRIED.page)!, readPage(TRIED.model)!]

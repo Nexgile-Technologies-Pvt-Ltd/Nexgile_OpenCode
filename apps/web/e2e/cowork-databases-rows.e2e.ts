@@ -175,7 +175,7 @@ test('by a column: every table closes first, one after the other is opened, and 
   // beside it: what was tried to get around it, and what is kept (PRV-3)
   await expect(page.locator('[data-tries-of]')).toHaveCount(TRIES.length)
   for (const { key, tried } of TRIES) await expect(page.locator(`[data-tries-of="${key.split('.').at(-1)}"] dd`)).toHaveText(`0 of ${tried}`)
-  await expect(page.locator('[data-between]')).toContainText(en['companyMap.sources.between.nothing']!)
+  await expect(page.locator('[data-between]')).toContainText(en('companyMap.sources.between.nothing'))
   expect((await count(asMia.request, org, erp.id, 'erp.invoices')).rows).toEqual([['402']])
   expect((await count(asMia.request, org, erp.id, 'erp.cities')).rows).toEqual([['2']])
   expect((await count(asMia.request, org, crm.id, 'crm.customers')).rows).toEqual([['212']])
