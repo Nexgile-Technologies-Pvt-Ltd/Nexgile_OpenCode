@@ -269,11 +269,14 @@ test('with 1,000 runs and a long conversation the page has its content in under 
   const took: number[] = []
   for (let time = 0; time < 10; time++) {
     await page.goto('about:blank')
-    const from = performance.now()
-    await page.goto(`${bench.address}/areas/oracle/runs?last=30d`)
+    await page.goto(`${bench.address}/areas/oracle/runs?last=30d`, { waitUntil: 'commit' })
+    // asked in the page with each frame: `expect` looks again only after half a second
+    took.push(await (await page.waitForFunction(() => {
+      const isThere = document.querySelectorAll('main [aria-label="Questions and answers of today"] ol > li').length === 3 && document.querySelector('main tbody input[type=checkbox]')?.checkVisibility()
+      return isThere && performance.now()
+    }, null, { polling: 'raf' })).jsonValue() as number)
     await expect(questions(page)).toHaveCount(3)
     await expect(rows(page).first()).toBeVisible()
-    took.push(performance.now() - from)
   }
   const [slowest] = took.toSorted((a, b) => b - a)
   console.log(`opened in ${took.map((one) => Math.round(one)).join(', ')} ms`)
