@@ -18,7 +18,7 @@
  * - "Terms and privacy" (`web.legal.links.menu`, OPS-14): always, last; `/legal/terms`, whose page links the other
  *   legal pages.
  */
-import { getDocPageUrl } from '@nexgile/shared/docs/doc-links'
+import { getDocPageUrl } from '@nexgile/shared/docs/doc-pages'
 import { LEGAL_MENU_HREF } from '../legal/links'
 
 export interface HelpLink {

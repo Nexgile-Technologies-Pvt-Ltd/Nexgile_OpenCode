@@ -11,6 +11,9 @@
  */
 
 import { getNexgileDocsUrl } from '../nexgile-services.ts'
+import { DOCS_INDEX_PAGE } from './doc-pages.ts'
+
+export { DOCS_INDEX_PAGE, GET_HELP_PAGE, getDocPageUrl, getDocsIndexUrl, INSTALLING_PAGE } from './doc-pages.ts'
 
 export type DocFeature =
   | 'sources'
@@ -266,30 +269,11 @@ export const DOCS: Record<DocFeature, DocInfo> = {
   },
 }
 
-/** Bundled page opened by the Help menu. */
-export const DOCS_INDEX_PAGE = 'index'
-
-/** The install guide: supported systems, installing, updates, removing the app and its data (DSK-09). */
-export const INSTALLING_PAGE = 'installing'
-
-/** How to report a problem, with Export Logs and the support and security contacts (DSK-09, Help > Get Help). */
-export const GET_HELP_PAGE = 'get-help'
-
 /**
  * Get the full documentation URL for a feature
  */
 export function getDocUrl(feature: DocFeature): string {
   return `${getNexgileDocsUrl()}${DOCS[feature].path}`
-}
-
-/** URL of the docs home page. */
-export function getDocsIndexUrl(): string {
-  return getDocPageUrl(DOCS_INDEX_PAGE)
-}
-
-/** URL of one docs page by its name (`installing`, `get-help`); the desktop app opens the bundled page in-app. */
-export function getDocPageUrl(page: string): string {
-  return `${getNexgileDocsUrl()}/${page}`
 }
 
 /** A page of the bundled docs: `<file>` in ~/.nexgile-opencode/docs/, with an optional heading anchor. */
