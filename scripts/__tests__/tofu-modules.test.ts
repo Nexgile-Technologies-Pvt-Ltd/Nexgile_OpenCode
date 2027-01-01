@@ -37,10 +37,10 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
     outputs: ['endpoint', 'port', 'admin_secret_ref', 'ca_bundle'],
   },
   // OPS-06: objects copied to the backup region (replica: where the copy is, when the cloud keeps it in another bucket)
-  'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'replica'] },
+  'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'platform_api_principal', 'replica'] },
   'kms': { inputs: ['purposes', 'replica_region'], outputs: ['key_ids', 'replica_key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
-  'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
+  'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'cdn_shared_with', 'email'], outputs: ['certificate_ids'] },
   // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
   'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
   'secrets': { inputs: ['names', 'replica'], outputs: ['secret_refs'] },
@@ -51,6 +51,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
     ],
     outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },
+  // CTL-10: an installation for one customer sends its email itself
+  'mail': { inputs: ['domain', 'zone_name', 'zone_id', 'reports_to', 'dmarc_policy', 'data_location'], outputs: ['smtp_host', 'smtp_port', 'domain', 'dmarc'] },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
   // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
@@ -125,18 +127,16 @@ const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
 /** [module, cloud] of every provider implementation written so far. */
 const providerFolders = moduleNames.flatMap(m => readdirSync(join(MODULES_DIR, m)).filter(n => n !== 'tests' && n !== '.terraform' && isDir(join(MODULES_DIR, m, n))).map(p => [m, p] as const))
 /**
- * Modules the composition (tests/compose, the shape of envs/<env>) feeds values made by other modules. On an
+ * Modules that a composition (tests/compose, the shape of envs/<env>, and single-customer) feeds values made by other modules. On an
  * environment's first apply those values (ids, ARNs) exist only after apply, so each provider folder of these
  * modules has a run that plans with such values (tests/unknown-ids): its count and for_each must not need them.
  */
-const FED_MODULES: string[] = (() => {
-  const main = join(TOFU_DIR, 'tests', 'compose', 'main.tf')
-  if (!existsSync(main)) return []
-  return blocks(readFileSync(main, 'utf-8'))
+const FED_MODULES: string[] = [join(TOFU_DIR, 'tests', 'compose', 'main.tf'), join(TOFU_DIR, 'single-customer', 'main.tf')].filter(main => existsSync(main)).flatMap(main =>
+  blocks(readFileSync(main, 'utf-8'))
     .filter(b => b.kind === 'module' && /\bmodule\./.test(b.body.replace(/^\s*#.*$/gm, '')))
-    .map(b => b.body.match(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/)?.[1] ?? '')
-    .filter(Boolean)
-})()
+    .map(b => b.body.match(/source\s*=\s*"(?:\.\.\/)+modules\/([\w-]+)(?:\/\$\{var\.cloud\})?"/)?.[1] ?? '')
+    .filter(Boolean),
+)
 const ENVS_DIR = join(TOFU_DIR, 'envs')
 const envNames = isDir(ENVS_DIR) ? readdirSync(ENVS_DIR).filter(n => isDir(join(ENVS_DIR, n))).sort() : []
 
@@ -417,7 +417,7 @@ describe('infra/tofu provider implementations and environments (static)', () => 
   })
 
   it("every environment picks each module's folder by var.cloud and locks its state", () => {
-    for (const env of envNames) {
+    for (const env of envNames.filter(e => !e.startsWith('customer-'))) {
       const dir = join(ENVS_DIR, env)
       const calls = readdirSync(dir).filter(f => f.endsWith('.tf')).flatMap(f => blocks(read(join(dir, f))).filter(b => b.kind === 'module'))
       for (const call of calls) {
@@ -428,6 +428,46 @@ describe('infra/tofu provider implementations and environments (static)', () => 
       const backend = read(join(dir, 'backend.tf'))
       expect({ env, locked: /use_lockfile\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend), encrypted: /encrypt\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend) }).toEqual({ env, locked: true, encrypted: true })
     }
+  })
+
+  // CTL-10: one customer's installation is the hosted product's modules, in one folder that both clouds share.
+  describe('an installation for one customer', () => {
+    const DIR = join(TOFU_DIR, 'single-customer')
+    const code = (path: string) => read(path).replace(/^\s*#.*$/gm, '').replace(/\s+#[^"\n]*$/gm, '')
+    const calls = (path: string) => blocks(code(path)).filter(b => b.kind === 'module')
+    const names = (path: string) => calls(path).map(b => b.body.match(/source\s*=\s*"\.\.\/(?:\.\.\/)?modules\/([\w-]+)\/\$\{var\.cloud\}"/)?.[1] ?? b.body)
+
+    it('has every module of production but those of our own people and our own deploy, and sends its email itself', () => {
+      const ours = ['access', 'ci-access', 'otel-collector', 'scheduled-job']
+      const expected = [...new Set(names(join(ENVS_DIR, 'production', 'main.tf')))].filter(n => !ours.includes(n)).concat('mail').sort()
+      expect([...new Set(names(join(DIR, 'main.tf')))].sort()).toEqual(expected)
+      for (const m of expected) for (const cloud of ['aws', 'azure']) expect({ m, cloud, there: isDir(join(MODULES_DIR, m, cloud)) }).toEqual({ m, cloud, there: true })
+    })
+
+    it('every module that an installation is made of takes its name, cust and the customer', () => {
+      for (const m of names(join(DIR, 'main.tf'))) expect({ m, takes: read(join(MODULES_DIR, m, 'variables.tf')).includes('|| can(regex("^cust[a-z0-9]{1,6}$", var.env))') }).toEqual({ m, takes: true })
+    })
+
+    for (const cloud of ['aws', 'azure']) {
+      const root = join(ENVS_DIR, `customer-${cloud}`)
+      it(`${cloud}: the folder calls the shared one, keeps each customer's state apart, and names no customer`, () => {
+        expect(calls(join(root, 'main.tf')).map(b => b.body.match(/source\s*=\s*"([^"]+)"[\s\S]*?cloud\s*=\s*"(\w+)"/)?.slice(1))).toEqual([['../../single-customer', cloud]])
+        expect(code(join(root, 'backend.tf'))).not.toMatch(/\b(bucket|region|storage_account_name|resource_group_name|subscription_id)\s*=/)
+        expect(spawnSync('git', ['check-ignore', '-q', join(root, 'customers', 'shop.tfvars')], { cwd: ROOT }).status).toBe(0)
+        expect(spawnSync('git', ['ls-files', join(root, 'customers')], { cwd: ROOT, encoding: 'utf-8' }).stdout.trim().split('\n').map(f => f.split('/').at(-1)).filter(Boolean).sort()).toEqual(['.gitignore', 'example.backend.hcl', 'example.tfvars'])
+      })
+
+      it(`${cloud}: the example that an installer copies is the one that the tests plan`, () => {
+        const squeeze = (text: string) => text.replace(/\s+/g, ' ').trim()
+        const example = squeeze(code(join(root, 'customers', 'example.tfvars')))
+        expect(example).toStartWith('customer = {')
+        expect(squeeze(code(join(root, 'tests', `${cloud}.tftest.hcl`)))).toContain(example)
+      })
+    }
+
+    it('both clouds have the same values, outputs and notes for the installer', () => {
+      for (const f of ['variables.tf', 'outputs.tf']) expect(read(join(ENVS_DIR, 'customer-azure', f))).toBe(read(join(ENVS_DIR, 'customer-aws', f)))
+    })
   })
 
   // OPS-02 step 3 and its acceptance criterion: production is made from the same modules as staging, and only
@@ -606,6 +646,15 @@ describe('infra/tofu with OpenTofu', () => {
     }, 600_000)
   }
 
+  it.skipIf(!RUN_TOFU)("single-customer: what a customer's file may not say is refused with a sentence", () => {
+    process.env.TF_VAR_cloud = 'aws' // the folder of each module hangs on it, before a test is read
+    try {
+      initValidateTest(join(TOFU_DIR, 'single-customer'), join(dataRoot, 'single-customer'), 15)
+    } finally {
+      delete process.env.TF_VAR_cloud
+    }
+  }, 600_000)
+
   it.skipIf(!RUN_TOFU)('budgets refuses to plan without monthly_budget_usd', () => {
     const dir = join(MODULES_DIR, 'budgets')
     const dataDir = join(dataRoot, 'budgets-plan')
@@ -624,14 +673,15 @@ const tfvarsKeys = (env: string) => [...read(join(COMPOSE_DIR, `${env}.tfvars`))
 
 describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
   it('feeds the modules that take other modules\' ids, so their folders are planned with ids known only after apply', () => {
-    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service']) expect(FED_MODULES).toContain(m)
+    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service', 'mail']) expect(FED_MODULES).toContain(m)
     expect(FED_MODULES).not.toContain('network')
   })
 
   it('calls every module and nothing but the modules', () => {
     const main = read(join(COMPOSE_DIR, 'main.tf'))
     const sources = [...main.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/g)].map(m => m[1])
-    expect([...new Set(sources)].sort()).toEqual(moduleNames)
+    // mail is part of an installation for one customer only (CTL-10)
+    expect([...new Set(sources)].sort()).toEqual(moduleNames.filter(m => m !== 'mail'))
     expect(blocks(main).filter(b => ['resource', 'data', 'provider'].includes(b.kind))).toEqual([])
   })
 

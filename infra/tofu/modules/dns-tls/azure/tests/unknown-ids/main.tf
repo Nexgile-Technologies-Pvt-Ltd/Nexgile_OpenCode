@@ -29,3 +29,17 @@ module "this" {
     "nexgile:cost-center" = "cloud"
   }
 }
+
+# The environment's second zone, whose names join the first one's Front Door.
+module "beside" {
+  source            = "../.."
+  env               = "staging"
+  zone_name         = "shown.example.net"
+  certificate_names = ["frames.shown.example.net"]
+  cdn_shared_with   = [module.this.certificate_ids["app.staging.example.com"]]
+
+  tags = {
+    "nexgile:owner"       = "platform"
+    "nexgile:cost-center" = "cloud"
+  }
+}
