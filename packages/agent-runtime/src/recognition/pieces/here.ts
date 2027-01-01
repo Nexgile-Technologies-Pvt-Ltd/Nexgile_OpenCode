@@ -1,6 +1,7 @@
 /** The small models on this machine as a reader of everything on a page. Nothing leaves the machine, and it costs nothing but time. */
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { NO_REPORTS } from '@nexgile/text-vectors/no-reports'
 import { behind, type OwnProcess, ownProcess } from '../../own-process/index.ts'
 import type { PiecesOrder } from './here-child.ts'
 import type { KeptPieces } from './kept.ts'
@@ -23,7 +24,7 @@ export function readerHere(folder: string, { child = CHILD, mostMs = MOST_MS, pr
       const before = new Uint8Array(4 + head.length)
       new DataView(before.buffer).setUint32(0, head.length, true)
       before.set(head, 4)
-      const answer = await readers.run(behind(before, bytes), { args: [JSON.stringify({ form, page, inside: inside ?? null, folder, threads: THREADS } satisfies PiecesOrder)], ...(signal && { signal }) })
+      const answer = await readers.run(behind(before, bytes), { args: [JSON.stringify({ form, page, inside: inside ?? null, folder, threads: THREADS } satisfies PiecesOrder)], env: NO_REPORTS, ...(signal && { signal }) })
       if (!answer.ok) return { kind: 'failed', why: answer.why === 'no_room' ? 'later' : answer.why, message: WORDS[answer.why] }
       return { kind: 'read', found: JSON.parse(answer.said) as KeptPieces, costUsd: null }
     },
