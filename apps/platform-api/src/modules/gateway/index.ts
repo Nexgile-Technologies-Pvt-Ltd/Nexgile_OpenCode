@@ -27,7 +27,7 @@
  * (packages/platform-client/src/gateway.ts).
  */
 import { hostname } from 'node:os'
-import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace } from '@nexgile/platform-client'
+import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace, writeAddress } from '@nexgile/platform-client'
 import { recordActivity } from '../../audit/activity.ts'
 import type { OAuthPrincipal, Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -273,6 +273,23 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
               tx,
             ),
           { name: 'gateway.audit_connected' },
+        ),
+      )
+    },
+    notAllowed(conn, { action, reason }) {
+      const d = conn.data
+      track(() =>
+        db.withOrg(
+          d.orgId,
+          (tx) =>
+            deps.auditSink.record(
+              {
+                action: 'authz.denied', orgId: d.orgId, actor: { type: 'user', id: d.userId }, target: { type: 'workspace', id: d.workspaceId }, outcome: 'denied', details: { action, reason },
+                requestId: typeof conn.ws.data.requestId === 'string' ? conn.ws.data.requestId : null, ip: d.from?.address ? writeAddress(d.from.address) : null, userAgent: d.from?.userAgent ?? null,
+              },
+              tx,
+            ),
+          { name: 'gateway.audit_not_allowed' },
         ),
       )
     },

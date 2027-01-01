@@ -952,7 +952,7 @@ export const AUDIT_ACTIONS = {
   'authz.denied': {
     targetType: null,
     details: z.strictObject({ action: ActionName, reason: Code }),
-    description: 'A request was refused by authorize(): the action asked for and why (not a member, role, resource).',
+    description: 'A request was refused by authorize(), or a call in an open workspace by the gateway: the action asked for and why (not a member, role, resource, only a viewer there).',
     sample: { action: 'audit.read', reason: 'role' },
   },
   'org.created': {

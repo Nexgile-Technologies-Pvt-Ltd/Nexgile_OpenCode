@@ -1,12 +1,13 @@
 # Web end-to-end tests
 
-Three Playwright suites test the web app in a real browser, in Chromium, Firefox and WebKit:
+Four Playwright suites test the web app in a real browser, in Chromium, Firefox and WebKit:
 
 | Suite | Config | What it runs against | Command |
 |---|---|---|---|
 | The stack suite (WEB-11) | `playwright.config.ts` | OPS-01's local stack (`bun run cloud:dev`): platform-api, the development sign-in, the fake GitHub, the fake model, the runner | `bun run test:e2e:web` |
 | The development-runner suite (WEB-01) | `dev-runner/playwright.config.ts` | The headless server and the web dev server, which it starts itself | `bun run test:e2e:web:dev-runner` |
 | Listening with a screen reader (#1693) | `by-ear/playwright.config.ts` | The local stack, with Orca and the browsers in a container | `bun run test:by-ear` in `apps/web` ([more](../../../docs/agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) |
+| The long walk with a strict company (#2403) | `walks/playwright.config.ts` | The local stack with real workspaces. It takes about an hour | `bun run test:walk` in `apps/web` ([more](../../../docs/security/doors-and-rules.md#the-long-walk)) |
 
 The first two use the same ports (9100, 9101, 5180), so they never run at the same time: stop the stack
 (`bun run cloud:down`) before the development-runner suite.

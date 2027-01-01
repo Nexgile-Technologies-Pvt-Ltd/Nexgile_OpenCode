@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { COWORK_RIGHTS, COWORK_THREAD_DOORS, RIGHT_IDS, RULE_DOORS, RULE_KINDS, SETTINGS_KIND_NAMES } from '@nexgile/platform-client'
 import { DOCUMENT, documentOf } from '../../infra/tests/doors-and-rules/document.ts'
+import { faultsOf, pageOf, type Tried } from '../../infra/tests/doors-and-rules/page.ts'
 import { type Door, DOOR_IDS, DOORS, DOORS_TO_COME, FIELDS, NO_COLUMN, NO_ROW, type Rule, RULE_IDS, RULES, RULES_TO_COME } from '../../infra/tests/doors-and-rules/table.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -78,7 +79,7 @@ describe('the fields', () => {
       expect([rule, compare(DOOR_IDS, Object.keys(FIELDS[rule]))]).toEqual([rule, FITS])
       for (const door of DOOR_IDS) {
         const field = FIELDS[rule][door]
-        const words = 'says' in field ? field.says : 'later' in field ? field.later : field.cannot
+        const words = 'says' in field ? field.says : field.cannot
         expect([rule, door, words.trim().length >= ('says' in field ? 5 : 20), words.includes('?')]).toEqual([rule, door, true, false])
       }
     }
@@ -87,6 +88,39 @@ describe('the fields', () => {
   test('a door or a rule that nobody names is found', () => {
     expect(compare(['api', 'ssh'], ['api'])).toEqual({ without: ['ssh'], gone: [], twice: [] })
     expect(compare(['api'], ['api', 'fax', 'api'])).toEqual({ without: [], gone: ['fax'], twice: ['api'] })
+  })
+})
+
+describe('the page of the long walk', () => {
+  const tried = (more: Partial<Tried> = {}): Tried => ({ phase: 'forbidden', rule: 'merge', door: 'page', who: 'Max', isForbidden: true, through: false, isMeanwhile: false, ...more })
+  const pageWith = (list: Tried[], read: Array<{ who: string; row: string }> = []) =>
+    pageOf({ tried: list, phases: [{ name: 'forbidden', seconds: 9 }], read, at: new Date('2099-01-02T03:04:05Z') })
+
+  test('what comes through although it is forbidden is a fault, and so is what is refused although nothing forbids it; while a rule changes only the first', () => {
+    const through = tried({ through: true })
+    const refused = tried({ isForbidden: false })
+    const all = [tried(), through, refused, tried({ isForbidden: false, through: true }), tried({ isForbidden: false, isMeanwhile: true })]
+    expect(faultsOf(all)).toEqual({ through: [through], refused: [refused] })
+  })
+
+  test('says of each field whether the door held, and names each fault', () => {
+    const good = pageWith([tried(), tried({ isForbidden: false, through: true })])
+    expect(good).toContain('1 forbidden tries, each refused; 1 allowed ones')
+    expect(good).not.toContain('What is wrong')
+    expect(good).not.toContain('mark bad')
+    const bad = pageWith([tried({ through: true }), tried({ door: 'terminal', isForbidden: false, as: 'in the workspace of Olivia' })])
+    expect(bad).toContain('1 of 1 tries came through')
+    expect(bad).toContain('1 allowed tries were refused')
+    for (const words of ['What is wrong', 'Max, in the workspace of Olivia', 'came through', 'was refused by mistake']) expect(bad).toContain(words)
+  })
+
+  test('has a column for each door and a row for each rule, and counts who was refused what', () => {
+    const page = pageWith([tried()], [{ who: 'Max <b>', row: 'merge' }, { who: 'Max <b>', row: 'merge' }])
+    expect(page.match(/<th scope="col">/g)!.length).toBeGreaterThanOrEqual(DOOR_IDS.length)
+    for (const id of RULE_IDS) expect(page).toContain(`<th scope="row">${RULES[id].title}</th>`)
+    expect(page).toContain('Max &lt;b&gt;')
+    expect(page).not.toContain('<b>')
+    expect(pageWith([])).toContain('Nobody.')
   })
 })
 

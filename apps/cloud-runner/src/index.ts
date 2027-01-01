@@ -2139,11 +2139,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     messageRules?.start()
     // CTL-1: what the budgets have to know of a chat, and the chat that ends with one
     if (spending) {
-      const { before } = spending
+      const { before, beforeRun } = spending
       spending.setEngine({
         sessionIds: () => sessionManager.sessions.keys(),
         has: sessionId => sessionManager.sessions.has(sessionId),
         connectionOf: sessionId => sessionManager.sessions.get(sessionId)?.llmConnection ?? getDefaultLlmConnection() ?? undefined,
+        newChatConnection: () => getDefaultLlmConnection() ?? undefined,
         modelOf: sessionId => {
           const chat = sessionManager.sessions.get(sessionId)
           return chat && sessionModelNow(chat)
@@ -2160,7 +2161,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
         look: () => { void sessionManager.goOnAfterBudget() },
       })
-      setTurnBudgets(before)
+      setTurnBudgets(before, beforeRun)
       setVoiceMeter(spending.voice)
     }
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)

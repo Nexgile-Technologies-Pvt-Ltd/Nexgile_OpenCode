@@ -5,5 +5,5 @@ export { keepTurnPersonsIn, personsBehind, turnPersonOf } from './session-manage
 export type { ComputerAnswer, ComputerAsk, ComputersHost } from './session-manager/computers'
 export type { DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from './session-manager/databases'
 export type { RepositoryWikiAnswer, RepositoryWikiHost, RepositoryWikiQuestion } from './session-manager/repository-wiki'
-export { setTurnBudgets } from './session-manager/budget-end'
+export { setTurnBudgets, type RunBudgets } from './session-manager/budget-end'
 export { sessionModelNow } from './session-manager/mini-completion'

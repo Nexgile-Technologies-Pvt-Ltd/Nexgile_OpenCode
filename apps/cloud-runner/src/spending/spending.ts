@@ -2,12 +2,14 @@
  * Budgets in money in a workspace (CTL-1, docs/cloud/budgets.md, "In a workspace"): the gate in front of the models (`gate.ts`) put together with who asks
  * (the engine), what a model costs (`prices.ts`), what is reported (`telemetry/usage.ts`) and the platform.
  */
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { BudgetEndNotice } from '@nexgile/core/types'
 import type { BudgetEnd } from '@nexgile/platform-client'
 import { RunnerSpendResponse, type RunnerSpendState, type SpendPayer } from '@nexgile/platform-client/internal'
 import { temporaryConnection } from '@nexgile/shared/agent/key-broker'
 import type { VoiceMeter } from '@nexgile/server-core/services'
+import type { RunBudgets } from '@nexgile/server-core/sessions'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import type { AskedRequest, SpendPass } from '../key-proxy/proxy.ts'
@@ -33,6 +35,8 @@ export interface SpendingEngine {
   has: (sessionId: string) => boolean
   connectionOf: (sessionId: string) => string | undefined
   modelOf: (sessionId: string) => string | undefined
+  /** The connection that a chat takes for which nobody chose one. */
+  newChatConnection: () => string | undefined
   /** Whose budget a chat's work counts for, and as what. */
   spendingOf: (sessionId: string) => { payer: string | null; work: Who['work'] }
   isWorking: (sessionId: string) => boolean
@@ -77,6 +81,8 @@ export interface Spending {
   onHeartbeat: (spend: RunnerSpendState | undefined) => void
   /** Before a turn: the budget that is at its end for whoever it works for. `isAskedAgain`: a person says that there is more now. */
   before: (sessionId: string, isAskedAgain?: boolean) => Promise<BudgetEndNotice | null>
+  /** Before a run of an automation has a chat (`RunBudgets`). */
+  beforeRun: RunBudgets
   /** For recordings that the runner sends to a provider itself. */
   voice: VoiceMeter
   /** The turns that were over when the runner stopped are counted: what is left of it was in none of them. */
@@ -84,6 +90,9 @@ export interface Spending {
   stop: () => Promise<void>
 }
 
+/** A run of an automation that has no chat yet: `to-begin:<id of the automation>:<its own id>`. */
+const RUN = 'to-begin:'
+const automationIn = (agent: string): string => `automation:${agent.slice(RUN.length, agent.lastIndexOf(':'))}`
 const isPayer = (value: string | null): value is NonNullable<SpendPayer> => value !== null && /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|run:[0-9a-f-]{36}|automation:[A-Za-z0-9_-]{1,100})$/i.test(value)
 
 export function createSpending(o: SpendingOptions): Spending {
@@ -100,6 +109,7 @@ export function createSpending(o: SpendingOptions): Spending {
   const whoOf = (agent: string): Who & { sessionId: string | null } => {
     const speaker = speakerOf(agent)
     if (speaker !== undefined) return { payer: isPayer(speaker) ? speaker : null, work: 'transcription', sessionId: null }
+    if (agent.startsWith(RUN)) return { payer: isPayer(automationIn(agent)) ? automationIn(agent) : null, work: 'automation', sessionId: null }
     const typist = typistOf(agent)
     if (typist !== undefined) return { payer: isPayer(typist) ? typist : null, work: isOtherWork(agent) ? 'other' : 'typing', sessionId: null }
     const sessionId = sessionOf(agent)
@@ -223,6 +233,17 @@ export function createSpending(o: SpendingOptions): Spending {
     async before(sessionId, isAskedAgain) {
       const end = await gate.before(sessionId, priceOf(connectionOf(engine?.connectionOf(sessionId)), engine?.modelOf(sessionId) ?? null), undefined, isAskedAgain)
       return end && noticeOf(sessionId, end)
+    },
+    async beforeRun({ automationId, connection: slug, model }) {
+      if (!gate.mayCount()) return null
+      const agent = `${RUN}${automationId}:${randomUUID()}`
+      const connection = connectionOf(slug ?? engine?.newChatConnection())
+      try {
+        const end = await gate.before(agent, priceOf(connection, model ?? connection?.defaultModel ?? null))
+        return end && noticeOf(agent, end)
+      } finally {
+        gate.forget(agent)
+      }
     },
     async pass({ sessionId: agent, connectionSlug, method, path, body, encoding }, signal) {
       // the limit of a task holds whether the organisation keeps budgets or not

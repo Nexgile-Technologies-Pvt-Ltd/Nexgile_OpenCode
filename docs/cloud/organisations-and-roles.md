@@ -187,7 +187,8 @@ the binder treats it like any denial. Every denial (404 or 403) rolls the transa
 `details: { action, reason }`, and counts `authz_decisions_total{action,allowed="false"}`. A non-member's denial
 is written without `org_id` (the organisation may not exist) and with `target_id` set to the organisation id; a
 member's denial belongs to the organisation. On-call answers "why can't this person do X" from that person's
-`authz.denied` rows. OPS-04 alerts when one person's `authz.denied` rows exceed 100 in 10 minutes (probing).
+`authz.denied` rows. A call that the gateway refuses in an open workspace, because the person's roles lack the right
+or they are only a viewer there, is such a row too, once for each right and connection. OPS-04 alerts when one person's `authz.denied` rows exceed 100 in 10 minutes (probing).
 
 `authorize()` costs one indexed membership read: p95 under 0.5 ms locally on 1,000 organisations and 20,000
 memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it; the limit is 2 ms).

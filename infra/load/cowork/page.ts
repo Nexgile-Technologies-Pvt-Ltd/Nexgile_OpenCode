@@ -33,14 +33,14 @@ export function linesOf({ size, quiet, troubles, leaks, answersRead }: CoworkRun
   ]
 }
 
-const safe = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-const table = (head: readonly string[], rows: ReadonlyArray<readonly string[]>): string =>
+export const safe = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+export const table = (head: readonly string[], rows: ReadonlyArray<readonly string[]>): string =>
   `<div class="scroll"><table><thead><tr>${head.map(one => `<th scope="col">${safe(one)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${safe(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-const part = (title: string, body: string): string => `<section><h2>${safe(title)}</h2>${body}</section>`
+export const part = (title: string, body: string): string => `<section><h2>${safe(title)}</h2>${body}</section>`
 
 const wide = (title: string, body: string): string => part(title, body).replace('<section>', '<section class="wide">')
 
-const STYLE = `
+export const STYLE = `
 :root{color-scheme:light dark;--page:light-dark(#eef2f3,#101415);--card:light-dark(#fff,#181d1f);--line:light-dark(#dfe5e7,#2b3336);--text:light-dark(#14191b,#e9eef0);--quiet:light-dark(#566165,#a3afb3);
 --good:light-dark(#0b6b4a,#7fd6b1);--good-back:light-dark(#e3f5ec,#143528);--bad:light-dark(#9a4a00,#ffc48a);--bad-back:light-dark(#fdeedd,#3b2512)}
 *{box-sizing:border-box}body{margin:0;padding:28px;background:var(--page);color:var(--text);font:15px/1.5 system-ui,sans-serif}header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between;margin:0 0 16px}
