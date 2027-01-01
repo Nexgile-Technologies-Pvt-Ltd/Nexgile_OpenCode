@@ -56,7 +56,8 @@ answers `409` with `head_moved` to whoever asks for more of the older one.
 - **Keys**, while the focus is on the page and in no field, so that no letter that somebody types is taken as an order: `J` the next file, `K` the one
   before, `R` read or unread, and those with which a review is [written](review-pull-requests.md#with-the-keys-alone).
 - The address keeps the file and the lines (`#src%2Ftotal.ts:42-43`): it can be sent to somebody, and Back leads to the place before.
-- What the [automatic review](automatic-review.md) found stands at its lines.
+- What the [automatic review](automatic-review.md) found stands at its lines. **What to look at** names it once more and says how the review stands: what was read, that
+  nothing was found, that it is read now, or why it was left out. **Review again** there has it read once more.
 - The text of a pull request comes from outside: HTML in it is shown as letters, a picture in it is a link, and a link whose words name another
   address than its own says where it goes.
 

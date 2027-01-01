@@ -277,7 +277,7 @@ test.describe('with the account of the person at GitHub', () => {
       const finding = {
         side: 'new', code: 'const v = await voucherOf(id)', category: 'correctness', reason: 'A voucher that ran out is taken.', failure: 'Somebody pays too little.', suggestion: null, status: 'open', statusAt: at, solvedSha: null, url: null, fix: null,
       } as const
-      const answer: PullRequestReviewAnswer = {
+      let answer: PullRequestReviewAnswer = {
         repositoryId: shop!.id, isOn: true,
         review: {
           id: randomUUID(), prNumber: number, headSha: head, status: 'completed', step: 'write', reason: null, summary: 'Rounds once.', counts: null, notRead: [], model: null, costUsd: 0.01, maxCostUsd: 1, hostError: null, createdAt: at, finishedAt: at,
@@ -306,6 +306,36 @@ test.describe('with the account of the person at GitHub', () => {
       await expect(page.locator('[data-merge-against] li')).toHaveText([en('web.pullRequests.merge.against.mustBeFixed_one')])
       await expect(page.locator('[data-merge-now]')).toBeEnabled()
       await inBothThemes(page, 'findings-merge')
+
+      // that nothing was found, that a limit left it out, and that it is read now are three sentences; a press has it read once more (#2296)
+      const stands = page.locator('[data-review-stands]')
+      const again = page.locator('[data-review-again]')
+      answer = { ...answer, findings: [], review: { ...answer.review!, counts: { must: 0, should: 0, note: 0, solved: 0, dropped: 0, files: 6, filesRead: 5, lines: 40 } } }
+      await openPage(page, org, shop!, number)
+      await expect(stands).toContainText(en('cloud.review.nothing'))
+      await expect(stands).toContainText(head.slice(0, 7))
+      answer = { ...answer, review: { ...answer.review!, status: 'skipped', reason: 'pr_cost_limit', counts: null } }
+      await openPage(page, org, shop!, number)
+      await expect(stands).toContainText(en('cloud.review.why.limitPullRequest'))
+      await expect(stands).not.toContainText(en('cloud.review.nothing'))
+      await inBothThemes(page, 'review-left-out')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.locator('[data-show-order]').click()
+      await again.scrollIntoViewIfNeeded()
+      expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await expectNoSidewaysScroll(page, 'how the review stands at 390 px')
+      await shot(page, 'review-left-out-390')
+      await page.setViewportSize(WIDE)
+      const asked: unknown[] = []
+      await page.route('**/api/v1/orgs/*/review/pull-request/again', (route) => {
+        asked.push(route.request().postDataJSON())
+        answer = { ...answer, review: { ...answer.review!, status: 'queued', reason: null, finishedAt: null } }
+        return route.fulfill({ status: 202, json: { queued: true } })
+      })
+      await again.click()
+      await expect(stands).toContainText(en('cloud.review.now.waits'))
+      await expect(again).toHaveCount(0)
+      expect(asked).toEqual([{ repositoryId: shop!.id, number }])
     } finally {
       await setFlag('cloud.auto_review', '--remove-allow-org', org.slug)
     }

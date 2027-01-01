@@ -84,7 +84,7 @@ Owners and Admins see all repositories. Everybody else sees those of the workspa
 ## When it reviews
 
 - A pull request is opened, gets new commits, or stops being a draft; drafts too, where the repository's settings say so.
-- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile. This works for a draft too, and reads the whole change once more.
+- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile: on the [page of the pull request](read-pull-requests.md), or on the card of a thread. This works for a draft too, and reads the whole change once more.
 
 A newer commit ends the review of the older one. A pull request that is closed, or becomes a draft again, ends it too.
 
