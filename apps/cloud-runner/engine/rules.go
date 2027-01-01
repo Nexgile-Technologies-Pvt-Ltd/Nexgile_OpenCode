@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,6 +24,18 @@ func notAllowed(what, why string) string {
 }
 
 type rule func(body []byte) string
+
+// read reads what the rules look at. A body that has something else in such a place is refused: Docker may be less strict, and
+// would do what no rule has seen.
+func read(body []byte, v any) string {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return ""
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		return "The request cannot be read: " + err.Error()
+	}
+	return ""
+}
 
 var rules = []struct {
 	path *regexp.Regexp
@@ -57,6 +70,9 @@ type container struct {
 		CapAdd     []string
 		Devices    []json.RawMessage
 		Binds      []string
+		// `--cgroupns` and `--security-opt`
+		CgroupnsMode string
+		SecurityOpt  []string
 		// `--device-cgroup-rule`, and an empty list for `--security-opt systempaths=unconfined`
 		DeviceCgroupRules          []string
 		MaskedPaths, ReadonlyPaths *[]string
@@ -72,9 +88,8 @@ var machineRights = []string{"ALL", "SYS_ADMIN", "SYS_MODULE", "SYS_RAWIO", "SYS
 
 func containerRule(body []byte) string {
 	var c container
-	if json.Unmarshal(body, &c) != nil {
-		// The engine says what is wrong with it
-		return ""
+	if why := read(body, &c); why != "" {
+		return why
 	}
 	h := &c.HostConfig
 	if h.Privileged {
@@ -90,6 +105,9 @@ func containerRule(body []byte) string {
 		if paths != nil && len(*paths) == 0 {
 			return notAllowed("--security-opt systempaths=unconfined", "The container could change the machine that all containers of the workspace share.")
 		}
+	}
+	if h.CgroupnsMode == "host" && slices.ContainsFunc(h.SecurityOpt, func(o string) bool { return strings.HasPrefix(o, "writable-cgroups") }) {
+		return notAllowed("--security-opt writable-cgroups with --cgroupns=host", "The container could stop all others and take their memory.")
 	}
 	for _, right := range h.CapAdd {
 		if slices.Contains(machineRights, strings.TrimPrefix(strings.ToUpper(right), "CAP_")) {
@@ -120,7 +138,10 @@ func containerRule(body []byte) string {
 
 func execRule(body []byte) string {
 	var e struct{ Privileged bool }
-	if json.Unmarshal(body, &e) == nil && e.Privileged {
+	if why := read(body, &e); why != "" {
+		return why
+	}
+	if e.Privileged {
 		return notAllowed("docker exec --privileged", "The command would have the rights of the machine that all containers of the workspace share.")
 	}
 	return ""
@@ -128,19 +149,31 @@ func execRule(body []byte) string {
 
 func volumeRule(body []byte) string {
 	var v struct{ DriverOpts map[string]string }
-	if json.Unmarshal(body, &v) != nil {
-		return ""
+	if why := read(body, &v); why != "" {
+		return why
 	}
 	return optionsRule(v.DriverOpts)
 }
 
-// optionsRule: a volume of the kind "local" may be a folder of the machine, or a disk
+// optionsRule: a volume of the kind "local" is what `mount` makes of its options: a folder of the machine, or a file system of
+// any type, and some types show the machine without naming a folder (proc, hostfs).
 func optionsRule(options map[string]string) string {
-	device := options["device"]
-	if device == "" || options["type"] == "tmpfs" {
+	kind, device := options["type"], options["device"]
+	// With it the type does not count
+	if slices.ContainsFunc(strings.Split(options["o"], ","), func(o string) bool { return o == "bind" || o == "rbind" }) {
+		if device == "" {
+			return ""
+		}
+		if !strings.HasPrefix(device, "/") {
+			// Docker's own folder, from which it begins
+			device = "/" + device
+		}
+		return folderRule(device)
+	}
+	if kind == "" || kind == "tmpfs" {
 		return ""
 	}
-	return folderRule(device)
+	return notAllowed("a volume of the type "+kind, "A volume is one of Docker's own, of the type tmpfs, or a folder of the project (type=none, o=bind).")
 }
 
 // The folders of the machine's own, and those that are not the ones that the person sees
@@ -158,11 +191,28 @@ func folderRule(from string) string {
 	if why := placeRule(folder); why != "" {
 		return why
 	}
-	// What a link in the project leads to
-	if real, err := filepath.EvalSymlinks(folder); err == nil && real != folder && real != dockerSocket {
-		return placeRule(real)
+	// Docker takes the path as it is from a volume, and without its `..` from a container
+	for _, p := range []string{folder, from} {
+		if real := leadsTo(p); real != folder && real != dockerSocket {
+			if why := placeRule(real); why != "" {
+				return why
+			}
+		}
 	}
 	return ""
+}
+
+// leadsTo is where a path ends behind the links in it. Docker makes what is not there yet.
+func leadsTo(p string) string {
+	rest := ""
+	for at := p; at != ""; {
+		if real, err := filepath.EvalSymlinks(at); err == nil {
+			return path.Join(real, rest)
+		}
+		i := strings.LastIndex(at, "/")
+		at, rest = at[:i], path.Join(at[i+1:], rest)
+	}
+	return path.Clean(p)
 }
 
 func placeRule(folder string) string {
