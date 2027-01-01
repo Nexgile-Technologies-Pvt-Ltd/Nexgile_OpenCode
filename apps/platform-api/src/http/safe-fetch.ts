@@ -326,7 +326,8 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions): Pr
       res = await doFetch(url.href, {
         method,
         headers,
-        ...(body !== undefined ? { body } : {}),
+        // the browser's types, which the web app's tests read this file with, know fewer kinds of bytes
+        ...(body !== undefined ? { body: body as RequestInit['body'] } : {}),
         redirect: 'manual',
         signal,
       })
