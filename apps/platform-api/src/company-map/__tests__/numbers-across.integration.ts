@@ -13,7 +13,8 @@ setDefaultTimeout(120_000)
 type Content = Record<string, unknown>
 let m: CompanyWorld
 const PERSON = { kind: 'person', ref: 'The head of finance' }
-const fieldsWith = (more: Content): Content => ({ ...(WORDS.object('x').fields as Content), ...more })
+/** What tables are brought together by says that it may be used for that. */
+const fieldsWith = (more: Content): Content => ({ ...(WORDS.object('x').fields as Content), number: { type: 'string', title: 'Number', agents_may: ['show', 'join'] }, customer: { type: 'string', title: 'Customer', agents_may: ['show', 'join'] }, ...more })
 const CUSTOMER = { in: { crm: { object: 'account', key: 'number' }, erp: { object: 'kna1', key: 'number' } }, leading: 'crm', leads: { amount: 'erp' }, source: [from('crm'), from('erp')] }
 const across = (formula: string, more: Content = {}): Content => ({ object: undefined, thing: 'customer', day: undefined, formula, source: PERSON, ...more })
 
@@ -97,7 +98,7 @@ test('nobody writes a number about a source that they may not ask, and hears not
 
 test('what is wrong with a number is said while somebody writes it, with the links and things around it', async () => {
   const problems = async (id: string, content: Content) => (await m.add(`number/${id}`, content, m.owner)).problems.map(({ path, message }) => `${path.join('.')}: ${message}`)
-  await m.addApproved('object/invoice', { source: from('erp', 'dbo.INVOICES') }, m.owner)
+  await m.addApproved('object/invoice', { source: from('erp', 'dbo.INVOICES'), fields: fieldsWith({}) }, m.owner)
   expect(await problems('late', across('sum(invoice.amount)'))).toEqual([])
   expect(await problems('by-region', across('sum(invoice.amount, region == "North")'))).toEqual(['formula: No link of the map leads from "Object invoice" to "Object account". Draw one. So "sum" cannot be worked out with fields of both.'])
   await m.addApproved('link/invoice-customer', { from: { object: 'invoice', fields: ['customer'] }, to: { thing: 'customer' }, many: 'from', source: from('erp') }, m.owner)
