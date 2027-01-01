@@ -12,6 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { serversPath } from '../address.ts'
 import type { Connection, Servers } from '../words.ts'
 import { BackToList } from './AddServer.tsx'
@@ -57,6 +58,7 @@ function One({ area, connection, servers, known, onLeave }: { area: AreaOfMe; co
   const { t } = useTexts()
   const { voice, client } = useConsole()
   const leadOn = useWayOn()
+  const { open, send } = useSaw(connection.change)
   const mayChange = connection.from === 'page' && servers.canSave && maySee({ needs: 'mcp_servers.save' }, area.roles)
   const mayLook = maySee({ needs: 'mcp_servers.look_again' }, area.roles)
   /** The change that the form began with, or that it has made itself. */
@@ -93,9 +95,10 @@ function One({ area, connection, servers, known, onLeave }: { area: AreaOfMe; co
               title={t('mcp.remove.title', { name: visible(connection.name) })}
               confirm={t('mcp.remove')}
               reasonLabel={t('changes.reason')}
+              onOpen={open}
               send={(reason) => {
                 onLeave(true)
-                return client('settings.back', { params: { area: area.id, name: `connections.${connection.name}` }, body: { to: 0, replaces: connection.change, reason } }).catch((error: unknown) => {
+                return send((replaces) => client('settings.back', { params: { area: area.id, name: `connections.${connection.name}` }, body: { to: 0, replaces, reason } })).catch((error: unknown) => {
                   if (error instanceof ApiError) onLeave(false)
                   throw error
                 })

@@ -19,6 +19,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type Draft, draftOf, formOf, type Held, type HeldSecret, IN_CHANNELS, isSame, OVER_SOCKET, problemsOf, type ProgramForm, secretsOf, settingsOf } from '../form.ts'
 import { Agreement } from './Agreement.tsx'
 import { AnswersThere } from './AnswersThere.tsx'
@@ -204,15 +205,17 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   )
   const done = useRef<Pick<Saved, 'state'> | null>(null)
   const sent = useRef<number | null>(null)
+  /** Behind the dialog nobody reads that somebody was faster: then the Runtime refuses, the dialog says it, and the next press saves over it. */
+  const saw = useSaw(number)
   const send = async (reason: string): Promise<void> => {
     done.current = null
-    sent.current = number
+    sent.current = saw.saw
     const params = { area: area.id, channel }
     try {
       if (isOnlySecret) {
         for (const [secret, value] of Object.entries(own)) await client('channels.put_secret', { params: { ...params, secret }, body: { value } }).catch((error: unknown) => { throw ofSecret(error, secret) })
         done.current = { state: 'changed' }
-      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, named, replaces: number, reason, ...(isNew && held.agreement && { agrees }) } })
+      } else done.current = await saw.send((replaces) => client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, named, replaces, reason, ...(isNew && held.agreement && { agrees }) } }))
     } catch (error) {
       if (error instanceof ApiError) sayAt(error)
       throw error
@@ -370,6 +373,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
               reasonLabel={isOnlySecret ? null : t('changes.reason')}
               mayOpen={isReady}
               onOpen={() => {
+                saw.open()
                 done.current = null
                 setAsks(does)
               }}

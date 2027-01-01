@@ -10,6 +10,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import type { Connection, ModelsOfArea } from '../draft.ts'
 import type { Open } from '../open-edit.ts'
 import { type Draft, draftOf, isSameDraft, leadsElsewhere, newLabels, ownPartsOf, placeFields, signsInOtherwise, valueOf, withNamed } from '../provider.ts'
@@ -98,16 +99,17 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
   )
   const done = useRef<Saved | null>(null)
   const sent = useRef({ replaces: null as number | null, isOnlyKey: false })
+  /** Behind the dialog nobody reads that somebody was faster: then the Runtime refuses, the dialog says it, and the next press saves over it. */
+  const saw = useSaw(held.change)
   const send = async (reason: string): Promise<void> => {
     done.current = null
-    // the one that stands on the page now: whoever has read that somebody was faster saves over it
-    sent.current = { replaces: held.change, isOnlyKey }
+    sent.current = { replaces: saw.saw, isOnlyKey }
     const params = { area: area.id, connection: name }
     try {
       if (isOnlyKey) {
-        await client('models.give_key', { params, body: { keys: own, seen: held.change } })
+        await saw.send((seen) => client('models.give_key', { params, body: { keys: own, seen } }))
         done.current = { state: 'changed', number: held.change, proposal: null, key: 'kept' }
-      } else done.current = await client('models.save_connection', { params, body: { value: valueOf(draft!), keys: hasKeys ? own : null, replaces: held.change, reason } })
+      } else done.current = await saw.send((replaces) => client('models.save_connection', { params, body: { value: valueOf(draft!), keys: hasKeys ? own : null, replaces, reason } }))
     } catch (error) {
       if (error instanceof Error && 'fields' in error) say(draft, error as NonNullable<Failure['error']>)
       throw error
@@ -165,7 +167,10 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
           confirm={t('connect.save.now')}
           reasonLabel={isOnlyKey ? null : t('changes.reason')}
           mayOpen={() => check(draft, needsKeys ? parts.filter((part) => !Object.hasOwn(own, part)) : [])}
-          onOpen={() => (done.current = null)}
+          onOpen={() => {
+            saw.open()
+            done.current = null
+          }}
           send={send}
           failed={(failure) => (
             <div className="space-y-3">

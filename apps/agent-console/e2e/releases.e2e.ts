@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -234,25 +235,30 @@ test('two releases that nobody can compare here: the page and the dialog say why
   await expect(region(page, 'What it does that the one before did not').getByRole('alert')).toHaveText('One of the two releases cannot be read any more, so nobody can say what is different.')
 })
 
-test('another operator is faster: nothing is replaced that this person has not seen', async ({ browser, bench }) => {
-  await bench.tell('bookings', { area: 'river', limit: LIMIT('5000.00') })
-  const { releaseId: mine } = await bench.tell('bookingRelease', { area: 'river', limit: LIMIT('8000.00') })
-  const { releaseId: theirs } = await bench.tell('bookingRelease', { area: 'river', limit: LIMIT('9000.00') })
+for (const [when, area] of [['in the moment of the click', 'river'], ['while the question stands there', 'delta']] as const) test(`another operator is faster, ${when}: nothing is replaced that this person has not seen`, async ({ browser, bench }) => {
+  await bench.tell('bookings', { area, limit: LIMIT('5000.00') })
+  const { releaseId: mine } = await bench.tell('bookingRelease', { area, limit: LIMIT('8000.00') })
+  const { releaseId: theirs } = await bench.tell('bookingRelease', { area, limit: LIMIT('9000.00') })
   const [one, two] = await Promise.all([browser.newContext(), browser.newContext()])
-  const page = await open(bench, one, 'river', `/${mine}`)
+  const page = await open(bench, one, area, `/${mine}`)
   await main(page).getByRole('button', { name: /^Activate/ }).click()
   await dialog(page).getByLabel('Why?').fill('Mine')
-  // the page would find out by itself within seconds; here the other one comes in the moment of the click
-  await page.route('**/releases?only=active*', (route) => route.abort())
-  const other = await open(bench, two, 'river', `/${theirs}`, ['operator'], 'Mia')
+  // the page finds out by itself within seconds, also behind the dialog; in the moment of the click it does not know yet
+  if (area === 'river') await page.route('**/releases?only=active*', (route) => route.abort())
+  const other = await open(bench, two, area, `/${theirs}`, ['operator'], 'Mia')
   await main(other).getByRole('button', { name: /^Activate/ }).click()
   await confirm(other, 'Theirs', 'Activate now')
   await expect(region(other, 'Release')).toContainText('Activated by')
+  if (area === 'delta') {
+    await page.waitForResponse(async (one) => one.url().includes('releases?only=active') && (await one.text()).includes(theirs), { timeout: 40_000 })
+    await settled(page)
+    await expect(dialog(page)).toContainText(/Before: At most EUR\s5,000\.00.*After: At most EUR\s8,000\.00/s)
+  }
   await dialog(page).getByRole('button', { name: 'Activate now' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText('Somebody else was faster: another release is active now.')
   await expect(dialog(page).getByLabel('Why?')).toHaveValue('Mine')
   await expectAccessible(page)
-  expect(((await (await page.request.get(`${bench.address}/api/v1/areas/river/releases?only=active`)).json()) as { releases: Array<{ id: string }> }).releases[0]!.id).toBe(theirs)
+  expect(((await (await page.request.get(`${bench.address}/api/v1/areas/${area}/releases?only=active`)).json()) as { releases: Array<{ id: string }> }).releases[0]!.id).toBe(theirs)
   await page.unroute('**/releases?only=active*')
   await expect(dialog(page)).toContainText(/Before: At most EUR\s9,000\.00.*After: At most EUR\s8,000\.00/s, { timeout: 15_000 })
   await dialog(page).getByRole('button', { name: 'Activate now' }).click()

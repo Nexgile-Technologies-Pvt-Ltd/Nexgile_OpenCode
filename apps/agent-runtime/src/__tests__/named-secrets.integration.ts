@@ -365,6 +365,19 @@ describe('Two at once', () => {
     expect(taken.map(({ status }) => status)).toEqual([200, 200, 200])
     expect((await history('race')).filter((what) => what === 'renewed')).toHaveLength(1)
   })
+  test('a new value that waits goes only with whoever has seen that one (#2215)', async () => {
+    await make('thrown', 'v-0')
+    const first = await put('thrown', 'v-1')
+    expect(await api('POST', `/secrets/thrown/drop?id=${first.id}`)).toMatchObject({ status: 200 })
+    const second = await put('thrown', 'v-2', {}, max)
+    expect(await api('POST', `/secrets/thrown/drop?id=${first.id}`)).toMatchObject({ status: 409, error: { reason: 'waits_already' } })
+    expect((await get('thrown')).next).toMatchObject({ id: second.id })
+    expect(await api('POST', `/secrets/thrown/drop?id=${second.id}`)).toMatchObject({ status: 200 })
+    expect(await api('POST', `/secrets/thrown/drop?id=${second.id}`)).toMatchObject({ status: 409, error: { reason: 'nothing_waits' } })
+    // a program that names none throws away whichever waits
+    await put('thrown', 'v-3')
+    expect(await api('POST', '/secrets/thrown/drop')).toMatchObject({ status: 200 })
+  })
   test('two who change what it is for: the second one has not seen the newest', async () => {
     const { change } = await get('race')
     const answers = await Promise.all([ada, max].map((who, at) => api('PUT', '/secrets/race', { about: `Text ${at}`, replaces: change, ...why }, who)))

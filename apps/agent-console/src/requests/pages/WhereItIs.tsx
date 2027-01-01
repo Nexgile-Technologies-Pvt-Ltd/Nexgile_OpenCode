@@ -15,6 +15,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type Decision, DECISIONS, type Find, type LookedPlace, madeIn } from '../words.ts'
 import { CopyLink, LookAgain, NotDone, type PartProps, Refused, Step } from './RequestPage.tsx'
 
@@ -58,9 +59,11 @@ function OnePlace({ area, request, at, refresh, place: one, mayDecide }: PartPro
   const isDecided = what === 'delete' || what === 'correct'
   const parts = (['found', 'delete', 'gone', 'right', 'stays', 'not_them'] as const).filter((is) => found[is] > 0 && (is !== 'found' || isDecided))
   const isMany = mayDecide && found.found > 1 && state === 'looked'
+  /** Everything that this person has seen here, and nothing that another search has found since they opened the question. */
+  const saw = useSaw(version)
   // over once the request is known as it is now, see `send` below
   const all = (as: Decision) => async () => {
-    await client('person_requests.decide', { params: { area: area.id, request: number }, body: { version, place, ids: null, as } })
+    await saw.send((version) => client('person_requests.decide', { params: { area: area.id, request: number }, body: { version, place, ids: null, as } }))
     await refresh()
   }
   return (
@@ -79,7 +82,7 @@ function OnePlace({ area, request, at, refresh, place: one, mayDecide }: PartPro
             <ReasonDialog
               key={as} confirmLook={as === 'delete' ? 'danger' : 'main'} label={t(`requests.all.${as as 'delete' | 'right' | 'stays'}`, { number: count(found.found) })} named={`${t(`requests.all.${as as 'delete' | 'right' | 'stays'}`, { number: count(found.found) })}: ${name}`}
               title={t(`requests.all.${as as 'delete' | 'right' | 'stays'}.title`, { count: found.found, number: count(found.found), place: name })} confirm={t(`requests.do.${as}`)} reasonLabel={null}
-              send={all(as)} failed={(failure) => <NotDone {...failure} />} refresh={refresh} at={at} hasArrived={() => found.found === 0}
+              onOpen={saw.open} send={all(as)} failed={(failure) => <NotDone {...failure} />} refresh={refresh} at={at} hasArrived={() => found.found === 0}
               said={() => t('requests.decided')} onDone={refresh} goesAway={() => document.querySelector<HTMLElement>(`[data-place="${place}"] h3`)}
             >
               {as === 'delete' && <p className="text-label">{t('requests.delete.more')}</p>}
@@ -105,10 +108,11 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
   }
   const act = useActWith({ ...known, refresh: both }, { unsure: 'requests.unsure', refused: (error) => <Refused error={error} /> })
   // it is over once the request is known as it is now: the next decision names that state, and would be refused otherwise as if somebody else had been faster
-  const send = (id: string, as: Decision | 'found') => async () => {
-    await client('person_requests.decide', { params: { area: area.id, request: request.number }, body: { version: request.version, place, ids: [id], as } })
+  const send = (id: string, as: Decision | 'found', version = request.version) => async () => {
+    await client('person_requests.decide', { params: { area: area.id, request: request.number }, body: { version, place, ids: [id], as } })
     await refresh()
   }
+  const saw = useSaw(request.version)
   const focusOn = (id: string): void => [...(list.current?.querySelectorAll<HTMLElement>('[data-find]') ?? [])].find((row) => row.dataset.find === id)?.querySelector<HTMLElement>('[tabindex]')?.focus()
   const { data } = known
   return (
@@ -133,7 +137,7 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
                       {mayDecide && what !== null && state === 'found' && DECISIONS[request.what].map((as) => (as === 'delete' ? (
                         <ReasonDialog
                           key={as} confirmLook="danger" label={t('requests.do.delete')} named={`${t('requests.do.delete')}: ${name}`} title={t('requests.delete.title', { name })} confirm={t('requests.do.delete')} reasonLabel={null}
-                          send={send(id, as)} failed={(failure) => <NotDone {...failure} />} refresh={() => void both()} at={known.at} hasArrived={() => state !== 'found'}
+                          onOpen={saw.open} send={() => saw.send((version) => send(id, as, version)())} failed={(failure) => <NotDone {...failure} />} refresh={() => void both()} at={known.at} hasArrived={() => state !== 'found'}
                           said={() => t('requests.decided')} onDone={() => void both()} goesAway={() => [...(list.current?.querySelectorAll<HTMLElement>('[data-find]') ?? [])].find((row) => row.dataset.find === id)?.querySelector<HTMLElement>('[tabindex]') ?? null}
                         >
                           <p className="text-label">{t(place === 'cases' ? 'requests.delete.case' : 'requests.delete.more')}</p>

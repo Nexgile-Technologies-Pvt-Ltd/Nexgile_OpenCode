@@ -46,7 +46,7 @@ export function KeyCard({ area, one, at, refresh }: CardProps) {
   const drop = async (): Promise<void> => {
     setState('busy')
     try {
-      await client('secrets.drop', { params: { area: area.id, secret: one.name } })
+      await client('secrets.drop', { params: { area: area.id, secret: one.name }, query: { ...(next && { id: next.id }) } })
       await again()
       setState('dropped')
       focusOn(toHeading)

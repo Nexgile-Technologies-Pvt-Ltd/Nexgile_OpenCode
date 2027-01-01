@@ -882,12 +882,17 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'Nothing of what waits ever answers. The next change builds on what answers now. For the owner of the base.',
     params: BasePath,
-    body: z.strictObject({ note: reason('is missing: say why, so that whoever brought the documents knows what to change') }),
+    body: z.strictObject({
+      note: reason('is missing: say why, so that whoever brought the documents knows what to change'),
+      /** The newest version that the owner has looked at. When another one has come since, nothing is refused. Left out: whatever waits. */
+      version: z.int().min(1).max(2_147_483_647).optional(),
+    }),
     answer: Version,
     errors: ['conflict'],
     async handle(ctx) {
       personOf(ctx.caller)
-      const version = await asked(ctx.runtime.bases.refuse(...at(ctx), ctx.body.note))
+      const { note: said, version: seen } = ctx.body
+      const version = await asked(ctx.runtime.bases.refuse(...at(ctx), said, { ...(seen !== undefined && { seen }) }))
       return (await versionsOf(ctx, [version], version.number))[0]!
     },
   }),

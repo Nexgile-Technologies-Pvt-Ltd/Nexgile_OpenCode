@@ -715,12 +715,16 @@ export class KnowledgeBases {
     }, 'bases.withdraw')
   }
 
-  /** Nothing of what waits ever answers. The next change builds on what answers now. */
-  async refuse(areaId: string, asker: Asker, id: string, note: string): Promise<VersionRow> {
+  /**
+   * Nothing of what waits ever answers. The next change builds on what answers now. `seen`: the newest version that the owner has looked at. What came
+   * after it, nobody refuses without having read it.
+   */
+  async refuse(areaId: string, asker: Asker, id: string, note: string, { seen }: { seen?: number } = {}): Promise<VersionRow> {
     const { store, clock } = this.parts
     const next = await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'approve', { holds: true })
       if (base.latest === base.inUse) throw new BaseRefused('not_waiting', 'No version of this knowledge base waits for you.')
+      if (seen !== undefined && seen !== base.latest) throw new BaseRefused('changed', `Version ${base.latest} waits by now, and you have looked at version ${seen}. Look at it once more, and then refuse it.`)
       const at = clock.now()
       const inUse = await getVersion(tx, id, base.inUse)
       const count = await refuseWaiting(tx, base, { by: asker.id, at, note })

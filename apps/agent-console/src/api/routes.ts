@@ -1824,7 +1824,9 @@ export interface ApiRoutes {
       area: string
       secret: string
     }
-    query: undefined
+    query: {
+      id?: string
+    }
     body: undefined
     answer: Record<string, never>
   }
@@ -12571,6 +12573,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       note: string
+      version?: number
     }
     answer: {
       number: number

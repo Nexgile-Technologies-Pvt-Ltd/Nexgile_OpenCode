@@ -15,6 +15,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { factsPath } from '../address.ts'
 import type { FactsView } from '../facts.ts'
 import { aboutOf, type GraphNow, PREFIX, readsText, stateText } from '../graph.ts'
@@ -189,6 +190,7 @@ function Prefix({ area, base, me, now, prefix, isOff, at, refresh }: { area: str
   const { t } = useTexts()
   const { client } = useConsole()
   const [written, setWritten] = useState(prefix)
+  const saw = useSaw(now.now?.change ?? null)
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const next = written.trim()
@@ -227,7 +229,8 @@ function Prefix({ area, base, me, now, prefix, isOff, at, refresh }: { area: str
           confirm={t('bases.graph.prefix.change')}
           confirmLook="main"
           reasonLabel={t('changes.reason')}
-          send={(reason) => client('knowledge_facts.save_graph', { params: { area, base }, body: { settings: { ...settings, keeps: { ...(keeps as object), prefix: next } }, secret: null, replaces: now.now!.change, reason } }, { timeoutMs: 90_000 })}
+          onOpen={saw.open}
+          send={(reason) => saw.send((replaces) => client('knowledge_facts.save_graph', { params: { area, base }, body: { settings: { ...settings, keeps: { ...(keeps as object), prefix: next } }, secret: null, replaces, reason } }, { timeoutMs: 90_000 }))}
           failed={(failure) => (failure.error?.reason === 'test_failed' ? <Notice kind="bad" title={t('bases.graph.refused.test')}><p lang="en">{visible(failure.error.message)}</p></Notice> : <Refused failure={failure} />)}
           refresh={refresh}
           at={at}
