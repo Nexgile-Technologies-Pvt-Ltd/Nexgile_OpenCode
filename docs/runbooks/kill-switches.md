@@ -3034,7 +3034,8 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 
 ### specs.outside_actions
 
-A switch that is off by default, for everybody, until the owner decides ([what speaks for it and against it](../specs/outside-actions-decision.md)).
+A switch that is off by default. The owner decided on 1 January 2027: for two weeks it is on for our own organisation only
+([how it is opened, and what to look at after the two weeks](../specs/outside-actions-decision.md#how-it-is-opened)).
 
 - **When**: the list of what to do in other systems ([../specs/outside-actions.md](../specs/outside-actions.md)) misbehaves: something arrives there that nobody
   saw, or twice, an account of a person is suspected to be misused, or the agent that makes the lists costs more than it should.
@@ -3047,6 +3048,17 @@ A switch that is off by default, for everybody, until the owner decides ([what s
 - **Is it done?** `specs.outside_actions.approved`, `.done`, `.not_done` and `.taken_back` in the audit log say who, which kind and which connection, never the words.
 - **Command and back on**: `kill specs.outside_actions` (or `set specs.outside_actions --remove-allow-org <slug>` for one organisation), then
   `set specs.outside_actions --enabled true --allow-org <slug>`.
+
+### specs.several_answers
+
+- **When**: **Ask several** ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#ask-several)) misbehaves: questions cost more than was named before, they pile up in front
+  of other agent work, or a model provider limits us because three models are asked at once.
+- **What stops**: nobody is offered it, sending such a question and asking one again answer 403 `feature_disabled`, and one that is at work ends within 30 seconds. What was
+  answered until then is kept, and nothing more is paid for.
+- **What people see**: the button **Ask several** is gone. **Ask** works as before.
+- **What stays**: the questions that were answered, with the page of each.
+- **Command and back on**: `kill specs.several_answers` (or `set specs.several_answers --deny-org <slug>` for one organisation), then
+  `set specs.several_answers --enabled true`.
 
 ### specs.publishing
 

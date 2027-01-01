@@ -3416,11 +3416,10 @@ export const FLAGS = [
     description:
       'Several models answer one hard question in Ask the agent and judge each other (NXT-2), and one of them writes what is left. Off: nobody is offered it, sending such a question and asking one again answer 403 feature_disabled, and one that is at work ends within 30 seconds; what was answered before stays readable.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     needsAi: true,
     created: '2026-12-31',
-    expires: '2027-06-25',
     gates: { routes: ['specs.severalAnswers.offer', 'specs.severalAnswers.again'] },
     enforcedIn: 'the route gates above, specs/several-answers/start.ts (each such question that is sent) and the agent job of the kind several_answers (before it starts and while it works)',
   },

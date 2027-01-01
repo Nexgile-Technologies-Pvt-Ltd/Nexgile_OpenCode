@@ -1,6 +1,6 @@
 /**
- * NXT-2 (#2282): several models answer one hard question and judge each other, in the browser on the local stack, with the switch
- * `specs.several_answers` on for the team's organisation. What the models say is played (`support/several-answers.ts`), so the test knows when each
+ * NXT-2 (#2282): several models answer one hard question and judge each other, in the browser on the local stack. It is on for every
+ * organisation, so nothing is switched on here. What the models say is played (`support/several-answers.ts`), so the test knows when each
  * came; that no model learns whose answer it reads, that one fails and that the program is killed is tested with the platform.
  *
  * - **Ask several** stands beside the button that sends: three models are ticked, each with its price, and all together. With the keyboard one is
@@ -39,7 +39,6 @@ async function connect(team: SpecsTeam, slug: string, name: string, models: stri
   const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
   await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: slug } })
 }
-const switchOn = (team: SpecsTeam) => setFlag('specs.several_answers', '--enabled', 'true', '--allow-org', team.orgSlug)
 
 const button = (page: Page) => page.locator('button[data-ask-several]')
 const menu = (page: Page) => page.locator('[data-ask-several-menu]')
@@ -80,7 +79,6 @@ const RESULT = {
 async function start(team: SpecsTeam, key: string) {
   await connect(team, 'other', 'Other provider', OTHER)
   await connect(team, 'house', 'House models', HOUSE)
-  await switchOn(team)
   const { project } = await editorSpec(team, { [EDDIE]: 'editor', [ADAM]: 'admin', [VICTOR]: 'viewer' }, key)
   return { project, address: `${specsPaths.project(team.orgSlug, key)}/ask` }
 }
@@ -230,7 +228,7 @@ test('one of three does not answer, a page of somebody else is not there, and wi
   const around = (await menu(page).boundingBox())!
   expect(Math.round(around.y + around.height)).toBeGreaterThanOrEqual(799)
   expect(around.width).toBeGreaterThanOrEqual(389)
-  await expectNoSeriousViolations(page, { include: '[data-ask-several-menu]' })
+  await expectNoSeriousViolations(page)
   await send(page).click()
   await expect(card(page)).toBeVisible()
   await card(page).locator('[data-several-open]').click()

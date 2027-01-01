@@ -1924,9 +1924,9 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   // BIG-2: a page arrives with its text
   const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
-  // NXT-2: Ask several
-  const hasSeveral = useSetFlag(SEVERAL_FLAG, pick?.orgId ?? null) && !!pick
+  // NXT-2: Ask several; a guest asks as usual
   const org = useOptionalCurrentOrg()
+  const hasSeveral = useSetFlag(SEVERAL_FLAG, pick?.orgId ?? null) && !!pick && !org?.guest
   const several: AskAgentViewProps['several'] = hasSeveral
     ? {
         client: pick.client, orgId: pick.orgId, projectId: pick.projectId, settingsHref: org && mayConnect(org) ? `/o/${encodeURIComponent(org.slug)}/settings/ai` : null,

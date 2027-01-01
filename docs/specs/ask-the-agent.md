@@ -347,7 +347,8 @@ workspace), each under its connection's name (AGT-7).
 ## Ask several
 
 For a question whose answer is dear to change, such as where data is kept or which system leads, one answer from one model is little. **Ask several**,
-beside the button that sends, has two to four models answer it. It is switched on for your organisation with `specs.several_answers`, and is off until then.
+beside the button that sends, has two to four models answer it.
+Operators can turn it off ([kill switches](../runbooks/kill-switches.md#specsseveral_answers)).
 
 1. **Choose the models.** Three are ticked: strong ones, of different makers where your organisation has them. Beside each stands about what it costs,
    and below what all of it costs, how many times one answer that is, and at which amount it stops. "Nobody can say what it costs" means that nobody
@@ -377,7 +378,7 @@ cost stand under **Details**, so that you read the answers first and the names a
 - **Only you see the page.** It belongs to your chat, is in your personal export, and goes when the chat goes.
 - A file that its label keeps from one of the models is given to none of them. Your own drafts and private notes go to the models only when your
   question points at them.
-- It needs two models: one shared AI connection with two of them, or two connections. With one, the menu says so. Guests ask as usual.
+- It needs two models: one shared AI connection with two of them, or two connections. With one, the menu says so. Guests do not have the button and ask as usual.
 - One such question counts as one answer of your day, and what it costs counts toward the agent cost of the organisation.
 
 ## What the agent can see

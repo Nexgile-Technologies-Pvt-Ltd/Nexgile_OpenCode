@@ -134,8 +134,6 @@ describe('the registry', () => {
       ['specs.full_depth', true, '2027-06-25'],
       // NXT-1: what to do in all connected systems, off until the owner turns it on
       ['specs.outside_actions', false, '2027-06-25'],
-      // NXT-2: several models answer one question, off until the owner turns it on
-      ['specs.several_answers', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],

@@ -86,6 +86,9 @@ terms and code. An agent says which of them mean the same. Look at the list and 
 - **Tickets and change requests** are compared with every rule, so that a rule can say who asked for it.
 - **A picture or notes** become a criterion for each field, button and state, after you looked at the list.
 - **Get started** asks one question at a time.
+- **Ask several**, beside the button that sends a question, lets two to four models answer it and judge each other. One answer is left, with what
+  they do not agree on and what can go wrong. It is for a question whose answer is dear to change, needs two models in your organisation, and says what it
+  costs before you ask.
 
 ## What happens to your projects
 

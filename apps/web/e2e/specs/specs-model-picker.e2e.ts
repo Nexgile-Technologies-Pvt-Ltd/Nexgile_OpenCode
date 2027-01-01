@@ -234,8 +234,7 @@ test('in a chat: a word with what it is good for and what it costs, the names un
       }).toPass({ timeout: 5_000 })
       if (width < 640) for (const row of await menu(page).locator('[role^=menuitem]').all()) expect((await row.boundingBox())!.height, 'a thumb hits it').toBeGreaterThanOrEqual(44)
       if (width === 1280 || width === 320) {
-        // on a phone nothing but the sheet can be reached, as with the menu of a page
-        await expectNoSeriousViolations(page, width === 320 ? { include: '[data-model-word-menu]' } : {})
+        await expectNoSeriousViolations(page)
         await testInfo.attach(`picker-${width}-${colorScheme}.png`, { body: await page.screenshot(), contentType: 'image/png' })
       }
       await page.keyboard.press('Escape')
