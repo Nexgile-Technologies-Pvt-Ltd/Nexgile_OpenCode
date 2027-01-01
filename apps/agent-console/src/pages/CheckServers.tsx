@@ -268,7 +268,7 @@ export function Places({ server: { name }, check, file, change }: OfServer) {
   const isWrong = places.length === 0
   return (
     <fieldset className="min-w-0" aria-invalid={isWrong} aria-describedby={isWrong ? `${id}-problem` : undefined}>
-      <legend className="font-medium break-words">{t('content.checks.where', { name: visible(name) })}</legend>
+      <legend className="font-medium wrap-anywhere">{t('content.checks.where', { name: visible(name) })}</legend>
       <div className="flex flex-wrap gap-x-5">
         {PLACES.map((place: CheckPlace) => (
           <label key={place} className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">

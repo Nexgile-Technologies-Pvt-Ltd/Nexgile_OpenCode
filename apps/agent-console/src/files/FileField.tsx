@@ -161,7 +161,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
   } }
   return (
     <fieldset ref={box} data-field={place} aria-describedby={[`${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')} aria-invalid={error !== null} className="min-w-0">
-      <legend className="mb-1 text-label font-medium break-words">
+      <legend className="mb-1 text-label font-medium wrap-anywhere">
         {title} {!field.isRequired && <span className="font-normal text-secondary">{t('inbox.field.optional')}</span>}
       </legend>
       <p id={`${id}-hint`} className="mb-1 text-label break-words text-secondary">

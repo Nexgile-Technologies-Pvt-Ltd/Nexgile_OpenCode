@@ -39,7 +39,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
   const said = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const label = (
     <>
-      <span className="break-words">{visible(title)}</span>
+      <span className="wrap-anywhere">{visible(title)}</span>
       {currency && ` (${currency})`} {!isRequired && <span className="font-normal text-secondary">{t('inbox.field.optional')}</span>}
     </>
   )

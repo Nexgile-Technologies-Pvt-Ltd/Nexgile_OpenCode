@@ -241,7 +241,7 @@ export function Values({ value, state, bytes = 0, words }: { value: Json; state:
         {leaves.map(({ name, value: said }, index) => (
           <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-1.5">
             <dt className="break-words text-secondary">{visible(name)}</dt>
-            <dd className="break-words">{visible(said)}</dd>
+            <dd className="min-w-0 wrap-anywhere">{visible(said)}</dd>
           </div>
         ))}
       </dl>

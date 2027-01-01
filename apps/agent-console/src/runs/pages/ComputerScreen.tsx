@@ -58,7 +58,7 @@ export function WouldPress({ fields, says, to }: Pick<NonNullable<Seen['asks']>,
           {fields.map(({ name, value }, nth) => (
             <div key={nth} className="contents">
               <dt className="text-secondary break-words">{visible(name)}</dt>
-              <dd className="break-words">{visible(value)}</dd>
+              <dd className="min-w-0 wrap-anywhere">{visible(value)}</dd>
             </div>
           ))}
         </dl>

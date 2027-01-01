@@ -108,7 +108,7 @@ function Frame({ field: { title, description, isRequired }, place, error, isGrou
   const hint = [description && visible(description), !isRequired && isGroup && t('starts.form.group')].filter(Boolean).join(' ')
   return (
     <fieldset data-field={place} aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined} aria-invalid={error !== null} className="min-w-0 border-s-2 border-subtle ps-4">
-      <legend className="mb-1 text-label font-semibold break-words">
+      <legend className="mb-1 text-label font-semibold wrap-anywhere">
         {visible(title)} {!isRequired && <span className="font-normal text-secondary">{t('inbox.field.optional')}</span>}
       </legend>
       {hint && (

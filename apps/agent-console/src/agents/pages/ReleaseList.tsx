@@ -94,11 +94,11 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
               <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
                 {shown.map((release) => (
                   <li key={release.id} className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_12rem_minmax(0,1fr)]">
-                    <Link to={areaPath(area.id, 'releases', release.id)} className="font-medium break-words underline-offset-2 hover:underline">
+                    <Link to={areaPath(area.id, 'releases', release.id)} className="min-w-0 font-medium wrap-anywhere underline-offset-2 hover:underline">
                       {visible(release.package)} {release.version}
                     </Link>
                     <ReleaseState release={release} />
-                    <span className="break-words text-secondary">
+                    <span className="min-w-0 wrap-anywhere text-secondary">
                       {t('agents.release.installed', { at: times.moment(release.installedAt), who: whoIn(release.installedBy) })}
                       {release.openRuns > 0 && ` · ${t('agents.release.open', { count: release.openRuns })}`}
                     </span>
