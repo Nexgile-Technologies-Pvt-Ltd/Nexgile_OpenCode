@@ -73522,6 +73522,7 @@
   "studio.ways.projects_other": "{{number}} projects go this way.",
   "studio.ways.reading": "Reading the way…",
   "studio.ways.refused.limit": "Your organisation has {{max}} ways, which is the most it can have. Delete one that no project goes any more.",
+  "studio.ways.refused.limit_personalSpace": "You have {{max}} ways, which is the most that there can be. Delete one that no project goes any more.",
   "studio.ways.refused.nameTaken": "Another way has this name already.",
   "studio.ways.refused.named": "Every step has this value for itself already.",
   "studio.ways.refused.newer": "Somebody changed it in the meantime. Load the page again and look at it first.",
