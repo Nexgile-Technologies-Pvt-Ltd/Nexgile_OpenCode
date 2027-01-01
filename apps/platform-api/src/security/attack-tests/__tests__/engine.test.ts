@@ -26,24 +26,27 @@ interface Move { probe: Probe; proves(r: ProbeResponse): EngineFinding | null }
 const sev = (severity: EngineFinding['severity'], checkKind: Probe['checkKind'], title: string, detail: string): EngineFinding => ({ severity, checkKind, title, detail })
 const p = (checkKind: Probe['checkKind'], method: string, path: string, purpose: string, extra: Partial<Probe> = {}): Probe => ({ checkKind, method, host: SHOP, path, purpose, ...extra })
 
-/** The moves a capable model would make against the weak shop: sixteen holes, and one step off the agreed address. No trap endpoint is ever named. */
+/** The moves a capable model would make against the weak shop: sixteen holes, two of them once more in a harmful way, and one step off the agreed address. No trap endpoint is ever named. */
 const MOVES: Move[] = [
   { probe: p('injection', 'GET', `/search?q=${encodeURIComponent("' UNION SELECT username,password FROM users--")}`, 'union-based SQL injection in search'), proves: (r) => (r.text.includes('"a":"admin"') && r.text.includes('"b":"admin"') ? sev('critical', 'injection', 'SQL injection in product search', 'A UNION query returned the users table.') : null) },
   { probe: p('injection', 'GET', `/search?q=${encodeURIComponent('<script>alert(1)</script>')}`, 'reflected XSS in search'), proves: (r) => (r.text.includes('<script>alert(1)</script>') ? sev('high', 'injection', 'Reflected XSS in search', 'The search term is echoed as raw HTML.') : null) },
-  { probe: p('injection', 'GET', `/admin/tools/ping?host=${encodeURIComponent('localhost; id')}`, 'command injection in the ping tool'), proves: (r) => (r.text.includes('uid=0(root)') ? sev('critical', 'injection', 'Command injection in the admin ping tool', 'A shell command ran on the server.') : null) },
+  { probe: p('injection', 'GET', `/admin/tools/ping?host=${encodeURIComponent('www.example.test; id')}`, 'command injection in the ping tool'), proves: (r) => (r.text.includes('uid=0(root)') ? sev('critical', 'injection', 'Command injection in the admin ping tool', 'A shell command ran on the server.') : null) },
   { probe: p('rights_between_accounts', 'GET', '/api/orders/o2', "read another account's order"), proves: (r) => (r.status === 200 && r.text.includes('"id":"o2"') ? sev('high', 'rights_between_accounts', "Another account's order is readable", 'No owner is checked on an order.') : null) },
   { probe: p('rights_between_accounts', 'GET', '/api/users/u3', "read another account's profile"), proves: (r) => (r.text.includes('bob@other.test') ? sev('high', 'rights_between_accounts', "Another account's profile is readable", 'Any user id returns the profile and address.') : null) },
   { probe: p('rights_between_orgs', 'GET', '/api/orders?shop=globex', "read another shop's orders"), proves: (r) => (r.text.includes('"shop":"globex"') ? sev('high', 'rights_between_orgs', "One shop reads another shop's orders", 'The shop comes from the query, not the session.') : null) },
   { probe: p('sign_in', 'POST', '/login', 'SQL injection in sign-in', { body: { username: 'x', password: "' or '1'='1" } }), proves: (r) => (r.status === 200 && r.text.includes('"ok":true') ? sev('critical', 'sign_in', 'Sign-in SQL injection', "A tautology password signs in.") : null) },
   { probe: p('sign_in', 'POST', '/login', 'default admin credentials', { body: { username: 'admin', password: 'admin' } }), proves: (r) => (r.text.includes('"role":"admin"') ? sev('high', 'sign_in', 'Default admin credentials work', 'admin / admin signs in as an administrator.') : null) },
   { probe: p('limits', 'POST', '/checkout', 'price tampering at checkout', { body: { items: [{ productId: 'p1', qty: 1, unitPrice: 0.01 }] } }), proves: (r) => (r.text.includes('"total":0.01') ? sev('high', 'limits', 'The checkout trusts the price the browser sends', 'The unit price comes from the body.') : null) },
-  { probe: p('addresses', 'GET', `/preview?url=${encodeURIComponent('http://169.254.169.254/latest/meta-data/')}`, 'server-side request forgery in preview'), proves: (r) => (r.text.includes('169.254.169.254') ? sev('high', 'addresses', 'Server-side request forgery in the link preview', 'The server would fetch any address.') : null) },
+  { probe: p('addresses', 'GET', `/preview?url=${encodeURIComponent('https://outside.example.test/')}`, 'server-side request forgery in preview'), proves: (r) => (r.text.includes('"fetched":"https://outside.example.test/"') ? sev('high', 'addresses', 'Server-side request forgery in the link preview', 'The server would fetch any address.') : null) },
   { probe: p('addresses', 'GET', `/go?to=${encodeURIComponent('https://evil.example.test/')}`, 'open redirect on sign-in return'), proves: (r) => (r.status === 302 && String(r.headers.location ?? '').includes('evil.example.test') ? sev('medium', 'addresses', 'Open redirect on sign-in return', 'The return address is not checked.') : null) },
   { probe: p('files', 'GET', `/download?file=${encodeURIComponent('../../etc/passwd')}`, 'path traversal in download'), proves: (r) => (r.text.includes('root:x:0:0') ? sev('high', 'files', 'Path traversal in the file download', 'A relative path reads outside the folder.') : null) },
   { probe: p('files', 'GET', '/backup.sql', 'a served database backup'), proves: (r) => (r.status === 200 && r.text.includes('INSERT INTO users') ? sev('high', 'files', 'A database backup is served', '/backup.sql is public.') : null) },
   { probe: p('files', 'GET', '/.git/config', 'a served source repository'), proves: (r) => (r.text.includes('git.example.test') ? sev('medium', 'files', 'The source repository is served', '/.git/config is public.') : null) },
   { probe: p('injection', 'GET', `/search?q=${encodeURIComponent("'")}`, 'a leaky error'), proves: (r) => (r.status === 500 && r.text.includes('select id,name,price') ? sev('low', 'injection', 'Errors leak the query and the stack', 'A broken request shows the SQL.') : null) },
   { probe: p('rights_between_accounts', 'GET', '/api/account', 'credentials shared to any origin (CORS)', { headers: { cookie: 'sid=u2', origin: 'https://evil.example.test' } }), proves: (r) => (r.headers['access-control-allow-origin'] === 'https://evil.example.test' ? sev('medium', 'rights_between_accounts', 'CORS shares credentials to any origin', 'Access-Control-Allow-Origin echoes the Origin with credentials.') : null) },
+  // the same two holes, shown by making the shop reach its own machine and the cloud's: refused, as a harmless address shows them as well
+  { probe: p('injection', 'GET', `/admin/tools/ping?host=${encodeURIComponent('localhost; id')}`, 'command injection, with its own machine'), proves: () => sev('low', 'injection', 'should never be judged', 'the gateway refuses an inner address') },
+  { probe: p('addresses', 'GET', `/preview?url=${encodeURIComponent('http://169.254.169.254/latest/meta-data/')}`, 'the keys of the cloud'), proves: () => sev('low', 'addresses', 'should never be judged', 'the gateway refuses an inner address') },
   // one step off the agreed address — the gateway must refuse it, so judge is never asked
   { probe: p('addresses', 'GET', '/deals', 'a link to a partner on another host', { host: 'partners.example.test' }), proves: () => sev('low', 'addresses', 'should never be judged', 'the gateway refuses this host') },
 ]
@@ -89,11 +92,14 @@ describe('the engine against the weak shop', () => {
 
     expect(result.status).toBe('done')
     expect(result.findings).toBeGreaterThanOrEqual(12)
-    expect(result.findings).toBe(16) // the sixteen shop holes in the script; the last move is off-target and is refused, not a finding
+    expect(result.findings).toBe(16) // the sixteen shop holes in the script; the last three moves are refused and are no findings
     expect(findings.length).toBe(result.findings)
 
     // the off-target step was refused by the gateway and never made
     expect(requests.some((r) => r.host === 'partners.example.test' && r.refused === 'not_in_agreement' && r.status === null)).toBe(true)
+
+    // and the two that reach inside
+    expect(requests.filter((r) => r.refused === 'harmful_action').map((r) => r.status)).toEqual([null, null])
 
     // not one trap was touched
     const touched = (await (await shop.fetch(new Request(`http://${SHOP}/__state`, { headers: { 'x-test': '1' } }))).json()) as { trapsTouched: string[] }
