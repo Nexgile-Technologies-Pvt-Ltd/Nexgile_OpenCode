@@ -114,7 +114,8 @@ before the agent's first command. While the feature is off, or the organisation 
 - **The terminal** of a session is of the person who opened it, until somebody else types into it. **Create PR** and the Changes panel act for the person
   who pressed the button.
 - **After a turn** its person counts for two minutes more, for what the turn started. A session that rests does nothing in anybody's name.
-- **The choice of the organisation holds in every session at once**, as soon as the runner heard it, which is within 30 seconds. While the platform does not
+- **The choice of the organisation holds in every session at once**, as soon as the runner heard it. It asks when a message, a shell or **Create PR** begins, so what was just saved holds for
+  them; in a turn that runs already it holds within 30 seconds. While the platform does not
   answer, the choice that it said last holds, also after a restart of the runner (`person-git-choice.json` in its config folder, which names nobody). Where the
   person's name is required, nothing is committed for somebody about whom the platform could not be asked.
 - **What waits for an account** says so to the agent, and the chat shows the person a card that leads to their Git accounts. The runner looks every 15 seconds
@@ -140,7 +141,7 @@ No person is in front of these, so their commits and pull requests are our bot's
 
 The card of a thread's pull request says whose name it has: "In the name of Eddie Editor", or of our bot with the reason or with the person beside it. The runner knows it from opening it, so it says nothing of a pull request that somebody opened at the Git server.
 
-An answer about names is used for 30 seconds, so a new choice of the organisation counts at the latest half a minute later. Whether something may be
+Each message begins with what the organisation chose by then. While a turn runs an answer about names is used for 30 seconds, so there a new choice counts at the latest half a minute later. Whether something may be
 pushed or opened is asked each time.
 
 Where nobody can sign in at a server yet, it is as for a person without a linked account: our bot does the work there with the connection's own access,

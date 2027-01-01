@@ -711,6 +711,21 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
     })
 
+    test('the rule is chosen a moment after a turn: it holds for the next message, a shell and a button of the same person', async () => {
+      checks = false
+      await session('s1', person(OLIVIA))
+      checks = true
+      clock += 3_000
+      expect((await session('s1', person(OLIVIA)))[0]).toHaveProperty('hasAccount', true)
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+      for (const begins of [() => git.shellOpened('s1', OLIVIA), () => git.handsOf(OLIVIA)]) {
+        asked.length = 0
+        clock += 3_000
+        await begins()
+        expect(asked).toEqual(['person-git'])
+      }
+    })
+
     test('the organisation goes back to the list: what waited goes on, and our bot pushes straight to the Git server', async () => {
       accounts.set(EDDIE, { person: null, needs: 'not_linked' })
       await session('s1', person(EDDIE))
