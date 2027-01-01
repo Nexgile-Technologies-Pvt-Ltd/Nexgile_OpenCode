@@ -335,7 +335,7 @@ export interface RunFilter {
   choice?: { connection: string; key: string }
   /** The last run of the page before. */
   before?: { createdAt: Date; id: string }
-  /** At most 200; 50 without it. */
+  /** At most 200; 50 without it, and with `ids` every one of them. */
   limit?: number
 }
 
@@ -349,7 +349,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
     where r.area_id = ${tx.area}
       ${filter.ids === undefined ? part`` : part`and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(filter.ids)}::text::jsonb)))`}
       ${runsThatFit(tx, filter)}
-    order by r.created_at desc, r.id desc limit ${pageSize(filter.limit)}`
+    order by r.created_at desc, r.id desc limit ${filter.ids !== undefined && filter.limit === undefined ? filter.ids.length : pageSize(filter.limit)}`
   return rows.map(toSummary)
 }
 

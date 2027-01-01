@@ -265575,11 +265575,15 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "more": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "reason",
-                    "approvals"
+                    "approvals",
+                    "more"
                   ],
                   "additionalProperties": false
                 }
@@ -268934,7 +268938,7 @@
     "/api/v1/areas/{area}/unknown-results": {
       "get": {
         "operationId": "unknown_results.list",
-        "summary": "What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most.",
+        "summary": "What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. What does not fit comes first, and the oldest first in both: 200 at most, and `total` says how many there are.",
         "description": "Needs the role operator or auditor in the area. Not with an access key.",
         "parameters": [
           {
@@ -269023,10 +269027,16 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
-                    "results"
+                    "results",
+                    "total"
                   ],
                   "additionalProperties": false
                 }

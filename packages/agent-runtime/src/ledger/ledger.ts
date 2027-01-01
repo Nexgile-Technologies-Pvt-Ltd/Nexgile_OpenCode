@@ -29,6 +29,7 @@ import {
   findUndoOf,
   getAttempt,
   holdWorkingTalk,
+  countAttemptsForPeople,
   listAttempts,
   memoriesOfRun,
   lockAttempt,
@@ -333,6 +334,11 @@ export class PostgresLedger implements Ledger {
   /** The loud entries that nobody took note of, the oldest first. */
   async loud(areaId: string, limit = 100): Promise<LedgerAttempt[]> {
     return this.list(areaId, { list: 'loud' }, limit)
+  }
+
+  /** How many of both there are. */
+  forPeople(areaId: string): Promise<number> {
+    return this.store.inArea(areaId, (tx) => countAttemptsForPeople(tx), 'ledger.for_people')
   }
 
   /** The numbers of what is due for a look by itself, the longest waiting first. */

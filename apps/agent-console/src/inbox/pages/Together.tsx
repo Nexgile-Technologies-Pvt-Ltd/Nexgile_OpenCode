@@ -128,6 +128,7 @@ export function Together({ place, view, reason, isOpen, times }: TogetherProps) 
           </li>
         ))}
       </ul>
+      {isOpen && known.data?.more && <p className="mt-2 text-label text-secondary">{t('inbox.together.further')}</p>}
       <div className="mt-3 space-y-3">
         {lines.length > 0 && (
           <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={chosen.length === 0 || isOff} onClick={() => void decide()}>

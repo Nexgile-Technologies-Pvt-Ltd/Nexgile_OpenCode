@@ -2775,6 +2775,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endAttempt: { call: (tx, ids) => store.endAttempt(tx, { id: ids.attemptId, runId: ids.runId }, { state: 'failed', at, settledBy: 'check', lookAt: null }), answer: null },
   contradictAttempt: { call: (tx, ids) => store.contradictAttempt(tx, ids.attemptId, { kind: 'x' }), answer: null },
   noteAttempt: { call: (tx, ids) => store.noteAttempt(tx, ids.attemptId, 'p', at), answer: false },
+  countAttemptsForPeople: { call: (tx) => store.countAttemptsForPeople(tx), answer: 0 },
   listAttempts: {
     call: async (tx, ids) => {
       const later = new Date(at.getTime() + 86_400_000)

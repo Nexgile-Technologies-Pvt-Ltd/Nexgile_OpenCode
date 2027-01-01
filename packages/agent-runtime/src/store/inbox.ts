@@ -253,7 +253,7 @@ export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit =
     select a.id from this join approvals a on a.area_id = ${tx.area} and a.state = 'open' and a.goes_at is null and a.role = this.role and a.rule = this.rule and a.effect = this.effect
     -- the run of each open one, and not all runs of the workflow to find the open ones among them
     where (select r.package = this.package and r.workflow = this.workflow from runs r where r.area_id = a.area_id and r.id = a.run_id)
-    order by a.due_at, a.id limit ${limit}`
+    order by a.id <> ${approvalId}, a.due_at, a.id limit ${limit}`
   const place = new Map(rows.map((row, index) => [row.id, index]))
   return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
