@@ -23,7 +23,7 @@ import {
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadProjectById } from '@nexgile/shared/projects'
-import { readThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadsToRead, type ThreadRecord } from '@nexgile/shared/threads'
 import { scheduledTaskThreads } from '@nexgile/shared/threads/scheduled-tasks'
 import { threadState, waitsForBudget } from '@nexgile/shared/threads/state'
 import type { SessionManager } from '../SessionManager'
@@ -104,12 +104,12 @@ function parseTasks(path: string): LimitedTask[] | typeof NOTHING_KNOWN {
 
 // ---- what the runs cost and how they stand ----
 
-function threadsOf(root: string, projectId: string, kept: Map<string, ThreadRecord[]>): ThreadRecord[] {
+function threadsOf(root: string, projectId: string, kept: Map<string, readonly ThreadRecord[]>): readonly ThreadRecord[] {
   let threads = kept.get(projectId)
   if (!threads) {
     try {
       const project = loadProjectById(root, projectId)
-      threads = project ? readThreadsIndex(root, project.config.slug).threads : []
+      threads = project ? threadsToRead(root, project.config.slug) : []
     } catch {
       threads = []
     }
@@ -174,7 +174,7 @@ export class WorkspaceLimits {
       timeZone: () => localTimeZone() ?? 'UTC',
       tasks: () => limitedTasks(root),
       stands: places => {
-        const kept = new Map<string, ThreadRecord[]>()
+        const kept = new Map<string, readonly ThreadRecord[]>()
         return places.map(place => this.stand(place, kept))
       },
       past: task => this.past(task),
@@ -186,7 +186,7 @@ export class WorkspaceLimits {
     })
   }
 
-  private stand(place: RunPlace, kept: Map<string, ThreadRecord[]>): PlaceStand | null {
+  private stand(place: RunPlace, kept: Map<string, readonly ThreadRecord[]>): PlaceStand | null {
     if (place.threadId && place.projectId) {
       const thread = threadsOf(this.workspace.rootPath, place.projectId, kept).find(th => th.id === place.threadId)
       return thread ? standOfThread(this.manager, thread) : null
