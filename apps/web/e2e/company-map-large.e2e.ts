@@ -125,14 +125,22 @@ test('5,000 things that nobody has given an area: they stand by source, a press 
   const marks = (): Promise<(string | null)[]> => stops(page).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
   await expect.poll(marks).toEqual(['ERP, 4,661 entries. Come closer', 'CRM, 2,331 entries. Come closer'])
   await expect(page.locator('[data-area]')).toHaveCount(0)
+  const places = (): Promise<string[]> => stops(page).evaluateAll((many) => many.map((one) => { const { x, y } = one.getBoundingClientRect(); return `${one.getAttribute('data-stop')} ${Math.round(x)} ${Math.round(y)}` }))
+  // with a press nothing has the keyboard, so nothing but what somebody went into says where the picture stands
+  await press(page, stops(page).first())
+  await expect.poll(() => stops(page).count()).toBeGreaterThan(20)
+  await rests(page)
+  const pressed = await places()
+  await open(page, 'sample=no-area')
+  await expect.poll(marks).toHaveLength(2)
   await stops(page).first().focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => stops(page).count()).toBeGreaterThan(20)
   await rests(page)
-  // the picture stays at what somebody went into, and is not drawn into its corner by the one that has the keyboard
-  const [at, all] = [await page.locator('[data-stop]:focus').boundingBox(), (await picture(page).boundingBox())!]
-  expect(at!.x - all.x).toBeLessThan(all.width / 3)
-  expect(at!.y - all.y).toBeLessThan(all.height / 3)
+  // a key brings it to the same place: the picture is not drawn away by the one that has the keyboard, which is there whole
+  expect(await places()).toEqual(pressed)
+  const [at, all] = [(await page.locator('[data-stop]:focus').boundingBox())!, (await picture(page).boundingBox())!]
+  expect([at.x >= all.x, at.y >= all.y, at.x + at.width <= all.x + all.width, at.y + at.height <= all.y + all.height]).toEqual([true, true, true, true])
 
   // chosen from close by: all of what was chosen is there
   for (let n = 0; n < 6; n++) await page.keyboard.press('+')
