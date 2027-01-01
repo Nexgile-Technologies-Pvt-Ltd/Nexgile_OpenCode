@@ -545,6 +545,35 @@ test.describe('the page of a document', () => {
     expect([await measured('tree'), await measured('panel')]).toEqual([206, 320])
   })
 
+  test('somebody spreads the letters while a document is open (WCAG 1.4.12): no button lies on another, no tab loses a letter, and all is back afterwards', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, url } = await shop(await specsTeam(browser, TEAM))
+    await openShown(page, team, url(), ready(page))
+    /** What stands in the line of the document and over the panel, and what is wrong with it. */
+    const looked = () => page.evaluate(() => {
+      const wrong: string[] = []
+      const all = [...document.querySelectorAll<HTMLElement>('.page-bar button, .page-bar a, .frame-head button')].map((button) => ({ name: button.getAttribute('aria-label') ?? button.textContent!, at: button.getBoundingClientRect() })).filter(({ at }) => at.width > 2)
+      for (const [i, one] of all.entries()) for (const two of all.slice(i + 1)) {
+        if (Math.min(one.at.right, two.at.right) - Math.max(one.at.left, two.at.left) > 1 && Math.min(one.at.bottom, two.at.bottom) - Math.max(one.at.top, two.at.top) > 1) wrong.push(`${one.name} on ${two.name}`)
+      }
+      for (const words of document.querySelectorAll<HTMLElement>('.frame-tab-words')) if (words.clientWidth > 2 && words.scrollWidth > words.clientWidth) wrong.push(`${words.textContent} is cut`)
+      return { wrong, places: all.map(({ name, at }) => `${name} ${Math.round(at.left)}-${Math.round(at.right)}`) }
+    })
+    for (const wide of [1100, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width: wide, height: 800 })
+      for (const which of ['comments', 'agent', 'history'] as const) {
+        const at = `${wide} pixels, ${which}`
+        await tab(page, which).click()
+        await expect.poll(async () => (await looked()).wrong, at).toEqual([])
+        const { places } = await looked()
+        const spread = await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important } p { margin-bottom: 2em !important }' })
+        await expect.poll(async () => (await looked()).wrong, `${at}, the letters spread`).toEqual([])
+        await spread.evaluate((element) => (element as HTMLElement).remove())
+        await expect.poll(async () => (await looked()).places, `${at}, the usual letters again`).toEqual(places)
+      }
+    }
+  })
+
   test('with a thumb: every button of the frame is 44 pixels high, and a press opens and closes', async ({ browser, specsTeam }) => {
     test.setTimeout(120_000)
     const { team, url, spec } = await shop(await specsTeam(browser, TEAM), requirements(3))
