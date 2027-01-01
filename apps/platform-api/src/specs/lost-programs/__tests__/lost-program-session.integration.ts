@@ -480,6 +480,8 @@ describe('an address that is marked as the real system', () => {
       },
       end: null,
     })
+    // the session is over with the first call, and the second one may still be on its way then
+    await until(() => said.length === 2, 'the answer to the second call')
     expect(said.map((a) => a.isError)).toEqual([true, true])
     expect(wordsOf(said[0]!)).toContain('marked as the real system')
     expect([...outcome(program), program.screens]).toEqual(['stopped', 'production_address', []])
