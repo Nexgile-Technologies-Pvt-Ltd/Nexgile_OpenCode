@@ -42,6 +42,10 @@ export async function insertChat(tx: OrgTx, { id, kind, secret, name, unitId, ho
     insert into studio_finding_chats (org_id, id, kind, name, unit_id, host, address_encrypted, secret_encrypted, tells, at_hour, time_zone, is_on, set_by, set_at)
     values (${tx.orgId}, ${id}, ${kind}, ${name}, ${unitId}, ${host}, ${address}, ${secret}, ${textList(tx, tells)}, ${atHour}, ${timeZone}, ${isOn}, ${by}, ${at})`
 }
+/** The chats of this kind and name that somebody has added since then, and nobody has changed. */
+export const chatsAddedSince = (tx: OrgTx, { kind, name, host }: Pick<ChatRow, 'kind' | 'name' | 'host'>, by: string, since: Date): Promise<Array<ChatRow & { address: Uint8Array; secret: Uint8Array | null }>> =>
+  tx.named('studio.findings.chats_just_added')<ChatRow & { address: Uint8Array; secret: Uint8Array | null }>`
+    select c.address_encrypted as address, c.secret_encrypted as secret, ${chatsWith(tx)} where c.org_id = ${tx.orgId} and c.kind = ${kind} and c.name = ${name} and c.host = ${host} and c.set_by = ${by} and c.set_at >= ${since} and c.version = 1`
 /** Another address begins anew: what was wrong with the one before says nothing about it. */
 export async function updateChat(tx: OrgTx, id: string, { name, unitId, host, tells, atHour, timeZone, isOn, address }: Omit<ChatFields, 'address'> & { address: Uint8Array | null }, version: number, by: string, at: Date): Promise<boolean> {
   return (await tx.named('studio.findings.chat_update')`

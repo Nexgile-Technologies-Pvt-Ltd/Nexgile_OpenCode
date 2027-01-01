@@ -311,8 +311,8 @@ export const STUDIO_ALL_FINDINGS_ROUTES = {
   'studio.findings.told': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.told', method: 'GET', path: `${PATH}/told`, params: ofOrg, response: StudioFindingsTold }),
   'studio.findings.setTold': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.setTold', method: 'PUT', path: `${PATH}/told`, params: ofOrg, body: StudioToldSet, response: StudioFindingsTold }),
   'studio.findings.fixTold': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.fixTold', method: 'PUT', path: `${PATH}/told/fixed`, params: ofOrg, body: StudioToldFixed, response: StudioFindingsTold }),
-  'studio.findings.addChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.addChat', method: 'POST', path: `${PATH}/chats`, params: ofOrg, body: StudioChatAdd, response: StudioChatAdded, status: 201, idempotency: 'supported' }),
-  'studio.findings.changeChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.changeChat', method: 'PATCH', path: `${PATH}/chats/:chatId`, params: ofChat, body: StudioChatChange, response: StudioFindingChat }),
+  'studio.findings.addChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.addChat', method: 'POST', path: `${PATH}/chats`, params: ofOrg, body: StudioChatAdd, response: StudioChatAdded, status: 201, idempotency: { refuse: 'the answer holds the secret of an address, which is shown once; the same chat again is the one that is there' } }),
+  'studio.findings.changeChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.changeChat', method: 'PATCH', path: `${PATH}/chats/:chatId`, idempotency: 'supported', params: ofChat, body: StudioChatChange, response: StudioFindingChat }),
   'studio.findings.deleteChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.deleteChat', method: 'DELETE', path: `${PATH}/chats/:chatId`, params: ofChat, response: z.undefined(), status: 204 }),
   'studio.findings.tryChat': defineRoute({ ...studioPeople('settings'), id: 'studio.findings.tryChat', method: 'POST', path: `${PATH}/chats/:chatId/test`, params: ofChat, response: StudioChatTried }),
 } as const

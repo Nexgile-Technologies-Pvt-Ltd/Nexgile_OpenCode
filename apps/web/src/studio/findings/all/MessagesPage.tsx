@@ -27,6 +27,7 @@ import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
 import { studioFindingsPath } from '../../paths'
 import { useStep } from '../../release/parts'
 import { useSeen } from '../../seen'
+import { untilGone } from '../../studio-errors'
 import { useKeptFresh } from '../../tests/use-kept'
 import { useWhileOn } from '../../while-on'
 import { ChatDialog, HourSelect } from './ChatDialog'
@@ -208,7 +209,7 @@ function Chats({ client, orgId, told, onTold }: PartProps) {
     again()
   })
   const drop = (chat: StudioFindingChat) => void run('delete', async () => {
-    await client.call('studio.findings.deleteChat', { params: { orgId, chatId: chat.id } })
+    await untilGone(client.call('studio.findings.deleteChat', { params: { orgId, chatId: chat.id } }))
     setOpen(null)
     again()
   })

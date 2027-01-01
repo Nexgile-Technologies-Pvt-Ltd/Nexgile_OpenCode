@@ -22,7 +22,7 @@ import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath, studioWaysPath } from '../paths'
 import { useSeen } from '../seen'
-import { studioProblem, type StudioProblem } from '../studio-errors'
+import { studioProblem, untilGone, type StudioProblem } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
 import { placeOf, settingWords, type Around } from './decide'
@@ -186,7 +186,7 @@ function Values({ client, params, way, values, around, onAgain, onNext }: { clie
     const now = press()
     setFailed(null)
     try {
-      await client.call('studio.ways.removeValue', { params: { ...params, valueId: value.id } })
+      await untilGone(client.call('studio.ways.removeValue', { params: { ...params, valueId: value.id } }))
       onNext(null, t('studio.ways.said.removed'))
     } catch (caught) {
       setFailed(caught)

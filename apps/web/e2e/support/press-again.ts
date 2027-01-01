@@ -20,8 +20,12 @@ export interface PressedAgain {
   status: number | null
   /** The button could not be pressed again: it is locked, or it is gone. */
   stands: 'pressed' | 'locked' | 'gone'
+  /** The same a moment after the first press, while the service works on it. */
+  meanwhile: 'pressed' | 'locked' | 'gone'
   /** After an answer that got lost: what the page says about it. */
   says: string[]
+  /** What it says after the second one was refused. Nobody else was there, so "somebody else" would be wrong. */
+  saysThen: string[]
 }
 
 export function pressAgain(value: string | undefined = process.env.NEXGILE_E2E_PRESS_AGAIN): PressAgain | null {
@@ -43,12 +47,12 @@ function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void 
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; first: Sent | null; second: Sent[]; isAgain: boolean; lastLostAt: number }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: PressedAgain['stands'] }
   let last: Press | null = null
   let isOurs = false
   const begins = (on: EventTarget | null, isKey: boolean): void => {
     if (isOurs || !(on instanceof HTMLElement)) return
-    last = { at: now(), on, isKey, first: null, second: [], isAgain: false, lastLostAt: 0 }
+    last = { at: now(), on, isKey, first: null, second: [], isAgain: false, meanwhile: 'pressed' }
   }
   document.addEventListener('click', ({ target }) => begins((target as Element).closest('button, a, label, input, [role=button], [role=menuitem], [role=option], [role=switch]'), false), true)
   document.addEventListener('keydown', ({ key }) => { if (key === 'Enter' || key === ' ') begins(document.activeElement, true) }, true)
@@ -74,11 +78,14 @@ function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void 
       on.click()
       isOurs = false
     }
-    await wait(how === 'lost' ? 1500 : MOMENT_MS)
+    // told as soon as it has an answer: the test may open another page
+    for (const end = now() + (how === 'lost' ? 1500 : MOMENT_MS); now() < end && !press.second.some(({ status }) => status !== null);) await wait(20)
     const { route, key } = press.first!
+    const isRefused = press.second.some(({ status }) => status !== null && status >= 400)
+    if (isRefused) await wait(600)
     const second = press.second.find((one) => one.route === route) ?? press.second[0]
     const told: PressedAgain = {
-      route, page: location.pathname, on: words, hasKey: key !== null, stands, says: before, status: second?.status ?? null,
+      route, page: location.pathname, on: words, hasKey: key !== null, stands, says: before, saysThen: isRefused ? says() : [], meanwhile: press.meanwhile, status: second?.status ?? null,
       second: !second ? 'nothing' : second.route !== route ? 'something else' : second.key === null ? 'no key' : second.key === key ? 'same key' : 'another key',
     }
     console.debug(mark + JSON.stringify(told))
@@ -93,13 +100,12 @@ function pressEachAgain({ how, mark }: { how: PressAgain; mark: string }): void 
     if (press.first === null) {
       if (now() - press.at > MOMENT_MS) return real(input, init)
       press.first = sent
-      if (how === 'twice') {
-        later(() => void pressOnceMore(press), 30)
-        const [answer] = await Promise.all([real(input, init), wait(MOMENT_MS)])
-        return answer
-      }
-      await real(input, init).catch(() => null)
-      press.lastLostAt = now()
+      later(() => {
+        press.meanwhile = standsNow(buttonOf(press))
+        if (how === 'twice') void pressOnceMore(press)
+      }, 30)
+      const [answer] = await Promise.all([real(input, init).catch((error: unknown) => { if (how === 'twice') throw error }), wait(MOMENT_MS)])
+      if (answer && how === 'twice') return answer
       later(() => void pressOnceMore(press), sent.key === null ? 500 : GIVES_UP_MS)
       throw new TypeError('Failed to fetch')
     }

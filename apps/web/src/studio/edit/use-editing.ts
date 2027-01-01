@@ -84,7 +84,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   /** What the store asks the page for, as it is at that moment. */
   const page = useRef<{ onReload(): Promise<void>; findingsOf(files: PackageFiles): Promise<readonly Finding[] | null>; locks: StudioProject['locks'] }>(null!)
   const store = useMemo(() => {
-    const code = new CodeStore({ client, orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId, projectId: project.id }) }, start.current)
+    const code = new CodeStore({ client, orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId, projectId: project.id }), savesByItself: true }, start.current)
     return new EditStore({
       code,
       history,

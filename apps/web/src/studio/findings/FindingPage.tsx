@@ -31,6 +31,7 @@ import { titleOfTool } from '../improve/words'
 import { BADGE } from '../judges/parts'
 import { SeverityMark } from '../judges/Severity'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
+import { useOnce } from '../once'
 import { studioAllFindingsPath, studioFindingPath, studioFindingsPath, studioProjectPath } from '../paths'
 import { readFiles } from '../project/check'
 import { ProjectStore } from '../project/project-store'
@@ -99,10 +100,11 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const saying = useStep(again, findingsProblem)
   // somebody else may say how far it is while the person writes why: looking at it changes nothing that they could write over
   const [seen, orTold] = useSeen(finding ?? undefined, (one) => (one?.state === 'new' ? 'seen' : one?.state), dialog !== null)
+  const once = useOnce()
   const say = useCallback(async (one: StudioAgentFinding, what: Said) => {
-    await client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body: { ...what, version: one.version } })
+    await once([one.id, what], (idempotencyKey, body) => client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body }, { idempotencyKey }), { ...what, version: one.version })
     again()
-  }, [client, params, again])
+  }, [client, params, again, once])
   const tell = async (what: Said) => {
     await orTold(say(seen!, what)).catch((caught: unknown) => { again(); throw caught })
     setDialog(null)

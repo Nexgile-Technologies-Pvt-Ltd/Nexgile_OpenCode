@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Command } from '@nexgile/agent-spec/edit'
 import { edit } from '@nexgile/agent-spec/edit'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { textsOf, bytes, Keeper, Service, until } from './made-up'
 import { errorAnswer } from '../../../shell/__tests__/fake-fetch'
@@ -16,7 +17,12 @@ const title = (step: string, value: string): Command => ({ do: 'setField', file:
 const back = (words: string) => `Took back: ${words}`
 const again = (words: string) => `Did again: ${words}`
 const flow = (service: Service) => service.versions.at(-1)!.get(FLOW)!
-const isSaved = ({ now }: ReturnType<Service['person']>) => () => now().code.changes.size === 0 && !now().code.saving
+const withTitle = (files: PackageFiles, step: string, value: string): PackageFiles => {
+  const done = edit(files, title(step, value))
+  if (!done.ok) throw new Error(JSON.stringify(done.problem))
+  return done.files
+}
+const isSaved = ({ now }: ReturnType<Service['person']>) => () => now().code.changes.size === 0 && !now().code.saving && !now().code.unanswered
 
 describe('each finished change', () => {
   test('is a version with its words, and nothing else of the file is different', async () => {
@@ -334,6 +340,88 @@ describe('without a network', () => {
     olivia.store.do(title('look', 'One'), 'One.')
     await until(isSaved(olivia))
     expect([service.versions.length, service.requests.filter((one) => one.startsWith('POST')).length]).toEqual([2, 2])
+  })
+  /** Somebody whose first save arrives while its answer does not. `meanwhile` is what they do before the next try. */
+  const afterLostAnswer = async (meanwhile: (olivia: ReturnType<Service['person']>, service: Service) => void) => {
+    const service = new Service(FILES)
+    service.answers = ['lost']
+    const asked: number[] = []
+    const olivia = service.person({ wait: (_ms, wake) => wake })
+    olivia.store.subscribe(() => asked.push(olivia.now().code.toDecide.size))
+    olivia.store.do(title('look', 'One'), 'One.')
+    await until(() => olivia.now().isWaiting)
+    meanwhile(olivia, service)
+    olivia.store.save()
+    await until(isSaved(olivia))
+    return { service, olivia, asked: Math.max(...asked), look: () => textsOf(service.newest.files).get(FLOW)!.match(/title: (.+)\n    kind: read/)![1] }
+  }
+  test('what is written further after an answer that got lost is a version on top of it, and nobody is asked about their own words', async () => {
+    const { service, olivia, asked, look } = await afterLostAnswer(({ store }) => {
+      store.do(title('look', 'Two'), 'Two.')
+      store.do(title('done', 'Three'), 'Three.')
+    })
+    expect([asked, service.messages, look()]).toEqual([0, ['', 'One.', 'Two. Three.'], 'Two'])
+    expect([olivia.now().code.base.version, saveStateOf(olivia.now(), false)]).toEqual([3, 'saved'])
+  })
+  test('the same when the page has heard of that version meanwhile', async () => {
+    const { service, olivia, asked, look } = await afterLostAnswer(({ store }, { newest }) => {
+      store.follow(newest)
+      store.do(title('look', 'Two'), 'Two.')
+    })
+    expect([asked, service.versions.length, look(), olivia.now().code.brought, olivia.now().code.newer]).toEqual([0, 3, 'Two', null, null])
+  })
+  test('what was taken back after an answer that got lost is taken back in the project too', async () => {
+    const first = textsOf(FILES).get(FLOW)!
+    const service = new Service(FILES)
+    service.answers = ['lost']
+    const olivia = service.person({ wait: (_ms, wake) => wake })
+    olivia.store.do(title('look', 'One'), 'One.')
+    await until(() => olivia.now().isWaiting)
+    olivia.store.undo((words) => `Back: ${words}`)
+    // Nobody may read "Saved" here, and the version that the lost save has made does not come back onto the page
+    expect([olivia.now().code.changes.size, saveStateOf(olivia.now(), false)]).not.toEqual([0, 'saved'])
+    olivia.store.follow(service.newest)
+    await until(isSaved(olivia))
+    expect(textsOf(olivia.now().code.files).get(FLOW)).toBe(first)
+    expect([textsOf(service.newest.files).get(FLOW), service.messages]).toEqual([first, ['', 'One.', 'Back: One.']])
+  })
+  test('somebody else saves meanwhile too: what goes together is joined, and only their words are asked about', async () => {
+    const { service, asked, look } = await afterLostAnswer(({ store }, own) => {
+      own.add(withTitle(own.newest.files, 'done', 'Theirs'))
+      store.do(title('look', 'Two'), 'Two.')
+    })
+    expect([asked, look(), textsOf(service.newest.files).get(FLOW)]).toEqual([0, 'Two', expect.stringContaining('title: Theirs')])
+
+    const both = new Service(FILES)
+    both.answers = ['lost']
+    const olivia = both.person({ wait: (_ms, wake) => wake })
+    olivia.store.do(title('look', 'One'), 'One.')
+    await until(() => olivia.now().isWaiting)
+    both.add(withTitle(both.newest.files, 'look', 'Theirs'))
+    olivia.store.do(title('look', 'Two'), 'Two.')
+    await until(() => olivia.now().code.toDecide.size > 0)
+    expect(JSON.stringify([...olivia.now().code.toDecide.values()])).toContain('Theirs')
+    expect(JSON.stringify([...olivia.now().code.toDecide.values()])).not.toContain('title: One')
+  })
+  test('the page is opened again after an answer that got lost: what was written further goes on, and nobody is asked', async () => {
+    const service = new Service(FILES)
+    service.answers = ['lost', 'gone', 'gone']
+    const keeper = new Keeper()
+    const olivia = service.person({ keeper, wait: (_ms, wake) => wake })
+    const old = service.newest
+    olivia.store.do(title('look', 'One'), 'One.')
+    await until(() => olivia.now().isWaiting)
+    olivia.store.do(title('look', 'Two'), 'Two.')
+    await until(() => service.answers.length === 1)
+    olivia.store.close()
+    await until(() => keeper.held.size === 0)
+    expect([service.versions.length, old.version]).toEqual([2, 1])
+    service.answers = []
+    const later = service.person({ keeper })
+    await until(() => later.now().code.kept.length === 1)
+    await later.store.goOnWith(later.now().code.kept[0]!)
+    await until(isSaved(later))
+    expect([later.now().code.toDecide.size, service.versions.length, textsOf(service.newest.files).get(FLOW)]).toEqual([0, 3, expect.stringContaining('title: Two')])
   })
   test('it is tried at once when the person wants it, or when there is a network again', async () => {
     const service = new Service(FILES)

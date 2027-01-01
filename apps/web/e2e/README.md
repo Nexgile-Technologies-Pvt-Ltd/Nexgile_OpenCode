@@ -87,6 +87,9 @@ while the service still works on the first press, with `lost` after the answer t
 then has to get to the same end as without it, so the tests stay as they are. Each press is a line of the log: the route,
 whether it was sent with a key, and what the second press did. `locked`, `gone` and `same key` are right. `another key` or
 `no key` means that the service did it twice, or refused the second one: look whether the page then says the truth.
+`meanwhile` is the state of the button a moment after the first press; where it is `locked`, nobody can press twice by mistake.
+`says` is what the page told after the lost answer, and `saysThen` what it told after the second press was refused: nobody else was
+there, so a page that blames somebody else is wrong.
 
 A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
 

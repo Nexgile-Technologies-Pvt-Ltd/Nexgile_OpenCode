@@ -8,6 +8,7 @@ import type { FormFieldsProps } from '../../../settings/components/form-fields'
 import type { FieldProblems } from '../../../settings/components/use-checked-form'
 import type { StudioClient } from '../../home-store'
 import type { ProblemOf } from '../../meanwhile'
+import { useOnce } from '../../once'
 import { useStep } from '../../release/parts'
 import type { StudioProblem } from '../../studio-errors'
 import { useUnsentFields } from '../../unsent'
@@ -52,9 +53,11 @@ export function Refused({ error, under = [], words = hostedProblem }: { error: u
 export function useHostedChange({ client, orgId, hosted, onLook }: Pick<HostedDialogProps, 'client' | 'orgId' | 'hosted' | 'onLook'>) {
   const [was, setWas] = useState(hosted.edits)
   const { busy, error, run } = useStep(undefined, problemOf)
-  const orThrow = async (work: (was: number) => Promise<StudioHostedLook>): Promise<void> => {
+  const once = useOnce()
+  /** `what`: what the person wants. Pressed again after an answer that got lost it is the same change, and not one that somebody else has overtaken. */
+  const orThrow = async (what: unknown, work: (was: number, idempotencyKey: string) => Promise<StudioHostedLook>): Promise<void> => {
     try {
-      onLook(await work(was))
+      onLook(await once(what, (idempotencyKey, seen) => work(seen, idempotencyKey), was))
     } catch (caught) {
       const now = isChanged(caught) ? await client.call('studio.hosted.get', { params: { orgId } }).catch(() => null) : null
       if (now) {
@@ -64,7 +67,7 @@ export function useHostedChange({ client, orgId, hosted, onLook }: Pick<HostedDi
       throw caught
     }
   }
-  return { was, busy, error, run, orThrow, change: (name: string, work: (was: number) => Promise<StudioHostedLook>, done: () => void) => run(name, async () => { await orThrow(work); done() }) }
+  return { was, busy, error, run, orThrow, change: (name: string, what: unknown, work: (was: number, idempotencyKey: string) => Promise<StudioHostedLook>, done: () => void) => run(name, async () => { await orThrow([name, what], work); done() }) }
 }
 
 export interface HostedFormOptions<K extends string> {

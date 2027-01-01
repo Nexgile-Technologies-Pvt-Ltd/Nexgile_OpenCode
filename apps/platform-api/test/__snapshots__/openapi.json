@@ -78323,7 +78323,7 @@
             }
           }
         },
-        "x-idempotency": "supported"
+        "x-idempotency": "refused"
       }
     },
     "/api/v1/orgs/{orgId}/message-rules-for-all": {
@@ -213783,7 +213783,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/improve/findings/{findingId}/state": {
@@ -214385,7 +214386,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/improve/looks": {

@@ -9,6 +9,7 @@ import { Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import type { ProblemOf } from '../../meanwhile'
+import { useOnce } from '../../once'
 import { FIELD, LABEL, SUMMARY, useStep } from '../../release/parts'
 import { isGroup, keepUnsent, unsentOf } from '../../unsent'
 import { Refused } from './form'
@@ -86,10 +87,12 @@ function Form({ client, orgId, hosted, first, onSaved, onClose }: { client: Stud
   }
   const [changes, setChanges] = useState<Changes>({})
   const { busy, error, run } = useStep(undefined, problemOf)
+  const once = useOnce()
   const close = () => { keepUnsent(place, null); onClose() }
   const send = () => void run('save', async () => {
     try {
-      await client.call('studio.hosted.setSettings', { params: { orgId }, body: { was: settings.edits, text, secrets: { ...changes } } })
+      const body = { text, secrets: { ...changes } }
+      await once(body, (idempotencyKey, was) => client.call('studio.hosted.setSettings', { params: { orgId }, body: { was, ...body } }, { idempotencyKey }), settings.edits)
     } catch (caught) {
       if (isChanged(caught)) await client.call('studio.hosted.settings', { params: { orgId } }).then(setSettings, () => {})
       throw caught

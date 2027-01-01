@@ -13,6 +13,7 @@ import { bytesOfWords, decode, encode, isNoText, type PackageFiles, type TextFil
 import { joinOrAsk, type Undecided } from '@nexgile/agent-spec/merge'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
+import { isRefused } from '../once'
 import type { DraftKeeper, KeptDraft } from './kept-drafts'
 
 export interface PackageVersion {
@@ -28,6 +29,16 @@ export type Unreadable = Pick<StudioFileProblem, 'file' | 'message' | 'line' | '
 /** What the person has to decide about a file: places in its text, or the whole file, because one of both deleted it (`theirs` null: they did). */
 export type ToDecide = { kind: 'places'; places: readonly Undecided[] } | { kind: 'file'; theirs: string | null }
 
+/** A save as it went out. */
+export interface SentSave {
+  key: string
+  body: StudioSave
+  /** What it was made on, what it changed there, and the files with that in them. */
+  base: PackageVersion
+  changes: Changes
+  files: PackageFiles
+}
+
 export interface CodeSnapshot {
   /** The version that the changes are made on. */
   base: PackageVersion
@@ -40,6 +51,11 @@ export interface CodeSnapshot {
   /** The newest version, when it is not the one that the person works on. */
   newer: number | null
   saving: boolean
+  /**
+   * A save whose answer never came, so that nobody knows whether it is a version by now. It is asked for again, as it was, before anything
+   * else is saved: a save on top of it would meet its own words there, and the person would be asked about them as if they were somebody else's.
+   */
+  unanswered: SentSave | null
   /** Why the last save was refused or did not arrive. */
   refused: unknown
   /** Files that the server would not take, because nobody can read them. They are the reason that nothing was sent. */
@@ -57,6 +73,8 @@ export interface CodeStoreDeps {
   projectId: string
   keeper: DraftKeeper
   now?: () => number
+  /** Each change is saved at once, so that taking one back is a change too while nobody knows whether it is a version. */
+  savesByItself?: true
   /** Hands over the letters that the editor has not told of yet. Called before a text is put together with another one. */
   flush?(): void
 }
@@ -65,6 +83,9 @@ export interface CodeStoreDeps {
 const KEEP_AFTER_MS = 300
 const NOTHING: Changes = new Map()
 const DECIDED: CodeSnapshot['toDecide'] = new Map()
+
+/** Whether two saves say the same, whatever their messages are. */
+const isSameChange = ({ message: _, named: __, ...one }: StudioSave, { message: ___, named: ____, ...other }: StudioSave): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 const fileIn = (files: PackageFiles, path: string): TextFile | undefined => {
   const bytes = files.get(path)
@@ -109,13 +130,11 @@ export class CodeStore {
   private draft: { id: string; release(): void } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private writing: Promise<void> = Promise.resolve()
-  /** The same key for the same save, so that a second press after a lost answer makes no second version. */
-  private last = { body: '', key: '' }
   private isClosed = false
 
   constructor(private readonly deps: CodeStoreDeps, base: PackageVersion) {
     this.newest = base
-    this.snapshot = { base, changes: NOTHING, files: base.files, toDecide: DECIDED, brought: null, newer: null, saving: false, refused: null, unreadable: [], saved: null, kept: [], keeps: true }
+    this.snapshot = { base, changes: NOTHING, files: base.files, toDecide: DECIDED, brought: null, newer: null, saving: false, unanswered: null, refused: null, unreadable: [], saved: null, kept: [], keeps: true }
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -160,9 +179,9 @@ export class CodeStore {
   follow(newest: PackageVersion): void {
     if (newest.version <= this.newest.version) return
     this.newest = newest
-    const { changes, saving, kept } = this.snapshot
+    const { changes, saving, unanswered, kept } = this.snapshot
     if (kept.length > 0) this.set({ kept: this.notSaved(kept) })
-    if (changes.size === 0 && !saving) this.set(this.on(newest, NOTHING))
+    if (changes.size === 0 && !saving && !(unanswered && this.deps.savesByItself)) this.set({ ...this.on(newest, NOTHING), unanswered: null })
     else this.set({ newer: newest.version })
   }
 
@@ -200,6 +219,7 @@ export class CodeStore {
    */
   async bringIn(version = this.newest.version): Promise<void> {
     const to = version > this.newest.version ? { version, files: await this.read(version) } : this.newest
+    await this.finish()
     this.deps.flush?.()
     const { base, changes, toDecide } = this.snapshot
     if (to.version <= base.version || changes.size === 0) return
@@ -227,7 +247,7 @@ export class CodeStore {
         }
       }
     }
-    this.set({ brought: { from: base.version, to: to.version } })
+    this.set({ brought: { from: base.version, to: to.version }, unanswered: null })
     this.changed(to, new Map([...next].filter(([path, text]) => (text ?? undefined) !== textOf(to.files, path))), asked)
   }
 
@@ -241,30 +261,27 @@ export class CodeStore {
     }
   }
 
-  /** Makes a new version of all changes. `named`: a person wrote the message. False: nothing was saved, and the snapshot says why. */
-  async save(message: string, { named = false }: { named?: boolean } = {}): Promise<boolean> {
-    const { base, changes, files, saving, toDecide } = this.snapshot
-    if (saving || changes.size === 0 || toDecide.size > 0) return false
+  /**
+   * Makes a new version of all changes. `named`: a person wrote the message. `rest`: the message for what was changed after a save whose
+   * answer never came, when that one is a version of its own. False: nothing was saved, and the snapshot says why.
+   */
+  async save(message: string, { named = false, rest = message }: { named?: boolean; rest?: string } = {}): Promise<boolean> {
+    const { base, changes, files, saving, toDecide, unanswered } = this.snapshot
+    if (saving || toDecide.size > 0) return false
+    const body = this.toSave(message, { named })
+    if (unanswered && !isSameChange(unanswered.body, body)) {
+      const became = await this.finish()
+      if (became === 'unknown') return false
+      return this.snapshot.changes.size === 0 || this.save(became === 'saved' ? rest : message, { named })
+    }
+    if (changes.size === 0) return false
     const unreadable = [...changes].flatMap(([path, text]) => (text === null ? [] : unreadableBecause(path, files.get(path)!).slice(0, 1)))
     this.set({ unreadable, refused: null, saved: null })
     if (unreadable.length > 0) return false
-    const body = this.toSave(message, { named })
-    const written = JSON.stringify(body)
-    if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
-    this.set({ saving: true })
-    const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
+    // The same key for the same save, so that a second press after a lost answer makes no second version
+    const key = unanswered && JSON.stringify(unanswered.body) === JSON.stringify(body) ? unanswered.key : createIdempotencyKey()
     try {
-      const { version: { version }, joined, saved } = await this.deps.client.call('studio.versions.save', { params, body }, { idempotencyKey: this.last.key })
-      // Nobody else saved in between, so the new version holds what stands here
-      const isOwn = joined === null && version === base.version + (saved ? 1 : 0)
-      const made: PackageVersion = { version, files: isOwn ? files : await this.read(version) }
-      this.deps.flush?.()
-      this.set({ saving: false, brought: null, saved: { version, joined: joined !== null, nothingNew: !saved } })
-      const { changes: now } = this.snapshot
-      if (now === changes) this.changed(made, NOTHING)
-      else if (isOwn) this.changed(made, this.since(base, changes, now, made))
-      // Written further while others saved too: the changes stay on the version they were made on, and the next save joins them
-      else this.follow(made)
+      await this.send({ key, body, base, changes, files })
       return true
     } catch (error) {
       if (reasonOf(error) === 'same_place_changed') {
@@ -278,6 +295,48 @@ export class CodeStore {
       const wrong = reasonOf(error) === 'files' ? (detailsOf(error).files as Unreadable[]) : []
       this.set({ saving: false, unreadable: wrong, refused: wrong.length > 0 ? null : error })
       return false
+    }
+  }
+
+  /** Asks again what became of a save whose answer never came. `refused`: it made no version, and what it said is a change here as before. */
+  private async finish(): Promise<'saved' | 'refused' | 'unknown'> {
+    const { unanswered } = this.snapshot
+    if (!unanswered) return 'refused'
+    if (this.snapshot.saving) return 'unknown'
+    this.set({ refused: null, saved: null })
+    try {
+      await this.send(unanswered)
+      return 'saved'
+    } catch (error) {
+      const isKnown = isRefused(error)
+      this.set({ saving: false, refused: isKnown ? null : error })
+      return isKnown ? 'refused' : 'unknown'
+    }
+  }
+
+  /** Sends a save, and puts what was written since onto the version that it made. */
+  private async send(sent: SentSave): Promise<void> {
+    const { key, body, base, changes, files } = sent
+    this.set({ saving: true })
+    const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
+    try {
+      const { version: { version }, joined, saved } = await this.deps.client.call('studio.versions.save', { params, body }, { idempotencyKey: key })
+      // Nobody else saved in between, so the new version holds what stands here
+      const isOwn = joined === null && version === base.version + (saved ? 1 : 0)
+      const made: PackageVersion = { version, files: isOwn ? files : await this.read(version) }
+      this.deps.flush?.()
+      this.set({ saving: false, unanswered: null, brought: null, saved: { version, joined: joined !== null, nothingNew: !saved } })
+      const { changes: now, toDecide } = this.snapshot
+      if (now === changes) return this.changed(made, NOTHING)
+      const further = this.since(base, changes, now, { version, files })
+      if (isOwn || further.size === 0) this.changed(made, further, toDecide)
+      // Written further while others saved too: what they wrote is joined with what was written since, and not with what the version has already
+      else this.put(further, { version: base.version, files }, made, toDecide)
+    } catch (error) {
+      this.set({ unanswered: isRefused(error) ? null : sent })
+      // A page that is opened again later asks for it too
+      if (this.draft) this.timer ??= setTimeout(() => this.keepNow(), KEEP_AFTER_MS)
+      throw error
     }
   }
 
@@ -298,6 +357,9 @@ export class CodeStore {
     if (draft.toDecide) this.set({ brought: { from: base.version, to: base.version } })
     // A text that is no change any more, because the version has it, falls away here
     this.changed(base, new Map(draft.changes.filter(([path, text]) => (text ?? undefined) !== textOf(base.files, path))), new Map(draft.toDecide))
+    if (!draft.sent || draft.sent.body.base !== base.version) return
+    const changes: Changes = new Map(draft.sent.changes)
+    this.set({ unanswered: { key: draft.sent.key, body: draft.sent.body, base, changes, files: withChanges(base.files, changes) } })
   }
 
   async throwAway({ id }: KeptDraft): Promise<void> {
@@ -315,11 +377,11 @@ export class CodeStore {
     if (this.timer === null) return
     clearTimeout(this.timer)
     this.timer = null
-    const { base, changes, toDecide } = this.snapshot
+    const { base, changes, toDecide, unanswered } = this.snapshot
     const { keeper, now = Date.now } = this.deps
     const { draft } = this
     if (!draft) return
-    const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], ...(toDecide.size > 0 && { toDecide: [...toDecide] }), at: now() })
+    const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], ...(toDecide.size > 0 && { toDecide: [...toDecide] }), ...(unanswered && { sent: { key: unanswered.key, body: unanswered.body, changes: [...unanswered.changes] } }), at: now() })
     this.writing = written.then(
       () => { if (!this.snapshot.keeps) this.set({ keeps: true }) },
       () => { if (this.snapshot.keeps) this.set({ keeps: false }) },
