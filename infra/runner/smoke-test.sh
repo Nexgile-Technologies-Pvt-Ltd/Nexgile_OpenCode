@@ -184,7 +184,9 @@ if exsh "awk '\$2 == \"/\" { print \$4 }' /proc/mounts | grep -Eq '(^|,)ro(,|\$)
 
 tool_ok() { # name, command, expected text in the first line (optional)
   local out
-  if ! out="$(exsh "$2" 2>&1 | head -n 1)"; then fail "$1: $2 failed"; return; fi
+  # the whole answer first: a program that is cut off after its first line ends with an error (rsync says a page)
+  if ! out="$(exsh "$2" 2>&1)"; then fail "$1: $2 failed"; return; fi
+  out="${out%%$'\n'*}"
   if [ -n "${3:-}" ] && [[ "$out" != *"$3"* ]]; then fail "$1: '$out' does not name $3"; return; fi
   pass "$1: $out"
 }
