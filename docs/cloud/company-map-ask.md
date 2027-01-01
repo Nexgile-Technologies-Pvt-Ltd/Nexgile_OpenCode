@@ -28,7 +28,7 @@ Somebody who wants a number types a question and gets an answer with what it res
 - **In a chat on somebody's own computer**, in the [desktop app](../desktop/company-map.md): the same card, and the agent of the chat does not get the number.
 - **In a terminal and in a script**, with [`nexgile data "turnover of December"`](../terminal/data.md): the same question, with the sign-in of the computer or with a token.
 
-**Go on in Cowork** on a card begins a chat that knows the question, the answer, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
+**Go on in Cowork** on a card begins a chat that knows the question, the answer, what is missing in it, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
 
 With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.

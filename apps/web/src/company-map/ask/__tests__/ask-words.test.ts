@@ -58,6 +58,12 @@ describe('an answer as the text of a chat', () => {
     expect(text).toContain('\\*\\*x\\*\\*, a\\*b\\*')
     expect(text).toContain('````sql\nselect 1 -- ```\n# now\n````')
   })
+  test('what is missing goes along: many rows right behind the number, a few below it, and that somebody sees only some rows (#2461)', () => {
+    const missing = { kind: 'lost', of: 'Claim *1*', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 100, without: 5, keys: 5, level: 'beside' } as const
+    const parts = answerText({ card: card({ missing: [missing, { ...missing, of: 'Parcel', without: 1, level: 'below' }], ownRows: true }), connection }, t).split('\n\n')
+    expect([parts[0], parts[1], parts.at(-1)]).toEqual(['**1,110 customers**', expect.stringMatching(/^5 of 100 rows of “Claim \\\*1\\\*”/), '```sql\nselect 1\n```'])
+    expect(parts.slice(-3, -1)).toEqual([expect.stringMatching(/^1 of 100 rows of “Parcel”/), expect.stringContaining('Only what you may see')])
+  })
   test('out of several sources, each is named, as the card names them', () => {
     expect(answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [] }), connection: null }, t)).toContain('CRM, ERP · ')
   })

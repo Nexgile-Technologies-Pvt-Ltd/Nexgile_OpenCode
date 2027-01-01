@@ -2090,6 +2090,8 @@ export const NOTIFICATION_TYPES = {
       watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), by: Display.nullable(), is: z.enum(NUMBER_WATCH_IS), isStill: z.boolean(),
       value: NumberSaid.nullable(), unit: z.string().max(40).nullable(), limit: z.string().max(40).nullable(), before: NumberSaid.nullable(), change: z.string().max(100).nullable(),
       from: z.iso.date().nullable(), to: z.iso.date().nullable(), sources: z.array(Display).max(5), lookedAt: Moment, timeZone: z.string().max(100),
+      /** ACR-6: so many rows have no partner in another source that it belongs beside the number. */
+      missing: z.array(AnswerMissing).max(20).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,

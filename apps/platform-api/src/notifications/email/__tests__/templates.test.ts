@@ -679,6 +679,13 @@ describe('a number of the company map that somebody watches (USE-6)', () => {
     expect(new Set(NUMBER_WATCH_IS.flatMap((is) => [false, true].map((isStill) => mail({ is, isStill }).subject))).size).toBe(NUMBER_WATCH_IS.length * 2)
     expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
   })
+  test('says right behind the value how many rows have no partner in the other source (#2461)', () => {
+    const { text } = mail({ missing: [{ kind: 'lost', of: 'Delivery <b>', in: 'ERP', partner: 'Customer', partnerIn: 'CRM', rows: 100, without: 5, keys: 5, level: 'beside' }] })
+    const at = ['93.1%', '5 of 100 rows of', 'At the look before'].map((words) => text.indexOf(words))
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(at).not.toContain(-1)
+    expect(mail({}).text).not.toContain('5 of 100 rows')
+  })
   test('a value close to its limit is not written as if it were the limit, and one day is one day', () => {
     expect(mail({ value: '94.996', before: '95.004' }).subject).toBe('“Deliveries on time” is 94.996%, under the limit of 95%')
     expect(mail({ is: 'over', unit: 'JPY', value: '100.4', limit: '100' }).subject).toContain('¥100.4')

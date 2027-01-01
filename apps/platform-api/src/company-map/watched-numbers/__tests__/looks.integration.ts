@@ -104,6 +104,24 @@ describe('a fall is told', () => {
     expect((await m.one(one.id)).watch).toMatchObject({ paused: null, toldAt: null })
   }, 60_000)
 
+  test('with the rows that have no partner in the other source beside its value, when they are many (#2461)', async () => {
+    await m.write('number/turnover-north', { title: 'Turnover in the North', thing: 'customer', formula: 'sum(invoice.amount)', where: 'customer.region == "North"', unit: 'EUR', day: 'invoice.sent_on' })
+    await m.approve('number/turnover-north')
+    const sends = (begin: number, count: number, customer: string) => m.erpShop.admin.query(`insert into sales.invoices select ${begin} + n, '${customer}', 10, '${YESTERDAY}' from generate_series(1, ${count}) n`)
+    try {
+      await sends(700_000, 95, '0000000002')
+      await sends(710_000, 5, '9999999999')
+      // the ERP knows this customer, and the CRM does not
+      await m.erpShop.admin.query(`insert into sales.debtors (customer_no) values ('9999999999')`)
+      const one = await m.watch({ numberId: 'turnover-north', rule: { is: 'under', limit: '5000' } })
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['told'])
+      const [said] = await m.told()
+      expect(said!.payload).toMatchObject({ watchId: one.id, value: '950', missing: [{ of: 'Invoice', in: 'ERP', partner: 'Account', partnerIn: 'CRM', rows: 100, without: 5, level: 'beside' }] })
+    } finally {
+      await m.erpShop.admin.query(`delete from sales.invoices where no > 700000 and no < 720000; delete from sales.debtors where customer_no = '9999999999'`)
+    }
+  })
   test('is said again only after the days of silence, and then as one that is still there', async () => {
     const one = await m.watch({ quietDays: 3 })
     const states: string[] = []
