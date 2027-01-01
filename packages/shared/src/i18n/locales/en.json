@@ -37516,6 +37516,7 @@
   "specs.project.notRead.begunWork": "Which work has begun could not be read.",
   "specs.project.notRead.changeRequests": "The change requests could not be read.",
   "specs.project.notRead.choices": "Some of what you can choose here could not be read.",
+  "specs.project.notRead.codePlaces": "Whether these places are still in the code could not be read.",
   "specs.project.notRead.connections": "The connected places and systems could not be read.",
   "specs.project.notRead.designCategories": "The categories could not be read.",
   "specs.project.notRead.documents": "Some of the documents could not be read.",

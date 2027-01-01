@@ -15,6 +15,7 @@ const NOT_READ = {
   begunWork: 'specs.project.notRead.begunWork',
   changeRequests: 'specs.project.notRead.changeRequests',
   choices: 'specs.project.notRead.choices',
+  codePlaces: 'specs.project.notRead.codePlaces',
   connections: 'specs.project.notRead.connections',
   designCategories: 'specs.project.notRead.designCategories',
   documents: 'specs.project.notRead.documents',
