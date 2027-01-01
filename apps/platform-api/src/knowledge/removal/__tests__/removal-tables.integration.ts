@@ -163,6 +163,10 @@ const HOLDS_NONE: Record<string, string> = {
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
     `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
+  'what the lists of known weaknesses say of packages that anybody can get, and no knowledge file': `advisories advisory_ranges advisory_reads`,
+  'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
+  'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
+  'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
   'which lists of two databases were compared, what came out in numbers, and the keys of the pairs, encrypted, and no knowledge file': `company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
