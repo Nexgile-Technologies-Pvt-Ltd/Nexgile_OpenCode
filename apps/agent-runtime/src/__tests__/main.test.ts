@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import manifest from '../../package.json'
 import { loginName } from '../login.ts'
 import { main } from '../main.ts'
+import { PEOPLE_USAGE } from '../people-command.ts'
 import { RECORD_USAGE } from '../record-command.ts'
 import { DEFAULT_PORT } from '../settings.ts'
 import { readStopsCommand, STOPS_USAGE } from '../stops-command.ts'
@@ -30,8 +31,8 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, settings, recovery, areas, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, settings, recovery, areas, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
     for (const args of [['migrate', 'x'], ['migrate', '--indexes', '--settings'], ['migrate', '--indexes', '--indexes']]) expect(await run(args)).toMatchObject({ code: 2, err: ['Usage: migrate [--indexes] [--settings <file>]'] })
     expect(await run(['check', '--indexes'])).toMatchObject({ code: 2, err: ['Usage: check [--settings <file>]'] })
@@ -46,6 +47,10 @@ describe('the program', () => {
       // the files belong to one case, and their names are personal data
       ['export', '--area', 'finance', '--out', 'x', '--with-personal-data', '--files', 'f'], ['export', '--area', 'finance', '--out', 'x', '--case', 'c', '--files', 'f']]
     for (const args of wrong) expect([args, await run(['record', ...args])]).toEqual([args, { code: 2, out: [], err: [RECORD_USAGE] }])
+  })
+
+  test('people: refuses what it does not know, and says how it is used', async () => {
+    for (const args of [[], ['addresses'], ['fly', 'list.csv'], ['addresses', 'list.csv', '--force']]) expect([args, await run(['people', ...args])]).toEqual([args, { code: 2, out: [], err: [PEOPLE_USAGE] }])
   })
 
   test('stops: refuses what is not said clearly, and says how it is used, before it opens anything', async () => {
