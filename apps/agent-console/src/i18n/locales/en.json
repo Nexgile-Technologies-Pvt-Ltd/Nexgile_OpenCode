@@ -20444,6 +20444,8 @@
   "work.none.askSomebody": "Ask the people who look after {{area}} for one.",
   "work.none.elsewhere": "Agents in your other areas",
   "work.none.go": "Go to {{area}}",
+  "work.none.others_one": "You can work in one more area. Choose it at the top.",
+  "work.none.others_other": "You can work in {{count}} more areas. Choose one at the top.",
   "work.none.there": "You can write to {{agents}} in another area.",
   "work.none.there.more": "You can write to {{agents}} and others in another area.",
   "work.paper.page.broken.more": "It is damaged or too large, or no answer comes. Save the file to look at it.",

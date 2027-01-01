@@ -20444,6 +20444,8 @@
   "work.none.askSomebody": "Fragen Sie die Leute, die sich um {{area}} kümmern, nach einem.",
   "work.none.elsewhere": "Agenten in Ihren anderen Bereichen",
   "work.none.go": "Zu {{area}}",
+  "work.none.others_one": "Sie können noch in einem weiteren Bereich arbeiten. Wählen Sie ihn oben aus.",
+  "work.none.others_other": "Sie können noch in {{count}} weiteren Bereichen arbeiten. Wählen Sie oben einen aus.",
   "work.none.there": "In einem anderen Bereich können Sie {{agents}} schreiben.",
   "work.none.there.more": "In einem anderen Bereich können Sie {{agents}} und weiteren schreiben.",
   "work.paper.page.broken.more": "Sie ist beschädigt oder zu groß, oder es kommt keine Antwort. Speichern Sie die Datei, um sie anzusehen.",

@@ -77,6 +77,46 @@ test('in the frame a button opens the same search, the page stays, and the last 
   await expect(page).toHaveURL(`${bench.address}/areas/purchasing/overview`)
 })
 
+test('somebody left who had roles in several of more than 300 areas: each of them is named, and no more than six are asked at once', async ({ page, context, bench }) => {
+  const ids = await allAreas(bench)
+  const email = 'left.of.many@acme.test'
+  await bench.signInAs(context, 'Left Of Many', { legal: ['operator'], north: ['auditor'], marketing: ['auditor'] }, { email })
+  await bench.signInAs(context, 'Ada', Object.fromEntries(ids.map((id) => [id, ['administrator']])))
+  await page.goto(`${bench.address}/areas/legal/access`)
+  await expect(main(page).getByText('Left Of Many').first()).toBeVisible()
+  const now = { asked: 0, most: 0, all: 0 }
+  await page.route(/\/api\/v1\/areas\/[^/]+\/people\?.*search=/, async (route) => {
+    now.all++
+    now.most = Math.max(now.most, ++now.asked)
+    const answer = await route.fetch()
+    now.asked--
+    await route.fulfill({ response: answer })
+  })
+  await main(page).getByRole('button', { name: 'Left Of Many has left' }).click()
+  await main(page).getByRole('button', { name: 'Take every role away' }).click()
+  await expect(main(page).getByRole('link', { name: 'Marketing' })).toBeVisible({ timeout: 30_000 })
+  await expect(main(page).getByRole('link', { name: 'North' })).toBeVisible()
+  expect(now.all).toBeGreaterThanOrEqual(ids.length - 1)
+  expect(now.most).toBeLessThanOrEqual(6)
+})
+
+test('no agent here, and a role in more than 300 other areas: some of them are asked, and the page leads to the choice', async ({ page, context, bench }) => {
+  const ids = await allAreas(bench)
+  await bench.signInAs(context, 'Ada', Object.fromEntries(ids.map((id) => [id, ['helper']])))
+  const asked = new Set<string>()
+  page.on('request', (request) => {
+    const area = /\/areas\/([^/]+)\/conversations\/agents/.exec(request.url())?.[1]
+    if (area !== undefined) asked.add(area)
+  })
+  const { areas } = (await (await context.request.get(`${bench.address}/api/v1/me`)).json()) as { areas: Array<{ id: string; features?: string[] }> }
+  const withChat = areas.filter(({ features }) => features?.includes('chat')).map(({ id }) => id)
+  await page.goto(`${bench.address}/work/${withChat.at(-1)}/chat`)
+  await expect(page.getByRole('heading', { level: 1, name: 'There is no agent for you yet' })).toBeVisible()
+  await expect(main(page)).toContainText(`You can work in ${withChat.length - 13} more areas. Choose one at the top.`)
+  expect(asked.size).toBeLessThanOrEqual(13)
+  await expectAccessible(page)
+})
+
 test('twelve areas are a list as before, and in the order of their names', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada', Object.fromEntries(FEW.map((id) => [id, ['auditor']])))
   await page.goto(`${bench.address}/areas/finance/access`)
