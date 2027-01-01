@@ -383,7 +383,7 @@ test.describe('what a visitor sees', () => {
     consoleGuard.allow(/status of (404|503)/)
     consoleGuard.allow(TRIES)
     await publishedOn(org)
-    const w = await world(page, { answer: 'gone' })
+    const w = await world(page, { answer: 'gone', rows: [{ id: 'a', data: { text: 'The market.' }, updatedAt: '2027-01-07T10:00:00.000Z', by: 'agent', person: null }] })
     await gotoReady(page, `/p/${NAME}`, () => expect(none(page)).toHaveAttribute('data-published-none', 'gone'))
     await expect(page.getByRole('heading', { level: 1, name: p('gone.title') })).toBeFocused()
     await expectNoSeriousViolations(page)
@@ -400,6 +400,8 @@ test.describe('what a visitor sees', () => {
     w.answer = 'open'
     await none(page).getByRole('button', { name: en('web.shell.retry') }).click()
     await expect(inside(page).getByRole('heading', { level: 1 })).toHaveText('Orders and visitors')
+    // its rows come after it, and a page that never had them would say so itself
+    await expect(inside(page).getByRole('listitem')).toHaveText('The market.')
     // The connection breaks: that says nothing about the page, which stays
     w.answer = 'fails'
     await page.waitForResponse(answer => answer.status() === 503 && answer.url().endsWith('/open'), { timeout: 15_000 })
