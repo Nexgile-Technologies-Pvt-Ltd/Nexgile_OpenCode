@@ -1,5 +1,5 @@
 /** The page that the walk with a strict company writes (LST-3): each rule at each door, what came through and what was refused by mistake, and who tried what. One file. */
-import { part, safe, STYLE, table } from '../../load/cowork/page.ts'
+import { part, safe, STYLE, table } from '../../load/cowork/page-parts.ts'
 import { DOOR_IDS, DOORS, FIELDS, RULE_IDS, RULES, type DoorId, type RuleId } from './table.ts'
 
 /** One try of the walk. */

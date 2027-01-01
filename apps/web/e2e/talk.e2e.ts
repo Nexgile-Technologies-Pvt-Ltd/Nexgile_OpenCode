@@ -535,7 +535,7 @@ test('every answer takes long, and the sign-in ends in the middle: it waits, it 
     await new Promise(resolve => setTimeout(resolve, 5_000))
     await route.fallback()
   })
-  const slow = /\/ai\/dictation\/(transcribe|pieces)/
+  const slow = /\/api\/v1\/orgs\/[^/]+\/dictation$/
   await page.route(slow, async (route) => {
     await new Promise(resolve => setTimeout(resolve, 4_000))
     await route.fallback()
