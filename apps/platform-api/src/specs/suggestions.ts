@@ -933,7 +933,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
-            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' }
+            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' || actor.word !== undefined }
             // nobody could decide on it: what it says to write stands there. With sources it adds these.
             if (input.kind === 'replace' && !sources?.items.length && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
             proposeSuggestion(tr, proposed)
