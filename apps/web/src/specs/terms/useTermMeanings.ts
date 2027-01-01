@@ -50,6 +50,8 @@ export interface TermMeaningsTarget {
   kind: string
   /** The person reads the live document: Viewing, and no version in its place. */
   reading: boolean
+  /** A guest of the organisation, who has none of its switches. */
+  guest?: boolean
 }
 
 export interface TermMeanings {
@@ -65,12 +67,12 @@ export interface TermMeanings {
 const NONE: readonly Term[] = []
 
 export function useTermMeanings(editor: Editor | null, target: TermMeaningsTarget, api: SpecsClient = platform): TermMeanings {
-  const { orgId, projectId, userId, kind, reading } = target
+  const { orgId, projectId, userId, kind, reading, guest = false } = target
   const [on, setOnState] = useState(() => termsShown(userId))
   const [own, setOwn] = useState<readonly Term[]>(NONE)
   const [map, setMap] = useState<ProjectMapWords>(NO_MAP_WORDS)
   const [card, setCard] = useState<OpenCard | null>(null)
-  const mapOn = useSetFlag('cloud.company_map', orgId)
+  const mapOn = useSetFlag('cloud.company_map', guest ? null : orgId)
   // a skill is an instruction to an agent, not a text of the project
   const wanted = reading && editor !== null && kind !== 'skill'
 

@@ -417,7 +417,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   useRuleMarks(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
 
   // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
-  const termMeanings = useTermMeanings(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
+  const termMeanings = useTermMeanings(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live', guest })
 
   // TRC-1.3: a mark after each place that has sources, followed as the text changes
   useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest: guest || part })
