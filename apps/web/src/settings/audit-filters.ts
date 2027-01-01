@@ -58,6 +58,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'security',
   'settings',
   'api_token',
+  'attack_test',
   'auth',
   'authz',
   'billing',
