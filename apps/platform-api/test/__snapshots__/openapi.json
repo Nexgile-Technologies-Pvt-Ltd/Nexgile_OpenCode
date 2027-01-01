@@ -237543,7 +237543,8 @@
             }
           }
         },
-        "x-idempotency": "refused"
+        "x-idempotency": "refused",
+        "x-repeatable": true
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/ready-readers": {

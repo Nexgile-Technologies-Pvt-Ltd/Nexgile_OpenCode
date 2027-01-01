@@ -14,7 +14,8 @@ import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { isUnanswered, untilGone } from '../studio-errors'
+import { useSentMark } from '../sent-mark'
+import { untilGone } from '../studio-errors'
 import { useKept } from '../tests/use-kept'
 import { FIELD, Labelled, Refused } from './parts'
 import { judgesProblem, kindOfScale, resultWords } from './words'
@@ -41,7 +42,7 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const id = useId()
   const read = useCallback((signal: AbortSignal) => client.call('studio.judges.answer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }, { signal }), [client, orgId, judge.id, answer.id])
   const { value, error, again } = useKept(read)
-  const { busy, error: refused, run } = useStep(again, judgesProblem)
+  const { busy, error: failed, run } = useStep(again, judgesProblem)
   const shown = value?.answer ?? answer
   const mark = shown.markIsOld ? null : shown.mark
   const [chosen, setChosen] = useState<number | null>(mark)
@@ -53,7 +54,6 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   }
   const [isChanged, setIsChanged] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [sent, setSent] = useState<number | null>(null)
   const mayMark = mayEdit && !answer.isReady
   const { least, most } = rangeOfScale(scale)
   const first = useRef<HTMLHeadingElement>(null)
@@ -67,15 +67,11 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
     if (nextOf.length > 0) onNext(nextOf[0]!)
     else onMarked()
   }
-  // no answer came, and what was read after that says that the mark is there
-  const isMarked = sent !== null && sent === mark && isUnanswered(refused)
-  const going = useRef(goOn)
-  useEffect(() => { going.current = goOn })
-  useEffect(() => { if (isMarked) going.current() }, [isMarked])
+  const { onSend, error: refused } = useSentMark(mark, failed, goOn)
   const send = (next: number) => run('mark', async () => {
     // also when no answer comes: the list behind the dialog is read again
     setIsChanged(true)
-    setSent(next)
+    onSend(next)
     await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
     goOn()
   })

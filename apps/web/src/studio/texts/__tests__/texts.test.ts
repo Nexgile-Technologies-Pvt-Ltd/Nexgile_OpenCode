@@ -3,7 +3,7 @@ import { PlatformApiError, type PlatformErrorCode, type StudioUnit } from '@nexg
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { matchStudioRoute, studioNewTextPath, studioTextPath, studioTextsPath } from '../../paths'
 import { EMPTY, isSame, missingIn } from '../fields'
-import { firstCalls, fitsHere, newReaders, readersOf, startOf, whatNext, type Reader } from '../taking'
+import { firstCalls, fitsHere, isTaken, newReaders, readersOf, startOf, whatNext, type Reader } from '../taking'
 import { textProblem } from '../text-words'
 
 const text = { version: 3 }
@@ -14,6 +14,16 @@ describe('what a person can do with a shared text in a project', () => {
   test('takes it, or its newer version, without choosing an agent', () => {
     expect(whatNext({ text, has: null, isNameTaken: false }, 0, undefined)).toEqual({ question: null, button: 'studio.texts.choose.button', can: true })
     expect(whatNext({ text, has: { version: 1, changed: true }, isNameTaken: false }, 0, undefined)).toEqual({ question: null, button: 'studio.texts.choose.newer', can: true })
+  })
+
+  test('a press without an answer is done when the project has the newest version, every chosen agent reads it, and it has no words of its own after "replace"', () => {
+    const newest = { version: 3 }
+    expect(isTaken({ text: newest, has: null }, 0, 'ask')).toBe(false)
+    expect(isTaken({ text: newest, has: { version: 2, changed: true } }, 0, 'keep')).toBe(false)
+    expect(isTaken({ text: newest, has: { version: 3, changed: true } }, 0, 'keep')).toBe(true)
+    expect(isTaken({ text: newest, has: { version: 3, changed: true } }, 0, 'replace')).toBe(false)
+    expect(isTaken({ text: newest, has: { version: 3, changed: false } }, 0, 'replace')).toBe(true)
+    expect(isTaken({ text: newest, has: { version: 3, changed: false } }, 1, 'ask')).toBe(false)
   })
   test('with the newest version, the button only lets more agents read it', () => {
     expect(whatNext({ text, has: { version: 3, changed: false }, isNameTaken: false }, 0, undefined)).toEqual({ question: null, button: 'studio.texts.choose.save', can: false })

@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { Refused } from '../judges/parts'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSentMark } from '../sent-mark'
 import { useKept } from '../tests/use-kept'
 import { numberWords } from '../words'
 import { differs, isMarked, type StepName } from './steps'
@@ -39,7 +40,7 @@ export function MarkCase({ client, params, step, one, mayEdit, nextOf, onNext, o
   const { orgId, projectId, workflow, step: name } = params
   const read = useCallback((signal: AbortSignal) => client.call('studio.classes.case', { params: { orgId, projectId, workflow, step: name, caseId: one.id } }, { signal }), [client, orgId, projectId, workflow, name, one.id])
   const { value, error, again } = useKept(read)
-  const { busy, error: refused, run } = useStep(again, classesProblem)
+  const { busy, error: failed, run } = useStep(again, classesProblem)
   const shown = value?.case ?? one
   const mark = isMarked(step, shown) ? shown.class : null
   const [chosen, setChosen] = useState<string | null>(mark)
@@ -58,11 +59,17 @@ export function MarkCase({ client, params, step, one, mayEdit, nextOf, onNext, o
   const isThere = value !== null
   useEffect(() => { if (isThere && (document.activeElement === start.current || isFocusLost())) first.current?.focus() }, [isThere])
   const isWaiting = nextOf.length > 0
-  const send = (next: string) => run('mark', async () => {
-    await client.call('studio.classes.mark', { params: { ...params, caseId: one.id }, body: { class: next, was: shown.class } })
-    setIsChanged(true)
+  const goOn = () => {
     if (isWaiting) onNext(nextOf[0]!)
     else onMarked()
+  }
+  const { onSend, error: refused } = useSentMark(mark, failed, goOn)
+  const send = (next: string) => run('mark', async () => {
+    // also when no answer comes: the list behind the dialog is read again
+    setIsChanged(true)
+    onSend(next)
+    await client.call('studio.classes.mark', { params: { ...params, caseId: one.id }, body: { class: next, was: shown.class } })
+    goOn()
   })
   const remove = () => run('delete', async () => {
     await client.call('studio.classes.delete', { params, body: { cases: [one.id] } })

@@ -14,6 +14,7 @@ import { useSession } from '../../shell/session'
 import type { StudioClient } from '../home-store'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
+import { isUnanswered } from '../studio-errors'
 import { useUnsentText } from '../unsent'
 import { LABEL, Refused, useStep, WordsField } from './parts'
 import { nameOr } from './words'
@@ -68,21 +69,33 @@ function Approvers({ approvers, isUnknown, me, to, onChange, disabled }: { appro
   )
 }
 
+/** A request that went out and was not answered. */
+export interface Unanswered { version: number; words: string; forTests: boolean; focus: TakeFocus }
+
+/** Where the words of a request wait until it is there. */
+export const askPlace = (projectId: string, forTests: boolean): string => `release.${forTests ? 'tests' : 'ask'}.${projectId}`
+
+/** The request is there after all: among what waits now, the one of this person about this version, with these words. */
+export const arrivedOf = (open: readonly StudioRelease[], sent: Unanswered, me: string | null): StudioRelease | null => open.find((one) =>
+  one.forTests === sent.forTests && one.againOf === undefined && one.projectVersion === sent.version && one.asked.by?.id === me && one.asked.words.trim() === sent.words.trim()) ?? null
+
 export interface AskFormProps {
   client: StudioClient
   params: { orgId: string; projectId: string }
   page: Pick<StudioReleasePage, 'version' | 'approvers' | 'editors'>
   forTests: boolean
   onAsked(release: StudioRelease, focus: TakeFocus): void
+  /** Nobody knows yet whether it is there. When it is, this form goes, and the page opens it. */
+  onUnanswered(sent: Unanswered): void
   onChanged(): void
 }
 
 /** The form of a request. A press sends one, also when the answer to it is lost. */
-export function AskForm({ client, params, page: { version, approvers, editors }, forTests, onAsked, onChanged }: AskFormProps) {
+export function AskForm({ client, params, page: { version, approvers, editors }, forTests, onAsked, onUnanswered, onChanged }: AskFormProps) {
   const { t } = useTranslation()
   const { session } = useSession()
   const me = session?.user.id ?? null
-  const [words, setWords] = useUnsentText(`release.${forTests ? 'tests' : 'ask'}.${params.projectId}`)
+  const [words, setWords] = useUnsentText(askPlace(params.projectId, forTests))
   const [chosen, setChosen] = useState<string | null>(null)
   const [isTouched, setTouched] = useState(false)
   const once = useOnce()
@@ -96,7 +109,10 @@ export function AskForm({ client, params, page: { version, approvers, editors },
     if (words.trim() === '') return
     void run('ask', async ({ focus }) => {
       const body = { version, words, forTests, ...(to && { to: to.person.id }) }
-      const release = await once(body, (idempotencyKey) => client.call('studio.releases.ask', { params, body }, { idempotencyKey }))
+      const release = await once(body, (idempotencyKey) => client.call('studio.releases.ask', { params, body }, { idempotencyKey })).catch((caught: unknown) => {
+        if (isUnanswered(caught)) onUnanswered({ version, words, forTests, focus })
+        throw caught
+      })
       setWords('')
       onAsked(release, focus)
     })

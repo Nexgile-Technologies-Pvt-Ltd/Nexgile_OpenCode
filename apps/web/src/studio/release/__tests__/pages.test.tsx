@@ -8,7 +8,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { REFUND_MODEL } from '../../tests/__tests__/made-up'
-import { whoMayApprove } from '../AskCard'
+import { arrivedOf, whoMayApprove } from '../AskCard'
 import { casesOf } from '../Cases'
 import { isPrivateKey, Keys } from '../KeyPage'
 import { Needs } from '../Needs'
@@ -38,6 +38,15 @@ const shared = {
 const contains = (shown: string, parts: readonly string[]) => {
   for (const part of parts) expect(words(shown), part).toContain(part)
 }
+
+test('a request whose answer got lost is known by who asked, the version, the words, and what it is for', () => {
+  const sent = { version: 7, words: ' The limit is lower now.\n', forTests: false, focus: () => {} }
+  const mine = release()
+  const others = [release({ id: IDS.acme, asked: said(OLIVIA, 'The limit is lower now.') }), release({ id: IDS.acme, projectVersion: 6 }), release({ id: IDS.acme, forTests: true }), release({ id: IDS.acme, asked: said(EDDIE, 'Something else.') }), release({ id: IDS.acme, againOf: IDS.created })]
+  expect(arrivedOf([...others, mine], sent, EDDIE.id)).toBe(mine)
+  expect(arrivedOf(others, sent, EDDIE.id)).toBeNull()
+  expect(arrivedOf([mine], sent, null)).toBeNull()
+})
 
 describe('the next release', () => {
   const show = (more: Partial<StudioReleasePage> = {}, props: Partial<ComponentProps<typeof Overview>> = {}) => whole(html(<Overview {...shared} page={page(more)} model={REFUND_MODEL} list={{ releases: [], next: null }} onAsked={() => {}} {...props} />))

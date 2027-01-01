@@ -166,7 +166,6 @@ describe('each rule fires and names the route', () => {
       'studio.pipeline.check': 'programs send it as a form, without this client',
       'studio.findings.tryChat': 'each sends a message',
       'studio.hosted.tryTold': 'each sends a message',
-      'studio.protect.try': 'each asks a service that costs something',
       'studio.contentRules.tryInRuntime': 'each asks a model',
       'studio.contentRules.measure': 'each asks a model',
       'studio.contentRules.compare': 'each asks a service that costs something',

@@ -61,3 +61,7 @@ export function whatNext({ text, has, isNameTaken }: Pick<StudioProjectText, 'ha
   if (has.version < text.version) return { question: null, button: 'studio.texts.choose.newer', can: true }
   return { question: has.changed ? 'own' : null, button: 'studio.texts.choose.save', can: chosen > 0 }
 }
+
+/** After a press that nobody answered: what was read since then says that it is done. `left`: agents that were chosen and do not read it. */
+export const isTaken = ({ text, has }: Pick<StudioProjectText, 'has'> & { text: { version: number } }, left: number, conflicts: 'ask' | 'keep' | 'replace'): boolean =>
+  has?.version === text.version && left === 0 && (conflicts !== 'replace' || !has.changed)
