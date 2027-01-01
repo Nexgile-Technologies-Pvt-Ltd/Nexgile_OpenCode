@@ -59,6 +59,10 @@ export function numberIn(card: DataAnswerCard, row: string | null): string | nul
 }
 export const isRight = (card: DataAnswerCard, { is, row }: MapRightNumber): boolean => isNumber(numberIn(card, row), card.unit, is)
 
+/** Whether somebody would read the same in both. */
+export const isSameAnswer = (a: DataAnswerCard | null, b: DataAnswerCard | null): boolean =>
+  a !== null && b !== null && a.value === b.value && a.unit === b.unit && Bun.deepEquals(a.points && [a.points.labels, a.points.series.map(({ values }) => values)], b.points && [b.points.labels, b.points.series.map(({ values }) => values)])
+
 export type Counted = { card: DataAnswerCard; outcome?: undefined } | { card: null; no: DataNoAnswer }
 /** Throws `Away` when a source does not answer at this moment, and `Ends` when a limit is reached: then nobody can say, and no other try would tell more. */
 function held(answered: { card: DataAnswerCard } | { no: DataNoAnswer }): Counted {

@@ -152,6 +152,9 @@ bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real 
 
 | Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 3 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 57.2 | none |
+| 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 2 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 58.8 | none |
+| 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 53 | none |
 | 2027-01-01 | `4f1a44ff7+` | `programs` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 78 | 0 | 0 | 0 | 54.9 | none |
 
 <!-- end of wrong -->

@@ -205,7 +205,13 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
       const what = change ? change.entries.map((one) => `${one.kind}/${one.id} ${one.changes.map(({ after }) => JSON.stringify(after)).join(', ')}`).join('; ').slice(0, 200) : `${state}, ${reason}`
       say(`${(found ?? 'nobody').padEnd(8)} ${id} at ${entry}: ${what}${sentence ? ` “${sentence}”` : ''}; known ${change?.known ? `${change.known.before} to ${change.known.after}` : 'none'}, ${calls} calls, ${seconds} s`)
       if (found === null) continue
-      await inMap('keeper', 'POST', `/wrong-answers/${wrongId}/propose`, {})
+      try {
+        await inMap('keeper', 'POST', `/wrong-answers/${wrongId}/propose`, {})
+      } catch (error) {
+        // it counts as not repaired, and the others go on
+        say(`         but it cannot be put beside its entry: ${error instanceof Error ? error.message.slice(0, 300) : 'no reason'}; ${JSON.stringify(change!.entries.map(({ kind, id: of, changes }) => ({ kind, of, changes })))}`)
+        continue
+      }
       for (const one of change!.entries) {
         const at = `/entries/${one.kind}/${one.id}`
         const waits = await inMap<CompanyMapEntry>('keeper', 'GET', at)

@@ -24,6 +24,8 @@ import type { KeptChange, Outcome, SaidRow, WrongRow } from './store.ts'
 
 /** So many changes are counted for one wrong answer, and so many of those that fit are held against the known answers. */
 export const MOST_TRIED = 40
+/** And so many when nobody knows the right number: a model reads what the answer would be with each. */
+const MOST_SHOWN = 24
 const MOST_FIT = 3
 const AT_ONCE = 3
 
@@ -140,19 +142,23 @@ function personalIn(map: readonly MapText[], changes: readonly Change[], after: 
 
 const outcome = (state: Outcome['state'], of: Partial<Outcome> = {}): Outcome => ({ state, cause: null, reason: null, sentence: null, entry: null, change: null, ...of })
 
-/** The change that fits the number, as the program finds it, with what the known answers say. `refused`: there was one, and it makes more wrong than right. */
+/**
+ * The change that fits the number, as the program finds it, with what the known answers say. `refused`: there was one, and it makes more wrong than right. Nobody knows the number: then none fits, and
+ * `tried` says what the answer would be with the likeliest ones, for whoever reads what the entries mean.
+ */
 async function byProgram(look: Look): Promise<{ found: { one: Tried; known: OnKnown } | null; refused: Tried | null; tried: Array<{ idea: Idea; value: string | null }> }> {
   const { work: { wrong, voice, mayGoOn, signal }, right } = look
   const nothing = { found: null, refused: null, tried: [] }
   const now = look.value(look.now)
-  if (!look.isMap || right === null || look.rests.length === 0) return nothing
-  const ideas = ideasFor(look.here.texts, { query: wrong.plan.statement, rests: look.rests, words: [wrong.question, voice.said ?? ''].join('\n'), now, right: right.is })
+  if (!look.isMap || look.rests.length === 0 || (right === null && now === null)) return nothing
+  const most = right === null ? MOST_SHOWN : MOST_TRIED
+  const ideas = ideasFor(look.here.texts, { query: wrong.plan.statement, rests: look.rests, words: [wrong.question, voice.said ?? ''].join('\n'), now, right: right?.is ?? null })
   const fitting: Array<{ at: number; one: Tried }> = []
   const tried: Array<{ idea: Idea; value: string | null }> = []
   const left = ideas.entries()
   let n = 0
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    for (let next = left.next(); !next.done && n < MOST_TRIED && fitting.length < MOST_FIT; next = left.next()) {
+    for (let next = left.next(); !next.done && n < most && fitting.length < MOST_FIT; next = left.next()) {
       const [at, idea] = next.value
       const query = idea.query ?? wrong.plan.statement
       const made = await look.with(idea.changes)
@@ -198,6 +204,9 @@ const proposes = (look: Look, one: Pick<Tried, 'changes' | 'cause' | 'card' | 'i
 /** What an answer rests on first: its number, and else its thing or its table. */
 const mainOf = (rests: readonly CompanyMapKey[]): CompanyMapKey | null => rests.find(({ kind }) => kind === 'number') ?? rests.find(({ kind }) => kind === 'thing') ?? rests[0] ?? null
 
+/** Somebody knows other answers to be right, and with this number they would not be. Where they were counted, the answer was right. Where a model read other words, it can be the model: people look. */
+const refusedBy = (isOfWords: boolean, entry: CompanyMapKey | null): Outcome => outcome(isOfWords ? 'unsure' : 'right', { reason: 'known', entry })
+
 export async function lookWhy(work: LookWork): Promise<Outcome> {
   const look = new Look(work)
   const { env, asker, wrong, signal } = work
@@ -210,8 +219,7 @@ export async function lookWhy(work: LookWork): Promise<Outcome> {
 
   const program = await byProgram(look)
   if (program.found) return proposes(look, program.found.one, program.found.known, null)
-  // somebody knows other answers to be right, and with this number they would not be
-  if (program.refused) return outcome('right', { reason: 'known', entry })
+  if (program.refused) return refusedBy(program.refused.isOfWords, entry)
 
   let model: Found | null = null
   let isWithout = false
@@ -223,7 +231,7 @@ export async function lookWhy(work: LookWork): Promise<Outcome> {
   }
   if (model?.is === 'change') return proposes(look, model.one, model.known, model.sentence)
   if (model?.is === 'right') return outcome('right', { reason: 'meant', sentence: model.sentence, entry })
-  if (model?.is === 'known') return outcome('right', { reason: 'known', entry })
+  if (model?.is === 'known') return refusedBy(model.isOfWords, entry)
   // of rows that somebody may not see nobody tells them more than that
   const [now, right] = [look.value(look.now), look.right?.is ?? null]
   const formula = entry?.kind === 'number' ? look.here.entries.get(nameOf(entry))?.content.formula : undefined

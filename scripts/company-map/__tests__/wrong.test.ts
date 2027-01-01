@@ -52,4 +52,9 @@ test('every number of the guide comes from a run that is in the file, and every 
   const runs = readWrongRuns()
   expect(WRONG_RUNS).toEndWith('docs/agents/company-map-wrong-measured.json')
   expect(guideWithWrong(guide, runs)).toBe(guide)
+  // at least eight of ten planted mistakes are repaired, and no answer that was right is wrong without a word about it
+  for (const { model, said, run, mistakes, worse } of runs) {
+    const repaired = mistakes.filter(({ right }) => right).length
+    expect([model, said, run, mistakes.length, repaired >= 8, Math.max(0, worse.length - mistakes.reduce((sum, { told }) => sum + told, 0))]).toEqual([model, said, run, 10, true, 0])
+  }
 })
