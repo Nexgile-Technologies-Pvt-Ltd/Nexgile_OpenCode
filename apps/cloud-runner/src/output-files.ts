@@ -4,6 +4,7 @@
  * So the runner lets the newest ones stay and takes the oldest ones away. One command keeps 17 MB at most (`bounded-output.ts` in pi-agent-server).
  */
 import { lstatSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const OUTPUT_FILES_BYTES = 256 * 1024 * 1024
@@ -21,7 +22,7 @@ export interface SweepOptions {
 }
 
 /** Takes the oldest files away until the others are within `mostBytes`. How many went. */
-export function sweepOutputFiles({ folder = '/tmp', mostBytes = OUTPUT_FILES_BYTES, youngMs = YOUNG_MS, now = Date.now() }: SweepOptions = {}): number {
+export function sweepOutputFiles({ folder = tmpdir(), mostBytes = OUTPUT_FILES_BYTES, youngMs = YOUNG_MS, now = Date.now() }: SweepOptions = {}): number {
   let names: string[]
   try {
     names = readdirSync(folder).filter(name => OURS.test(name))
