@@ -101,6 +101,13 @@ test('one part, and ten', async () => {
   expect([ten['common key'], ten.partners, Object.keys(ten.numbers).length]).toEqual(['passed', 'passed', 10])
 })
 
+test('a part whose partners a match finds has its results there', async () => {
+  const { partners, 'common key': keys, numbers: counted } = await look({ crm: { keys: numbers(1, 3) }, support: { keys: [['anything']] } }, { support: { match: 'client-account' } })
+  expect(keys).toBe('passed: The partners of "support" are found by the match "client-account", which says itself how many that are.')
+  expect(partners).toBeUndefined()
+  expect(counted.support).toBeNull()
+})
+
 test('a key of two columns', async () => {
   const keys: RawKey[] = [['0000080017', '000010'], ['0000080017', '000020']]
   const parcels: RawKey[] = [['80017/10'], ['80017/30']]

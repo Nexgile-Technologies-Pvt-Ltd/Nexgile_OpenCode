@@ -39,6 +39,7 @@ describe('two keys that can be alike are left alone', () => {
     ['a text without a word about zeros', ', strip: "C-"', ', zeros: 10'],
     ['neither says anything', '', ''],
     ['a table of values makes anything of it', ', zeros: 4, values: [{ from: "0047", to: "0000000047" }]', ', zeros: 10'],
+    ['a match in place of a rule', '', ', match: account-debtor'],
     ['only the digits on one side', ', only: digits', ''],
   ] as const) test(name, () => expect(found(...rule(crm, erp)).filter(({ file }) => file === CUSTOMER)).toEqual([]))
 

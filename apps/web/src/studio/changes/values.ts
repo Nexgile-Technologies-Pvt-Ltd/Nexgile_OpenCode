@@ -434,7 +434,10 @@ export const keyRule: Phrase = (value, say) => keyRuleLines(value, say).join(' '
 export const keyValues: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t('studio.changes.value.countsAs', { from: raw(fieldsOf(one).from), to: raw(fieldsOf(one).to) })))
 export const keyZeros: Phrase = (value, say) => (value === 'none' ? say.t('studio.changes.value.zerosOff') : say.t('studio.changes.value.zerosTo', { number: any(value, say) }))
 export const keyOfFields: Phrase = (value, say) => names(Array.isArray(value) ? value : [value ?? null], say)
-export const thingPart: Phrase = (value, say) => say.t('studio.changes.value.thingPart', { object: raw(fieldsOf(value).object), key: keyOfFields(fieldsOf(value).key, say) })
+export const thingPart: Phrase = (value, say) => {
+  const { object, key, match } = fieldsOf(value)
+  return match === undefined ? say.t('studio.changes.value.thingPart', { object: raw(object), key: keyOfFields(key, say) }) : say.t('studio.changes.value.thingPartMatched', { object: raw(object), match: raw(match) })
+}
 export const partsOfThing: Phrase = (value) => formatList(Object.keys(fieldsOf(fieldsOf(value).in)).map((name) => raw(name)))
 /** What a word stands for. */
 export const standsFor: Phrase = (value, say) => {

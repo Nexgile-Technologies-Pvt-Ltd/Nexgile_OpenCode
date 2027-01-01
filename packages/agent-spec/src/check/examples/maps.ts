@@ -47,6 +47,8 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('wrong_value', 'a-value-that-never-comes', { file: PLANT, path: 'in.freight.values[1].from' }, swap(PLANT, 'from: LINZ', 'from: Linz')),
   of('unknown_field', 'a-rule-with-another-name', { file: CUSTOMER, path: 'in.crm.prefix' }, swap(CUSTOMER, 'strip: "C-"', 'prefix: "C-"')),
   of('wrong_value', 'one-object-twice', { file: CUSTOMER, path: 'in.clients' }, swap(CUSTOMER, SUPPORT, `${SUPPORT}\n  clients: { source: support, object: client, key: ref, only: digits, zeros: none }`)),
+  of('wrong_value', 'a-rule-and-a-match', { file: CUSTOMER, path: 'in.support.only' }, swap(CUSTOMER, 'key: ref, only: digits, zeros: none', 'key: ref, only: digits, match: client-account')),
+  of('wrong_value', 'a-leading-part-with-a-match', { file: CUSTOMER, path: 'in.crm.match' }, swap(CUSTOMER, 'key: account_no, strip: "C-", zeros: none', 'key: account_no, match: client-account')),
   of('missing', 'a-part-without-a-key', { file: CUSTOMER, path: 'in.support.key' }, swap(CUSTOMER, 'object: client, key: ref,', 'object: client,')),
   of('wrong_value', 'an-object-and-a-thing-on-one-side', { file: TO_CUSTOMER, path: 'to.thing' }, swap(TO_CUSTOMER, 'to: { thing: customer }', 'to: { object: kna1, thing: customer, fields: [kunnr] }')),
 ]

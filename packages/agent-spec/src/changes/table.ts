@@ -516,7 +516,7 @@ const PART_OF_THING: NamedShape = {
   name: 'thing_part',
   what: 'source',
   and: KEY_RULE,
-  fields: { source: value(unclear, optional), object: value(unclear), key: value(unclear), fields: { as: 'values', one: unclear, optional: true } },
+  fields: { source: value(unclear, optional), object: value(unclear), key: value(unclear), match: value(unclear, optional), fields: { as: 'values', one: unclear, optional: true } },
 }
 const MAP_THING: Shape = {
   name: 'map_thing',

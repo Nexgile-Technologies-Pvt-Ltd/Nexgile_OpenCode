@@ -52,7 +52,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('example.also example.query example.question map_thing.leading map_thing.leads map_word.also map_word.avoid map_word.language number.also number.day number.object number.thing number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
-  ...all('link.from.object link.from.thing link.to.object link.to.thing key_rule.after key_rule.before key_rule.join key_rule.strip key_rule.strip_end manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column thing_part.fields thing_part.object thing_part.source', PLAIN),
+  ...all('link.from.object link.from.thing link.to.object link.to.thing key_rule.after key_rule.before key_rule.join key_rule.strip key_rule.strip_end manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column thing_part.fields thing_part.match thing_part.object thing_part.source', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.model step.read step.result step.rule step.script step.template step.title', PLAIN),
   ...all('agent.open_to step.connections step.package step.release workflow.open_to', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),

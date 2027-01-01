@@ -1280,6 +1280,7 @@
   "agents.change.thing_part": "Source of a thing",
   "agents.change.thing_part.fields": "Name of a field in this source",
   "agents.change.thing_part.key": "What identifies it in this source",
+  "agents.change.thing_part.match": "Match that finds its partners",
   "agents.change.thing_part.object": "Object in this source",
   "agents.change.thing_part.source": "Source",
   "agents.change.trigger": "Start",

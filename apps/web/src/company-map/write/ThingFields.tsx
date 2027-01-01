@@ -22,7 +22,7 @@ import { KeyRuleFields } from './KeyRuleFields'
 
 const KEY_NAMES = (key: unknown): string[] => (Array.isArray(key) ? key.map(String) : textOf(key) === '' ? [] : [textOf(key)])
 /** What a part says beside the rule for its key. */
-const ABOUT_PART = ['source', 'object', 'key', 'fields'] as const
+const ABOUT_PART = ['source', 'object', 'key', 'match', 'fields'] as const
 
 /** The fields that two parts have or more, by the name that the thing has for them, and which parts have each. */
 export function sharedFields(thing: Fields, read: ReadEntries): { name: string; title: string; parts: string[] }[] {
@@ -77,9 +77,14 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
                   </div>
                   <KeyFields
                     label={t('companyMap.write.thing.key')} object={object} value={KEY_NAMES(part.key)} disabled={disabled}
-                    onChange={(names) => setPart(name, names.length > 1 ? { ...part, key: names, join: part.join ?? '-' } : withField(withField({ ...part, key: names[0] ?? '' }, 'join', undefined), 'by_field', undefined))}
+                    onChange={(names) => setPart(name, part.match !== undefined ? { ...part, key: names.length > 1 ? names : (names[0] ?? '') } : names.length > 1 ? { ...part, key: names, join: part.join ?? '-' } : withField(withField({ ...part, key: names[0] ?? '' }, 'join', undefined), 'by_field', undefined))}
                   />
-                  <KeyRuleFields rule={rule} isJoined={KEY_NAMES(part.key).length > 1} disabled={disabled} onChange={(next) => setPart(name, { ...about, ...next })} />
+                  {part.match === undefined ? <KeyRuleFields rule={rule} isJoined={KEY_NAMES(part.key).length > 1} disabled={disabled} onChange={(next) => setPart(name, { ...about, ...next })} /> : (
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" data-part-match={textOf(part.match)}>
+                      <p className="min-w-0 wrap-anywhere">{t('studio.map.say.partMatch', { match: textOf(part.match) })}</p>
+                      <SecondaryButton type="button" disabled={disabled} onClick={() => setPart(name, withField(part, 'match', undefined))}>{t('companyMap.write.thing.useRule')}</SecondaryButton>
+                    </div>
+                  )}
                   <OtherNames part={part} object={object} known={[...new Set(parts.filter((other) => other !== one).flatMap((other) => Object.keys(fieldsIn(read, 'object', textOf(other.part.object))).flatMap((own) => nameInThing(fieldsOf(other.part.fields), own) ?? [])))]} disabled={disabled} onChange={(fields) => setPart(name, withField(part, 'fields', fields))} />
                 </li>
               )

@@ -1280,6 +1280,7 @@
   "agents.change.thing_part": "Quelle eines Dings",
   "agents.change.thing_part.fields": "Name eines Feldes in dieser Quelle",
   "agents.change.thing_part.key": "Was es in dieser Quelle eindeutig macht",
+  "agents.change.thing_part.match": "Abgleich, der seine Partner findet",
   "agents.change.thing_part.object": "Objekt in dieser Quelle",
   "agents.change.thing_part.source": "Quelle",
   "agents.change.trigger": "Start",

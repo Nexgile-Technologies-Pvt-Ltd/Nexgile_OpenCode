@@ -45,7 +45,10 @@ export const partPart = link('part-part', { from: { object: part, fields: ['part
 /** Each way to read a key that the package of one customer does not write, and a source that is a list. */
 const PAPERS = [FOUND, { kind: 'person', ref: 'The lead of the store' }] as const
 const keptThing = thing('kept-thing', {
-  in: { stock: { object: shelf, key: ['shelfId', 'partId'], strip: 'S', stripEnd: '.0', after: '-', before: '/', join: '-', byField: { partId: { zeros: 8 } } } }, state: 'approved', ...OWNED, source: PAPERS,
+  in: {
+    stock: { object: shelf, key: ['shelfId', 'partId'], strip: 'S', stripEnd: '.0', after: '-', before: '/', join: '-', byField: { partId: { zeros: 8 } } },
+    parts: { object: part, key: 'partId', match: 'parts-by-name' },
+  }, leading: 'stock', state: 'approved', ...OWNED, source: PAPERS,
 })
 const keptPart = link('kept-part', { from: { thing: keptThing, fields: ['partId'] }, to: { object: part, fields: ['partId'], keyRule: { strip: 'P-', stripEnd: '.0', after: '-', before: '/', zeros: 'none' } }, many: 'from', state: 'approved', ...OWNED, source: FOUND })
 const keptWord = word('kept', { title: 'Kept', description: 'What lies on a shelf.', standsFor: { thing: keptThing }, state: 'approved', ...OWNED, source: PAPERS })

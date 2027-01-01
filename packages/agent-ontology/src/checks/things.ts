@@ -66,7 +66,8 @@ interface Seen extends PartNumbers {
 
 export async function checkThing(thing: EntryContent, parts: readonly PartEnd[]): Promise<ThingLook> {
   const lead = leadOf(thing)
-  const looks = await Promise.all(parts.map(async (part): Promise<Seen | { name: string; why: string; isWrong?: true }> => {
+  const byMatch = parts.filter(({ part }) => typeof part.match === 'string')
+  const looks = await Promise.all(parts.filter((part) => !byMatch.includes(part)).map(async (part): Promise<Seen | { name: string; why: string; isWrong?: true }> => {
     const look = 'why' in part.at ? part.at : await lookAtPart(part, part.at, part.name === lead)
     return 'why' in look ? { name: part.name, ...look } : look
   }))
@@ -76,10 +77,10 @@ export async function checkThing(thing: EntryContent, parts: readonly PartEnd[])
   const sayAll = (all: readonly { name: string; why: string }[]): string => all.map(({ name, why }) => `${quote(name)}: ${why}`).join(' ')
   const findings = seen.flatMap((one) => one.findings)
   const notAll = seen.filter(({ all }) => !all)
-  const more = [sayAll(unseen), ...notAll.map(({ name, keys }) => `Of ${quote(name)}, only ${count(keys, 'key')} were looked at.`)].filter((text) => text !== '').join(' ') || undefined
-  const keys = wrong.length > 0 || seen.some(({ isWrong }) => isWrong) ? failed('common key', findings, more) : unseen.length > 0 || looks.length === 0 ? notRun('common key', [...findings.map(({ text }) => text), more ?? 'It has no part yet.'].join(' ')) : passed('common key', findings, more)
+  const more = [sayAll(unseen), ...byMatch.map(({ name, part }) => `The partners of ${quote(name)} are found by the match ${quote(String(part.match))}, which says itself how many that are.`), ...notAll.map(({ name, keys }) => `Of ${quote(name)}, only ${count(keys, 'key')} were looked at.`)].filter((text) => text !== '').join(' ') || undefined
+  const keys = wrong.length > 0 || seen.some(({ isWrong }) => isWrong) ? failed('common key', findings, more) : unseen.length > 0 || parts.length === 0 ? notRun('common key', [...findings.map(({ text }) => text), more ?? 'It has no part yet.'].join(' ')) : passed('common key', findings, more)
   const results = [keys]
-  if (parts.length > 1) results.push(await partners(seen, unseen.map(({ name }) => name), lead))
+  if (parts.length - byMatch.length > 1) results.push(await partners(seen, unseen.map(({ name }) => name), lead))
   return { results, numbers: Object.fromEntries(parts.map(({ name }) => { const one = seen.find((look) => look.name === name); return [name, one ? { rows: one.rows, empty: one.empty, keys: one.keys, lost: one.lost, same: one.same, asked: one.asked, found: one.found } : null] })) }
 }
 

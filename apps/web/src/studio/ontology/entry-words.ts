@@ -44,11 +44,11 @@ const side = (which: 'from' | 'to'): Lines => (value, say) => {
 }
 /** What a thing is in each of its sources, and how the key that stands there becomes the common one. */
 const partLines: Lines = (value, say) => Object.entries(fieldsOf(value)).flatMap(([name, part]) => {
-  const { source, object, key, fields, ...rule } = fieldsOf(part)
+  const { source, object, key, match, fields, ...rule } = fieldsOf(part)
   const said = { source: v.plain(source ?? name, say), object: v.plain(object, say), key: v.keyOfFields(key, say) }
   const own = Object.entries(fieldsOf(fields)).map(([common, field]) => say.t('studio.map.say.partField', { common, own: v.plain(field, say) }))
   return [
-    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), v.keyRule(rule as Json, say), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
+    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), match === undefined ? v.keyRule(rule as Json, say) : say.t('studio.map.say.partMatch', { match: v.plain(match, say) }), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
   ]
 })
 const leadLines: Lines = (value, say) => Object.entries(fieldsOf(value)).map(([field, source]) => say.t('studio.map.say.leadsField', { field, source: v.plain(source, say) }))

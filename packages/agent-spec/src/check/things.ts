@@ -78,7 +78,8 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
   const lead = parts.find(([name]) => name === leadingPart(thing))
   if (lead === undefined) return
   for (const [name, part, object] of parts) {
-    if (name === lead[0]) continue
+    // a match finds its partners without a common key
+    if (name === lead[0] || part.match !== undefined) continue
     const why = notAlike(keyOf(lead[1], lead[2]), keyOf(part, object))
     if (why === null) continue
     add({

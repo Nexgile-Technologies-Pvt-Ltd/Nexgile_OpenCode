@@ -1583,6 +1583,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `in.<name>.source` |  | text | The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source. |
 | `in.<name>.object` | yes | text | What it is there: a file in ontology/objects/. |
 | `in.<name>.key` | yes | text or list: text | Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields. |
+| `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
 | `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
 | `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
 | `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
@@ -1592,6 +1593,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 - **The parts.** `in` has a part for each source, by the name of its connection. When two parts lie in one source, or the name should be another one, `source` names the connection.
 - **The common key** is the one that comes out after the rules: `4711`. All parts have to come to the same form. A part that fills its keys up with zeros and another one that takes them off never agree, and the check says so.
 - **The fields** of a thing are those of its objects. Two parts that call a field by the same name mean the same field. Where the names differ, `fields` says how the thing calls it: `{ name: account_name }`.
+- **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a match of the company map with `match`: `{ object: client, key: ref, match: client-account }`. The match goes from this object to the object of another part, and the pairs that it found are the way from the one key to the other ([matching](matching.md)). The leading part cannot have one.
 - **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
 
 A Runtime from before January 2027 does not know things and words. It refuses a package that has one, and names the file.
