@@ -4,10 +4,11 @@
  */
 import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
-import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
+import type { Actor, AskedPeople, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
 import type { MailDesigns } from '../mail-designs/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { AreaTx, FileFound, OfRun, Store } from '../store/index.ts'
+import { type AnswerClock, type AnswerTimes, USUAL_TIMES, type WorkTimes } from '../work-time/index.ts'
 
 /** `StoredRunRecord` inside the transaction of the caller (RTM-8). When it rejects, nothing of the transaction holds. */
 export interface RecordInTx {
@@ -36,6 +37,8 @@ export interface PeopleDeps {
   looksIntoFiles?(areaId: string): FileLook | null
   /** Who may see a case with a class such as PROTECTED, and whether its words may stand in an email (GRD-3). Without it, no case has a class. */
   classes?: Pick<ClassDesk, 'classesIn' | 'raiseByFile' | 'whoSees' | 'whyNoSystem' | 'whyNotIn'>
+  /** When people of an area work, for what counts only that time. Without it, a usual week. */
+  workTimes?: WorkTimes
   /** Without it, nobody outside the company is asked, and an email never has the words of a package. */
   outside?: OutsideParts
 }
@@ -52,6 +55,22 @@ export interface OutsideParts {
   designs?: Pick<MailDesigns, 'in'>
   /** Only for the tests of packages: no email goes out, so every address may stand there. */
   isInTests?: boolean
+}
+
+/** How the time of a row of this area runs, by its clock. */
+export const timesIn = ({ workTimes = USUAL_TIMES }: Pick<PeopleDeps, 'workTimes'>, areaId: string) => (clock: AnswerClock | null | undefined): AnswerTimes => workTimes.times(areaId, clock)
+
+/**
+ * When the stand-in is asked and when it is over, and which part of the time counts for the reminders. What the Runtime asks by itself has lengths of every hour:
+ * they are as many working days here, once the area has said when its people work.
+ */
+export function askedUntil({ workTimes = USUAL_TIMES }: Pick<PeopleDeps, 'workTimes'>, areaId: string, now: Date, { deadline, end, clock, ours }: AskedPeople): { deadline: Date; end: Date; clock: AnswerClock | null } {
+  const counts = clock ?? (ours ? workTimes.ours(areaId) : null)
+  const given = { deadline: new Date(deadline), end: new Date(end), clock: counts }
+  if (!ours || counts === null) return given
+  // the two owners of sources that say different things are asked at the same moment, on a Saturday too
+  const later = (at: Date): Date => (at <= now ? at : workTimes.times(areaId, counts).later(now, at.getTime() - now.getTime()))
+  return { deadline: later(given.deadline), end: later(given.end), clock: counts }
 }
 
 export const scopeOf = (tx: AreaTx, row: OfRun & { runId: string }): RunScope => ({ areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest })

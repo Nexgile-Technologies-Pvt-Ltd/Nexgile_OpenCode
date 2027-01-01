@@ -4,9 +4,10 @@
  */
 import { type CheckedTemplate, evaluateTemplate, type ExprProblem, type ExprValues } from '@nexgile/agent-spec/expr'
 import { addressesIn, deadlineFor, fillWords, languagesOf, type MailLanguage, type Reader, wordsFor } from '@nexgile/agent-spec/mails'
-import { durationMs, PACKAGE_LIMITS, type AskMail, type Outside } from '@nexgile/agent-spec/schema'
+import { type AnswerClock, durationMs, PACKAGE_LIMITS, type AskMail, type Outside } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { AskedMail, AskedOutside, OutsidePerson } from '../contracts/index.ts'
+import type { AnswerTimes } from '../work-time/index.ts'
 
 export interface AskedWords {
   mail?: AskedMail
@@ -15,11 +16,13 @@ export interface AskedWords {
 
 export interface WordsOf {
   /** `deadline`: of the question or the approval, such as `3d`. */
-  asks: { deadline: string; mail?: AskMail; outside?: Outside }
+  asks: { deadline: string; clock?: AnswerClock; mail?: AskMail; outside?: Outside }
   /** The checked words at a place, such as `mail.texts.en.subject`. */
   at(path: string): CheckedTemplate
   values: Omit<ExprValues, 'deadline'>
-  deadline: Date
+  askedAt: Date
+  /** How the time runs in this area, by the clock of the question. */
+  times: AnswerTimes
   timeZone: string
   /** What stands on the page when the package writes nothing for it: the question. Null: the text of the email. */
   page: string | null
@@ -58,14 +61,15 @@ const oneLine = (text: string): string => [...text.replace(/\s+/g, ' ').trim()].
  * The time of people outside can end before the deadline of the question (`outside.end`). The email names the end of the link too, so the day in the
  * words of the package is never a later one.
  */
-const forOutside = (deadline: Date, asks: WordsOf['asks']): Date =>
-  asks.outside?.end === undefined ? deadline : new Date(deadline.getTime() - Math.max(0, durationMs(asks.deadline)! - durationMs(asks.outside.end)!))
+const forOutside = ({ asks, askedAt, times }: Pick<WordsOf, 'asks' | 'askedAt' | 'times'>): Date =>
+  times.later(askedAt, Math.min(durationMs(asks.deadline)!, durationMs(asks.outside?.end ?? asks.deadline)!))
 
-export function askedWords({ asks, at, values, deadline, timeZone, page, from }: WordsOf): Filled {
+export function askedWords({ asks, at, values, askedAt, times, timeZone, page, from }: WordsOf): Filled {
   const { mail, outside } = asks
   if (!mail) return { ok: true, words: {} }
   const kinds = mail.allow ?? []
-  const theirs = forOutside(deadline, asks)
+  const deadline = times.later(askedAt, durationMs(asks.deadline)!)
+  const theirs = forOutside({ asks, askedAt, times })
   const write = (path: string, language: MailLanguage, until: Date, onValue?: (text: string) => void): string => {
     const reader: Reader = { language, timeZone }
     const result = fillWords(at(path), { ...values, deadline: deadlineFor(until, reader) }, reader, onValue)

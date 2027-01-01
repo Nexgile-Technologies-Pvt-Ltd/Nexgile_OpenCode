@@ -58,7 +58,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
             <CaseLine area={place.area} run={view.run} />
             {view.state === 'open' && (
               <p>
-                <Until until={view.until} times={times} now={now} />
+                <Until until={view.until} times={times} now={now} clock={view.clock} />
               </p>
             )}
           </div>

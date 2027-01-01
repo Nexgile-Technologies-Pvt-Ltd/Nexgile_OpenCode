@@ -1,7 +1,7 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import type { GitAction, GitRead, WrittenDay } from '@nexgile/agent-spec/schema'
-import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
@@ -44,7 +44,7 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -1332,6 +1332,8 @@ export interface NeededApproval<I extends Shape> {
   standIn: Role
   /** After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. */
   giveUp?: Duration
+  /** Which part of the time counts for these times: only working days, or only working hours. All of it when nothing is written. */
+  clock?: AnswerClock
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
   /** Several equal ones up to this amount may be decided together. */
@@ -1497,6 +1499,7 @@ function approvalOf(approval: unknown, known: () => object): unknown {
     deadline: approval.deadline,
     stand_in: approval.standIn,
     give_up: approval.giveUp,
+    clock: approval.clock,
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
     ...askingOf(approval, false, known),

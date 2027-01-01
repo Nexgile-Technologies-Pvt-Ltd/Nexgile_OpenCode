@@ -56,6 +56,20 @@ describe('an approval', () => {
     expect(said('refund', caseHas('4d'), swap(BOOK, 'deadline: 48h, ', 'deadline: 48h, give_up: 100h, ')).map(({ message, fix }) => [message.split('. ')[1], fix])).toEqual([['It gives up after 100h', `Write a shorter "give_up" into "approval" in ${BOOK}, or a longer "deadline" for the workflow.`]])
   })
 
+  test('only working days count: a weekend is in between', () => {
+    const clock = (is: string, more = '') => swap(BOOK, 'deadline: 48h, ', `deadline: 48h, clock: ${is}, ${more}`)
+    expect(times('refund', clock('working_days'))).toEqual([])
+    // four days of work from Friday evening on are over on the sixth day, and the case too
+    expect(said('refund', caseHas('6d'), clock('working_days')).map(({ path, message }) => `${path}: ${message}`)).toEqual([
+      'steps.3.branches.0.steps.0.action: The step "book" needs an approval for "book-refund". It gives up after 4d without an answer, twice the "deadline". Only working days count, so with a weekend in between it takes 6d. The whole case has 6d, so it is over first. What "on_failure" says for a case without an answer is never done.',
+    ])
+    expect(times('refund', caseHas('145h'), clock('working_days'))).toEqual([])
+    // 48 hours of work are six days
+    expect(said('refund', clock('working_hours')).map(({ message }) => message)).toEqual([expect.stringContaining('Only working hours count, so with a weekend in between it takes 10d. The whole case has 10d')])
+    // what is over in any case says it as before
+    expect(said('refund', caseHas('2d'), clock('working_days'))[0]!.message).toBe('The step "book" needs an approval for "book-refund". It asks "role:finance-head" when nobody has answered after 48h. The whole case has 2d, so it is over first. The stand-in is never asked.')
+  })
+
   test('nothing is said with a moment left', () => {
     expect(times('refund', caseHas('97h'))).toEqual([])
     expect(times('refund', caseHas('4d'), swap(BOOK, 'deadline: 48h, ', 'deadline: 48h, give_up: 95h, '))).toEqual([])

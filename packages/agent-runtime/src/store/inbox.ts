@@ -6,7 +6,7 @@
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
 import { lookedForIn } from '@nexgile/agent-spec/signs'
-import type { ReadingLevel } from '@nexgile/agent-spec/schema'
+import type { AnswerClock, ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
@@ -30,6 +30,8 @@ export interface InboxTimes {
   endsAt: Date
   lastStep: ClockStep | null
   standInAskedAt: Date | null
+  /** Which part of the time counts. Null or left out: every hour. */
+  clock?: AnswerClock | null
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -208,11 +210,11 @@ export async function addApproval(tx: AreaTx, a: NewApproval, ended?: { state: '
   const request = toColumns(a.request, `runs/${a.runId}`)
   await sqlOf(tx)`
     insert into approvals (area_id, id, run_id, request_key, digest, rule, title, effect, amount, currency, request, request_digest, request_size, role, stand_in_role,
-      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason)
+      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, clock)
     values (${tx.area}, ${a.id}, ${a.runId}, ${a.requestKey}, ${a.digest}, ${oneText(a.rule)}, ${oneText(a.title)}, ${a.effect}, ${a.amount?.value ?? null}, ${a.amount?.currency ?? null},
       ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${a.role}, ${a.standIn},
       array(select jsonb_array_elements_text(${JSON.stringify(a.notBy)}::text::jsonb)), ${a.ownAllowed}, array(select jsonb_array_elements_text(${JSON.stringify(a.wantedBy)}::text::jsonb)),
-      ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null})`
+      ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null}, ${a.clock ?? null})`
   await tellOfRun(tx, a.runId)
 }
 
@@ -223,7 +225,7 @@ async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<Ap
       a.effect, a.amount, a.currency, a.request::text as "requestJson", a.request_digest as "requestDigest", a.request_size as "requestSize", a.role, a.stand_in_role as "standIn", a.not_by as "notBy",
       a.own_allowed as "ownAllowed", a.wanted_by as "wantedBy", a.retries, a.people_needed as "peopleNeeded", a.state, a.created_at as "askedAt", a.remind_at as "remindAt",
       a.due_at as "deadlineAt", a.remind_stand_in_at as "remindStandInAt", a.ends_at as "endsAt", a.last_step as "lastStep", a.stand_in_asked_at as "standInAskedAt",
-      a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue", a.goes_at as "goesAt"
+      a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue", a.goes_at as "goesAt", a.clock
     from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join releases rel on rel.area_id = r.area_id and rel.id = r.release_id
     where a.area_id = ${tx.area} and a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))
     order by a.created_at desc, a.id desc`
@@ -419,11 +421,11 @@ export async function addQuestion(tx: AreaTx, q: NewQuestion, ended?: { state: '
   const request = toColumns(q.request, `runs/${q.runId}`)
   const rows = await sqlOf(tx)`
     insert into questions (area_id, id, run_id, request_key, title, request, request_digest, request_size, role, to_people, stand_in_role, about_approval, asked_by, state, created_at, remind_at, due_at,
-      remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, same_as)
+      remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, same_as, clock)
     values (${tx.area}, ${q.id}, ${q.runId}, ${q.requestKey}, ${oneText(q.title)}, ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${q.role},
       case when ${q.toPeople !== null} then array(select jsonb_array_elements_text(${JSON.stringify(q.toPeople ?? [])}::text::jsonb)) end, ${q.standIn},
       ${q.about?.approvalId ?? null}, ${q.about?.askedBy ?? null}, ${ended?.state ?? 'open'}, ${q.askedAt}, ${q.remindAt}, ${q.deadlineAt}, ${q.remindStandInAt}, ${q.endsAt},
-      ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null})
+      ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null}, ${q.clock ?? null})
     on conflict (area_id, run_id, request_key) do nothing returning id`
   await tellOfRun(tx, q.runId)
   return rows.length > 0
@@ -463,7 +465,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
       q.about_approval as "aboutApproval", q.asked_by as "askedBy", shown_name(asker) as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
       q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(answerer) as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
-      q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
+      q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue", q.clock
     from questions q
       join runs r on r.area_id = q.area_id and r.id = q.run_id
       join releases rel on rel.area_id = r.area_id and rel.id = r.release_id

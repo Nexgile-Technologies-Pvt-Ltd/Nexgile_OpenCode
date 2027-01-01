@@ -134,6 +134,7 @@ describe('the kinds', () => {
     testsFromCases: [true, false],
     usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }, { saves: [{ package: 'help-desk', workflow: 'refund', minutes: 12 }, { package: 'help-desk', agent: 'clerk', minutes: 0.5 }] }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
+    workingTime: [{}, { week: { mon: '08:00-16:30', fri: '08:00-14:00', sun: '22:00-06:00' }, holidays: 'de-be', closed: ['2027-12-24', '2027-12-31'] }, { closed: [] }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()

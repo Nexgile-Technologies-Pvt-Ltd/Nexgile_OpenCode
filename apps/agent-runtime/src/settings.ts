@@ -50,6 +50,7 @@ import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { slipIn } from './settings-doubts.ts'
 import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
@@ -160,6 +161,8 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
+  /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
+  workingTime: WorkingTime
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
   /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
@@ -548,6 +551,7 @@ export const AREA_VALUES = {
   }),
   pageReading: pageReadingSchema,
   work: workSchema,
+  workingTime: workingTimeSchema,
   checks: z
     .record(
       z.string().regex(CHECK_ID, NO_CHECK_ID),
@@ -754,6 +758,7 @@ export function schemas({ folder, env }: SettingsSource) {
     tellsUse: AREA_VALUES.tellsUse.nullish().transform((v) => v ?? 'no'),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
+    workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),

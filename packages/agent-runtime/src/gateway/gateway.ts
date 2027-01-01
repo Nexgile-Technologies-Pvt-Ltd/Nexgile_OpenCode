@@ -55,6 +55,7 @@ import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmou
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { askableGiven, withGiven } from '../own-tables/index.ts'
 import { approvalDigest, askedWords, type AskedWords, digestOf, OPERATOR_ROLE } from '../people/index.ts'
+import { answerUntil, timesOfAnswer } from '../work-time/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { isAloneAction } from '../tries/draft.ts'
 import { mapOf, type RecordSource, recordsOfCall } from '../document-records/index.ts'
@@ -1179,8 +1180,7 @@ export class Gateway implements ActionGateway {
       if (!isShownAnew && !isMissed) return { approvalId: given.approvalId, digest, isWaiting: this.waits(given) }
     }
     const asks = tool.approval?.asks
-    const now = this.parts.clock.now().getTime()
-    const at = (ms: number) => new Date(now + ms).toISOString()
+    const now = this.parts.clock.now()
     const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
     // the owner of the action can say whether documents that nobody approved are good enough for it. What the content check found is for an operator
     // whoever is outside, or asks for themselves, is asked for what the package says, and never for what a check of ours has found. A page that the agent has
@@ -1199,9 +1199,9 @@ export class Gateway implements ActionGateway {
       together: isAsked && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: (isForGood ? null : asks?.own?.reason) ?? null, twoPeople: asks?.people === 2,
-      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
+      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }) },
     }
-    const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, new Date(now + deadlineMs), timeZone)) })
+    const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, now, timeZone)) })
     const isOpen = this.waits(approval)
     // A run uses an approval only with its number: then it has heard the decision. A person just asks for the undo again
     return { approvalId: approval.approvalId, digest, isWaiting: isOpen || p.undoes === null }
@@ -1249,9 +1249,10 @@ export class Gateway implements ActionGateway {
   }
 
   /** The email in the words of the package, and whom it asks outside. When a value of them cannot be read, people of the area are asked as always. */
-  private words(p: Passage, { id, approval }: PreparedAction, input: JsonObject, deadline: Date, timeZone: string): AskedWords {
+  private words(p: Passage, { id, approval }: PreparedAction, input: JsonObject, askedAt: Date, timeZone: string): AskedWords {
     const { asks, words } = approval!
-    const filled = askedWords({ asks, at: (path) => words.get(path)!, values: { input, run: runOf(p.request, p.run, timeZone, p.worksFor) }, deadline, timeZone, page: null, from: p.release.title })
+    const times = timesOfAnswer(this.parts.approvals, p.request.scope.areaId, asks.clock)
+    const filled = askedWords({ asks, at: (path) => words.get(path)!, values: { input, run: runOf(p.request, p.run, timeZone, p.worksFor) }, askedAt, times, timeZone, page: null, from: p.release.title })
     if (filled.ok) return filled.words
     this.parts.log.warn('approval_words_failed', { action: id, at: filled.path, problem: filled.problem.code })
     return {}

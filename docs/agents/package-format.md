@@ -346,6 +346,7 @@ timeout: 5m
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
 | `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
@@ -884,6 +885,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -1121,6 +1123,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `approval.deadline` | yes | text | After this time the stand-in is asked too. |
 | `approval.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `approval.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
 | `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
 
@@ -1145,6 +1148,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1182,6 +1186,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the calls of the model may cost. The work ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -2094,6 +2099,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |

@@ -873,6 +873,8 @@ message Question {
   optional string ended_at = 27;
   RunOfCase run = 28;
   You you = 29;
+  // One of: working_days, working_hours.
+  optional string clock = 30;
 
   message Detail {
     map<string, string> options = 1;
@@ -1169,6 +1171,8 @@ message Approval {
   Names names = 56;
   Run.Connection account = 57;
   bool is_theirs_alone = 58;
+  // One of: working_days, working_hours.
+  optional string clock = 59;
 
   message Limit {
     string name = 1;

@@ -28272,6 +28272,40 @@ export interface ApiRoutes {
       alsoAt: string | null
     }
   }
+  /** When people of the area work: the hours of each day of the week, the public holidays, and the days on which the company is closed. It counts for an approval and a question whose package says that only working days or working hours count, and for what the Runtime asks by itself. */
+  'working_time.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      week: Record<string, string>
+      isUsual: boolean
+      holidays: {
+        en: string
+        de: string
+        place: string
+      } | null
+      closed: Array<string>
+      next: Array<{
+        en: string
+        de: string
+        day: string
+      }>
+      calendars: Array<{
+        en: string
+        de: string
+        id: string
+        regions: Array<{
+          en: string
+          de: string
+          id: string
+        }>
+      }>
+    }
+  }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
   'my_tours.list': {
     params: {
@@ -30426,6 +30460,7 @@ export interface ApiRoutes {
       askedAt: string
       until: string
       endsAt: string
+      clock: "working_days" | "working_hours" | null
       goesAt: string | null
       latest: string | null
       endedAt: string | null
@@ -31001,6 +31036,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         goesAt: string | null
         latest: string | null
         endedAt: string | null
@@ -31484,6 +31520,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         goesAt: string | null
         latest: string | null
         endedAt: string | null
@@ -31965,6 +32002,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         goesAt: string | null
         latest: string | null
         endedAt: string | null
@@ -32440,6 +32478,7 @@ export interface ApiRoutes {
       askedAt: string
       until: string
       endsAt: string
+      clock: "working_days" | "working_hours" | null
       endedAt: string | null
       run: {
         id: string
@@ -32625,6 +32664,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         endedAt: string | null
         run: {
           id: string
@@ -36598,6 +36638,7 @@ conversations.agents 1chat-agents
 .sheet_file 7file -
 .change_sheet +6 -
 work.get 1work
+working_time.get 1working-time
 my_tours.list 1my-tours
 .keep =2{tour}
 broken_pages.tell +0/api/v1/broken-pages -

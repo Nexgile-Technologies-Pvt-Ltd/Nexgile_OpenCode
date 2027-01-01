@@ -974,6 +974,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'a2a.delete_call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs/one') },
   'a2a.long_card': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/extendedAgentCard') },
   'a2a.file': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/files/none') },
+  'working_time.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/working-time') },
   'work.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/work') },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
   // which roles talk with an agent stands in its file
