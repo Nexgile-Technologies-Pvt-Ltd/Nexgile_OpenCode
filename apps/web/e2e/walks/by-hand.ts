@@ -46,7 +46,8 @@ async function without({ page, slug, role }: AtThePages, rights: readonly string
     await expect(toggle).not.toBeChecked()
   }
   await page.locator('[data-role-save]').click()
-  await expect(page.locator('[data-role-saved]')).toBeVisible()
+  // its words, not its place: that is there before, one pixel high, so that a screen reader hears what comes into it
+  await expect(page.locator('[data-role-saved]')).toHaveText(/\S/)
 }
 
 export const BY_HAND: Readonly<Record<RuleId, (at: AtThePages) => Promise<void>>> = {
