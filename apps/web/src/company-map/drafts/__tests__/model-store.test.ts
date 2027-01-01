@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { strToU8, zipSync } from 'fflate'
 import type { CompanyModel } from '@nexgile/platform-client'
-import { becomes, cleanName, ModelStore, nameFor, nameProblem, pairsOf } from '../model-store'
+import { becomes, cleanName, ModelStore, nameFor, nameProblem, pairsOf, type KeptChoices } from '../model-store'
 import { CUSTOMERS, digest, fileOf, ModelsService, ofLumina, OLD_ORDERS, ORDERS, ours, Refused, SHOP, storeOf } from './models-service'
 
 let service: ModelsService
@@ -134,6 +134,26 @@ describe('what comes in', () => {
     expect(pairsOf(now()).map(({ ours: { title }, before, choice }) => [title, before, choice])).toEqual([['Turnover', 'ours', null]])
     const fate = new Map(now().compared!.entries.filter(({ kind }) => kind === 'number').map((entry) => [entry.title, becomes(entry, pairsOf(now()).find(({ at }) => at === entry.at))]))
     expect([fate.get('Turnover'), fate.get('Customers')]).toEqual(['stays', 'stays'])
+  })
+
+  test('what was chosen is there again when the page was loaded again, as long as ours is the same, and gone when it was taken in', async () => {
+    let waits: KeptChoices | null = null
+    const kept = { read: () => waits, write: (next: KeptChoices | null) => { waits = next } }
+    const begin = async (name = 'shop') => { const next = storeOf(service, kept); await next.readFiles([fileOf('shop.yml', SHOP)]); next.setName(name); await next.look(); return next }
+    const said = (one: ModelStore) => pairsOf(one.getSnapshot()).map(({ ours: { title }, choice, isChanged }) => [title, choice, isChanged])
+    service.knows.set('number Turnover', ours('Turnover', MINE))
+    service.knows.set('number Customers', ours('Customers', MINE))
+    const first = await begin()
+    store = first
+    for (const pair of pairsOf(first.getSnapshot())) first.choose(pair, pair.ours.title === 'Turnover' ? 'ours' : 'both')
+    expect(said(await begin())).toEqual([['Turnover', 'ours', false], ['Customers', 'both', false]])
+    expect(said(await begin('another model'))).toEqual([['Turnover', null, false], ['Customers', null, false]])
+    // somebody changed one of them meanwhile
+    service.knows.set('number Turnover', ours('Turnover', { ...MINE, where: 'total > 99' }))
+    const again = await begin()
+    expect(said(again)).toEqual([['Turnover', null, true], ['Customers', 'both', false]])
+    await again.take({})
+    expect(waits).toBeNull()
   })
 
   test('one number of the map takes the place of one of the model, not of two', async () => {

@@ -90,7 +90,7 @@ function Line({ id, title, tried, href }: { id: string; title: string; tried: Tr
   const t = useMapText()
   const Icon = tried === null ? CircleDashed : tried.why === null ? Check : TriangleAlert
   return (
-    <li className="grid min-w-0 gap-x-4 gap-y-0.5 border-t border-border py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]" data-model-number={id} data-tried={tried === null ? 'no' : tried.why ?? 'works'}>
+    <li className="grid min-w-0 gap-x-4 gap-y-0.5 border-t border-border py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" data-model-number={id} data-tried={tried === null ? 'no' : tried.why ?? 'works'}>
       <ShellLink href={href} className={`${LINK} min-w-0 wrap-anywhere`}><bdi>{written(tried?.title ?? title)}</bdi></ShellLink>
       <span className="flex min-w-0 items-start gap-2">
         <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tried === null ? 'text-secondary' : tried.why === null ? 'text-success' : 'text-info'}`} />

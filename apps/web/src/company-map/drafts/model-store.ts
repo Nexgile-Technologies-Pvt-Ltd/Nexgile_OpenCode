@@ -121,12 +121,17 @@ export function becomes(entry: Compared, pair: Pair | undefined): Becomes {
   return entry.becomes === 'unchanged' ? (pair?.choice === 'theirs' ? 'comes' : 'same') : entry.becomes === 'stayRemoved' ? 'out' : 'comes'
 }
 
+/** What a person said about the numbers that the map has already. `seen`: ours, as it was then. */
+export interface KeptChoices { name: string; choices: (readonly [key: string, choice: CompanyModelChoice, seen: string])[] }
+
 export interface ModelDeps {
   client: ModelsClient
   orgId: string
   /** Asks the worker (`FilesWorker.run`). Null: something newer took the place of this question. */
   ask(files: PackageFiles, question: ModelQuestion): Promise<ModelAnswer | null>
   now?(): string
+  /** Where the choices wait for a page that is loaded again, such as after a sign-in. The files themselves are not kept anywhere, so they are chosen again. */
+  kept?: { read(): KeptChoices | null; write(kept: KeptChoices | null): void }
 }
 
 export class ModelStore {
@@ -284,10 +289,13 @@ export class ModelStore {
     const compared = drafts.finds.length === 0 ? { entries: [] } : await this.deps.client.call('companyMapModels.compare', { params: this.params, body: { name: name.trim(), format: taken!.read.format, entries: drafts.finds as CompanyModelTake['entries'] } })
     if (turn !== this.looks) return
     // what was said about a number holds only for ours as it was then
-    const before = new Map(pairsOf(this.snapshot).map(({ key, ours }) => [key, ours.digest]))
-    const next = pairsOf({ drafts, compared, choices: this.snapshot.choices, changed: new Set() })
-    const changed = new Set(next.flatMap(({ key, ours }) => (this.snapshot.choices.has(key) && before.has(key) && before.get(key) !== ours.digest ? [key] : [])))
-    const choices = new Map([...this.snapshot.choices].filter(([key]) => !changed.has(key) && next.some((pair) => pair.key === key)))
+    const kept = this.snapshot.choices.size === 0 ? this.deps.kept?.read() ?? null : null
+    const isBack = kept?.name === name.trim()
+    const said = isBack ? new Map(kept.choices.map(([key, choice]) => [key, choice])) : this.snapshot.choices
+    const before = new Map(isBack ? kept.choices.map(([key, , seen]) => [key, seen]) : pairsOf(this.snapshot).map(({ key, ours }) => [key, ours.digest]))
+    const next = pairsOf({ drafts, compared, choices: said, changed: new Set() })
+    const changed = new Set(next.flatMap(({ key, ours }) => (said.has(key) && before.has(key) && before.get(key) !== ours.digest ? [key] : [])))
+    const choices = new Map([...said].filter(([key]) => !changed.has(key) && next.some((pair) => pair.key === key)))
     const several = new Map([...this.snapshot.several, ...drafts.unmatched.flatMap((table) => (table.fits.length > 1 ? [[table.id, table] as const] : []))])
     this.set({ isLooking: false, step: 2, several, drafts, compared, choices, changed })
   }
@@ -300,6 +308,7 @@ export class ModelStore {
     const changed = new Set(this.snapshot.changed)
     changed.delete(pair.key)
     this.set({ choices, changed })
+    this.deps.kept?.write({ name: this.snapshot.name.trim(), choices: pairsOf(this.snapshot).flatMap((one) => (one.choice === null ? [] : [[one.key, one.choice, one.ours.digest] as const])) })
   }
 
   back(): void {
@@ -322,6 +331,7 @@ export class ModelStore {
       const report = await this.once(body, (idempotencyKey) => this.deps.client.call('companyMapModels.take', { params: this.params, body }, { idempotencyKey }))
       if (turn !== this.looks) return null
       this.set({ isTaking: false, step: 3, report, tried: new Map(), tryError: null })
+      this.deps.kept?.write(null)
       void this.readModels()
       return report
     } catch (error) {

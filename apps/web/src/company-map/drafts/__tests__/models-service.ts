@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CompanyModel, CompanyModelChoice, CompanyModelCompared, CompanyModelTables, CompanyModelTake, CompanyModelTried } from '@nexgile/platform-client'
 import { answer } from '../answers'
-import { ModelStore, type ChosenFile } from '../model-store'
+import { ModelStore, type ChosenFile, type ModelDeps } from '../model-store'
 
 const LUMINA = join(import.meta.dir, '../../../../../../infra/dev/company/models')
 export const fileOf = (path: string, text: string | Uint8Array): ChosenFile => {
@@ -107,4 +107,4 @@ export class ModelsService {
 export const ours = (title: string, content: Record<string, unknown>, over: Partial<NonNullable<Entry['ours']>> = {}): Partial<Entry> =>
   ({ becomes: 'proposed', ours: { id: title.toLowerCase(), title, state: 'approved', digest: digest(JSON.stringify(content)), content: { id: title.toLowerCase(), title, ...content }, isSame: false, says: 'other', ...over } }) as never
 
-export const storeOf = (service: ModelsService): ModelStore => new ModelStore({ client: service as never, orgId: '00000000-0000-4000-8000-0000000000a1', ask: async (files, question) => structuredClone(answer(files, question)), now: () => '2027-01-04T08:00:00.000Z' })
+export const storeOf = (service: ModelsService, kept?: ModelDeps['kept']): ModelStore => new ModelStore({ ...(kept && { kept }), client: service as never, orgId: '00000000-0000-4000-8000-0000000000a1', ask: async (files, question) => structuredClone(answer(files, question)), now: () => '2027-01-04T08:00:00.000Z' })

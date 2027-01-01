@@ -3,7 +3,7 @@
  * written before the person presses "Take in".
  */
 import { Check, TriangleAlert } from 'lucide-react'
-import { useId, useMemo, useState, type ReactNode, type Ref } from 'react'
+import { useId, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import type { TableAt } from '@nexgile/agent-ontology/from-models'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
@@ -79,7 +79,7 @@ export function CompareStep({ store, snapshot, client, orgId, roles, standing, h
   return (
     <section aria-label={t('companyMap.model.step2')} className="flex min-w-0 flex-col gap-5" data-model-step="2" aria-busy={busy || undefined}>
       <h3 ref={heading} tabIndex={-1} className="sr-only">{t('companyMap.model.step2')}</h3>
-      <dl className="grid min-w-0 grid-cols-2 gap-3 min-[56rem]:grid-cols-4" data-model-counts="">
+      <dl className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4" data-model-counts="">
         <Figure name="objects" count={drafts.counts.tables.taken} />
         <Figure name="links" count={drafts.counts.links.taken} />
         <Figure name="numbers" count={drafts.counts.numbers.taken} />
@@ -110,7 +110,7 @@ export function CompareStep({ store, snapshot, client, orgId, roles, standing, h
 function Figure({ name, count, isBad = false }: { name: 'objects' | 'links' | 'numbers' | 'left'; count: number; isBad?: boolean }) {
   const t = useMapText()
   return (
-    <div className={`flex min-w-0 flex-col-reverse justify-end rounded-lg border p-3 sm:p-4 ${isBad ? 'border-[color:var(--destructive-solid,var(--destructive))]' : 'border-border'}`} data-model-count={name} data-count={count}>
+    <div className={`flex min-w-0 flex-col-reverse justify-end rounded-lg border p-3 sm:p-4 ${isBad ? 'border-destructive' : 'border-border'}`} data-model-count={name} data-count={count}>
       <dt className="text-label-sm text-secondary wrap-anywhere">{t(`companyMap.model.count.${name}`, { count })}</dt>
       <dd className="text-title font-semibold tabular-nums">{formatNumber(count)}</dd>
     </div>
@@ -118,14 +118,16 @@ function Figure({ name, count, isBad = false }: { name: 'objects' | 'links' | 'n
 }
 
 const TITLE = 'text-label-lg font-semibold'
-const HEAD = 'hidden text-label-sm text-secondary sm:grid sm:gap-4 sm:px-2 sm:pb-1.5'
-const ROW = 'grid min-w-0 gap-x-4 gap-y-1.5 border-t border-border py-2.5 sm:items-start sm:px-2'
+// every list of this page shares two classes, and says its widths in variables: each class of its own makes the styles that every page loads larger
+const COLUMNS = 'sm:grid-cols-(--columns) lg:grid-cols-(--wide-columns)'
+const HEAD = `hidden text-label-sm text-secondary sm:grid sm:gap-4 sm:px-2 sm:pb-2 ${COLUMNS}`
+const ROW = `grid min-w-0 gap-x-4 gap-y-1.5 border-t border-border py-2.5 sm:items-start sm:px-2 ${COLUMNS}`
 
 /** A list whose parts stand in columns where there is room, and below each other on a phone: each part says there what it is. */
-function Rows({ heads, columns, children, ...props }: { heads: readonly string[]; /** A class of Tailwind for the columns. */ columns: string; children: ReactNode }) {
+function Rows({ heads, columns, children, ...props }: { heads: readonly string[]; /** Their widths, also where the page is wide. */ columns: readonly [usual: string, wide?: string]; children: ReactNode }) {
   return (
-    <div className="min-w-0" {...props}>
-      <div aria-hidden="true" className={`${HEAD} ${columns}`}>{heads.map((head, at) => <span key={at}>{head}</span>)}</div>
+    <div className="min-w-0" style={{ '--columns': columns[0], '--wide-columns': columns[1] ?? columns[0] } as CSSProperties} {...props}>
+      <div aria-hidden="true" className={HEAD}>{heads.map((head, at) => <span key={at}>{head}</span>)}</div>
       <ul role="list" className="min-w-0">{children}</ul>
     </div>
   )
@@ -138,13 +140,12 @@ function LeftNumbers({ left, onWrite, writeHref }: { left: readonly LeftOut[]; o
   const [rows, setRows] = useState(ROWS)
   if (left.length === 0) return <p className="flex items-start gap-2" data-model-all-translated=""><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />{t('companyMap.model.left.none')}</p>
   const heads = [t('companyMap.model.left.inModel'), t('companyMap.model.left.why'), t('companyMap.model.left.do')]
-  const columns = 'sm:grid-cols-[minmax(0,1.1fr)_minmax(0,2.4fr)_minmax(0,1fr)]'
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-model-left={left.length}>
       <h3 id={id} className={TITLE}>{t('companyMap.model.left.title')}</h3>
-      <Rows heads={heads} columns={columns}>
+      <Rows heads={heads} columns={['minmax(0,1.1fr) minmax(0,2.4fr) minmax(0,1fr)']}>
         {left.slice(0, rows).map((part, at) => (
-          <li key={at} className={`${ROW} ${columns}`} data-model-left-part={part.why.code}>
+          <li key={at} className={ROW} data-model-left-part={part.why.code}>
             <Cell head={heads[0]!}><bdi className="font-mono text-label-sm">{written(part.name)}</bdi></Cell>
             <Cell head={heads[1]!}>
               {whyWords(t, part.why)}
@@ -182,27 +183,26 @@ function Already({ pairs, drafts, named, busy, hrefOf, onChoose }: { pairs: read
   const [rows, setRows] = useState(ROWS)
   if (pairs.length === 0) return null
   const heads = [t('companyMap.model.already.number'), t('companyMap.model.already.here'), t('companyMap.model.already.inModel'), t('companyMap.model.already.counts')]
-  const columns = 'sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1.3fr)] min-[70rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1.6fr)]'
   const says = (content: Content, title: string) => plainOf(t, { kind: 'number', id: '', title, content } as Pick<MapEntry, 'kind' | 'id' | 'title' | 'content'>, named)
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-model-already={pairs.length}>
       <h3 id={id} className={TITLE}>{t('companyMap.model.already.title')}</h3>
       <p className="text-label-sm text-secondary">{t('companyMap.model.already.about')}</p>
-      <Rows heads={heads.slice(0, 3)} columns={columns}>
+      <Rows heads={heads.slice(0, 3)} columns={['minmax(0,0.8fr) minmax(0,1.3fr) minmax(0,1.3fr)', 'minmax(0,0.8fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1.6fr)']}>
         {pairs.slice(0, rows).map((pair) => {
           const { key, at, ours, choice, before, isChanged } = pair
           const theirs = drafts.finds[at]!.content as Content & { title: string }
           const [here, there] = [says(ours.content, ours.title), says(theirs, theirs.title)]
           const shown = choice ?? before
           return (
-            <li key={key} className={`${ROW} ${columns}`} data-model-pair={ours.id} data-choice={shown ?? ''}>
+            <li key={key} className={ROW} data-model-pair={ours.id} data-choice={shown ?? ''}>
               <Cell head={heads[0]!} className="font-semibold">
                 <ShellLink href={hrefOf({ kind: 'number', id: ours.id })} className={LINK}><bdi>{written(ours.title)}</bdi></ShellLink>
                 {ours.state === 'approved' && <span className={`${CHIP} ms-2 bg-success-tint text-success font-normal`}>{t('companyMap.model.already.approved')}</span>}
               </Cell>
               <Cell head={heads[1]!}><Says lines={here} content={ours.content} other={theirs} /></Cell>
               <Cell head={heads[2]!}><Says lines={there} content={theirs} other={ours.content} /></Cell>
-              <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-3 min-[70rem]:col-span-1">
+              <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-full lg:col-span-1">
                 <div role="group" aria-label={t('companyMap.model.already.choose', { name: written(ours.title) })} className="flex min-w-0 flex-wrap gap-2">
                   {CHOICES.filter((one) => one !== 'both' || !ours.isSame).map((one) => (
                     <button
@@ -358,7 +358,7 @@ function Standing({ standing: { to, days, wrong, setTo, setDay }, client, orgId,
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3" data-model-standing="">
       <h3 id={`${id}-title`} className={TITLE}>{t('studio.map.drafts.standing.title')}</h3>
       <p className="text-label-sm text-secondary">{t('companyMap.model.standing')}</p>
-      <div className="grid min-w-0 gap-x-8 gap-y-4 min-[56rem]:grid-cols-2">
+      <div className="grid min-w-0 gap-x-8 gap-y-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2"><OwnerChoice legend={t('studio.map.drafts.standing.who')} value={to} onChange={setTo} problem={wrong.owner} client={client} orgId={orgId} roles={roles} busy={busy} everyone /></div>
         <div className="grid min-w-0 content-start gap-4 sm:grid-cols-2">
           {(['from', 'until'] as const).map((name) => (

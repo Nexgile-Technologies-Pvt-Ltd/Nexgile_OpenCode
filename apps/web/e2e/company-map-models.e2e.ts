@@ -13,10 +13,10 @@ import { setCompanyMap } from './support/company-map-ask.ts'
 import { answerOf } from './support/company-map-match.ts'
 import { bodyOf, change, closeShop, connect, openShop, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
-import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { layoutProblems } from './support/layout.ts'
 import { STAGING_DIR } from './support/people.ts'
-import { budgetCounts } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -56,6 +56,12 @@ metrics:
 /** The same project later: turnover is an average, and there is one number more. */
 const NEWER = MODEL.replace('name: turnover, agg: sum', 'name: turnover, agg: average').replace("  - { name: customers, label: Customers,", "  - { name: cities, label: Cities, type: simple, type_params: { measure: cities } }\n  - { name: customers, label: Customers,")
   .replace('      - { name: customers, agg: count_distinct, expr: id }', '      - { name: customers, agg: count_distinct, expr: id }\n      - { name: cities, agg: count_distinct, expr: city }')
+
+/** A name that somebody gave without thinking of our page. */
+const ODD = `<b>Größe</b> 😀 שלום & دفع "x" ${'w'.repeat(120)}`.slice(0, 120)
+
+/** A word of 100 letters has to be broken somewhere. */
+const problems = async (page: Page) => (await layoutProblems(page)).filter(({ kind, text }) => !(kind === 'broken word' && text.startsWith('wwww')))
 
 const file = (text: string, name = 'shop.yml') => ({ name, mimeType: 'application/yaml', buffer: Buffer.from(text) })
 const step = (page: Page, at: 1 | 2 | 3) => page.locator(`[data-model-step="${at}"]`)
@@ -282,6 +288,40 @@ test('what is no model says so, and a line that breaks or a second window leaves
   expect(entries).toHaveLength(7)
 })
 
+test('the sign-in ends after somebody chose, answers take long, and names are of every script', async ({ page, org, consoleGuard }) => {
+  test.setTimeout(240_000)
+  consoleGuard.allow(/status of 401/)
+  await withShop(page, org)
+  await signInAs(page, org.owner.email, pathOf(org))
+  await compare(page, MODEL)
+  await takeIn(page)
+  const odd = MODEL.replace('name: turnover, agg: sum', 'name: turnover, agg: average').replace('metrics:\n', `metrics:\n  - { name: tests_only, label: ${JSON.stringify(ODD)}, type: simple, type_params: { measure: orders }, filter: "{{ Dimension('order__is_test') }} = true" }\n`)
+  await page.goto(pathOf(org))
+  await compare(page, odd, 'team')
+  await pair(page, 'turnover').locator('[data-model-choose="both"]').click()
+  await signInEnds(page, page.locator('[data-model-take]'))
+  await signInAs(page, org.owner.email, pathOf(org))
+
+  // the files are kept nowhere, so they are chosen again. What the person said about the numbers is still there
+  await page.route('**/company-map/models/compare', async (route) => { await new Promise((done) => { setTimeout(done, 3_000) }); await route.continue() })
+  await choose(page, file(odd))
+  await page.locator('[data-model-name]').fill('team')
+  await page.locator('[data-model-next]').click()
+  await expect(page.getByRole('status').filter({ hasText: words('looking') }).first()).toBeVisible()
+  await expect(step(page, 2)).toBeVisible()
+  await expect(pair(page, 'turnover')).toHaveAttribute('data-choice', 'both')
+
+  for (const width of [1_280, 720, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expectNoSidewaysScroll(page, `a model at ${width} px`)
+    expect(await problems(page), `${width} px`).toEqual([])
+  }
+  await page.setViewportSize(WIDE)
+  await takeIn(page)
+  await expect(page.locator('[data-model-number]').filter({ hasText: '<b>Größe</b> 😀' })).toHaveCount(1)
+  expect(await problems(page)).toEqual([])
+})
+
 test('2,000 numbers are in the map within ten seconds @speed', async ({ page, org }) => {
   test.setTimeout(240_000)
   await withShop(page, org)
@@ -296,7 +336,21 @@ test('2,000 numbers are in the map within ten seconds @speed', async ({ page, or
   await takeIn(page)
   const taken = Date.now() - second
   console.log(`2,000 numbers: read and compared in ${compared} ms, taken in in ${taken} ms`)
-  if (await budgetCounts(page)) expect(compared + taken).toBeLessThan(10_000)
+  const opens: number[] = []
+  for (let time = 0; time < 20; time++) {
+    await page.goto('about:blank')
+    await page.goto(pathOf(org, 'drafts'), { waitUntil: 'commit' })
+    // by the clock of the page: how often Playwright looks is no part of it
+    opens.push(await page.evaluate(async () => {
+      while (!document.querySelector('[data-model="large"]')) await new Promise(requestAnimationFrame)
+      return Math.round(performance.now())
+    }))
+  }
+  console.log(`the page of the drafts opens in ${percentile(opens, 0.95)} ms (p95) with 2,005 entries`)
+  if (await budgetCounts(page)) {
+    expect(compared + taken).toBeLessThan(10_000)
+    expect(percentile(opens, 0.95)).toBeLessThan(1_000)
+  }
 })
 
 test('whoever may only look sees no way to bring one in, and without the switch there is nothing of it', async ({ page, org, addMember, consoleGuard }) => {
