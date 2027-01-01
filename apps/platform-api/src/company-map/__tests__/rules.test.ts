@@ -40,7 +40,9 @@ test('the one function that makes a text count is called from one place, which n
   expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^export async function settle\(person: SignedIn,/)
   expect(having(/\bsettle\(act\.person\b/, /^company-map\//)).toEqual(['company-map/service.ts', 'company-map/versions/back.ts'])
   expect(having(/new SignedIn\(/)).toEqual(['company-map/people.ts'])
-  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/routes.ts'])
+  // the tours keep which step of them a person has seen, and decide nothing in the map
+  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/routes.ts', 'company-map/tours.ts'])
+  expect(code.get('company-map/tours.ts')!).not.toMatch(/\bsettle\(|\bput\(|from '\.\/(?:service|store)/)
 })
 
 test('only a person with a session of their own is somebody who decides', () => {

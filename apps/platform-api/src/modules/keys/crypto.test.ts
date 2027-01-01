@@ -89,7 +89,7 @@ describe('associated data', () => {
 
 /** An `OrgTx` over an in-memory `org_keys` table: the keyring's four statements, by name. */
 function memoryOrgKeys() {
-  type Row = { org_id: string; version: number; kek_id: string; wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array; retired_at: Date | null }
+  type Row = { org_id: string; version: number; kek_id: string; wrapped: Uint8Array; iv: Uint8Array; tag: Uint8Array; customer_key_id: string | null; retired_at: Date | null }
   const rows: Row[] = []
   const queries: string[] = []
   const txOf = (orgId: string) =>
@@ -108,8 +108,8 @@ function memoryOrgKeys() {
             case 'keys.org_key_next':
               return [{ version: Math.max(0, ...mine.map((r) => r.version)) + 1 }]
             case 'keys.org_key_create': {
-              const [org, version, kekId, wrapped, iv, tag] = values as [string, number, string, Uint8Array, Uint8Array, Uint8Array]
-              if (!mine.some((r) => r.version === version)) rows.push({ org_id: org, version, kek_id: kekId, wrapped, iv, tag, retired_at: null })
+              const [org, version, kekId, wrapped, iv, tag, customerKeyId] = values as [string, number, string, Uint8Array, Uint8Array, Uint8Array, string | null]
+              if (!mine.some((r) => r.version === version)) rows.push({ org_id: org, version, kek_id: kekId, wrapped, iv, tag, customer_key_id: customerKeyId, retired_at: null })
               return []
             }
             default:
