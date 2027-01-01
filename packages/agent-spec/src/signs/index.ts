@@ -17,6 +17,13 @@ const BELONGS = new RegExp(
   [FLAGS, String.raw`${PICTURE}(?:\u200d${PICTURE})*`, String.raw`[0-9#*]\ufe0f\u20e3`, String.raw`(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})`, String.raw`(?<=${sets.MONGOLIAN})[\u180b-\u180d\u180f]`].join('|'), 'gu',
 )
 
+/**
+ * A name, or another text of one line, in which everything can be seen, and every joiner is one that its people write: without it the name of
+ * many a Persian or an Indian is another word, and a picture of a person at a desk is two.
+ */
+const LINE = new RegExp(String.raw`^(?:${FLAGS}|[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|(?<=${sets.JOINED}${sets.MARK}*)[\u200c\u200d](?=${sets.JOINED})|(?<=${PICTURE})\u200d(?=${PICTURE}))*$`, 'u')
+export const isSeenLine = (text: string): boolean => LINE.test(text)
+
 /** The text in parts. `isUnseen`: this part is one sign that nobody sees. A line break and a tab are none. */
 export function partsOf(text: string): Array<{ text: string; isUnseen: boolean }> {
   const parts: Array<{ text: string; isUnseen: boolean }> = []
@@ -113,6 +120,9 @@ export const asTyped = (text: string): string => text.replace(/[\uff01-\uff5e\u0
   if (code >= 0xff01) return String.fromCharCode(code - 0xfee0)
   return sign === '٫' ? '.' : sign === '٬' ? ',' : String(code - NOUGHTS.find((nought) => code >= nought && code <= nought + 9)!)
 })
+
+/** A code out of an email or an app, as somebody types or pastes it: its digits, whatever stands between them and whatever the keyboard. */
+export const digitsIn = (text: string): string => asTyped(text).replace(/\D/gu, '')
 
 /** Two titles with the same `asRead` are one for whoever reads them: `Amount` and `amount `. */
 export const asRead = (title: string): string => title.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()

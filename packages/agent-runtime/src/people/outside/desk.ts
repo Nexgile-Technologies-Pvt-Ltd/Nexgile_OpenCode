@@ -8,6 +8,7 @@ import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { readColour, textsOf, wordsOn, writeColour } from '@nexgile/agent-spec/mail-designs'
 import { isStillNeeded, type MailLanguage } from '@nexgile/agent-spec/mails'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { digitsIn } from '@nexgile/agent-spec/signs'
 import { pause } from '../../clock/index.ts'
 import type { AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
@@ -208,7 +209,7 @@ export class OutsideDesk {
       if (standingOf(one, now) !== 'open') return { kind: 'ended' }
       if (one.waitUntil !== null && one.waitUntil > now) return { kind: 'wait', until: one.waitUntil }
       if (one.codeHash === null || one.codeAt === null || now.getTime() - one.codeAt.getTime() >= CODE_MS) return { kind: 'no_code' }
-      if (!isSame(one.codeHash, sha256(`${link.secret}:${code.replace(/\s/g, '')}`))) return await this.wrong(tx, held, now)
+      if (!isSame(one.codeHash, sha256(`${link.secret}:${digitsIn(code)}`))) return await this.wrong(tx, held, now)
       const session = randomBytes(32).toString('base64url')
       const until = new Date(now.getTime() + OPEN_MS)
       await openOutside(tx, one.id, { hash: sha256(session), until, at: now })
