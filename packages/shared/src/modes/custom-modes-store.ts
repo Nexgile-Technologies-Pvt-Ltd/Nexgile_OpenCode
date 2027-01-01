@@ -15,9 +15,10 @@
  */
 
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from '../utils/guarded-fs.ts';
-import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { resolveConfigDir } from '../config/paths.ts';
+import { atomicWriteFileSync } from '../utils/files.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { DEFAULT_MODES, getAllModes, isBuiltinModeSlug, normalizeModeSlug } from './builtin.ts';
 import { ALL_MODES_RULES_FOLDER, loadForeignModesFiles, loadModeAgentsDir, type ModeFileWarning } from './mode-sources.ts';
@@ -330,9 +331,11 @@ export function listModes(location: ModesLocation & { projectRoot: string }): Mo
 // Writing
 // ---------------------------------------------------------------------------
 
+/** What holds for all projects is beside the app's own settings, where no agent of a cloud workspace writes. Every other file is in a folder that a command can change. */
 function writeFileAtomic(file: string, content: string): void {
   makeProjectFolder(dirname(file));
-  replaceProjectFile(file, content);
+  if (resolve(dirname(file)) === resolve(resolveConfigDir())) atomicWriteFileSync(file, content);
+  else replaceProjectFile(file, content);
   readCache.delete(file);
 }
 
