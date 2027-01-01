@@ -628,8 +628,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         return json({ faults: [...repositoryFaults.values()] }, 201)
       }
       if (method === 'DELETE') {
-        const cleared = clearFaults()
-        return json({ cleared })
+        // one repository's, so that a test does not take away the fault of a test beside it
+        const one = url.searchParams.get('repository')
+        return json({ cleared: one ? Number(repositoryFaults.delete(one.toLowerCase())) : clearFaults() })
       }
       return json({ message: 'Use GET, POST or DELETE.' }, 405)
     }

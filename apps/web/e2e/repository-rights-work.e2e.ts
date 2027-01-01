@@ -15,7 +15,7 @@ import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolRe
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
-import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -32,6 +32,8 @@ const WORKS = 'sleep 5'
 const account = (page: Page, org: TestOrg) => page.locator(`[data-commit-accounts="${org.slug}"] [data-commit-account]`)
 const closedPage = (page: Page) => page.locator('[data-closed-for-you]')
 const rule = (org: TestOrg, by: 'list' | 'person') => asOwner(org, client => client.call('git.settings.update', { params: { orgId: org.id }, body: { repositories: { by } } }))
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.beforeEach(() => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

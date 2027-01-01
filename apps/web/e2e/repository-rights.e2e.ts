@@ -16,7 +16,7 @@ import type { Locator, Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { madeUpWorkspaces, type MadeUpWorkspace } from './support/made-up-workspaces.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -70,6 +70,8 @@ async function linkAccount(page: Page, org: TestOrg): Promise<void> {
   await account(page, org).locator('[data-commit-link]').click()
   await expect(account(page, org)).toHaveAttribute('data-state', 'works')
 }
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

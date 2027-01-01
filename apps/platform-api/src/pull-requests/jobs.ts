@@ -27,8 +27,13 @@ export const OPEN_MAX = 500
 const ONE_BY_ONE = 200
 const REPOSITORIES_AT_ONCE = 4
 const REQUESTS_AT_ONCE = 4
-/** After this the job orders itself again, so that it does not hold its place for long. */
-const WORK_MS = 4 * MINUTE
+/**
+ * After this the job gives its place back and orders itself again. There are few places, and for all organisations: with the minutes that it had here, one with many
+ * open ones at a slow host let every other list stand at "Reading" for as long.
+ */
+export const WORK_MS = 5 * SECOND
+/** So many are read one by one even when the time is over: a list that alone takes longer than the time must still come to its end. */
+const AT_LEAST = 40
 /** Checks that run are looked at again after this, and everything else after the longer time: not every host changes the time of a pull request for a check or a vote. */
 const PENDING_MS = MINUTE
 const OLD_MS = 30 * MINUTE
@@ -46,7 +51,7 @@ export async function orderLook(env: PullRequestsEnv, tx: OrgTx, isAsked: boolea
   const at = new Date(env.now())
   if (await store.wantLook(tx, providersOf(env, tx.orgId), at, isAsked)) await enqueueLook(env, tx.orgId, at, tx)
 }
-const enqueueLook = (env: PullRequestsEnv, orgId: string, at: Date, tx?: OrgTx) =>
+const enqueueLook = (env: PullRequestsEnv, orgId: string, at: Date, tx: OrgTx) =>
   env.queue.enqueue({ kind: LOOK_JOB, orgId, payload: {}, dedupeKey: `${LOOK_JOB}:${orgId}:${Math.floor(at.getTime() / (2 * SECOND))}`, maxAttempts: 2, isSoon: true }, tx)
 
 async function each<T>(items: readonly T[], atOnce: number, run: (item: T) => Promise<void>): Promise<void> {
@@ -56,7 +61,7 @@ async function each<T>(items: readonly T[], atOnce: number, run: (item: T) => Pr
   }))
 }
 
-async function lookAt(env: PullRequestsEnv, orgId: string, repository: store.HeldRepository, isOver: () => boolean): Promise<void> {
+async function lookAt(env: PullRequestsEnv, orgId: string, repository: store.HeldRepository, isOver: () => boolean, signal?: AbortSignal): Promise<void> {
   const inOrg = <T>(name: string, run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { name: `pull_requests.${name}` })
   const began = new Date(env.now())
   try {
@@ -72,9 +77,10 @@ async function lookAt(env: PullRequestsEnv, orgId: string, repository: store.Hel
       if (isWhole && !isMore) return { numbers: [], isMore: false }
       return store.toRead(tx, repository.id, { pendingBefore: new Date(began.getTime() - PENDING_MS), before: new Date(began.getTime() - OLD_MS), limit: ONE_BY_ONE, ...(isMore ? { notIn: open } : {}) })
     })
-    let done = 0
+    let [begun, done] = [0, 0]
     await each(numbers, REQUESTS_AT_ONCE, async (number) => {
-      if (isOver()) return
+      if (signal?.aborted || (begun >= AT_LEAST && isOver())) return
+      begun += 1
       const request = await host.requestToRead(number)
       done += 1
       await inOrg('look_one', async (tx) => {
@@ -98,8 +104,8 @@ async function lookAt(env: PullRequestsEnv, orgId: string, repository: store.Hel
 }
 
 /** Reads every repository that waits. False: there was no time for all of them. */
-export async function look(env: PullRequestsEnv, orgId: string, signal?: AbortSignal): Promise<boolean> {
-  const until = Date.now() + WORK_MS
+export async function look(env: PullRequestsEnv, orgId: string, signal?: AbortSignal, workMs = WORK_MS): Promise<boolean> {
+  const until = Date.now() + workMs
   const isOver = () => Date.now() > until || signal?.aborted === true
   const providers = providersOf(env, orgId)
   let trouble: unknown = null
@@ -107,7 +113,7 @@ export async function look(env: PullRequestsEnv, orgId: string, signal?: AbortSi
     while (!isOver()) {
       const next = await env.db.withOrg(orgId, (tx) => store.holdNext(tx, providers, env.gitHubUrl, new Date(env.now())), { name: 'pull_requests.hold' })
       if (!next) return
-      await lookAt(env, orgId, next, isOver).catch((err: unknown) => {
+      await lookAt(env, orgId, next, isOver, signal).catch((err: unknown) => {
         trouble ??= err
       })
     }
@@ -139,7 +145,8 @@ export function registerPullRequestJobs(registry: JobRegistry, envOf: () => Pull
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || !env.isOn(orgId)) return
-      if (!(await look(env, orgId, ctx.signal))) await enqueueLook(env, orgId, new Date(env.now() + 2 * SECOND))
+      // without a key: the job with the same one may have ended while this one held what is left
+      if (!(await look(env, orgId, ctx.signal))) await env.queue.enqueue({ kind: LOOK_JOB, orgId, payload: {}, maxAttempts: 2, isSoon: true })
     },
   })
   registry.register(SWEEP_JOB, {
