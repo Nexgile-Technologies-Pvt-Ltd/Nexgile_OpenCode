@@ -13,6 +13,7 @@
 import { countDifferences, decodeDbExport, databaseRoutines, DbExportError, dbExportFiles, DB_EXPORT_MANIFEST, objectPaths, readDbExport, type DatabaseRoutine, type DbExport, type DbExportProblem, exportSchemas } from '@nexgile/shared/db-export'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { Gunzip } from 'fflate'
+import { decodeText } from '@nexgile/file-readers/encoding'
 import { ZipParts } from '@nexgile/file-readers/zip-parts'
 import { addCommit, addTree, GitObjects, type GitObject } from './git-objects.ts'
 
@@ -153,10 +154,30 @@ function changedLines(before: string, after: string): number[] {
   return out
 }
 
+/**
+ * The text of an export and, where only its bytes told how it writes its letters, the name of that. The scripts ask the tools for UTF-8; whoever
+ * leaves that out on Windows gets the letters of the computer, and each `é` would be lost without a word.
+ */
+function textOf(bytes: Uint8Array): { text: string; guessed: string | null } {
+  try {
+    return decodeText(bytes)
+  } catch {
+    // no text, or with signs in it that no text has: what it is is said by who reads it
+    return { text: decodeDbExport(bytes), guessed: null }
+  }
+}
+
+/** What is said of letters that are a guess. Of UTF-8 in which a few are broken, those are lost. */
+const lettersOf = (guessed: string): string =>
+  `${guessed === 'UTF-8' ? 'Some letters of the file are damaged and stand as \ufffd.' : `The file is not in UTF-8. Letters such as é were read as ${guessed}.`} Where one is wrong, run the script again as its first lines say.`
+
 export function readUpload(input: ReadingInput): ReadingResult {
   let exported: DbExport
+  let guessed: string | null
   try {
-    exported = readDbExport(decodeDbExport(unpackUpload(input.file, input.maxTextBytes)))
+    const { text, guessed: letters } = textOf(unpackUpload(input.file, input.maxTextBytes))
+    guessed = letters
+    exported = readDbExport(text)
   } catch (error) {
     throw error instanceof DbExportError ? new ReadingError(error.code) : error
   }
@@ -196,7 +217,11 @@ export function readUpload(input: ReadingInput): ReadingResult {
       objects: exported.objects.length,
       // what the file has, and beside it what the catalogue counted and the file does not have
       counts: { ...exported.counts, ...Object.fromEntries(fewer.map((d) => [d.kind, d.written])) },
-      missing: [...fewer.map((d) => ({ what: d.kind, reason: `The database counted ${d.counted}, and the file has ${d.written}.` })), ...exported.missing].slice(0, 200),
+      missing: [
+        ...(guessed === null ? [] : [{ what: 'letters', reason: lettersOf(guessed) }]),
+        ...fewer.map((d) => ({ what: d.kind, reason: `The database counted ${d.counted}, and the file has ${d.written}.` })),
+        ...exported.missing,
+      ].slice(0, 200),
       unreadable: { total: notReadable.length, items: notReadable.slice(0, MAX_LISTED) },
       schemas: exportSchemas(exported.objects),
     },

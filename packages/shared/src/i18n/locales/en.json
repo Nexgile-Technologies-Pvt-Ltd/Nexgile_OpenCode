@@ -23720,7 +23720,7 @@
   "specs.database.masked": "Hidden values ({{total}})",
   "specs.database.maskedNote": "Something at these places looks like a password or a key. It was hidden before the file was stored, so nobody and no agent reads it here. It is still in the database: think about changing it.",
   "specs.database.missing": "What is missing in the export ({{total}})",
-  "specs.database.missingNote": "The login that ran the script had no right to these, or the file has another number of them than the database counted. What they hold is missing in this version.",
+  "specs.database.missingNote": "The login that ran the script had no right to these, or the file has another number of them than the database counted. What they hold is missing in this version. Letters stand here when the file is not in UTF-8 and they had to be guessed.",
   "specs.database.more": "{{shown}} of {{total}} are listed.",
   "specs.database.namedAs": "Documents and answers name it",
   "specs.database.newVersion": "Import a newer export",
