@@ -35,7 +35,7 @@ export const readEntry = (page: Page, org: TestOrg, key: string): Promise<Compan
 }
 
 /** A page of its own for another person, on the list of the map. */
-export async function asPerson(browser: Browser, org: TestOrg, email: string, use: (page: Page) => Promise<void>, query = ''): Promise<void> {
+export async function asPerson(browser: Browser, org: TestOrg, email: string, use: (page: Page) => Promise<unknown>, query = ''): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   try {
     const page = await context.newPage()
