@@ -3,8 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { COMPANY_MAP_KINDS } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { MapKind } from '../../studio/ontology/map-entry'
+import { textOf } from '../../studio/changes/sentences'
 import { EXAMPLES } from '../../studio/ontology/__tests__/made-up'
-import { fieldsOfOthers, namedIn, plainOf } from '../plain'
+import { changeLines } from '../../studio/ontology/entry-changes'
+import { fieldsOfOthers, namedIn, plainOf, titlesInNumber } from '../plain'
 
 setupI18n()
 const spoken = i18n.resolvedLanguage
@@ -216,6 +218,17 @@ describe('for somebody who decides about many', () => {
     expect(short('number', 'Turnover', { object: 'order', formula: 'sum(net)', where: 'paid', day: 'day', rates: { object: 'customer' } })).toEqual([
       'The sum of Net amount, over the rows of “Order”.', 'Only rows count where Paid is yes.', 'Other currencies are changed with the rates in Customer.', 'The day that counts is Order day.',
     ]))
+})
+
+test('the comparison of two versions calls a column as the page of the number does', () => {
+  const number = (where: string, formula = 'sum(net)') => ({ id: 'turnover', title: 'Turnover', description: 'What we sold.', object: 'order', formula, where, unit: 'EUR' })
+  const [before, after] = [number('state != "cancelled"'), number('state == "sent" and paid', 'average(net)')]
+  const said = (titles?: ReturnType<typeof titlesInNumber>) => changeLines(i18n.t, 'number', before, after, null, titles).map((line) => (line.form === 'sentence' ? textOf(line.sentence) : line)).join('\n')
+  const named = namedIn({ names: NAMES }, READ)
+  expect(said(titlesInNumber(i18n.t, after, named))).toContain('It now counts only the rows where State is “sent” and Paid is yes. Before, it counted those where State is not “cancelled”.')
+  expect(said(titlesInNumber(i18n.t, after, named))).toContain('the average of Net amount')
+  // nobody knows the titles: the columns have the names of the table
+  expect(said()).toContain('where state is “sent” and paid is yes')
 })
 
 test('a title is shown as somebody wrote it, with signs that turn a line around taken out of their work', () => {

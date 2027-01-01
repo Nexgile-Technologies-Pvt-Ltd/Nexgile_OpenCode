@@ -33,6 +33,9 @@ Somebody who wants a number types a question and gets an answer with what it res
 **Go on in Cowork** on a card begins a chat that knows the question, the answer, what is missing in it, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
 
+The chat begins with the card itself, and the next question for a number goes on from it in Ask. The model of the chat gets the words of the card as an answer that the app gave, never as words of
+its own (`byMap` of a turn, `messagesOf` in `cowork-models.ts`): a model that finds such an answer among its own words writes the next one like it, with a number that nobody counted.
+
 With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.
 
 The question stands in the address as a number that means nothing outside (`?question=…`), never with its words. Whoever opens the address of somebody else reads that it is not there.

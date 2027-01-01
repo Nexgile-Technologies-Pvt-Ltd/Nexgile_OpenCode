@@ -9435,7 +9435,7 @@
   "dataAnswer.says.noNumberIn.divided": "“{{of}}” has no number in {{count}} of {{lines}} rows, because it is divided by something that is 0 there.",
   "dataAnswer.says.noNumberIn.notBegun": "“{{of}}” has no number in {{count}} of {{lines}} rows, because one of its systems has nothing of that time yet. That is not 0.",
   "dataAnswer.says.noNumberIn.nothing": "“{{of}}” has no number in {{count}} of {{lines}} rows, because nothing is there that counts.",
-  "dataAnswer.says.nobodys": "In none of these rows is what belongs to no {{of}}: {{values}}.",
+  "dataAnswer.says.nobodys": "What has no {{of}} is not shown here: {{values}}.",
   "dataAnswer.says.notOfTime": "The question names {{time}}, and this number is not of that time. It counts what is there now.",
   "dataAnswer.says.notSeen": "Where a row of “{{of}}” has no “{{partner}}” here, there can be one that you may not see: you see only some rows of “{{partner}}”.",
   "dataAnswer.says.notTheSame": "All rows count in {{every}}, and only those that you may see in {{some}}. So they are not about the same, and what is worked out of both can be wrong.",

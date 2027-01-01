@@ -9837,7 +9837,7 @@
   "dataAnswer.says.noNumberIn.divided": "«{{of}}» non ha un numero in {{count}} di {{lines}} righe, perché lì è diviso per qualcosa che è 0.",
   "dataAnswer.says.noNumberIn.notBegun": "«{{of}}» non ha un numero in {{count}} di {{lines}} righe, perché uno dei suoi sistemi non ha ancora nulla di quel periodo. Non è 0.",
   "dataAnswer.says.noNumberIn.nothing": "«{{of}}» non ha un numero in {{count}} di {{lines}} righe, perché non c'è nulla che conti.",
-  "dataAnswer.says.nobodys": "In nessuna di queste righe c'è ciò che non appartiene a nessun {{of}}: {{values}}.",
+  "dataAnswer.says.nobodys": "Ciò che non ha {{of}} non è mostrato qui: {{values}}.",
   "dataAnswer.says.notOfTime": "La domanda indica {{time}}, e questo numero non si riferisce a quel momento. Conta quello che c'è adesso.",
   "dataAnswer.says.notSeen": "Dove una riga di «{{of}}» non ha qui un «{{partner}}», può essercene una che non vedi: di «{{partner}}» vedi solo alcune righe.",
   "dataAnswer.says.notTheSame": "In {{every}} contano tutte le righe, in {{some}} solo quelle che puoi vedere. Quindi non parlano della stessa cosa, e ciò che si ricava da entrambe può essere sbagliato.",

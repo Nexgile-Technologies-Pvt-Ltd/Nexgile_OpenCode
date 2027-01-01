@@ -9368,7 +9368,7 @@
   "dataAnswer.says.noNumberIn.divided": "„{{of}}“ hat in {{count}} von {{lines}} Zeilen keine Zahl, weil dort durch etwas geteilt wird, das 0 ist.",
   "dataAnswer.says.noNumberIn.notBegun": "„{{of}}“ hat in {{count}} von {{lines}} Zeilen keine Zahl, weil eines seiner Systeme von dieser Zeit noch nichts hat. Das ist nicht 0.",
   "dataAnswer.says.noNumberIn.nothing": "„{{of}}“ hat in {{count}} von {{lines}} Zeilen keine Zahl, weil nichts da ist, was zählt.",
-  "dataAnswer.says.nobodys": "In keiner dieser Zeilen steht, was zu keinem {{of}} gehört: {{values}}.",
+  "dataAnswer.says.nobodys": "Was kein {{of}} hat, wird hier nicht angezeigt: {{values}}.",
   "dataAnswer.says.notOfTime": "Die Frage nennt {{time}}, und diese Zahl gehört nicht zu dieser Zeit. Sie zählt, was jetzt da ist.",
   "dataAnswer.says.notSeen": "Wo eine Zeile von „{{of}}“ hier keinen „{{partner}}“ hat, kann es einen geben, den du nicht siehst: Du siehst nur einige Zeilen von „{{partner}}“.",
   "dataAnswer.says.notTheSame": "In {{every}} zählen alle Zeilen, in {{some}} nur die, die du sehen darfst. Sie handeln also nicht von demselben, und was aus beiden errechnet wird, kann falsch sein.",

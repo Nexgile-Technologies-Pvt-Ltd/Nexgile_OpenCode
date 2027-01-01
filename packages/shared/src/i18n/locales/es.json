@@ -9837,7 +9837,7 @@
   "dataAnswer.says.noNumberIn.divided": "«{{of}}» no tiene número en {{count}} de {{lines}} filas, porque se divide por algo que es 0 ahí.",
   "dataAnswer.says.noNumberIn.notBegun": "«{{of}}» no tiene número en {{count}} de {{lines}} filas, porque uno de sus sistemas aún no tiene nada de ese tiempo. Eso no es 0.",
   "dataAnswer.says.noNumberIn.nothing": "«{{of}}» no tiene número en {{count}} de {{lines}} filas, porque no hay nada que cuente.",
-  "dataAnswer.says.nobodys": "En ninguna de estas filas está lo que no pertenece a ningún {{of}}: {{values}}.",
+  "dataAnswer.says.nobodys": "Lo que no tiene {{of}} no aparece aquí: {{values}}.",
   "dataAnswer.says.notOfTime": "La pregunta menciona {{time}}, y este número no corresponde a ese momento. Cuenta lo que hay ahora.",
   "dataAnswer.says.notSeen": "Cuando una fila de «{{of}}» no tiene «{{partner}}» aquí, puede haber una que no ves: solo ves algunas filas de «{{partner}}».",
   "dataAnswer.says.notTheSame": "En {{every}} cuentan todas las filas, y en {{some}} solo las que puedes ver. Así que no hablan de lo mismo, y lo que se calcula con ambas puede estar mal.",

@@ -9837,7 +9837,7 @@
   "dataAnswer.says.noNumberIn.divided": "“{{of}}” não tem número em {{count}} de {{lines}} linhas, porque é dividido por algo que é 0 ali.",
   "dataAnswer.says.noNumberIn.notBegun": "“{{of}}” não tem número em {{count}} de {{lines}} linhas, porque um dos seus sistemas ainda não tem nada daquele tempo. Isso não é 0.",
   "dataAnswer.says.noNumberIn.nothing": "“{{of}}” não tem número em {{count}} de {{lines}} linhas, porque não há nada ali que conte.",
-  "dataAnswer.says.nobodys": "Em nenhuma destas linhas está o que não pertence a nenhum {{of}}: {{values}}.",
+  "dataAnswer.says.nobodys": "O que não tem {{of}} não é mostrado aqui: {{values}}.",
   "dataAnswer.says.notOfTime": "A pergunta cita {{time}}, e este número não é desse momento. Ele conta o que existe agora.",
   "dataAnswer.says.notSeen": "Quando uma linha de “{{of}}” não tem “{{partner}}” aqui, pode haver uma que você não vê: você vê só algumas linhas de “{{partner}}”.",
   "dataAnswer.says.notTheSame": "Todas as linhas contam em {{every}}, e só as que você pode ver contam em {{some}}. Então elas não são sobre o mesmo, e o que é calculado a partir das duas pode estar errado.",
