@@ -2,7 +2,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
 import type { FormField } from '@nexgile/agent-spec/answers'
-import { type FileDesk, FileField } from '../../files/FileField.tsx'
+import type { FileDesk } from '../../files/FileField.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Field } from '../../ui/FormField.tsx'
@@ -80,7 +80,7 @@ function Part({ schema, field, place, isRequired, usual, draft, onWrite, ...shar
   if (files) {
     const { types, maxBytes } = fieldOf(field.name, files.file, true)
     const write = (keys: readonly string[]): void => onWrite(schema.type === 'array' ? keys : (keys[0] ?? ''))
-    return <FileField desk={desk} field={{ ...field, types, maxBytes }} place={place} count={files.count} keys={keysOf(draft)} error={error} isOff={isOff} onKeys={write} />
+    return <desk.Field desk={desk} field={{ ...field, types, maxBytes }} place={place} count={files.count} keys={keysOf(draft)} error={error} isOff={isOff} onKeys={write} />
   }
   if (schema.type === 'object') {
     return (

@@ -22,7 +22,7 @@ import { OldKinds } from './OldKinds.tsx'
 import { ProgramCards } from './ProgramCards.tsx'
 import { RepairCard } from './RepairCard.tsx'
 import { TryCard } from './TryCard.tsx'
-import { WaitingCard } from './WaitingPage.tsx'
+import { WaitingCard } from './WaitingCard.tsx'
 import { WhereKept } from './WhereKept.tsx'
 
 const PAGE = 20
