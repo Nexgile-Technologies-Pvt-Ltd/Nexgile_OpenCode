@@ -1212,6 +1212,7 @@
  * Plugins of the organisation (CTL-14: nineteen routes, what a plugin may do, its versions and what is different in one, and what a runner hears, 7 KB)
  * make it 2,254 KB and 554 KB.
  * What goes out of an installation for one customer (CTL-10: four routes, the kinds of connections and the version, 2 KB) makes it 2,256 KB and 554 KB.
+ * Changing the company map in its graph (GRF-2: three routes, a link that is tried, everything that is saved at once and what became of each, 4 KB) makes it 2,261 KB and 555 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1227,7 +1228,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2256 * 1024, gzipBytes: 554 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2261 * 1024, gzipBytes: 555 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

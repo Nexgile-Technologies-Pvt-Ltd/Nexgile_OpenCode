@@ -9,7 +9,7 @@ type StepClient = Pick<PlatformClient, 'call'>
 export function readStepFacts(client: StepClient, orgId: string, mayAsk: boolean, signal: AbortSignal, say: (facts: Partial<StepFacts>) => void): Promise<unknown> {
   const params = { orgId }
   const entries = client.call('companyMap.list', { params, query: { limit: 1 } }, { signal })
-    .then(({ states: { draft, tested, outdated, approved } }) => say({ entries: draft + tested + outdated + approved, waiting: draft + tested + outdated, approved }))
+    .then(({ states: { draft, tested, outdated, approved }, leaving }) => say({ entries: draft + tested + outdated + approved, waiting: draft + tested + outdated + leaving, approved }))
   const asked = mayAsk ? client.call('companyMap.ask.questions', { params, query: { limit: 1 } }, { signal }).then(({ items }) => say({ asked: items.length })) : null
   return Promise.allSettled([entries, asked])
 }

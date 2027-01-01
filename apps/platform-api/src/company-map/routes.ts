@@ -42,7 +42,7 @@ function doerOf(ctx: RequestContext): Doer {
   return { audit: { type: actorType, id: actorId }, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null } }
 }
 
-/** The person in front of the page, who decides. Also for the routes of the versions, so that this file alone makes one. */
+/** The person in front of the page, who decides, with the rights that they have at this moment. Also for the routes of the versions and of the graph, so that this file alone makes one. */
 export function deciderOf(ctx: RequestContext): Decider {
   const person = SignedIn.of(ctx)
   return { ...doerOf(ctx), person, viewer: { ...viewerOf(ctx), userId: person.userId } }

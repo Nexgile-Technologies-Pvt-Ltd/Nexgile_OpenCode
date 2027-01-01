@@ -2762,6 +2762,8 @@ The base tables:
 - `0794_org_outgoing.sql` (CTL-10, [an installation for one customer](single-customer.md#nothing-goes-home)) adds two tables on the tenant convention with `guest_limit`, which only an
   installation for one organisation reads or writes. `org_outgoing`: one row for each kind of outgoing connection that an administrator switched, with who did it and when.
   `org_update_looks`: when the update service was asked last, and the versions that it named. Expand only: new tables.
+- `0795_company_map_leaving.sql` (GRF-2, [the company map](company-map.md#the-life-of-an-entry)) adds `leaving` to `company_map_entries`: somebody who may not approve wants the entry out, and
+  nobody has decided. Who, when and why stands in `about`. A decision of the map can be `want_out` and `keep`. Expand only: a column with a default, and a wider check.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

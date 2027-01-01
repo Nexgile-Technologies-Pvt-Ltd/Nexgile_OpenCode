@@ -12,7 +12,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import type { MapItem, MapKey } from './map-entry'
-import { waits, type MapSnapshot } from './map-store'
+import { waitingOf, waits, type MapSnapshot } from './map-store'
 import { useMapText } from './map-text'
 import { FIELD, Marks, Problem } from './parts'
 import './rule-pair.css'
@@ -67,7 +67,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
   const states = about?.states
   const countOf = (state: MapState) => {
     if (!states) return undefined
-    if (state === 'open') return states.draft + states.tested + states.outdated
+    if (state === 'open') return waitingOf(about!)
     return state === 'all' ? Object.values(states).reduce((sum, one) => sum + one, 0) : states[state]
   }
   const chosen = filterCount(filters)

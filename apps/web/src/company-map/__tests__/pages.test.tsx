@@ -102,6 +102,15 @@ describe('an entry of the company map', () => {
     expect(await states(ADAM)).toEqual(expect.arrayContaining(['stop', 'change', 'take_out']))
     expect(await states(ADAM)).not.toContain('approve')
     expect(await states(EDDIE)).not.toContain('stop')
+    // whoever writes and does not decide can only propose that it goes
+    expect([await states(EDDIE), await states(ADAM)].map((all) => [all.includes('take_out'), all.includes('want_out'), all.includes('keep')])).toEqual([[false, true, false], [true, false, false]])
+    rule.leaving = { by: EDDIE.id, at: NOW, note: 'Nobody <b>asks</b> this.' }
+    expect([await states(EDDIE), await states(ADAM)].map((all) => [all.includes('take_out'), all.includes('want_out'), all.includes('keep')])).toEqual([[false, false, true], [true, false, true]])
+    const said = page(server, ADAM, await entryOf(server, ADAM, 'rule', 'refund-allowed'))
+    expect(/data-entry-leaving="">([^<]+)/.exec(said)?.[1]).toMatch(/^Eddie Editor wants this entry out of the map, .+ It counts as before until somebody decides\.$/)
+    expect(said).toContain('Nobody &lt;b&gt;asks&lt;/b&gt; this.')
+    expect(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed'))).not.toContain('data-entry-leaving')
+    rule.leaving = undefined
     expect(await states(VICTOR)).toEqual([])
     Object.assign(rule, { state: 'removed', approved: null })
     expect(await states(EDDIE)).toEqual(['bring_back'])

@@ -1,7 +1,7 @@
 /** The columns of the company map that an export holds (CMP-1): privacy.ts writes them, and `EXPORTED_COLUMNS` (privacy/export-tables.ts) names them. */
 export const COMPANY_MAP_ORG_COLUMNS = {
   company_maps: ['org_id', 'version', 'version_at', 'people_for_final'],
-  company_map_entries: ['org_id', 'kind', 'entry_id', 'state', 'revision', 'content', 'digest', 'about', 'counts_from', 'title', 'owner', 'area', 'risk', 'rank', 'alone', 'counts', 'sources', 'updated_at'],
+  company_map_entries: ['org_id', 'kind', 'entry_id', 'state', 'revision', 'content', 'digest', 'about', 'counts_from', 'title', 'owner', 'area', 'risk', 'rank', 'alone', 'counts', 'leaving', 'sources', 'updated_at'],
   company_map_texts: [
     'org_id', 'kind', 'entry_id', 'from_version', 'to_version', 'state', 'revision', 'content', 'digest', 'about', 'valid_from', 'valid_until', 'title', 'owner', 'area', 'risk', 'rank', 'alone', 'sources', 'updated_at',
   ],

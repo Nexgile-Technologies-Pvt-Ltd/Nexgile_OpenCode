@@ -371,7 +371,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...dataHandlers(deps),
     ...sourceHandlers(deps),
     ...companyMapHandlers(deps),
-    ...companyMapGraphHandlers(),
+    ...companyMapGraphHandlers(deps),
     ...companyMapVersionHandlers(deps),
     ...companyMapValueHandlers(deps),
     ...allPullRequestHandlers(deps),

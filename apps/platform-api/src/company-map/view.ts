@@ -140,7 +140,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const given = entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, key, row.digest, row.countsFrom) : []
   const proposals = await openProposals(tx, open, entry)
   const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, isCut)
-  const nameFor = await namesOfPeople(tx, row.approvers ?? [])
+  const nameFor = await namesOfPeople(tx, [...(row.approvers ?? []), row.leaving?.by ?? null])
   const there = new Map((await readEntries(tx, namesIn(key.kind, content), open)).map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
   const names = namesIn(key.kind, content, asNodes([...there.values()].map((other) => other.entry)))
   return {
@@ -150,7 +150,8 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
     open: more ? [] : pointsJson(entry.open), problems,
     checks: !more && entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
-    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null,
+    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined,
+    leave: row.leaving ? { by: nameFor(row.leaving.by), at: row.leaving.at, note: isCut ? '' : row.leaving.note } : null,
     approved: inForce
       ? {
           by: nameFor(approverOf(inForce.approved)), others: (row.approvers ?? []).filter((id) => id !== approverOf(inForce.approved)).map(nameFor), at: inForce.approved.at, tested: inForce.approved.tested, note: isCut ? null : inForce.approved.note ?? null,
@@ -182,7 +183,7 @@ async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: T
     area: text.area, counts: text.state === 'approved', revision: text.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : text.digest, updatedAt: text.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter || (seesDrafts(viewer) && more),
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),
-    open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null,
+    open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null, leaving: false, leave: null,
     approved: { by: nameFor(approverOf(text.approved)), others: text.approvers.filter((id) => id !== approverOf(text.approved)).map(nameFor), at: text.approved.at, tested: text.approved.tested, note: more ? null : text.approved.note ?? null, changes: [] },
     proposals: [], approvals: { needed: 1, given: [] }, blocks: [...(mayApprove(viewer) ? [] : ['no_right' as const]), ...(isWriter ? ['more' as const] : ['nothing_to_approve' as const])], rejectMeans: 'out', decides: 'nothing',
     may: { write: false, approve: false }, history, olderHistory,

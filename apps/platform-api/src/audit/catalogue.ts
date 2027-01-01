@@ -10862,6 +10862,18 @@ export const AUDIT_ACTIONS = {
     description: 'A person took an entry out of the company map. It does not count any more and can be brought back.',
     sample: { entry: 'object/invoice', digest: SAMPLE_MAP_DIGEST, digestAfter: null, version: 45 },
   },
+  'company_map.entry_wanted_out': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person wants an entry out of the company map that counts, and somebody who may approve has to decide. Until then it counts as before.',
+    sample: { entry: 'thing/client', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'company_map.entry_kept': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person decided that an entry of the company map stays, although somebody wanted it out.',
+    sample: { entry: 'thing/client', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
   'company_map.entry_brought_back': {
     targetType: 'organization',
     details: CompanyEntryChanged,

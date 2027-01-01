@@ -1,6 +1,5 @@
 /** What becomes of the other entries when somebody joins, splits or takes out (GRF-2). It is shown before the step is taken, and each line can be decided otherwise. */
-import type { FileKind } from '../kinds.ts'
-import { type Change, keyOf, type MapText, type MapTexts, titleOf } from './types.ts'
+import { type Change, keyOf, type MapKind, type MapText, type MapTexts, titleOf } from './types.ts'
 
 /**
  * `stays`: it says what it said. `follows`: it means the other thing from now on. `keeps`: it goes on counting what it counted, by another name. `out`: it goes out too.
@@ -22,7 +21,7 @@ export type Why =
 
 export interface Effect {
   key: string
-  kind: FileKind
+  kind: MapKind
   title: string
   becomes: Becomes
   choice: Choice

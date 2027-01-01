@@ -106,7 +106,7 @@ function Answer({ question, company, hrefOf, headingRef }: { question: ExampleQu
             {rests.map((row) => (
               <li key={`${row.kind}/${row.content.id}`}>
                 <ShellLink href={hrefOf('entries', entryQuery(row))} className="inline-flex min-h-8 min-w-0 items-center gap-2 rounded-lg border border-border px-2.5 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11" data-example-rest={row.content.id}>
-                  <span dir="auto" className="wrap-anywhere">{entryName({ id: row.content.id, title: String(row.content.title ?? '') })}</span><StateChip item={row} />
+                  <span dir="auto" className="wrap-anywhere">{entryName({ id: row.content.id, title: String(row.content.title ?? '') })}</span><StateChip item={{ state: row.state }} />
                 </ShellLink>
               </li>
             ))}

@@ -34,6 +34,9 @@ An organisation can put both rights into roles of its own ([roles](roles.md)).
 4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again. It stays readable, with the reason.
 5. **Taken out.** It is gone for everybody who reads. People who write can bring it back, as a draft. An entry that names it, such as a link with this table at one end, says so, gives no answer, and cannot be approved again before the other one is back or the entry names something else.
 
+**Taking out** what counts is a decision about what counts, so it needs the right to approve. Whoever only writes proposes it, with a reason: the entry stands under *To decide* with who wants it
+out, and counts as before until somebody takes it out or keeps it. What nobody has approved yet is taken out by whoever writes.
+
 What is approved stays in use while somebody writes a change: the change waits beside it as a draft, and only its approval puts it in the place of the old text.
 
 **Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file, a token of theirs or a token of a service that they made. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
@@ -69,6 +72,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries`, `PUT /entries/{kind}/{id}` | writes an entry by hand | write | no |
 | `POST /entries/{kind}/{id}/try` | runs the checks and keeps what came out | write | no |
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
+| `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
 | `PATCH /` | how many people an action needs that cannot be taken back | approve | no |
 
 **A token never decides.** Those routes need a person who is signed in. A token also never gets a draft: it reads what counts, with the rights of its person at this moment. A token of a service reads what is open for everybody.

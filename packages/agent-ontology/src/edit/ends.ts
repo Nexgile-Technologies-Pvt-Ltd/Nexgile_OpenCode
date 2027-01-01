@@ -8,6 +8,8 @@ import { keyNamesOf, ruleOf } from './parts.ts'
 
 /** A table of one side. Everything in it is named as the source names it. */
 export interface TryPlace { source: string; table: string; columns: string[]; key: string[]; rule?: KeyReading }
+/** A title is only a hint for which field is meant, and signs that turn the writing around are none. */
+const shortTitle = (text: MapText): string => titleOf(text).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 300)
 export interface TryEnd { title: string; isThing: boolean; places: TryPlace[] }
 /** `fields`: for each place, what the map calls its columns. */
 export interface EndOfLink { end: TryEnd; fields: ReadonlyMap<string, string>[] }
@@ -41,7 +43,7 @@ export function endToTry(map: MapTexts, key: string): EndOfLink | NoEnd {
         .flatMap(([, part]) => placeOf(map.get(`object/${textOf(part.object)}`), keyNamesOf(part), ruleOf(part), (name) => nameInThing(groupOf(part.fields), name)))
     : placeOf(text, textsOf(text.content.key), {}, (name) => name)
   if (found.length === 0) return 'no_table'
-  return { end: { title: titleOf(text), isThing: text.kind === 'thing', places: found.map(({ place }) => place) }, fields: found.map(({ columns }) => columns) }
+  return { end: { title: shortTitle(text), isThing: text.kind === 'thing', places: found.map(({ place }) => place) }, fields: found.map(({ columns }) => columns) }
 }
 
 export interface LinkSides { from: string; to: string }

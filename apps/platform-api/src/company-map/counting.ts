@@ -11,7 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
-import { DATABASE, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
+import { DATABASE, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { versionAt } from './versions/store.ts'
@@ -92,12 +92,14 @@ export interface SeenEntry extends CompanyMapKey {
   /** An approved text of it is in use, whatever the state is. */
   counts: boolean
   area: string | null
+  /** `database crm`, `document prices.pdf`: where it comes from, and every source that is asked for it, without those that this person may not ask. */
+  sources: string[]
   revision: number
   more: boolean
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, revision: row.revision })
-const ofText = ({ kind, content, state, area, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, revision })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {
@@ -113,7 +115,7 @@ export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly Comp
   const { written, texts } = await seenRows(tx, viewer, open, keys)
   const here = written.filter(({ removed }) => !removed).map(ofRow)
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
+  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 
 /** One of them, or null: it is not there, or not for this person, which is the same for them. */

@@ -552,6 +552,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companySources.*', 'CMP-3'],
   ['data.*', 'WIS-4'],
   ['companyMap.*', 'CMP-1'],
+  ['companyMapGraph.texts', 'GRF-2'],
+  ['companyMapGraph.tryLink', 'GRF-2'],
+  ['companyMapGraph.save', 'GRF-2'],
   ['companyMapGraph.*', 'GRF-1'],
   ['companyMapVersions.*', 'CMP-7'],
   ['threads.*', 'DOR-2'],
@@ -2806,6 +2809,8 @@ function companyMapArea(): LimitArea {
       row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
       row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
       { ...row('Boxes of the graph that are moved at once', 'request', num(COMPANY_MAP_GRAPH_LIMITS.places), invalid), owner: 'GRF-1' },
+      { ...row('Entries that somebody changed in the graph and saves at once', 'request', num(m.saved), invalid), owner: 'GRF-2' },
+      { ...row('What hangs on an entry that somebody changes in the graph', 'request', `${num(COMPANY_MAP_GRAPH_LIMITS.texts)} entries and ${bytes(COMPANY_MAP_GRAPH_LIMITS.textBytes)}`, '422 `limit_reached` (`details.limit`: `company_map_texts`)'), owner: 'GRF-2' },
     ],
   }
 }

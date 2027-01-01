@@ -20,11 +20,11 @@ import { isChosenOwner, NOBODY, OwnerChoice, ownerOf, type ChosenOwner } from '.
 import { FIELD, LABEL } from './parts'
 import { unsentAbout } from './place'
 
-type Open = 'reject' | 'change' | 'give' | 'stop' | 'note' | 'take_out'
+type Open = 'reject' | 'change' | 'give' | 'stop' | 'note' | 'take_out' | 'want_out'
 const EVERYTHING = { write: true, approve: true }
 
 interface Given { to: ChosenOwner; note: string }
-type WithNote = 'note' | 'reject' | 'stop' | 'take_out'
+type WithNote = 'note' | 'reject' | 'stop' | 'take_out' | 'want_out'
 type Written = { open: WithNote; note: string } | ({ open: 'give' } & Given) | { open: 'change'; change: UnsavedChange }
 /** `revision`: of the entry that it was written about. */
 type Unsent = Written & { revision: number }
@@ -34,7 +34,7 @@ function isUnsent(kept: unknown): kept is Unsent {
   switch (kept.open) {
     case 'change': return isUnsavedChange(kept.change)
     case 'give': return isChosenOwner(kept.to) && isText(kept.note)
-    case 'note': case 'reject': case 'stop': case 'take_out': return isText(kept.note)
+    case 'note': case 'reject': case 'stop': case 'take_out': case 'want_out': return isText(kept.note)
     default: return false
   }
 }
@@ -137,11 +137,15 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const mayReject = mayApprove && (may === undefined || (waits(entry) && !(state === 'outdated' && entry.approved?.changes.length === 0))) && (isAll || rejectMeans === 'back')
   /** What nobody approved yet counts for nobody, so whoever writes may drop it. */
   const mayTakeOut = may !== undefined && (inUse ? mayApprove : mayWrite && !mayReject)
+  /** Whoever writes and does not decide can want one out that counts. */
+  const mayWantOut = may !== undefined && inUse && mayWrite && !mayApprove && !entry.leave
+  /** What only a map has that gives the right to write and the right to approve each by itself. Its page brings the words. */
+  const says = (what: 'wantOut' | 'wantOutMeans' | 'wantOutDo' | 'keep') => t(`studio.map.decide.${what}`)
   const place = unsentAbout(calls.name, entry)
   const [unsent, setUnsent] = useState(() => {
     const kept = unsentOf(place, isUnsent)
     // somebody else may have decided meanwhile, so that there is nothing to approve or to stop
-    return (kept?.open === 'stop' && !mayStop) || (kept?.open === 'note' && !mayNote) || (kept?.open === 'reject' && !mayReject) || (kept?.open === 'take_out' && !mayTakeOut) || ((kept?.open === 'change' || kept?.open === 'give') && !mayWrite) || (!isAll && (kept?.open === 'give' || (kept?.open === 'reject' && rejectMeans === 'out'))) ? null : kept
+    return (kept?.open === 'stop' && !mayStop) || (kept?.open === 'note' && !mayNote) || (kept?.open === 'reject' && !mayReject) || (kept?.open === 'take_out' && !mayTakeOut) || (kept?.open === 'want_out' && !mayWantOut) || ((kept?.open === 'change' || kept?.open === 'give') && !mayWrite) || (!isAll && (kept?.open === 'give' || (kept?.open === 'reject' && rejectMeans === 'out'))) ? null : kept
   })
   const isOlder = unsent !== null && unsent.revision !== revision
   const keep = (written: Written | null) => keepUnsent(place, written && { ...written, revision: unsent?.revision ?? revision })
@@ -196,6 +200,8 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
       {isAll && mayWrite && <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>}
       {mayStop && <SecondaryButton onClick={() => show('stop')} disabled={busy} data-open="stop">{t('studio.map.decide.stop')}</SecondaryButton>}
       {mayTakeOut && <SecondaryButton className="text-destructive" onClick={() => show('take_out')} disabled={busy} data-open="take_out">{t('studio.map.decide.takeOut')}</SecondaryButton>}
+      {mayWantOut && <SecondaryButton onClick={() => show('want_out')} disabled={busy} data-open="want_out">{says('wantOut')}</SecondaryButton>}
+      {entry.leave && (mayWrite || mayApprove) && <SecondaryButton onClick={() => onDecide({ decision: 'keep', revision })} disabled={busy} data-decide="keep">{says('keep')}</SecondaryButton>}
       {mayNote && <SecondaryButton onClick={() => show('note')} disabled={busy} data-open="note">{t('studio.map.decide.withNote')}</SecondaryButton>}
       {waits(entry) && mayApprove && <SecondaryButton onClick={onLater} disabled={busy} data-later="">{t('studio.map.decide.later')}</SecondaryButton>}
     </div>
@@ -218,7 +224,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
           </div>
         </form>
       )}
-      {(open === 'reject' || open === 'stop' || open === 'take_out') && (
+      {(open === 'reject' || open === 'stop' || open === 'take_out' || open === 'want_out') && (
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -229,13 +235,13 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
           <Reason
             id={`${id}-reason`} isAgain={unsent !== null} label={t('studio.map.decide.reason')} value={note} isMissing={isMissing} disabled={busy}
             hint={<>
-              <p>{t(open === 'stop' ? 'studio.map.decide.stopMeans' : open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.backMeans' : 'studio.map.decide.outMeans')}</p>
-              {inUse && <p className="mt-1 font-medium" data-in-use="">{t(open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.inUseBack' : 'studio.map.decide.inUse')}</p>}
+              <p>{open === 'want_out' ? says('wantOutMeans') : t(open === 'stop' ? 'studio.map.decide.stopMeans' : open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.backMeans' : 'studio.map.decide.outMeans')}</p>
+              {inUse && open !== 'want_out' && <p className="mt-1 font-medium" data-in-use="">{t(open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.inUseBack' : 'studio.map.decide.inUse')}</p>}
             </>}
             onChange={(words) => { writeNote(open, words); setIsMissing(false) }}
           />
           <div className="flex flex-wrap gap-2">
-            <DangerButton type="submit" disabled={busy} data-decide={open}>{t(open === 'stop' ? 'studio.map.decide.stopDo' : open === 'take_out' ? 'studio.map.decide.takeOutDo' : rejectMeans === 'back' ? 'studio.map.decide.rejectChangeDo' : waits(entry) ? 'studio.map.decide.rejectDo' : 'studio.map.decide.takeOutDo')}</DangerButton>
+            <DangerButton type="submit" disabled={busy} data-decide={open}>{open === 'want_out' ? says('wantOutDo') : t(open === 'stop' ? 'studio.map.decide.stopDo' : open === 'take_out' ? 'studio.map.decide.takeOutDo' : rejectMeans === 'back' ? 'studio.map.decide.rejectChangeDo' : waits(entry) ? 'studio.map.decide.rejectDo' : 'studio.map.decide.takeOutDo')}</DangerButton>
             <SecondaryButton onClick={cancel} disabled={busy}>{t('common.cancel')}</SecondaryButton>
           </div>
         </form>
