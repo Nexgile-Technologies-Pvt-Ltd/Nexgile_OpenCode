@@ -294,7 +294,7 @@
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 
-.work-list :is(.work-line, .work-choose, .work-main, .work-field, .work-menu, .work-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: .4375rem; }
+.work-list :is(.work-line, .work-choose, .work-main, .work-field, .work-menu, .work-fold):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: .4375rem; }
 
 @media (forced-colors: active) {
   .work-chip { border: 1px solid; }
