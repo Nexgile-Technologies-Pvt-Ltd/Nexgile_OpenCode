@@ -8,7 +8,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import type {
   PluginActivationMode,
   PluginAuthor,
@@ -296,8 +296,7 @@ export function readPluginMarkdownFile(path: string): PluginMarkdownFile | null 
   }
   const name = basename(path, extname(path));
   try {
-    // Options turn off gray-matter's cache, which keeps a half-parsed entry after a YAML error
-    const parsed = matter(text, {});
+    const parsed = matter(text);
     return { name, frontmatter: (parsed.data ?? {}) as Record<string, unknown>, body: parsed.content.trim() };
   } catch {
     // Many published agents put unquoted text with ": " in their description, which strict

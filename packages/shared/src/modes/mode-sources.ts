@@ -18,7 +18,7 @@ import { isModeFileData, isRemoteAgentFileData, modeFromCustomAgent, parseModeMa
 import { parseCustomAgentFile } from '../custom-agents/parse.ts';
 import { isReservedAgentId } from '../custom-agents/builtin.ts';
 import type { ModeConfig } from './types.ts';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 
 /** A problem with one mode file, shown next to the mode list. Never stops the other files. */
 export interface ModeFileWarning {
@@ -106,7 +106,7 @@ function readModeAgentsDir(dir: string, names: string[]): ModeFilesResult {
     const isJson = name.toLowerCase().endsWith('.json');
     let data: Record<string, unknown>;
     try {
-      data = (isJson ? JSON.parse(content) : matter(content, {}).data ?? {}) as Record<string, unknown>;
+      data = (isJson ? JSON.parse(content) : matter(content).data ?? {}) as Record<string, unknown>;
     } catch {
       // Not a mode we can tell; the custom agents list reports its front matter
       continue;

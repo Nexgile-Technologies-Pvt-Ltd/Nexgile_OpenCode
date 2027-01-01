@@ -27,7 +27,7 @@
 
 import { existsSync, readFileSync } from 'fs';
 import { basename, dirname, extname, isAbsolute, resolve } from 'path';
-import matter from 'gray-matter';
+import matter, { type FrontMatterFile } from '@nexgile/session-tools-core/front-matter';
 import { parsePermissionMode, type PermissionMode } from '../agent/mode-types.ts';
 import { isCustomAgentFileData, isRemoteAgentFileData } from '../modes/mode-files.ts';
 import type { CustomAgentDefinition, CustomAgentHook, CustomAgentPermissions, CustomAgentScope } from './types.ts';
@@ -230,10 +230,9 @@ export function parseCustomAgentFile(content: string, filePath: string, scope: C
   }
 
   if (ext === '.md') {
-    let parsed: matter.GrayMatterFile<string>;
+    let parsed: FrontMatterFile;
     try {
-      // A fresh options object keeps gray-matter from returning a cached result for equal input
-      parsed = matter(content, {});
+      parsed = matter(content);
     } catch (error) {
       return { ok: false, errors: [`front matter is not valid YAML: ${(error as Error).message}`] };
     }

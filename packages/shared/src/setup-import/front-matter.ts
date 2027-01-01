@@ -1,5 +1,5 @@
 /** Front matter of other tools' files (CLI-9): read when it is no clean YAML either, and changed without touching the rest of the file. */
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 
 export interface FrontMatter {
   data: Record<string, unknown>;
@@ -15,7 +15,7 @@ export function readFrontMatter(text: string): FrontMatter {
   if (!block) return { data: {}, body: text.replace(/^\uFEFF/, ''), isLoose: false };
   const body = text.slice(block[0].length);
   try {
-    const { data } = matter(text.replace(/^\uFEFF/, ''), {});
+    const { data } = matter(text.replace(/^\uFEFF/, ''));
     if (data && typeof data === 'object' && !Array.isArray(data)) return { data: data as Record<string, unknown>, body, isLoose: false };
   } catch { /* read line by line below */ }
   const data: Record<string, unknown> = {};

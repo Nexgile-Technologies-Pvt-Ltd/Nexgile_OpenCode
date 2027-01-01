@@ -25,7 +25,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, relative, sep } from 'path';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR } from '../skills/storage.ts';
 import { parseSteeringContent } from '../steering/storage.ts';
 import type { SteeringInclusion } from '../steering/types.ts';
