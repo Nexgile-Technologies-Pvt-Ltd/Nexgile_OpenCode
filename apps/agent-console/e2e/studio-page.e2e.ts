@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { holdAnswers } from './support/slow.ts'
 
 const AREA = 'finance'
 /** An area with the reports of use, and with settings that change on a page. */
@@ -215,6 +216,38 @@ test('in German on a small phone with the keyboard alone: somebody pastes a key,
   await expect(card(page, name)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Schlüssel, die zählen' })).toBeFocused()
   await heard(page, 'Die Bitte ist zurückgezogen.')
+  await context.close()
+})
+
+test('whoever withdraws one request after the other writes the second reason at once, also before the page has heard of the first', async ({ browser, bench }) => {
+  const names = [unique('first'), unique('second')] as const
+  const { publicKeys, areas } = await bench.tell('studio', { keys: names })
+  const { page, context } = await openAs(browser, bench, 'Olivia', everywhere(areas))
+  await settled(page)
+  for (const [at, name] of names.entries()) {
+    const answer = await page.request.post(`${bench.address}/api/v1/areas/${AREA}/studio/keys`, { headers: { origin: new URL(bench.address).origin }, data: { name, publicKey: publicKeys[at], reason: 'It is ours' } })
+    expect(answer.status()).toBe(200)
+  }
+  await page.reload()
+  const dialog = page.getByRole('dialog')
+  const reason = dialog.getByLabel('Reason, for the record')
+  const withdraw = (name: string): Locator => card(page, name).getByRole('button', { name: `Withdraw: ${name}` })
+  await settled(page)
+  await withdraw(names[0]).click()
+  await reason.fill('We do not need it')
+  const letGo = await holdAnswers(page)
+  await dialog.getByRole('button', { name: 'Withdraw it now' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(card(page, names[0])).toBeVisible()
+  // without a look, as somebody does it who knows the page
+  await withdraw(names[1]).press('Enter')
+  await page.keyboard.type('Nor this one')
+  await expect(reason).toHaveValue('Nor this one')
+  letGo()
+  await expect(card(page, names[0])).toHaveCount(0)
+  await expect(reason).toHaveValue('Nor this one')
+  await dialog.getByRole('button', { name: 'Withdraw it now' }).click()
+  await expect(card(page, names[1])).toHaveCount(0)
   await context.close()
 })
 
