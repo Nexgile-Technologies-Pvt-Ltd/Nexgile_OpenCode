@@ -1148,10 +1148,12 @@ describe('development', () => {
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  recording: { folder: . }')).development!.recording).toEqual({ folder: folder, play: null })
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  recording: { folder: ./kept, play: ./then.json }')).development!.recording).toEqual({ folder: join(folder, 'kept'), play: join(folder, 'then.json') })
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  workerKey: { env: WORKER_KEY }'), { ...ENV, WORKER_KEY }).development!.workerKey).toBe(WORKER_KEY)
-    expect(settings.areas.map(({ forTests }) => forTests)).toEqual([true])
+    // and a page or an email calls an area a test only where the file does: here everything is made up, and everybody who works here knows it
+    expect(settings.areas.map(({ forTests, isSaidForTests }) => [forTests, isSaidForTests])).toEqual([[true, false]])
+    expect(read(dev('    name: Development', '    name: Development\n    forTests: true')).areas[0]).toMatchObject({ forTests: true, isSaidForTests: true })
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim@localhost: Kim }')).development!.people).toEqual([{ email: 'kim@localhost', name: 'Kim' }])
     // every other installation
-    expect(read(SOUND)).toMatchObject({ development: null, areas: [{ forTests: false }, { forTests: false }] })
+    expect(read(SOUND)).toMatchObject({ development: null, areas: [{ forTests: false, isSaidForTests: false }, { forTests: false, isSaidForTests: false }] })
   })
 
   test.each(['127.0.0.1:4170', 'localhost:4170', "'[::1]:4170'", '127.9.9.9:4170'])('listens on %s', (listen) => {

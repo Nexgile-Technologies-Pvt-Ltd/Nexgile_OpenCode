@@ -40,6 +40,7 @@ export interface ApiRoutes {
           name: string
         }>
         isCheck?: true
+        isForTests?: true
       }>
       version: string
       development: boolean
@@ -56,6 +57,7 @@ export interface ApiRoutes {
       id: string
       name: string
       timeZone: string
+      isForTests?: true
       content: {
         fromStudio: boolean
         places: {
@@ -22941,6 +22943,7 @@ export interface ApiRoutes {
         id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
         name: string
       }>
+      realSystems: Array<string>
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
@@ -23177,6 +23180,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }>
       next: string | null
       count: number
@@ -23429,6 +23433,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
       ofPackage: {
         title: string | null
@@ -23770,6 +23775,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
     }
   }
@@ -23918,6 +23924,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
       run: {
         runId: string
@@ -30168,6 +30175,7 @@ export interface ApiRoutes {
         key: string
         title: string | null
       }
+      realSystem?: string
       takesBack: boolean
       effect: "reversible" | "compensated" | "final"
       amount: {
@@ -30743,6 +30751,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -31226,6 +31235,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -31707,6 +31717,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -33100,6 +33111,7 @@ export interface ApiRoutes {
       area: {
         name: string
         timeZone: string
+        isForTests?: true
       }
       until: string | null
       design: {
@@ -33169,6 +33181,7 @@ export interface ApiRoutes {
       area: {
         name: string
         timeZone: string
+        isForTests?: true
       }
       until: string | null
       design: {
@@ -33271,6 +33284,7 @@ export interface ApiRoutes {
         area: {
           name: string
           timeZone: string
+          isForTests?: true
         }
         until: string | null
         design: {
@@ -35690,6 +35704,7 @@ export interface OtherRoutes {
         takesTalk: boolean
         keepDays: number
         mostLetters: number
+        isForTests?: true
       }
       talk: string | null
       handedOver: boolean

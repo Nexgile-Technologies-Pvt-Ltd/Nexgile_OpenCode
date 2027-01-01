@@ -23,7 +23,7 @@ export function AreaDialog({ areas, area, pathOf, onClose }: AreaDialogProps) {
   return (
     <dialog ref={dialog} aria-labelledby={id} onClose={onClose} className="m-auto w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
       {/* as high as it gets with all of them, so that nothing moves while somebody writes */}
-      <div className="flex h-[calc(100dvh-3rem-2px)] max-h-160 flex-col">
+      <div className="flex h-[calc(var(--seen,100dvh)-3rem-2px)] max-h-160 flex-col">
         <h2 id={id} className="shrink-0 border-b border-subtle px-4 py-4 text-title break-words sm:px-6">
           {t('shell.chooseArea')}
         </h2>

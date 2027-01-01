@@ -13,11 +13,12 @@ import { withoutSigns } from '../agent-step/index.ts'
 import type { Conversations, LiveTalks, TalkFrame } from '../conversations/index.ts'
 import type { AnswerState, MessageView, TalkRefusal, TalkRequest } from '../conversations/types.ts'
 import type { Clock } from '../contracts/index.ts'
+import { isForTests } from '../for-tests/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { VISITORS_ROLE } from '../people/testers.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import {
-  addPublicTalk, addPublicVisitor, type AreaTx, countPublic, countPublicFor, countPublicName, deletePublicVisitor, findPublicVisitor, getPublicAgent, isPublicTalkOf, listChatAgents, listOpenStops, listPublicTalks, notePublicQuestion,
+  addPublicTalk, addPublicVisitor, type AreaTx, countPublic, countPublicFor, countPublicName, deletePublicVisitor, findPublicVisitor, getArea, getPublicAgent, isPublicTalkOf, listChatAgents, listOpenStops, listPublicTalks, notePublicQuestion,
   type PublicAgentRow, type PublicCount, type PublicDoor, readPublicCount, readPublicUsd, seePublicVisitor, type Store, type VisitorRow,
 } from '../store/index.ts'
 import type { Starts } from '../triggers/index.ts'
@@ -82,6 +83,8 @@ export interface PublicFace {
   /** So many days what is said is kept after the last message. */
   keepDays: number
   mostLetters: number
+  /** The area is there for tests, and a visitor reads that before their first word. */
+  isForTests?: true
 }
 
 /** What the line of script on a website says before anybody has opened the window. */
@@ -144,6 +147,7 @@ interface Opened {
   agent: VisitorsAgent
   state: FaceState
   day: string
+  isForTests: boolean
 }
 
 /** Takes back what a message has written: a limit was reached in between. */
@@ -189,6 +193,7 @@ export class PublicVisits {
       face: {
         state, name: words.name, greeting: words.greeting, data: words.data, questions: words.questions ?? [], closed: words.closed ?? null, otherWay: words.other_way ?? null, language, languages: languagesOfPublic(open),
         look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, takesTalk: open.hand_over?.talk !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
+        ...(opened.isForTests && { isForTests: true as const }),
       },
     }
   }
@@ -449,14 +454,14 @@ export class PublicVisits {
       const { day } = await dayWindow(tx, this.deps.clock.now())
       const isStopped = (await listOpenStops(tx)).some((stop) => isStopOf(stop, active))
       const isUsedUp = Number(await readPublicUsd(tx, row.personId, day)) >= Number(row.dayUsd)
-      return { row, digest: active.releaseDigest, day, state: isStopped ? ('stopped' as const) : isUsedUp ? ('used_up' as const) : ('open' as const) }
+      return { row, isForTests: isForTests((await getArea(tx))!), digest: active.releaseDigest, day, state: isStopped ? ('stopped' as const) : isUsedUp ? ('used_up' as const) : ('open' as const) }
     }, 'public.opened')
     if (!found) return null
-    const { row, digest, day, state } = found
+    const { row, digest, day, state, isForTests: isTest } = found
     const pkg = await this.deps.releases.load(areaId, digest)
     const agent: Agent | undefined = pkg && Object.hasOwn(pkg.agents, row.agent) ? pkg.agents[row.agent] : undefined
     this.deps.holds?.(areaId, row)
-    return pkg && agent && isForVisitors(agent) ? { row, pkg, agent, day, state } : null
+    return pkg && agent && isForVisitors(agent) ? { row, pkg, agent, day, state, isForTests: isTest } : null
   }
 
   private async comes(visit: Visit): Promise<Come | null> {

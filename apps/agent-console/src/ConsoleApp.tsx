@@ -14,6 +14,7 @@ import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './stat
 import { leaveWithOthers } from './state/sign-out.ts'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
+import { PagesForTests } from './ui/ForTests.tsx'
 import { Link } from './ui/Link.tsx'
 import { Page, Waiting } from './ui/Page.tsx'
 import { MAKER, PRODUCT } from './ui/product.ts'
@@ -187,7 +188,7 @@ function ForPerson({ me }: { me: Me }) {
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
-      <PageGuard>{content}</PageGuard>
+      <PagesForTests value={area?.isForTests === true}><PageGuard>{content}</PageGuard></PagesForTests>
     </Frame>
   )
 }

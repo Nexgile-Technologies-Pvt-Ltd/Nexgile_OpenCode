@@ -1,5 +1,6 @@
 /** Values of a case as text on a card. A chat program has no pages of ours around them, so every sign that nobody sees is written out here. */
 import type { AskCard, Language } from '@nexgile/agent-runtime/channels'
+import { firstWords } from '@nexgile/agent-runtime/for-tests'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
@@ -20,7 +21,13 @@ const isGroup = (value: unknown): value is Record<string, unknown> => typeof val
 
 /** Writes for one person: in the language of their chat program, and in the time of the area. */
 export class CardWriter {
-  constructor(readonly language: Language, readonly timeZone: string, private readonly now: Date) {}
+  /** `isForTests`: of the area. A card has no page around it, so its title says so. */
+  constructor(readonly language: Language, readonly timeZone: string, private readonly now: Date, private readonly isForTests = false) {}
+
+  /** The title of a card, written out. */
+  titled(title: string): string {
+    return firstWords(this.isForTests, title)
+  }
 
   say(word: CardWord, values?: Record<string, string>): string {
     return sayOnCard(this.language, word, values)

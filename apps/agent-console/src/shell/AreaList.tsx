@@ -3,6 +3,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode, type Ref } from 'r
 import type { AreaOfMe } from '../pages/index.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { FIELD } from '../ui/field.ts'
+import { nameInList } from '../ui/ForTests.tsx'
 import { Link } from '../ui/Link.tsx'
 import { useHeard } from '../ui/Voice.tsx'
 import { byName, lastAreas, MANY_AREAS } from './areas.ts'
@@ -45,7 +46,7 @@ export function AreaList({ areas, area = null, pathOf, onChoose, field, Heading 
       {some.map((one) => (
         <li key={one.id}>
           <Link to={pathOf(one)} aria-current={one.id === area?.id ? 'true' : undefined} onClick={(event) => !event.ctrlKey && !event.metaKey && !event.shiftKey && onChoose?.()} className="block px-4 py-3 break-words hover:bg-fill-hover aria-[current]:font-semibold">
-            {one.name}
+            {nameInList(t, one)}
           </Link>
         </li>
       ))}

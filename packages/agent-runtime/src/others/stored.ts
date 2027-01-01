@@ -1,5 +1,5 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { type PersonNeed, personNeedOf } from '@nexgile/agent-spec/changes'
+import { connectionsChanged, type PersonNeed, personNeedOf } from '@nexgile/agent-spec/changes'
 import { askedWorkflowId, callsFrom } from '@nexgile/agent-spec/others'
 import type { OthersOfRun, RunStart } from '../interpreter/index.ts'
 import { type AreaTx, findReleasesOf, getRelease, getRun, listReleasesToUse, listRunReleases, type OtherUse, type Store } from '../store/index.ts'
@@ -46,10 +46,10 @@ export class StoredOthers implements OthersOfRun {
     return ({ package: name, release: range }) => found.get(`${name} ${range}`) ?? null
   }
 
-  /** Why a run of this workflow would have to work for somebody if it began now, also in what it calls of other packages: a person who begins it goes with it there. */
-  async personNeed(areaId: string, pkg: AgentPackage, workflow: string): Promise<PersonNeed | null> {
-    const needs = [personNeedOf(pkg, workflow)]
-    if (callsFrom(pkg, { kind: 'workflow', id: workflow }).length === 0) return needs[0]!
+  /** This workflow, and those of other packages that a run of it would call if it began now. */
+  private async onTheWay(areaId: string, pkg: AgentPackage, workflow: string): Promise<Array<{ pkg: AgentPackage; workflow: string }>> {
+    const way = [{ pkg, workflow }]
+    if (callsFrom(pkg, { kind: 'workflow', id: workflow }).length === 0) return way
     const other = await this.now(areaId, pkg, workflow)
     const seen = new Set<string>()
     const look = (from: AgentPackage, id: string): void => {
@@ -58,11 +58,22 @@ export class StoredOthers implements OthersOfRun {
         const key = `${call.package} ${call.release} ${flow}`
         if (!there || seen.has(key)) continue
         seen.add(key)
-        needs.push(personNeedOf(there, flow))
+        way.push({ pkg: there, workflow: flow })
         look(there, flow)
       }
     }
     look(pkg, workflow)
+    return way
+  }
+
+  /** Through which connections a run of this workflow could change something if it began now, by the names that each package has for them. */
+  async changedBy(areaId: string, pkg: AgentPackage, workflow: string): Promise<Array<{ package: string; connection: string }>> {
+    return (await this.onTheWay(areaId, pkg, workflow)).flatMap((one) => [...connectionsChanged(one.pkg, { part: 'workflows', id: one.workflow })].map((connection) => ({ package: one.pkg.manifest.name, connection })))
+  }
+
+  /** Why a run of this workflow would have to work for somebody if it began now, also in what it calls of other packages: a person who begins it goes with it there. */
+  async personNeed(areaId: string, pkg: AgentPackage, workflow: string): Promise<PersonNeed | null> {
+    const needs = (await this.onTheWay(areaId, pkg, workflow)).map((one) => personNeedOf(one.pkg, one.workflow))
     const known = needs.filter((need) => need !== null)
     if (known.length === 0) return null
     const [questions, named] = [known.flatMap((need) => need.questions ?? []), known.flatMap((need) => need.named ?? [])]

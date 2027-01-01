@@ -23,12 +23,13 @@ import { type Approval, refusedText } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
 import { Undo } from './Undo.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
+import { HowReal } from './HowReal.tsx'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'
@@ -222,6 +223,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
         {!card && <p className="font-medium break-words">{deed}</p>}
         <Undo effect={view.effect} />
         {you.may && <p className="text-label">{t(when.how === 'now' ? 'inbox.decide.forGood' : 'inbox.when.canStop')}</p>}
+        {you.may && <HowReal system={view.realSystem} />}
       </div>
       {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
       {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}

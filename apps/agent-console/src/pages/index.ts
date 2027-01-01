@@ -22,6 +22,8 @@ export interface AreaOfMe {
   classes?: ReadonlyArray<NamedClass> | undefined
   /** Whoever runs this Runtime looks there whether it works. Nobody has work in it. */
   isCheck?: true | undefined
+  /** The settings say that it is there for tests, and its pages say so (ui/ForTests.tsx). */
+  isForTests?: true | undefined
 }
 
 export interface ConsolePageProps {

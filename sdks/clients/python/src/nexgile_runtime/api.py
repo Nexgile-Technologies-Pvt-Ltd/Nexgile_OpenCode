@@ -391,6 +391,7 @@ class _MeAreas(TypedDict, total=False):
     features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
+    isForTests: Any
 
 
 class MeAreas(_MeAreas):
@@ -883,6 +884,7 @@ class StartForm(TypedDict):
     examples: list[StartFormExamples]
     connections: list[StartFormConnections]
     classes: list[StartFormClasses]
+    realSystems: list[str]
 
 
 class _StartRequestWebhook(TypedDict, total=False):

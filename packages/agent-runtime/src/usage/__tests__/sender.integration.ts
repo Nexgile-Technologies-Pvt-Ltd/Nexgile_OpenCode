@@ -5,7 +5,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import { type Mail, MailDelayed, MailRefused } from '../../people/mail/mailer.ts'
 import { isSigned, Receiver } from '../../programs/testing/index.ts'
 import {
-  type AreaTx, getPersonInArea, giveRole, listAreaEvents, listLastUseSends, listTroubles, listUseReportTimes, putPerson, takeEveryRole, takeUseSends, type UseSums,
+  type AreaTx, getPersonInArea, giveRole, listAreaEvents, listLastUseSends, listTroubles, listUseReportTimes, putArea, putPerson, takeEveryRole, takeUseSends, type UseSums,
 } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { keyOfSecret } from '../../triggers/index.ts'
@@ -121,6 +121,21 @@ beforeEach(async () => {
 })
 
 describe('a report', () => {
+  test('of an area that is there for tests says so in its subject', async () => {
+    const area = { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at: clock.at }
+    await t.store.asAdministrator((tx) => putArea(tx, { ...area, settings: { forTests: true } }))
+    try {
+      const one = sender()
+      rule('week', { ...mailTo('administrator'), language: 'de' }, { title: 'Woche' })
+      await step(one)
+      await goTo(MONDAY, one)
+      expect(mails.map(({ subject }) => subject)).toEqual(['Test: Woche: 28. Dezember 2026 bis 3. Januar 2027'])
+      expect(mails[0]!.text).toContain('des Bereichs Finance (Testbereich), ')
+    } finally {
+      await t.store.asAdministrator((tx) => putArea(tx, area))
+    }
+  })
+
   test('goes out on its Monday at its time, once, to everybody with this role, with the file and the words of its language', async () => {
     const one = sender()
     rule('week', { ...mailTo('operator'), language: 'de' }, { title: 'Woche' })

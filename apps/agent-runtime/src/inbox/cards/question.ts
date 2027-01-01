@@ -46,7 +46,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   if (view.state !== 'open') {
     const who = view.state === 'answered' ? await runtime.store.inArea(areaId, async (tx) => (await getQuestion(tx, { id }))?.answeredBy?.id ?? null, 'inbox.question') : null
     const text = view.state === 'answered' ? say('over_answered', { who: written(view.answeredBy ?? '') || say('somebody'), at: view.endedAt ? writer.time(view.endedAt) : '' }) : say(view.state === 'over' ? 'over_nobody' : 'over_not_needed')
-    return { kind: 'over', card: fitted({ title: written(words.title), asked: null, text, rows, notes: [], fields: [] }).card, said: text, isOwn: who === personId, link }
+    return { kind: 'over', card: fitted({ title: writer.titled(written(words.title)), asked: null, text, rows, notes: [], fields: [] }).card, said: text, isOwn: who === personId, link }
   }
   if (!view.you.may) return { kind: 'none' }
   if (!there.questions) return { kind: 'none', link }
@@ -57,7 +57,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || isTooLong ? 'needs_console' : null
   const text = await withNamesOfFiles(runtime, areaId, personId, words.text)
   const { card, fits } = fitted({
-    title: written(words.title), asked: askedOnCard(writer.language, view), text: writer.text(text),
+    title: writer.titled(written(words.title)), asked: askedOnCard(writer.language, view), text: writer.text(text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
     notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })

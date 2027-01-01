@@ -1,6 +1,7 @@
 /** The email with the code for a visitor (#2177), in the design of the organisation where there is one. It says nothing of what they have asked for. */
 import type { PublicLanguage } from '@nexgile/agent-spec/public-agents'
 import { wordsToDesign } from '@nexgile/agent-spec/mail-designs'
+import { firstWords, testSentence } from '../for-tests/index.ts'
 import type { DesignInUse } from '../mail-designs/index.ts'
 import { inDesign } from '../people/mail/in-design.ts'
 import type { Mail } from '../people/mail/mailer.ts'
@@ -21,10 +22,11 @@ const WORDS: Record<PublicLanguage, { subject(name: string): string; text(code: 
   },
 }
 
-export function codeForVisitor({ language, code, minutes, name, id }: { language: PublicLanguage; code: string; minutes: number; name: string; id: string }, used: DesignInUse | null): Omit<Mail, 'to'> {
+export function codeForVisitor({ language, code, minutes, name, id, isForTests }: { language: PublicLanguage; code: string; minutes: number; name: string; id: string; /** The area of the agent is there for tests. */ isForTests?: boolean }, used: DesignInUse | null): Omit<Mail, 'to'> {
   const say = WORDS[language]
-  const [subject, words] = [say.subject(name), say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes)]
-  const plain = written(language, subject, [{ text: words, is: 'code' }, { text: say.notYou, is: 'small' }, { text: say.program, is: 'small' }])
-  const design = used && inDesign(used, wordsToDesign({ language, subject, paragraphs: [words, say.notYou], asks: null, who: name }, used.front), plain.text, id)
+  const test = testSentence(isForTests, language, 'outside')
+  const [subject, words] = [firstWords(isForTests, say.subject(name)), say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes)]
+  const plain = written(language, subject, [...test.map((text) => ({ text })), { text: words, is: 'code' }, { text: say.notYou, is: 'small' }, { text: say.program, is: 'small' }])
+  const design = used && inDesign(used, wordsToDesign({ language, subject, paragraphs: [...test, words, say.notYou], asks: null, who: name }, used.front), plain.text, id)
   return { id, ...plain, ...design }
 }

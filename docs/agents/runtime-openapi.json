@@ -528,6 +528,10 @@
                           "isCheck": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "isForTests": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -655,6 +659,10 @@
                     },
                     "timeZone": {
                       "type": "string"
+                    },
+                    "isForTests": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "content": {
                       "type": "object",
@@ -189697,6 +189705,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "realSystems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -189714,7 +189728,8 @@
                     "files",
                     "examples",
                     "connections",
-                    "classes"
+                    "classes",
+                    "realSystems"
                   ],
                   "additionalProperties": false
                 }
@@ -192966,6 +192981,12 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "realSystems": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
@@ -192994,7 +193015,8 @@
                           "missed",
                           "wrong",
                           "last",
-                          "lastAt"
+                          "lastAt",
+                          "realSystems"
                         ],
                         "additionalProperties": false
                       }
@@ -194887,6 +194909,12 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "realSystems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -194915,7 +194943,8 @@
                         "missed",
                         "wrong",
                         "last",
-                        "lastAt"
+                        "lastAt",
+                        "realSystems"
                       ],
                       "additionalProperties": false
                     },
@@ -197506,6 +197535,12 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "realSystems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -197534,7 +197569,8 @@
                         "missed",
                         "wrong",
                         "last",
-                        "lastAt"
+                        "lastAt",
+                        "realSystems"
                       ],
                       "additionalProperties": false
                     }
@@ -198665,6 +198701,12 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "realSystems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -198693,7 +198735,8 @@
                         "missed",
                         "wrong",
                         "last",
-                        "lastAt"
+                        "lastAt",
+                        "realSystems"
                       ],
                       "additionalProperties": false
                     },
@@ -251477,6 +251520,9 @@
                       ],
                       "additionalProperties": false
                     },
+                    "realSystem": {
+                      "type": "string"
+                    },
                     "takesBack": {
                       "type": "boolean"
                     },
@@ -255557,6 +255603,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "realSystem": {
+                          "type": "string"
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -258943,6 +258992,9 @@
                           ],
                           "additionalProperties": false
                         },
+                        "realSystem": {
+                          "type": "string"
+                        },
                         "takesBack": {
                           "type": "boolean"
                         },
@@ -262309,6 +262361,9 @@
                             "title"
                           ],
                           "additionalProperties": false
+                        },
+                        "realSystem": {
+                          "type": "string"
                         },
                         "takesBack": {
                           "type": "boolean"
@@ -272246,6 +272301,10 @@
                         },
                         "timeZone": {
                           "type": "string"
+                        },
+                        "isForTests": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -272857,6 +272916,10 @@
                         },
                         "timeZone": {
                           "type": "string"
+                        },
+                        "isForTests": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -273532,6 +273595,10 @@
                             },
                             "timeZone": {
                               "type": "string"
+                            },
+                            "isForTests": {
+                              "type": "boolean",
+                              "const": true
                             }
                           },
                           "required": [
@@ -283208,6 +283275,10 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "isForTests": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [

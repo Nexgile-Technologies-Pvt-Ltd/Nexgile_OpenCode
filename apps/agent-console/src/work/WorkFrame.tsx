@@ -11,6 +11,7 @@ import { useSignOut } from '../shell/use-sign-out.ts'
 import { workPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
+import { TestMark } from '../ui/ForTests.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { visible } from '../ui/outside.ts'
@@ -53,6 +54,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
             <span className="truncate" title={name}>{name}</span>
           </Link>
         )}
+        <TestMark area={area} />
         {area && (
           <nav aria-label={t('shell.pages')} className="order-last w-full md:order-none md:w-auto">
             <ul className="flex flex-wrap gap-1">

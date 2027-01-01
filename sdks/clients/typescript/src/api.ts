@@ -386,6 +386,7 @@ export interface MeAreas {
   features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
+  isForTests?: unknown
 }
 
 /** Of `me.get`. */
@@ -817,6 +818,7 @@ export interface StartForm {
   examples: Array<StartFormExamples>
   connections: Array<StartFormConnections>
   classes: Array<StartFormClasses>
+  realSystems: Array<string>
 }
 
 /** Of `runs.start`. */

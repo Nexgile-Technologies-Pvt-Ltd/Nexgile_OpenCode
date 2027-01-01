@@ -20,7 +20,9 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { NoRealWork } from '../../ui/ForTests.tsx'
 import { fieldProblem } from '../../ui/FormField.tsx'
+import { inQuotes } from '../../ui/in-quotes.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -103,7 +105,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
   )
 }
 
-function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
+function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes, realSystems }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
@@ -228,6 +230,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
         />
       )}
       <p className="text-label">{t(words.real)}</p>
+      {realSystems.length > 0 ? <Notice>{t('starts.form.realSystems', { count: realSystems.length, systems: inQuotes(texts, realSystems.map(visible)) })}</Notice> : <NoRealWork />}
       {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} named={needsPerson?.named ?? []} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="submit" look="main" disabled={isOff || isComing} aria-describedby={isComing ? waitsId : withoutUsual.length > 0 ? chooseId : undefined}>

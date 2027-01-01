@@ -401,6 +401,7 @@ public sealed record MeAreas
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
+    [JsonPropertyName("isForTests")] public JsonElement? IsForTests { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
@@ -904,6 +905,7 @@ public sealed record StartForm
     [JsonPropertyName("examples")] public IReadOnlyList<StartFormExamples> Examples { get; init; } = null!;
     [JsonPropertyName("connections")] public IReadOnlyList<StartFormConnections> Connections { get; init; } = null!;
     [JsonPropertyName("classes")] public IReadOnlyList<StartFormClasses> Classes { get; init; } = null!;
+    [JsonPropertyName("realSystems")] public IReadOnlyList<string> RealSystems { get; init; } = null!;
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>

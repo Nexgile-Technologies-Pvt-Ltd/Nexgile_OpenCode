@@ -4,7 +4,9 @@ import type { Program } from '../program.ts'
 import { addPerson, call } from './callers.ts'
 import { lampsIn, openLamps } from './visitors-world.ts'
 
-export const PUBLIC_AREAS = ['kiosk']
+/** The settings say that `rehearsal` is there for tests: its pages and emails say so. */
+export const REHEARSAL = 'rehearsal'
+export const PUBLIC_AREAS = ['kiosk', REHEARSAL]
 export const PUBLIC_PARTS = ['chat', 'public_agents']
 
 export class PublicDesk {

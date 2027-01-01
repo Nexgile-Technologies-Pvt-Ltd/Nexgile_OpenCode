@@ -3,6 +3,7 @@
  * about what somebody else has answered already. What went out stands in the record word for word, without the link: whoever reads the record
  * cannot open the page of somebody else.
  */
+import { isForTests } from '../../for-tests/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import { beginOutsideMail, delayOutsideMail, endOutsideMail, getArea, getOutside, listOutsideMails, takeOutsideMail, type AreaTx } from '../../store/index.ts'
@@ -51,9 +52,10 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const held = await hold(tx, mail.outsideId)
     if (held === null) return null
     const { row, one } = held
-    const { name, timeZone } = (await getArea(tx))!
+    const area = (await getArea(tx))!
+    const { name, timeZone } = area
     const words = (await allowsInMail(deps, tx, row.caseId, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }), ...(person.foreign && { foreign: person.foreign }) } : null
-    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }
+    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone, ...(isForTests(area) && { isForTests: true }) }, from: asked.from }
     const used = outside.isOn(areaId) ? ((await outside.designs?.in(tx, asked.design ?? null)) ?? null) : null
     // when a program has ended while it sent this one, nobody knows whether it went out
     const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written, used) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))

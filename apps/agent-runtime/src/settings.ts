@@ -172,6 +172,8 @@ export interface AreaSettings {
   runQuestions: RunQuestionsSetting
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
+  /** The file says so of this area itself. In development each area takes drafts, and no page or email calls the made-up work there a test. */
+  isSaidForTests: boolean
   /** Connections that an area for tests goes without: a release that names one becomes active, and a step that calls it says that there is none. */
   connectionsLeftOut: string[]
   /** The new parts that are on here. */
@@ -913,7 +915,7 @@ export function schemas({ folder, env }: SettingsSource) {
       .record(z.string().min(1).max(500), renewDay)
       .nullish()
       .transform((all) => Object.entries(all ?? {}).map(([setting, by]): SecretToRenew => ({ setting, by, area: /^areas\.([^.]+)\./.exec(setting)?.[1] ?? null }))),
-    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
+    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written' | 'isSaidForTests'> => ({ id, ...v }))),
   }
 }
 
@@ -1320,7 +1322,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
   if (problems.length > 0) throw new SettingsError(problems)
-  settings.areas = settings.areas.map((area) => ({ ...area, written: writtenOf(given, area.id) }))
+  settings.areas = settings.areas.map((area) => ({ ...area, isSaidForTests: area.forTests, written: writtenOf(given, area.id) }))
   return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true, connections: area.connections.map((one) => ({ ...one, forTests: true })) })) } : settings
 }
 

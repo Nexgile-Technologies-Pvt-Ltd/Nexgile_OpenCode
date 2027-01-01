@@ -11,6 +11,7 @@ import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
 import { PART_OFF } from '../shell/part-off.ts'
 import { type Place, workPath } from '../state/address.ts'
 import { InOtherWords, useAnswer, useConsole } from '../state/console.tsx'
+import { PagesForTests } from '../ui/ForTests.tsx'
 import { WhosePages } from '../ui/Page.tsx'
 import { visible } from '../ui/outside.ts'
 import { giveColour } from './look.ts'
@@ -64,9 +65,11 @@ function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
   return (
     <WhosePages value={visible(look?.name ?? area.name)}>
       <WorkFrame me={me} areas={areas} area={area} page={page?.path ?? ''} look={look}>
-        <PageGuard>
+        <PagesForTests value={area.isForTests === true}>
+          <PageGuard>
           {page ? <OpenPage key={page.path} page={{ ...page, path: `work/${page.path}` }} area={area} me={me} look={look} rest={rest} /> : !isGoing && <Main><NoSuchPage /></Main>}
-        </PageGuard>
+          </PageGuard>
+        </PagesForTests>
       </WorkFrame>
     </WhosePages>
   )

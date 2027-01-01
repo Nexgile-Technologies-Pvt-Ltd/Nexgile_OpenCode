@@ -1,5 +1,6 @@
 /** What waits in the inbox of a person, for the cards that they get in their chat program (CHN-5). docs/agents/channels.md is the page. */
 import type { AskedHere, Asks } from '@nexgile/agent-runtime/channels'
+import { isForTests } from '@nexgile/agent-runtime/for-tests'
 import { classOfRun, getApproval, getArea, getPersonInArea, getQuestion } from '@nexgile/agent-runtime/store'
 import type { Runtime } from '../../runtime.ts'
 import { answerApproval, lookAtApproval, reasonIn } from './approval.ts'
@@ -14,7 +15,7 @@ export { asksThere, NOTHING_THERE, type AnswersThere } from './settings.ts'
 export function asksIn(runtime: () => Runtime, there: (areaId: string, channel: string) => AnswersThere): Asks {
   const writerFor = async ({ areaId, language }: AskedHere): Promise<CardWriter> => {
     const area = await runtime().store.inArea(areaId, (tx) => getArea(tx), 'inbox.area')
-    return new CardWriter(language, area!.timeZone, runtime().clock.now())
+    return new CardWriter(language, area!.timeZone, runtime().clock.now(), isForTests(area!))
   }
   /** The case of which a card may say something in this chat program. Null: its class does not go there, so the card only names what waits. */
   const caseThere = ({ areaId, channel, personId, about, id }: AskedHere): Promise<string | null> =>

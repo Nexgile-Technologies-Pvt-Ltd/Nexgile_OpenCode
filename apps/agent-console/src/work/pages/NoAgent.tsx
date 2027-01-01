@@ -3,6 +3,7 @@ import { type AreaOfMe, hasWork } from '../../pages/index.ts'
 import { byName, MANY_AREAS } from '../../shell/areas.ts'
 import { workPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { nameInList } from '../../ui/ForTests.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -33,7 +34,7 @@ function Elsewhere({ area }: { area: Pick<AreaOfMe, 'id' | 'name'> }) {
     <li className="break-words">
       {t(data.agents.length > 3 ? 'work.none.there.more' : 'work.none.there', { agents })}{' '}
       <Link to={workPath(area.id, 'chat')} className="font-medium underline underline-offset-2">
-        {t('work.none.go', { area: visible(area.name) })}
+        {t('work.none.go', { area: visible(nameInList(t, area)) })}
       </Link>
     </li>
   )

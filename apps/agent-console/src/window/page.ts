@@ -63,6 +63,7 @@ const proofs = make('div', { className: 'proofs' })
 const choices = make('div', { className: 'choices' })
 const notice = make('div', { className: 'notice', role: 'alert' })
 const talkPart = make('main', { tabIndex: -1, ariaLabel: words('talk') },
+  face.isForTests === true && make('p', { className: 'notice' }, words('test')),
   make('div', { className: 'answer' }, ...drawn(face.greeting)),
   make('p', { className: 'data', id: 'data', dir: 'auto' }, typed(face.data), ' ', privacy()),
   earlier, turns, proofs, notice, choices,
