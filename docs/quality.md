@@ -364,6 +364,12 @@ Conventions for web pages, on top of the desktop's above:
   with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
   were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
   Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`. A `<details>` is open again without more.
+- **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document
+  itself (`firstFiles()` of `@nexgile/ui/first-files`, a plugin of each Vite config) then load the page again once its address answers, with longer and
+  longer waits, and say what is wrong from the third time on. A style sheet alone is asked for without that. The Runtime lets these lines in by their
+  sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for `fetchCode` and `OpenPage`.
+- **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
+  `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

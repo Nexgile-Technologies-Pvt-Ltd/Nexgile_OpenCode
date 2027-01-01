@@ -3,6 +3,7 @@
  * shown: an empty field leaves it as it is. What was typed stays whatever the platform answers, and the value goes with the dialog. The rest is there again after
  * a sign-in that ended by itself (`kept-form.ts`).
  */
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -150,7 +151,7 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
         <TextField
           id={`${id}-name`} label={t('web.settings.secrets.name')} hint={mine.rules.names.length > 0 ? t('web.ownSecrets.nameHintOnly', { names: mine.rules.names.join(', '), ...spaceWording(space) }) : t('web.settings.secrets.nameHint')}
           value={form.name} disabled={isBusy} dir="ltr" className="w-full font-mono" autoComplete="off" spellCheck={false} autoCapitalize="characters" maxLength={128} data-own-secret-field="name" error={words(shown.name)}
-          onChange={(event) => change('name', { name: event.target.value.toUpperCase() })} onBlur={() => leave('name')}
+          {...afterComposing((name) => change('name', { name }), (typed) => typed.toUpperCase())} onBlur={() => leave('name')}
         />
       )}
       <Field id={`${id}-value`} label={t(one ? 'web.ownSecrets.newValue' : 'web.settings.secrets.value')} hint={t(one ? 'web.ownSecrets.newValueHint' : 'web.settings.secrets.valueHint')} fault={words(shown.value)}>

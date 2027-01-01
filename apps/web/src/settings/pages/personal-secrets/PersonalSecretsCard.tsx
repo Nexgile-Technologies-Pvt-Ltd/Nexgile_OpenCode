@@ -3,6 +3,7 @@
  * any, which names, whose value counts, and a list with names, owners and age. No value and no part of one comes to this page.
  */
 import { useId, useMemo, useRef, useState } from 'react'
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { useTranslation } from 'react-i18next'
 import { UserLock, UsersRound } from 'lucide-react'
 import type { PersonalSecretList, PersonalSecretOfPerson, PersonalSecretRules } from '@nexgile/platform-client'
@@ -114,7 +115,7 @@ function Rules({ orgId, rules, mayChange, onRules }: { orgId: string; rules: Per
           id={`${id}-names`} rows={3} value={form.names} disabled={isLocked || !form.allowed} dir="ltr" autoComplete="off" spellCheck={false} autoCapitalize="characters" placeholder={EXAMPLE}
           aria-invalid={fault ? true : undefined} aria-describedby={`${id}-names-hint${fault ? ` ${id}-names-fault` : ''}`} data-personal-secrets-names=""
           className={`w-full min-w-0 max-w-xl rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${fault ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
-          onChange={(event) => change({ names: event.target.value.toUpperCase() })}
+          {...afterComposing((names) => change({ names }), (typed) => typed.toUpperCase())}
         />
         <p id={`${id}-names-hint`} className="text-label-sm text-secondary">{t('web.settings.ownSecrets.namesHint')}</p>
         {fault && <p id={`${id}-names-fault`} role="alert" className="text-label-sm text-destructive" data-personal-secrets-fault="">{t(fault.key, fault.values)}</p>}
