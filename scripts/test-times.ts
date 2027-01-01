@@ -3,7 +3,8 @@
  * Node.js, Chromium and our servers have; macOS brings Apple's own, which says some of them in other words:
  *
  * - "24 Dec at 09:00" where the others say "24 Dec, 09:00" (Unit tests, macos-latest, run 53078293332),
- * - "Handschrift und Häkchen" where they say "Handschrift, Häkchen", for two things of a list without a joining word.
+ * - "Handschrift und Häkchen" where they say "Handschrift, Häkchen", for two things of a list without a joining word,
+ * - "3 min" where they say "3 mins" in British English.
  *
  * Tests say what a person reads, so on a Mac they get the words of the others. Nothing else of a time is touched: a
  * wrong day, hour, zone or order stays wrong.
@@ -26,7 +27,12 @@ export function listAsElsewhere(said: string, [one, two, ...more]: readonly stri
   return locale.startsWith('de') && type === 'unit' && two !== undefined && more.length === 0 && said === `${one} und ${two}` ? `${one}, ${two}` : said
 }
 
-/** From here on this run says times and lists as they are said elsewhere. Call it on a Mac. */
+/** The same for minutes, in short. One minute is "1 min" everywhere. */
+export function unitAsElsewhere(said: string, { locale, style, unit, unitDisplay }: Intl.ResolvedNumberFormatOptions): string {
+  return locale === 'en-GB' && style === 'unit' && unit === 'minute' && unitDisplay === 'short' ? said.replace(/^(?!1\s)(.*\d\s)min$/u, '$1mins') : said
+}
+
+/** From here on this run says times, lists and minutes as they are said elsewhere. Call it on a Mac. */
 export function sayTimesAsElsewhere(): void {
   const times = Intl.DateTimeFormat.prototype
   const format = Object.getOwnPropertyDescriptor(times, 'format')!.get!
@@ -49,6 +55,18 @@ export function sayTimesAsElsewhere(): void {
   Date.prototype.toLocaleString = function (locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
     return timeAsElsewhere(local.call(this, locales, options), new Intl.DateTimeFormat(locales, options).resolvedOptions())
   }
+  const numbers = Intl.NumberFormat.prototype
+  const number = Object.getOwnPropertyDescriptor(numbers, 'format')!.get!
+  const numberFormats = new WeakMap<Intl.NumberFormat, Intl.NumberFormat['format']>()
+  Object.defineProperty(numbers, 'format', {
+    configurable: true,
+    get(this: Intl.NumberFormat) {
+      const before = number.call(this) as Intl.NumberFormat['format']
+      const ours = numberFormats.get(this) ?? ((value: number | bigint) => unitAsElsewhere(before(value), this.resolvedOptions()))
+      numberFormats.set(this, ours)
+      return ours
+    },
+  })
   const list = Intl.ListFormat.prototype.format
   Intl.ListFormat.prototype.format = function (words) {
     const all = [...words]

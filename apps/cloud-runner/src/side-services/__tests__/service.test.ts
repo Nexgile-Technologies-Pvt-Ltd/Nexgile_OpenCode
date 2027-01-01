@@ -1,6 +1,6 @@
 /** What becomes of the databases beside a workspace when somebody chooses, connects, empties, or something breaks (MCH-6). The servers themselves are tried in the runner's image. */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ let scripts: string[]
 const running: SideServices[] = []
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'side-services-'))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'side-services-')))
   did = []
   told = []
   engines = {}

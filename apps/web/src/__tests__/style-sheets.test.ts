@@ -10,7 +10,7 @@ const SRC = join(import.meta.dir, '..')
 /** Tailwind writes these anew before the build reads them. */
 const isTailwindEntry = (css: string) => /@import\s+['"]tailwindcss/.test(css)
 
-const sheets = [...new Bun.Glob('**/*.css').scanSync(SRC)].sort()
+const sheets = [...new Bun.Glob('**/*.css').scanSync(SRC)].map((path) => path.replaceAll('\\', '/')).sort()
 
 describe('the style sheets of the web app', () => {
   it('are found', () => {

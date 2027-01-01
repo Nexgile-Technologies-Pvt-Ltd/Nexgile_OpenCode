@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
@@ -134,7 +134,7 @@ function startFakePlatform() {
 // ---- the workspace ----
 
 // Outside the temporary folder and the home folder (validateFilePath always allows both), so "outside" means something
-const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? '/var/tmp' : join(import.meta.dir, '..', '..')
+const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? realpathSync('/var/tmp') : join(import.meta.dir, '..', '..')
 const base = join(outsideTmp, `runner-transfers-${process.pid}-${Date.now()}`)
 const root = join(base, 'workspace')
 const uploadsDir = join(root, UPLOADS_FOLDER)

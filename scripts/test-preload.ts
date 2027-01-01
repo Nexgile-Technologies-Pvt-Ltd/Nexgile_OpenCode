@@ -34,6 +34,10 @@ compareTimesInToMatchObject()
 // Nor does it see that a list has more entries than expected in `toEqual`, when these are `undefined`.
 compareLengthsInToEqual()
 
+// `bun test --parallel` names its workers as Jest does, and Playwright refuses to start in a program that has this name: a test that starts
+// `playwright test` was red in a part of a run, and right alone
+delete process.env.JEST_WORKER_ID
+
 // Apple's words for a time differ from those of every other system, and of Chromium on a Mac
 if (process.platform === 'darwin') sayTimesAsElsewhere()
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ReadFile } from '@nexgile/agent-spec/documents'
 import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { OFFICE_ENDINGS, PICTURE_ENDINGS, READABLE_ENDINGS } from '@nexgile/agent-spec/schema'
-import { READABLE_CONTENT_TYPES, type ReadableContentType } from '@nexgile/file-readers/file-types'
+import { isOldOfficeType, READABLE_CONTENT_TYPES, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { READING_NOTES } from '@nexgile/file-readers/notes'
 import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
 import { digestOf, fixture, markdownOf, READ_FIXTURES, textsOfFixtures, typeOfFixture } from '@nexgile/file-readers/testing/fixtures'
@@ -16,6 +16,8 @@ import { readWhole } from '../whole/read-whole.ts'
 import { LEFT_OUT, type NoteCode, OWN_CODES, sentenceOf } from '../whole/said.ts'
 
 const PLACED: readonly string[] = ['application/pdf']
+/** Whether the program that opens old files is on this machine. */
+const hasOffice = Bun.which('soffice') !== null
 /** The words in their order, whatever stands between them. */
 const wordsIn = (text: string): string[] => text.normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? []
 const textOf = (read: ReadFile): string => (read.kind === 'text' ? read.parts.map(({ text }) => text).join('\n') : '')
@@ -70,7 +72,7 @@ describe('the text', () => {
     }
   })
 
-  test.skipIf(Bun.which('soffice') === null)('of a file of an old office program is that of the same file of today', async () => {
+  test.skipIf(!hasOffice)('of a file of an old office program is that of the same file of today', async () => {
     for (const name of ['old-office/rates.xls', 'old-office/roadmap.ppt', 'old-office/terms.doc', 'old-office/terms.odt', 'old-office/rates.ods', 'old-office/roadmap.odp', 'old-office/terms.rtf']) {
       const type = readerTypeOf({ name, type: 'application/octet-stream' }) as ReadableContentType
       const [file, markdown] = await Promise.all([readWhole(fixture(name), type), markdownOf(fixture(name), type)])
@@ -96,8 +98,11 @@ describe('the text', () => {
       expect([name, await readWhole(fixture(`locked/${name}`), readerTypeOf({ name, type: 'application/octet-stream' }) as ReadableContentType)]).toEqual([name, { kind: 'unreadable', why: 'password', about: { holds: {}, noticed: [] } }])
     // only changes of the cells are locked there: whoever opens it reads everything, and so does an agent
     expect(await read('locked/protected-against-changes.xlsx')).toMatchObject({ kind: 'text', about: { holds: { sheets: 1 } } })
-    for (const type of READABLE_CONTENT_TYPES.filter((one) => !one.startsWith('text/') && !one.includes('subrip') && !one.includes('drawio') && !one.includes('mxfile') && one !== 'message/rfc822' && one !== 'application/rtf'))
-      expect([type, (await readWhole(new Uint8Array([0x50, 0x4b, 3, 4, 9, 9, 9]), type)) as unknown]).toMatchObject([type, { kind: 'unreadable', why: 'damaged' }])
+    for (const type of READABLE_CONTENT_TYPES.filter((one) => !one.startsWith('text/') && !one.includes('subrip') && !one.includes('drawio') && !one.includes('mxfile') && one !== 'message/rfc822' && one !== 'application/rtf')) {
+      // where the program for old files is missing, nobody knows whether one of them is damaged
+      const why = hasOffice || !isOldOfficeType(type) ? 'damaged' : type === 'application/msword' ? 'old_word' : 'old_office'
+      expect([type, (await readWhole(new Uint8Array([0x50, 0x4b, 3, 4, 9, 9, 9]), type)) as unknown]).toMatchObject([type, { kind: 'unreadable', why }])
+    }
     const cut = fixture('pricing.xlsx')
     expect(await readWhole(cut.subarray(0, cut.length / 2), typeOfFixture('x.xlsx')!)).toMatchObject({ kind: 'unreadable', why: 'damaged' })
   }, 60_000)

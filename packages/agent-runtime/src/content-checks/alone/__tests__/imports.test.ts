@@ -17,7 +17,7 @@ function reached(entries: readonly string[]): { files: Set<string>; packages: Se
   const files = new Set<string>()
   const packages = new Set<string>()
   const go = (file: string): void => {
-    const name = relative(ROOT, file)
+    const name = relative(ROOT, file).replaceAll('\\', '/')
     if (files.has(name)) return
     if (!existsSync(file)) throw new Error(`${name} is not there`)
     files.add(name)
