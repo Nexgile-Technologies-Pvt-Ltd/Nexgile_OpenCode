@@ -3,7 +3,7 @@
  * `bun scripts/ci.ts runner`. It makes an account, rules of the firewall and a service on the computer: not for your own. Every part runs, also after one that failed,
  * and the run fails when one did. What a part wrote is in a file of `$RUNNER_TEMP/logs`, and here in full where it failed.
  */
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { OUT } from './build.ts'
@@ -12,6 +12,8 @@ const ROOT = resolve(import.meta.dir, '../../..')
 const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
 const TARGET = `${isWindows ? 'windows' : 'macos'}-${process.arch}`
+// GitHub's Windows names its folder for temporary files `C:\Users\RUNNER~1\…`, and programs answer with the long name of the same folder
+if (isWindows) process.env.TEMP = process.env.TMP = realpathSync.native(tmpdir())
 const LOGS = join(process.env.RUNNER_TEMP ?? tmpdir(), 'logs')
 const say = (text: string) => process.stdout.write(`${text}\n`)
 
