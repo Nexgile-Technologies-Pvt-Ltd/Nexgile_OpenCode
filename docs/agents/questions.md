@@ -56,8 +56,35 @@ fields:
   entry too, before anybody approves it.
 - `examples` are for the model that puts a question together. Made-up ones are as good as real ones. A column with `personal: true` or `never` can
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
+- A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
 - Two tables of the same name in two schemas are two objects with two ids, and need two titles.
+
+### Days that are kept as digits
+
+Many older systems, among them most ERP systems, keep a day as `20261104`: a whole number or a text of eight signs. For a database this is a number
+like every other one. `written` says what it is, and the column counts as a day everywhere: a month, a quarter, "before March", the newest day, the
+days between two columns.
+
+```yaml
+fields:
+  invoice_day: { type: string, format: date, nullable: true, written: yyyymmdd, title: Invoice day, column: REDAT, agents_may: [show, group] }
+```
+
+| `written` | In the source stands | Columns |
+| --- | --- | --- |
+| `yyyymmdd` | `20261104` | whole numbers, amounts without a part behind the point, texts |
+| `yyyy-mm-dd` | `2026-11-04` | texts |
+
+- **What is no day there is an empty field.** Such systems write `0`, `00000000` or spaces for "not yet". These rows are in no month and count like
+  a real day that is missing, and so does a 30 February.
+- `99991231` is a day. Many systems write it for "without an end", and "until after today" finds it.
+- An index of the company is used: a month asks for everything from `20261101` to `20261130`, and no row is changed first.
+- A column that holds real days by now still works with `written`. A whole number with `yyyy-mm-dd` is an error that names the column.
+- Another order, such as `04112026` or `041126`, cannot be said here. Let the database give a day, for example in a view.
+
+[The draft](#draft-from-the-database) finds such columns by itself. In Studio and in the company map you say it in the form of the column, under
+"Other words and examples".
 
 ### Which rows a person sees
 
@@ -756,6 +783,8 @@ chooses some, and a draft comes back:
 
 - names, kinds, keys, and links by the keys of the database or by names that fit;
 - the comments that the database has for its columns, as what they mean;
+- days that are kept as digits: the database counts for whole numbers and short texts how many of their values are days, and no value leaves it for
+  that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is
   `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
   is linked to such a column;

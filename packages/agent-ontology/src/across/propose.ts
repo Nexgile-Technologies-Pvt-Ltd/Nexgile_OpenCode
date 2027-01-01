@@ -5,6 +5,7 @@
  * A proposal is a proposal: a person decides. It says how sure it is, why, and what speaks against it. Only names of tables and columns, counts and days come out of here.
  */
 import { columnOf, ConnectionLost, placeOf, type TableDescription } from '../from-sql/describe.ts'
+import { holdsDay } from '../from-sql/written-days.ts'
 import { heard } from './heard.ts'
 import { judge, leftAloneSince, namesAnother, LEAST_SURE, WITH_A_WARNING, type Against, type Evidence, type Judged, type MetKeys, type Newest } from './judge.ts'
 import { MOST_KEYS_AT_ONCE } from './keys.ts'
@@ -244,7 +245,7 @@ const whole = ({ place: { table, columns } }: KeyColumn) => ({ table, columns })
 const NO_DAY: Newest = { row: null, change: null }
 const ROWS_COME = ['created', 'day', 'invoice day']
 async function newestDay({ source, table }: Profile, today: string): Promise<Newest> {
-  const columnsFor = (fields: readonly string[]) => table.columns.filter(({ name, kind }) => (kind === 'date' || kind === 'moment') && fields.some((field) => sameField(name, field) === 1)).map(({ name }) => name).slice(0, 3)
+  const columnsFor = (fields: readonly string[]) => table.columns.filter(({ name, kind, written }) => (kind === 'moment' || holdsDay({ kind, ...(written && { written }) })) && fields.some((field) => sameField(name, field) === 1)).map(({ name }) => name).slice(0, 3)
   const [come, change] = [columnsFor(ROWS_COME), columnsFor(['changed'])]
   if (come.length + change.length === 0) return NO_DAY
   const days = await heard(source.ask.newest(table, [...come, ...change], today))

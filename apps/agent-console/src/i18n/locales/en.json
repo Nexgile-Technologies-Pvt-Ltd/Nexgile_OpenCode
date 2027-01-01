@@ -1054,6 +1054,7 @@
   "agents.change.object_field.ignore_changes": "Whether changes of it are ignored",
   "agents.change.object_field.personal": "Whether it is personal data",
   "agents.change.object_field.value_words": "Words for its values",
+  "agents.change.object_field.written": "How its source writes the day",
   "agents.change.only_topics.away": "While nobody can say what a text is about",
   "agents.change.only_topics.says": "What a person reads whose text is about something else",
   "agents.change.only_topics.several": "A text of which only a part belongs to the topics",

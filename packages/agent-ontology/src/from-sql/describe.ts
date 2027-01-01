@@ -5,6 +5,9 @@
  * It holds no value of a row, except in `examples`, and those are only there when the setting of the area allows it.
  */
 
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
+import type { DayAnswer, DayQuestion } from './written-days.ts'
+
 /** Those that are asked in SQL. Only they answer a query that a person wrote, or a question in plain language. */
 export const SQL_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift'] as const
 export type SqlEngine = (typeof SQL_ENGINES)[number]
@@ -70,6 +73,11 @@ export interface ColumnDescription {
   items?: ColumnKind
   /** Different values of rows, only when the area allows it. Never of a column that looks personal. */
   examples?: string[]
+  /**
+   * It holds days, though its type is one for numbers or texts (written-days.ts): how they are written, how many of the rows that were looked at hold something, and in how many of those no day
+   * stands.
+   */
+  written?: { as: WrittenDay; filled: number; odd: number }
   /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
   aboutPerson?: boolean
   /** Of a field of documents: what was noticed in those that were looked at. Absent: each of them has it, with a value of one kind. */
@@ -215,6 +223,8 @@ export interface DatabaseReader {
   isKey(question: KeyQuestion): Promise<KeyAnswer | null>
   /** Up to `limit` different values of a column as texts, or null when there are more. Only called when the area allows example values. */
   examples(table: TableName, column: string, limit: number): Promise<string[] | null>
+  /** In which of these columns days stand, out of a part of the rows. Numbers only. Not there: the system has a type for a day, and everybody uses it. */
+  writtenDays?(table: TableDescription, asked: readonly DayQuestion[]): Promise<DayAnswer[] | null>
 }
 
 export class ConnectionLost extends Error {

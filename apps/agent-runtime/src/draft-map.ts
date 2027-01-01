@@ -184,4 +184,4 @@ function showTables(list: readonly TableListing[], output: Output): void {
   output.out(`${count(list.length, 'table')}. Choose some with --tables, such as --tables '${list[0]!.schema}.*', and say where to write the map with --out.`)
 }
 
-const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }
+const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', days: 'Looking for days that are kept as digits', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }

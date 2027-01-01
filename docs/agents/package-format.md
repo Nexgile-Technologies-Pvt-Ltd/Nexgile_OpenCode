@@ -1401,7 +1401,8 @@ valid: { from: 2027-01-01, until: null }
 <!-- end -->
 
 A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
-something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
+something about a person) and `ignore_changes: true` (it changes all the time and decides nothing). A day that its source keeps
+as digits says with `written: yyyymmdd` or `written: yyyy-mm-dd` [how it stands there](questions.md#days-that-are-kept-as-digits).
 
 An object with `questions` is a table that agents may be asked about. Then each field says with `agents_may` what a question may do
 with it, and may name other words for itself (`also`) and for its values (`value_words`). What nobody has said is not allowed: a field

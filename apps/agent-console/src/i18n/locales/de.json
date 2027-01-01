@@ -1054,6 +1054,7 @@
   "agents.change.object_field.ignore_changes": "Ob Änderungen daran ignoriert werden",
   "agents.change.object_field.personal": "Ob es personenbezogene Daten sind",
   "agents.change.object_field.value_words": "Wörter für seine Werte",
+  "agents.change.object_field.written": "Wie die Quelle den Tag schreibt",
   "agents.change.only_topics.away": "Solange niemand sagen kann, worum es geht",
   "agents.change.only_topics.says": "Was jemand liest, dessen Text von etwas anderem handelt",
   "agents.change.only_topics.several": "Ein Text, von dem nur ein Teil zu den Themen gehört",

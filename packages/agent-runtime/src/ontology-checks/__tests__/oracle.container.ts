@@ -8,6 +8,7 @@ import { placeOn } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 import { noNumberTests } from './no-number-tests.ts'
 import { partsTests } from './parts-tests.ts'
+import { writtenDaysTests } from './written-days-tests.ts'
 
 meaningTests('oracle', () => placeOn('oracle'))
 askedTests('oracle', () => placeOn('oracle'))
@@ -17,3 +18,4 @@ noNumberTests('oracle', () => placeOn('oracle'))
 keyRuleTests('oracle', () => placeOn('oracle'), null)
 keySqlTests('oracle', () => placeOn('oracle'))
 partsTests('oracle', () => placeOn('oracle'))
+writtenDaysTests('oracle', () => placeOn('oracle'))

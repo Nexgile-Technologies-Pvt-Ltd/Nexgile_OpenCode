@@ -28,7 +28,7 @@ const typeWords: Phrase = (value, say) => {
 }
 /** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
 function detailWords(value: Json | undefined, say: Speaker): string {
-  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, from_person, currency_field, sent_as, types, max_bytes, reading, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, from_person, currency_field, sent_as, types, max_bytes, reading, database, column, written: way, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
   return sentences([
     ...boundWords([
       [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
@@ -46,6 +46,7 @@ function detailWords(value: Json | undefined, say: Speaker): string {
     textOf(description),
     personal === true ? say.t('studio.words.data.personal') : '',
     column === undefined ? '' : say.t('studio.words.data.column', { column: v.plain(column, say) }),
+    way === undefined ? '' : say.t('studio.words.data.written', { day: v.word('writtenDay')(way, say) }),
     sent_as === undefined ? '' : say.t('studio.words.data.sentAs', { form: v.word('sentAs')(sent_as, say) }),
     ignore_changes === true ? say.t('studio.words.data.ignoreChanges') : '',
     agents_may === undefined ? '' : agents_may === 'never' ? say.t('studio.words.data.agentsNever') : say.t('studio.words.data.agentsMay', { rights: v.rights(agents_may, say) }),

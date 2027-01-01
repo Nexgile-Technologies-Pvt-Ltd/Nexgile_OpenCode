@@ -165,6 +165,8 @@ const OBJECT_FIELD: NamedShape = {
     column: value(neutral, optional),
     personal: value(less(yes), absent(false)),
     ignore_changes: value(more(yes), absent(false)),
+    // another way of writing finds other days, or none
+    written: value(unclear, { ...optional, types: ['string'] }),
     also: { as: 'set', one: neutral, optional: true },
     agents_may: value(more(rights), { ...absent('never'), same: (a, b) => rights(a, b) === 0 }),
     examples: { as: 'set', one: neutral, optional: true, types: ['string', 'integer'] },

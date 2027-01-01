@@ -332,6 +332,14 @@
                 "additionalProperties": false
               },
               "description": "Words that people use for one or several of its values."
+            },
+            "written": {
+              "type": "string",
+              "enum": [
+                "yyyymmdd",
+                "yyyy-mm-dd"
+              ],
+              "description": "How the source writes this day, when it does not keep it as a day: \"yyyymmdd\" for 20261104, as a text or as a whole number, \"yyyy-mm-dd\" for a text such as 2026-11-04. What is no day there, such as 0 or 00000000, is an empty field. Only with \"format: date\"."
             }
           },
           "required": [

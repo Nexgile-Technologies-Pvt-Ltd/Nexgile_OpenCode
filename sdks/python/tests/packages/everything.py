@@ -118,6 +118,8 @@ order = business_object(
         "buyer": data.field(
             data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True), column="BUYER", personal=True, ignore_changes=False
         ),
+        "placed": data.field(data.date(nullable=True), column="ERDAT", written="yyyymmdd"),
+        "promised": data.field(data.date(nullable=True), column="LFDAT", written="yyyy-mm-dd"),
     },
     questions=questions(warehouse, [all_rows(LEAD)]),
     state="approved",

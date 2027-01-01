@@ -46,6 +46,7 @@ export const isLogin = (column: Pick<ColumnDescription, 'name'>): boolean => /^(
 /** True when the reader may read different values of this column, provided that the area allows examples at all. */
 export function mayGiveExamples(table: Pick<TableDescription, 'name'>, column: ColumnDescription): boolean {
   if (column.kind !== 'text' && column.kind !== 'integer' && column.kind !== 'boolean') return false
+  if (column.written) return false
   if (column.maxLength !== undefined && column.maxLength > 60) return false
   if (looksPersonal(table, column)) return false
   return !wordsOf(column.name).some((word) => FREE_TEXT.has(word))

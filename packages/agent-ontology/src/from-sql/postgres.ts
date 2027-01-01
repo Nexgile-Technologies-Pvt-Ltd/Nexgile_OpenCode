@@ -2,6 +2,7 @@
 import { SqlFailed, asList, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
+import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   text: 'text', varchar: 'text', bpchar: 'text', name: 'text', citext: 'text', xml: 'text',
@@ -275,6 +276,8 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()
       }, whyOf)
     },
+
+    writtenDays: (one, asked) => orNull(async () => { const sampled = await sample(one); return await countDays(connection, 'postgresql', asked, (columns) => `select ${columns} from ${table(one)} f${sampled} limit ${ROWS}`) }, whyOf),
   }
 }
 

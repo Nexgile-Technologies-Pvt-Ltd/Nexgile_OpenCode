@@ -2,6 +2,7 @@
 import { SqlFailed, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
+import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   char: 'text', varchar: 'text', nchar: 'text', nvarchar: 'text', text: 'text', ntext: 'text', sysname: 'text', xml: 'text',
@@ -297,6 +298,8 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()
       }, whyOf)
     },
+
+    writtenDays: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countDays(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
   }
 }
 

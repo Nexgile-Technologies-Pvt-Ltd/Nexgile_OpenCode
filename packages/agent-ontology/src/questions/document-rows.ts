@@ -23,6 +23,8 @@ export interface DocumentField {
   /** Where the documents have it, with the lists on the way: `lines[].sku`. */
   path: string
   sort: FieldSort
+  /** Its days stand there as `20261104`. */
+  isInDigits: boolean
   /** What the documents hold there, as far as somebody looked: `string or uuid`. */
   type: string
   clocks: Clocks
@@ -98,7 +100,7 @@ export class DocumentRows {
       case 'text': return textIn(at, mayBeBinary(field))
       case 'number': return numberIn(at)
       case 'flag': return flagIn(at)
-      case 'day': return dayIn(at, field.clocks.from)
+      case 'day': return dayIn(at, field.clocks.from, field.isInDigits)
       default: return momentIn(at, field.clocks.from)
     }
   }
@@ -118,7 +120,7 @@ export class DocumentRows {
     const written = of.column ?? name
     // the database takes such a name for an operator or for no name at all, and its driver takes the last one for a value of its own
     if ([name, ...written.split('.')].some((part) => part === '' || part.startsWith('$') || part.includes('\u0000') || part === '_bsontype')) throw new NotWritten(`The field "${written}" has a name that no question to documents can hold.`)
-    return { as, name, path: written, sort: sortOf(of), type: columnIn(table.table, written)?.type ?? '', clocks: table.clocks }
+    return { as, name, path: written, sort: sortOf(of), isInDigits: of.type === 'string' && of.written === 'yyyymmdd', type: columnIn(table.table, written)?.type ?? '', clocks: table.clocks }
   }
 
   /** Where the value of a field stands. */
