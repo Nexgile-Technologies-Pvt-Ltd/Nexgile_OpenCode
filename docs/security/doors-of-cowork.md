@@ -492,7 +492,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** another workspace on the same host speaks to the runner or uses its gateway.
 - **What holds it:** the network lets only platform-api come; a token names the workspace and this start of the runner; the gateway takes only its own runner.
 - **Tests:** [`gateway.isolation.ts`](../../infra/tests/isolation/gateway.isolation.ts), [`06-lateral.sh`](../../infra/runner/breakout/checks/06-lateral.sh), [`28-gateway-ip-port.sh`](../../infra/runner/breakout/checks/28-gateway-ip-port.sh), [`auth.test.ts`](../../apps/cloud-runner/src/__tests__/auth.test.ts), [`egress-gateway.test.ts`](../../apps/cloud-runner/src/__tests__/egress-gateway.test.ts)
-- **Tried:** dev223, 31 December 2026: the runner breakout suite (`lateral`, `gateway-ip-port`, `sockets`) and `bun run test:isolation` (`gateway`) — the runner's RPC port is not reached from another workspace, and its gateway takes only its own runner's token. 0 escapes; 0 failed.
+- **Tried:** dev24, 1 January 2027: read the check of a token, the sign-in of a connection, the health port and the gateway as somebody who did not write them. **Found and repaired:** a token of a clock that is half a minute ahead could be used a second time in the last seconds in which it holds; and a client that went away while its token was looked at stayed in the list of those who are connected, so a workspace could look used and never rest. dev223, 31 December 2026: the runner breakout suite (`lateral`, `gateway-ip-port`, `sockets`) and `bun run test:isolation` (`gateway`) — the runner's RPC port is not reached from another workspace, and its gateway takes only its own runner's token. 0 escapes; 0 failed.
 - **Open:** nothing
 
 ## Doors of the platform for its runners
@@ -506,7 +506,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a runner or a stranger reads the numbers or gets to a route for operators.
 - **What holds it:** the port is in no public service; numbers and the routes of operators ask for tokens of their own; a peer proves itself with a signed token.
 - **Tests:** [`launch-status.integration.ts`](../../apps/platform-api/test/launch-status.integration.ts), [`server.test.ts`](../../apps/platform-api/test/server.test.ts), [`30-internal-api.sh`](../../infra/runner/breakout/checks/30-internal-api.sh), [`kills.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/kills.integration.ts)
-- **Tried:** dev223, 31 December 2026: the runner breakout suite (`internal-api`) and `bun run test:isolation` (`ssrf`) — platform-api's internal listener is not reachable from a runner or an agent's command, and the metadata and private-range addresses are refused. 0 escapes; 0 failed.
+- **Tried:** dev24, 1 January 2027: read both listeners, the door of the other copies and the service that reads files. **Found and repaired:** a request for `/healthz` needs no secret of the edge, and with the name of a preview it led to the app behind it, with an address of the visitor that the visitor wrote. Such a request gets the platform's own answer now, whatever name it asks for. dev223, 31 December 2026: the runner breakout suite (`internal-api`) and `bun run test:isolation` (`ssrf`) — platform-api's internal listener is not reachable from a runner or an agent's command, and the metadata and private-range addresses are refused. 0 escapes; 0 failed.
 - **Open:** nothing
 
 ### What a runner asks the platform

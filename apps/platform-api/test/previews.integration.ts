@@ -759,6 +759,9 @@ describe('the switch', () => {
     const ask = (headers: Record<string, string>) => fetch(`http://127.0.0.1:${copy.servers.public.port}/x`, { redirect: 'manual', headers: { ...PAGE, host: 'platform.fly.test', 'x-nexgile-preview-host': `quiet-otter-41.${PREVIEWS_HOST}`, ...headers } })
     expect((await ask({ 'x-nexgile-edge-secret': 'a-secret-of-the-edge-that-is-long-enough' })).headers.get('location')).toContain('/previews/quiet-otter-41')
     expect((await ask({})).status).toBe(403)
+    // The host's own health check needs no secret, and is the platform's whatever name it asks for: no way to an app around the edge, whose word on the visitor's address counts
+    const own = (host: string) => fetch(`http://127.0.0.1:${copy.servers.public.port}/healthz`, { redirect: 'manual', headers: { ...PAGE, host } }).then(async (answer) => [answer.status, await answer.text()])
+    expect(await own(`quiet-otter-41.${PREVIEWS_HOST}`)).toEqual(await own('platform.fly.test'))
     // Without an edge the header is a visitor's own word
     const plain = await fetch(`http://127.0.0.1:${all.servers.public.port}/x`, { redirect: 'manual', headers: { ...PAGE, host: 'platform.fly.test', 'x-nexgile-preview-host': `quiet-otter-41.${PREVIEWS_HOST}` } })
     expect(plain.headers.get('location') ?? '').not.toContain('/previews/')
