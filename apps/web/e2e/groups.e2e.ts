@@ -362,6 +362,54 @@ test('an answer that fails can be asked again; a line that is cut and a sign-in 
   await expect(page.locator('[data-kept-typing] [data-kept-words]')).toHaveText([words])
 })
 
+test('an answer that gets lost: the next press makes no second group, and who is out or deleted is not "gone"', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of 404/)
+  consoleGuard.allow(/ERR_FAILED|NetworkError|access control checks|Load failed/i)
+  await budgetsOn(org)
+  const mia = await addMember(org, 'member@acme.test', 'editor')
+  await open(page, org, undefined, page.locator('[data-group-new]'))
+  /** The service does it, and the browser never hears of it. */
+  const loses = (method: string, path: RegExp, times = 1) => page.route(url => path.test(url.pathname), async route => {
+    if (route.request().method() !== method) return route.fallback()
+    await route.fetch()
+    await route.abort()
+  }, { times })
+
+  await page.locator('[data-group-new]').click()
+  const form = dialog(page, 'group-form')
+  await form.locator('[data-group-name]').fill('Apps')
+  // the browser asks twice more by itself
+  await loses('POST', /\/studio\/groups$/, 3)
+  await form.locator('[data-group-save]').click()
+  await expect(form.getByRole('alert')).toBeVisible({ timeout: 20_000 })
+  await form.locator('[data-group-save]').click()
+  await expect(form).toHaveCount(0)
+  const { groups } = await listed(page, org)
+  expect(groups.map(group => group.name)).toEqual(['Apps'])
+  await platformClient(page.request).call('studio.groups.add', { params: { orgId: org.id, groupId: groups[0]!.id, userId: mia }, body: {} })
+
+  await open(page, org, groups[0]!.id)
+  await card(page).locator('[data-group-take]').click()
+  const taking = dialog(page, 'group-take')
+  await loses('DELETE', /\/people\/[^/]+$/)
+  await taking.getByRole('button', { name: g('take.confirm') }).click()
+  await expect(taking.getByRole('alert')).toBeVisible({ timeout: 20_000 })
+  await taking.getByRole('button', { name: g('take.confirm') }).click()
+  await expect(taking).toHaveCount(0)
+  await expect(said(page)).toContainText('Mia')
+  expect(await inside(page, org, groups[0]!.id)).toEqual([])
+
+  await card(page).locator('[data-group-delete]').click()
+  const deleting = dialog(page, 'group-delete')
+  await loses('DELETE', /\/studio\/groups\/[^/]+$/)
+  await deleting.getByRole('button', { name: g('delete.confirm') }).click()
+  await expect(deleting.getByRole('alert')).toBeVisible({ timeout: 20_000 })
+  await deleting.getByRole('button', { name: g('delete.confirm') }).click()
+  await expect(said(page)).toContainText('Apps')
+  await expect(page.getByText(g('gone'))).toHaveCount(0)
+  await expect(list(page)).toHaveCount(0)
+})
+
 test('@speed names of every kind, 500 groups and 1,000 people in one of them', async ({ page, org, consoleGuard }) => {
   test.setTimeout(240_000)
   // one group more than an organisation may have

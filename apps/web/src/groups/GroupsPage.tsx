@@ -150,7 +150,7 @@ function Loaded() {
       )}
       {open?.kind === 'take' && group && <TakeOut orgId={org.orgId} group={group} person={open.person} onClose={() => setOpen(null)} onDone={() => done(t('web.groups.said.taken', { name: apart(open.person.name || open.person.email) }), 'atTheWords')} />}
       {open?.kind === 'delete' && group && (
-        <DeleteGroup orgId={org.orgId} group={group} onClose={() => setOpen(null)} onGone={() => isGone(group.id)} onDone={() => {
+        <DeleteGroup orgId={org.orgId} group={group} onClose={() => setOpen(null)} onDone={() => {
           setGone(group.id)
           show(null)
           setRead(null)
