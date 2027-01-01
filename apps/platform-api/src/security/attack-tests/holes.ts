@@ -35,15 +35,17 @@ export function findingOf(hole: HoleRow): IncomingFinding {
 }
 
 /** The holes of a run go into the list, those that are not there yet. Answers how many. */
-export async function takeHoles(tx: OrgTx, findings: FindingsEnv, run: Pick<RunRow, 'id' | 'targetId' | 'createdBy'>): Promise<number> {
+export async function takeHoles(tx: OrgTx, findings: FindingsEnv, run: Pick<RunRow, 'id' | 'targetId' | 'createdBy' | 'recheckFindings'>): Promise<number> {
   const [place] = await tx.named('attack_test.holes_place')<{ repositoryId: string; branch: string }>`
     select r.id as "repositoryId", r.default_branch as branch from attack_test_targets t join repositories r on r.org_id = t.org_id and r.id = t.repository_id and r.removed_at is null
     where t.org_id = ${tx.orgId} and t.id = ${run.targetId}`
   if (!place || !findings.isOn(tx.orgId)) return 0
   const holes = (await holesOf(tx, run.id)).filter((hole) => hole.findingId === null && !hole.isTrap)
-  if (holes.length === 0) return 0
+  // a re-check closes the findings it re-checked that it no longer gets in by; an ordinary run never closes one
+  const recheck = run.recheckFindings.length > 0 ? { areas: ['security'], only: run.recheckFindings } : null
+  if (holes.length === 0 && recheck === null) return 0
   const taken = await addFindings(tx, findings, { userId: null, audit: BY_ATTACK_TEST }, {
-    repositoryId: place.repositoryId, branch: place.branch, commit: null, seenAt: holes.at(-1)!.foundAt, source: { kind: 'attack_test', name: '' }, findings: holes.map(findingOf), whole: null,
+    repositoryId: place.repositoryId, branch: place.branch, commit: null, seenAt: (holes.at(-1)?.foundAt ?? new Date()), source: { kind: 'attack_test', name: '' }, findings: holes.map(findingOf), whole: recheck,
   })
   for (const [i, hole] of holes.entries()) await linkHole(tx, run.id, hole.id, taken.findings[i]!.id)
   return holes.length

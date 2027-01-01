@@ -5873,8 +5873,8 @@ export const AUDIT_ACTIONS = {
   },
   'attack_test.started': {
     targetType: 'attack_test',
-    details: z.strictObject({ target_id: Uuid, checks: Count }),
-    description: 'A person started an attack test against a target that proved ownership and whose agreement is open now, and how many kinds of check it runs.',
+    details: z.strictObject({ target_id: Uuid, checks: Count, recheck: Count.optional() }),
+    description: 'A person started an attack test against a target that proved ownership and whose agreement is open now, how many kinds of check it runs, and how many findings it re-checks after a repair (if any).',
     sample: { target_id: '01a2273d-97a2-7000-9e62-918f72541c95', checks: 7 },
   },
   'attack_test.stopped': {

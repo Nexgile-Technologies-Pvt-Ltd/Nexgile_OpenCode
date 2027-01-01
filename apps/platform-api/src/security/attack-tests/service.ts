@@ -15,6 +15,7 @@ import {
   type AgreementRow,
   insertRun,
   holdTargets,
+  holesOf,
   insertTarget,
   isRepositoryThere,
   readAgreement,
@@ -33,7 +34,7 @@ import {
   tokenOf,
   upsertAgreement,
 } from './store.ts'
-import type { AttackTestCheck, AttackTestRefusal } from '@nexgile/platform-client'
+import { ATTACK_TEST_LIMITS, type AttackTestCheck, type AttackTestRefusal } from '@nexgile/platform-client'
 
 /** Jobs go in only in the transaction of the change they follow from, so this queue never connects itself. */
 const IN_TX = createJobQueue(
@@ -212,7 +213,7 @@ export function windowOpen(window: { days: number[]; fromHour: number; toHour: n
  * Starts a run, after proof, agreement and the open window. The proof of every agreed address is looked at again now, and once more when the run begins (jobs.ts).
  * Snapshots the agreement so a later change does not widen it. Stands still without a runner.
  */
-export async function startRun(env: AttackTestEnv, orgId: string, input: { targetId: string; checks: AttackTestCheck[]; limitUsd: number }, actor: FindingActor): Promise<RunRow> {
+export async function startRun(env: AttackTestEnv, orgId: string, input: { targetId: string; checks: AttackTestCheck[]; limitUsd: number; recheckFindings?: string[] }, actor: FindingActor): Promise<RunRow> {
   const agreed = await env.db.withOrg(orgId, async (tx) => ((await readTarget(tx, input.targetId))?.ownership === 'proven' ? await readAgreement(tx, input.targetId) : null), { name: 'attack_test.start_read' })
   const lost = agreed ? await unprovenOf(env, orgId, agreed.addresses) : null
   if (lost) throw new ApiError('precondition_failed', `The proof that ${lost.address} is yours was not found.`)
@@ -245,16 +246,34 @@ export async function startRun(env: AttackTestEnv, orgId: string, input: { targe
         windowToHour: agreement.windowToHour,
         windowTimeZone: agreement.windowTimeZone,
         limitUsd: input.limitUsd,
+        ...(input.recheckFindings && input.recheckFindings.length > 0 && { recheckFindings: input.recheckFindings }),
         createdBy: actor.userId,
         now,
       })
       await IN_TX.enqueue({ kind: RUN_JOB, orgId, payload: { runId: id }, dedupeKey: `attack_test:${id}:start`, maxAttempts: RUN_MAX_ATTEMPTS }, tx)
-      await env.audit.record({ action: 'attack_test.started', orgId, ...byWhom(actor), target: { type: 'attack_test', id }, outcome: 'success', details: { target_id: input.targetId, checks: input.checks.length } }, tx)
+      await env.audit.record({ action: 'attack_test.started', orgId, ...byWhom(actor), target: { type: 'attack_test', id }, outcome: 'success', details: { target_id: input.targetId, checks: input.checks.length, ...(input.recheckFindings?.length ? { recheck: input.recheckFindings.length } : {}) } }, tx)
       const row = await readRun(tx, id)
       return row!
     },
     { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.start' },
   )
+}
+
+/**
+ * Re-checks the holes of an earlier run after a repair — "run only that test again". It starts a fresh run against the same target, limited to the kinds of check
+ * the chosen holes need, and marks it as re-checking their findings: a finding the run no longer gets in by closes as repaired when it ends, while one it still
+ * gets in by stays open. Only holes that became a finding in the list can be re-checked.
+ */
+export async function recheckHoles(env: AttackTestEnv, orgId: string, input: { runId: string; holeIds: string[] }, actor: FindingActor): Promise<RunRow> {
+  const { targetId, checks, findingIds } = await env.db.withOrg(orgId, async (tx) => {
+    const run = await readRun(tx, input.runId)
+    if (!run) throw new ApiError('not_found', 'The run was not found.')
+    const wanted = new Set(input.holeIds)
+    const holes = (await holesOf(tx, input.runId)).filter((hole) => wanted.has(hole.id) && hole.findingId !== null && !hole.isTrap)
+    if (holes.length === 0) throw new ApiError('validation_failed', 'Choose at least one hole that became a finding in the list.', { details: { reason: 'no_holes' } })
+    return { targetId: run.targetId, checks: [...new Set(holes.map((hole) => hole.checkKind))], findingIds: [...new Set(holes.map((hole) => hole.findingId!))] }
+  }, { name: 'attack_test.recheck_read' })
+  return startRun(env, orgId, { targetId, checks, limitUsd: ATTACK_TEST_LIMITS.usd, recheckFindings: findingIds }, actor)
 }
 
 /** **Stop now**: the run is set to stopping/stopped so its gateway lets nothing more out. */

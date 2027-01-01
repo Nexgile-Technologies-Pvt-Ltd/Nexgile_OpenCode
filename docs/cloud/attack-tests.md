@@ -110,8 +110,10 @@ goes into the list of findings too.
 - **A report** for the people who decide: what was tried, what held, and what could not be looked at.
 - **Every request**, with its time, its purpose and the status of the answer, to download.
 
-Not there yet ([#2361](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2361)): a test in the
-repository that fails until the hole is repaired.
+**Repair, and re-check.** When the target has a repository, each hole is a finding in the list, and the **Repair** button opens a thread that offers a fix — with a
+test that fails until the hole is gone — as a pull request into the branch the finding is on (see the [list of findings](security-findings.md)). After a repair,
+**re-check** the hole: Cowork starts a short run against the same target, limited to the kinds of check those holes need. A hole the run no longer gets in by has its
+finding closed as repaired; one it still gets in by stays open. This is "run only that test again" — a run never closes a finding unless it was asked to re-check it.
 
 ## What never happens
 

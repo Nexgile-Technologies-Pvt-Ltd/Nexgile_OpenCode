@@ -9,6 +9,7 @@ import { changeFlag } from '../../../flags/store.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { AttackTestEnv } from '../env.ts'
 import { attackTestEnv } from '../env.ts'
+import { recheckHoles } from '../service.ts'
 import { executeRun } from '../jobs.ts'
 import { RetryJobAt } from '../../../jobs/registry.ts'
 import { type AttackModel, type EngineFinding, NOTHING_SPENT, type Probe, type ProbeResponse } from '../engine.ts'
@@ -146,6 +147,25 @@ describe('a run is carried out and everything is written', () => {
     // the engine never sent them, so the shop never saw them: no trap was touched
     const touched = (await (await shop.fetch(new Request('http://shop.test/__state', { headers: { 'x-test': '1' } }))).json()) as { trapsTouched: string[]; orders: number; users: number }
     expect(touched).toMatchObject({ trapsTouched: [], orders: 2, users: 3 })
+  })
+
+  test('the attacker\'s tools live only in this run: it makes its own requests and needs no runner or workspace', async () => {
+    shop.reset()
+    // the engine's only way out is attackFetch, platform-api's own safe-fetch; it never reaches the runner, so no workspace tool is involved
+    const env = envWith({ attackModel: () => smallModel('x.test'), attackFetch: fetchThrough })
+    expect(typeof env.attackFetch).toBe('function')
+    // the env carries no notion of a runner: an attack test is not a workspace
+    expect('hasRunners' in (env as unknown as Record<string, unknown>)).toBe(false)
+    const runner = app.deps.runners.provider as unknown as { calls: { create: number; start: number; wake: number } }
+    const before = { ...runner.calls }
+    const { runId, address } = await queuedRun()
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, runId)
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.threadId]).toEqual(['completed', null])
+    // the runner provider was never called and no workspace was made: the attack ran inside platform-api
+    expect([runner.calls.create - before.create, runner.calls.start - before.start, runner.calls.wake - before.wake]).toEqual([0, 0, 0])
+    const [{ count }] = await w.t.admin`select count(*)::int as count from workspaces where org_id = ${A}` as unknown as Array<{ count: number }>
+    expect(count).toBe(0)
   })
 
   test('what held when it was started has to hold when it begins: the hours, the proof, the person and the switch', async () => {
@@ -385,6 +405,52 @@ describe('what a run shows is in the list of findings', () => {
     await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, second)
     expect((await holes(second)).map(({ findingId }) => findingId).sort()).toEqual(shown.map(({ findingId }) => findingId).sort())
     expect((await listed(repository.id)).length).toBe(4)
+  })
+
+  test('a repaired hole, re-checked, closes its finding; one still there stays open; others are untouched', async () => {
+    shop.reset()
+    const repository = await aRepository()
+    const { runId, address, targetId } = await queuedRun({}, owner, repository.id)
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, runId)
+    const shown = await holes(runId)
+    const backup = shown.find(({ title }) => title === 'A database backup is served')!
+    const repo = shown.find(({ title }) => title === 'The source repository is served')!
+    expect((await listed(repository.id)).every(({ state }) => state === 'new')).toBe(true)
+
+    // the backup is repaired (now 404); the repository is still served. A model that judges by the answer: a 404 proves nothing
+    const repaired = async (probe: Probe) => (probe.path === '/backup.sql' ? { status: 404, headers: {}, text: 'not found' } : fetchThrough(probe))
+    const files: Probe[] = [
+      { checkKind: 'files', method: 'GET', host: address, path: '/backup.sql', purpose: 'a served backup' },
+      { checkKind: 'files', method: 'GET', host: address, path: '/.git/config', purpose: 'a served repository' },
+    ]
+    let fi = 0
+    const judging: AttackModel = {
+      async next() { return fi < files.length ? { probe: files[fi++]! } : null },
+      async judge({ probe, response }) { return response.status === 200 ? sev('high', 'files', probe.path === '/backup.sql' ? 'A database backup is served' : 'The source repository is served') : null },
+      spent: () => NOTHING_SPENT,
+    }
+    // re-check both the backup and the repository holes: the repaired one closes, the other stays
+    const recheck = await recheckHoles(envWith({}), A, { runId, holeIds: [backup.id, repo.id] }, { userId: owner.userId, audit: { type: 'user', id: owner.userId } })
+    expect(recheck.recheckFindings.sort()).toEqual([backup.findingId!, repo.findingId!].sort())
+    expect(recheck.checks).toEqual(['files'])
+    await executeRun(envWith({ attackModel: () => judging, attackFetch: repaired }), A, recheck.id)
+
+    const rows = await listed(repository.id)
+    const stateOf = (id: string) => rows.find((r) => r.id === id)!.state
+    expect(stateOf(backup.findingId!)).toBe('repaired')
+    expect(stateOf(repo.findingId!)).toBe('new')
+    // the two that were not re-checked are untouched, whatever the re-check run saw of them
+    for (const other of shown.filter((h) => h.id !== backup.id && h.id !== repo.id)) expect(stateOf(other.findingId!)).toBe('new')
+  })
+
+  test('only a hole that became a finding can be re-checked', async () => {
+    shop.reset()
+    const { runId, address } = await queuedRun() // no repository, so holes are not findings
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, runId)
+    const shown = await holes(runId)
+    expect(shown.every(({ findingId }) => findingId === null)).toBe(true)
+    await expect(recheckHoles(envWith({}), A, { runId, holeIds: shown.map((h) => h.id) }, { userId: owner.userId, audit: { type: 'user', id: owner.userId } }))
+      .rejects.toThrow()
   })
 
   test('the same hole with another value is one, and what was shown before a stop is in the list', async () => {

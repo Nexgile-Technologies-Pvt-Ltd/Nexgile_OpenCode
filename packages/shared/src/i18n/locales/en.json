@@ -72672,6 +72672,8 @@
   "web.attackTests.reason.target_down": "The target did not answer any more, or answered with errors only.",
   "web.attackTests.reason.too_many_requests": "It made as many requests as a run may make.",
   "web.attackTests.reason.window_closed": "Outside the agreed hours.",
+  "web.attackTests.recheck": "Re-check repaired holes",
+  "web.attackTests.recheckHint": "Run the checks of these holes again against the target. A hole that is no longer there has its finding closed as repaired.",
   "web.attackTests.refusal.another_owner": "The address carries the proof of somebody else.",
   "web.attackTests.refusal.cloud_metadata": "That address is a cloud metadata service and cannot be a target.",
   "web.attackTests.refusal.internal_address": "That address is inside a private network and cannot be a target.",
