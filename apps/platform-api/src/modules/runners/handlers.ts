@@ -43,6 +43,7 @@ import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
+import { ownAnswerIn } from '../../data-connections/rows-of-person.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsThere, putAccess, setOwner, storedRole, type AccessEntry, isOwnersRole } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { AWAY_MS } from '../own-machines/store.ts'
@@ -545,6 +546,9 @@ export function workspaceHandlers(deps: AppDeps): {
               if (!previous && (await countAccess(tx, ws.id)) >= WORKSPACE_ACCESS_MAX) {
                 throw new ApiError('conflict', `A workspace can have at most ${WORKSPACE_ACCESS_MAX} people on its access list.`, { details: { reason: 'access_list_full', max: WORKSPACE_ACCESS_MAX } })
               }
+              // ACR-5: whoever comes in reads every chat that is there
+              const table = previous ? null : await ownAnswerIn(tx, { workspaceId: ws.id, chatId: null })
+              if (table !== null) throw new ApiError('conflict', `In this workspace are answers about rows of "${table}" that only the person who asked may see, so nobody else is let in. Make a new workspace to work in together.`, { details: { reason: 'own_rows', table } })
               const place = { workspaceId: ws.id, userId, role: body.role, addedBy: actor.userId }
               if (!held || !(await changeClosedPlace(tx, place))) await putAccess(tx, { ...place, at: new Date(deps.now()) })
               await deps.auditSink.record(

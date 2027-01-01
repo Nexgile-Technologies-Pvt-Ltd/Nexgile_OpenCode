@@ -160,7 +160,7 @@ const HOLDS_NONE: Record<string, string> = {
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs`,
+    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
     `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,

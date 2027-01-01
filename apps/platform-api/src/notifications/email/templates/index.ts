@@ -136,6 +136,7 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
       ...data.rows.map((row) => line(`${row.label}: ${row.value === null ? say(`${base}.nothing`, {}) : amount(row.value)}`)),
       ...(data.moreRows > 0 ? [{ key: `${base}.more`, params: { count: data.moreRows } }] : []),
       { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } },
+      ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
       data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
     ],
     action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },

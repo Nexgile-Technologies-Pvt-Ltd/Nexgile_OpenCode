@@ -946,7 +946,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow'] },
+    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow', 'data.people', 'data.putPerson', 'data.tryRows', 'data.putMyAccount', 'data.deleteMyAccount'] },
     enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked, read or asked by the clock)',
   },
   {
@@ -960,7 +960,7 @@ export const FLAGS = [
     created: '2027-01-01',
     expires: '2027-06-29',
     gates: { routes: [...Object.keys(COMPANY_MAP_ROUTES), ...Object.keys(COMPANY_MAP_GRAPH_ROUTES), ...Object.keys(MAP_ASK_ROUTES), ...Object.keys(MAP_MATCH_ROUTES), 'companySources.list', 'companySources.found', 'companySources.create', 'companySources.takeIn', 'companySources.apart', 'companySources.get', 'companySources.update', 'companySources.delete', 'companySources.join', 'companySources.separate', 'companySources.tables', 'companySources.table'] },
-    enforcedIn: 'the route gates above, the page of the company map in the web app, company-map/events.ts (an open page hears nothing more), company-map/sources/jobs.ts (no database becomes a source) and company-map/matches/jobs.ts (no two lists are matched, and no kept pair is made again)',
+    enforcedIn: 'the route gates above, the page of the company map in the web app, company-map/events.ts (an open page hears nothing more), company-map/sources/jobs.ts (no database becomes a source) and company-map/matches/jobs.ts (no two lists are matched, and no kept pair is made again); data-connections/rows-handlers.ts and handlers.ts (ACR-5: who sees which rows of a database can be chosen only while it is on. A rule that was chosen holds on, and whoever looks after it can change it)',
   },
   {
     key: 'cloud.repository_wiki',

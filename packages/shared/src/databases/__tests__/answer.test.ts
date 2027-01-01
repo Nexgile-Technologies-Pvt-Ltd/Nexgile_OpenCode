@@ -1,6 +1,6 @@
 /** The card of an answer to a question about data (WIS-5): every number comes from the rows, and two ways of counting are held against each other. */
 import { describe, expect, test } from 'bun:test'
-import { ANSWER_LIMITS, type AnswerCard, type AnswerLook, type AnswerSource, cardOf, isSameNumber, type MadeAnswer, makeAnswer, nothingSaid } from '../answer.ts'
+import { ANSWER_LIMITS, type AnswerCard, type AnswerLook, type AnswerSource, cardOf, isSameNumber, type MadeAnswer, makeAnswer, nothingSaid, OWN_ROWS } from '../answer.ts'
 
 const LOOK: AnswerLook = { question: 'How many active customers were there last week?', unit: 'customers', period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
 const source = (names: string[], rows: Array<Array<string | null>>, more: Partial<AnswerSource> & { isCut?: boolean } = {}): AnswerSource => {
@@ -43,6 +43,14 @@ describe('the card', () => {
     expect(problem(make({ row: 'all' }, source(['n'], [['548']]), second(['n'], [['549']])))).toContain('548 and 549')
     expect(problem(make({ row: 'all' }, source(['n'], [['548'], ['7']]), second(['n'], [['555']])))).toContain('label_column')
     expect(problem(make({ row: 'all' }, source(['n'], [[null]]), second(['n'], [['1']])))).not.toBe('')
+  })
+  test('says when its rows are only those of whoever asked, in the first way or in the second', () => {
+    const own = (one: AnswerSource): AnswerSource => ({ ...one, rows: { ...one.rows, notes: [`${OWN_ROWS}: orders. There can be others, and nothing here counts them.`] } })
+    const [asked, checked] = [source(['n'], [['5']]), second(['n'], [['5']])]
+    expect([make({}, asked, checked), make({}, own(asked), checked), make({}, asked, own(checked))].map((one) => card(one).ownRows)).toEqual([undefined, true, true])
+    expect([asked, own(asked)].map((one) => nothingSaid({ question: 'q', connection: 'sales', why: 'w', asked: one, notes: [] }).ownRows)).toEqual([undefined, true])
+    const told = card(make({}, own(asked), checked))
+    expect([cardOf(JSON.parse(JSON.stringify(told))), cardOf({ ...told, ownRows: 'yes' })]).toEqual([told, null])
   })
   test('a change from zero has no percent, and one from NULL is none', () => {
     const only = { labelColumn: 'w', because: 'It is a try' }

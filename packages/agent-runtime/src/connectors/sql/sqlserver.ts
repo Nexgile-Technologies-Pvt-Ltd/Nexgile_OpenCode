@@ -308,7 +308,9 @@ class SqlServerSession implements Session {
       const [copy] = await this.run('begin transaction; select cast(case when d.replica_id is not null and databasepropertyex(d.name, \'Updateability\') = \'READ_ONLY\' or d.is_in_standby = 1 then 1 else 0 end as int) as is_copy from sys.databases d where d.database_id = db_id()', [], true)
       if (person) {
         await this.run('exec sp_set_session_context @key = @p1, @value = @p2, @read_only = 1', [personSettingOf(this.settings), person.id])
-        if (person.hasRowRules) await this.checkRowRules(question.kind === 'table' ? [question.table.map(quoted).join('.')] : namesInQuery(question.parts))
+        // one after the other, so that each of them has one
+        if (person.hasRowRules && person.everyTable) for (const path of person.everyTable) await this.checkRowRules([path.slice(-2).map(quoted).join('.')])
+        else if (person.hasRowRules) await this.checkRowRules(question.kind === 'table' ? [question.table.map(quoted).join('.')] : namesInQuery(question.parts))
       }
       const { made, columns, keys } = question.kind === 'table' ? await this.tableRead(question, limit) : await this.queryRead(question)
       const json = await this.json(`set rowcount ${limit + 1};\n${made.text}\nfor json path, include_null_values`, made.values)

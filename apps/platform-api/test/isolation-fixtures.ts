@@ -477,6 +477,10 @@ async function aDatabase(ctx: TwoOrgContext) {
   await ctx.world.t.admin`
     insert into data_notes (org_id, id, connection_id, schema_name, table_name, note, state, person_id, created_at, updated_at)
     values (${ctx.orgA.id}, ${note}, ${id}, 'public', ${table}, ${`Secret note ${n}`}, 'kept', ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  const admin = ctx.members.A.admin.userId
+  await ctx.world.t.admin`insert into data_people (org_id, user_id, fields, updated_by, updated_at) values (${ctx.orgA.id}, ${admin}, ${`{"region": ["Secret region ${n}"]}`}::text::jsonb, ${admin}, ${now}) on conflict (org_id, user_id) do nothing`
+  await ctx.world.t.admin`
+    insert into data_person_accounts (org_id, connection_id, user_id, id, account, secret_encrypted, set_at) values (${ctx.orgA.id}, ${id}, ${admin}, ${Bun.randomUUIDv7()}, ${`secret_account_${n}`}, ${crypto.getRandomValues(new Uint8Array(48))}, ${now})`
   const [page, schedule] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await ctx.world.t.admin`
     insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
@@ -7811,6 +7815,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [...database.ids, ws.id], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
     },
   },
+  // ACR-5: who sees which rows
+  'data.people': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
+  'data.putPerson': {
+    setup: async (ctx) => {
+      const userId = ctx.members.A.viewer.userId
+      return { input: { params: { orgId: A(ctx), userId }, body: { expectedVersion: 0, fields: { region: ['B was here'] } } }, ids: [userId, ...(await aDatabase(ctx)).ids], mixed: { params: { orgId: B(ctx), userId }, body: { expectedVersion: 0, fields: { region: ['B was here'] } } } }
+    },
+  },
+  'data.tryRows': dataFixture(() => ({ body: { personId: SOME_ID } })),
+  'data.putMyAccount': dataFixture(() => ({ body: { secret: { user: 'b', password: 'made-up' } } })),
+  'data.deleteMyAccount': dataFixture(),
   'data.question': dataFixture(({ question }) => ({ params: { questionId: question } })),
   'data.notes': dataFixture(),
   'data.addNote': dataFixture(({ table }) => ({ body: { about: { schema: 'public', table }, note: 'B was here' } })),

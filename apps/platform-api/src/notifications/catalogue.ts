@@ -1951,6 +1951,8 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** Only the rows that this person may see were counted (ACR-5). */
+      ownRows: z.literal(true).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,

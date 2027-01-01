@@ -39,6 +39,7 @@ The question stands in the address as a number that means nothing outside (`?que
 | The right | `data.ask`: Owner, Admin and Editor, and an own role that has it. A Viewer is told that they may read and not ask. |
 | The source | Only databases that are open for this person. Another one is nowhere: not in what the model is told, in an example, in a name or in a message. |
 | Columns, limits, record, audit log | Those of the database, as in a chat: there is one way to ask, `data-connections/ask.ts`. Every statement stands in the record of the database with the person's name and its title, so whoever looks after the databases sees what a source was asked. |
+| Rows | Those that the person may see, by the rule of each database ([who sees which rows](data-rows.md)). When one refuses, the answer is the reason, and never a 0 or a part of the sum. |
 | In the middle of an answer | Before each step it is looked whether the person is still signed in and may still ask. A number is given only to whoever may have it at that moment. |
 | Money | The budgets of a person, a group and the organisation ([budgets](budgets.md)). Each question to the model is held and counted by itself, in the use of AI under `company_map`. |
 | Rules for messages | They hold for the question, for what stands in a source, and for rows ([rules for messages](message-rules.md)). The model sees a sign where a value was hidden; the source gets the value. |

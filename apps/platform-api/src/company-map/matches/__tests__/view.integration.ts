@@ -128,6 +128,35 @@ describe('the match on the page', () => {
   }, 30_000)
 })
 
+describe('who gets only some rows of a list (ACR-5)', () => {
+  test('hears of no number and no pair, and begins nothing: these are about all of them', async () => {
+    const { x } = w
+    await keep(true)
+    await work()
+    await w.bindRows(['DE'])
+    try {
+      const seen = await view()
+      expect(seen).toMatchObject({ runs: [], kept: null, may: { run: false, keep: false }, why: { reason: 'some_rows', details: { list: 'Customers of the CRM' } } })
+      for (const what of [start, pairs, () => keep(true)]) expect(await refused(what())).toMatchObject({ code: 'conflict', details: { reason: 'no_match', why: 'some_rows' } })
+      // also whoever looks after the databases, because the rule holds for them too
+      expect(await view(adam)).toMatchObject({ runs: [], kept: null, why: { reason: 'some_rows' } })
+      // one of before says nothing either when the map means other lists by now
+      map = { counts: null, now: { ...w.match, to: { ...w.match.from, title: 'Clients again' } } }
+      for (const who of [eddie, adam]) expect(await view(who)).toMatchObject({ runs: [], kept: null, why: null })
+      map = { counts: w.match, now: w.match }
+      // a table of which nobody has said it is closed for everybody but who looks after it
+      await x.change(w.crmDb.id, { rows: { by: 'column', tables: [] } })
+      expect(await view()).toMatchObject({ runs: [], why: { reason: 'some_rows' } })
+      expect(await view(adam)).toMatchObject({ runs: [{ state: 'done' }], kept: { paused: null }, why: null })
+      // and with the word that everybody sees all of its rows it is as before
+      await x.change(w.crmDb.id, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'customers_of_crm', sees: 'all', column: null, is: null, field: null }] } })
+      expect(await view()).toMatchObject({ runs: [{ state: 'done' }], kept: { paused: null }, why: null })
+    } finally {
+      await w.bindRows(null)
+    }
+  }, 30_000)
+})
+
 describe('stopping', () => {
   test('ends the one that is on its way, and never another one', async () => {
     await start()

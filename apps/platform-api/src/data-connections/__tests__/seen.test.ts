@@ -4,12 +4,13 @@ import { behindView, markOf, keyOf, type KnownTable, type Rules, whatIsSeen } fr
 
 const table = (path: string, columns: Array<string | [name: string, madeOf: string]> = ['id', 'name', 'email'], more: Partial<KnownTable> = {}): KnownTable => {
   const [schema, name] = path.split('.') as [string, string]
-  return { schema, name, kind: 'table', columns: columns.map((one) => (typeof one === 'string' ? { name: one, madeOf: null } : { name: one[0], madeOf: one[1] })), others: [], definition: null, uses: null, isPartOf: [], ...more }
+  return { schema, name, kind: 'table', columns: columns.map((one) => (typeof one === 'string' ? { name: one, type: 'text', madeOf: null } : { name: one[0], type: 'text', madeOf: one[1] })), others: [], definition: null, uses: null, isPartOf: [], ...more }
 }
 const view = (path: string, uses: string[] | null, columns = ['id', 'contact'], own: string[] = []): KnownTable => table(path, columns, { kind: 'view', definition: `select … from ${uses?.join(', ')}`, uses: uses && { tables: uses.map((one) => one.split('.')), own } })
 const hide = (column: string, shown: DataHidden['shown'] = 'nothing', where: { schema?: string; table?: string } = {}): DataHidden => ({ schema: where.schema ?? null, table: where.table ?? null, column, shown })
+const EVERYONE: Rules['rowRules'] = { by: 'everyone', tables: [] }
 const see = (tables: KnownTable[], rules: Partial<Rules> = {}) => {
-  const seen = whatIsSeen(tables, { seen: { schemas: ['sales'], tables: [] }, hidden: [], trustedViews: [], ...rules })
+  const seen = whatIsSeen(tables, { seen: { schemas: ['sales'], tables: [] }, hidden: [], trustedViews: [], rowRules: EVERYONE, ...rules })
   return Object.fromEntries([...seen].map(([key, { state, hidden, lost }]) => [key.replace('\0', '.'), lost.length > 0 ? [state, hidden, lost] : [state, hidden]]))
 }
 
@@ -95,7 +96,7 @@ describe('views', () => {
     const rules = { hidden: [hide('email')], trustedViews }
     expect(state([v], rules)).toEqual(['seen'])
     expect(state([{ ...v, definition: 'select …, email as contact' }], rules)).toEqual(['look_at_view'])
-    expect(state([{ ...v, columns: [...v.columns, { name: 'e2', madeOf: null }] }], rules)).toEqual(['look_at_view'])
+    expect(state([{ ...v, columns: [...v.columns, { name: 'e2', type: 'text', madeOf: null }] }], rules)).toEqual(['look_at_view'])
     // and what stands on it is clear too, while another one over the same table is not
     expect(state([v, view('sales.over', ['sales.v']), view('sales.beside', ['sales.customers'])], rules)).toEqual(['seen', 'seen', 'look_at_view'])
     // its own columns follow the rules as in a table
@@ -103,10 +104,38 @@ describe('views', () => {
   })
   test('what is behind it is said', () => {
     const all = [...tables, view('sales.v', ['sales.customers', 'orders', 'elsewhere.t', 'x'], ['id'], ['x']), view('sales.over', ['sales.v'])]
-    const standings = whatIsSeen(all, { seen: { schemas: ['sales'], tables: [] }, hidden: [hide('email')], trustedViews: [] })
+    const standings = whatIsSeen(all, { seen: { schemas: ['sales'], tables: [] }, hidden: [hide('email')], trustedViews: [], rowRules: EVERYONE })
     expect(behindView(all[3]!, all, standings)).toEqual([{ schema: 'sales', name: 'customers' }, { schema: 'elsewhere', name: 't' }])
     expect(behindView(all[4]!, all, standings)).toEqual([{ schema: 'sales', name: 'v' }])
     expect(standings.get(keyOf({ schema: 'sales', name: 'over' }))!.state).toBe('look_at_view')
+  })
+})
+
+describe('whose rows', () => {
+  const own = (name: string, column: string | null = 'email') => ({ schema: 'sales', name, sees: 'own' as const, column, is: column === null ? null : ('address' as const), field: null })
+  const open = (name: string) => ({ schema: 'sales', name, sees: 'all' as const, column: null, is: null, field: null })
+  const tables = [table('sales.orders'), table('sales.cities'), table('sales.notes'), table('hr.people')]
+  const states = (rules: Partial<Rules>, of = tables) => Object.fromEntries(Object.entries(see(of, rules)).map(([name, [state]]) => [name, state]))
+
+  test('a table of which nobody has said it is closed, and one that nobody chose stays what it is', () => {
+    expect(states({ rowRules: { by: 'column', tables: [own('orders'), open('cities')] } })).toEqual({ 'sales.orders': 'own_rows', 'sales.cities': 'seen', 'sales.notes': 'rows_not_set', 'hr.people': 'not_chosen' })
+    for (const by of ['database', 'own_account'] as const) expect(states({ rowRules: { by, tables: [own('orders', null), open('cities')] } })).toEqual({ 'sales.orders': 'own_rows', 'sales.cities': 'seen', 'sales.notes': 'rows_not_set', 'hr.people': 'not_chosen' })
+    // what stands there from another choice counts for nothing
+    expect(states({ rowRules: { by: 'everyone', tables: [own('orders')] } })['sales.orders']).toBe('seen')
+  })
+  test('without its column a table is closed, and the names count as they are written', () => {
+    expect(states({ rowRules: { by: 'column', tables: [own('orders', 'owner'), own('cities', 'EMAIL'), own('Notes')] } })).toMatchObject({ 'sales.orders': 'rows_not_set', 'sales.cities': 'rows_not_set', 'sales.notes': 'rows_not_set' })
+  })
+  test('a view and a part of a table with a rule say nothing by themselves, so they are closed', () => {
+    const all = [...tables, view('sales.v', ['sales.orders']), table('sales.orders_2026', undefined, { isPartOf: [{ schema: 'sales', name: 'orders' }] })]
+    expect(states({ rowRules: { by: 'column', tables: [own('orders')] } }, all)).toMatchObject({ 'sales.v': 'rows_not_set', 'sales.orders_2026': 'rows_not_set' })
+  })
+  test('what holds a table back for another reason is said first', () => {
+    const rowRules: Rules['rowRules'] = { by: 'column', tables: [own('orders'), own('v', 'contact')] }
+    expect(states({ rowRules, hidden: [hide('email'), hide('gone', 'nothing', { schema: 'sales', table: 'orders' })] }, [...tables, view('sales.v', ['sales.cities'])])).toMatchObject({ 'sales.orders': 'lost_rule', 'sales.v': 'look_at_view' })
+  })
+  test('a hidden column can say whose a row is', () => {
+    expect(see(tables, { rowRules: { by: 'column', tables: [own('orders')] }, hidden: [hide('email')] })['sales.orders']).toEqual(['own_rows', { email: 'nothing' }])
   })
 })
 
@@ -114,7 +143,7 @@ test('ten thousand tables and five hundred rules take less than a second', () =>
   const tables = Array.from({ length: 10_000 }, (_, at) => (at % 10 === 0 ? view(`s${at % 50}.v${at}`, [`s${(at + 1) % 50}.t${at + 1}`]) : table(`s${at % 50}.t${at}`, Array.from({ length: 30 }, (__, n) => `c${n}`))))
   const hidden = Array.from({ length: 500 }, (_, at) => hide(`c${at % 40}`, 'nothing', at % 2 ? { schema: `s${at % 50}`, table: `t${at}` } : { schema: `s${at % 50}` }))
   const begun = performance.now()
-  const seen = whatIsSeen(tables, { seen: { schemas: ['s1', 's2'], tables: [] }, hidden, trustedViews: [] })
+  const seen = whatIsSeen(tables, { seen: { schemas: ['s1', 's2'], tables: [] }, hidden, trustedViews: [], rowRules: EVERYONE })
   expect(seen.size).toBe(10_000)
   expect(performance.now() - begun).toBeLessThan(1_000)
 })

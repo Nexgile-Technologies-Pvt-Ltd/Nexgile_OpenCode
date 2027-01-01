@@ -8,6 +8,7 @@ import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import * as notes from './notes.ts'
+import { isAskedState } from './seen.ts'
 import * as store from './store.ts'
 import type { Viewer } from './views.ts'
 
@@ -39,7 +40,7 @@ export const noteView = (row: notes.NoteRow, { userId, manages, isPerson }: View
 export async function checkAbout(tx: OrgTx, connectionId: string, about: DataNoteAbout, manages: boolean): Promise<boolean> {
   if ('term' in about) return true
   const table = await store.tableByName(tx, connectionId, { schema: about.schema, name: about.table })
-  return table !== null && (manages || table.state === 'seen')
+  return table !== null && (manages || isAskedState(table.state))
 }
 
 export function noteHandlers({ now, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }: NoteKit): { [Id in NoteRouteId]: HandlerDef<Routes[Id]> } {

@@ -24510,7 +24510,9 @@
                             "seen",
                             "not_chosen",
                             "look_at_view",
-                            "lost_rule"
+                            "lost_rule",
+                            "own_rows",
+                            "rows_not_set"
                           ]
                         }
                       },
@@ -24701,7 +24703,9 @@
                               "seen",
                               "not_chosen",
                               "look_at_view",
-                              "lost_rule"
+                              "lost_rule",
+                              "own_rows",
+                              "rows_not_set"
                             ]
                           }
                         },
@@ -27550,6 +27554,149 @@
                               "additionalProperties": false
                             }
                           },
+                          "rows": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "everyone",
+                                  "database",
+                                  "column",
+                                  "own_account"
+                                ]
+                              },
+                              "tables": {
+                                "maxItems": 2000,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "schema": {
+                                      "type": "string",
+                                      "maxLength": 300
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "maxLength": 300
+                                    },
+                                    "sees": {
+                                      "type": "string",
+                                      "enum": [
+                                        "all",
+                                        "own"
+                                      ]
+                                    },
+                                    "column": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 300
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "is": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "address",
+                                            "groups",
+                                            "field"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "field": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40,
+                                          "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} _-]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "schema",
+                                    "name",
+                                    "sees",
+                                    "column",
+                                    "is",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "tables"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "myAccount": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "account": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "setAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "account",
+                                  "setAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "accountWay": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "password",
+                                  "key_pair",
+                                  "key",
+                                  "oauth",
+                                  "access_key",
+                                  "certificate"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "catalogue": {
                             "anyOf": [
                               {
@@ -27572,13 +27719,19 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
+                                  },
+                                  "rowsNotSet": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
                                   "at",
                                   "tables",
                                   "isCut",
-                                  "toLookAt"
+                                  "toLookAt",
+                                  "rowsNotSet"
                                 ],
                                 "additionalProperties": false
                               },
@@ -27683,6 +27836,9 @@
                           "price",
                           "audience",
                           "people",
+                          "rows",
+                          "myAccount",
+                          "accountWay",
                           "catalogue",
                           "myDayBytes",
                           "version",
@@ -28259,6 +28415,149 @@
                             "additionalProperties": false
                           }
                         },
+                        "rows": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "enum": [
+                                "everyone",
+                                "database",
+                                "column",
+                                "own_account"
+                              ]
+                            },
+                            "tables": {
+                              "maxItems": 2000,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "schema": {
+                                    "type": "string",
+                                    "maxLength": 300
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 300
+                                  },
+                                  "sees": {
+                                    "type": "string",
+                                    "enum": [
+                                      "all",
+                                      "own"
+                                    ]
+                                  },
+                                  "column": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 300
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "is": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "address",
+                                          "groups",
+                                          "field"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "field": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} _-]*$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "schema",
+                                  "name",
+                                  "sees",
+                                  "column",
+                                  "is",
+                                  "field"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "tables"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "myAccount": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "account": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 300
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "setAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "account",
+                                "setAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "accountWay": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "password",
+                                "key_pair",
+                                "key",
+                                "oauth",
+                                "access_key",
+                                "certificate"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "catalogue": {
                           "anyOf": [
                             {
@@ -28281,13 +28580,19 @@
                                   "type": "integer",
                                   "minimum": 0,
                                   "maximum": 9007199254740991
+                                },
+                                "rowsNotSet": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
                                 "at",
                                 "tables",
                                 "isCut",
-                                "toLookAt"
+                                "toLookAt",
+                                "rowsNotSet"
                               ],
                               "additionalProperties": false
                             },
@@ -28392,6 +28697,9 @@
                         "price",
                         "audience",
                         "people",
+                        "rows",
+                        "myAccount",
+                        "accountWay",
                         "catalogue",
                         "myDayBytes",
                         "version",
@@ -28968,6 +29276,11 @@
                                   "look_at_view",
                                   "lost_rule",
                                   "too_many_at_once",
+                                  "rows_not_set",
+                                  "rows_no_value",
+                                  "rows_nobody",
+                                  "rows_others_read",
+                                  "rows_own_account",
                                   "not_reachable",
                                   "sign_in",
                                   "no_right",
@@ -29331,6 +29644,11 @@
                                 "look_at_view",
                                 "lost_rule",
                                 "too_many_at_once",
+                                "rows_not_set",
+                                "rows_no_value",
+                                "rows_nobody",
+                                "rows_others_read",
+                                "rows_own_account",
                                 "not_reachable",
                                 "sign_in",
                                 "no_right",
@@ -29712,7 +30030,9 @@
                             "seen",
                             "not_chosen",
                             "look_at_view",
-                            "lost_rule"
+                            "lost_rule",
+                            "own_rows",
+                            "rows_not_set"
                           ]
                         },
                         "lost": {
@@ -29907,7 +30227,9 @@
               "type": "string",
               "enum": [
                 "seen",
-                "to_look_at"
+                "to_look_at",
+                "rows_not_set",
+                "chosen"
               ]
             }
           }
@@ -29979,7 +30301,9 @@
                               "seen",
                               "not_chosen",
                               "look_at_view",
-                              "lost_rule"
+                              "lost_rule",
+                              "own_rows",
+                              "rows_not_set"
                             ]
                           }
                         },

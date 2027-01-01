@@ -366,6 +366,21 @@ describe('what is in a source', () => {
     await shop.admin.query('drop table hr.notes, sales.reviews; alter table sales.orders drop constraint orders_customer')
   })
 
+  test('of a table of which each person sees only their own rows, nobody but who looks after it hears how many there are', async () => {
+    const all = (name: string) => ({ schema: 'sales', name, sees: 'all', column: null, is: null, field: null }) as const
+    await m.connected(shop.body({ name: 'Shop' }), { seen: { schemas: ['sales'], tables: [] }, rows: { by: 'column', tables: [all('orders'), { schema: 'sales', name: 'customers', sees: 'own', column: 'city', is: 'field', field: 'city' }] } })
+    const rowsOf = async (who: typeof m.P.editor) => {
+      const { items } = await m.call(who, 'GET', m.sourcesAt('shop/tables'), undefined, 200)
+      const one = (await m.api.call(who, 'GET', m.sourcesAt('shop/table?schema=sales&name=customers'))).body.table
+      // a view for which nobody has said whose rows it has is not named to them
+      return [items.map(({ name, rows }: { name: string; rows: number | null }) => `${name} ${rows === null ? 'not said' : rows > 0}`), one.rows === null, one.columns.length > 0]
+    }
+    expect(await rowsOf(m.P.editor)).toEqual([['customers not said', 'orders true'], true, true])
+    const [forManagers, isNotSaid] = await rowsOf(m.P.admin)
+    expect([forManagers, isNotSaid]).toEqual([expect.arrayContaining(['customers true', 'orders true']), false])
+    expect((await m.api.call(m.P.editor, 'GET', m.sourcesAt('shop/table?schema=sales&name=contact_list'))).status).toBe(404)
+  })
+
   test('of a Runtime, when Cowork has no way there, and of Cowork as soon as it has one', async () => {
     const house = await m.runtime('House')
     const told = await m.tells(house, 'mes', CRM, { tables: [

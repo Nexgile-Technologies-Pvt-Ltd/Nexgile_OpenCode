@@ -186,6 +186,13 @@ export const NOT: readonly NotByCode[] = [
     why: 'whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them',
     routes: ['companyMap.match.keep'],
   },
+  {
+    name: 'Who sees which rows of a database that can be asked',
+    page: 'databases',
+    why: 'one wrong word opens the rows of others, so a person looks first at what somebody else would get',
+    routes: ['data.putPerson', 'data.tryRows'],
+  },
+  { name: 'The account that a person has in such a database', page: 'databases', why: 'its password is theirs, and only they enter it', routes: ['data.putMyAccount', 'data.deleteMyAccount'] },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]
 

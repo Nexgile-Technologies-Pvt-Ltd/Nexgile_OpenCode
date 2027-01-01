@@ -21,7 +21,7 @@ import { DATABASE_PART, dataProblem, TRIED_WITH_MADE_UP } from './words'
 const HINTS: ReadonlySet<string> = new Set([
   'snowflake.host', 'bigquery.host', 'databricks.host', 'redshift.host', 'postgresql.host', 'sqlserver.host', 'snowflake.role', 'redshift.role',
   'port', 'warehouse', 'warehouse_id', 'project', 'location', 'account', 'ca', 'user', 'token_url', 'scope', 'tenant', 'sign_in_url', 'region', 'cluster', 'workgroup', 'external_id',
-  'key', 'private_key', 'private_key_password', 'certificate', 'certificate_password', 'session_token',
+  'key', 'private_key', 'private_key_password', 'certificate', 'certificate_password', 'session_token', 'person_setting',
 ])
 export const hintKey = (system: DataSystem, field: string): string | null => (HINTS.has(`${system}.${field}`) ? `web.data.hints.${system}.${field}` : HINTS.has(field) ? `web.data.hints.${field}` : null)
 export const fieldKey = (field: string): string => `web.data.fields.${field}`

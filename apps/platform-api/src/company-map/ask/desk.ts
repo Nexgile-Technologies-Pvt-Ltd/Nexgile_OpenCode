@@ -9,8 +9,9 @@ import type { Db } from '@nexgile/db'
 import { DATA_LIMITS, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAskStep } from '@nexgile/platform-client'
 import { answerText, columnsText, DATABASE_RULES, notesText, oneLine, systemOf, tablesText } from '@nexgile/shared/databases'
 import type { Asked } from '../../data-connections/ask.ts'
+import { costOf } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
-import { columnsOf, fits, noteFor, type Offer, type Source, wordsOf } from './sources.ts'
+import { columnsOf, fits, noteFor, type Offer, rowsOf, type Source, wordsOf } from './sources.ts'
 import type { Known } from './words.ts'
 
 /** Characters of columns that the model gets before it asks for them. */
@@ -118,6 +119,7 @@ export interface EarlierQuestion {
 export interface DeskOptions {
   db: Db
   orgId: string
+  manages: boolean
   sources: readonly Source[]
   offers: readonly Offer[]
   question: string
@@ -189,7 +191,7 @@ export class Desk {
         `SOURCE "${oneLine(row.name)}", ${systemOf(row)}: write its own kind of SQL.${row.about ? ` It is about: ${oneLine(row.about)}` : ''}`,
         told.length > 0 ? notesText(told, { isBare: true }) : 'Nobody has written a note about it.',
         ...(whole.length > 0 ? [`The columns of ${whole.length === tables.length && !isMore ? 'all its tables' : 'the tables that seem to fit'}:\n${columnsText(database, whole.map(columnsOf), { table: '' }, undefined, true)}`] : []),
-        ...(rest.length > 0 || isMore ? [`Other tables, whose columns read_tables shows:\n${tablesText(database, { schemas: [], items: rest.slice(0, MOST_TABLES).map(({ schema, name, kind, about, rows, columns, hidden }) => ({ schema, name, kind, about: about?.slice(0, 120) ?? null, rows, columns: columns.length, hidden: Object.keys(hidden).length })), isMore: isMore || rest.length > MOST_TABLES }, undefined, undefined, true)}`] : []),
+        ...(rest.length > 0 || isMore ? [`Other tables, whose columns read_tables shows:\n${tablesText(database, { schemas: [], items: rest.slice(0, MOST_TABLES).map(({ schema, name, kind, about, rows, columns, hidden, state }) => ({ schema, name, kind, about: about?.slice(0, 120) ?? null, rows: rowsOf({ rows, state }), columns: columns.length, hidden: Object.keys(hidden).length })), isMore: isMore || rest.length > MOST_TABLES }, undefined, undefined, true)}`] : []),
       ].join('\n\n'))
     }
     const cleaned = await this.o.clean([...parts, offers.map(({ kind, text, connection }, at) => `${at + 1}. ${kind === 'table' ? `the table ${text}` : text} (${connection})`).join('\n'), ...earlier.map((one) => one.statement ?? '')])
@@ -230,8 +232,8 @@ export class Desk {
     const statement = await this.o.putBack(asked(args, 'sql'))
     if (statement === '' || statement.length > DATA_LIMITS.statementChars) return { text: 'Give one statement in sql.', isError: true }
     const { question, answer } = await this.o.ask(source, asked(args, 'title') || 'A look at some rows', statement)
-    const { id, state, message, statedBytes, readBytes, usd, ms, at, tables, reason } = question
+    const { id, state, message, ms, at, tables, reason } = question
     // what stands in the rows may be a name in the next statement, and never a number on the card
-    return said(answerText(source.row.name, { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), tables, notes: [], rows: answer && { ...answer, rows: answer.rows.slice(0, ROWS_SHOWN), isCut: answer.isCut || answer.rows.length > ROWS_SHOWN } }, null), state !== 'ok')
+    return said(answerText(source.row.name, { id, state, reason, message, ...costOf(question, this.o.manages), ms, at: at.toISOString(), tables, notes: [], rows: answer && { ...answer, rows: answer.rows.slice(0, ROWS_SHOWN), isCut: answer.isCut || answer.rows.length > ROWS_SHOWN } }, null), state !== 'ok')
   }
 }

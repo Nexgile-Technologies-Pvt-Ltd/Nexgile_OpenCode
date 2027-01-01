@@ -295,6 +295,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'data_notes.person_id',
     'data_notes.kept_by',
     'data_pages.created_by',
+    'data_people.updated_by',
     'org_guests.ended_by',
     'org_guests.invited_by',
     'org_identity_providers.created_by',
@@ -765,6 +766,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     // ONE-3: a match at night runs with their rights. When those end its pairs go, and the page asks somebody else to switch it on
     'company_match_keeps.person_id',
     'data_connection_people.user_id',
+    'data_people.user_id',
+    'data_person_accounts.user_id',
     'demand_list_members.user_id',
     'knowledge_principals.user_id',
     'memberships.user_id',

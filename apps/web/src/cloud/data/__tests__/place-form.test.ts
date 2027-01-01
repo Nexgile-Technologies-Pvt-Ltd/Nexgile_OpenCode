@@ -16,7 +16,7 @@ const edit = (change: Partial<PlaceForm>): PlaceForm => ({ ...formOf(CONNECTION)
 describe('every field of every form', () => {
   const all = DATA_SYSTEMS.flatMap((system) => DATA_FORMS[system].ways.map(({ way }) => ({ system, way })))
   test.each(all)('$system with $way is asked for once, and has its words', ({ system, way }) => {
-    const { place, signIn, secret, more } = fieldsOf({ system, ways: { [system]: way } })
+    const { place, signIn, secret, more } = fieldsOf({ system, ways: { [system]: way }, saysWho: true })
     const names = [...place, ...signIn, ...more, ...secret].map(({ name }) => name)
     expect(new Set(names).size).toBe(names.length)
     const form = DATA_FORMS[system]
@@ -50,6 +50,20 @@ describe('what is sent', () => {
   test('each kind keeps the way that was chosen for it', () => {
     const form: PlaceForm = { ...EMPTY_FORM, ways: { redshift: 'access_key' } }
     expect([wayOf(form), wayOf({ ...form, system: 'redshift' }), wayOf({ ...form, system: 'postgresql' })]).toEqual(['key_pair', 'access_key', 'password'])
+  })
+})
+
+describe('how the database hears who asks (ACR-5)', () => {
+  const names = (form: PlaceForm) => Object.values(fieldsOf(form)).flat().map(({ name }) => name)
+  test('is asked for only where the database has rules of its own about it, or where it was given', () => {
+    for (const system of DATA_SYSTEMS) expect(names({ ...EMPTY_FORM, system })).not.toContain('person_setting')
+    const ruled = { ...CONNECTION, rows: { by: 'database', tables: [] } } as unknown as DataConnection
+    const given = { ...CONNECTION, settings: { ...CONNECTION.settings, person_setting: 'app.person' } } as DataConnection
+    expect([names(formOf(CONNECTION)), names(formOf(ruled)), names(formOf(given))].map((all) => all.includes('person_setting'))).toEqual([false, true, true])
+    // one that nobody sees is not lost by a change beside it
+    expect(changedBody({ ...formOf(given), values: { ...formOf(given).values, user: 'other' } }, given)?.place?.settings).toEqual({ host: 'db.acme.test', database: 'shop', user: 'other', person_setting: 'app.person' })
+    expect(changedBody(formOf(given), given)).toBeNull()
+    expect(keepsSecret({ ...formOf(given), values: { ...formOf(given).values, person_setting: 'app.asks' } }, given)).toBe(true)
   })
 })
 

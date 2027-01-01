@@ -3991,6 +3991,8 @@ Off by default until the owner turns it on (`set cloud.company_map --enabled tru
 - **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
   moment ends by itself, within two and a half minutes. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
   always.
+- **What stays closed**: a rule about [who sees which rows](../cloud/data-rows.md) of a database holds with the switch off too, in every chat, page and automation, and can still be changed.
+  Turning the switch off gives nobody more rows.
 
 ### cloud.pull_request_page
 

@@ -8,6 +8,8 @@ import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
 import { fits, type KeptNote, keptNotes, wordsOf } from '../../data-connections/notes.ts'
 import { pageOfPages } from '../../data-connections/pages.ts'
+import { isAskedState } from '../../data-connections/seen.ts'
+import { ofTheDay } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
 import { stateOf } from '../../data-connections/views.ts'
 
@@ -33,12 +35,14 @@ export const isReady = (row: store.ConnectionRow): boolean => stateOf(row) === '
 export const noteFor = ({ id, schema, table, term, note, person, at }: KeptNote, isFit: boolean): AgentDatabaseNote => ({
   id, kind: term === null ? 'table' : 'term', about: term ?? `${schema}.${table}`, note, by: person, at: at.toISOString(), fits: isFit,
 })
-export const columnsOf = ({ schema, name, kind, about, rows, columns, hidden }: store.TableRow): AgentDatabaseColumns => ({
-  schema, name, kind, about, rows, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })),
+/** Of a table of which each person sees only their own rows (ACR-5), nobody hears how many there are. */
+export const rowsOf = ({ rows, state }: Pick<store.TableRow, 'rows' | 'state'>): number | null => (state === 'own_rows' ? null : rows)
+export const columnsOf = ({ schema, name, kind, about, rows, columns, hidden, state }: store.TableRow): AgentDatabaseColumns => ({
+  schema, name, kind, about, rows: rowsOf({ rows, state }), hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })),
 })
 
 async function tablesFor(tx: OrgTx, row: store.ConnectionRow, notes: readonly KeptNote[], words: readonly string[]): Promise<Pick<Source, 'tables' | 'isMore'>> {
-  if (row.tablesSeen <= ALL_TABLES) return { tables: (await store.allTables(tx, row.id)).filter(({ state }) => state === 'seen').sort((a, b) => (a.schema + a.name < b.schema + b.name ? -1 : 1)), isMore: false }
+  if (row.tablesSeen <= ALL_TABLES) return { tables: (await store.allTables(tx, row.id)).filter(({ state }) => isAskedState(state)).sort((a, b) => (a.schema + a.name < b.schema + b.name ? -1 : 1)), isMore: false }
   const names = new Set(notes.flatMap(({ schema, table }) => (table === null ? [] : [`${schema}.${table}`])))
   for (const word of words.filter((one) => one.length >= 4).slice(0, 12)) for (const { schema, name } of await store.pageOfTables(tx, row.id, { query: word.replace(/(?:ies|es|s|en|n)$/, ''), isAsked: true, limit: 12 })) names.add(`${schema}.${name}`)
   if (names.size === 0) for (const { schema, name } of await store.pageOfTables(tx, row.id, { isAsked: true, limit: FITTING })) names.add(`${schema}.${name}`)
@@ -59,7 +63,7 @@ export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: 
     const { seconds, rows: most, bytes, personDayBytes: dayBytes } = row.limits
     sources.push({
       row, notes, ...(await tablesFor(tx, row, notes, words)),
-      database: { name: row.name, about: row.about, system: row.system, state: 'ready', tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null, limits: { seconds, rows: most, bytes, dayBytes, usedToday: today.get(row.id)?.bytes ?? 0 } },
+      database: { name: row.name, about: row.about, system: row.system, state: 'ready', tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null, limits: { seconds, rows: most, bytes, dayBytes, usedToday: ofTheDay(today.get(row.id)?.bytes ?? 0, { ...row, manages: asker.manages }) } },
     })
   }
   return { sources, waiting: rows.length - ready.length }

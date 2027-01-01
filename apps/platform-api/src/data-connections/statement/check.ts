@@ -15,6 +15,7 @@
  */
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
+import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { givesRows, isCall, mayCall } from './functions.ts'
 import { conditionToCopy, copiesOf, listOfRows, type OnlyRows, ROWS, withoutCopies } from './rows.ts'
 import { WRITING, type SystemKind, type Writing } from './systems.ts'
@@ -48,7 +49,12 @@ export interface Shows {
 export type WhyNot = 'not_read' | 'several' | 'writes' | 'hidden_column' | 'no_table' | 'no_column' | 'function' | 'unknown_part' | 'too_long'
 export class StatementRefused extends Error {
   override readonly name = 'StatementRefused'
-  constructor(readonly code: WhyNot, message: string) {
+  constructor(
+    readonly code: WhyNot,
+    message: string,
+    /** With `no_table`: how the table was written. */
+    readonly table: readonly string[] | null = null,
+  ) {
     super(message)
   }
 }
@@ -205,7 +211,7 @@ class Rewriting {
 
   notes(): string[] {
     const some = [...this.used].filter(({ rows }) => rows).map(({ path }) => path.at(-1)!)
-    return [...(some.length > 0 ? [`Only the rows that you may see: ${some.join(', ')}. There can be others, and nothing here counts them.`] : []), ...[...this.used].flatMap(({ path, hidden }) => {
+    return [...(some.length > 0 ? [`${OWN_ROWS}: ${some.join(', ')}. There can be others, and nothing here counts them.`] : []), ...[...this.used].flatMap(({ path, hidden }) => {
       const of = (is: (shown: Shown) => boolean) => [...hidden].filter(([, shown]) => is(shown)).map(([name]) => `"${name}"`).join(', ')
       const [gone, inPart] = [of((shown) => shown === 'nothing'), of((shown) => shown !== 'nothing')]
       return [...(gone ? [`Hidden in ${path.at(-1)!}: ${gone}.`] : []), ...(inPart ? [`Shown only in part in ${path.at(-1)!}: ${inPart}.`] : [])]
@@ -384,7 +390,7 @@ class Rewriting {
     for (const some of [inSchema(exact), inSchema(ends), exact, ends]) if (some.length === 1) return some[0]!
     const name = written.join('.')
     if (ends.length > 1) return refuse('no_table', `There are several tables with the name ${name}: ${ends.slice(0, 5).map(({ path }) => path.slice(-2).join('.')).join(', ')}. Write the schema too.`)
-    return refuse('no_table', `This connection shows no table ${name}. Look at the list of its tables.`)
+    throw new StatementRefused('no_table', `This connection shows no table ${name}. Look at the list of its tables.`, written)
   }
 
   private whole({ path }: ShownTable): string {

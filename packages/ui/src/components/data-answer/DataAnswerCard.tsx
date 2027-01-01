@@ -66,6 +66,7 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
             {kind !== 'nothing' && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
           </span>
         </div>
+        {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
         {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}

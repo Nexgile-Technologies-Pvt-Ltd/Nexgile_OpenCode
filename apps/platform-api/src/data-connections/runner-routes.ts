@@ -16,7 +16,7 @@
  * The question ends when the runner goes away. The log has ids and numbers, never a statement, a name or a row.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_LIMITS, DATA_NOTE_LIMITS, type DataNoteAbout, type DataTableName, type ROUTES } from '@nexgile/platform-client'
+import { DATA_LIMITS, DATA_NOTE_LIMITS, type DataNoteAbout, type DataReason, type DataTableName, type ROUTES } from '@nexgile/platform-client'
 import { DATA_LINES_TYPE, DATA_WAIT_MS, RUNNER_DATA_LIMITS, type RunnerData, type RunnerDataLine, type RunnerDataNote, type RunnerDataProposed } from '@nexgile/platform-client/internal'
 import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
@@ -29,12 +29,16 @@ import { personAt } from '../relay/systems/store.ts'
 import { ask, estimate } from './ask.ts'
 import { type DataEnv, dataEnv } from './env.ts'
 import { countNotes, fits, insertNote, type KeptNote, keptNotes, notesFor, sameNote, wordsOf } from './notes.ts'
+import { isHeardOutside } from './rows-of-person.ts'
+import { costOf, ofTheDay } from './steps.ts'
 import * as store from './store.ts'
 import { stateOf } from './views.ts'
 
 type Routes = typeof ROUTES
 
 const NOTHING: RunnerData = { databases: [], tables: null, named: null, notes: null }
+/** A runner of a release before ACR-5 does not know its reasons, and would take the whole answer for a broken one. The sentence says what it is. */
+const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (answer.reason?.startsWith('rows_') ? { ...answer, reason: 'no_right' } : answer)
 const nameOf = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
 const noteFor = ({ id, schema, table, term, note, person, at, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
@@ -113,14 +117,14 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           const today = await store.readToday(tx, rows.map(({ id }) => id), who.userId, new Date(env.now()))
           const databases = rows.map((row): RunnerData['databases'][number] => ({
             name: row.name, about: row.about, system: row.system, state: stateOf(row), tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null,
-            limits: { seconds: row.limits.seconds, rows: row.limits.rows, bytes: row.limits.bytes, dayBytes: row.limits.personDayBytes, usedToday: today.get(row.id)?.bytes ?? 0 },
+            limits: { seconds: row.limits.seconds, rows: row.limits.rows, bytes: row.limits.bytes, dayBytes: row.limits.personDayBytes, usedToday: ofTheDay(today.get(row.id)?.bytes ?? 0, { ...row, manages: who.manages }) },
           }))
           const [row] = rows
           if (body.what === 'list' || !row) return { databases, tables: null, named: null, notes: null }
           if (body.what === 'notes') return { databases, tables: null, named: null, notes: await notesOn(tx, row.id, { question: body.question }) }
           if (body.table !== undefined) {
             const found = await store.tablesCalled(tx, row.id, body.table, RUNNER_DATA_LIMITS.sameName)
-            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden }) => ({ schema, name, kind, about, rows: count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, row.id, { tables: found }) }
+            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state }) => ({ schema, name, kind, about, rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, row.id, { tables: found }) }
           }
           const items = await store.pageOfTables(tx, row.id, { isAsked: true, limit: RUNNER_DATA_LIMITS.tables + 1, ...(body.query ? { query: body.query } : {}) })
           return { databases, tables: { schemas: await store.schemasOf(tx, row.id, true), items: items.slice(0, RUNNER_DATA_LIMITS.tables).map(({ state: _, ...table }) => table), isMore: items.length > RUNNER_DATA_LIMITS.tables }, named: null, notes: await notesOn(tx, row.id, { question: body.query ?? '' }) }
@@ -134,21 +138,22 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
       async handle(ctx, { body }) {
         const { orgId, homeWorkspaceId: workspaceId, runnerInstanceId } = runnerPrincipal(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const chatId = body.chatId ?? body.sessionId
         const run = async (signal: AbortSignal): Promise<RunnerDataLine> => {
           if (!env.isOn(orgId)) return { line: 'no', why: 'off' }
           const found = await deps.db.withOrg(orgId, async (tx) => {
             const who = await askerIn(tx, workspaceId, body.personId)
-            return who && { who, row: await store.connectionNamed(tx, body.connection, who) }
+            return who && { who, row: await store.connectionNamed(tx, body.connection, who), isForOthers: await isHeardOutside(tx, { workspaceId, chatId, from: body.from ?? [] }) }
           }, { name: 'data.session_asks' })
           if (!found) return { line: 'no', why: 'no_right' }
           if (!found.row) return { line: 'no', why: 'no_connection' }
-          const of = { orgId, connectionId: found.row.id, ...found.who, statement: body.statement }
+          const of = { orgId, connectionId: found.row.id, ...found.who, workspaceId, sessionId: body.sessionId, chatId, isForOthers: found.isForOthers, statement: body.statement }
           try {
-            if (body.isEstimate) return { line: 'estimate', estimate: await estimate(env, of, signal) }
-            const { question, answer } = await ask(env, { ...of, questionId: body.id, workspaceId, sessionId: body.sessionId, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)
+            if (body.isEstimate) return { line: 'estimate', estimate: forRunner(await estimate(env, of, signal)) }
+            const { question, answer } = await ask(env, { ...of, questionId: body.id, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)
             ctx.log.info('A session asked a database', { event: 'data.session_asked', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, connection_id: of.connectionId, question_id: body.id, state: question.state, reason: question.reason, rows: question.rows, ms: question.ms })
-            const { id, state, reason, message, statedBytes, readBytes, usd, ms, at, tables } = question
-            return { line: 'answer', answer: { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), rows: answer, tables: tables.slice(0, 200), notes: await notesOfQuestion(orgId, question) } }
+            const { id, state, reason, message, ms, at, tables } = question
+            return { line: 'answer', answer: forRunner({ id, state, reason, message, ...costOf(question, found.who.manages), ms, at: at.toISOString(), rows: answer, tables: tables.slice(0, 200), notes: await notesOfQuestion(orgId, question) }) }
           } catch (error) {
             // it was deleted, or closed for this person, between the two steps
             if (error instanceof ApiError && error.code === 'not_found') return { line: 'no', why: 'no_connection' }

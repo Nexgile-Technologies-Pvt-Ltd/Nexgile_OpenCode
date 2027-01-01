@@ -47,6 +47,15 @@ export async function listsWorld(of: ListsOf, more: Parameters<typeof dataWorld>
   const editor: Reader = { orgId: x.A, userId: x.P.editor.userId, manages: false }
   return {
     x, support, crm, supportDb, crmDb, lists, match, editor,
+    /** ACR-5: each person gets only the customers of their countries. Null: everybody the same ones again. */
+    async bindRows(countries: string[] | null) {
+      // the choice is offered with the company map alone
+      await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.company_map', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      await x.w.deps.flags.refresh()
+      if (countries) await x.w.t.admin`insert into data_people (org_id, user_id, fields, updated_by, updated_at) values (${x.A}, ${editor.userId}, ${JSON.stringify({ country: countries })}::text::jsonb, ${editor.userId}, now()) on conflict (org_id, user_id) do update set fields = excluded.fields`
+      const own = { schema: 'sales', name: 'customers_of_crm', sees: 'own', column: 'country', is: 'field', field: 'country' } as const
+      await x.change(crmDb.id, { rows: countries ? { by: 'column', tables: [own] } : { by: 'everyone', tables: [] } })
+    },
     close: async () => {
       await x.close()
       await Promise.all([support.close(), crm.close()])

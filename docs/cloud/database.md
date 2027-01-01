@@ -2745,6 +2745,11 @@ The base tables:
   to its key: a box that comes into another group finds a new place there. No release before this one reads or writes the table.
 - `0789_tunnel_visits.sql` (CLI-4 and CTL-8, [SSH into a workspace](ssh.md), [own secrets](personal-secrets.md)) adds `tunnel_visits` on the tenant convention with `guest_limit`:
   when a person was last in a workspace from their own computer, so that its runner gets what is theirs as after a visit with the browser. Gone after two days. Expand only: a new table.
+- `0790_data_rows.sql` (ACR-5, [who sees which rows](data-rows.md)) adds, on the tenant convention with `guest_limit`, two tables. `data_people`: what administrators keep of a person so that a
+  column of a database can say whose a row is, such as the region. `data_person_accounts`: the account that a person has in a database of their own, its secret encrypted with the
+  organisation's key. Both go with the membership, the second one with the connection too. `data_connections` gets `row_rules`, whose rows a question gives; `data_questions` gets
+  `own_rows` and `chat_id`; `data_tables.state` may be `own_rows` or `rows_not_set`. The trigger `data_tables_rows_guard` keeps the release before from opening a table with such a rule.
+  Expand only: new tables, columns with a default, and a wider check.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

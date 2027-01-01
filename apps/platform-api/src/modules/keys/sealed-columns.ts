@@ -820,6 +820,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     write: (tx, r, next) => tx.named('keys.sealed_match_pairs_write')`
       update company_match_pairs set pairs_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and pairs_encrypted = ${r.value}`,
   },
+  {
+    name: 'data_person_accounts.secret_encrypted',
+    label: 'data-person-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_person_account_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from data_person_accounts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_person_account_write')`
+      update data_person_accounts set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
 ]
 
 const versionBytes = (version: number): Uint8Array => {

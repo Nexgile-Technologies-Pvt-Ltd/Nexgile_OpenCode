@@ -2,7 +2,7 @@
  * WIS-4 (#2366): the open connections to the databases of customers, in this process. Each is used by one question at a time and again by the next one. When
  * the place or the secret of a connection changes, its open ones end; when nobody asks for a while, too.
  */
-import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, testWith, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, type Reader, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, testWith, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
 import type { DataLimits } from '@nexgile/platform-client'
 import { type LineRules, lineOf } from './line.ts'
 import { type Place, settingsOf, withLimits } from './place.ts'
@@ -14,16 +14,20 @@ export interface OpenPlace {
   id: string
   place: Place
   /** Another one means another place or secret. */
-  placeVersion: number
+  placeVersion: string
   limits: Pick<DataLimits, 'seconds' | 'bytes'>
   /** Read out of the database of the platform when somebody signs in, and kept nowhere. */
   secret(): Promise<string>
+  /** ACR-5: the person whose own account it is. Their open connections are used for them alone. Null: the one of the connection. */
+  personId: string | null
   /** It is in the network of a company, and their relay calls it: what that one says of it now. Rejects with a `SqlFailure` when it is not what somebody chose. Null: it is called from here. */
   relayed: (() => Promise<Relayed>) | null
 }
 
 /** Questions of one connection at the same time, in one process of the platform. */
 export const AT_ONCE = 6
+/** The same with the account of one person. */
+const AT_ONCE_OF_PERSON = 3
 /** So long a question waits for its turn. */
 const TURN_WITHIN_MS = 20_000
 /** On top of the time of a question, for a warehouse that has to wake up first. */
@@ -37,6 +41,7 @@ interface Kept {
   secrets: string[]
   usedAt: number
 }
+const keyOf = ({ orgId, id, personId }: Pick<OpenPlace, 'orgId' | 'id' | 'personId'>): string => `${orgId}/${id}${personId === null ? '' : `/${personId}`}`
 /** The database lets the account change something, or it cannot be said that it does not. Nobody asks until a check has shown the contrary. */
 export class MayWrite extends SqlFailure {
   constructor(message: string) {
@@ -66,8 +71,9 @@ export class DataSessions {
   }
 
   /** Where it is and how the account signs in, read anew for each sign-in. */
-  private async signIn({ place, relayed, secret }: OpenPlace): Promise<{ settings: SqlSettings; text: string }> {
+  private async signIn({ place, relayed, secret, personId }: OpenPlace): Promise<{ settings: SqlSettings; text: string }> {
     const by = await relayed?.()
+    if (by?.signsIn && personId !== null) throw new SqlFailure('refused', 'no_login', 'The relay signs in to this database by itself now, so nobody can ask it with an account of their own.', false)
     if (by?.signsIn) return { settings: settingsOf({ ...place, settings: { ...place.settings, user: RELAY_ACCOUNT.user, ...(by.authority !== null && { ca: by.authority }) } }), text: RELAY_ACCOUNT.password }
     const text = await secret()
     if (by && text === '') throw new SqlFailure('refused', 'no_login', 'The relay does not sign in to this database by itself any more. Enter an account for it.', false)
@@ -75,10 +81,10 @@ export class DataSessions {
   }
 
   private of(open: OpenPlace): Kept {
-    const { orgId, id, placeVersion, limits } = open
+    const { placeVersion, limits } = open
     const at = this.now()
     for (const [key, { usedAt, pool }] of this.kept) if (at - usedAt > UNUSED_MS) this.kept.delete(key) && pool.close()
-    const key = `${orgId}/${id}`
+    const key = keyOf(open)
     const version = `${placeVersion}/${limits.seconds}/${limits.bytes}`
     const before = this.kept.get(key)
     if (before?.version === version) return Object.assign(before, { usedAt: at })
@@ -86,7 +92,7 @@ export class DataSessions {
     let around: Around | null = null
     const kept: Kept = {
       version, usedAt: at, secrets: [],
-      pool: new SessionPool(AT_ONCE, async (signal) => {
+      pool: new SessionPool(open.personId === null ? AT_ONCE : AT_ONCE_OF_PERSON, async (signal) => {
         const { settings: found, text } = await this.signIn(open)
         const settings = withLimits(found, limits)
         const parts = secretOf(settings, text)
@@ -110,11 +116,26 @@ export class DataSessions {
     return kept
   }
 
-  /** Ends what is open of a connection that is gone or paused. */
+  /** Ends what is open of a connection that is gone or paused, with every account. */
   forget(orgId: string, id: string): void {
-    const key = `${orgId}/${id}`
+    const key = keyOf({ orgId, id, personId: null })
+    for (const [one, { pool }] of this.kept) {
+      if (one !== key && !one.startsWith(`${key}/`)) continue
+      pool.close()
+      this.kept.delete(one)
+    }
+  }
+
+  /** The same for the account of one person. */
+  forgetPerson(orgId: string, id: string, personId: string): void {
+    const key = keyOf({ orgId, id, personId })
     this.kept.get(key)?.pool.close()
     this.kept.delete(key)
+  }
+
+  /** Signs in once, and looks that the account can only read. Rejects with a `SqlFailure`. */
+  async tryOut(open: OpenPlace, signal: AbortSignal): Promise<void> {
+    await this.run(open, signal, () => Promise.resolve())
   }
 
   close(): void {
@@ -144,14 +165,15 @@ export class DataSessions {
   }
 
   /** The bytes that a statement would read, by the word of the warehouse. Null: it does not say it. */
-  estimate(open: OpenPlace, sql: string, tables: readonly TablePath[], signal: AbortSignal): Promise<number | null> {
-    return this.run(open, signal, async (session) => (await session.estimate?.({ kind: 'query', parts: [sql], values: new Map(), isRead: true }, tables, signal)) ?? null)
+  estimate(open: OpenPlace, sql: string, tables: readonly TablePath[], signal: AbortSignal, person?: string): Promise<number | null> {
+    return this.run(open, signal, async (session) => (await session.estimate?.({ kind: 'query', parts: [sql], values: new Map(), isRead: true }, tables, signal, person)) ?? null)
   }
 
-  read(open: OpenPlace, { sql, rows, questionId }: { sql: string; rows: number; questionId: string }, signal: AbortSignal): Promise<RawAnswer> {
+  /** `person`: whom the rules of the database itself hear about, and the tables that have to have one. */
+  read(open: OpenPlace, { sql, rows, questionId, person = null }: { sql: string; rows: number; questionId: string; person?: Reader | null }, signal: AbortSignal): Promise<RawAnswer> {
     const timeoutMs = open.limits.seconds * 1000
     return this.run(open, signal, (session) =>
-      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person: null, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
+      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
   }
 
   /** For the list of what is in it. */

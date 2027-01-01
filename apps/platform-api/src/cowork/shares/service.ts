@@ -26,6 +26,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { onPurpose } from '../../http/waited.ts'
 import { isOutdated, isStillStarting, type Mover } from '../../modules/chat-moves/service.ts'
+import { ownAnswerIn } from '../../data-connections/rows-of-person.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { refusedByRules, rulesFor, within } from '../../modules/rule-sets/hold.ts'
 import { ruleSetsOn } from '../../modules/rule-sets/switch.ts'
@@ -205,6 +206,9 @@ export async function give(deps: SharesDeps, at: OfChat, by: Mover, request: Sha
     if ((was === null) !== (before === undefined) || (was && before && (was.can !== before.can || !sameMoment(was.until, before.until)))) throw changedMeanwhile()
     if (!(await isInOrg(tx, to))) throw 'userId' in to ? new ApiError('not_org_member') : new ApiError('not_found', 'There is no such group.')
     if (!before && people.length >= SHARED_CHAT_LIMITS.people) throw new ApiError('limit_reached', `A chat is shared with at most ${SHARED_CHAT_LIMITS.people} people and groups.`, { details: { limitKey: 'shared_chats.people', limit: SHARED_CHAT_LIMITS.people } })
+    // ACR-5: an answer that is there would go to somebody who may see none of its rows
+    const table = before ? null : await ownAnswerIn(tx, { workspaceId: at.workspaceId, chatId: at.chatId })
+    if (table !== null) throw new ApiError('conflict', `In this chat are answers about rows of "${table}" that only the person who asked may see, so it is not shared. Start a new chat for what others can read.`, { details: { reason: 'own_rows', table } })
     await putPerson(tx, chat.id, to, { can, until: end, by: by.userId, at: now })
     if (!isNew) await countChange(tx, chat.id)
     const details = { workspace_id: at.workspaceId, chat_id: at.chatId, to: kindOf(to), to_id: idOf(to), can, until: end?.toISOString() ?? null }

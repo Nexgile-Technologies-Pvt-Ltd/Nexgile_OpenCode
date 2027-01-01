@@ -2804,6 +2804,12 @@
   "data_pages": {
     "optional": true
   },
+  "data_people": {
+    "optional": true
+  },
+  "data_person_accounts": {
+    "optional": true
+  },
   "data_questions": {
     "optional": true
   },
