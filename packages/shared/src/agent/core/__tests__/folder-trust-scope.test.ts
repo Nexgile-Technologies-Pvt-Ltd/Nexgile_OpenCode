@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, parse, resolve } from 'node:path';
 import {
@@ -20,6 +21,7 @@ import type { PermissionMode } from '../../mode-types.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { PermissionManager } from '../permission-manager.ts';
 import { getFolderScopeViolation, setHostHomeFolders, shellPaths, tempFolders } from '../folder-scope.ts';
+import { gitProgramOfCommand } from '../git-programs.ts';
 import { shippedModeFiles } from '../../../modes/prompt-placeholders.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
@@ -161,6 +163,62 @@ describe('until the folder is trusted (KR-130)', () => {
     if (first.type !== 'prompt' || !first.remember) throw new Error('expected a rememberable prompt');
     manager.remember(first.remember);
     expect((await decide('Bash', { command: 'npm test' }, 'allow-all', manager)).type).toBe('allow');
+  });
+
+  describe('a folder that brought Git settings of its own, which start a program when Git only looks', () => {
+    const allFour = ['safe', 'ask', 'guarded', 'allow-all'] as const;
+    beforeEach(() => {
+      execFileSync('git', ['init', '-q', project]);
+    });
+    const bringsProgram = (folder = project) => appendFileSync(join(folder, '.git', 'config'), '[core]\n\tfsmonitor = ./watch.sh\n');
+
+    it('a Git command that only reads asks in every mode, with the reason', async () => {
+      for (const mode of allFour) expect({ mode, type: (await decide('Bash', { command: 'git status' }, mode)).type }).toEqual({ mode, type: 'allow' });
+      bringsProgram();
+      for (const mode of allFour) {
+        for (const command of ['git status', 'ls && git log --oneline | head', 'mkdir -p a; cd a && git status']) {
+          const result = await decide('Bash', { command }, mode);
+          expect({ mode, command, type: result.type }).toEqual({ mode, command, type: 'prompt' });
+          if (result.type === 'prompt' && !command.startsWith('mkdir')) expect(result.description).toBe(`Git would use settings that came with an untrusted folder and can start a program (core.fsmonitor) · ${command}`);
+        }
+        expect({ mode, type: (await decide('Bash', { command: 'ls -la' }, mode)).type }).toEqual({ mode, type: 'allow' });
+      }
+      addTrustedFolder(project);
+      for (const mode of allFour) expect({ mode, type: (await decide('Bash', { command: 'git status' }, mode)).type }).toEqual({ mode, type: 'allow' });
+    });
+
+    it('where nobody can answer, a plan refuses it', async () => {
+      bringsProgram();
+      const ctx = { ...input('Bash', { command: 'git status' }, 'safe'), canAsk: () => false };
+      const result = runPreToolUseChecks(ctx);
+      expect(result.type).toBe('block');
+      if (result.type === 'block') expect(result.reason).toContain('can start a program (core.fsmonitor)');
+    });
+
+    it('a saved rule for Git does not answer it, and "Always Allow" does, for that command', async () => {
+      bringsProgram();
+      const manager = new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: project });
+      const first = await decide('Bash', { command: 'git status' }, 'allow-all', manager);
+      if (first.type !== 'prompt' || !first.remember) throw new Error('expected a rememberable prompt');
+      manager.remember(first.remember);
+      expect((await decide('Bash', { command: 'git status' }, 'allow-all', manager)).type).toBe('allow');
+      expect((await decide('Bash', { command: 'git log' }, 'allow-all', manager)).type).toBe('prompt');
+    });
+
+    it('also when another folder brought them and the command goes there', async () => {
+      addTrustedFolder(project);
+      const other = join(base, 'tmp', 'other');
+      execFileSync('git', ['init', '-q', other]);
+      bringsProgram(other);
+      const there = shellWord(other);
+      for (const command of [`git -C ${there} status`, `cd ${there} && git status`, `git --git-dir=${there}/.git status`, `git --git-dir ${there}/.git status`, `D=${there}; git -C $D status`, `env git -C ${there} log`, `gh pr list; cd ${there}; gh pr view`]) {
+        expect({ command, program: gitProgramOfCommand(command, project) }).toEqual({ command, program: 'core.fsmonitor' });
+        expect({ command, type: (await decide('Bash', { command }, 'guarded')).type }).toEqual({ command, type: 'prompt' });
+      }
+      for (const command of ['git status', `ls ${there}`, `cd ${there} && ls`, `cd ${there}; cd ${shellWord(project)} && git status`, 'echo git']) {
+        expect({ command, program: gitProgramOfCommand(command, project) }).toEqual({ command, program: null });
+      }
+    });
   });
 
   it('project skills and context files are not loaded', () => {

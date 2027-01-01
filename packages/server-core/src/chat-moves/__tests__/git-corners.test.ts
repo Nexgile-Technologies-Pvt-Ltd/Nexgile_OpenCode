@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PackedFolder } from '@nexgile/shared/chat-moves/types'
+import { addTrustedFolder } from '@nexgile/shared/config/trusted-folders'
 import { closeFolders, commitsToAskFor, FolderChangedError, lookAtFolder, openFolder, openFolders, packFolder } from '../folders'
 import { assertSafePath, choosePlace, makeFolder, removePlace, validBranch } from '../git-apply'
 import { isFolderAddress, withoutCredentials } from '../git-look'
@@ -268,6 +269,9 @@ describe.concurrent('what Windows and programs of this computer do to files', ()
     put(w.computer, 'pay.vault', 'readable\n')
     commit(w.computer, 'vault')
     put(w.computer, 'pay.vault', 'readable and more\n')
+    // Until somebody trusts the folder, none of its programs starts
+    await expect(move(w)).rejects.toThrow('Git is not asked in this folder until you trust it: the folder brings Git settings of its own that can start a program (filter.vault.clean).')
+    addTrustedFolder(w.computer)
     const moved = await move(w)
     expect(readFileSync(join(moved.folder, 'pay.vault'), 'utf8')).toBe('READABLE AND MORE\n')
   })

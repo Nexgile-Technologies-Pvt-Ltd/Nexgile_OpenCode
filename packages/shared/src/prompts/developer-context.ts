@@ -1,6 +1,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
+import { gitProgramOf } from '../git/own-programs.ts';
 import {
   escapePromptXmlAttr,
   redactPromptUrlCredentials,
@@ -265,6 +266,7 @@ const GIT_OPTIONS = { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 128 
 function runGit(cwd: string, args: readonly string[], answers?: GitAnswers): string | null {
   const known = answers?.get(asked(cwd, args));
   if (known !== undefined) return known;
+  if (gitProgramOf(cwd, args)) return null;
   const result = spawnSync('git', gitArgs(cwd, args), GIT_OPTIONS);
   if (result.error || result.status !== 0) return null;
   return result.stdout.trim() || null;
@@ -273,13 +275,14 @@ function runGit(cwd: string, args: readonly string[], answers?: GitAnswers): str
 /**
  * Asks Git everything that the blocks of this file say of a folder, at the same time and without holding up the process: ten questions
  * one after the other took over half a second in a cloud workspace, where each Git runs in a sandbox, and stopped everybody's work there.
- * Whatever went wrong is no answer, as with `runGit`.
+ * Whatever went wrong is no answer, as with `runGit`; nor is what Git could start a program for in a folder that nobody trusts.
  */
 export async function askGitAhead(workingDirectory?: string): Promise<GitAnswers> {
   const answers = new Map<string, string | null>();
   const discoveredRoot = findGitRepositoryRoot(workingDirectory);
   if (!discoveredRoot || !workingDirectory) return answers;
   const ask = (cwd: string, args: readonly string[]) => new Promise<string | null>((resolve) => {
+    if (gitProgramOf(cwd, args)) return resolve(null);
     execFile('git', gitArgs(cwd, args), { ...GIT_OPTIONS, timeout: GIT_AHEAD_TIMEOUT_MS }, (error, stdout) => {
       const answer = error ? null : stdout.trim() || null;
       answers.set(asked(cwd, args), answer);

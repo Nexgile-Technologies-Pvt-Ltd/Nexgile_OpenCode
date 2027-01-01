@@ -149,6 +149,7 @@
     "./sandbox/own-system": "./src/sandbox/own-system.ts",
     "./sandbox/settings": "./src/sandbox/settings.ts",
     "./git/person-git": "./src/git/person-git.ts",
+    "./git/own-programs": "./src/git/own-programs.ts",
     "./git/commit-text": "./src/git/commit-text.ts",
     "./git/ssh-signature": "./src/git/ssh-signature.ts",
     "./sandbox/command-env": "./src/sandbox/command-env.ts",

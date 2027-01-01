@@ -20,6 +20,7 @@ import {
   type ReviewTarget,
 } from '@nexgile/shared/slash-commands/prompt-commands'
 import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { COMPUTER_USE_OFF_MESSAGE, computerUseSetupBlock, parseComputerUseCommandArgs } from '@nexgile/shared/slash-commands/computer-use-command'
 import { computerUsePlace, getComputerUseSettings } from '@nexgile/shared/computer-use'
 import { PLAIN_NAMES } from '../../services/git'
@@ -52,6 +53,8 @@ export interface PromptCommandContext {
 interface GitResult { ok: boolean; stdout: string; stderr: string }
 
 function git(cwd: string, args: string[]): Promise<GitResult> {
+  const program = gitProgramOf(cwd, args)
+  if (program) return Promise.resolve({ ok: false, stdout: '', stderr: gitRestsText(program) })
   return new Promise(done => {
     execFile('git', [...PLAIN_NAMES, ...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       done({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
@@ -113,6 +116,8 @@ export async function readChangeSet(root: string, target: ReviewTarget, ref?: st
   if (!inside.ok || firstLine(inside.stdout) !== 'true') {
     return empty([], 'the project folder is not a git repository')
   }
+  const program = gitProgramOf(root)
+  if (program) return empty([], gitRestsText(program))
   const hasHead = (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok
 
   switch (target) {

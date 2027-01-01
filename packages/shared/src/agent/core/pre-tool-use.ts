@@ -92,6 +92,7 @@ import {
   folderScopeRememberKey,
   getFolderScopeViolation,
 } from './folder-scope.ts';
+import { gitProgramOfCommand } from './git-programs.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
@@ -1747,6 +1748,25 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Until the session's folder is trusted, shell commands that are not read-only ask,
   // also in Guarded and Execute, and where a saved rule allows them (Ask asks anyway; Explore blocks them at step 1).
   const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
+  // Reading with Git is not only reading where the folder brought Git settings that start a program: it asks in every mode
+  const gitProgram = isShellTool ? gitProgramOfCommand(String(input.command ?? ''), workingDirectory ?? workspaceRootPath) : null;
+  if (gitProgram) {
+    const command = String(input.command ?? '');
+    const why = `Git would use settings that came with an untrusted folder and can start a program (${gitProgram})`;
+    const rememberKey = getBashRememberKey(command);
+    if (!(rememberKey && permissionManager.isCommandWhitelisted(rememberKey))) {
+      onDebug?.(`${why}: ${command}`);
+      if (effectivePermissionMode === 'safe' && !planAsks) return { type: 'block', reason: withPermissionModeContext(`${why}.`, sessionId, effectivePermissionMode) };
+      return {
+        type: 'prompt',
+        promptType: 'bash',
+        description: `${why} · ${command}`,
+        command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+  }
   if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all' || shellRule)
     && workingDirectory && !isFolderTrusted(workingDirectory)) {
     const command = String(input.command ?? '');
