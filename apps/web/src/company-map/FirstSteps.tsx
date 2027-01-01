@@ -10,12 +10,14 @@ import { formatList, formatNumber } from '../format'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { useCurrentOrg, type CurrentOrg } from '../shell/OrgRoute'
+import { platform } from '../shell/platform'
 import { ShellLink } from '../shell/ShellLink'
 import { CHIP } from './Chips'
 import { firstSteps, type FirstStepId, type StepFacts } from './first-steps'
-import { mapPath } from './paths'
+import { EXAMPLE, EXAMPLE_NAME, mapPath } from './paths'
 import { useSources, type KnownSource } from './sources'
 import { MAP_TABS } from './tabs'
+import { useStepFacts } from './use-step-facts'
 
 /** More names are a list, and there is a page for that. */
 const NAMES_SHOWN = 3
@@ -26,14 +28,18 @@ export interface FirstStepsProps {
   sources: readonly Pick<KnownSource, 'name'>[] | null
   /** What the map has. Nobody has to have read it for an empty one. */
   facts?: Partial<Omit<StepFacts, 'sources'>>
-  /** What the map says that this person may do in it. */
+  /** What this person may do in the map. */
   may?: { write: boolean; approve: boolean }
   /** The tabs that there are, by their id: a step leads only to a page that is there. */
   tabs?: readonly string[]
 }
 
-/** On the page of an organisation, whose sources it knows. */
-export const FirstSteps = (props: Pick<FirstStepsProps, 'facts' | 'may'>) => <FourSteps {...props} org={useCurrentOrg()} sources={useSources().all} />
+/** On the page of an organisation, with what its map and its sources say. */
+export function FirstSteps() {
+  const org = useCurrentOrg()
+  const { all } = useSources()
+  return <FourSteps org={org} sources={all} facts={useStepFacts(platform, org.orgId, memberAllows(org, 'data.ask'))} may={{ write: memberAllows(org, 'company_map.write'), approve: memberAllows(org, 'company_map.approve') }} />
+}
 
 export function FourSteps({ org, sources, facts = {}, may = { write: true, approve: true }, tabs = MAP_TABS.map(({ id }) => id) }: FirstStepsProps) {
   const { t } = useTranslation()
@@ -46,8 +52,8 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
   const place: Readonly<Record<FirstStepId, { href: string; label: string } | null>> = {
     sources: { href: to('sources') ?? settingsPath(org.slug, 'databases'), label: t('companyMap.first.sources.do') },
     draft: (() => { const [drafts, byHand] = [to('drafts'), to('entries', 'page=new')]; return drafts !== null ? { href: drafts, label: t('companyMap.first.draft.do') } : byHand !== null ? { href: byHand, label: t('companyMap.first.draft.byHand') } : null })(),
-    decide: (() => { const href = to('entries', 'state=open'); return href && { href, label: t('companyMap.first.decide.do') } })(),
-    ask: (() => { const href = to('ask'); return href && { href, label: t('companyMap.first.ask.do') } })(),
+    decide: (() => { const href = to('entries', 'state=open'); return href === null ? null : { href, label: t('companyMap.first.decide.do') } })(),
+    ask: (() => { const href = to('ask'); return href === null ? null : { href, label: t('companyMap.first.ask.do') } })(),
   }
   const there: Readonly<Record<FirstStepId, string | null>> = {
     sources: sources === null ? null : sources.length === 0 ? t('companyMap.first.sources.none') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
@@ -81,6 +87,13 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
           )
         })}
       </ol>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-border bg-accent-tint p-4" data-first-example="">
+        <div className="min-w-0 flex-[1_1_20rem]">
+          <h3 className="text-label font-semibold">{t('companyMap.example.try.title')}</h3>
+          <p className="text-label-sm text-secondary">{t('companyMap.example.try.text', { company: EXAMPLE_NAME })}</p>
+        </div>
+        <ShellLink href={mapPath(org.slug, EXAMPLE)} className={SECONDARY_BUTTON_CLASS}>{t('companyMap.example.try.do')}</ShellLink>
+      </div>
     </section>
   )
 }

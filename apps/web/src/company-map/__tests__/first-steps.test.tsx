@@ -5,6 +5,8 @@ import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { firstSteps, type StepFacts } from '../first-steps'
 import { FourSteps, type FirstStepsProps } from '../FirstSteps'
+import { readStepFacts } from '../use-step-facts'
+import { madeUpMap, OLIVIA, ORG } from './server'
 
 setupI18n()
 
@@ -29,7 +31,7 @@ describe('the four steps', () => {
 describe('the page', () => {
   const draw = (props: Partial<FirstStepsProps>) => {
     const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><FourSteps org={{ slug: 'acme', role: 'owner' }} sources={[]} {...props} /></I18nextProvider>)
-    const steps = html.split('data-first-step="').slice(1)
+    const steps = html.split('data-first-example')[0]!.split('data-first-step="').slice(1)
     return { html, step: (id: string) => steps.find((one) => one.startsWith(id))! }
   }
   const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href!.replaceAll('&amp;', '&'))
@@ -41,8 +43,8 @@ describe('the page', () => {
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/companyMap\.|\{\{/)
   })
   test('leads an owner to the page of each step, and to the settings while the map has no page of its sources', () => {
-    expect(hrefs(draw({ tabs: ALL }).html)).toEqual(['/o/acme/map/sources', '/o/acme/map/drafts', '/o/acme/map/entries?state=open', '/o/acme/map/ask'])
-    expect(hrefs(draw({ tabs: ['graph'] }).html)).toEqual(['/o/acme/settings/databases'])
+    expect(hrefs(draw({ tabs: ALL }).html)).toEqual(['/o/acme/map/sources', '/o/acme/map/drafts', '/o/acme/map/entries?state=open', '/o/acme/map/ask', '/o/acme/map/example'])
+    expect(hrefs(draw({ tabs: ['graph'] }).html)).toEqual(['/o/acme/settings/databases', '/o/acme/map/example'])
     expect(hrefs(draw({ tabs: ['graph', 'entries'] }).step('draft'))).toEqual(['/o/acme/map/entries?page=new'])
     expect(draw({ tabs: ['graph'] }).step('ask')).toContain('data-step-soon')
   })
@@ -54,7 +56,8 @@ describe('the page', () => {
     const writes = draw({ may: { write: true, approve: false }, tabs: ALL })
     expect([hrefs(writes.step('draft')), hrefs(writes.step('decide'))]).toEqual([['/o/acme/map/drafts'], []])
     const viewer = draw({ org: { slug: 'acme', role: 'viewer' }, sources: null, may: { write: false, approve: false }, tabs: ALL })
-    expect(hrefs(viewer.html)).toEqual([])
+    // the made-up company is for everybody
+    expect(hrefs(viewer.html)).toEqual(['/o/acme/map/example'])
     // whoever may ask no source is not told that there is none
     expect(viewer.step('sources')).not.toContain('data-step-there')
   })
@@ -68,5 +71,33 @@ describe('the page', () => {
     expect(named(3)).toContain('3 are connected: Source 1, Source 2, and Source 3.')
     expect(named(9)).toContain('9 are connected: Source 1, Source 2, Source 3, and others.')
     expect(draw({ sources: [{ name: 'CRM' }, { name: 'ERP' }] }).step('sources')).toContain('data-step-state="done"')
+  })
+})
+
+describe('what the map says of the steps', () => {
+  const factsOf = async (mayAsk: boolean, questions: () => Promise<unknown>) => {
+    const map = madeUpMap()
+    const said: Partial<StepFacts>[] = []
+    const call = (id: string, ...rest: unknown[]) => (id === 'companyMap.ask.questions' ? questions() : (map.clientOf(OLIVIA).call as (...all: unknown[]) => Promise<unknown>)(id, ...rest))
+    await readStepFacts({ call } as Parameters<typeof readStepFacts>[0], ORG, mayAsk, new AbortController().signal, (facts) => said.push(facts))
+    return { map, facts: Object.assign({}, ...said) as Partial<StepFacts> }
+  }
+
+  test('counts what the map has, without what was taken out', async () => {
+    const { map, facts } = await factsOf(true, () => Promise.resolve({ items: [{}], nextCursor: 'more' }))
+    const there = [...map.rows.values()].filter(({ state }) => state !== 'removed')
+    expect(facts).toEqual({ entries: there.length, waiting: there.filter(({ state }) => state !== 'approved').length, approved: there.filter(({ state }) => state === 'approved').length, asked: 1 })
+  })
+
+  test('says the rest when one of the two cannot be read', async () => {
+    const { facts } = await factsOf(true, () => Promise.reject(new Error('The databases are off.')))
+    expect(facts.entries).toBeGreaterThan(0)
+    expect(facts.asked).toBeUndefined()
+  })
+
+  test('asks for no questions of somebody who may ask none', async () => {
+    let isAsked = false
+    const { facts } = await factsOf(false, () => { isAsked = true; return Promise.resolve({ items: [] }) })
+    expect([isAsked, facts.asked]).toEqual([false, undefined])
   })
 })
