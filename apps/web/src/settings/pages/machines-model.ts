@@ -2,7 +2,7 @@
  * The page of own machines (MCH-9, docs/cloud/own-machines.md), apart from React so that it can be tested alone: the commands that pair a machine, what the
  * table says of each one, what an administrator should look at, and the words of a refusal.
  */
-import { readyCards, type Machine, type MachineFacts, type MachineKeyInfo, type MachineList, type MachineLoad } from '@nexgile/platform-client'
+import { readyCards, type Machine, type MachineConsent, type MachineFacts, type MachineKeyInfo, type MachineList, type MachineLoad } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { formatRelative, lowerCase, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'

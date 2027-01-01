@@ -31,12 +31,13 @@ type Role = 'owner' | 'editor' | 'viewer'
 type Seen = RunnerThreadMachines['items'][number]
 
 const works = (command: string, args: string[]) => spawnSync(command, args).status === 0
-/** Why these suites cannot run here, or null. */
-export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)'
-  : isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
+/** Why a runner with these made-up services cannot run here, on any system; null: it can. */
+export const oneRunnerSkip = isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
   : !works('gh', ['--version']) ? 'gh is not installed'
   : !works('openssl', ['version']) ? 'openssl is not installed'
   : null
+/** Why the suites with machines for threads cannot run here, or null. */
+export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)' : oneRunnerSkip
 
 interface Side {
   platform: FakePlatform
@@ -439,9 +440,14 @@ export class ThreadMachinesWorld {
     return [...new Set(this.llm.requests.flatMap(r => toolResultTexts(r.body)))]
   }
 
-  /** A command of Git in the repository at GitHub. */
+  /** The repository at GitHub. */
+  get bare(): string {
+    return bareRepoPath(this.gh.gitRoot, REPO)
+  }
+
+  /** A command of Git in it. */
   atGitHub(...args: string[]): string {
-    return spawnSync('git', ['--git-dir', bareRepoPath(this.gh.gitRoot, REPO), ...args], { encoding: 'utf8' }).stdout.trim()
+    return spawnSync('git', ['--git-dir', this.bare, ...args], { encoding: 'utf8' }).stdout.trim()
   }
 
   /** Somebody else's commit on the main branch at GitHub. */
