@@ -1234,7 +1234,7 @@
  * Entries of the company map kept in code (USE-9: four routes), and what of the map counted in an answer (USE-1), 3 KB together, make it 2,318 KB and 570 KB.
  * Which system leads for a field of a thing (ONE-5: three routes, in how many records the systems differ, what speaks for each, and the records themselves, 4 KB) makes it 2,323 KB and 571 KB.
  * What a word means for one person, what a chat offers of the map with @, and several entries as they were at a moment (USE-1: four routes, 2 KB) make it 2,325 KB and 572 KB.
- * A project of Studio that takes from the company map and gives to it (CMP-5: seven routes, what would change by taking and what the map would get, 5 KB) make it 2,324 KB and 573 KB.
+ * A project of Studio that takes from the company map and gives to it (CMP-5: seven routes, what would change by taking and what the map would get, 6 KB) make it 2,331 KB and 573 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
