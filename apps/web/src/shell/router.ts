@@ -441,6 +441,9 @@ export function useWayFromHere(): typeof navigateShell {
 
 const currentSearch = () => window.location.search
 
+/** The address of the page with its question, to come back to. */
+export const addressNow = (): string => `${window.location.pathname}${window.location.search}`
+
 /**
  * The current query (`?chat=…`), re-rendering when a move changes it: a link to the page already open with another
  * query (EDT-1.2's link to the document shown, with `?chat=`) moves nothing else.

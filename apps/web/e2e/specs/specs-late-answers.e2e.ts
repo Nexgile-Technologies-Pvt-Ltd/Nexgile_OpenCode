@@ -138,34 +138,36 @@ test('the index comes with its headings, and without them when they take longer 
   await expect(parts).toHaveCount(2)
 })
 
-test('whoever goes on to another page before the answer comes stays there, and what they pressed is done', async ({ browser, specsTeam }) => {
+test('whoever goes on to another page before the answer comes stays there, and hears there what was refused', async ({ browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/status of (403|404)/)
   const team = await specsTeam(browser, [])
   const { page } = team.owner
   const { at, client, home } = await shopOf(team)
   const { testCase } = await client.call('specs.testCases.create', { params: at, body: { title: 'Sign in with a card', steps: [{ action: 'Open the page', expected: 'It shows' }] } })
-  const feedback = page.locator('[data-desk-new]')
+  const feedback = page.getByRole('heading', { name: en('specs.help.empty.feedback.heading') })
 
   /** Presses, goes on to another page while the request waits, and looks where the person is for a second after its answer. */
-  const pressAndGoOn = async (address: string, method: string, press: () => Promise<void>, goOn: () => Promise<void>, where: string) => {
+  const pressAndGoOn = async (address: string, method: string, press: () => Promise<void>, goOn: () => Promise<void>, where: string, isRefused = false) => {
     let go = () => {}
     const until = new Promise<void>((resolve) => (go = resolve))
     await page.route(address, async (route) => {
-      if (route.request().method() === method) await until
-      await route.continue()
+      if (route.request().method() !== method) return route.continue()
+      await until
+      return isRefused ? route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'No.', requestId: 'r-1' } } }) : route.continue()
     })
     const sent = page.waitForRequest((request) => request.method() === method && request.url().includes(team.orgId))
     await press()
     const request = await sent
     await goOn()
     go()
-    expect((await request.response())?.ok()).toBe(true)
+    expect((await request.response())?.ok()).toBe(!isRefused)
     const path = () => page.evaluate(() => location.pathname)
     await expect.poll(path).toBe(where)
     await holds(path, where, 1_000, 'the page that they went to')
     await page.unroute(address)
   }
 
-  await test.step('something is deleted', async () => {
+  const deleteCase = async (isRefused: boolean) => {
     await openShown(page, team, `${home}/feedback`, feedback)
     await goToProjectTab(page, 'tests')
     await page.locator('[data-case-row="TC-1"] a').first().click()
@@ -179,7 +181,21 @@ test('whoever goes on to another page before the answer comes stays there, and w
         await expect(feedback).toBeVisible()
       },
       `${home}/feedback`,
+      isRefused,
     )
+  }
+
+  await test.step('something is not deleted after all: the corner says it, and leads back', async () => {
+    await deleteCase(true)
+    const said = page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: en('web.common.leftBehind.refused', { action: en('specs.tests.page.delete') }) })
+    await expect(said).toHaveCount(1)
+    await said.getByRole('button', { name: en('web.common.leftBehind.open') }).click()
+    await expect(page).toHaveURL(new RegExp(`${home}/tests/cases/1$`))
+    await expect(said).toHaveCount(0)
+  })
+
+  await test.step('something is deleted', async () => {
+    await deleteCase(false)
     expect((await client.call('specs.testCases.list', { params: at })).items).toEqual([])
   })
 
@@ -210,5 +226,7 @@ test('whoever goes on to another page before the answer comes stays there, and w
       () => page.locator('[data-settings-nav="members"]').click(),
       `/o/${next}/settings/members`,
     )
+    // what clears up after the test knows the organisation by its first address
+    await client.call('orgs.update', { params: { orgId: team.orgId }, body: { slug: team.orgSlug } })
   })
 })

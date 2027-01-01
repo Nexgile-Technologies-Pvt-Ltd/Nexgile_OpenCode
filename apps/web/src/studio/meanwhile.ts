@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { isTold } from '../notifications/left-behind'
 import { withRequestToasts } from '../notifications/request-toasts'
 import { codeOf } from '../shell/errors'
 import { navigateShell, wayFromHere } from '../shell/router'
@@ -61,6 +62,8 @@ const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].include
 
 /** Says on whatever page the person is that something they did before did not work, or that nobody knows. It stays until they close it: nothing else says it. */
 export function tellElsewhere(t: TFunction, error: unknown, { what, to, problemOf = () => studioProblem(error) }: { /** What they did it with. */ what?: string; /** Where they did it. */ to: string; problemOf?: ProblemOf }): void {
+  // the dialog that asked for it has the same error
+  isTold(error)
   const problem = problemOf(t, error)
   if (!('text' in problem) && problem.silent) return
   const isOpen = isUnanswered(error)

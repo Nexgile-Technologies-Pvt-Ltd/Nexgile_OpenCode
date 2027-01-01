@@ -2,9 +2,10 @@
  * One form's submissions (SPC-16 step 6a): at most one request at a time (a double click sends one), and one
  * `Idempotency-Key` (PLT-13's `client.call` option) per submission: sending the same values again after a failure (a
  * network drop, a 503, Retry) reuses the key, so the server creates one project or spec however often it is sent;
- * changed values, or a success, start a new key.
+ * changed values, or a success, start a new key. What fails when its person is on another page is said there.
  */
 import { createIdempotencyKey } from '@nexgile/platform-client'
+import { pressedHere } from '../notifications/left-behind'
 
 export type SubmitOutcome<R> = { kind: 'done'; value: R } | { kind: 'busy' } | { kind: 'failed'; error: unknown }
 
@@ -27,11 +28,13 @@ export class Submitter<B, R> {
     const key = this.last && this.last.body === text ? this.last.key : this.newKey()
     this.last = { body: text, key }
     this.inFlight = true
+    const pressed = pressedHere()
     try {
       const value = await this.send(body, key)
       this.last = null
       return { kind: 'done', value }
     } catch (error) {
+      if (pressed.isMissed(error)) void import('./missed-submission').then(({ tellMissedSubmission }) => tellMissedSubmission(pressed, error), () => {})
       return { kind: 'failed', error }
     } finally {
       this.inFlight = false

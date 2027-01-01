@@ -1,0 +1,40 @@
+/**
+ * Something that a person pressed and did not wait for: they are on another page when the answer says no, and what would say it there is gone. So the corner says it, until
+ * they close it, with the way back. What was done needs no word.
+ */
+import { addressNow, navigateShell } from '../shell/router'
+import { withRequestToasts } from './request-toasts'
+
+const told = new WeakSet<object>()
+
+/** For a page that says it itself wherever its person is. */
+export function isTold(error: unknown): void {
+  if (typeof error === 'object' && error !== null) told.add(error)
+}
+
+/** Where something was pressed. `isMissed`, later and with the error: nobody would hear of it, because the person is on another page and nothing has said it yet. */
+export interface Pressed {
+  to: string
+  /** The heading of that page. */
+  page: string
+  isMissed(error: unknown): boolean
+}
+
+/** Called at the press. */
+export function pressedHere(): Pressed {
+  // a test of the code alone has no page
+  if (typeof document === 'undefined') return { to: '', page: '', isMissed: () => false }
+  const path = window.location.pathname
+  return {
+    to: addressNow(),
+    page: document.querySelector('main h1')?.textContent ?? '',
+    isMissed: (error) => window.location.pathname !== path && !(typeof error === 'object' && error !== null && told.has(error)),
+  }
+}
+
+/** `title`: what was pressed, such as "Not done: Delete test case." `why`: the words of its page. */
+export function tellMissed({ title, why, open, to }: { title: string; why: string; open: string; to: string }): void {
+  withRequestToasts((toast) => {
+    toast.error(title, { className: 'web-request-error', closeButton: true, duration: Infinity, description: why, action: { label: open, onClick: () => navigateShell(to) } })
+  })
+}

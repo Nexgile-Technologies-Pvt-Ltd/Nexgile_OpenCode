@@ -1,12 +1,14 @@
 /**
  * A dialog that asks before an action (WEB-07: remove a member, revoke an invitation, leave, transfer ownership).
  * `onConfirm` runs the action; when it throws, the dialog stays open and shows the refusal (`settingsProblem`, or the
- * page's own `describe`), so the person can read why (for example `last_owner`) and cancel or retry. The button sends
- * one request: a second press while it runs does nothing.
+ * page's own `describe`), so the person can read why (for example `last_owner`) and cancel or retry. Whoever is on another
+ * page by then reads it there. The button sends one request: a second press while it runs does nothing.
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { pressedHere, tellMissed } from '../../notifications/left-behind'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { codeOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
@@ -36,13 +38,24 @@ export function ConfirmDialog({ title, description, confirmLabel, busyLabel, dan
   async function confirm() {
     if (running.current) return
     running.current = true
+    const { to, isMissed } = pressedHere()
     setBusy(true)
     setProblem(null)
     try {
       await onConfirm()
     } catch (error) {
-      setProblem(describe(error))
+      const found = describe(error)
+      setProblem(found)
       setBusy(false)
+      // what was deleted by somebody else meanwhile is deleted
+      if (found.silent || (danger && found.gone) || !isMissed(error)) return
+      const isUnanswered = ['network', 'timeout'].includes(codeOf(error) ?? '')
+      tellMissed({
+        title: t(isUnanswered ? 'web.common.leftBehind.noAnswer' : 'web.common.leftBehind.refused', { action: confirmLabel }),
+        why: isUnanswered ? t('web.common.leftBehind.noAnswerHint') : t(found.key, found.values),
+        open: t('web.common.leftBehind.open'),
+        to,
+      })
     } finally {
       running.current = false
     }
