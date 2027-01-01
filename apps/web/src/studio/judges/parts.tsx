@@ -62,8 +62,8 @@ export function Switch({ isOn, label, describedBy, isBusy = false, isLocked = fa
       onClick={() => { if (!isStill) onChange(!isOn) }}
       className="group -m-2 inline-flex shrink-0 items-center rounded-full p-2 outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:cursor-default"
     >
-      <span className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors motion-reduce:transition-none ${isOn ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)] bg-foreground/15'} ${isLocked ? 'opacity-60' : ''} ${isBusy ? 'opacity-70' : ''}`}>
-        <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform motion-reduce:transition-none ${isOn ? 'translate-x-[1.125rem] rtl:-translate-x-[1.125rem]' : 'translate-x-0.5 rtl:-translate-x-0.5'}`} />
+      <span className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors motion-reduce:transition-none ${isOn ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'} ${isLocked ? 'opacity-60' : ''} ${isBusy ? 'opacity-70' : ''}`}>
+        <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform motion-reduce:transition-none ${isOn ? 'translate-x-[1.125rem] rtl:-translate-x-[1.125rem] bg-background' : 'translate-x-0.5 rtl:-translate-x-0.5 bg-[color:var(--border-control)]'}`} />
       </span>
     </button>
   )

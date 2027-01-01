@@ -39,7 +39,7 @@ export function KindBars({ kinds, same, kind = null, hrefOf, children }: { kinds
                   <span className="shrink-0 font-semibold tabular-nums">{formatNumber(bar.open, { locale })}</span>
                 </span>
                 <span aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
-                  <span className="block h-full rounded-full bg-info-solid forced-colors:bg-[CanvasText]" style={{ width: `${bar.part * 100}%` }} />
+                  <span className="block h-full rounded-full bg-info-mark forced-colors:bg-[CanvasText]" style={{ width: `${bar.part * 100}%` }} />
                 </span>
               </ShellLink>
             </li>

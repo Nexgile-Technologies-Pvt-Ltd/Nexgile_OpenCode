@@ -23,7 +23,7 @@ import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { meterLevel } from './usage-format'
 
-const BAR = { none: 'bg-accent', ok: 'bg-accent', warning: 'bg-info', reached: 'bg-destructive' } as const
+const BAR = { none: 'bg-accent', ok: 'bg-accent', warning: 'bg-info-mark', reached: 'bg-destructive-mark' } as const
 
 export function AgentLimitsPanel() {
   const { t } = useTranslation()

@@ -232,7 +232,7 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="relative h-2 w-full max-w-48 rounded-full bg-fill-selected sm:w-24 xl:w-40" aria-hidden="true">
-                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive' : level === 'warning' ? 'bg-info' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
+                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive-mark' : level === 'warning' ? 'bg-info-mark' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
                         <span className="absolute -top-0.5 h-3 w-px bg-foreground/60" style={{ left: `${USAGE_WARNING_PERCENT}%` }} />
                       </div>
                       <span className="tabular-nums">{t('web.settings.usage.meters.percentValue', { percent: m.percent })}</span>

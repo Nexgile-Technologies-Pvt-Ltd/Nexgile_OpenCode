@@ -47,7 +47,7 @@ const MARK_WORDS: Record<ChatMark, string> = {
 const MARK_DOT: Record<ChatMark, string> = {
   // a ring, so that it differs from the unread dot without its motion too
   working: 'border-2 border-accent motion-safe:animate-pulse',
-  needsInput: 'bg-info',
+  needsInput: 'bg-info-mark',
   unread: 'bg-accent',
 }
 

@@ -82,7 +82,7 @@ export function MiniBars({ days, firstDay }: { days: readonly number[]; firstDay
     <span role="img" aria-label={t('specs.automations.lines.bars', { days: days.length, numbers: days.map((n) => formatNumber(n)).join(', ') })} className="inline-flex h-5 shrink-0 items-stretch" data-automation-bars={days.join(',')}>
       {days.map((n, i) => (
         <span key={i} title={t('specs.automations.lines.bar', { day: formatDay(barDay(firstDay, i)), runs: t('specs.automations.lines.runs', { count: n }) })} className="flex items-end px-px">
-          <span className={`w-[3px] ${n === 0 ? 'h-px bg-foreground/30' : 'rounded-t-[1px] bg-accent'}`} style={n === 0 ? undefined : { height: `${heights[i]}%` }} />
+          <span className={`w-[3px] ${n === 0 ? 'h-px bg-foreground/50' : 'rounded-t-[1px] bg-accent'}`} style={n === 0 ? undefined : { height: `${heights[i]}%` }} />
         </span>
       ))}
     </span>
@@ -107,13 +107,13 @@ export function LineSwitch({ on, busy, locked, labelledBy, describedBy, onPress,
       }}
       data-line-switch={line}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border outline-none transition-colors before:absolute before:-inset-x-2 before:-inset-y-3.5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
-        on ? 'border-accent-solid bg-accent-solid' : 'border-foreground/45 bg-foreground/15'
+        on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'
       } ${locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
     >
       {busy ? (
         <LoaderCircle aria-hidden="true" className={`size-3.5 animate-spin motion-reduce:animate-none ${on ? 'translate-x-4 text-on-accent' : 'translate-x-0.5 text-foreground'}`} />
       ) : (
-        <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform motion-reduce:transition-none ${on ? 'translate-x-4 bg-on-accent' : 'translate-x-0.5 bg-foreground/60'}`} />
+        <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform motion-reduce:transition-none ${on ? 'translate-x-4 bg-on-accent' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
       )}
     </button>
   )

@@ -5,6 +5,7 @@
  * - the edge of a field, or its ground, against what is around it
  * - a box to tick, a switch and a round choice that the app draws itself
  * - the sign on a button that has no words
+ * - how far a bar is filled, the thumb of a switch, and a dot or a drawing whose words can only be heard
  * - with `stops`: the line of the focus, at so many presses of Tab from where the page is now. In a menu the arrow keys go and not Tab, and in the
  *   list under a field the focus stays in the field: there it is the entry on which one stands
  *
@@ -69,6 +70,21 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
     const ground = area(one)
     return Math.max(1, ...lines, ...(ring ? [contrast(over(parts(ring), around), around)] : []), ...(ground ? [contrast(ground, around)] : []))
   }
+  /** How far a colour of something stands out from what is behind it. What an element above makes paler counts too. */
+  const stands = (color: string, one: Element, behind: number[]): number => {
+    let covers = 1
+    for (let at: Element | null = one; at && at !== document.body; at = at.parentElement) covers *= Number(getComputedStyle(at).opacity)
+    const [r, g, b, a] = parts(color)
+    return contrast(over([r!, g!, b!, a! * covers], behind), behind)
+  }
+  const SHAPES = ':is(path, line, rect, circle, polyline, polygon, ellipse)'
+  /** The lines and areas of the signs in it. */
+  const drawnIn = (one: Element) => [...one.querySelectorAll(one.matches('svg') ? SHAPES : `svg ${SHAPES}`)].filter((sign) => !sign.closest('defs, marker, clipPath, mask'))
+  const bestOf = (signs: Element[], behind: number[]) => Math.max(1, ...signs.flatMap((sign) => {
+    const style = getComputedStyle(sign)
+    return [style.stroke, style.fill].filter((color) => color !== 'none' && !color.startsWith('url')).map((color) => stands(color, sign, behind))
+  }))
+  const hasWords = (one: Element) => [one, ...one.querySelectorAll('*')].some((at) => [...at.childNodes].some((part) => part.nodeType === Node.TEXT_NODE && part.textContent!.trim()) && isSeen(at))
   const found = new Set<string>()
   const hex = (color: number[] | null) => (color ? `#${color.slice(0, 3).map((part) => Math.round(part).toString(16).padStart(2, '0')).join('')}` : 'a picture')
   const say = (what: string, one: Element, seen: number) => found.add(`${what} is too pale (${seen.toFixed(1)} on ${hex(area(one.parentElement))}): ${nameOf(one)}`)
@@ -130,18 +146,36 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
   }
   for (const one of document.querySelectorAll('button, a[href], [role="button"], summary')) {
     if (isOff(one) || !isSeen(one) || (one as HTMLElement).innerText?.trim() || (one instanceof SVGElement && one.querySelector('text'))) continue
-    const signs = [...one.querySelectorAll('svg :is(path, line, rect, circle, polyline, polygon, ellipse)')].filter((sign) => !sign.closest('defs, marker, clipPath, mask'))
+    const signs = drawnIn(one)
     if (signs.length === 0) continue
     const behind = area(one)
     if (!behind) continue
-    const best = Math.max(...signs.map((sign) => {
-      const style = getComputedStyle(sign)
-      // what an element above makes paler counts too
-      let covers = 1
-      for (let at: Element | null = sign; at && at !== document.body; at = at.parentElement) covers *= Number(getComputedStyle(at).opacity)
-      return Math.max(1, ...[style.stroke, style.fill].filter((color) => color !== 'none' && !color.startsWith('url')).map((color) => { const [r, g, b, a] = parts(color); return contrast(over([r!, g!, b!, a! * covers], behind), behind) }))
-    }))
+    const best = bestOf(signs, behind)
     if (best < least) say('the sign of a button', one, best)
+  }
+  for (const one of document.querySelectorAll('span, div, i')) {
+    if (one.childNodes.length > 0 || !isSeen(one) || one.closest('[aria-disabled="true"], :disabled, [inert]')) continue
+    const track = one.parentElement!
+    const behind = area(track)
+    const color = getComputedStyle(one).backgroundColor
+    if (!behind || parts(color)[3] === 0) continue
+    const { width, height } = one.getBoundingClientRect()
+    if (height <= 20 && track.clientHeight <= 24 && track.clientWidth >= 20 && !track.textContent && parts(getComputedStyle(track).backgroundColor)[3]! > 0) {
+      const best = stands(color, one, behind)
+      if (best < least) say('a bar', one, best)
+    } else if (width <= 16 && Math.abs(width - height) < 2 && !one.matches('[role="img"]')) {
+      let at: Element | null = track
+      while (at && !at.textContent?.trim() && !at.matches('[aria-label], [title]')) at = at.parentElement
+      const best = stands(color, one, behind)
+      if (best < least && at && !hasWords(at) && !at.matches('button, a[href], [role="switch"], [role="checkbox"], [role="radio"]')) say('a dot', at, best)
+    }
+  }
+  for (const one of document.querySelectorAll('[role="img"]')) {
+    const behind = area(one.parentElement)
+    // a picture shows itself, and so does a part of a drawing that has words
+    if (!behind || !isSeen(one) || hasWords(one) || one.matches('img') || one.querySelector('img, canvas') || (one instanceof SVGElement && !one.matches('svg'))) continue
+    const best = Math.max(bestOf(drawnIn(one), behind), ...[one, ...one.querySelectorAll(':not(svg, svg *)')].map((at) => stands(getComputedStyle(at).backgroundColor, at, behind)))
+    if (best > 1 && best < least) say('a sign', one, best)
   }
   return [...found]
 }

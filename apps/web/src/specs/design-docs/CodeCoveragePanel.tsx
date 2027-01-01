@@ -60,7 +60,7 @@ function Bar({ covered, files }: { covered: number; files: number }) {
   const width = files === 0 ? 0 : (covered * 100) / files
   return (
     <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-full bg-foreground/10">
-      <div className="h-full rounded-full bg-accent-solid" style={{ width: `${width}%` }} />
+      <div className="h-full rounded-full bg-accent" style={{ width: `${width}%` }} />
     </div>
   )
 }

@@ -371,9 +371,11 @@ Conventions for web pages, on top of the desktop's above:
   Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
   320 px. Every other test can ask too (`apps/web/e2e/README.md`).
 - **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
-  box to tick, a switch, the sign on a button and the line of the focus. axe looks
-  only at words, so the same two tests ask each page, in light and in dark
-  (`packages/ui/src/lib/pale-parts.ts`). The colours come out of
+  box to tick, a switch, the sign on a button, a bar, a dot and the line of the
+  focus. axe looks only at words, so the same two tests ask each page, and
+  `specs-every-page.e2e.ts` each page of Specs, in light and in dark
+  (`packages/ui/src/lib/pale-parts.ts`). In the theme's colours a bar or a dot is
+  `bg-accent`, `bg-info-mark`, `bg-success-mark` or `bg-destructive-mark`. The colours come out of
   `packages/shared/src/config/theme-roles.ts`, which holds them for every theme, on
   every surface and on a card in the tint of a status. The entry on which one
   stands in a menu or in a list to choose from has a line at its beginning

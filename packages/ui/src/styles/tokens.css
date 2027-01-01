@@ -271,6 +271,8 @@
   --popover-foreground: var(--text);
   --input: var(--border);
   --ring: var(--focus-ring);
+  /* a bar or a dot in the accent: a bar lies on a grey track, on which the line of the focus has 2.9:1 */
+  --accent-mark: color-mix(in oklab, var(--focus-ring) 75%, var(--accent-text));
   --user-message-bubble: var(--fill-bubble);
   --user-message-bubble-dimmed: color-mix(in srgb, var(--fg-base) 3%, transparent);
   --background-elevated: color-mix(in oklab, var(--foreground) 1.5%, var(--background));
@@ -410,6 +412,14 @@
   /* a line around something has to be seen without words: 3:1, which the accent itself does not have in light */
   --ring-color-accent: var(--focus-ring);
   --outline-color-accent: var(--focus-ring);
+  --border-color-accent: var(--focus-ring);
+  /* so do a bar and a dot */
+  --background-color-accent: var(--accent-mark);
+  /* bg-info-mark, bg-success-mark, bg-destructive-mark: a bar or a dot in the colour of a state. The colour of its words
+     has 3:1 on every ground in every theme; the state's own colour and the solid one of a button do not */
+  --color-info-mark: var(--info-text);
+  --color-success-mark: var(--success-text);
+  --color-destructive-mark: var(--destructive-text);
 
   /* legacy (shadcn + pre-redesign) */
   --color-border: var(--border);

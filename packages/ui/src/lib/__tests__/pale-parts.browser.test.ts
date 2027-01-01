@@ -23,6 +23,8 @@ if (typeof browser === 'string') console.warn(`[pale-parts.browser.test] skipped
 const STYLE = `body { background: #fff; margin: 20px } input, select, textarea { background: #fff; border: 1px solid #767676 } :focus-visible { outline: 2px solid #1a73e8 } button { background: none; border: 0 }
   .pale { border-color: #ddd } .own { appearance: none; width: 16px; height: 16px } .faint:focus-visible { outline: 2px solid #e4ecf7 }`
 const sign = (color: string) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 2L14 14" stroke="${color}" stroke-width="2"/></svg>`
+const bar = (color: string) => `<div style="height: 6px; width: 200px; background: #e5e5e5"><i style="display: block; height: 100%; width: 60%; background: ${color}"></i></div>`
+const dot = (color: string, more = 'aria-hidden="true"') => `<span ${more} style="display: inline-block; width: 8px; height: 8px; background: ${color}"></span>`
 
 describe.skipIf(typeof browser === 'string')('what is too pale without words', () => {
   let page: Page | null = null
@@ -37,11 +39,16 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     ['a field whose edge is hardly there', '<input class="pale" aria-label="Name">', 'the edge of a field is too pale (1.4 on #ffffff): input "Name" (.pale)'],
     ['a field in a box whose edge is hardly there', '<div style="border: 1px solid #ddd"><input style="border: 0" aria-label="Name"></div>', 'the edge of a field is too pale (1.4 on #ffffff): input "Name" (.)'],
     ['a box to tick that the page draws', '<input type="checkbox" class="own pale" aria-label="Yes">', 'a box to tick or a switch is too pale (1.4 on #ffffff): input "Yes" (.own.pale)'],
-    ['a switch', '<button role="switch" aria-checked="false" aria-label="On" style="width: 30px; height: 16px; background: #e5e5e5"><span style="display: block; width: 12px; height: 12px; background: #fff"></span></button>', 'a box to tick or a switch is too pale (1.3 on #ffffff): button "On" (.)'],
+    ['a switch', '<button role="switch" aria-checked="false" aria-label="On" style="width: 30px; height: 16px; background: #e5e5e5"><span style="display: block; width: 12px; height: 12px; background: #fff"></span></button>', ['a box to tick or a switch is too pale (1.3 on #ffffff): button "On" (.)', 'a bar is too pale (1.3 on #e5e5e5): span "" (.)']],
     ['the sign on a button without words', `<button aria-label="Close">${sign('#bbb')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
     ['a sign that something above makes paler', `<button aria-label="Close" style="opacity: 0.4">${sign('#555')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
+    ['how far a bar is filled', `${bar('#9dd')}`, 'a bar is too pale (1.2 on #e5e5e5): i "" (.)'],
+    ['the thumb of a switch', '<button role="switch" aria-checked="false" aria-label="On" style="width: 36px; height: 20px; padding: 2px; border: 1px solid #767676; border-radius: 9px; background: #e5e5e5"><span style="display: block; width: 14px; height: 14px; background: #fff"></span></button>', 'a bar is too pale (1.3 on #e5e5e5): span "" (.)'],
+    ['a dot whose words can only be heard', `<p><span title="Unread">${dot('#9dd')}<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Unread</span></span> Ada</p>`, 'a dot is too pale (1.5 on #ffffff): span "Unread" (.)'],
+    ['a dot with a name', `<p>${dot('#9dd', 'role="img" aria-label="New"')} Ada</p>`, 'a sign is too pale (1.5 on #ffffff): span "New" (.)'],
+    ['a small chart', `<svg role="img" aria-label="Opened" width="90" height="20" fill="none"><polyline points="0,9 90,2" stroke="#ccc"/></svg>`, 'a sign is too pale (1.6 on #ffffff): svg "Opened" (.)'],
   ])('%s is told', async (_, body, said) => {
-    expect(await found(body)).toEqual([said])
+    expect(await found(body)).toEqual([said].flat())
   })
 
   test('the line of the focus is told when somebody comes to it with Tab', async () => {
@@ -86,6 +93,7 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
   test('what can be seen, what is switched off, what has words and what the browser draws are no faults', async () => {
     expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
-      <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>`, 12)).toEqual([])
+      <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>
+      ${bar('#00796b')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
   })
 })

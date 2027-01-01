@@ -69,8 +69,8 @@ function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string;
           data-form-setting={name}
           className="group inline-flex shrink-0 items-center focus-visible:outline-none disabled:opacity-60 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
-          <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-accent ${on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)] bg-foreground/10'}`}>
-            <span className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-accent ${on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}>
+            <span className={`inline-block size-3.5 rounded-full shadow transition-transform ${on ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
           </span>
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>

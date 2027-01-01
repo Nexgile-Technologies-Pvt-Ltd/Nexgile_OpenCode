@@ -65,7 +65,7 @@ export function DoneBar({ done, total, words }: { done: number; total: number; w
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className="h-1.5 w-14 overflow-hidden rounded-full bg-foreground/10">
-        <span className="block h-full rounded-full bg-accent-solid" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
+        <span className="block h-full rounded-full bg-accent" style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }} />
       </span>
       {words}
     </span>

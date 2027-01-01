@@ -145,7 +145,7 @@
 }
 
 [data-agent-drawer] [data-chat-skill-suggestion]:is(:hover, [aria-pressed=true]) {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
   background: var(--accent-tint);
   color: var(--accent-text);
 }
@@ -266,7 +266,7 @@
     padding: .25rem .5rem;
     color: var(--accent-text);
 
-    &:is(:hover, [aria-pressed=true]) { border-color: var(--accent); }
+    &:is(:hover, [aria-pressed=true]) { border-color: var(--focus-ring); }
   }
 
   /* a thumb hits what a pointer hits, and the chat keeps the larger half */

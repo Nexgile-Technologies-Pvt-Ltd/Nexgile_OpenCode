@@ -86,7 +86,7 @@
   background: var(--fill-pressed);
 
   & > span { min-width: 0; }
-  & > [data-kind=business] { background: var(--accent); }
+  & > [data-kind=business] { background: var(--accent-mark); }
   & > [data-kind=mixed] { background: color-mix(in srgb, var(--accent) 45%, var(--surface-raised)); }
   @media (forced-colors: active) { border: 1px solid; & > [data-kind=business] { background: Highlight; forced-color-adjust: none; } }
 }

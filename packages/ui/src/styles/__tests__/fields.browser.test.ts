@@ -1,5 +1,5 @@
 /**
- * The edge of a field and the line of the focus (`.field-surface`, a field that names no colour and `border-border` on a field in base.css, `ring-accent` in tokens.css), in Chromium, in light and in dark and on each
+ * The edge of a field, the line of the focus, a bar and a dot (`.field-surface`, a field that names no colour and `border-border` on a field in base.css, `ring-accent` and `bg-accent` in tokens.css), in Chromium, in light and in dark and on each
  * ground of the app: what has no words needs 3 to 1 (WCAG 1.4.11), and hundreds of places take their look from these two.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
@@ -35,7 +35,10 @@ afterAll(async () => {
 const body = GROUNDS.map((ground) => `<div class="${ground}"><input class="field-surface" aria-label="Field on ${ground}"><textarea class="border ${FOCUS}" aria-label="Border without a colour on ${ground}"></textarea><button class="${FOCUS}">${ground}</button></div>`).join('')
 /** Fields written by hand, with the line of the card or with no colour at all. */
 const own = GROUNDS.map((ground) => `<div class="${ground}">${['input', 'textarea', 'select'].flatMap((tag) => ['border', 'border border-border'].map((look) => `<${tag} class="${look} bg-background" aria-label="${look} on ${ground}">${tag === 'input' ? '' : `</${tag}>`}`)).join('')}</div>`).join('')
-const styles = (await compile(`@layer theme, base, components, utilities; ${read('tokens.css')} ${read('base.css')} @layer utilities { @tailwind utilities; }`)).build([...GROUNDS, ...FOCUS.split(' '), 'border', 'border-0', 'border-border', 'border-destructive', 'focus:border-accent'])
+/** How far a bar is filled, and a dot whose words can only be heard, in the colour of the product and of each state. */
+const MARKS = ['bg-accent', 'bg-info-mark', 'bg-success-mark', 'bg-destructive-mark']
+const marks = GROUNDS.slice(0, 3).map((ground) => `<div class="${ground}">${MARKS.map((mark) => `<p class="h-1.5 w-40 rounded-full bg-foreground/10"><i class="block h-full w-20 rounded-full ${mark}"></i></p><p><span role="img" aria-label="New" class="inline-block size-2 rounded-full ${mark}"></span> ${ground}</p>`).join('')}</div>`).join('')
+const styles = (await compile(`@layer theme, base, components, utilities; ${read('tokens.css')} ${read('base.css')} @layer utilities { @tailwind utilities; }`)).build([...GROUNDS, ...FOCUS.split(' '), 'border', 'border-0', 'border-border', 'border-destructive', 'focus:border-accent', ...MARKS, 'bg-foreground/10', 'block', 'inline-block', 'rounded-full', 'h-full', 'size-2'])
 
 describe.skipIf(typeof browser === 'string')('what has no words can be seen', () => {
   test.each(['light', 'dark'])('a field and the line of the focus have 3 to 1 on every ground, in %s', async (theme) => {
@@ -44,6 +47,19 @@ describe.skipIf(typeof browser === 'string')('what has no words can be seen', ()
       await page.setContent(`<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles} div { padding: 20px }</style></head><body class="bg-background">${body}</body></html>`)
       expect(await page.locator('.bg-sunken').evaluate((one) => getComputedStyle(one).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
       expect(await palePartsOf(page, { stops: 3 * GROUNDS.length })).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
+  test.each(['light', 'dark'])('so do a bar and a dot, in %s', async (theme) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(`<!doctype html><html class="${theme}" data-theme="${theme}"><head><style>${styles} .h-1\\.5 { height: 6px; width: 160px } i { width: 80px }</style></head><body class="bg-background">${marks}</body></html>`)
+      expect(await palePartsOf(page)).toEqual([])
+      // the accent itself is too pale in light, as a bar and as a dot, on white and on grey
+      await page.locator('body').evaluate((body) => { for (const one of body.querySelectorAll('.bg-accent')) (one as HTMLElement).style.backgroundColor = 'var(--accent)' })
+      expect(await palePartsOf(page)).toHaveLength(theme === 'light' ? 4 : 0)
     } finally {
       await page.close()
     }
@@ -59,7 +75,7 @@ describe.skipIf(typeof browser === 'string')('what has no words can be seen', ()
       const [wrong, here, card, lines] = await page.evaluate(() => {
         const edgeOf = (id: string) => getComputedStyle(document.getElementById(id)!).borderTopColor
         const made = (color: string) => { const one = document.body.appendChild(document.createElement('i')); one.style.borderTop = `1px solid var(${color})`; return getComputedStyle(one).borderTopColor }
-        return [[edgeOf('wrong'), made('--destructive')], [edgeOf('here'), made('--accent')], [edgeOf('card'), made('--border')], getComputedStyle(document.getElementById('none')!).borderTopWidth] as const
+        return [[edgeOf('wrong'), made('--destructive')], [edgeOf('here'), made('--focus-ring')], [edgeOf('card'), made('--border')], getComputedStyle(document.getElementById('none')!).borderTopWidth] as const
       })
       expect([wrong[0], here[0], card[0], lines]).toEqual([wrong[1], here[1], card[1], '0px'])
     } finally {

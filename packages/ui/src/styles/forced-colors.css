@@ -35,6 +35,7 @@
     --on-accent: HighlightText;
     --accent-text: LinkText;
     --focus-ring: Highlight;
+    --accent-mark: Highlight;
     --info: CanvasText;
     --info-solid: CanvasText;
     --info-text: CanvasText;
@@ -156,7 +157,7 @@
 
   /* A filled area: the first button of a page, a badge, the dot of a state. Its two colours are a pair of the system's.
      Without the first line the browser puts a box in the colour of the page behind each word. */
-  :is(.bg-accent-solid, .bg-accent, .bg-foreground, .bg-info-solid, .bg-info, .bg-success-solid, .bg-success, .bg-destructive-solid, .bg-destructive) {
+  :is(.bg-accent-solid, .bg-accent, .bg-foreground, .bg-info-solid, .bg-info, .bg-success-solid, .bg-success, .bg-destructive-solid, .bg-destructive, .bg-info-mark, .bg-success-mark, .bg-destructive-mark) {
     forced-color-adjust: none;
     &:is(a, button, [role="button"]) {
       border: 2px solid ButtonText;
