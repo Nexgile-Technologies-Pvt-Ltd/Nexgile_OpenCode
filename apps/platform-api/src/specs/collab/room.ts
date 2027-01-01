@@ -703,7 +703,11 @@ export class Room {
 
   /** Stored changes: the Markdown copy follows after the debounce (and at most every max), the auto version after the idle period. */
   private changed(): void {
-    if (this.closing) return
+    // what the room stored while it unloads: `unload` writes the copy and the version of it after this flush
+    if (this.closing) {
+      this.dirty = this.versionDirty = true
+      return
+    }
     const cfg = this.host.config
     this.copyIsBehind()
     this.versionDirty = true

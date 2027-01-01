@@ -272,7 +272,31 @@ describe('a room', () => {
     await tick(40)
     expect(unloaded).toEqual([room])
     expect(md(storage.stored())).toContain('Kept.')
+    // and its copy, which the search, the lists and the exports read, has it too
+    expect(storage.markdown).toContain('Kept.')
+    expect(storage.versions.map((v) => v.markdown)).toEqual([storage.markdown])
   })
+
+  for (const reason of ['idle', 'shutdown'] as const) {
+    test(`the copy has the last words also when they are still being stored as the room goes (${reason}, #2231)`, async () => {
+      const { room, storage, join, unloaded } = world({ groupCommitMs: 1, roomUnloadMs: 10 })
+      const store = storage.store.bind(storage)
+      // a colleague's change holds the row of the document meanwhile
+      storage.store = async (...args) => {
+        await tick(40)
+        return store(...args)
+      }
+      const a = join(conn('a'))
+      room.receive(a, syncMsg(2, appendLine(a.doc, 'The last words.')))
+      await tick(5)
+      if (reason === 'idle') room.leave(a)
+      else await room.unload('shutdown')
+      await tick(80)
+      expect(unloaded).toEqual([room])
+      expect(md(storage.stored())).toContain('The last words.')
+      expect(storage.markdown).toContain('The last words.')
+    })
+  }
 
   test('a connection that joins before the unload keeps the room', async () => {
     const { room, join, unloaded } = world({ roomUnloadMs: 30 })

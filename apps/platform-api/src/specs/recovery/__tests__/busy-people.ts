@@ -8,7 +8,7 @@ import { createCollabProvider, SPEC_COLLAB_FIELD, yjsAdapter, type CollabProvide
 import * as Y from 'yjs'
 import { BASE, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { startServers, type WebSocketRouteRegistry } from '../../../server.ts'
-import { applyServerChange } from '../../collab/index.ts'
+import { applyServerChange, readLiveDocument } from '../../collab/index.ts'
 import { pageTakesEnv } from '../../page-takes/env.ts'
 import { goOnTaking } from '../../page-takes/take.ts'
 import { goOnTakingBack } from '../../page-takes/undo.ts'
@@ -168,18 +168,21 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
       try {
         if (!(await until(() => provider.status() === 'synced', 3000))) return count('type', `not open: ${provider.status()}`)
         yjsAdapter.applyMarkdown(provider.doc(), `${yjsAdapter.toMarkdown(provider.doc(), d.kind).trimEnd()}\n\n${first}\n`, d.kind, 'editor')
-        const line = paragraph(provider.doc().getXmlFragment(SPEC_COLLAB_FIELD), first)
+        const typedIn = provider.doc()
+        const line = paragraph(typedIn.getXmlFragment(SPEC_COLLAB_FIELD), first)
         if (!line) return problems.push(`${first} is not where it was typed`)
         for (const letter of ' typed by hand.') {
           line.insert(line.length, letter)
-          if (Math.random() < 0.02) sockets.at(-1)?.close()
+          if (Math.random() < 0.03) sockets.at(-1)?.close()
           await pause(25)
         }
         const mark = `${first} typed by hand.`
         // the page says "Saved" only then
         if (!(await until(() => provider.status() === 'synced' && provider.pendingUpdates() === 0, 5000))) return count('type', `not saved: ${provider.status()}`)
+        // it lost the right to write for a moment and began again from the page as it is: it shows what was typed, to copy
+        if (provider.doc() !== typedIn) return count('type', `began again, shows it: ${provider.unsentText()?.includes(line.toString())}`)
         count('type', 'saved')
-        tell(`${mark} ${d.id}`)
+        tell(`${mark} ${d.id}, with ${sockets.length} connections`)
         written.set(d.id, [...(written.get(d.id) ?? []), mark])
       } finally {
         provider.destroy()
@@ -326,7 +329,11 @@ export function busyPeople({ w, orgId, people, projectId, runId, seen, pages }: 
         if (!deleted.has(doc)) problems.push(`a page with a sentence of a person is gone, and nobody deleted it: ${gone.get(doc)?.title ?? 'for good'} ${JSON.stringify(story.filter((l) => l.includes(doc)))}`)
         continue
       }
-      for (const s of older.has(doc) ? [] : sentences) if (!d.markdown.includes(s)) problems.push(`"${s}" is not in ${d.title} any more: ${JSON.stringify(d.markdown)} ${JSON.stringify(story.filter((l) => l.includes(doc)))}`)
+      for (const s of older.has(doc) ? [] : sentences) {
+        if (d.markdown.includes(s)) continue
+        const live = await readLiveDocument(orgId, doc, ({ doc: page, adapter, kind }) => adapter.toMarkdown(page, kind))
+        problems.push(`"${s}" is ${live?.includes(s) ? 'in the live page and not in its copy' : 'not in the page any more'}: ${d.title} ${JSON.stringify(d.markdown)} ${JSON.stringify(story.filter((l) => l.includes(doc)))}`)
+      }
     }
     for (const [doc, said] of titles) {
       const d = now.get(doc)
