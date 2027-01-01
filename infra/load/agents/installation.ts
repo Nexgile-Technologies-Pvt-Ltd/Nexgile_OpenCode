@@ -583,7 +583,7 @@ export class Installation {
   private async people(): Promise<void> {
     const { owner } = this
     const at = new Date(this.now())
-    for (const id of ['otto', 'lea', 'mia']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+    for (const id of ['otto', 'lea', 'mia']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://sign-in.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
     for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead'], ['mia', 'finance-lead']] as const)
       await owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${personId}, ${role}, 'hand', 'load', ${at})`
     this.useKey(await this.keyFor(AREA))
@@ -620,7 +620,7 @@ export class Installation {
   /** Somebody new with these roles, signed in: what their browser sends. */
   async personOf(id: string, area: string, roles: readonly string[]): Promise<Record<string, string>> {
     const at = new Date(this.now())
-    await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+    await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://sign-in.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
     for (const role of roles) await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area}, ${id}, ${role}, 'hand', 'load', ${at})`
     return this.signIn(id)
   }
