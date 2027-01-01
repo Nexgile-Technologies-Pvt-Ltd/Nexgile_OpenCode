@@ -1,3 +1,5 @@
+import type { MadeUpThreads } from './cloud-threads'
+
 /** A made-up Nexgile Cloud: the parts that a sign-in with a code asks for, and a person who allows or refuses it. */
 export interface MadeUpCloud {
   url: string
@@ -6,6 +8,8 @@ export interface MadeUpCloud {
   answer: 'nothing' | 'allowed' | 'refused'
   begun: Array<{ agent: string | null; scope: string | null }>
   revoked: string[]
+  /** Its API for threads, when it has one */
+  threads: MadeUpThreads | null
   close(): Promise<void>
 }
 
@@ -29,6 +33,8 @@ export function startMadeUpCloud(): MadeUpCloud {
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
+    // A call that waits for a change gets its answer after up to 50 seconds
+    idleTimeout: 120,
     async fetch(request) {
       const { pathname } = new URL(request.url)
       const { url } = cloud
@@ -39,6 +45,8 @@ export function startMadeUpCloud(): MadeUpCloud {
         })
       }
       if (pathname === '/mcp') return mcp(request, cloud)
+      if (pathname === '/.well-known/oauth-protected-resource/api') return cloud.threads ? Response.json({ resource: `${url}/api`, scopes_supported: ['cowork:read', 'cowork:write', 'cowork:approve'] }) : new Response('not found', { status: 404 })
+      if (pathname.startsWith('/api/v1/') && cloud.threads) return cloud.threads.answer(request)
       const form = new URLSearchParams(await request.text())
       if (pathname === '/device') {
         cloud.begun.push({ agent: request.headers.get('user-agent'), scope: form.get('scope') })
@@ -55,6 +63,6 @@ export function startMadeUpCloud(): MadeUpCloud {
       return new Response('not found', { status: 404 })
     },
   })
-  const cloud: MadeUpCloud = { url: `http://127.0.0.1:${server.port}`, isOffered: true, answer: 'nothing', begun: [], revoked: [], close: () => server.stop(true) }
+  const cloud: MadeUpCloud = { url: `http://127.0.0.1:${server.port}`, isOffered: true, answer: 'nothing', begun: [], revoked: [], threads: null, close: () => server.stop(true) }
   return cloud
 }

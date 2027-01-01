@@ -355,6 +355,7 @@
       "dependencies": {
         "@nexgile/app-ui": "workspace:*",
         "@nexgile/core": "workspace:*",
+        "@nexgile/platform-client": "workspace:*",
         "@nexgile/protocol": "workspace:*",
         "@nexgile/server-core": "workspace:*",
         "@nexgile/shared": "workspace:*",

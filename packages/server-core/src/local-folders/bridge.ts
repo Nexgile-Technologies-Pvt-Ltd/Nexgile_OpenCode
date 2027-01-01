@@ -13,10 +13,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
-import { COMPUTER_LIMITS, type ComputerSystem, createPlatformClient, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import type { PlatformClient } from '@nexgile/platform-client'
 import {
   COMPUTER_LINE, COMPUTER_LINE_CLOSED, COMPUTER_LINE_PATH, COMPUTER_LINE_VERSION, type ComputerCaller, type ComputerDo, type ComputerNoSaid, type ComputerSaid, type FromComputer, readLine, ToComputer,
 } from '@nexgile/platform-client/computer-line'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
+import { COMPUTER_LIMITS, type ComputerSystem } from '@nexgile/platform-client/schemas/computers'
 import type {
   FolderOffer, FolderPlaces, FolderQuestion, FolderShareEnd, LocalFoldersState, ShareFoldersNo, ShareFoldersRequest, ShareFoldersResult,
 } from '@nexgile/shared/local-folders'
@@ -196,7 +198,7 @@ export class LocalFolders {
     try {
       const organisations = await this.o.account.organisations(address)
       if (!organisations) return { state: 'signed_out' }
-      const client = this.client(address)
+      const client = await this.client(address)
       const offers = await Promise.all(organisations.map(async ({ id, slug, name }): Promise<FolderOffer[]> => {
         try {
           const { reach, mayChangeRules } = await client.call('computers.list', { params: { orgId: id } })
@@ -217,7 +219,9 @@ export class LocalFolders {
     return plainly(hostname().replace(/\.local$/, '')).slice(0, COMPUTER_LIMITS.nameChars).trim() || 'Computer'
   }
 
-  private client(address: string): PlatformClient {
+  /** Comes with the shapes of all answers of the platform, which a start of the engine does not need. */
+  private async client(address: string): Promise<PlatformClient> {
+    const { createPlatformClient } = await import('@nexgile/platform-client')
     return createPlatformClient({
       baseUrl: address.replace(/\/+$/, ''), auth: { type: 'token', token: () => this.o.account.token(address) }, clientName: this.o.clientName, timeoutMs: 30_000, ...(this.o.fetch ? { fetch: this.o.fetch } : {}),
     })
@@ -254,7 +258,7 @@ export class LocalFolders {
       const before = this.live?.share
       let made: { id: string; secret: string }
       try {
-        const answer = await this.client(address).call('computers.share', {
+        const answer = await (await this.client(address)).call('computers.share', {
           params: { orgId: request.organisation.id },
           body: { deviceId: this.kept.deviceId, name: this.computerName(), system: systemOf(process.platform), mayWrite: folders.some((one) => one.write), mayRun: request.mayRun, hours: request.hours },
         })
@@ -409,7 +413,7 @@ export class LocalFolders {
     for (const one of this.kept.untold) {
       try {
         if (this.o.account.address() !== one.address) continue
-        await this.client(one.address).call('computers.stop', { params: { orgId: one.orgId, computerId: one.id } })
+        await (await this.client(one.address)).call('computers.stop', { params: { orgId: one.orgId, computerId: one.id } })
       } catch (error) {
         this.o.log.info(`[local-folders] The platform was not told of the end: ${error instanceof PlatformApiError ? error.code : error instanceof Error ? error.name : 'error'}`)
         // what is refused now is refused later too

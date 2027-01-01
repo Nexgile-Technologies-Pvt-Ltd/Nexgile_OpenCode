@@ -79,7 +79,7 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
   `/mcp` ([Start and follow threads from another AI tool](threads-from-other-tools.md)). Every client may ask for them. They are the API token scopes
   `threads:read` and `threads:write` under another name.
 - `cowork:approve` (CLI-2): say yes or no to what a thread asks to be allowed, as the person. First-party clients only: the program for the terminal
-  asks for it on `/api`, together with the two above ([the cloud from the terminal](../terminal/README.md)). It is no API token scope.
+  asks for it on `/api`, together with the two above ([the cloud from the terminal](../terminal/cloud.md)). It is no API token scope.
 
 `cowork:*` exist only while the switch `cloud.start_outside` is on for anybody: the metadata documents of `/mcp` and of the server name them then, and so does the
 401 of `/mcp` (`scope="…"`), because some clients ask for that alone. The document of `/api` names them and `cowork:approve` while

@@ -8,7 +8,7 @@
  * folder, with a stream (`a.txt:b`) or with the name of a device it is refused, also where it would lead to an allowed place.
  */
 import { posix, win32 } from 'node:path'
-import { COMPUTER_LIMITS } from '@nexgile/platform-client'
+import { COMPUTER_LIMITS } from '@nexgile/platform-client/schemas/computers'
 
 export type PathNo = { no: 'outside'; words: string }
 

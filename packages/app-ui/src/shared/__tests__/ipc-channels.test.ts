@@ -933,6 +933,7 @@ const EXPECTED_CHANNELS: string[] = [
   'terminal:restart',
   'terminal:stop',
   'terminal:write',
+  'terminalProgram:cloudThreads',
   'terminalProgram:folderParts',
   'terminalProgram:handOver',
   'terminalProgram:shell',

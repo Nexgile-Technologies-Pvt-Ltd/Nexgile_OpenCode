@@ -19,6 +19,7 @@ import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 
 const SWITCH = 'cloud.terminal_program'
+const THREADS = 'cloud.start_outside'
 const PROGRAM = fileURLToPath(new URL('../../terminal/src/main.ts', import.meta.url))
 const words = (key: string, values?: Record<string, string | number>) => en(`web.oauth.device.${key}`, values)
 const code = (page: Page) => page.getByLabel(words('label'), { exact: true })
@@ -26,7 +27,7 @@ const goOn = (page: Page) => page.locator('[data-oauth-device-continue]')
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 
 test.use({ orgOwner: freshOwner('terminal') })
-test.afterEach(async ({ org }) => { await setFlag(SWITCH, '--remove-allow-org', org.slug) })
+test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS]) await setFlag(key, '--remove-allow-org', org.slug) })
 
 /** The program on a computer without a browser, with a home folder of its own. */
 class Computer {
@@ -105,12 +106,24 @@ test('the page says how to get the program and how to sign it in', async ({ page
   await expect(command('install')).toHaveText('irm https://code.nexgile.com/install-terminal.ps1 | iex')
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('[data-terminal-system="linux"]')).toBeFocused()
+  // Threads in the cloud have a switch of their own, and no word about them stands here without it
+  await expect(command('begin')).toBeVisible()
+  await expect(command('cloud')).toHaveCount(0)
+  await setFlag(THREADS, '--allow-org', org.slug)
+  await page.reload()
+  await page.locator('[data-terminal-system="linux"]').click()
+  await expect(command('cloud')).toHaveText(/^nexgile cloud run --here /)
   await expectNoSeriousViolations(page)
   await shot(page, 'terminal-page')
   // A phone: the commands scroll inside their boxes, never the page
   await page.setViewportSize({ width: 375, height: 800 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   await shot(page, 'terminal-page-phone')
+  // The guide opens beside it, and shows the examples for build servers
+  const [guide] = await Promise.all([page.waitForEvent('popup'), page.locator('a[href="/guides/terminal-cloud"]').click()])
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Threads in the cloud from the terminal')
+  await expect(guide.locator('pre').filter({ hasText: 'NEXGILE_TOKEN: ${{ secrets.NEXGILE_TOKEN }}' })).toBeVisible()
+  await guide.close()
 })
 
 test('the program signs in with a code that is typed in the browser, and is signed out under Connected apps', async ({ page, signInAs, org, consoleGuard }) => {

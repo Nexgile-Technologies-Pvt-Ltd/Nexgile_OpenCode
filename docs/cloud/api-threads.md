@@ -154,7 +154,7 @@ Each begins with `/api/v1/orgs/:orgId/threads`, where `:orgId` is the id of your
 | `GET /:id/changes` | The files that its branch changes, with the number of lines | `threads:read` |
 | `GET /:id/patch` | The changes as `git apply` takes them, see [below](#changes-that-you-did-not-push) | `threads:read` |
 | `GET /:id/asks` | What it asks to be allowed, such as a command. `mayAnswer` says whether you may answer it | `threads:read` |
-| `POST /:id/asks/:askId` | `answer` is `approve`, `allow_thread` or `deny` | none: only a person who is signed in, in the app or in the terminal with `nexgile` |
+| `POST /:id/asks/:askId` | `answer` is `approve`, `allow_thread` or `deny` | none: only a person who is signed in, in the app or in the terminal with `nexgile cloud watch` |
 | `POST /:id/stop` | Stops it | `threads:write` |
 | `GET /:id/calls` | What was sent to its `callbackUrl`, and what your address answered | `threads:read` |
 

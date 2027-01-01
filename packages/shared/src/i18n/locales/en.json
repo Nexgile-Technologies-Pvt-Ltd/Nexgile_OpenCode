@@ -71120,6 +71120,8 @@
   "web.account.tabs.usage": "Usage",
   "web.account.terminal.begin": "3. Begin in the folder of your code",
   "web.account.terminal.beginText": "The program and the desktop app share their chats, keys and settings on this computer.",
+  "web.account.terminal.cloud": "4. Give it work for the cloud",
+  "web.account.terminal.cloudText": "It works there while your computer is off, with the repository and the branch of your folder. <0>How to watch it, take its change, and use it on a build server</0>.",
   "web.account.terminal.command": "Command",
   "web.account.terminal.copied": "Copied",
   "web.account.terminal.copy": "Copy",

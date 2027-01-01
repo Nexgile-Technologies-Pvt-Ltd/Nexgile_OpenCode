@@ -38,7 +38,7 @@ async function run(words: string, more: Partial<UpdatePlaces> = {}) {
   let out = ''
   const places: UpdatePlaces = { configDir: join(home, 'config'), installed: { kind: 'own', root, version: VERSION }, system: `${process.platform}-${process.arch}`, keysDir: host.keysDir, ...more }
   try {
-    const code = await update(parseArgs(['update', ...words.split(' ').filter(Boolean)]), { out: (text) => { out += `${text}\n` }, note: () => {}, lines: () => {}, cells: 80, isTerminal: false }, places)
+    const code = await update(parseArgs(['update', ...words.split(' ').filter(Boolean)]), { out: (text) => { out += `${text}\n` }, note: () => {}, lines: () => {}, text: () => '', cells: 80, isTerminal: false }, places)
     return { code, out: out.trim(), error: null }
   } catch (error) {
     return { code: null, out: out.trim(), error: (error as Error).message }

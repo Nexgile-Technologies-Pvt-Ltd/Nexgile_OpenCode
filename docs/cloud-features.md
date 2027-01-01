@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1103 channels.
+1104 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 861 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 177 | |
+| Not offered | 178 | |
 
 ### Planned, by issue
 
@@ -2305,7 +2305,7 @@ Works in the cloud:
 
 ### terminalProgram
 
-3 channels: 0 work, 3 not offered.
+4 channels: 0 work, 4 not offered.
 
 Not offered:
 
@@ -2314,6 +2314,7 @@ Not offered:
 | `terminalProgram:shell` | The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace. |
 | `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
 | `terminalProgram:folderParts` | The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1). |
+| `terminalProgram:cloudThreads` | The program for the terminal starts and follows threads in the cloud (CLI-2) with the sign-in of its computer; the web app asks the API itself. |
 
 ### chatToComputer
 

@@ -68,6 +68,7 @@
     "./chat-moves/to-computer": "./src/chat-moves/to-computer.ts",
     "./chat-moves/types": "./src/chat-moves/types.ts",
     "./cloud/config": "./src/cloud/config.ts",
+    "./cloud/threads": "./src/cloud/threads.ts",
     "./cloud/types": "./src/cloud/types.ts",
     "./cloud/work-items": "./src/cloud/work-items.ts",
     "./config/org-ai-connections": "./src/config/org-ai-connections.ts",

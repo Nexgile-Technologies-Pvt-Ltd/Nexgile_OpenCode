@@ -10,7 +10,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { constants, type BigIntStats, type Dirent, linkSync, renameSync } from 'node:fs'
 import { type FileHandle, lstat, mkdir, open, opendir, readlink, realpath, rm } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
-import { COMPUTER_LIMITS } from '@nexgile/platform-client'
+import { COMPUTER_LIMITS } from '@nexgile/platform-client/schemas/computers'
 import type { ComputerDo, ComputerNo, ComputerSaid } from '@nexgile/platform-client/computer-line'
 import { isIn, liesIn, readAsked } from './paths'
 
