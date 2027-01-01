@@ -98,10 +98,15 @@ bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it
 
 The three runs of `eccb8b8e2+` are bad for two reasons, and both are repaired. The first one broke on a number that goes from a customer to the one record that belongs to it. The two after it read the texts of the map that had stood there before them, because what was known of an entry was kept by the count of its changes and not by what it says.
 
+**A small model is not the same twice.** With the program of `c65fddae4` one draft had 26 right numbers and one wrong, and the draft before it 16 and six: it had not seen that several letters are one claim, and three numbers hang on that. Since then it is asked twice which rows are one thing, it is shown the sentence that has the name of the number, and no amount takes the rate of another day than the one that a sentence names. The next three drafts had 24 right numbers each, and one, one and two wrong. All runs stand here, the bad ones too, each with the commit that it measured.
+
 <!-- drafts: written by `bun run map:drafts --write` -->
 
 | Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Numbers | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 2 wrong | 21 of 22 | 8 | 5 | 49 | 444 | 0 | 0.083 | 203.1 | 40 | 175 |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 2 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 10 | 3 | 48 | 402 | 0 | 0.097 | 201.7 | 45 | 175 |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 1 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 9 | 5 | 45 | 419 | 0 | 0.073 | 191.1 | 40 | 175 |
 | 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 25 of 33, 2 wrong | 21 of 22 | 9 | 5 | 44 | 450 | 0 | 0.113 | 264.5 | 41 | 175 |
 | 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 2 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 26 of 33, 1 by another day, 1 wrong | 20 of 22 | 11 | 2 | 49 | 428 | 0 | 0.098 | 228.4 | 42 | 175 |
 | 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 1 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 16 of 33, 6 wrong | 21 of 22 | 6 | 3 | 35 | 400 | 0 | 0.072 | 172.4 | 41 | 175 |
