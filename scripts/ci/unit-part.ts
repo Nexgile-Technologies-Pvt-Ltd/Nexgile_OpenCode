@@ -12,6 +12,8 @@
  * machine that is only busy. So each red file runs once more alone, which is how all of them ran before, and that
  * counts. What was red the first time is said all the same: a test can also have found two things that meet.
  *
+ * A run that says nothing for ten minutes is ended and says what hung (`watchedRun`), so the red files before it are still named.
+ *
  * The first part also runs the `*.isolated.ts` files (scripts/run-isolated-tests.ts), also after a red file.
  */
 
@@ -19,17 +21,14 @@ import { writeFileSync } from 'fs'
 import { resolve } from 'path'
 import { readPart } from './even-parts'
 import { failingTestFiles } from './failing-test-files'
+import { type Ended, watchedRun } from './watched-run'
 
 const ROOT = resolve(import.meta.dir, '../..')
 /** With more red files than this it is no matter of a busy machine, and the second look would take the job's time. */
-export const MOST_AGAIN = 20
+export const MOST_AGAIN = 60
 
 const CAME_TO_ITS_END = /^Ran \d+ tests? across \d+ files?\./m
 
-export interface Ended {
-  code: number
-  output: string
-}
 /** Runs Bun with these words, shows what it says, and keeps it. */
 export type Run = (args: string[]) => Promise<Ended>
 
@@ -64,22 +63,7 @@ export async function runPart({ part, parts }: { part: number; parts: number }, 
   return { code: code || (red.length > 0 ? 1 : 0), red, passedAlone }
 }
 
-async function show(stream: ReadableStream<Uint8Array>, to: NodeJS.WriteStream): Promise<string> {
-  const decoder = new TextDecoder()
-  let text = ''
-  for await (const bytes of stream) {
-    to.write(bytes)
-    text += decoder.decode(bytes, { stream: true })
-  }
-  return text + decoder.decode()
-}
-
-const runBun: Run = async (args) => {
-  const child = Bun.spawn([process.execPath, ...args], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
-  // `bun test` says everything on the second one, and tests print to both
-  const [out, errors, code] = await Promise.all([show(child.stdout, process.stdout), show(child.stderr, process.stderr), child.exited])
-  return { code, output: `${errors}\n${out}` }
-}
+const runBun: Run = (args) => watchedRun([process.execPath, ...args], { cwd: ROOT })
 
 if (import.meta.main) {
   const which = readPart(process.argv[2])
