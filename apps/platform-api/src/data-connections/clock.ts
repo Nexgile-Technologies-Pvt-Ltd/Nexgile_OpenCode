@@ -117,7 +117,7 @@ export async function askByTheClock(env: DataEnv, orgId: string, runId: string, 
   if (page) {
     try {
       outcome = await askForAnswer(env, {
-        orgId, connectionId: page.connection.id, userId: schedule.personId, manages: taken.manages, title: page.title, statement: page.statement, checkStatement: page.checkStatement, look: page.look, noteIds: page.noteIds, isAgain: true, ids: taken.ids,
+        orgId, connectionId: page.connection.id, userId: schedule.personId, manages: taken.manages, title: page.title, statement: page.statement, checkStatement: page.checkStatement, look: page.look, noteIds: page.noteIds, isAgain: true, isForOthers: schedule.goesTo === 'channel', ids: taken.ids,
       }, AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]))
     } catch (error) {
       // the program is being stopped: the next one goes on when this one no longer holds it

@@ -25,6 +25,7 @@ import { type DataEnv, dataEnv, SECRET_LABEL } from './env.ts'
 import { accountOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
 import { noteHandlers, type NoteKit } from './notes-handlers.ts'
 import { pageHandlers } from './pages-handlers.ts'
+import { isAskedState } from './seen.ts'
 import * as store from './store.ts'
 import { connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
 
@@ -214,7 +215,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
         const row = await connectionOf(ctx, tx, params.connectionId)
         const { manages } = viewer(ctx)
         const table = await store.tableByName(tx, row.id, query)
-        if (!table || (!manages && table.state !== 'seen')) throw notThere()
+        if (!table || (!manages && !isAskedState(table.state))) throw notThere()
         return { table: await tableView(tx, row.id, table, manages) }
       }),
     },
@@ -224,12 +225,12 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
         const { question, answer: rows } = await ask(env, {
           orgId: params.orgId, connectionId: params.connectionId, questionId: body.id ?? Bun.randomUUIDv7(), userId: person(ctx), manages: viewer(ctx).manages, workspaceId: null, sessionId: null, title: body.title, statement: body.statement,
         }, ctx.signal)
-        return { question: questionView(question), answer: rows }
+        return { question: questionView(question, viewer(ctx)), answer: rows }
       },
     },
     'data.estimate': {
       authz: read.authz, rateLimit: ASKS, audit: { none: 'it changes nothing: the warehouse says how much a question would read, and nothing is read' },
-      handle: async (ctx, { params, body }) => ({ estimate: await estimate(env, { orgId: params.orgId, connectionId: params.connectionId, userId: person(ctx), manages: viewer(ctx).manages, statement: body.statement }, ctx.signal) }),
+      handle: async (ctx, { params, body }) => ({ estimate: await estimate(env, { orgId: params.orgId, connectionId: params.connectionId, userId: person(ctx), manages: viewer(ctx).manages, workspaceId: null, sessionId: null, statement: body.statement }, ctx.signal) }),
     },
     'data.questions': {
       ...read,
@@ -239,7 +240,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
         // whoever looks after it sees all; the others see what they asked themselves
         const askedBy = who.manages ? query.person : who.userId
         if (askedBy === null) return { items: [], nextCursor: null }
-        return page(await store.pageOfQuestions(tx, { connectionId: row.id, asker: who, limit: query.limit + 1, ...(askedBy ? { askedBy } : {}), ...(query.state ? { state: query.state } : {}), ...(query.query ? { query: query.query } : {}), ...after(query.cursor) }), query.limit)
+        return page(await store.pageOfQuestions(tx, { connectionId: row.id, asker: who, limit: query.limit + 1, ...(askedBy ? { askedBy } : {}), ...(query.state ? { state: query.state } : {}), ...(query.query ? { query: query.query } : {}), ...after(query.cursor) }), query.limit, who)
       }),
     },
     'data.question': {
@@ -249,7 +250,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
         const row = await connectionOf(ctx, tx, params.connectionId)
         const question = await store.questionById(tx, params.questionId)
         if (!question || question.connectionId !== row.id || (!who.manages && question.person.id !== who.userId)) throw notThere()
-        return { question: questionView(question) }
+        return { question: questionView(question, who) }
       }),
     },
     'data.workspaceQuestions': {
@@ -259,7 +260,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
       async handle(ctx, { params, query }) {
         if (!memberAllows(ctx.org!.standing, 'data.ask')) throw new AuthzRefusal('data.ask', 'role', 'forbidden', { target: { workspace_id: params.workspaceId } })
         return inOrg(ctx, params.orgId, 'workspace_questions', async (tx) =>
-          page(await store.pageOfQuestions(tx, { workspaceId: params.workspaceId, asker: viewer(ctx), limit: query.limit + 1, ...(query.sessionId ? { sessionId: query.sessionId } : {}), ...after(query.cursor) }), query.limit))
+          page(await store.pageOfQuestions(tx, { workspaceId: params.workspaceId, asker: viewer(ctx), limit: query.limit + 1, ...(query.sessionId ? { sessionId: query.sessionId } : {}), ...after(query.cursor) }), query.limit, viewer(ctx)))
       },
     },
   }
@@ -268,10 +269,10 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
     const found = questionCursor(cursor)
     return found ? { after: found } : {}
   }
-  function page(found: readonly store.QuestionRow[], limit: number) {
+  function page(found: readonly store.QuestionRow[], limit: number, who: store.Asker) {
     const rows = found.slice(0, limit)
     const last = rows.at(-1)
-    return { items: rows.map((row) => questionView(row, true)), nextCursor: found.length > limit && last ? encodeCursor([last.at.toISOString(), last.id]) : null }
+    return { items: rows.map((row) => questionView(row, who, true)), nextCursor: found.length > limit && last ? encodeCursor([last.at.toISOString(), last.id]) : null }
   }
 
   /**

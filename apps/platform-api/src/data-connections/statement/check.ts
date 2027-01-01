@@ -46,7 +46,12 @@ export interface Shows {
 export type WhyNot = 'not_read' | 'several' | 'writes' | 'hidden_column' | 'no_table' | 'no_column' | 'function' | 'unknown_part' | 'too_long'
 export class StatementRefused extends Error {
   override readonly name = 'StatementRefused'
-  constructor(readonly code: WhyNot, message: string) {
+  constructor(
+    readonly code: WhyNot,
+    message: string,
+    /** With `no_table`: how the table was written. */
+    readonly table: readonly string[] | null = null,
+  ) {
     super(message)
   }
 }
@@ -379,7 +384,7 @@ class Rewriting {
     for (const some of [inSchema(exact), inSchema(ends), exact, ends]) if (some.length === 1) return some[0]!
     const name = written.join('.')
     if (ends.length > 1) return refuse('no_table', `There are several tables with the name ${name}: ${ends.slice(0, 5).map(({ path }) => path.slice(-2).join('.')).join(', ')}. Write the schema too.`)
-    return refuse('no_table', `This connection shows no table ${name}. Look at the list of its tables.`)
+    throw new StatementRefused('no_table', `This connection shows no table ${name}. Look at the list of its tables.`, written)
   }
 
   private whole({ path }: ShownTable): string {

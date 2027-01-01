@@ -48,7 +48,7 @@ export async function readContents(sessions: Pick<DataSessions, 'asking'>, open:
   return { ...found, tables }
 }
 
-type Chosen = Pick<ConnectionRow, 'seen' | 'hidden' | 'trustedViews'>
+type Chosen = Pick<ConnectionRow, 'seen' | 'hidden' | 'trustedViews' | 'rowRules'>
 const withStandings = (tables: ReadContents['tables'], chosen: Chosen): KeptTable[] => {
   const standings = whatIsSeen(tables, chosen)
   return tables.map((table) => ({ ...table, ...standings.get(keyOf(table))! }))

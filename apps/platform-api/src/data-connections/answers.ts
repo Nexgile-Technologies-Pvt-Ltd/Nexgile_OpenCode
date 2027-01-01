@@ -9,12 +9,15 @@ import { type AnswerNote, type AnswerSource, makeAnswer } from '@nexgile/shared/
 import { ask, type Asked } from './ask.ts'
 import type { DataEnv } from './env.ts'
 import { keptNotes } from './notes.ts'
+import { costOf } from './steps.ts'
 
 export interface AskingAnswer {
   orgId: string
   connectionId: string
   userId: string
   manages: boolean
+  /** ACR-5: it goes to others than this person, such as a channel. */
+  isForOthers?: boolean
   title: string
   statement: string
   checkStatement: string | null
@@ -32,14 +35,17 @@ const PLACE_MS = 25_000
 
 const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'time', 'too_many_at_once', 'stopped'])
 const LIMIT: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
-const CLOSED: ReadonlySet<DataReason> = new Set(['hidden_column', 'no_table', 'no_column', 'look_at_view', 'lost_rule', 'no_right'])
+const CLOSED: ReadonlySet<DataReason> = new Set(['hidden_column', 'no_table', 'no_column', 'look_at_view', 'lost_rule', 'no_right', 'rows_not_set', 'rows_no_value', 'rows_nobody', 'rows_others_read', 'rows_own_account'])
 export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (reason === null ? 'other' : AWAY.has(reason) ? 'away' : LIMIT.has(reason) ? 'limit' : CLOSED.has(reason) ? 'closed' : 'other')
 
 const NO_NUMBER = { no_rows: 'The database was asked and gave no row this time, so there is no number.', no_value: 'The database was asked and has no value for this now: for example there is nothing to add up, or nothing to divide by.' } as const
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
-const sourceOf = ({ question, answer }: Asked): AnswerSource | null => answer && {
-  id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: question.readBytes ?? question.statedBytes, usd: question.usd, rows: answer,
+const sourceOf = ({ question, answer }: Asked, manages: boolean): AnswerSource | null => {
+  const { statedBytes, readBytes, usd } = costOf(question, manages)
+  return answer && {
+    id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: readBytes ?? statedBytes, usd, rows: answer,
+  }
 }
 
 /** The notes that an answer went by, in the words and with the writers of today. One that is gone, or that is about a table that may not be seen any more, is left out. */
@@ -51,15 +57,15 @@ export async function notesNow(tx: OrgTx, connectionId: string, ids: readonly st
 
 /** Throws `not_found` when the connection is not open for the person. */
 export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {
-  const { orgId, connectionId, userId, manages, look } = asking
+  const { orgId, connectionId, userId, manages, isForOthers = false, look } = asking
   const { asked = Bun.randomUUIDv7(), checked = Bun.randomUUIDv7() } = asking.ids ?? {}
-  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
+  const one = (questionId: string, statement: string, title: string) => ask(env, { orgId, connectionId, questionId, userId, manages, isForOthers, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: PLACE_MS }, signal)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
   const [first, second] = await Promise.allSettled([one(asked, asking.statement, asking.title), asking.checkStatement === null ? null : one(checked, asking.checkStatement, `${asking.title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`)])
   if (first.status === 'rejected') throw first.reason
   if (second.status === 'rejected') throw second.reason
   for (const answered of [first.value, second.value]) if (answered && answered.question.state !== 'ok') return { no: { why: whyNoAnswer(answered.question.reason), message: answered.question.message ?? '' }, reason: answered.question.reason }
-  const [source, check] = [sourceOf(first.value), second.value === null ? null : sourceOf(second.value)]
+  const [source, check] = [sourceOf(first.value, manages), second.value === null ? null : sourceOf(second.value, manages)]
   if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
   const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, connectionId, asking.noteIds), { name: 'data.answer_notes' })
   const made = makeAnswer({ look, asked: source, checked: check, notes, isAgain: asking.isAgain })
