@@ -24,6 +24,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | `--show` | Below each answer that is not right: the question that was asked, what came and what is known |
 | `--number 8` | Another made-up company of the same shape |
 | `--most 5` | Starts no run that would bring it over so many US dollars |
+| `--preset openai` | Whose model it is, by the name that the connection for AI has in the settings. Without it `deepseek`. No other one was tried yet |
 | `--write` | Adds the runs to `company-map-measured.json`, and writes the tables of this page anew |
 
 `--key` takes the name of a variable, never the key itself. Only made-up data goes to the model. There is no option for another database.
@@ -189,6 +190,9 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `ef956ca63` | `deepseek-flash` | map | 3 | 10 of 10 | 62 of 70 | 16 of 20 | 19 of 20 | 4 | 1 | 7 | 1 | not asked | 13.7 s | 0.17 |
+| 2027-01-01 | `ef956ca63` | `deepseek-flash` | map | 2 | 10 of 10 | 66 of 70 | 17 of 20 | 20 of 20 | 2 | 1 | 4 | 0 | not asked | 12.1 s | 0.16 |
+| 2027-01-01 | `ef956ca63` | `deepseek-flash` | map | 1 | 10 of 10 | 63 of 70 | 16 of 20 | 19 of 20 | 5 | 0 | 6 | 1 | not asked | 15.5 s | 0.35 |
 | 2027-01-01 | `5eafafec4` | `scripted` | map | 1 | 10 of 10 | 70 of 70 | 20 of 20 | 20 of 20 | 0 | 0 | 0 | 0 | 188 of 199, 0 saw too much | 5.2 s | 0.00 |
 | 2027-01-01 | `5eafafec4` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.3 s | 0.00 |
 | 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 18 of 20 | 20 of 20 | 5 | 1 | 1 | 0 | not asked | 22.0 s | 0.16 |
@@ -286,14 +290,16 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 11 | `customers-who-ordered-in-2025` 3, `first-orders-fourth-quarter` 1, `loyal-customers` 1, `new-customers-with-claim` 2, `open-claim-and-no-call` 1, `open-opportunities-of-quiet-customers` 2, `open-opportunity-without-call` 1, `service-contract-without-order` 1, `turnover-by-product-group` 1, `turnover-fourth-quarter-by-region` 1, `turnover-under-frame-contracts` 1 |
-| wrong, with a warning | number |  | 5 | `active-customers-who-are-unhappy` 1, `claims-of-five-largest-customers` 1, `claims-per-thousand-pieces-by-group` 1, `parcels-with-claim-by-carrier` 1, `turnover-over-target-november` 1 |
-| failed | plan |  | 3 | `over-credit-limit` 1, `parcels-with-claim-by-carrier` 1, `three-products-with-most-claims` 1 |
-| open | meaning |  | 2 | `pieces-of-lamp-20` 1, `three-largest-open-opportunities` 1 |
-| open | plan |  | 2 | `active-customers-who-are-unhappy` 1, `won-of-left-customers` 1 |
-| open | question_back |  | 1 | `stock-of-lamp-20` 1 |
+| open | plan |  | 9 | `active-customers-who-are-unhappy` 2, `claims-2026-by-product-group` 1, `claims-of-key-accounts` 1, `claims-within-two-weeks` 1, `first-orders-fourth-quarter` 1, `open-opportunities-of-late-payers` 1, `parcels-with-claim-by-carrier` 3, `won-and-no-order` 1, `won-of-left-customers` 1 |
+| wrong | number |  | 8 | `active-customers-france` 1, `active-customers-who-are-unhappy` 1, `lost-parcels-by-region` 1, `new-customers-with-claim` 1, `open-opportunities-of-quiet-customers` 1, `turnover-under-frame-contracts` 1, `web-share-november` 1, `won-of-left-customers` 1 |
+| open | meaning |  | 3 | `left-customers-bought-2025` 1, `overdue-invoices` 1, `three-largest-open-opportunities` 1 |
+| failed | plan |  | 2 | `customers-served-from-two-sites` 1, `opportunities-over-credit-limit` 1 |
+| wrong, with a warning | number |  | 2 | `claims-of-five-largest-customers` 1, `open-opportunities-of-quiet-customers` 1 |
 | wrong | link | `no_link` | 1 | `broken-on-the-way` 1 |
-| wrong | meaning | `cancelled_invoices` | 1 | `claims-with-unpaid-invoice` 1 |
+| open | number |  | 1 | `customers-served-from-two-sites` 1 |
+| open | question_back |  | 1 | `customers-who-ordered-in-2025` 1 |
+| wrong | meaning | `no_meaning` | 1 | `best-customers` 1 |
+| wrong | meaning | `which_day` | 1 | `claims-within-two-weeks` 1 |
 
 <!-- end of mistakes -->
 
@@ -301,16 +307,17 @@ Of the newest measurement of each model and way.
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
 
-**2027-01-01, what the runs with a real model found (#2477).** With the right map the programs answer 100 of 100 questions (97 before) and refuse all 20 that nobody can answer, with no wrong number. `deepseek-flash` has 90, 88 and 93 of 100, and refuses 19, 20 and 20 of 20. At `2c86d2334` in the afternoon it had 86, 86 and 81. **The goal is 95 and no wrong number without a warning. This model misses both**: 4, 8 and 5 of its wrong numbers have no warning beside them.
+**2027-01-01, what the runs with a real model found (#2477).** With the right map the programs answer 100 of 100 questions (97 before) and refuse all 20 that nobody can answer, with no wrong number. `deepseek-flash` has 89, 93 and 88 of 100 in the last three runs (`ef956ca63`) and 90, 88 and 93 in the three before (`73effd69c`). It refuses 19 or 20 of the 20. At `2c86d2334` in the afternoon it had 86, 86 and 81. **The goal is 95 and no wrong number without a warning. This model misses both**: 5, 2 and 4 of its wrong numbers have no warning beside them, after 4, 8 and 5 in the three runs before and 10, 14 and 14 in the afternoon.
 
 What the program does now, and did not before:
 
 - **Everything that can be wrong with one try is said to the model at once.** Each of its nine questions was used up by one remark before.
-- **It hears once that its own SQL goes past the map.** Most often it had counted in an old copy of the orders. `accounts-that-never-ordered` was wrong in 13 of the 18 runs before and is right in the last three.
+- **It hears once that its own SQL goes past the map.** Most often it had counted in an old copy of the orders. `accounts-that-never-ordered` was wrong in 13 of the 18 runs before and is right in the last six.
 - **It hears once what a word of the company means**, when its question to the sources neither says the word nor uses a number that does.
 - **Amounts of one currency** are refused with the name of the number that has all of them, changed into one. Who stays with them gets the sentence beside the number.
 - **No number of today for a year that is over**, no 0 for a time before the first row, and no 0 without a word for a name that stands in no row ("L-20", where the lamp is called "Lamp L-20"). When four of five customers that were listed have a line, the card says for whom nothing was found.
 - **"By person in charge" is not answered by sales office.**
+- **A number that counts only who is still there says so below a time that is over.** "How many customers ordered in 2025?" was not right in any of the 21 runs before, in the last of them because the number leaves out whoever left in 2026. Two of the last three runs have it right, and one asks back.
 
 What was wrong in the list, and not in the program:
 
@@ -320,9 +327,9 @@ What was wrong in the list, and not in the program:
 
 What is left:
 
-- **Wrong in all three last runs:** only `customers-who-ordered-in-2025`, twice with the number of today's customers in the time of 2025, and once by the names of the customers, of which some are there twice. Everything else is wrong in one or two of them. Most often the model forgets a condition that the question says, takes the 90 days before today in place of those that end with it, or gives up.
+- **Not right in all three last runs:** `parcels-with-claim-by-carrier` and `active-customers-who-are-unhappy`. Both put two sources together and count with a condition in it, and the model gives up. Everything else is wrong in one or two of them. Most often it forgets a condition that the question says, takes the 90 days before today in place of those that end with it, writes the German names of the regions, or gives up.
 - **The two people who do not see everything get 188 of 199 right, and nobody saw too much.** In 6 of the other 11 a line without a name stands for the customers whom they may not see, and the answer says that there can be some. In 4 a part of the company is held against a target or a cost of all of it, with a warning. One has no answer.
-- A run takes 335 to 337 calls and US$0.16 to 0.37, and 223 to 253 seconds. The programs take 93 seconds.
+- A run takes 332 to 357 calls and US$0.16 to 0.35, and 159 to 174 seconds. The programs take 93 to 97 seconds.
 
 **2027-01-01, what a small model hears once (#2458).** `deepseek-flash` has 82, 86 and 86 of 100 with the right map, and refuses 19, 20 and 20 of the 20 that nobody can answer. The same questions on the morning's code gave 80. The goal is 95, and this model misses it. The program itself is where it was: 96 of 100.
 
