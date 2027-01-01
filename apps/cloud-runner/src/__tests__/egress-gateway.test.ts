@@ -155,6 +155,7 @@ describe('addresses after resolution', () => {
     ['127.1.2.3', 'private_address'], ['0.0.0.0', 'private_address'], ['169.254.1.1', 'private_address'], ['224.0.0.1', 'private_address'],
     ['255.255.255.255', 'private_address'], ['198.18.0.1', 'private_address'],
     ['169.254.169.254', 'metadata'], ['169.254.170.2', 'metadata'], ['100.100.100.200', 'metadata'], ['fd00:ec2::254', 'metadata'],
+    ['168.63.129.16', 'metadata'], ['::ffff:168.63.129.16', 'metadata'], ['64:ff9b::a83f:8110', 'metadata'], ['168.63.129.15', null], ['168.63.129.17', null], ['fd20:ce::254', 'metadata'],
     ['::1', 'private_address'], ['::', 'private_address'], ['fd00::1', 'private_address'], ['fc00::1', 'private_address'], ['fe80::1', 'private_address'],
     ['fe80::1%eth0', 'private_address'], ['fec0::1', 'private_address'], ['ff02::1', 'private_address'],
     ['::ffff:10.0.0.1', 'private_address'], ['::ffff:a00:1', 'private_address'], ['::ffff:169.254.169.254', 'metadata'], ['::ffff:8.8.8.8', null],

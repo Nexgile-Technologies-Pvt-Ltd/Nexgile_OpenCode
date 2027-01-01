@@ -221,7 +221,8 @@ configuration lines do.
   forms that carry an IPv4 address (`::ffff:a.b.c.d`, `::a.b.c.d`, `::ffff:0:a.b.c.d`, `64:ff9b::/96`,
   `2002::/16`) are judged by that address.
 - Cloud metadata services (reason `metadata`): `169.254.169.254`, `169.254.170.2`, `169.254.170.23`,
-  `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`.
+  `100.100.100.200`, `168.63.129.16` (a public address that gives a machine on Azure its settings and certificates),
+  `fd00:ec2::254`, `fd00:ec2::23` and `fd20:ce::254`.
 
 A name with one such address among several is refused. There are two exceptions, and neither lets a metadata
 address through:

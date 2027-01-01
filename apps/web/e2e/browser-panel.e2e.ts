@@ -43,6 +43,7 @@ import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { COWORK_PARTS_ON } from './support/parts.ts'
 import { orgsGoneElsewhere } from './support/people.ts'
 import { drawnAt, giveBack, GUIDE_REFUSAL, inPage, liveView, newChat, openPanel, openWithAddressBar, pagePointOf, screenPointOf, serveInRunner, sessionBrowserId, takeOver, type Target, terminalLines, terminalToggle, togglePanel, toolResults } from './support/live-view.ts'
 import { rescueCutLoads } from './support/load.ts'
@@ -553,12 +554,18 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await expectNoSeriousViolations(v, { include: '[data-browser-panel]' })
       await shot(v, 'browser-panel-viewer')
 
-      // The terminal: the owner's output, read only; no Clear, Restart or End, and the viewer's keys go nowhere
+      // The terminal: read only; no Clear, Restart or End, and the viewer's keys go nowhere. It shows the owner's output, and where people can have secrets of
+      // their own (CTL-8) that there is none for everybody: what somebody has in their own terminal is shown to them alone
+      const sees = async (when: string) => {
+        if (!COWORK_PARTS_ON) return expect.poll(() => terminalLines(v), { timeout: 15_000, message: when }).toContain('viewer-reads-42')
+        await expect(v.locator('[data-terminal-none]'), when).toHaveText(en('cloud.terminal.noneShared'), { timeout: 15_000 })
+        await holds(async () => (await terminalLines(v)).some(line => line.includes('viewer-reads')), false, 2_000, 'the owner\'s lines in the viewer\'s terminal')
+      }
       await terminalToggle(v).click()
       await expect(v.locator('[data-terminal-view-only]')).toHaveText(en('cloud.terminal.viewOnly'), { timeout: 30_000 })
-      await expect.poll(() => terminalLines(v), { timeout: 15_000, message: 'the owner\'s output in the viewer\'s terminal' }).toContain('viewer-reads-42')
+      await sees('the owner\'s output in the viewer\'s terminal')
       for (const key of ['terminal.clear', 'terminal.restart', 'terminal.kill']) await expect(v.getByRole('button', { name: en(key), exact: true })).toHaveCount(0)
-      await v.locator('[data-terminal-view]').first().click()
+      await v.locator(COWORK_PARTS_ON ? '[data-terminal-none]' : '[data-terminal-view]').first().click()
       await v.keyboard.type('echo typed-by-viewer')
       await v.keyboard.press('Enter')
       const changing = () => viewer.log.requests.filter(r => /^terminal:(open|write|resize|restart|close|stop)$/.test(r.channel)).length
@@ -586,7 +593,7 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await terminalToggle(v).click()
       await expect(v.locator('[data-terminal]')).toHaveCount(0)
       await terminalToggle(v).click()
-      await expect.poll(() => terminalLines(v), { timeout: 15_000, message: 'the output once the terminal shows again' }).toContain('viewer-reads-42')
+      await sees('the output once the terminal shows again')
       expect(viewer.log.closes.filter(code => code >= 4000)).toEqual([])
     } finally {
       await leave([viewer])

@@ -70,6 +70,7 @@ const V4_LOCAL: ReadonlyArray<readonly [number, number]> = [
 const V4_PRIVATE: ReadonlyArray<readonly [number, number]> = [
   [v4('10.0.0.0'), 8],
   [v4('100.64.0.0'), 10], // carrier-grade NAT
+  [v4('168.63.129.16'), 32], // what gives a machine on Azure its settings and certificates
   [v4('169.254.0.0'), 16], // link-local, the cloud metadata address
   [v4('172.16.0.0'), 12],
   [v4('192.0.0.0'), 24], // IETF protocol assignments

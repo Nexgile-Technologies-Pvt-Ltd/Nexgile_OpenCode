@@ -73,11 +73,12 @@ locals {
   gateway_labels     = { "app.kubernetes.io/name" = "nexgile-egress-gateway" }
 
   # Refused to the egress gateway besides the contract's ranges: every pod
-  # (Azure CNI Overlay gives all of them one range, other runners included)
-  # and the cluster's services.
+  # (Azure CNI Overlay gives all of them one range, other runners included),
+  # the cluster's services, and 168.63.129.16, a public address where a machine
+  # on Azure gets its settings and certificates.
   gateway_denied = distinct(concat(
     [for c in local.network_rules.egress_denied_cidrs : c if !strcontains(c, ":")],
-    [local.pod_cidr, local.svc_cidr],
+    [local.pod_cidr, local.svc_cidr, "168.63.129.16/32"],
   ))
 }
 

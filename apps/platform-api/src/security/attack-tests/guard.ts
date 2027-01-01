@@ -16,6 +16,7 @@
  */
 import { isIP } from 'node:net'
 import { blockedRange } from '../../http/safe-fetch.ts'
+import { METADATA } from './proof.ts'
 
 /** What takes something away for good: never asked for, not with GET either, because many an old app deletes at a link. In one word with what it takes (`deleteuser`) it is the same. */
 const DESTROYS = /^(?:delete|destroy|wipe|purge|truncate|erase|expunge|shutdown)/
@@ -51,8 +52,6 @@ const COMMAND = new RegExp(
   'i',
 )
 
-/** Cloud metadata services, as in proof.ts: a run never points the target at one. */
-const METADATA = new Set(['169.254.169.254', '100.100.100.200', 'fd00:ec2::254'])
 const IPV4 = /(?:\d{1,3}\.){3}\d{1,3}/g
 /** Names of the inside: loopback and the common cloud-metadata names. */
 const INSIDE_NAME = /(?:^|[^a-z0-9.])(?:localhost|metadata\.google\.internal|metadata\.goog|metadata)(?:[^a-z0-9.]|$)/i

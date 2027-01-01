@@ -5,7 +5,7 @@
  * - `https:` only, and no user name or password in the URL.
  * - The host is resolved (`dns.promises.lookup(host, { all: true })`, or the IP literal itself), and the call is
  *   refused when **any** address is loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local
- *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
+ *   (169.254.0.0/16, the metadata address included), Azure's 168.63.129.16, unspecified, multicast or reserved, an IPv6 unique-local,
  *   link-local, loopback or multicast address, or an IPv6 address that carries one of these (mapped, NAT64, 6to4), unless it is inside one of
  *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments), or of those that the installation allows for calls of this
  *   kind (`out`; `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for the programs that people connect, CTL-10).
@@ -108,6 +108,8 @@ const BLOCKED_V4: ReadonlyArray<readonly [string, number, string]> = [
   ['10.0.0.0', 8, 'private'],
   ['100.64.0.0', 10, 'carrier-grade-nat'],
   ['127.0.0.0', 8, 'loopback'],
+  // A public address that only machines on Azure reach: it gives a machine its settings and certificates
+  ['168.63.129.16', 32, 'cloud-metadata'],
   ['169.254.0.0', 16, 'link-local'],
   ['172.16.0.0', 12, 'private'],
   ['192.0.0.0', 24, 'reserved'],

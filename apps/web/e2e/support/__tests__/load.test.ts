@@ -63,6 +63,17 @@ describe('gotoReady', () => {
     expect(emitter.listenerCount('requestfailed')).toBe(0)
   })
 
+  it('does first what has to come before another load, and nothing of it before the first one', async () => {
+    const order: string[] = []
+    const { page, visited } = standIn([
+      p => { order.push('first'); p.emit('requestfailed', failed('http://localhost:5180/src/main.tsx', NETWORK_CHANGED)) },
+      () => { order.push('second') },
+    ])
+    await gotoReady(page, '/api/v1/auth/sign-in', async () => {}, { log, beforeAgain: async () => { order.push('leaves') } })
+    expect(order).toEqual(['first', 'leaves', 'second'])
+    expect(visited).toHaveLength(2)
+  })
+
   it("loads again when Safari's engine has no answer for the page; one that was answered may take longer, and another browser waits", async () => {
     const never = () => new Promise<null>(() => {})
     const answer = { request: () => ({ isNavigationRequest: () => true }), frame: () => 'main' }

@@ -129,6 +129,8 @@ export interface GotoReadyOptions {
   reloads?: number
   /** How long Safari's engine has for the answer to the page itself (default 30 s). */
   unansweredMs?: number
+  /** Comes before each load after the first: what the page is still asking would meet what the next load changes. */
+  beforeAgain?: () => Promise<unknown>
   /** Where a new load is announced (default `console.log`). */
   log?: (line: string) => void
 }
@@ -160,6 +162,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
       moduleCut = false
       let documentCut = false
       try {
+        if (load > 0) await options.beforeAgain?.()
         await gotoAnswered(page, url, options.unansweredMs ?? UNANSWERED_MS)
         await ready()
         // Without one of its modules the page may show the shell's "This page could not be loaded", which has a heading too
