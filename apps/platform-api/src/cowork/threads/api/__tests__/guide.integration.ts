@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { CLOCK_ENV } from '../../../../../test/helpers/process.ts'
 import { BASE } from '../../../../../test/helpers/two-orgs.ts'
 import { WORK_JOB } from '../../service.ts'
 import { apiWorld, type ApiWorld, type Token } from './world.ts'
@@ -51,7 +52,7 @@ afterAll(async () => {
 
 /** What a program needs of the machine, and nothing of this process: no proxy between it and the port. */
 const env = (more: Record<string, string>): Record<string, string> => ({
-  PATH: process.env.PATH ?? '', HOME: folder, NEXGILE_API: `http://127.0.0.1:${server.port}/api/v1`, NEXGILE_ORG: T.A, NEXGILE_TOKEN: ravi.token, ...more,
+  PATH: process.env.PATH ?? '', HOME: folder, NEXGILE_API: `http://127.0.0.1:${server.port}/api/v1`, NEXGILE_ORG: T.A, NEXGILE_TOKEN: ravi.token, ...CLOCK_ENV, ...more,
 })
 async function run(command: string[], o: { env?: Record<string, string>; answer?: string } = {}): Promise<{ code: number; out: string; err: string }> {
   const child = Bun.spawn(command, { cwd: folder, env: env(o.env ?? {}), stdin: o.answer ? new Blob([`${o.answer}\n`]) : 'ignore', stdout: 'pipe', stderr: 'pipe' })

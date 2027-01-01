@@ -14,8 +14,8 @@
  * anything. And the product does things by the calendar: months of 28 days, a day that is 23 hours long.
  *
  * It needs Linux and a C compiler (`cc`): the clock is a small library in front of both programs (on-another-day/clock.c).
- * What a test starts as a program of its own with a short environment has today's clock: tests that kill a whole service
- * can fail for that reason alone. The times of files are today's, too.
+ * What a test starts as a program of its own with a short environment has today's clock, unless the test passes it on
+ * (CLOCK_ENV of apps/platform-api/test/helpers/process.ts). The times of files are today's, too.
  */
 import { spawnSync } from 'node:child_process'
 import { chownSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

@@ -3372,8 +3372,10 @@ Sunday, the first day of a year, and the two nights when the clock jumps.
 
 - Only the time of day moves: a wait takes as long as it did, and the time limits of PostgreSQL hold. (Under `faketime`
   PostgreSQL never ends a statement at its `statement_timeout`.)
-- What a test starts as a program of its own with a short environment has today's clock. So the tests that kill a
-  whole service (`*-killed.integration.ts`) can fail for that reason alone. The times of files are today's as well.
+- What a test starts as a program of its own with a short environment has today's clock, unless the test passes
+  `CLOCK_ENV` on (`apps/platform-api/test/helpers/process.ts`; `spawnPlatform` does it, so a whole service that is
+  killed and started again has the same day). The made-up hosted Runtimes of Studio do not get it: their tests can fail
+  for that reason alone. The times of files are today's as well.
 
 A test that names a day turns red by itself once that day is over, on a morning when nobody changed anything. So:
 

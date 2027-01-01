@@ -22,6 +22,11 @@ export interface PlatformProcess {
   kill(signal?: NodeJS.Signals): void
 }
 
+/** The clock of `bun run test:day`, for a program that gets an environment of its own. Empty on every other run. */
+export const CLOCK_ENV: Record<string, string> = process.env.CLOCK_AHEAD_SECONDS && process.env.LD_PRELOAD
+  ? { LD_PRELOAD: process.env.LD_PRELOAD, CLOCK_AHEAD_SECONDS: process.env.CLOCK_AHEAD_SECONDS }
+  : {}
+
 /** Where nothing listens: the fixture's fake Db never connects to it. */
 export const DUMMY_DATABASE_URL = 'postgres://unit-test@127.0.0.1:1/unit_test'
 
@@ -55,7 +60,7 @@ export function baseEnv(extra: Record<string, string> = {}): Record<string, stri
 }
 
 export function spawnPlatform(cmd: string[], options: { cwd?: string; env?: Record<string, string> } = {}): PlatformProcess {
-  const proc = Bun.spawn(cmd, { cwd: options.cwd ?? APP_DIR, env: options.env ?? baseEnv(), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawn(cmd, { cwd: options.cwd ?? APP_DIR, env: { ...(options.env ?? baseEnv()), ...CLOCK_ENV }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
   const lines: string[] = []
   guardText('process', () => lines)
   const listeners: Array<() => void> = []
