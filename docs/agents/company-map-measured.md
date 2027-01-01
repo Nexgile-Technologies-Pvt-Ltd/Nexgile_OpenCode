@@ -389,7 +389,7 @@ So a question in another language costs about two of 30 right answers, with this
 
 What the program does now, and did not before:
 
-- **A number of the question is known however it is written**: "15,000", "15.000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख". The model was refused the 15000 in its own query before, because nobody had said it. That held in English too.
+- **A number of the question is known however it is written**: "15,000", "15.000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख". The 15000 in what the model wrote for the database was refused before, because nobody had said it. That held in English too.
 - **The time below an answer is in the language of the question**, and is written by the program: "2026年12月", "ديسمبر ٢٠٢٦". Under Japanese and Hindi questions stood German months now and then.
 - **The model looks into the map by words**, and hears which words the company has explained, because no word of the question stands in an English map. With a map of which only 5,000 letters are told, 8 of 8 Japanese questions were right.
 - **A column that is only called `turnover_2022` is no time.** The number of all years passed as the one of 2022.
