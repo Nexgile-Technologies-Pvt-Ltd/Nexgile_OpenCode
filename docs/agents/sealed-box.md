@@ -8,7 +8,7 @@ Without a service that makes boxes, code is refused. The one other way is [an ac
 
 | In the box | |
 | --- | --- |
-| Languages | Python 3.12 and JavaScript (Node.js 22) |
+| Languages | Python 3.12 and JavaScript (Node.js 24) |
 | Folder | It starts in a folder with the files of its call. Every file that is new or changed at its end comes back, also from folders in it. A link does not |
 | Output | What it prints, and its errors |
 | Network | None. When the call names sites, it reaches those by `https` and `http`, and nothing else |

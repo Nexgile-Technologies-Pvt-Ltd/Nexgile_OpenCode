@@ -291,7 +291,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
       - name: Check the package
         run: node tools/nexgile-agents.mjs check my-agent
       - name: Pack it

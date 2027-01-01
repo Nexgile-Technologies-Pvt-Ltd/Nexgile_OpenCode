@@ -652,7 +652,7 @@ const STEP_SCHEMAS = [
   z
     .strictObject({
       ...head('script'),
-      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22.'),
+      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24.'),
       script: IdSchema.describe('A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result.'),
       input: ObjectDataSchema.describe('The shape of what the script gets. Without it, it gets nothing.').optional(),
       with: withSchema,

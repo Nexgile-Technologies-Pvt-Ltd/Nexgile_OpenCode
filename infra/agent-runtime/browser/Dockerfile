@@ -9,7 +9,7 @@
 #
 # Behind a TLS-inspecting proxy: docker build --secret id=extra_ca,src=/path/to/ca.pem …
 
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS driver
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS driver
 # What the repository has too, and the digest of its package at https://www.npmjs.com/package/playwright-core
 ARG PLAYWRIGHT_VERSION=1.63.0
 ARG PLAYWRIGHT_SHA512=rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==
@@ -29,7 +29,7 @@ COPY LICENSE NOTICE TRADEMARK.md /licenses/
 COPY infra/agent-runtime/browser/notices.mjs ./
 RUN node notices.mjs /usr/local/LICENSE /box/node_modules /licenses/THIRD_PARTY_LICENSES.txt
 
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 # libnss3-tools: a company whose proxy looks into every line has a certificate authority of its own, and Chromium learns of it there.
 # The fonts: letters of Latin, Greek and Cyrillic, of Chinese, Japanese and Korean, and signs, so that a picture shows what stands on a page
 RUN set -eu; \
