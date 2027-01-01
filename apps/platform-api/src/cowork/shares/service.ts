@@ -314,7 +314,8 @@ async function entriesNow(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
     const waiting = place.can === 'write' ? await waitingWords(tx, deps.keys, { chatId: chat.id, userId: by.userId }) : []
     const { n, total, isAwake, isWhole, entries } = copy
     const rest = {
-      share, isAwake,
+      // read together with `n`: the title of before with the messages of now would be told once more, as a change
+      share: { ...share, title: copy.title }, isAwake,
       waiting: waiting.map(({ id, text, at }) => ({ id, text, at: at.toISOString() })),
       wakers: waiting.length > 0 && !isAwake ? await wakersOf(tx, chat.workspaceId) : [],
     }
