@@ -16,6 +16,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
 import { closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsOfNumber, sourceNames, tablesOfNumber, type Node } from './needs.ts'
+import { newVersion } from './quality/gate-store.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
 export type CompanyEntry = Omit<MapEntry, 'kind'> & { kind: CompanyMapKind }
@@ -138,7 +139,20 @@ export async function endWrite(tx: OrgTx, write: Write, { by, decision, entries,
   if (!write.isVersion) return null
   await tx.named('company_map.new_version')`
     insert into company_map_versions (org_id, version, decision, made_by, made_at, entries, note) values (${tx.orgId}, ${write.version}, ${decision}, ${by}, ${write.at}, ${entries}, ${note})`
+  const [said] = await tx.named('company_map.says_new')<{ isNew: boolean }>`select exists (select 1 from company_map_texts where org_id = ${tx.orgId} and from_version = ${write.version} and state = 'approved') as "isNew"`
+  await newVersion(tx, { version: write.version, at: write.at, by, saysNew: said!.isNew })
   return write.version
+}
+
+/**
+ * The version that answers come out of (PRV-2, quality/gate.ts): the newest one, or the one before it while that waits to be measured, or came out worse. `waits`: a newer one is there. Whoever gives
+ * an answer takes this one, and whoever shows the map or writes in it takes `readHead`.
+ */
+export async function headThatCounts(tx: OrgTx): Promise<Pick<MapHead, 'version' | 'versionAt'> & { waits: boolean }> {
+  const [head] = await tx.named('company_map.head_that_counts')<{ version: number; versionAt: Date | null; waits: boolean }>`
+    select case when g.org_id is null then m.version else g.counts_version end as version, case when g.org_id is null then m.version_at else v.made_at end as "versionAt", g.org_id is not null as waits
+    from company_maps m left join company_map_gates g on g.org_id = m.org_id and g.counts_version < m.version left join company_map_versions v on v.org_id = m.org_id and v.version = g.counts_version where m.org_id = ${tx.orgId}`
+  return head ? { ...head } : { version: 0, versionAt: null, waits: false }
 }
 
 /** A version as somebody gets it. Its number only for who sees all of them: for anybody else the gaps would say how often something changed that is not for them. */
@@ -485,19 +499,29 @@ export async function readText(tx: OrgTx, { kind, id }: CompanyMapKey, open?: Op
 
 /**
  * The same for several, or for all. `today`: only those that count on this day. `version`: what counted in this version of the map, so that what belongs to one number is read, also while
- * somebody approves. `sources`: only those that rest on one of them, by themselves or through an entry that they name.
+ * somebody approves. `stillCounts`: of an earlier version only what may still give numbers today. A newer version that waits is not in force, and what it stops is stopped all the same: an entry that
+ * was outdated since then, and one that somebody took out by itself. `sources`: only those that rest on one of them, by themselves or through an entry that they name.
  */
-export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number } = {}): Promise<TextRow[]> {
+export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version, stillCounts = false }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number; stillCounts?: boolean } = {}): Promise<TextRow[]> {
   if (keys?.length === 0) return []
   const rows = await tx.named('company_map.texts')<TextDbRow>`
     select ${textsWith(tx)} where t.org_id = ${tx.orgId} and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)}
       and ${version === undefined ? tx.fragment`t.to_version is null` : tx.fragment`t.from_version <= ${version} and (t.to_version is null or t.to_version > ${version})`}
+      and ${stillCounts && version !== undefined ? isNotStopped(tx, version) : tx.fragment`true`}
       and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`t`)} and ${kinds === null ? tx.fragment`true` : tx.fragment`t.kind = any(${textList(tx, kinds)})`}
       and ${sources === null ? tx.fragment`true` : tx.fragment`exists (select 1 from unnest(t.needs) condition where string_to_array(condition, '|') && ${textList(tx, sources)})`}
       and ${today === undefined ? tx.fragment`true` : tx.fragment`t.state = 'approved' and coalesce(t.valid_from <= ${today}::date, true) and coalesce(t.valid_until >= ${today}::date, true)`}
     order by t.kind, t.entry_id`
   return rows.map(fromText)
 }
+
+/** `t` counted in this version, and was not stopped since: no later text of it was outdated, and it did not end in a version that says nothing new. */
+const isNotStopped = (tx: OrgTx, version: number): SqlFragment => tx.fragment`not exists (
+  select 1 from company_map_texts later where later.org_id = t.org_id and later.kind = t.kind and later.entry_id = t.entry_id and later.from_version > ${version} and later.state = 'outdated')
+  and not exists (
+    select 1 from company_map_texts ended where ended.org_id = t.org_id and ended.kind = t.kind and ended.entry_id = t.entry_id and ended.to_version > ${version}
+      and not exists (select 1 from company_map_texts next where next.org_id = t.org_id and next.kind = t.kind and next.entry_id = t.entry_id and next.from_version >= ended.to_version)
+      and not exists (select 1 from company_map_texts said where said.org_id = t.org_id and said.from_version = ended.to_version and said.state = 'approved'))`
 
 const dayIn = (valid: unknown, side: 'from' | 'until'): string | null => {
   const day = isGroup(valid) ? valid[side] : null

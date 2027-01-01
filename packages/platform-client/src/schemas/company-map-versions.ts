@@ -48,8 +48,11 @@ export const COMPANY_MAP_VERSION_MADE = ['approve', 'change', 'stop', 'outdated'
 
 export const CompanyMapVersion = z.strictObject({
   version: CompanyMapVersionMark,
-  /** It is the one that counts now. */
+  /** It is the newest one that the caller knows of. Somebody goes back from it. */
   isNow: z.boolean(),
+  /** Answers come out of it now: of the newest one, or of the one before while that `waits` to be measured, or came out worse (PRV-2). */
+  counts: z.boolean(),
+  waits: z.boolean(),
   made: z.enum(COMPANY_MAP_VERSION_MADE),
   /** Null: no person did it, or their account was deleted. */
   by: StudioPerson.nullable(),
@@ -172,6 +175,8 @@ export type CompanyMapBack = z.input<typeof CompanyMapBack>
 export const CompanyMapWentBack = z.strictObject({
   /** Null: everything was as it was then. */
   version: CompanyMapVersionMark.nullable(),
+  /** It is measured before it counts (PRV-2). */
+  waits: z.boolean(),
   total: z.record(z.enum(COMPANY_MAP_BECAME), Count),
 })
 export type CompanyMapWentBack = z.infer<typeof CompanyMapWentBack>

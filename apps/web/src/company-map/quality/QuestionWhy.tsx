@@ -52,7 +52,7 @@ export function QuestionWhy({ client, org: { orgId, slug }, question, mayWrite, 
   })
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-sunken p-3 sm:p-4" data-question-why={last?.verdict ?? 'not_measured'}>
-      <p className="text-label wrap-anywhere" data-why-words="">{last === null ? t('companyMap.quality.why.notMeasured') : last.isOld ? t('companyMap.quality.why.old') : whyWords(question, t)}</p>
+      <p className="text-label wrap-anywhere" data-why-words="">{last === null ? t('companyMap.quality.why.notMeasured') : last.isOld ? t('companyMap.quality.why.old') : [whyWords(question, t), ...(last.isWorse ? [t('companyMap.quality.wasRight')] : [])].join(' ')}</p>
       <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-label">
         <dt className="text-secondary">{t('companyMap.quality.column.known')}</dt>
         <dd className="min-w-0 wrap-anywhere" data-known="">

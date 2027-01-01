@@ -56,14 +56,14 @@ async function tablesFor(tx: OrgTx, row: store.ConnectionRow, notes: readonly Ke
 }
 
 /** Every source that this person may ask now. `waiting`: open for them, and nobody can ask it yet. */
-export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: Date): Promise<{ sources: Source[]; waiting: number }> {
+export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: Date, mapAt?: string): Promise<{ sources: Source[]; waiting: number }> {
   const rows = await store.connectionsFor(tx, asker)
   const ready = rows.filter(isReady)
   const today = await store.readToday(tx, ready.map(({ id }) => id), asker.userId, at)
   const words = wordsOf(question)
   const sources: Source[] = []
   // nobody comes here without the switch of the map
-  const map = ready.length === 0 ? null : await mapFor(tx, true, asker.userId, at, asker.readers)
+  const map = ready.length === 0 ? null : await mapFor(tx, true, asker.userId, at, asker.readers, mapAt)
   for (const row of ready) {
     const notes = await meaningsOn(tx, map, row.id)
     const { seconds, rows: most, bytes, personDayBytes: dayBytes } = row.limits

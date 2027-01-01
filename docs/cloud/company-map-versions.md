@@ -71,6 +71,12 @@ A place works with what counts now, or with one version, such as an answer that 
 
 The name of a place is asked for when somebody looks, so one that was renamed has its new name, and one that is gone is in no list.
 
+## A version that does not count yet
+
+Where the map has questions with known answers, a new version is measured before answers come out of it
+([before something new counts](company-map-quality.md#before-something-new-counts)). Until then it stands in the list as "does not count yet", and "counts now" stands at the one before it. It can be
+compared and gone back from like any other. Who uses an entry hears of the change when the version counts.
+
 ## Who hears of a change
 
 Who uses an entry hears of a change that alters numbers: once, in the app, and by email when they turn that on for "Something that you use changed in the company map". The message names the entry, what became of it, up to three of their places, and leads to the two versions beside each other.

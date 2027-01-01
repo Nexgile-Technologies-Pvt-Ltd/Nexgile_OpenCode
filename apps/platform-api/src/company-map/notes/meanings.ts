@@ -30,12 +30,12 @@ export interface MapForNotes {
   ownerOf: (entry: CountingEntry) => string | null
 }
 
-/** Null: there is no map for them, and every note is given as it always was. `readers`: only what each of them may see. */
-export async function mapFor(tx: OrgTx, isOn: boolean, userId: string, now: number | Date, readers?: readonly string[]): Promise<MapForNotes | null> {
+/** Null: there is no map for them, and every note is given as it always was. `readers`: only what each of them may see. `at`: the map of this moment, for a measurement of a version that does not count yet (PRV-2). */
+export async function mapFor(tx: OrgTx, isOn: boolean, userId: string, now: number | Date, readers?: readonly string[], at?: string): Promise<MapForNotes | null> {
   const standing = isOn ? await memberNow(tx, userId) : null
   if (!standing) return null
   const viewer: Viewer = { userId, standing, isPerson: false, readers }
-  const { entries } = await countingEntries(tx, viewer, { now, kinds: ['word', 'number', 'rule'] })
+  const { entries } = await countingEntries(tx, viewer, { now, kinds: ['word', 'number', 'rule'], ...(at !== undefined && { at }) })
   if (entries.length === 0) return { viewer, open: await openSources(tx, viewer), entries, ownerOf: () => null }
   const nameOfPerson = await namesOfPeople(tx, entries.map(({ content }) => personIdIn(content.owner)))
   return { viewer, open: await openSources(tx, viewer), entries, ownerOf: ({ content }) => nameOfPerson(personIdIn(content.owner))?.name || null }

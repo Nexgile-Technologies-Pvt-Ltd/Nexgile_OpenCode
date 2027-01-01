@@ -604,6 +604,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'company_map.note_asked': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: personName(actorName, somebody) } }),
   'company_map.note_decided': ({ right }) => { const key = MAP_NOTE_DECIDED_KEYS.get(right); return key ? { key, values: {} } : null },
+  'company_map.worse': ({ what, worse }) => (typeof worse === 'number' && (what === 'version' || what === 'model') ? { key: what === 'version' ? 'web.notifications.inbox.companyMap.worseVersion' : 'web.notifications.inbox.companyMap.worseModel', values: { count: worse } } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null

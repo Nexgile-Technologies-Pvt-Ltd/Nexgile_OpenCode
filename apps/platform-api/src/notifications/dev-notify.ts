@@ -135,6 +135,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } }
     case 'company_map.note_decided':
       return { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } }
+    case 'company_map.worse':
+      return { what: 'version', worse: 2 }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

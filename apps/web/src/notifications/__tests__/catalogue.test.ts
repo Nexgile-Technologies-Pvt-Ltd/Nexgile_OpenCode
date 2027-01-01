@@ -76,8 +76,8 @@ describe('the catalogue and its words', () => {
 
   test('CMP-8: a source that changed is told with what it means, and nobody is told in their own space that somebody else put something right', () => {
     const ofMap = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter((type) => type.startsWith('company_map.'))
-    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided'])
-    expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed'])
+    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided', 'company_map.worse'])
+    expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.worse'])
     const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
     for (const what of ['stopped', 'asked', 'back']) expect(said('company_map.source_changed', { what, name: 'ERP' })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'ERP' } })
     for (const what of ['constructor', 'else', 3, undefined]) expect(said('company_map.source_changed', { what, name: 'ERP' })).toBeNull()
@@ -314,10 +314,17 @@ describe('linesOf', () => {
     expect(words('company_map.note_decided', { right: 'neither' })).toEqual({ subject: 'active customer', detail: null })
   })
 
+  test('PRV-2: what answers worse is told with how many questions there are, and without their words', () => {
+    const words = (payload: Record<string, unknown>) => linesOf({ type: 'company_map.worse', payload }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` }).detail
+    expect(words({ what: 'version', worse: 2 })).toEqual({ key: 'web.notifications.inbox.companyMap.worseVersion', values: { count: 2 } })
+    expect(words({ what: 'model', worse: 1 })).toEqual({ key: 'web.notifications.inbox.companyMap.worseModel', values: { count: 1 } })
+    for (const not of [{}, { what: 'another', worse: 1 }, { what: 'version', worse: '2' }]) expect(words(not)).toBeNull()
+  })
+
   test('the notice about the company map is listed only where there is one', () => {
     const listed = (companyMap?: boolean) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap }).filter(({ type }) => type.startsWith('company_map.')).length
-    expect([listed(), listed(true), listed(false)]).toEqual([5, 5, 0])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 5)
+    expect([listed(), listed(true), listed(false)]).toEqual([6, 6, 0])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 6)
   })
 
   test('what is said of a plugin names it, and what is wrong', () => {

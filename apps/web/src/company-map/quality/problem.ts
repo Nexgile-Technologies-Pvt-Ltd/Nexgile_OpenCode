@@ -6,6 +6,8 @@ const CONFLICTS: Readonly<Record<string, DataProblem>> = {
   changed: { key: 'companyMap.quality.refused.changed', isOld: true }, question: { key: 'companyMap.quality.refused.question', isOld: true }, model: { key: 'companyMap.quality.refused.model', isOld: true },
   off: { key: 'companyMap.quality.refused.off', isOld: true },
 }
+/** Of a yes to what waits (WhatWaits.tsx): meanwhile it is something else. */
+export const gateProblem = (error: unknown): DataProblem => (detailsOf(error).reason === 'changed' ? { key: 'companyMap.quality.refused.waitsOther', isOld: true } : qualityProblem(error))
 export function qualityProblem(error: unknown): DataProblem {
   const problem = dataProblem(error)
   const { reason } = detailsOf(error)

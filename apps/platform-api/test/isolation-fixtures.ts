@@ -525,7 +525,9 @@ async function aKnownQuestion(ctx: TwoOrgContext) {
   await admin`
     insert into company_map_measured (org_id, measure_id, question_id, question_revision, ask_id, verdict, connection_id, plan, measured_at)
     values (${org}, ${done}, ${id}, 1, ${Bun.randomUUIDv7()}, 'right', ${database.id}, ${plan}::text::jsonb, ${now}), (${org}, ${waiting}, ${id}, 1, ${Bun.randomUUIDv7()}, null, null, null, null)`
-  return { id, waiting, source: source.key, ids: [...database.ids, ...source.ids, id, done, waiting, words, '4711.0815'] }
+  const model = `secret-model-${n}`
+  await admin`insert into company_map_gates (org_id, state, counts_version, model, person_id, measure_id, since, touched_at) values (${org}, 'worse', 0, ${model}, ${by}, ${done}, ${now}, ${now}) on conflict (org_id) do update set state = 'worse', counts_version = 0, model = excluded.model, measure_id = excluded.measure_id, since = excluded.since, touched_at = excluded.touched_at`
+  return { id, waiting, source: source.key, ids: [...database.ids, ...source.ids, id, done, waiting, words, model, '4711.0815'] }
 }
 type KnownQuestion = Awaited<ReturnType<typeof aKnownQuestion>>
 /** `of`: what stands in the address beside the organisation. */
@@ -8063,6 +8065,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.quality.now': knownQuestionFixture(({ id }) => ({ of: { questionId: id }, body: {} })),
   'companyMap.quality.measure': knownQuestionFixture(() => ({ body: { id: Bun.randomUUIDv7() } })),
   'companyMap.quality.stop': knownQuestionFixture(({ waiting }) => ({ of: { measureId: waiting }, body: {} })),
+  'companyMap.quality.letCount': knownQuestionFixture(() => ({ body: { version: null, model: null } })),
   'companyMap.ask.forget': { setup: async (ctx) => { const { id, ids } = await aMapQuestion(ctx); return { input: { params: { orgId: A(ctx), questionId: id } }, ids, mixed: { params: { orgId: B(ctx), questionId: id } } } } },
   // CTL-11: the numbers that show whether it helps
   'benefit.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await someBenefit(ctx)).ids }) },

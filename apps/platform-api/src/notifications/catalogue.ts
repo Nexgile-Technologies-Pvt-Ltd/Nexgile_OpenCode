@@ -2016,6 +2016,15 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ word: Display, actorName: Display.nullable(), right: z.enum(COMPANY_NOTE_CHOICES), isYours: z.boolean(), entry: EntryOfMap }),
     defaults: { inApp: true, email: false },
   },
+  // PRV-2: a new version of the company map, or another model, answers questions wrong that were right before, so it does not count (docs/cloud/company-map-quality.md). `worse`: how many of those that
+  // this person sees. No question is named: what it asks and what comes out stand in no message.
+  'company_map.worse': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'PRV-2',
+    payload: z.strictObject({ what: z.enum(['version', 'model']), worse: Counted }),
+    defaults: { inApp: true, email: true },
+  },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
     category: 'agents',

@@ -28,8 +28,14 @@ const FILES: Record<keyof typeof QUALITY_ORG_COLUMNS, TableFile> = {
   company_map_measured: {
     columns: QUALITY_ORG_COLUMNS.company_map_measured,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_measured')<Row>`
-      select org_id, measure_id, question_id, question_revision, verdict, is_warned, why, connection_id, plan, usd::float8 as usd, rounds, measured_at from company_map_measured
+      select org_id, measure_id, question_id, question_revision, verdict, is_warned, is_worse, why, connection_id, plan, usd::float8 as usd, rounds, measured_at from company_map_measured
       where org_id = ${tx.orgId} and (${at(after, 'measure_id')}::uuid is null or (measure_id, question_id) > (${at(after, 'measure_id')}::uuid, ${at(after, 'question_id')}::uuid)) order by measure_id, question_id limit ${limit}`,
+  },
+  company_map_gates: {
+    columns: QUALITY_ORG_COLUMNS.company_map_gates,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_gates')<Row>`
+      select org_id, state, counts_version, model, person_id, measure_id, since, touched_at, not_measured, not_measured_at from company_map_gates
+      where org_id = ${tx.orgId} and ${at(after, 'org_id')}::uuid is null limit ${limit}`,
   },
 }
 

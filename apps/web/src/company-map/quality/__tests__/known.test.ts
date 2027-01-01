@@ -66,7 +66,7 @@ describe('rows', () => {
 })
 
 describe('in words', () => {
-  const last = (over: Partial<NonNullable<MapQuestion['last']>>): MapQuestion['last'] => ({ verdict: 'right', isWarned: false, why: null, at: '2027-01-01T10:00:00.000Z', isOld: false, hasAnswer: true, ...over })
+  const last = (over: Partial<NonNullable<MapQuestion['last']>>): MapQuestion['last'] => ({ verdict: 'right', isWarned: false, why: null, at: '2027-01-01T10:00:00.000Z', isOld: false, hasAnswer: true, isWorse: false, ...over })
   const number = { kind: 'number', is: '4.10', also: ['5'] } as const
   const none = { kind: 'none' } as const
 

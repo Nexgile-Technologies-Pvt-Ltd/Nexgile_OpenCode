@@ -30,7 +30,7 @@ const RAW = /(?:companyMap|studio)\.[a-z]+\.?[a-zA-Z]*|\{\{|\}\}|undefined|\[obj
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 20, 8, minute)).toISOString()
 const TURNOVER = { kind: 'number' as const, id: 'turnover', title: 'Turnover', became: 'changed' as const }
 const version = (number: number | null, minute: number, over: Partial<CompanyMapVersion> = {}): CompanyMapVersion =>
-  ({ version: { at: at(minute), number }, isNow: false, made: 'approve', note: null, by: { id: OLIVIA.id, name: OLIVIA.name }, entries: [TURNOVER], total: 1, ...over })
+  ({ version: { at: at(minute), number }, isNow: false, counts: over.isNow ?? false, waits: false, made: 'approve', note: null, by: { id: OLIVIA.id, name: OLIVIA.name }, entries: [TURNOVER], total: 1, ...over })
 
 describe('the address', () => {
   test('a version is named by its moment, and what somebody changed by hand is none', () => {

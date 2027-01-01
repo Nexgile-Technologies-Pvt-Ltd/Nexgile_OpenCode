@@ -10,8 +10,10 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../../modules/identity/store.ts'
 import { decodeCursor, encodeCursor } from '../ask/handlers.ts'
+import { SignedIn } from '../people.ts'
 import { viewerOf } from '../viewer.ts'
 import { qualityEnv, type QualityEnv } from './env.ts'
+import { letCount } from './gate.ts'
 import { countAgain } from './known.ts'
 import * as store from './store.ts'
 import * as view from './view.ts'
@@ -87,6 +89,14 @@ export function qualityHandlers(deps: AppDeps, env: QualityEnv = qualityEnv(deps
     'companyMap.quality.stop': {
       authz: WRITE, rateLimit: WRITES, audit: { none: 'ends questions that nobody waits for: nothing that counts is changed, and the measurement says that somebody stopped it' },
       async handle(ctx, { params }) { return view.stopMeasure(env, orgScope(ctx).tx, await looking(ctx), params.measureId) },
+    },
+    'companyMap.quality.letCount': {
+      authz: { action: 'company_map.approve', orgFrom: 'params.orgId' }, rateLimit: WRITES, audit: own('company_map.version_let_count'),
+      async handle(ctx, { body }) {
+        const [{ tx }, who] = [orgScope(ctx), await looking(ctx)]
+        if ((await letCount(SignedIn.of(ctx), env, tx, who, body, auditOf(ctx))) === 'changed') throw new ApiError('conflict', 'Something else waits now than what you saw.', { details: { reason: 'changed' } })
+        return view.qualityView(env, tx, who)
+      },
     },
   }
 }

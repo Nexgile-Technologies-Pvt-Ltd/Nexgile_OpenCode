@@ -10,6 +10,7 @@
  * POST   /api/v1/orgs/:orgId/company-map/quality/questions/:questionId/now   companyMap.quality.now       data.ask: counts again what came out last
  * POST   /api/v1/orgs/:orgId/company-map/quality/measures                    companyMap.quality.measure   company_map.write, and data.ask
  * POST   /api/v1/orgs/:orgId/company-map/quality/measures/:measureId/stop    companyMap.quality.stop      company_map.write
+ * POST   /api/v1/orgs/:orgId/company-map/quality/let-count                   companyMap.quality.letCount  company_map.approve
  *
  * Everybody sees the questions whose sources they may ask, and the counts of those alone. A known answer is a value of a source that a person wrote down: it is for the same people, and in no
  * log and no audit row. What came out is never kept: `now` counts it again, with the rights of whoever looks.
@@ -87,6 +88,8 @@ export const MapQuestionResult = z.strictObject({
   isOld: z.boolean(),
   /** It had a number or rows, and `now` can count them again. */
   hasAnswer: z.boolean(),
+  /** It was right with what counted before, and asking it again changed nothing. */
+  isWorse: z.boolean(),
 })
 export const MapQuestion = z.strictObject({
   id: Id,
@@ -124,8 +127,12 @@ export const MapMeasure = z.strictObject({
   /** Of the questions that you see. */
   questions: Count,
   done: Count,
+  /** So many were right before and are asked once more. */
+  again: Count,
   /** What the model cost. Null: nobody knows its price, or somebody else's questions are in it. */
   usd: z.number().min(0).nullable(),
+  /** One that decides whether something new counts can be stopped only by somebody who may approve. */
+  mayStop: z.boolean(),
 })
 export type MapMeasure = z.output<typeof MapMeasure>
 
@@ -147,6 +154,24 @@ export type MapQualityCounts = z.output<typeof MapQualityCounts>
 
 /** Why nobody can measure now. `right`: you may not. `off`: databases are switched off. `question`: there is none yet. `model`: there is none, and nothing was counted before that could be counted again. */
 export const MAP_QUALITY_WAITS = ['right', 'off', 'question', 'model'] as const
+/** Why what is new counts without having been measured: `right`: whoever approved it may not ask the sources, `question`: they see none; `person`: somebody who may approve did not want to wait. The others as above. */
+export const MAP_NOT_MEASURED = ['person', 'right', 'question', 'off', 'model', 'limit', 'broken'] as const
+/** Something new that does not count yet: a version of the map, or a model of the organisation. `waits`: it is measured soon, or now. `worse`: a question that was right came out wrong, and somebody has to say yes. */
+export const MapGate = z.strictObject({
+  state: z.enum(['waits', 'worse']),
+  /** What waits. Null: only the other one is new. */
+  version: CompanyMapVersionMark.nullable(),
+  model: z.string().nullable(),
+  /** What answers come out of until then. `version` null: nothing counted before. */
+  counts: z.strictObject({ version: CompanyMapVersionMark.nullable(), model: z.string().nullable() }),
+  since: Timestamp,
+  /** Questions that came out worse, of those that you see, and whether there are others. */
+  worse: Count,
+  hidesWorse: z.boolean(),
+  mayLetCount: z.boolean(),
+})
+export type MapGate = z.output<typeof MapGate>
+
 export const MapQuality = z.strictObject({
   may: z.strictObject({ write: z.boolean(), measure: z.boolean() }),
   waits: z.enum(MAP_QUALITY_WAITS).nullable(),
@@ -159,6 +184,10 @@ export const MapQuality = z.strictObject({
   /** The newest one that ended, and the one that goes on. */
   last: MapMeasure.nullable(),
   running: MapMeasure.nullable(),
+  /** Something new waits. Null: everything that there is counts. */
+  gate: MapGate.nullable(),
+  /** The last thing that came counts without having been measured. */
+  notMeasured: z.strictObject({ why: z.enum(MAP_NOT_MEASURED), at: Timestamp }).nullable(),
 })
 export type MapQuality = z.output<typeof MapQuality>
 
@@ -179,7 +208,7 @@ export const MAP_QUALITY_ROUTES = {
   'companyMap.quality.get': defineRoute({ ...people, id: 'companyMap.quality.get', method: 'GET', path: QUALITY, params: Org, response: MapQuality }),
   'companyMap.quality.questions': defineRoute({
     ...people, id: 'companyMap.quality.questions', method: 'GET', path: `${QUALITY}/questions`, params: Org,
-    query: PageQuery.extend({ query: z.string().trim().min(1).max(L.searchChars).optional(), only: z.enum([...MAP_VERDICTS, 'not_measured']).optional() }), response: Page(MapQuestion),
+    query: PageQuery.extend({ query: z.string().trim().min(1).max(L.searchChars).optional(), only: z.enum([...MAP_VERDICTS, 'not_measured', 'worse']).optional() }), response: Page(MapQuestion),
   }),
   'companyMap.quality.add': defineRoute({ ...people, id: 'companyMap.quality.add', method: 'POST', path: `${QUALITY}/questions`, params: Org, body: MapQuestionAdd, response: MapQuestion }),
   'companyMap.quality.change': defineRoute({ ...people, id: 'companyMap.quality.change', method: 'PATCH', path: `${QUALITY}/questions/:questionId`, params: ofQuestion, body: MapQuestionChange, response: MapQuestion }),
@@ -190,4 +219,6 @@ export const MAP_QUALITY_ROUTES = {
   }),
   'companyMap.quality.measure': defineRoute({ ...people, id: 'companyMap.quality.measure', method: 'POST', path: `${QUALITY}/measures`, params: Org, body: z.strictObject({ id: Id, timeZone: TimeZone.optional() }), response: MapMeasure }),
   'companyMap.quality.stop': defineRoute({ ...people, id: 'companyMap.quality.stop', method: 'POST', path: `${QUALITY}/measures/:measureId/stop`, params: Org.extend({ measureId: Id }), body: z.strictObject({}), response: MapMeasure }),
+  /** `version`, `model`: what was on the screen as waiting. */
+  'companyMap.quality.letCount': defineRoute({ ...people, id: 'companyMap.quality.letCount', method: 'POST', path: `${QUALITY}/let-count`, params: Org, body: z.strictObject({ version: Timestamp.nullable(), model: z.string().max(300).nullable() }), response: MapQuality }),
 } as const

@@ -20,7 +20,7 @@ import { nameOf, namesIn } from '../needs.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { isAlone } from '../people.ts'
 import { bare, begin, me, needs, outdatedText, record, settle, type Decider, type MapEnv, type Outcome, type Situation } from '../service.ts'
-import { markOf, readEntries, readTexts, titleOf, type CompanyEntry, type MapRow, type NewRow, type TextRow } from '../store.ts'
+import { headThatCounts, markOf, readEntries, readTexts, titleOf, type CompanyEntry, type MapRow, type NewRow, type TextRow } from '../store.ts'
 import { neededHere, notThere } from '../view.ts'
 import { versionAt } from './store.ts'
 import { versionFor } from './versions.ts'
@@ -127,11 +127,11 @@ export async function goBack(env: MapEnv, tx: OrgTx, act: Decider, { to, seen, e
     const base = { key: keyFor(name), before: row, note, area: row.area, audit: () => Promise.resolve() }
     return old ? { ...base, ...counting(now, row, old, note), digestAfter: old.digest } : { ...base, row: draftAgain(row, counted!), text: null, digestAfter: null }
   })
-  if (outcomes.length === 0) return { version: null, total }
+  if (outcomes.length === 0) return { version: null, waits: false, total }
   // one decision is one row: which entries it was about stands beside the version
   outcomes[0]!.audit = (version) => record(env, tx, act, 'company_map.went_back', { to: then.version, version: version!, chosen: chosen !== undefined, entries: outcomes.length, ...total })
   const version = await settle(act.person, now, 'back', outcomes, note)
-  return { version: markOf(now.open, { version: version!, at: now.at }), total }
+  return { version: markOf(now.open, { version: version!, at: now.at }), waits: (await headThatCounts(tx)).waits, total }
 }
 
 /** Of a choice: entries that would name one which counted then, counts no more, and was not chosen. They would give no answer. */

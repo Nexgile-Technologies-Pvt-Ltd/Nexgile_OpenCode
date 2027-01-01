@@ -34,7 +34,7 @@ import { asksOfNumber, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
 import {
-  approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, idsOf, insertDecisions, isContent, itemJson, keyOfRow, listEntries, lockMap, markOf, namersOf, readEntries, readEntry, readHead, readText, readTexts,
+  approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, headThatCounts, idsOf, insertDecisions, isContent, itemJson, keyOfRow, listEntries, lockMap, markOf, namersOf, readEntries, readEntry, readHead, readText, readTexts,
   seenVersion, setArea, setPeopleForFinal, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
 import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
@@ -834,7 +834,7 @@ export async function saveTogether(env: MapEnv, tx: OrgTx, act: Decider, { entri
   const version = await countTogether(now, { keys: atOnce ? first.map(({ key }) => key) : [], going: going.map(keyIn), isOne: entries.length === 1, note }, became)
   const after = new Map((await readEntries(tx, [...became.keys()].map(keyOfName))).map((row) => [nameOf(keyOfRow(row)), row.revision]))
   return {
-    version,
+    version, waits: (await headThatCounts(tx)).waits,
     entries: placed.map((one) => {
       const key = { kind: one.kind, id: ids.get(nameOf(one)) ?? one.id }
       return { ...key, was: key.id === one.id ? null : one.id, ...became.get(nameOf(key))!, revision: after.get(nameOf(key))! }

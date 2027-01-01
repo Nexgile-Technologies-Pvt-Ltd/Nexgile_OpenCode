@@ -217,6 +217,8 @@ export const COMPANY_MAP_SAVED_AS = [
 export const CompanyMapGraphSaved = z.strictObject({
   /** The version of the map that this made, or null: what counts is the same as before. */
   version: CompanyMapVersionMark.nullable(),
+  /** What `counts` is measured first, and answers come out of it after that (PRV-2). */
+  waits: z.boolean(),
   entries: z.array(CompanyMapKey.extend({
     /** The id that was sent, when the entry has another one. */
     was: EntryId.nullable(),

@@ -99,7 +99,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
             <Comparison
               key={`${place.entry} ${place.from} ${place.to}`} org={org} client={client} place={place} read={changes} versions={versions.map(({ version }) => version)} now={versions.find(({ isNow }) => isNow)?.version ?? null} turn={turn}
               isLast={list.value.next === null} onOlder={list.more} isOlder={list.isMore} hrefOf={hrefOf} onOld={() => look.current()}
-              onWent={(version) => { setDone(t('companyMap.goBack.done', { version })); look.current(); leadOn(hrefOf({})) }}
+              onWent={(version, waits) => { setDone(t(waits ? 'companyMap.goBack.doneWaits' : 'companyMap.goBack.done', { version })); look.current(); leadOn(hrefOf({})) }}
             />
           </div>
         </div>
@@ -128,7 +128,7 @@ interface ComparisonProps {
   hrefOf(to: Partial<VersionsPlace>): string
   onOld(): void
   /** What the version is called that counts again. */
-  onWent(version: string): void
+  onWent(version: string, waits: boolean): void
 }
 
 function Comparison({ org, client, place, read, versions, now, turn, isLast, isOlder, onOlder, hrefOf, onOld, onWent }: ComparisonProps) {
@@ -198,7 +198,7 @@ function Comparison({ org, client, place, read, versions, now, turn, isLast, isO
       {back !== null && now !== null && (
         <BackDialog
           client={client} orgId={orgId} to={back.to} now={now} only={back.only} onClose={() => setBack(null)} onOld={onOld}
-          onWent={() => { const { to: went } = back; setBack(null); onWent(versionName(t, went)) }}
+          onWent={({ waits }) => { const { to: went } = back; setBack(null); onWent(versionName(t, went), waits) }}
         />
       )}
     </>

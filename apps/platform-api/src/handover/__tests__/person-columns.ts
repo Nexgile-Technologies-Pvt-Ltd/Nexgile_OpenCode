@@ -23,6 +23,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'company_map_models.taken_by',
     // PRV-2: who wrote a question with its known answer, and who had them asked
     'company_map_questions.added_by',
+    'company_map_gates.person_id',
     'company_map_measures.person_id',
     // CMP-6: who decided about a note beside the company map, and who asked its writer last
     'company_map_notes.asked_by',

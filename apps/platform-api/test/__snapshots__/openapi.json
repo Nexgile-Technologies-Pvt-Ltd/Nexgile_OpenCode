@@ -25965,6 +25965,12 @@
                           "isNow": {
                             "type": "boolean"
                           },
+                          "counts": {
+                            "type": "boolean"
+                          },
+                          "waits": {
+                            "type": "boolean"
+                          },
                           "made": {
                             "type": "string",
                             "enum": [
@@ -26077,6 +26083,8 @@
                         "required": [
                           "version",
                           "isNow",
+                          "counts",
+                          "waits",
                           "made",
                           "by",
                           "note",

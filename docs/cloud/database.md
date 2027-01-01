@@ -2810,6 +2810,9 @@ The base tables:
 - `0814_company_match_answers.sql` (ONE-4, [doubtful pairs](../agents/matching.md#doubtful-pairs-somebody-looks)) adds `company_match_answers`, on the tenant convention with `guest_limit`: what somebody said about
   two records, with their two keys encrypted and bound to the match and the row, and nothing else of a record. `company_match_keeps` gets `lessons`, `taught_at` and `answers_since`: what the program has learned
   from the answers, in numbers. The answers go with each of the two sources and when somebody switches the keeping off. Expand only: a new table, and columns that may be null or have a default.
+- `0815_company_map_gate.sql` (PRV-2, [before something new counts](company-map-quality.md#before-something-new-counts)) adds `company_map_gates`, on the tenant convention with `guest_limit`: one
+  row for an organisation whose map has questions with known answers, which says whether a new version or a new model waits to be measured, and which one answers until then. `company_map_measured` gets
+  `again` and `is_worse`. Expand only: a new table, and columns with a default. The release from before answers out of the newest version, also while that one waits.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

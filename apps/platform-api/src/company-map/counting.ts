@@ -15,7 +15,7 @@ import { DATABASE, isOpenName, isVisible, openSources, seesDrafts, tableOf, type
 import { asNodes, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { versionAt } from './versions/store.ts'
-import { countsNow, readEntries, readHead, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
+import { countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
 
 /** A text that counts. */
 export interface CountingEntry extends CompanyMapKey {
@@ -46,6 +46,8 @@ const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0,
  * What counts for this person today. `keys`: only these, `kinds`: only those kinds. An entry that is not there counts for nobody, or is not for them: which of the two is not said, and no
  * caller says it either.
  *
+ * A version that waits to be measured, or came out worse, does not count yet (PRV-2, quality/gate.ts). A measurement asks for it by its moment (`at`).
+ *
  * `at`: the moment of an earlier version, as an answer of then has it. It gives what counted then, so that the answer can be worked out again with the same words, for whoever may see all of
  * it today. `now` is the time of that answer then.
  */
@@ -53,7 +55,7 @@ export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: mome
   const open = await openSources(tx, viewer)
   const head = await headAt(tx, moment)
   if (!head) return { version: null, entries: [] }
-  const at = { today: dayOf(now), version: head.version }
+  const at = { today: dayOf(now), version: head.version, stillCounts: head.waits }
   const rows = await readTexts(tx, open, { ...which, ...at })
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   const missing = await missingIn(tx, open, at, rows.map(({ kind }, index) => ({ kind, content: cut[index]!.content })), which.keys === undefined && which.kinds === undefined)
@@ -66,15 +68,15 @@ export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: mome
   }
 }
 
-/** The map as it stands, or as it stood then. Null: nothing had counted yet. */
-async function headAt(tx: OrgTx, moment: string | undefined): Promise<Pick<Awaited<ReturnType<typeof readHead>>, 'version' | 'versionAt'> | null> {
-  if (moment === undefined) return readHead(tx)
+/** The map as it counts now, or as it stood then. Null: nothing had counted yet. */
+async function headAt(tx: OrgTx, moment: string | undefined): Promise<Awaited<ReturnType<typeof headThatCounts>> | null> {
+  if (moment === undefined) return headThatCounts(tx)
   const then = await versionAt(tx, moment)
-  return then && { version: then.version, versionAt: then.at }
+  return then && { version: then.version, versionAt: then.at, waits: false }
 }
 
 /** What each of these names and what does not count. `isAll`: these are all that count. */
-async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; version: number }, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>, isAll: boolean): Promise<CompanyMapKey[][]> {
+async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; version: number; stillCounts: boolean }, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>, isAll: boolean): Promise<CompanyMapKey[][]> {
   const counted = asNodes(entries)
   const notHere = (keys: readonly CompanyMapKey[]) => [...new Map(keys.filter((key) => !counted.has(nameOf(key))).map((key) => [nameOf(key), key])).values()]
   const others = isAll ? [] : await readTexts(tx, open, { keys: notHere(entries.flatMap(({ kind, content }) => namesIn(kind, content))), ...at })

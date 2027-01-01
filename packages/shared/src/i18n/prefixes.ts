@@ -618,6 +618,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.quality.kind.*': 'apps/web/src/company-map/quality/QuestionDialog.tsx',
   'companyMap.quality.rest.*': 'apps/web/src/company-map/quality/QualityPage.tsx',
   'companyMap.quality.ended.*': 'apps/web/src/company-map/quality/QualityPage.tsx',
+  'companyMap.quality.gate.*': 'apps/web/src/company-map/quality/WhatWaits.tsx',
+  'companyMap.quality.notMeasured.*': 'apps/web/src/company-map/quality/QualityPage.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // CTL-3: the name of a right, and what it opens, by the id of the right.

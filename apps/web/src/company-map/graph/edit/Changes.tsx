@@ -125,7 +125,7 @@ function Problem({ state: { problem, wrong, base, now }, onAgain }: { state: Des
 const MOST_LINES = 5
 
 const BECAME = ['counts', 'out', 'draft', 'leaving'] as const
-function Saved({ outcome: { saved: { entries, version }, names, outs }, isAlone, waitingHref }: { outcome: Outcome; isAlone: boolean; waitingHref: string }) {
+function Saved({ outcome: { saved: { entries, version, waits: isMeasured }, names, outs }, isAlone, waitingHref }: { outcome: Outcome; isAlone: boolean; waitingHref: string }) {
   const { t } = useTranslation()
   const waits = entries.some(({ became }) => became === 'draft' || became === 'leaving')
   return (
@@ -135,7 +135,7 @@ function Saved({ outcome: { saved: { entries, version }, names, outs }, isAlone,
         const some = entries.filter((one) => one.became === became)
         const called = some.slice(0, 3).map(({ kind, id }) => quoted(t, written(names.get(`${kind}/${id}`) ?? id)))
         const more = some.length - called.length
-        return some.length > 0 && <p key={became} dir="auto" className="wrap-anywhere" data-saved-as={became}>{t(`companyMap.graph.edit.saved.${became === 'draft' && isAlone ? 'draftAlone' : became}`, { count: some.length, names: formatList(more > 0 ? [...called, t('companyMap.graph.edit.more', { count: more, number: formatNumber(more) })] : called) })}</p>
+        return some.length > 0 && <p key={became} dir="auto" className="wrap-anywhere" data-saved-as={became}>{t(`companyMap.graph.edit.saved.${became === 'draft' && isAlone ? 'draftAlone' : became === 'counts' && isMeasured ? 'measured' : became}`, { count: some.length, names: formatList(more > 0 ? [...called, t('companyMap.graph.edit.more', { count: more, number: formatNumber(more) })] : called) })}</p>
       })}
       {outs.size > 0 && entries.some(({ became }) => became === 'leaving') && <p className="text-secondary">{t('companyMap.graph.edit.saved.leavingMeans')}</p>}
       {waits && <ShellLink href={waitingHref} className={LINK} data-saved-waiting="">{t('companyMap.graph.edit.saved.look')}</ShellLink>}

@@ -153,6 +153,8 @@ const toMapNote: NotificationLink = (item, org) => {
 }
 registerNotificationLink('company_map.note_asked', toMapNote)
 registerNotificationLink('company_map.note_decided', toMapNote)
+// PRV-2: the questions that came out worse, with what waits above them
+registerNotificationLink('company_map.worse', (_item, org) => orgPath(org, '/map/quality?only=worse'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {

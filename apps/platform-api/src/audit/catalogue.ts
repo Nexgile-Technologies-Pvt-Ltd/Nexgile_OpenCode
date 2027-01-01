@@ -9042,7 +9042,7 @@ export const AUDIT_ACTIONS = {
   'company_map.measure_started': {
     targetType: 'company_map_measure',
     details: z.strictObject({ model: z.string().max(200).nullable(), questions: z.number().int().min(0) }),
-    description: 'A person had the questions with known answers asked again, with their rights and out of their money for AI. `model`: null when none is connected, and then what was counted before is counted again. Each question to a source is `data.asked`.',
+    description: 'A person had the questions with known answers asked again, with their rights and out of their money for AI, or the program did it for whoever approved something new (actor `system`). `model`: null when none is connected, and then what was counted before is counted again. Each question to a source is `data.asked`.',
     sample: { model: 'deepseek-flash', questions: 40 },
   },
   // DRF-1: the agent that drafts the company map (docs/cloud/company-map-drafts.md)
@@ -9063,6 +9063,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ question: Uuid, answer: z.string().max(40) }),
     description: 'A person answered a question of the agent that drafts the company map. `answer`: the number of the answer that they chose, or `unknown`. The words of the question are with the draft.',
     sample: { question: '01a2273d-97a2-7000-9e62-918f72541c9c', answer: '1' },
+  },
+  'company_map.version_waits': {
+    targetType: 'company_map_measure',
+    details: z.strictObject({ version: Count, model: z.string().max(200).nullable(), worse: Count }),
+    description: 'A new version of the company map, or the company map with a new model, was measured, and `worse` questions came out wrong that were right before. Answers go on coming out of what counted before, until somebody says yes.',
+    sample: { version: 33, model: 'deepseek-flash', worse: 2 },
+  },
+  'company_map.version_let_count': {
+    targetType: 'organization',
+    details: z.strictObject({ version: Count, model: z.string().max(200).nullable(), worse: Count }),
+    description: 'A person who may approve let a version of the company map count that was not measured to its end, or in which `worse` questions came out wrong that were right before. `model`: the one that was new, or null.',
+    sample: { version: 33, model: null, worse: 2 },
   },
   // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
   'code_index.scope_updated': {

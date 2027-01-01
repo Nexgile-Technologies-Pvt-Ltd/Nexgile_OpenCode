@@ -17,17 +17,18 @@ import { QuestionDialog } from './QuestionDialog'
 import { QuestionWhy, type WhyClient } from './QuestionWhy'
 
 const SEARCH_FROM = 8
-const ONLY = [...MAP_VERDICTS, 'not_measured'] as const
-type Only = (typeof ONLY)[number]
+const ONLY = [...MAP_VERDICTS, 'worse', 'not_measured'] as const
+export type Only = (typeof ONLY)[number]
+/** What an address says, such as the one in the message to who may approve. */
+export const onlyOf = (words: string | null): Only | '' => ONLY.find((one) => one === words) ?? ''
 /** One line for a question where there is room, and one below the other on a phone. */
 const ROW = 'grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 @[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_minmax(0,9rem)_minmax(0,9rem)_12.5rem] @[46rem]:items-center'
 
-export function QuestionsCard({ client, org, value, stamp, onChanged }: { client: WhyClient; org: Pick<CurrentOrg, 'orgId' | 'slug'>; value: MapQuality; stamp: string; onChanged(): void }) {
+export function QuestionsCard({ client, org, value, stamp, only, onOnly, onChanged }: { client: WhyClient; org: Pick<CurrentOrg, 'orgId' | 'slug'>; value: MapQuality; stamp: string; only: Only | ''; onOnly(only: Only | ''): void; onChanged(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { orgId } = org
   const [text, setText] = useState('')
-  const [only, setOnly] = useState<Only | ''>('')
   const query = useSettled(text.trim().slice(0, MAP_QUALITY_LIMITS.searchChars), 250)
   const rows = useRows<MapQuestion>(JSON.stringify([orgId, query, only]), (page, signal) => client.call('companyMap.quality.questions', { params: { orgId }, query: { ...page, ...(query && { query }), ...(only && { only }) } }, { signal }), ({ id }) => id)
   // what came out changes while somebody looks
@@ -56,7 +57,7 @@ export function QuestionsCard({ client, org, value, stamp, onChanged }: { client
       {(value.questions >= SEARCH_FROM || text !== '' || only !== '') && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ListSearch label={t('companyMap.quality.questions.search')} value={text} onChange={setText} />
-          <select aria-label={t('companyMap.quality.questions.only')} value={only} onChange={({ target }) => setOnly(target.value as Only | '')} className={`${FIELD} h-9 max-sm:h-11 max-sm:basis-full`} data-only="">
+          <select aria-label={t('companyMap.quality.questions.only')} value={only} onChange={({ target }) => onOnly(target.value as Only | '')} className={`${FIELD} h-9 max-sm:h-11 max-sm:basis-full`} data-only="">
             <option value="">{t('companyMap.quality.only.all')}</option>
             {ONLY.map((one) => <option key={one} value={one}>{t(`companyMap.quality.only.${one}`)}</option>)}
           </select>

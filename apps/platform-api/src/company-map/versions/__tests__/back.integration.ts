@@ -70,7 +70,7 @@ describe('going back', () => {
 
   test('when everything is as it was then, nothing happens', async () => {
     const before = (await m.versions()).versions.length
-    expect(await m.back({ to: then, seen: await m.now() })).toEqual({ version: null, total: { new: 0, changed: 0, outdated: 0, gone: 0 } })
+    expect(await m.back({ to: then, seen: await m.now() })).toEqual({ version: null, waits: false, total: { new: 0, changed: 0, outdated: 0, gone: 0 } })
     expect((await m.versions()).versions.length).toBe(before)
   })
 

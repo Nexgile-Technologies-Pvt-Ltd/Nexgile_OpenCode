@@ -22,6 +22,7 @@ import { ask, type RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
+import { usualModel } from '../quality/usual-model.ts'
 import { askOnce, ChatProblem, costOfChars, messagesOf, talkOf } from '../../modules/ai-settings/cowork-models.ts'
 import { scriptedModel } from '../../modules/ai-settings/made-up-model.ts'
 import { ownTexts } from '../../modules/message-rules/own-texts.ts'
@@ -73,6 +74,8 @@ export interface MapAsking {
   isReadByAll?: boolean
   /** It belongs to a measurement (quality/work.ts): the model works it out anew, whatever was counted for these words before, and it is in nobody's list. */
   isMeasured?: boolean
+  /** The version of the map that this question is asked with, by its moment, for a measurement of one that does not count yet. Undefined: what counts now. Whoever reads the map for an answer hands it on to `countingEntries` (`at`). */
+  mapAt?: string | undefined
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
   signal: AbortSignal
@@ -192,7 +195,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
     if (!env.isOn(orgId)) return fail({ error: 'off' })
     const earlier = row.follows === null ? [] : await inOrg('chain', (tx) => asked.chainOf(tx, whose, row.follows!))
-    const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, [...earlier.map(({ question }) => question), row.question].join(' '), now()))
+    const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, [...earlier.map(({ question }) => question), row.question].join(' '), now(), q.mapAt))
     if (sources.length === 0) return fail({ error: 'source' })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
 
@@ -215,7 +218,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!env.isOn(orgId)) { q.emit({ error: 'off' }); return null }
         // it ended: its number is counted again, and the rest is asked anew
         if (current.state === 'none') {
-          const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, current.question, now()))
+          const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, current.question, now(), q.mapAt))
           const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, current.question))
           q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: nearest(offers), isAgain: true }) })
           return null
@@ -271,7 +274,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
   async function byModel(row: asked.AskedRow, { sources, offers, earlier, putBack, hasSigns }: { sources: Source[]; offers: Offer[]; earlier: asked.AskedRow[]; putBack: (text: string) => Promise<string>; hasSigns: boolean }): Promise<void> {
     const ready = await inOrg('model', async (tx) => {
-      const selected = await chatConnection(tx, q.modelId, { userId })
+      const selected = q.modelId === undefined ? await usualModel(tx, { userId }) : await chatConnection(tx, q.modelId, { userId })
       return selected && { ...selected, apiKey: await apiKeyOf(deps, tx, selected.row) }
     })
     if (!ready) return fail({ error: 'no_model' })

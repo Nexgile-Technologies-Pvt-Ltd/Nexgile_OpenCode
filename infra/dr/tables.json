@@ -2837,6 +2837,9 @@
   "company_map_models": {
     "optional": true
   },
+  "company_map_gates": {
+    "optional": true
+  },
   "company_map_measured": {
     "optional": true
   },

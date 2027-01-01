@@ -296,6 +296,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const became of COMPANY_MAP_BECAME) one('company_map.changed', { ...changed, became }, { ...ctx, detail })
     for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
   }
+  // PRV-2: a new version of the company map, or a new model, that answers worse
+  for (const what of ['version', 'model'] as const) for (const worse of [1, 2]) one('company_map.worse', { what, worse }, ctx)
   // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
   for (const detail of ['full', 'minimal'] as const) {
     const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
@@ -586,6 +588,16 @@ describe('a change of the company map (CMP-7)', () => {
       const { subject, text, html } = mail({ became }, 'minimal')
       for (const secret of ['Turnover', 'turnover', 'Weekly', 'Board']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
     }
+  })
+})
+
+describe('what answers worse than before (PRV-2)', () => {
+  test('says how many questions, what answers until then, and where to decide', () => {
+    const { ctx } = ctxRecording()
+    const { subject, text } = renderEmail('company_map.worse', { what: 'version', worse: 2 }, { ...ctx, detail: 'full' })
+    expect(subject).toBe('A new version of the company map answers worse than before')
+    for (const words of ['2 questions that were right before', 'Answers go on coming out of the version before', `/o/${SAMPLE_ORG.slug}/map/quality?only=worse`]) expect(text).toContain(words)
+    expect(renderEmail('company_map.worse', { what: 'model', worse: 1 }, { ...ctx, detail: 'minimal' }).text).toContain('The model of before goes on answering')
   })
 })
 

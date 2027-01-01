@@ -14,7 +14,7 @@ import { openSources, type OpenSources, type Viewer } from '../access.ts'
 import { keyOfName, nameOf } from '../needs.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { lookingFor, type MapEnv } from '../service.ts'
-import { markOf, readHead, readTexts, type TextRow } from '../store.ts'
+import { headThatCounts, markOf, readHead, readTexts, type TextRow } from '../store.ts'
 import { entryThen, notThere } from '../view.ts'
 import { changedIn, differences, versionAt, versionRows, type ChangedIn, type DifferencePlace, type VersionAt, type VersionRow } from './store.ts'
 
@@ -77,9 +77,11 @@ export async function mapVersions(tx: OrgTx, viewer: Viewer, { before, entry, li
   const open = await openSources(tx, viewer)
   const { shown, next } = await shownIn(tx, open, { before: before ?? null, entry: entry ?? null, limit })
   const now = (await versionFor(tx, open))?.version
+  const held = await headThatCounts(tx)
+  const counts = !held.waits ? now : held.versionAt === null ? undefined : (await versionFor(tx, open, held.versionAt))?.version
   return {
     versions: shown.map(({ row, entries, total, hides }) => ({
-      version: markOf(open, row), isNow: row.version === now, made: madeBy(row.made), by: person(row.byId, row.byName),
+      version: markOf(open, row), isNow: row.version === now, counts: row.version === counts, waits: held.waits && row.version > held.version, made: madeBy(row.made), by: person(row.byId, row.byName),
       // what somebody wrote can be about all of it
       note: hides || row.note === '' ? null : row.note, entries: entries.map(({ kind, id, title, became }) => ({ kind, id, title, became })), total,
     })),

@@ -52,6 +52,9 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
+  test('PRV-2: what answers worse leads to its questions', () => {
+    expect(linkFor(item(1, { type: 'company_map.worse', payload: { what: 'version', worse: 2 } }), ORG)).toBe(`/o/${ORG.slug}/map/quality?only=worse`)
+  })
   test('a note beside the company map opens its entry, or the list for whoever may not see that (CMP-6)', () => {
     for (const type of ['company_map.note_asked', 'company_map.note_decided']) {
       expect(linkFor(item(1, { type, payload: { word: 'x', entry: { kind: 'word', id: 'active&customer' } } }), ORG)).toBe('/o/acme-dev/map/entries?entry=word%2Factive%26customer')
