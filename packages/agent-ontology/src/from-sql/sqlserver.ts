@@ -56,6 +56,9 @@ const TABLES = `
   from sys.objects o join sys.schemas s on s.schema_id = o.schema_id left join sys.tables t on t.object_id = o.object_id
   where o.type in ('U', 'V') and o.is_ms_shipped = 0 and isnull(t.temporal_type, 0) <> 1`
 const FULL_NAME = `(quotename(s.name) + '.' + quotename(o.name))`
+/** The same as `isAnyCaseInMysql`, for a collation such as `Latin1_General_100_CI_AS_SC`. CP1254 is the Turkish one: there the capital of "i" is another letter. */
+export const isAnyCaseOnSqlServer = (order: string): boolean => /^(?!.*_CP1254_)(?:SQL_)?(?:Latin1_General|French|German_PhoneBook|Modern_Spanish|Finnish_Swedish|Polish|Cyrillic_General)_(?:\w+_)?CI_A[SI](?:_|$)/i.test(order)
+
 const READABLE = `cast(case when has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT') = 1 then 1 when exists (select 1 from sys.columns c where c.object_id = o.object_id and has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT', c.name, 'COLUMN') = 1) then 1 else 0 end as int)`
 const WRITABLE = `(has_perms_by_name(${FULL_NAME}, 'OBJECT', 'INSERT') = 1 or has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UPDATE') = 1 or has_perms_by_name(${FULL_NAME}, 'OBJECT', 'DELETE') = 1)`
 const ROWS_BELIEVED = `(select sum(p.rows) from sys.partitions p where p.object_id = o.object_id and p.index_id in (0, 1))`
@@ -111,7 +114,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     // A type that somebody made of another one ("create type dbo.Name from nvarchar(50)") is only shown to an account with a right on it, which
     // reads need not have: so it counts for nothing, and the type behind it is told
     const columns = await connection.query(
-      `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.is_nullable as nullable, c.is_identity as counted, d.definition as filled, ${commentOf('c.column_id')} as comment
+      `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.collation_name as letter_order, c.is_nullable as nullable, c.is_identity as counted, d.definition as filled, ${commentOf('c.column_id')} as comment
       from sys.columns c join sys.objects o on o.object_id = c.object_id left join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
       where c.object_id in ${ids} order by c.object_id, c.column_id`,
       chosen,
@@ -119,7 +122,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     // Another name for a table (a synonym) has no columns in the catalogue. The server says what comes out of it, also from another database
     for (const head of heads.filter(({ kind }) => String(kind).trim() === 'SN')) {
       const given = await connection.query(
-        `select name, type_name(system_type_id) as base, max_length, precision, scale, is_nullable as nullable, is_identity_column as counted from sys.dm_exec_describe_first_result_set(@p1, null, 0) where error_number is null order by column_ordinal`,
+        `select name, type_name(system_type_id) as base, max_length, precision, scale, collation_name as letter_order, is_nullable as nullable, is_identity_column as counted from sys.dm_exec_describe_first_result_set(@p1, null, 0) where error_number is null order by column_ordinal`,
         [`select * from ${tableName({ schema: String(head.schema), name: String(head.name) })}`],
       )
       columns.push(...given.map((row) => ({ ...row, id: head.id })))
@@ -314,6 +317,7 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined)
     type: isMade ? String(row.base ?? 'a type of the company') : `${base}${sized ? `(${length ?? 'max'})` : base === 'decimal' || base === 'numeric' ? `(${asNumber(row.precision)},${scale})` : ''}`,
     nullable: row.nullable !== false,
     ...(kind === 'text' && length !== null ? { maxLength: length } : {}),
+    ...(kind === 'text' && row.letter_order && isAnyCaseOnSqlServer(String(row.letter_order)) ? { anyCase: true as const } : {}),
     ...(base === 'bigint' || (kind === 'integer' && ['decimal', 'numeric'].includes(base)) ? { big: true } : {}),
     ...(base === 'decimal' || base === 'numeric' ? digitsOf(kind, scale) : {}),
     ...(row.counted === true || /^\(*next value for/i.test(String(row.filled ?? '')) ? { counted: true } : {}),

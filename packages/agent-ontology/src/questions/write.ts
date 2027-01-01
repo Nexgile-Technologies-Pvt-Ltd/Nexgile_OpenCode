@@ -16,7 +16,7 @@ import { beginOf, dayAfter, shiftsOf, shiftsWithin, type Clocks, type Shift } fr
 import { EVERY, type DaysLeft } from './days-left.ts'
 import { commonKeySql, type KeyEngine, keyIsNear, keyIsOneOf } from './key-sql.ts'
 import { exactOf, written } from './exact.ts'
-import type { QuestionSql } from './sql.ts'
+import { isPlain, type QuestionSql } from './sql.ts'
 
 /** Why nothing can be written, in a sentence for the owner of the entry. */
 export class NotWritten extends Error {
@@ -171,7 +171,7 @@ export class RowsWriter {
     }).join(' or ')})`
     const [text, typed] = [this.sql.text(name, sort), this.ownTypes(sort, keys)]
     if (typed?.length === 0) return NEVER
-    const first = typed === null ? keyIsOneOf(engine, text, keys, put) : `${name} in (${typed.join(', ')})`
+    const first = typed === null ? keyIsOneOf(engine, text, keys, put) : this.isOne(name, sort, typed)
     if (this.sql.exactly) return `${first} and ${keyIsOneOf(engine, this.sql.exactly(text), keys, put)}`
     return typed === null ? first : `${first} and ${keyIsOneOf(engine, text, keys, put)}`
   }
@@ -226,7 +226,7 @@ export class RowsWriter {
       // of a question: big and small letters are the same for whoever asks
       case 'same_word': {
         const { name, sort } = this.column(this.nameOf(first!))
-        return this.wanted(wanted, [name], () => this.sql.sameAddress(name, sort, () => this.place(textOf(others[0]!))))
+        return this.wanted(wanted, [name], () => this.sameAddress(name, sort, textOf(others[0]!)))
       }
       case 'begins_word':
       case 'holds_word': {
@@ -281,7 +281,7 @@ export class RowsWriter {
     if (op === '==' && left.is === 'text column') {
       const { name, sort } = left.column
       if (right.is === 'text') return this.wanted(wanted, [name], () => this.sameText(name, sort, right.text))
-      if (right.is === 'address') return this.wanted(wanted, [name], () => this.sql.sameAddress(name, sort, () => this.place(right.text)))
+      if (right.is === 'address') return this.wanted(wanted, [name], () => this.sameAddress(name, sort, right.text))
       if (right.is === 'text column') {
         const other = right.column
         // two that are blank are not the same thing
@@ -297,10 +297,22 @@ export class RowsWriter {
     const own = this.sql.ownType === undefined ? null : this.sql.ownType(sort, text, place)
     if (own === undefined) return NEVER
     const exactly = this.sql.same(name, sort, place)
-    return own === null ? exactly : `(${name} = ${own} and ${exactly})`
+    return own === null ? exactly : `(${this.isOne(name, sort, [own])} and ${exactly})`
   }
 
-  /** The same for many texts, in the order of their places: null when one of them is to be read as a text alone. */
+  private isOne(name: string, sort: ColumnSort, values: readonly string[]): string {
+    return this.sql.isOne?.(name, sort, values) ?? (values.length === 1 ? `${name} = ${values[0]}` : `${name} in (${values.join(', ')})`)
+  }
+
+  /** An address, however it is written. Where capitals do not count for the column itself, its index finds it. In the other systems the company makes an index for `lower(column)`. */
+  private sameAddress(name: string, sort: ColumnSort, text: string): string {
+    const place = () => this.place(text)
+    const first = sort.kind === 'text' && sort.anyCase && isPlain(text, 320) ? this.isOne(name, sort, [this.sql.ownType?.(sort, text, place) ?? place()]) : null
+    const exactly = this.sql.sameAddress(name, sort, place)
+    return first === null ? exactly : `(${first} and ${exactly})`
+  }
+
+  /** `ownType` for many texts, in the order of their places: null when one of them is to be read as a text alone. */
   private ownTypes(sort: ColumnSort, texts: readonly string[]): string[] | null {
     const before = this.values.length
     const own = texts.map((text) => (this.sql.ownType === undefined ? null : this.sql.ownType(sort, text, () => this.place(text))))
