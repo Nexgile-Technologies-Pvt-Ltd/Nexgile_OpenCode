@@ -1,4 +1,5 @@
 /** What a message of somebody else means here: the fields of an input or of a form, and the files that come with it (OPN-4). */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { fieldForText, fieldsOf, fileFieldsOf } from './card.ts'
 import { AskedError, invalid, isObject, type Message, type Part, type Violation } from './protocol.ts'
@@ -114,7 +115,7 @@ const fileOf = (raw: string, part: Part, field: string, index: number): SentFile
 export function objectIn(text: string): Record<string, unknown> | null {
   if (!/^\s*\{/.test(text)) return null
   try {
-    const value: unknown = JSON.parse(text)
+    const value: unknown = parseJson(text)
     return isObject(value) ? value : null
   } catch {
     return null

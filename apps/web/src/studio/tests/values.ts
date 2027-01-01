@@ -1,4 +1,5 @@
 /** The values of a settled case as a person reads and writes them (EVL-4): "1,200.00", "Yes", "Feb 15, 2027". */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { fieldPlaces, testedOf, type FieldPlace } from '@nexgile/agent-spec/make-tests'
@@ -97,7 +98,7 @@ export function typedValue(field: Typed, text: string): unknown {
     case 'array':
     case 'object':
       try {
-        const value: unknown = JSON.parse(text)
+        const value: unknown = parseJson(text)
         return typeof value === 'object' && value !== null && Array.isArray(value) === (type === 'array') ? value : undefined
       } catch {
         return undefined

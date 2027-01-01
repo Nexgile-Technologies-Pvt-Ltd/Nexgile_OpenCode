@@ -9,6 +9,7 @@ import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, sent, textsIn } from './asking.ts'
 import { inAnswer, isNotThere, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
+import { isHeldAsNumber, jsonOfText } from './fields.ts'
 import type { AppFunction, AppFunctions, AskHow, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes, type ShownPart } from './shown.ts'
 
@@ -63,6 +64,7 @@ function valueIn({ field, value: given, as }: { field: string; value?: Json; as?
     case 'empty': return null
     case 'number': {
       if (!/^-?\d+(\.\d+)?$/.test(text.trim())) throw wrong()
+      if (!isHeldAsNumber(text.trim())) throw new BadInput(`"${field}" has more digits than a number can hold. Say as: text when it may be one.`)
       return Number(text)
     }
     case 'yes_no': {
@@ -72,9 +74,9 @@ function valueIn({ field, value: given, as }: { field: string; value?: Json; as?
     }
     case 'json':
       try {
-        return JSON.parse(text) as Json
-      } catch {
-        throw wrong()
+        return jsonOfText(`"${field}"`, text)
+      } catch (error) {
+        throw error instanceof BadInput ? error : wrong()
       }
   }
 }

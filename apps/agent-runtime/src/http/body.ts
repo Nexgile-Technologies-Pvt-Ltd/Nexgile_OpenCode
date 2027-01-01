@@ -2,6 +2,7 @@
 import { MOST_OF_A_START } from '@nexgile/agent-runtime/files'
 import { giveBack, joined } from '@nexgile/agent-runtime/bytes'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { HttpError } from './errors.ts'
 
 export const MAX_BODY = 1024 * 1024
@@ -94,13 +95,13 @@ export function readPieces(request: Request, { type, max }: { type: string; max:
   }
 }
 
-export async function readJson(request: Request, max: number, places: Places, types: readonly string[] = ['application/json']): Promise<unknown> {
+export async function readJson(request: Request, max: number, places: Places, types: readonly string[] = ['application/json'], long = (digits: string, _name: string): unknown => digits): Promise<unknown> {
   // a form of another site cannot send this type, so the check is also a wall against it
   assertType(request, types)
   const bytes = await readBody(request, max, places)
   if (isLarge(request, max)) places.push(await atWork.turn())
   try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    return parseJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes), long)
   } catch {
     throw new HttpError('bad_request', 'The body is not JSON in UTF-8.')
   }

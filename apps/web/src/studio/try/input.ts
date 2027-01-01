@@ -2,6 +2,7 @@
  * What a person gives a try (STU-10): in fields, as JSON, or as a file for an input of several megabytes. It is compared with the form of
  * the package before anything is sent. The Runtime does the same again.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { checkData, withNulls, type DataProblem, type Json, type ObjectData } from '@nexgile/agent-spec/schema'
 import { isGroup as isRecord, isText, isTyped } from '../unsent'
 import { asTyped, fromPlaces, placesIn, typedValue, whyNotTyped, type Field, type Fields } from '../tests/values'
@@ -83,7 +84,7 @@ function valueOf(schema: ObjectData, fields: readonly Field[], draft: InputDraft
     case 'file': return { value: draft.value }
     case 'json':
       try {
-        return { value: JSON.parse(draft.text) }
+        return { value: parseJson(draft.text) }
       } catch {
         return { ok: false, fields: new Map(), other: [{ why: 'not_json' }] }
       }

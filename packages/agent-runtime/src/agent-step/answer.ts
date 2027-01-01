@@ -7,6 +7,7 @@
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
 import { isOpenedSign } from '@nexgile/agent-spec/expr'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { checkData, type DataSchema, type ListForm, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
 import { type ReadList, readShort } from '@nexgile/agent-spec/short-table'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
@@ -74,7 +75,7 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
   }
   let value: Json
   try {
-    value = JSON.parse(body) as Json
+    value = parseJson(body)
   } catch (error) {
     const short = form === 'json' || !isShort(body) ? null : readShort(body, shape ? { plain: (written, path) => plainAt(shape, written, path) } : {})
     if (short?.ok) return checkedAnswer(shape ? withoutEmpty(shape, short.value) : short.value, validator, shape, short.lists)

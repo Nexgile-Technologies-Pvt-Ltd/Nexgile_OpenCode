@@ -11,10 +11,14 @@ import { textProblem } from './text.ts'
 
 export { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 
+/** As many as a number of JavaScript holds, whichever they are. */
+const EXACT_DIGITS = 15
 /** A number as the text that should have been written: 0.1 becomes "0.10". Null when it cannot be said. */
 export function decimalSuggestion(value: number): string | null {
   if (!Number.isFinite(value)) return null
   const [whole, fraction = ''] = String(value).split('.')
+  // somebody has written `1234567890123456.78`, and this is what is left of it: to suggest it would be to suggest another amount
+  if (`${whole}${fraction}`.replace(/^-?0*/, '').length > EXACT_DIGITS) return null
   const suggestion = `${whole}.${fraction.padEnd(2, '0')}`
   return DECIMAL_PATTERN.test(suggestion) ? suggestion : null
 }

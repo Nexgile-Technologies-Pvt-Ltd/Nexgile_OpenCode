@@ -1,4 +1,5 @@
 /** How the pages name a setting of an area, and how they write its value. A setting that a page can change has a line here (docs/agents/area-settings.md). */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { Answer } from '../api/client.ts'
 import { placeTitle } from '../boxes/places.ts'
 import { pageServiceTitle } from '../files/page-services.ts'
@@ -158,7 +159,7 @@ export function readValue({ t }: Pick<Texts, 't'>, text: string, isNumber: boole
   if (written === '') return { ok: false, problem: t('changes.value.missing') }
   if (isNumber) return /^\d{1,9}$/.test(written) ? { ok: true, value: Number(written) } : { ok: false, problem: t('changes.value.noNumber') }
   try {
-    const value: unknown = JSON.parse(written)
+    const value: unknown = parseJson(written)
     return value === null ? { ok: false, problem: t('changes.value.missing') } : { ok: true, value }
   } catch (error) {
     // Safari does not say where

@@ -9,6 +9,7 @@ import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, type Query, sent, textsIn } from './asking.ts'
 import { filled, inAnswer, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
+import { isHeldAsNumber, jsonOfText } from './fields.ts'
 import type { AppFile, AppFunction, AppFunctions, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShownPart } from './shown.ts'
 import { type Pages, richTextOf } from './texts/rich-text.ts'
@@ -222,6 +223,7 @@ function valueFor(field: Field, { value, list }: Asked, { place, before, mayLose
     case 'Number': {
       const number = Number(text)
       if (text === '' || !Number.isFinite(number) || (field.type === 'Integer' && !Number.isSafeInteger(number))) throw new BadInput(`${name} takes a ${field.type === 'Integer' ? 'whole ' : ''}number, such as ${field.type === 'Integer' ? '12' : '12.5'}.`)
+      if (/^-?\d+(?:\.\d+)?$/.test(text) && !isHeldAsNumber(text)) throw new BadInput(`${name} has more digits than a number can hold.`)
       checkChoice(field, [String(number)])
       return number
     }
@@ -236,9 +238,9 @@ function valueFor(field: Field, { value, list }: Asked, { place, before, mayLose
     default: {
       let json: Json
       try {
-        json = JSON.parse(value) as Json
-      } catch {
-        throw new BadInput(`${name} takes JSON${field.type === 'Location' ? ', such as {"lat":52.52,"lon":13.4}' : ''}.`)
+        json = jsonOfText(name, value)
+      } catch (error) {
+        throw error instanceof BadInput ? error : new BadInput(`${name} takes JSON${field.type === 'Location' ? ', such as {"lat":52.52,"lon":13.4}' : ''}.`)
       }
       if (field.type === 'Location' && !(isObject(json) && typeof json.lat === 'number' && typeof json.lon === 'number')) throw new BadInput(`${name} takes a place, such as {"lat":52.52,"lon":13.4}.`)
       return json

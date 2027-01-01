@@ -108,6 +108,18 @@ describe('an event at an address that the area has set up', () => {
     expect([first.outcome, second.outcome, third.outcome]).toEqual(['started', 'again', 'joined'])
   })
 
+  test('keeps each digit of a long number, and two that differ in the last one are two events', async () => {
+    await setUp({ sign: ORDER.sign, input: ORDER.input! })
+    const [first, second, again] = [await taken(sent('{"id":1234567890123456789}')), await taken(sent('{"id":1234567890123456788}')), await taken(sent('{"id":1234567890123456789}'))]
+    expect([first.outcome, second.outcome, again.outcome]).toEqual(['started', 'started', 'again'])
+    expect(await Promise.all([first, second].map(async ({ runId }) => (await area.run(runId!))!.input))).toMatchObject(['1234567890123456789', '1234567890123456788'].map((order) => ({ inline: { order } })))
+    // also as the id of the event
+    await setUp({ ...ORDER, id: 'body.nr' })
+    const [one, other] = [await taken(sent('{"type":"a","nr":9007199254740993,"id":"B-1"}')), await taken(sent('{"type":"a","nr":9007199254740992,"id":"B-2"}'))]
+    expect([one.outcome, other.outcome]).toEqual(['started', 'started'])
+    expect((await lines()).slice(0, 2)).toEqual(['a 9007199254740992 202 started with a run', 'a 9007199254740993 202 started with a run'])
+  })
+
   test('of the same case joins its run, and the line says so', async () => {
     const first = await taken(sent({ type: 'order.returned', id: 'A-1' }, { id: 'evt-1' }))
     expect(await taken(sent({ type: 'order.returned', id: 'A-1', note: 'once more' }, { id: 'evt-2' }))).toMatchObject({ outcome: 'joined', runId: first.runId, status: 202 })
