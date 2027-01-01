@@ -24,6 +24,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { useLiveForm } from '../edit-version'
 import { allRepositories, allSpecs } from '../every-page'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
@@ -355,7 +356,9 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
     setBusy(freeze ? 'freeze' : 'plan')
     try {
       if (release) {
-        onSaved(await client.call('specs.releases.update', { params: { orgId, releaseId: release.id }, body: { version: release.version, ...releaseBody(values) } }))
+        const params = { orgId, releaseId: release.id }
+        const body = releaseBody(values)
+        onSaved(await sendUnlessSo(body, () => client.call('specs.releases.update', { params, body: { version: release.version, ...body } }), () => client.call('specs.releases.get', { params })))
         return
       }
       const outcome = await submitter.submit({ ...releaseBody(values), ...(freeze ? { freeze: true } : {}) })

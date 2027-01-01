@@ -13,6 +13,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Members } from '../open-points/parts'
@@ -99,7 +100,17 @@ export function PlanDialog({ client, params, plan, parityPlans, parity = null, o
         ...((form.parity || null) !== (was.parityPlan?.id ?? null) ? { parityPlanId: form.parity || null } : {}),
       }
       if (Object.keys(body).length === 0) return onClose()
-      onSaved(await client.call('specs.cutover.update', { params: { ...params, planId: plan.id }, body: { version: versionOf(was, plan, body), ...body } }))
+      const at = { ...params, planId: plan.id }
+      // the steps move with the day in one change: where the day stands there, they were moved
+      const asked = { ...body, moveSteps: undefined }
+      onSaved(
+        await sendUnlessSo(
+          asked,
+          () => client.call('specs.cutover.update', { params: at, body: { version: versionOf(was, plan, body), ...body } }),
+          () => client.call('specs.cutover.get', { params: at }),
+          (now) => ({ ...now, parityPlanId: now.parityPlan }),
+        ),
+      )
     })
 
   return (
@@ -268,7 +279,15 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
         ...(form.after !== placeOf(plan.steps, step.id) ? { after: form.after || null } : {}),
       }
       if (Object.keys(body).length === 0) return onClose()
-      onSaved(await client.call('specs.cutover.updateStep', { params: { ...params, planId: plan.id, stepId: step.id }, body: { version: versionOf(was, step, body), ...body } }))
+      const at = { ...params, planId: plan.id }
+      onSaved(
+        await sendUnlessSo(
+          body,
+          () => client.call('specs.cutover.updateStep', { params: { ...at, stepId: step.id }, body: { version: versionOf(was, step, body), ...body } }),
+          () => client.call('specs.cutover.get', { params: at }),
+          (now) => ({ ...now.steps.find((s) => s.id === step.id), after: placeOf(now.steps, step.id) || null }),
+        ),
+      )
     })
 
   return (

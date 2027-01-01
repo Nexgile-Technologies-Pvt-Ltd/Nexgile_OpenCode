@@ -15,6 +15,7 @@ import { SpecsProblemNotice } from '../../components/parts'
 import { SavedMeanwhile, useOpenedWith } from '../../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion } from '../../edit-version'
+import { sendUnlessSo } from '../../hooks/already-so'
 import { useRequestKey } from '../../hooks/useRequestKey'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { wordOf } from '../../places/model'
@@ -128,7 +129,14 @@ export function StepDialog({ client, params, steps, step, places, onClose, onSav
           ...(placeIds.length !== was.places.length || placeIds.some((p) => !was.places.includes(p)) ? { places: placeIds } : {}),
         }
         if (Object.keys(body).length === 0) return onClose()
-        onSaved(await client.call('specs.transition.updateStep', { params: { ...params, stepId: step.id }, body: { version: versionOf(was, step, body), ...body, ...(later ? { later } : {}) } }))
+        onSaved(
+          await sendUnlessSo(
+            body,
+            () => client.call('specs.transition.updateStep', { params: { ...params, stepId: step.id }, body: { version: versionOf(was, step, body), ...body, ...(later ? { later } : {}) } }),
+            () => client.call('specs.transition.get', { params }),
+            (now) => ({ ...now.steps.find((s) => s.id === step.id), after: placeOf(now.steps, step.id) || null }),
+          ),
+        )
       },
       (error) => {
         const question = laterSteps(error)

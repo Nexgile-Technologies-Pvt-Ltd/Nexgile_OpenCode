@@ -37,6 +37,7 @@ import { feedbackItemPath, themePath } from '../paths'
 import { comesWords } from './alarm-model'
 import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
+import { changeItem } from './lookups'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
@@ -412,7 +413,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     const result: BulkResult = { changed: 0, conflicts: 0, failed: 0 }
     for (const item of list.items.filter((i) => selected.has(i.id))) {
       try {
-        await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...change, updatedAt: item.updatedAt } })
+        await changeItem(client, org.orgId, item, change)
         result.changed++
       } catch (error) {
         const problem = feedbackProblem(error)

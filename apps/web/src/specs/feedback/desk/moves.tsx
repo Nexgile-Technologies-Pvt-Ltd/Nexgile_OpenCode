@@ -14,6 +14,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { useRequestKey } from '../../hooks/useRequestKey'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { changeItem } from '../lookups'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
 import { ThemeOptions } from '../ThemeOptions'
@@ -74,7 +75,7 @@ export async function changeEach(client: SpecsClient, orgId: string, items: read
   const outcome = { moved: 0, conflicts: 0, failed: 0, problem: null as FeedbackProblem | null, undo: [] as Movable[] }
   for (const item of items) {
     try {
-      const { item: stored } = await client.call('specs.feedback.update', { params: { orgId, itemId: item.id }, body: { ...change(item), updatedAt: item.updatedAt } })
+      const { item: stored } = await changeItem(client, orgId, item, change(item))
       outcome.moved++
       outcome.undo.push({ ...item, updatedAt: stored.updatedAt })
     } catch (error) {

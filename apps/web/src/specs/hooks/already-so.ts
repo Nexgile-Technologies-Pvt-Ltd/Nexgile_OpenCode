@@ -15,23 +15,38 @@ function isSame(now: unknown, asked: unknown): boolean {
     return asked.every((one, n) => (isThing(one) ? isSame(now[n], one) : now.some((there) => isSame(there, one))))
   }
   if (isThing(asked)) return isThing(now) && Object.entries(asked).every(([key, value]) => value === undefined || isSame(now[key], value))
-  if (typeof asked === 'string' && isThing(now)) return now.id === asked || now.key === asked || now.name === asked
+  if (typeof asked === 'string' && isThing(now)) return [now.id, now.userId, now.key, now.name].includes(asked)
   return now === asked
 }
 
-/** Whether `error` refuses `change` only because of the version, and the record as it is now has all of it. */
-export function isAlreadySo(error: unknown, change: object): boolean {
-  if (!(error instanceof PlatformApiError) || error.code !== 'version_conflict') return false
-  const current = isThing(error.details) ? error.details.current : null
-  return isThing(current) && isSame(current, change)
-}
+const isConflict = (error: unknown): error is PlatformApiError => error instanceof PlatformApiError && error.code === 'version_conflict'
+/** The record as it is now, when the refusal names it. */
+const currentOf = (error: PlatformApiError): unknown => (isThing(error.details) ? error.details.current : undefined)
 
-/** Sends a change, and reads the record instead when it turns out to be stored already. */
-export async function sendUnlessSo<T>(change: object, send: () => Promise<T>, read: () => Promise<T>): Promise<T> {
+/** Whether `error` refuses `change` only because of the version, and the record that it names has all of it. */
+export const isAlreadySo = (error: unknown, change: object): boolean => isConflict(error) && isThing(currentOf(error)) && isSame(currentOf(error), change)
+
+/**
+ * Sends a change, and reads the record instead when it turns out to be stored already. Most refusals name the record as it is now; where one
+ * does not, the record that is read is asked, or what `of` finds of it: `change` has the names of its fields.
+ */
+export async function sendUnlessSo<T>(change: object, send: () => Promise<T>, read: (current?: unknown) => Promise<T>, of: (answer: T) => unknown = (answer) => answer): Promise<T> {
   try {
     return await send()
   } catch (error) {
-    if (!isAlreadySo(error, change)) throw error
-    return read()
+    if (!isConflict(error)) throw error
+    const current = currentOf(error)
+    if (isThing(current)) {
+      if (!isSame(current, change)) throw error
+      return read(current)
+    }
+    let answer: T
+    try {
+      answer = await read()
+    } catch {
+      throw error
+    }
+    if (!isSame(of(answer), change)) throw error
+    return answer
   }
 }
