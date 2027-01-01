@@ -1,14 +1,15 @@
 /** What stands on the page of a pull request, for whom (PRQ-4): text from outside that can do nothing, the sentences with their lines, and what a file says of itself. */
 import { describe, expect, test } from 'bun:test'
-import type { PullRequestExplanation, PullRequestFile } from '@nexgile/platform-client'
+import type { MySetupHandover, PullRequestExplanation, PullRequestFile } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ReactNode } from 'react'
+import { HandedOrg } from '../../../shell/OrgRoute'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { hunksOf } from '../difference'
 import { createDifferences } from '../differences'
 import { DifferenceView } from '../DifferenceView'
-import { Sentence } from '../Explanation'
+import { Explanation, isGone, Sentence } from '../Explanation'
 import { FileCard } from '../FileCard'
 import { Marks } from '../Marks'
 import { ChecksPill, ReviewPill, Size, StatePill } from '../parts'
@@ -18,6 +19,30 @@ setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const words = (page: string) => page.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ')
 const t = i18n.t.bind(i18n)
+
+describe('an explanation that is about an older commit (#2296)', () => {
+  const said = { text: 'The sum is rounded once.', places: [{ path: 'src/total.ts', side: 'new' as const, from: 42, to: 43 }] }
+  const of = (over: Partial<PullRequestExplanation> = {}): PullRequestExplanation => ({
+    state: 'none', problem: null, head: 'a'.repeat(40), what: [said], order: [{ name: 'The sum', why: '', paths: ['src/total.ts'] }], risks: [], untested: [], leftOut: 0, model: 'made-up', writtenAt: '2027-01-01T08:00:00.000Z', ...over,
+  } as PullRequestExplanation)
+  const NEWER = 'b'.repeat(40)
+  const org = { orgId: '01890000-0000-7000-8000-000000000001', slug: 'acme', orgName: 'Acme', step: 'git' } as unknown as MySetupHandover
+  const shown = (explanation: PullRequestExplanation) => words(html(
+    <HandedOrg handover={org}><Explanation read={{ value: explanation, error: null, reading: false, isOther: false, again: () => {}, put: () => {} } as never} head={NEWER} mayExplain={false} busy={false} refused={null} places={{ nameOf: () => 'total.ts', hrefOf: () => '#' }} onWrite={() => {}} /></HandedOrg>))
+  test('is gone when a newer one took every line away that it spoke of, and only then', () => {
+    expect(isGone(of({ what: [] }), NEWER)).toBe(true)
+    expect(isGone(of(), NEWER)).toBe(false)
+    // about the commit that is shown, a model may have had nothing to say; it is not asked again and again
+    expect(isGone(of({ what: [], state: 'written' }), 'a'.repeat(40))).toBe(false)
+    for (const none of [null, of({ what: [], head: null })]) expect(isGone(none, NEWER)).toBe(false)
+    expect(isGone(of({ what: [] }), null)).toBe(false)
+  })
+  test('says that nothing of it is left, and not that its lines are still there', () => {
+    expect(shown(of({ what: [] }))).toContain(t('web.pullRequests.explain.gone', { commit: 'aaaaaaa' }))
+    expect(shown(of({ what: [] }))).not.toContain(t('web.pullRequests.explain.older', { commit: 'aaaaaaa' }))
+    expect(shown(of())).toContain(t('web.pullRequests.explain.older', { commit: 'aaaaaaa' }))
+  })
+})
 
 describe('the text of a pull request', () => {
   const marks = (text: string) => html(<Marks text={text} />)

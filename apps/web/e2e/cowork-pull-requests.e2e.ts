@@ -19,7 +19,7 @@ import { GITHUB_ACCOUNTS, unlinkGithub } from './support/git-accounts.ts'
 import { fakeGitlabAnswers, fakeGitlabRequest } from './support/gitlab.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
-import { AFTER, connectShops, fillShop, openChange, readPage, setPullRequests, shareExplainer, TITLE, type Shop } from './support/pull-requests.ts'
+import { AFTER, connectShops, fillShop, letPeopleWriteAsThemselves, linkMyGithub, openChange, readPage, setPullRequests, shareExplainer, TITLE, type Shop } from './support/pull-requests.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -401,12 +401,20 @@ test('without a model the page has everything else and says so in one line; one 
   await expect(explanation(page)).toHaveAttribute('data-explanation', 'written', { timeout: 40_000 })
   await expect(page.locator('[data-what] [data-place]').first()).toBeVisible()
 
+  // a commit that takes away every line it spoke of: the change is explained anew, without a press, and the box is never empty (#2296)
+  const told = await page.locator('[data-what]').innerText()
+  await fakeGithub.pushToPullRequest(shop!.fullName, number, Object.fromEntries(Object.keys(AFTER).map((path) => [path, `// ${path} begins anew\n`])), 'Begin anew')
+  await openPage(page, org, shop!, number)
+  await expect(page.locator('[data-what]')).toContainText('begins anew', { timeout: 40_000 })
+  await expect(page.locator('[data-what]')).not.toHaveText(told)
+  await expect(page.locator('[data-of-older]')).toHaveCount(0)
+
   // the organisation turns AI off: no card asks for it any more
   await setFlag('cloud.ai', '--deny-org', org.slug)
   try {
     await expect.poll(async () => (await platformClient(page.request).call('flags.org', { params: { orgId: org.id } })).flags['cloud.ai'], { timeout: 30_000 }).toBe(false)
     await openPage(page, org, shop!, number)
-    await expect(row(page, 'src/checkout.ts', 87)).toBeVisible()
+    await expect(row(page, 'src/checkout.ts', 1)).toBeVisible()
     await expect(explanation(page)).toHaveCount(0)
   } finally {
     await setFlag('cloud.ai', '--remove-deny-org', org.slug)
@@ -445,6 +453,14 @@ test('what the automatic review found stands beside its lines, and in What to lo
     await page.locator('[data-look-at]').getByRole('link', { name: 'checkout.ts:86' }).click()
     await expect(row(page, 'src/checkout.ts', 86)).toHaveAttribute('data-spot', '')
     await inBothThemes(page, 'findings')
+    // who merges is told of the one that must be fixed, and may merge all the same (#2296)
+    await letPeopleWriteAsThemselves(org, page.request)
+    await linkMyGithub(page, org, 'acme-owner')
+    await openPage(page, org, shop!, number)
+    await page.locator('[data-merge]').click()
+    await expect(page.locator('[data-merge-against] li')).toHaveText([en('web.pullRequests.merge.against.mustBeFixed_one')])
+    await expect(page.locator('[data-merge-now]')).toBeEnabled()
+    await inBothThemes(page, 'findings-merge')
   } finally {
     await setFlag('cloud.auto_review', '--remove-allow-org', org.slug)
   }
