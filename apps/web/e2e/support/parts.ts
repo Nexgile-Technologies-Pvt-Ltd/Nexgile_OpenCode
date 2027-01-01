@@ -8,8 +8,10 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import type { APIRequestContext } from '@playwright/test'
 import type { FlagKey } from '@nexgile/platform-client'
 import { setFlag } from './admin.ts'
+import { platformClient } from './platform.ts'
 
 /** Studio has its own word for its own parts (`all`, studio/support/studio.ts). */
 export const COWORK_PARTS_ON = process.env.NEXGILE_TEST_PARTS === 'cowork'
@@ -52,11 +54,19 @@ export function partsNamedBy(file: string, parts: readonly string[] = partsOn())
 
 /**
  * The parts that the test in `file` turns on itself are off for its organisation, and so are those of `others` (`test.use({ partsOff: […] })`), for a test that says
- * how something is without a part which it is not about. The answer puts that in order again, before the organisation is deleted.
+ * how something is without a part which it is not about. The platform reads its switches again every few seconds: the test begins when it knows (`request`: somebody
+ * of the organisation), for a page that still has a part on asks for it and is refused. The answer puts that in order again, before the organisation is deleted.
  */
-export async function leaveToTheTest(org: { slug: string }, file: string, others: readonly FlagKey[] = []): Promise<() => Promise<void>> {
+export async function leaveToTheTest(request: APIRequestContext, org: { id: string; slug: string }, file: string, others: readonly FlagKey[] = []): Promise<() => Promise<void>> {
   const own = partsNamedBy(file)
   const named = [...own, ...partsOn().filter((part) => others.some((one) => one === part) && !own.includes(part))]
   for (const part of named) await setFlag(part, '--deny-org', org.slug)
+  for (const until = Date.now() + 60_000; named.length > 0;) {
+    const { flags } = await platformClient(request).call('flags.org', { params: { orgId: org.id } })
+    const still = named.filter((part) => (flags as Record<string, boolean>)[part])
+    if (still.length === 0) break
+    if (Date.now() > until) throw new Error(`${still.join(', ')}: still on for ${org.slug} after a minute`)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
   return async () => { for (const part of named) await setFlag(part, '--remove-deny-org', org.slug) }
 }

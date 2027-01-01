@@ -38,9 +38,9 @@ const ask = (...args: string[]): Promise<string> => {
 }
 
 /** With every part on for everybody (`parts.ts`), an organisation that is only taken off the list would have the part all the same. */
-const asMeant = (option: string): string => (option === '--remove-allow-org' && process.env.NEXGILE_TEST_PARTS_ON ? '--deny-org' : option)
+const asMeant = (key: string, option: string): string => (option === '--remove-allow-org' && (process.env.NEXGILE_TEST_PARTS_ON ?? '').split(' ').includes(key) ? '--deny-org' : option)
 
-export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options.map(asMeant), '--reason', 'e2e', '--operator', 'e2e@example.test')
+export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options.map((option) => asMeant(key, option)), '--reason', 'e2e', '--operator', 'e2e@example.test')
 
 /** Every switch of Cowork and Settings that is delivered off is on for everybody, or for nobody but the organisations that are named in it. Answers their names. */
 export const everyPart = async (to: 'on' | 'off'): Promise<string[]> => (await ask('parts', to)).split('\n').filter(Boolean)

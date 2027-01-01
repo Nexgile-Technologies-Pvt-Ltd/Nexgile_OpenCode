@@ -12,6 +12,7 @@
  */
 import { originOf, type StackUrls } from './stack.ts'
 import { savesSigns } from '@nexgile/ui/from-right-looks'
+import { partsOn } from './parts.ts'
 
 /**
  * GitHub's pages a nightly run opens (`NEXGILE_E2E_NIGHTLY=1`, real GitHub): sign-in, the App's
@@ -217,6 +218,17 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
   },
 ]
 
+/**
+ * Only in a run with every part on (parts.ts). The number of what waits for a person is asked for in each of their organisations (CLI-8), and the tests
+ * share the test people: the organisation of another worker's test, which has the list off because it is about it, refuses the question, and the page counts on
+ * without it. A page does not ask its own organisation while that has no list (`useWaiting`): an ordinary run, where this stays an error, sees that.
+ */
+const WITH_EVERY_PART: typeof DEFAULT_CONSOLE_ALLOW = [{
+  pattern: /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/,
+  where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/work\/waiting$/,
+  reason: 'the organisation of another worker\'s test has no list of all work',
+}]
+
 export type Pattern = string | RegExp
 
 /**
@@ -294,7 +306,7 @@ export const isOnlyLookedAt = (page: object): void => void looked.add(page)
 export class ConsoleGuard {
   private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => a.where === undefined).map(a => a.pattern)
   /** Default notes that are allowed only about one address, or about none: text and address must both match. */
-  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined)
+  private readonly allowedAt = [...DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined), ...(partsOn().length > 0 ? WITH_EVERY_PART : [])]
   /** Every problem seen, allowed or not, for the test's own checks. */
   readonly seen: ConsoleProblem[] = []
 

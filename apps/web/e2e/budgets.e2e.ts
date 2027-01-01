@@ -493,7 +493,7 @@ test('the switch off: the page of the usage is as before, and nothing asks for b
   // Account is of all spaces of a person: somebody who has one alone, without the switch
   await signInNew(page, `budgets-off-${Date.now().toString(36)}@example.test`)
   const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-  const asBefore = await leaveToTheTest(personal, test.info().file)
+  const asBefore = await leaveToTheTest(page.request, personal, test.info().file)
   await page.goto('/account')
   await expect(page.getByRole('tab', { name: en('web.account.tabs.notifications') })).toBeVisible()
   await expect(page.getByRole('tab', { name: en('web.account.tabs.usage') })).toHaveCount(0)

@@ -54,6 +54,25 @@ describe('ConsoleGuard', () => {
     expect(alone.problems()).toHaveLength(1)
   })
 
+  it('with every part on, the list of all work may be refused by an organisation of another test, and nothing else may; in an ordinary run not even that', () => {
+    const REFUSED = 'Failed to load resource: the server responded with a status of 403 (Forbidden)'
+    const at = (rest: string) => `http://localhost:5180/api/v1/orgs/01a2d17a-e263-7198-9125-2334051d6e14${rest}`
+    const seenBy = (parts: string | undefined) => {
+      if (parts === undefined) delete process.env.NEXGILE_TEST_PARTS_ON
+      else process.env.NEXGILE_TEST_PARTS_ON = parts
+      try {
+        const p = page()
+        const guard = new ConsoleGuard().attach(p)
+        for (const rest of ['/work/waiting', '/work', '/work/waiting/more']) p.emit('console', message('error', REFUSED, at(rest)))
+        return guard.problems().map(({ where }) => where)
+      } finally {
+        delete process.env.NEXGILE_TEST_PARTS_ON
+      }
+    }
+    expect(seenBy('cloud.handoff cloud.beta')).toEqual([at('/work'), at('/work/waiting/more')])
+    expect(seenBy(undefined)).toHaveLength(3)
+  })
+
   it('fails on a console.error and an uncaught exception, naming each', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

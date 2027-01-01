@@ -592,7 +592,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     const { org } = await platformClient(page.request).call('orgs.create', { body: { name, slug } })
     const created: TestOrg = { id: org.id, slug: org.slug, name: org.name, owner: { email: owner.email, userId: owner.id } }
     recordOrg(created)
-    const asBefore = await leaveToTheTest(created, testInfo.file, partsOff)
+    const asBefore = await leaveToTheTest(page.request, created, testInfo.file, partsOff)
     await use(created)
     if (STAGING_DIR()) {
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)

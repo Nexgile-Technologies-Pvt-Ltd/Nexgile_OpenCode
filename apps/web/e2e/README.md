@@ -141,7 +141,8 @@ NEXGILE_TEST_PARTS=cowork bun run test:e2e:web -- keyboard.e2e.ts tasks.e2e.ts -
 
 Each test turns on its own part and no other one, because that is how a part is delivered. An owner who turns on everything sees more: two parts that
 want the same place, a page with one line more, a request that comes earlier than another one. So with `NEXGILE_TEST_PARTS=cowork` each switch
-`cloud.…` that is delivered off is on for everybody while the run goes on (`support/parts.ts`), and off again after it.
+`cloud.…` that is delivered off is on for everybody while the run goes on (`support/parts.ts`), and off again after it. Do not start a
+second run against the same stack meanwhile: the first one that ends turns the switches off for both.
 
 A test that is about a part says first how it is without it. So each switch that the file of a test names, or a helper that it imports, is off for the
 organisation of that test until the test turns it on. Nothing has to be written for that. But a test that says "there is no link to
