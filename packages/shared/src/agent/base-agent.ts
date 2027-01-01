@@ -22,7 +22,7 @@ import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -144,6 +144,7 @@ import { isMcpServerAllowedInMode } from '../modes/tool-groups.ts';
 import { mcpServerNamesLookup } from '../sources/server-names.ts';
 import { extractWorkspaceSlug } from '../utils/workspace.ts';
 import type { PermissionRemember } from './core/permission-remember.ts';
+import { readProjectText } from './core/project-files.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
@@ -1299,7 +1300,7 @@ export abstract class BaseAgent implements AgentBackend {
     const skill = [...this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
       .find(item => resolvePath(item.path) === dirname(path));
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
-    const raw = readFileSync(path, 'utf-8');
+    const raw = readProjectText(path);
     const masked = maskShellCommands(raw);
     if (!masked || isShellSwitchedOffIn(raw)) return null;
     const run = await runShellCommands(masked.spans, {

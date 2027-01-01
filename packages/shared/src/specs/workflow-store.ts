@@ -7,10 +7,11 @@
  * blocked with a reason telling the agent to stop and ask for approval.
  * Specs without a workflow.json (or Quick Specs) are never gated.
  */
-import { existsSync, readFileSync } from 'fs';
+import { existsSync } from 'fs';
 import { isAbsolute, resolve } from 'path';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { canWritePhase, docKindForFile, gateBlockReason, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 export const WORKFLOW_FILE = 'workflow.json';
 
@@ -22,13 +23,14 @@ export function readWorkflowState(specDir: string): SpecWorkflowState | null {
   const path = workflowStatePath(specDir);
   if (!existsSync(path)) return null;
   try {
-    return parseWorkflowState(JSON.parse(readFileSync(path, 'utf-8')));
+    return parseWorkflowState(JSON.parse(readProjectText(path)));
   } catch {
     return null;
   }
 }
 
 export function writeWorkflowState(specDir: string, state: SpecWorkflowState): void {
+  mustNotLeadOut(workflowStatePath(specDir));
   atomicWriteFileSync(workflowStatePath(specDir), `${JSON.stringify(state, null, 2)}\n`);
 }
 

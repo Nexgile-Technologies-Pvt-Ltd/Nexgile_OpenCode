@@ -47,6 +47,7 @@ import {
   type HooksLoadResult,
   type LoadedHook,
 } from './types.ts';
+import { mustNotLeadOut } from '../agent/core/project-files.ts';
 
 export { getHooksDir, loadHooksFromDir } from './legacy-files.ts';
 
@@ -149,6 +150,7 @@ export function approveAllProjectHooks(projectRoot: string, ids?: readonly strin
 
 function readScopeText(scope: HookFileScope, projectRoot: string): { path: string; text: string } {
   const path = hooksJsonPathFor(scope, projectRoot);
+  if (scope === 'project') mustNotLeadOut(path);
   return { path, text: existsSync(path) ? readFileSync(path, 'utf-8') : '' };
 }
 

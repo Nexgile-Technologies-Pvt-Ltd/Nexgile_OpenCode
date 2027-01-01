@@ -12,7 +12,7 @@
  */
 
 import { createHash } from 'crypto';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, } from 'fs';
 import {
   PROJECT_MEMORY_TYPES,
   type MemoryEntryType,
@@ -32,6 +32,7 @@ import type { LoadedProject } from '../projects/types.ts';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { followedOf } from './left-out.ts';
 import { getMemorySettings } from './settings.ts';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 export type MemoryScope = 'global' | 'project';
 
@@ -167,7 +168,7 @@ export function parseProjectMemory(content: string): MemoryEntry[] {
 
 export function readFileOrEmpty(path: string): string {
   try {
-    return existsSync(path) ? readFileSync(path, 'utf-8') : '';
+    return existsSync(path) ? readProjectText(path) : '';
   } catch {
     return '';
   }
@@ -193,6 +194,7 @@ export function deleteProjectMemoryEntry(workspaceRootPath: string, projectSlug:
   let next = kept.join('\n').replace(/\n{3,}/g, '\n\n');
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
+  mustNotLeadOut(path);
   atomicWriteFileSync(path, next.replace(/^\n+/, ''));
   return true;
 }
@@ -202,6 +204,7 @@ export function writeMemoryFile(path: string, content: string): void {
   let next = content.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
+  mustNotLeadOut(path);
   atomicWriteFileSync(path, next);
 }
 

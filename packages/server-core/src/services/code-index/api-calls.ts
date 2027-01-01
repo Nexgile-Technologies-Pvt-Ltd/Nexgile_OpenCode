@@ -3,13 +3,13 @@
  * character sets and folder choices as the index has, read by rules (`@nexgile/shared/codebase-index/api-calls`). Files
  * that a tool wrote are read for the names of a generated client's methods only.
  */
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { walkIndexableFiles } from '@nexgile/shared/codebase-index'
 import { findApiCalls, type ApiCalls } from '@nexgile/shared/codebase-index/api-calls'
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import { NO_CODE_RULES, type CodeRules } from '@nexgile/shared/codebase-index/repository-rules'
 import { API_CALLS_LIMITS, type ApiCallsRequest } from '@nexgile/shared/protocol'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** More files than this are no client of an API. */
 const MAX_GENERATED = 2_000
@@ -31,7 +31,7 @@ export async function apiCallsIn(
   const { paths, generated, truncated, rules } = await walkIndexableFiles(path, null, {}, codeRules, areas)
   const read = async (rel: string): Promise<string | null> => {
     try {
-      const bytes = await readFile(join(path, rel))
+      const bytes = await readProjectFile(join(path, rel))
       if (bytes.length > rules.maxBytesOf(rel)) return null
       return codeRules.plainFiles ? bytes.toString('utf8') : (decodeSource(bytes, codeRules.codePage)?.text ?? null)
     } catch {

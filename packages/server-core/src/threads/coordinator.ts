@@ -184,6 +184,7 @@ import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
 import { mayChangeWorkspace } from '../handlers/message-author'
+import { mustNotLeadOut, readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {
@@ -2959,7 +2960,7 @@ function sameFolder(a: string, b: string): boolean {
 /** THR-24: the lines a `.worktreeinclude` has, trimmed; none when there is no such file. */
 function readIncludeLines(file: string): string[] {
   let text = ''
-  try { text = readFileSync(file, 'utf8') } catch { return [] }
+  try { text = readProjectText(file) } catch { return [] }
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
 }
 
@@ -2968,6 +2969,7 @@ function readIncludeLines(file: string): string[] {
  * missing. Nothing is staged or committed. Returns the lines it added.
  */
 function appendIncludeLines(file: string, lines: readonly string[]): string[] {
+  mustNotLeadOut(file)
   let existing = ''
   try { existing = readFileSync(file, 'utf8') } catch { /* a new file */ }
   const have = new Set(existing.split(/\r?\n/).map(line => line.trim()))

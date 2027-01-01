@@ -8,7 +8,7 @@
  * outside it that Settings opens (`editor-own-dirs.ts`).
  */
 
-import { readFile, writeFile, stat, mkdir } from 'fs/promises'
+import { writeFile, stat, mkdir } from 'fs/promises'
 import { existsSync, watch, type FSWatcher } from 'fs'
 import { spawn } from 'child_process'
 import { dirname } from 'path'
@@ -36,6 +36,7 @@ import { getExplorerStatus, readExplorerDirectory } from '../../services/explore
 import { formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
 import type { HandlerDeps } from '../handler-deps'
 import type { RequestContext as HandlerContext } from '../../transport/types'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workbench.READ_TEXT_FILE,
@@ -115,7 +116,7 @@ export async function writeWorkbenchTextFile(path: string, content: string, eol?
   if (options?.expectedMtimeMs != null && !options.force && current && Math.abs(current.mtimeMs - options.expectedMtimeMs) > 1) {
     return { ok: false, conflict: true, mtimeMs: current.mtimeMs }
   }
-  const before = current ? readTextBytes(await readFile(path)) : null
+  const before = current ? readTextBytes(await readProjectFile(path)) : null
   const form = before?.form ?? UTF8
   const characters = missingCharacters(content, form)
   if (characters.length > 0 || before?.exact === false) return { ok: false, conflict: false, charset: formLabel(form) ?? 'UTF-8', characters }
@@ -238,7 +239,7 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
     if (info.size > WORKBENCH_MAX_TEXT_BYTES) {
       return { path: safePath, content: '', mtimeMs: info.mtimeMs, size: info.size, tooLarge: true, eol: 'LF' }
     }
-    const buffer = await readFile(safePath)
+    const buffer = await readProjectFile(safePath)
     return decodeTextFile(safePath, buffer, info.mtimeMs)
   })
 

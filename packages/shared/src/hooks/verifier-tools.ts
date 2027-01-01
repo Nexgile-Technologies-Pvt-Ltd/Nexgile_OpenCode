@@ -6,11 +6,12 @@
  * hold secrets. Each answer is capped, and so is a whole run.
  */
 
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { getAgentIgnoreChecker } from '../ignore/loader.ts';
 import { mainCheckoutFolder } from '../mcp-config/project-files.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 /** Characters one tool answer may hand the model. */
 export const VERIFIER_TOOL_MAX_CHARS = 8_000;
@@ -224,7 +225,7 @@ export async function verifierGrep(context: VerifierToolContext, pattern: string
     const absolute = join(root, file);
     try {
       if (statSync(absolute).size > MAX_FILE_BYTES) continue;
-      const text = readFileSync(absolute, 'utf8');
+      const text = readProjectText(absolute);
       if (text.includes('\0')) continue;
       const fileLines = text.split(/\r?\n/);
       for (let index = 0; index < fileLines.length; index++) {
@@ -252,7 +253,7 @@ export function verifierRead(context: VerifierToolContext, path: string, start =
     const stats = statSync(target.absolute);
     if (stats.isDirectory()) return `${path} is a folder; use glob to list its files.`;
     if (stats.size > MAX_FILE_BYTES) return `${path} is larger than ${MAX_FILE_BYTES} bytes and is not read.`;
-    const text = readFileSync(target.absolute, 'utf8');
+    const text = readProjectText(target.absolute);
     if (text.includes('\0')) return `${path} is not a text file.`;
     const all = text.split(/\r?\n/);
     // The end of the last line is no line of its own: a file of one line is not said to have two
