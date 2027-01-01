@@ -2876,6 +2876,9 @@
   "company_map_notes": {
     "optional": true
   },
+  "company_map_number_goals": {
+    "optional": true
+  },
   "company_map_number_hears": {
     "optional": true
   },

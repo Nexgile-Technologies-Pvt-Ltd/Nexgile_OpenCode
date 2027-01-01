@@ -2513,7 +2513,7 @@ export const AUDIT_ACTIONS = {
       project_id: z.string().min(1).max(100),
       goal_id: z.string().min(1).max(100),
       change: z.enum(['set', 'changed', 'paused', 'resumed', 'ended', 'counted', 'round']),
-      measure: z.enum(['command', 'check', 'source']),
+      measure: z.enum(['command', 'check', 'source', 'map']),
       target: z.number(),
       weekly_usd: z.number().min(0),
     }),

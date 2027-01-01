@@ -27,6 +27,7 @@ export type RunnerLogEvent =
   | 'runner.platform_call'
   | 'runner.computer_asked'
   | 'runner.database_asked'
+  | 'runner.goal_number_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
   | 'runner.credential'

@@ -710,7 +710,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { rpcChannels: [RPC_CHANNELS.threads.GET_GOAL, RPC_CHANNELS.threads.SET_GOAL, RPC_CHANNELS.threads.ACT_ON_GOAL, RPC_CHANNELS.threads.TRY_GOAL], routes: ['chatPrograms.homes', 'chatPrograms.workstreams', 'chatPrograms.connectHome', 'chatPrograms.updateHome', 'chatPrograms.removeHome'] },
+    gates: { rpcChannels: [RPC_CHANNELS.threads.GET_GOAL, RPC_CHANNELS.threads.SET_GOAL, RPC_CHANNELS.threads.ACT_ON_GOAL, RPC_CHANNELS.threads.TRY_GOAL, RPC_CHANNELS.threads.FIND_GOAL_NUMBERS], routes: ['chatPrograms.homes', 'chatPrograms.workstreams', 'chatPrograms.connectHome', 'chatPrograms.updateHome', 'chatPrograms.removeHome'] },
     enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; `chatWorkstreamsOn` of cowork/chat (no channel hears of a workstream, and what is written there reaches none); the web app through useFlag',
   },
   {

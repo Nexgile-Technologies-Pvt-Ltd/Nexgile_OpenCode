@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { goalInputSchema, goalSchema, type GoalInput } from '@nexgile/shared/threads/goals'
-import { draftOf, isUnderMore, keepGoalDraft, keptGoalDraft, linesOf, newGoalDraft, newGuardDraft, nextGoalDraft, readGoalDraft, typedNumber, type GoalDraft, type GoalProblem } from '../goal-form'
+import { chosenNumber, draftOf, isUnderMore, keepGoalDraft, keptGoalDraft, linesOf, newGoalDraft, newGuardDraft, nextGoalDraft, readGoalDraft, typedNumber, type GoalDraft, type GoalProblem } from '../goal-form'
 
 const NOW = Date.parse('2026-12-31T12:00:00Z')
 const draft = (rest: Partial<GoalDraft> = {}): GoalDraft => ({ ...newGoalDraft('Europe/Berlin'), title: 'The build of main takes under 10 minutes', command: 'bash ci/duration.sh', target: '10', unit: 'min', ...rest })
@@ -19,6 +19,25 @@ describe('the form becomes a goal', () => {
   })
   test('a source with its tool, what it is given and where the number stands', () => {
     expect(read({ kind: 'source', source: 'errors', tool: 'count', input: '{"project":"shop"}', path: 'data.0.value' }).goal?.measure).toEqual({ kind: 'source', source: 'errors', tool: 'count', input: '{"project":"shop"}', path: 'data.0.value' })
+  })
+  test('a number of the company map is asked once, over its days or over everything (#2470)', () => {
+    const chosen = { kind: 'map' as const, number: 'on-time', numberTitle: 'Delivered on time', runs: 5 as const }
+    expect(read(chosen).goal).toMatchObject({ measure: { kind: 'map', number: 'on-time', title: 'Delivered on time', days: 7 }, runs: 1 })
+    expect(read({ ...chosen, days: null }).goal).toMatchObject({ measure: { days: null } })
+    expect(read({ guards: [{ ...newGuardDraft([]), name: 'On time', ...chosen, days: 1 }] as never }).goal?.guards).toMatchObject([{ name: 'On time', measure: { kind: 'map', number: 'on-time', days: 1 } }])
+  })
+  test('the number that is chosen brings its unit and its days, and takes away nothing that was typed (#2470)', () => {
+    const [onTime, turnover, orders] = [{ id: 'on-time', title: 'On time', unit: '%', noDays: null }, { id: 'turnover', title: 'Turnover', unit: 'EUR', noDays: null }, { id: 'orders', title: 'Orders', unit: null, noDays: 'It has no day.' }]
+    const empty = newGoalDraft('UTC')
+    expect(chosenNumber(empty, onTime)).toEqual({ number: 'on-time', numberTitle: 'On time', unit: '%' })
+    const first = { ...empty, ...chosenNumber(empty, onTime) }
+    expect(chosenNumber(first, turnover, onTime)).toMatchObject({ unit: 'EUR' })
+    expect(chosenNumber({ ...first, unit: 'per cent' }, turnover, onTime)).not.toHaveProperty('unit')
+    expect(chosenNumber(first, orders, onTime)).toEqual({ number: 'orders', numberTitle: 'Orders', days: null, unit: '' })
+    expect(chosenNumber({ ...first, days: 30 }, turnover, onTime)).not.toHaveProperty('days')
+    // a unit that is longer than a goal can have is no unit of it, and what must not get worse has none
+    expect(chosenNumber(empty, { ...onTime, unit: 'deliveries of each working day' })).not.toHaveProperty('unit')
+    expect(chosenNumber(newGuardDraft([]), onTime)).toEqual({ number: 'on-time', numberTitle: 'On time' })
   })
   test('what must not get worse, and the files that measure it', () => {
     const guards = [{ ...newGuardDraft([]), name: 'The number of tests', command: 'bash ci/count.sh', from: '1,200' }, { ...newGuardDraft([]), key: 2, name: 'Size', kind: 'check' as const, check: 'size', what: 'number' as const, way: 'not_above' as const }]
@@ -51,7 +70,7 @@ describe('what is wrong is said at its field', () => {
     [{ weeklyUsd: 'much' }, { weeklyUsd: 'dollars' }], [{ weeklyUsd: '0' }, { weeklyUsd: 'least' }], [{ weeklyUsd: '-5' }, { weeklyUsd: 'least' }], [{ weeklyUsd: '10,001' }, { weeklyUsd: 'most' }],
     [{ until: '2026-12-30' }, { until: 'past' }], [{ until: '2027-02-31' }, { until: 'date' }], [{ until: 'soon' }, { until: 'date' }],
     [{ at: '' }, { at: 'time' }], [{ at: '24:00' }, { at: 'time' }], [{ timeZone: 'Mars/Base' }, { timeZone: 'zone' }],
-    [{ kind: 'check' }, { check: 'missing' }], [{ kind: 'source' }, { source: 'missing', tool: 'missing' }], [{ kind: 'source', source: 's', tool: 't', input: '[1]' }, { input: 'json' }], [{ kind: 'source', source: 's', tool: 't', input: '{' }, { input: 'json' }],
+    [{ kind: 'map' }, { number: 'missing' }], [{ kind: 'check' }, { check: 'missing' }], [{ kind: 'source' }, { source: 'missing', tool: 'missing' }], [{ kind: 'source', source: 's', tool: 't', input: '[1]' }, { input: 'json' }], [{ kind: 'source', source: 's', tool: 't', input: '{' }, { input: 'json' }],
     [{ measuredBy: Array.from({ length: 21 }, (_, i) => `f${i}`).join('\n') }, { measuredBy: 'many' }], [{ measuredBy: 'x'.repeat(301) }, { measuredBy: 'long' }],
     [{ guards: [{ ...newGuardDraft([]), from: 'many' }] }, { 'guards.0.name': 'missing', 'guards.0.command': 'missing', 'guards.0.from': 'number' }],
   ] as Array<[Partial<GoalDraft>, Record<string, GoalProblem>]>)('%j', (rest, problems) => {
@@ -85,6 +104,13 @@ describe('what was typed waits in the tab', () => {
     expect(keptGoalDraft('w', 'other', () => own)).toBeNull()
     keepGoalDraft('w', 'p', null, () => own)
     expect(keptGoalDraft('w', 'p', () => own)).toBeNull()
+  })
+  test('what an app of before #2470 kept is still there', () => {
+    const own = storage()
+    const old = ({ number: _n, numberTitle: _t, days: _d, ...rest }: Record<string, unknown>) => rest
+    const typed = draft({ guards: [newGuardDraft([])] })
+    own.setItem('nexgile:goal-typed:w:p', JSON.stringify({ draft: { ...old({ ...typed }), guards: typed.guards.map(guard => old({ ...guard })) }, version: 2 }))
+    expect(keptGoalDraft('w', 'p', () => own)).toEqual({ draft: typed, version: 2 })
   })
   test.each(['{', 'null', '[]', '{"draft":{}}', '{"draft":{"title":1}}', JSON.stringify({ draft: { ...draft(), guards: [{}] }, version: 1 }), JSON.stringify({ draft: { ...draft(), runs: 2 }, version: 1 })])('what cannot be read is nothing: %s', text => {
     const own = storage()

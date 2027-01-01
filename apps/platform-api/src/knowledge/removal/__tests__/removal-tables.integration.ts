@@ -170,6 +170,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
     `data_connections data_tables data_questions data_questions_across data_turns data_source_load data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
   'which numbers of the company map a person watches and the values that were found, and no knowledge file': `company_map_number_watches company_map_number_looks`,
+  'how the goals of workstreams stand that a number of the company map measures, and no knowledge file': `company_map_number_goals`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'what a word with several meanings in the company map means for a person, and no knowledge file': `company_map_word_choices`,
   'questions whose answer somebody knows, the answer that they wrote down, and whether it came out, and no knowledge file': `company_map_questions company_map_measures company_map_measured company_map_gates`,

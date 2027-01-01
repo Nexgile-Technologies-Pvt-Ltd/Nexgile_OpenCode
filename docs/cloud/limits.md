@@ -280,6 +280,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapVersions.values` (POST /api/v1/orgs/:orgId/company-map/values) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapWatched.add` (POST /api/v1/orgs/:orgId/company-map/watched-numbers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.change` (PATCH /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.goals` (GET /api/v1/orgs/:orgId/company-map/numbers/:numberId/goals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.list` (GET /api/v1/orgs/:orgId/company-map/watched-numbers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.lookNow` (POST /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId/looks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.one` (GET /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
@@ -836,8 +837,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.dataAsk` (POST /internal/v1/runner/data/ask) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.dataAskAcross` (POST /internal/v1/runner/data/ask-across) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | ACR-3 |
 | `runner.dataMap` (POST /internal/v1/runner/data/map) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | ACR-3 |
+| `runner.dataMapNumbers` (POST /internal/v1/runner/data/map-numbers) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.dataMapWords` (POST /internal/v1/runner/data/map-words) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | USE-1 |
 | `runner.dataNote` (POST /internal/v1/runner/data/note) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-5 |
+| `runner.dataNumber` (POST /internal/v1/runner/data/number) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.fileTransfers.claimed` (POST /internal/v1/runner/file-transfers/:transferId/claimed) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.fileTransfers.complete` (POST /internal/v1/runner/file-transfers/:transferId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
@@ -3339,8 +3342,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.dataAsk` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.dataAskAcross` | request | 1 MiB | — | 413 `payload_too_large` | ACR-3 |
 | A request body of `runner.dataMap` | request | 1 MiB | — | 413 `payload_too_large` | ACR-3 |
+| A request body of `runner.dataMapNumbers` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.dataMapWords` | request | 1 MiB | — | 413 `payload_too_large` | USE-1 |
 | A request body of `runner.dataNote` | request | 1 MiB | — | 413 `payload_too_large` | WIS-5 |
+| A request body of `runner.dataNumber` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.fileTransfers.complete` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |

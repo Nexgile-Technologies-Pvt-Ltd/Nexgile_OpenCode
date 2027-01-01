@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 import { GoalChannels } from './GoalChannels'
 import { GoalChart } from './GoalChart'
 import { GoalDialog } from './GoalDialog'
-import { changedMeasure, isUnderWay, lastProblem, plannedRows, pointsOf, searchedRows, sofar, stepsOf, triedRows, type GoalPoint, type GoalSteps, type TriedRow } from './goal-page-data'
+import { changedMeaning, changedMeasure, isUnderWay, lastProblem, plannedRows, pointsOf, searchedRows, sofar, stepsOf, triedRows, type GoalPoint, type GoalSteps, type TriedRow } from './goal-page-data'
 import { useGoalWords, useNotCounted, useRoundTime, useTargetWords } from './goal-words'
 import type { WorkstreamGoalState } from './use-goal'
 
@@ -208,6 +208,7 @@ function Notices({ view, file, mayAct, busy, act, onOpenChat }: { view: GoalView
   const { t } = useTranslation()
   const { goal } = file
   const files = changedMeasure(file)
+  const meanings = changedMeaning(file)
   const problem = lastProblem(file)
   const isActive = goal.state === 'active'
   if (goal.over) {
@@ -223,6 +224,13 @@ function Notices({ view, file, mayAct, busy, act, onOpenChat }: { view: GoalView
     <>
       {goal.state === 'paused' && <p className="text-label text-secondary" data-testid="goal-paused">{t('projectGoal.pausedText')}{goal.pausedBecause && ` ${goal.pausedBecause}`}</p>}
       {'missing' in view.place && <Missing why={view.place.missing} />}
+      {meanings && (
+        <Info_Alert variant="warning" icon={<TriangleAlert aria-hidden="true" />} data-testid="goal-changed-meaning">
+          <Info_Alert.Title>{t('projectGoal.changedMeasure.title')}</Info_Alert.Title>
+          <Info_Alert.Description>{t('projectGoal.changedMeaning.text', { count: meanings.length, names: meanings.map(name => t('projectGoal.changedMeaning.name', { name })).join(', ') })}</Info_Alert.Description>
+          {mayAct && <Button size="sm" variant="secondary" className="mt-2" disabled={busy !== null} onClick={() => void act('count_from_now')} data-testid="goal-count-from-now">{t('projectGoal.changedMeasure.count')}</Button>}
+        </Info_Alert>
+      )}
       {files && (
         <Info_Alert variant="warning" icon={<TriangleAlert aria-hidden="true" />} data-testid="goal-changed-measure">
           <Info_Alert.Title>{t('projectGoal.changedMeasure.title')}</Info_Alert.Title>
@@ -365,6 +373,7 @@ function Effect({ row: { effect, takenBack, files } }: { row: TriedRow }) {
   if (effect.kind === 'better') return takenBack ? <Info_Badge className={pill}>{t('projectGoal.effect.betterBack', { by: effect.by })}</Info_Badge> : <span className="tabular-nums">{effect.by}</span>
   if (effect.kind === 'worse') return <Info_Badge color="warning" className={pill}>{t('projectGoal.effect.worse', { by: effect.by })}{back}</Info_Badge>
   if (effect.kind === 'none') return <Info_Badge className={pill}>{t('projectGoal.effect.none')}</Info_Badge>
+  if (effect.kind === 'unknown') return <Info_Badge className={pill}>{t('projectGoal.effect.unknown')}{back}</Info_Badge>
   if (effect.kind === 'nothing') return <Info_Badge className={pill}>{t('projectGoal.effect.nothing')}{back}</Info_Badge>
   return (
     <>

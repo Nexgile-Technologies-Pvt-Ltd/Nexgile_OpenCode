@@ -27,7 +27,8 @@ import { textArray } from '../../modules/directory/store.ts'
 import { giveNumber, NoValue } from '../numbers/give.ts'
 import type { NumberOffer } from '../numbers/offers.ts'
 import { endUse, reportUse } from '../versions/uses.ts'
-import { lookNow, ownRowsIn, type WatchEnv } from './clock.ts'
+import { lookNow, ownRowsIn, type WatchEnv, whyNothing } from './clock.ts'
+import { goalsOfNumber } from './goals.ts'
 import { type Hearing, hearingOf } from './hearing.ts'
 import { holds, quietUntil } from './judge.ts'
 import * as store from './store.ts'
@@ -213,6 +214,14 @@ export function companyMapWatchedHandlers(deps: AppDeps, env: WatchEnv = dataEnv
           return { ...none, no: { isAway: error.reason === 'away' || error.reason === 'limit' || error.reason === 'changed', message: error.message.slice(0, 2_000) } }
         }
       },
+    },
+    'companyMapWatched.goals': {
+      authz: ASK, rateLimit: READS, audit: null,
+      handle: (ctx, { params: { numberId } }) => inOrg(ctx, async (tx, userId) => {
+        // one that gives no answer at the moment is still theirs, and its goals say why they have no value
+        const mayRead = (await hearingOf(env, tx, userId, numberId)) !== null || (await whyNothing(tx, userId, numberId)) === 'no_answer'
+        return { goals: mayRead ? await goalsOfNumber(tx, userId, numberId, L.goals) : [] }
+      }),
     },
     'companyMapWatched.add': {
       authz: ASK, rateLimit: CHANGES, audit: WRITTEN,

@@ -2029,7 +2029,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         runFilms?.send(tried)
       },
       // AUT-7: goals of workstreams that are a number
-      workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
+      workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay, numbers: () => databases?.numbers ?? null }),
       // WIS-7: the look through the notes of a memory
       memoryTidy: { isOn: () => isFeatureEnabled(MEMORY_TIDY_FEATURE), may: person => stillMay(person, 'threads') === 'yes' },
       // WIS-6: the look back at chats

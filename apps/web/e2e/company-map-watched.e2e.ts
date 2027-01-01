@@ -7,7 +7,7 @@
  * - The number means something else: the watch waits until somebody looked at its limit.
  * - 1440, 390 and 360 pixels, light and dark, the keyboard alone, and no serious finding of axe.
  *
- * The clock, the days of silence, twice in a row and 50 falls in a year: apps/platform-api/src/company-map/watched-numbers/__tests__. With a task and a workspace: company-map-watched-tasks.e2e.ts.
+ * The clock, the days of silence, twice in a row and 50 falls in a year: apps/platform-api/src/company-map/watched-numbers/__tests__. A goal that a number measures: company-map-goals.e2e.ts.
  */
 import type { Page } from '@playwright/test'
 import { NUMBER_WATCH_LIMITS } from '@nexgile/platform-client'

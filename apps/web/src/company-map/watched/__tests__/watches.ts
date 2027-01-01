@@ -1,5 +1,5 @@
 /** Made-up watches for the tests of this folder. */
-import type { NumberWatch, NumberWatchLook, NumberWatchTried } from '@nexgile/platform-client'
+import type { NumberGoal, NumberWatch, NumberWatchLook, NumberWatchTried } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 
 /** The numbers and the days as people of this language write them. The words stay English where a test has no others. */
@@ -17,3 +17,7 @@ export const watch = (more: Partial<NumberWatch> = {}): NumberWatch => ({
   version: 1, createdAt: '2027-01-09T12:00:00.000Z', ...more,
 })
 export const tried = (more: Partial<NumberWatchTried> = {}): NumberWatchTried => ({ from: '2027-01-09', to: '2027-01-09', value: '97.4', rows: 412, unit: '%', no: null, holds: false, isFew: false, sources: ['ERP'], notes: [], askedAt: '2027-01-10T12:00:00.000Z', ...more })
+export const goal = (more: Partial<NumberGoal> = {}): NumberGoal => ({
+  id: '0c000000-0000-4000-8000-000000000001', workspaceId: '0d000000-0000-4000-8000-000000000001', workstream: 'Less returns', path: '/agents/w/0d000000-0000-4000-8000-000000000001?route=projects%2Fproject%2Fless-returns&show=goal',
+  way: 'over', target: 95, until: '2027-03-31', unit: '%', days: 7, isPaused: false, first: '88', value: '91.4', from: '2027-01-03', to: '2027-01-09', measuredAt: '2027-01-10T07:00:04.000Z', message: null, person: 'Olivia Owner', isOther: false, ...more,
+})

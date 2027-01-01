@@ -16,6 +16,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { cardDecisions, suggestionsStatus } from '@nexgile/shared/threads/cards'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import {
+  asksTheMap,
   bestValue,
   changeBetween,
   countedValues,
@@ -34,6 +35,7 @@ import {
   type GoalView,
   type GoalWorker,
   honestReport,
+  isOfTime,
   isOpenTry,
   lastValue,
   measureWords,
@@ -55,7 +57,8 @@ import type { GOAL_NEWS, GoalRef, ThreadGoal } from '@nexgile/shared/threads/typ
 import { threadTrailer } from '@nexgile/shared/threads/worktrees'
 import { expandPath } from '@nexgile/shared/utils'
 import { resolveBase } from '../services/coding-repos/worktree'
-import { changedMeasure, GoalMeasurer, measuringFiles, mergedAs, NotMeasured, takenBackBy, type Measured, type MeasureWhere } from './goal-measure'
+import { AwayNow, changedMeasure, GoalMeasurer, measuringFiles, mergedAs, NotMeasured, takenBackBy, type Measured, type MeasureWhere } from './goal-measure'
+import { type GoalStands, goalStands } from './goal-numbers'
 import { GoalFileError, pastGoals, readGoal, readGoalOf, updateGoal, writeNewGoal } from './goal-store'
 import { git, gitText, type ThreadWorktrees } from './worktrees'
 
@@ -68,6 +71,8 @@ const CHECKS_BACK = 10
 const NOT_MEASURED_MAX = 3
 /** The coordinator is asked again after these, when its model did not answer. */
 const ASK_AGAIN_MS = [5 * 60_000, 20 * 60_000]
+/** A source of the company map, or the platform, does not answer: it is asked again after these, and then this round is given up. */
+const AWAY_AGAIN_MS = [60_000, 5 * 60_000, 15 * 60_000]
 /** While nobody knows what the person may do (the platform does not answer). */
 const LATER_MS = 60_000
 /** `setTimeout` takes no more than 24.8 days. */
@@ -82,8 +87,8 @@ export interface GoalRoundsHost {
   resolve(workspaceId: string, projectIdOrSlug: string): LoadedProject
   /** `cloud.workstream_goal`. */
   isOn(): boolean
-  /** What measures for this person: a source is asked in their name. */
-  measurer(workspaceId: string, project: LoadedProject, personId: string | undefined): Pick<GoalMeasurer, 'at'>
+  /** What measures for this person: a source, and a number of the company map, is asked in their name. `goal`: for which; null while somebody tries the measurement. */
+  measurer(workspaceId: string, project: LoadedProject, personId: string | undefined, goal: Goal | null, timeZone: string): Pick<GoalMeasurer, 'at'>
   worktrees: Pick<ThreadWorktrees, 'repoRootOf' | 'namedBase' | 'hasCommits'>
   /** The variables that the workstream's setup command gets. */
   env(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>
@@ -103,9 +108,14 @@ export interface GoalRoundsHost {
   changed(workspaceId: string, projectId: string): void
   /** What a person did with a goal, for the audit log. */
   acted?(done: GoalActed): void
+  /** #2470: numbers of the company map can measure a goal here. */
+  hasNumbers?(): boolean
+  /** #2470: how a goal stands that numbers of the company map measure. */
+  stands?(goal: GoalStands): void
   now?(): number
   timers?: { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void }
   askAgainMs?: readonly number[]
+  awayAgainMs?: readonly number[]
   settleMs?: number
   log?: { info(message: string): void; warn(message: string): void }
 }
@@ -149,6 +159,10 @@ interface Running {
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+/** What these numbers of the company map are called in this goal. */
+const namesOf = ({ measure, guards }: Pick<Goal, 'measure' | 'guards'>, ids: readonly string[]): string[] =>
+  [...new Set([measure, ...guards.map(guard => guard.measure)].flatMap(one => (one.kind === 'map' && ids.includes(one.number) ? [one.title] : [])))].slice(0, 20)
+
 /** What became of the thread of a piece of work, by its record. */
 function workState(thread: ThreadRecord | undefined): GoalTry['state'] {
   if (!thread) return 'none'
@@ -182,6 +196,12 @@ export class GoalRounds {
   private readonly asked = new Set<string>()
   /** What the coordinator's turn for a goal may spend, while it runs. */
   private readonly turns = new Map<string, { budgetUsd: number; spentUsd: number }>()
+  /** How often a round found nobody who answers, by goal and number. */
+  private readonly away = new Map<string, number>()
+  /** What the pages of the numbers heard last when a workstream was saved. */
+  private readonly lastTold = new Map<string, string>()
+  /** The workstreams whose round asks again soon. */
+  private readonly asksAgain = new Set<string>()
   private isStopped = false
 
   constructor(private readonly host: GoalRoundsHost) {}
@@ -205,7 +225,7 @@ export class GoalRounds {
 
   /** How many rounds are under way: one measures, or its coordinator is asked again soon. A workspace does not sleep meanwhile. */
   underWay(): number {
-    return this.running.size + this.tries.size + [...this.timers.keys()].filter(key => key.endsWith('/again')).length
+    return this.running.size + this.tries.size + this.asksAgain.size + [...this.timers.keys()].filter(key => key.endsWith('/again')).length
   }
 
   /** When the workspace must be awake for the goal of this workstream (its folder); null: nothing waits. */
@@ -245,6 +265,7 @@ export class GoalRounds {
       for (const handle of timers.values()) this.clock.clearTimeout(handle)
       timers.clear()
     }
+    this.asksAgain.clear()
     for (const controller of [...[...this.running.values()].map(run => run.controller), ...this.tries.values()]) controller.abort()
   }
 
@@ -274,6 +295,7 @@ export class GoalRounds {
       ...(file ? { weekEndsAt: new Date(weekAt(file.goal.timeZone, this.now()).endsAt).toISOString() } : {}),
       ...(nextAt ? { nextAt: new Date(nextAt).toISOString() } : {}),
       isMeasuring: this.running.has(`${workspaceId}/${config.id}`),
+      ...(this.host.hasNumbers?.() ? { hasNumbers: true as const } : {}),
       place,
     }
   }
@@ -358,7 +380,7 @@ export class GoalRounds {
       if (action === 'pause' || action === 'end') draft.wanted = undefined
       if (action === 'round_now' || action === 'count_from_now') draft.wanted = { at, ...person }
       if (action === 'count_from_now' && last) {
-        next.measuredAs = { commit: last.commit, at, ...person }
+        next.measuredAs = { commit: last.commit, at, ...person, ...(last.meanings ? { meanings: last.meanings } : {}) }
         next.stillSince = draft.rounds.at(-1)?.n ?? 0
         // What must stay is held against what it is now
         next.guards = next.guards.map(guard => ({ ...guard, from: last.guards?.find(({ name }) => name === guard.name)?.value ?? guard.from }))
@@ -408,7 +430,7 @@ export class GoalRounds {
     let problem: NotMeasured | undefined
     const stop = new AbortController()
     try {
-      await this.host.measurer(workspaceId, project, by?.id).at({ ...place, goalId: `try${randomUUID()}` }, words, commits, AbortSignal.any([signal, stop.signal]), (_commit, result) => {
+      await this.host.measurer(workspaceId, project, by?.id, null, words.timeZone).at({ ...place, goalId: `try${randomUUID()}` }, words, commits, AbortSignal.any([signal, stop.signal]), (_commit, result) => {
         if (result instanceof NotMeasured) return void (problem ??= result)
         found = result
         stop.abort()
@@ -435,6 +457,7 @@ export class GoalRounds {
     const key = `${workspaceId}/${projectId}`
     this.clock.clearTimeout(this.timers.get(key))
     this.timers.delete(key)
+    this.asksAgain.delete(key)
     if (this.isStopped || !this.host.isOn()) return
     let project: LoadedProject
     let file: GoalFile | null
@@ -556,8 +579,18 @@ export class GoalRounds {
     const head = await this.headOf(place)
     await this.findMerged(project, place, change)
     const problem = await this.measure(workspaceId, project, place, head, n, read, change, signal)
+    const round = `${goalId}/${n}`
+    if (problem instanceof AwayNow) {
+      const wait = (this.host.awayAgainMs ?? AWAY_AGAIN_MS)[this.away.get(round) ?? 0]
+      if (wait !== undefined) {
+        this.away.set(round, (this.away.get(round) ?? 0) + 1)
+        this.asksAgain.add(`${workspaceId}/${config.id}`)
+        return this.now() + wait
+      }
+    }
+    this.away.delete(round)
     if (problem) {
-      this.notMeasured(workspaceId, project, goalId, n, problem)
+      this.notMeasured(workspaceId, project, goalId, n, problem.message)
       return undefined
     }
     await this.judge(place, read, change)
@@ -626,11 +659,10 @@ export class GoalRounds {
     read: () => GoalFile,
     change: (how: (draft: GoalFile, round: GoalRound) => void) => GoalFile,
     signal: AbortSignal,
-  ): Promise<string | undefined> {
+  ): Promise<NotMeasured | undefined> {
     const { goal } = read()
     const measured = measureWords(goal.measure, goal.runs)
-    // A number of a source is another one each day, whatever the commit
-    const isOfCommit = goal.measure.kind !== 'source'
+    const isOfCommit = !isOfTime(goal.measure)
     const known = (commit: string): GoalValue | undefined => read().values.findLast(value => value.commit === commit && value.not?.why !== 'other_measure' && (isOfCommit || value.round === n))
     const heads = await this.placesToMeasure(place, goal, head)
     // A check that ended at an older commit says nothing new
@@ -640,21 +672,22 @@ export class GoalRounds {
     const olders = [...new Set(works)].slice(0, COMMITS_A_ROUND - 1)
     const files = new Map<string, string[]>()
     const { measuredAs } = goal
-    const add = (commit: string, { all, committedAt, guards, value }: Measured): void => {
+    const add = (commit: string, { all, committedAt, guards, value, meanings }: Measured): void => {
       change((draft, round) => {
         const changedFiles = files.get(commit) ?? []
+        const others = Object.keys(meanings ?? {}).filter(id => measuredAs?.meanings?.[id] !== undefined && measuredAs.meanings[id] !== meanings![id])
         const broken = guards?.find(guard => !guard.isKept)
         const one = draft.tries.find(tried => tried.commit === commit)
         const id = newThreadsId('val')
         draft.values.push({
           id, at: this.iso(), commit, value, measured, round: n,
-          ...(committedAt ? { committedAt } : {}), ...(all ? { all } : {}), ...(guards ? { guards } : {}),
+          ...(committedAt ? { committedAt } : {}), ...(all ? { all } : {}), ...(guards ? { guards } : {}), ...(meanings ? { meanings } : {}),
           ...(one ? { threadId: one.threadId, ...(one.pr ? { pr: one.pr } : {}) } : {}),
-          ...(changedFiles.length ? { not: { why: 'changed_measure' as const, files: changedFiles.slice(0, 20) } } : broken ? { not: { why: 'guard' as const, guard: broken.name } } : {}),
+          ...(changedFiles.length ? { not: { why: 'changed_measure' as const, files: changedFiles.slice(0, 20) } } : others.length ? { not: { why: 'changed_meaning' as const, numbers: namesOf(goal, others) } } : broken ? { not: { why: 'guard' as const, guard: broken.name } } : {}),
         })
         if (heads.includes(commit)) {
           round.value = id
-          draft.goal.measuredAs ??= { commit, at: this.iso() }
+          draft.goal.measuredAs ??= { commit, at: this.iso(), ...(meanings ? { meanings } : {}) }
           draft.goal.guards = draft.goal.guards.map(guard => ({ ...guard, from: guard.from ?? guards?.find(({ name }) => name === guard.name)?.value }))
         }
       })
@@ -663,9 +696,9 @@ export class GoalRounds {
     for (const commit of [...olders, ...heads]) if (measuredAs) files.set(commit, await changedMeasure(place.repoRoot, measuredAs.commit, commit, goal, place.subfolder))
     const wanted = { measure: goal.measure, runs: goal.runs, guards: goal.guards }
     const where = { ...place, goalId: goal.id }
-    const measurer = this.host.measurer(workspaceId, project, goal.setBy?.id)
+    const measurer = this.host.measurer(workspaceId, project, goal.setBy?.id, goal, goal.timeZone)
     // The head first: without it the rest says nothing
-    let problem: string | undefined
+    let problem: NotMeasured | undefined
     let isMeasured = false
     for (const commit of heads) {
       const before = known(commit)
@@ -675,13 +708,13 @@ export class GoalRounds {
         break
       }
       await measurer.at(where, wanted, [commit], signal, (at, result) => {
-        if (result instanceof NotMeasured) return void (problem ??= result.message)
+        if (result instanceof NotMeasured) return void (problem ??= result)
         add(at, result)
         isMeasured = true
       })
       if (isMeasured) break
     }
-    if (!isMeasured) return problem ?? 'Nothing could be measured.'
+    if (!isMeasured) return problem ?? new NotMeasured('Nothing could be measured.')
     if (olders.length > 0) {
       await measurer.at(where, wanted, olders, signal, (commit, result) => {
         if (!(result instanceof NotMeasured)) add(commit, result)
@@ -694,7 +727,7 @@ export class GoalRounds {
   /** What each merged piece of work brought, and what was taken back. */
   private async judge({ repoRoot, base }: Place, read: () => GoalFile, change: (how: (draft: GoalFile) => void) => GoalFile): Promise<void> {
     const file = read()
-    const isOfCommit = file.goal.measure.kind !== 'source'
+    const isOfCommit = !isOfTime(file.goal.measure)
     const values = file.values.filter(value => value.not?.why !== 'other_measure')
     const exact = (commit: string | undefined) => (isOfCommit && commit ? values.findLast(value => value.commit === commit) : undefined)
     /** The nearest one in time, where that commit itself has none: a source, or a check that did not run there. */
@@ -1059,8 +1092,41 @@ export class GoalRounds {
     }[what]
     appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
       id: newThreadsId('msg'), at: this.iso(), kind: 'event', event: 'goal', detail,
-      goal: { id: goal.id, what, title: goal.title, target, ...(value ? { value } : {}), ...also },
+      goal: { id: goal.id, what, title: goal.title, target, ...(value ? { value } : {}), ...also, ...(asksTheMap(goal) ? { ofMap: true as const } : {}) },
     })
     this.host.changed(workspaceId, project.config.id)
+    // One that is measured another way now is told too: a number may have measured it before
+    if (asksTheMap(goal) || what === 'changed') this.tells(project, goal)
+  }
+
+  // ─── The pages of its numbers (#2470) ─────────────────────────────────────
+
+  private tells(project: LoadedProject, goal: Goal, isGone = false): void {
+    const stands = goalStands(project, goal)
+    this.host.stands?.(isGone ? { ...stands, now: null } : stands)
+  }
+
+  /** These workstreams were saved: one can have another name now, or be archived or not. */
+  saved(workspaceId: string, projectIds: readonly string[]): void {
+    if (this.host.stands && this.host.isOn()) for (const id of projectIds) this.ofNumbers(workspaceId, id, (project, goal) => {
+      const now = JSON.stringify(goalStands(project, goal))
+      if (this.lastTold.get(id) !== now) this.tells(project, goal)
+      this.lastTold.set(id, now)
+    })
+  }
+
+  /** The workstream is deleted in a moment, and its goal with it. */
+  gone(workspaceId: string, projectId: string): void {
+    this.ofNumbers(workspaceId, projectId, (project, goal) => { this.tells(project, goal, true); this.lastTold.delete(projectId) })
+  }
+
+  private ofNumbers(workspaceId: string, projectId: string, does: (project: LoadedProject, goal: Goal) => void): void {
+    try {
+      const project = this.host.resolve(workspaceId, projectId)
+      const file = readGoal(project.workspaceRootPath, project.config.slug)
+      if (file && file.goal.state !== 'over' && asksTheMap(file.goal)) does(project, file.goal)
+    } catch (error) {
+      this.host.log?.warn(`[threads] the page of a number was not told of the goal of ${projectId}: ${message(error)}`)
+    }
   }
 }

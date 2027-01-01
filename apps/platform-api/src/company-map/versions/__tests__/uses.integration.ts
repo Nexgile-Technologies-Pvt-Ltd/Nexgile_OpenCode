@@ -3,10 +3,11 @@
  * with a number only for whoever may write in the map (docs/security/company-map.md: S1, S6).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { CompanyMapKey, CompanyMapUses } from '@nexgile/platform-client'
+import { COMPANY_MAP_USE_PARTS, type CompanyMapKey, type CompanyMapUses } from '@nexgile/platform-client'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { privateAreaKey } from '../../../specs/private-areas/keys.ts'
 import { from } from '../../__tests__/company-world.ts'
+import { PLACES } from '../places.ts'
 import { endUse, reportUse, type UsingPart } from '../uses.ts'
 import { usedVersions } from '../store.ts'
 import { versionsWorld, type VersionsWorld } from './versions-world.ts'
@@ -130,7 +131,9 @@ describe('the places that use an entry', () => {
   })
 
   test('a part whose places nobody can name yet cannot report one', async () => {
-    for (const part of ['goal'] as const) await expect(report(part, 'x', ['number/turnover'])).rejects.toThrow('company-map/versions/places.ts')
+    // a new one, before somebody wrote its row. Every part that the product has today has one
+    await expect(report('something_new' as never, 'x', ['number/turnover'])).rejects.toThrow('company-map/versions/places.ts')
+    expect(COMPANY_MAP_USE_PARTS.filter((part) => part !== 'map' && !PLACES[part as UsingPart])).toEqual([])
   })
 
   test('two hundred places at once: all of them are there, and it is fast', async () => {

@@ -5746,7 +5746,7 @@ function companyMapVersionFixture(request: { query?: (name: string, at: string) 
 }
 
 /** USE-6: a number of A that A's Admin watches, with somebody who hears it, a look, and a channel. */
-function companyMapWatchedFixture(request: { of: 'number' | 'watch'; query?: Record<string, string>; body?: (number: string) => unknown }): IsolationFixture {
+function companyMapWatchedFixture(request: { of: 'number' | 'watch' | 'goal'; query?: Record<string, string>; body?: (number: string) => unknown }): IsolationFixture {
   const base = companyMapNumberFixture({ of: 'number' })
   return {
     setup: async (ctx) => {
@@ -5759,6 +5759,10 @@ function companyMapWatchedFixture(request: { of: 'number' | 'watch'; query?: Rec
         values (${A(ctx)}, ${watch}, ${admin.userId}, ${number}, 7, 'under', '95', false, 1, false, '{1,2,3,4,5}', 420, 'UTC', true, ${'a'.repeat(64)}, ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
       await sql`insert into company_map_number_hears (org_id, id, watch_id, user_id) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${watch}, ${editor.userId})`
       await sql`insert into company_map_number_looks (org_id, id, watch_id, due_at, state, value, ended_at, created_at) values (${A(ctx)}, ${look}, ${watch}, ${now}, 'told', '93.1', ${now}, ${now})`
+      if (request.of === 'goal') {
+        const { workspaceId, ids } = await aWatchedGoal(ctx, number)
+        return { input: { params: { orgId: A(ctx), numberId: number } }, ids: [...made.ids, workspaceId, ...ids] }
+      }
       const make = (orgId: string): FixtureRequest => ({
         params: { orgId, ...(request.of === 'watch' && { watchId: watch }) }, ...(request.of === 'number' && !request.body && { query: { numberId: number, ...request.query } }), ...(request.body && { body: request.body(number) }),
       })
@@ -5766,6 +5770,17 @@ function companyMapWatchedFixture(request: { of: 'number' | 'watch'; query?: Rec
       return { input: make(A(ctx)), ids: [...made.ids, watch, look, '93.1'], ...(request.of === 'watch' && { mixed: make(B(ctx)) }) }
     },
   }
+}
+/** USE-6: the goal of a workstream of A that this number measures, in a workspace of everybody of A who looks. */
+async function aWatchedGoal(ctx: TwoOrgContext, number: string): Promise<{ workspaceId: string; ids: string[] }> {
+  const ws = await aWorkspace(ctx)
+  const [goal, workstream, now] = [Bun.randomUUIDv7(), `a secret workstream of A ${++n}`, new Date(ctx.world.clock.now)]
+  const { owner, admin, editor } = ctx.members.A
+  const { admin: sql } = ctx.world.t
+  await sql`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) select ${ws.id}, ${A(ctx)}, u, 'editor', ${owner.userId}, ${now} from unnest(${`{${admin.userId},${editor.userId}}`}::uuid[]) u`
+  await sql`insert into company_map_number_goals (org_id, id, workspace_id, project_id, goal_id, version, workstream, slug, person_id, way, target, unit, is_paused, number_id, days, first_value, value, measured_at, created_at, updated_at)
+    values (${A(ctx)}, ${goal}, ${ws.id}, 'proj_ab12', 'goal_ab12cd34ef56', 1, ${workstream}, 'less-returns', ${owner.userId}, 'over', 95, '%', false, ${number}, 7, '90.2', '92.7', ${now}, ${now}, ${now})`
+  return { workspaceId: ws.id, ids: [goal, workstream, '92.7'] }
 }
 const WATCH_BODY = { days: 7, rule: { is: 'under', limit: '95' }, leastRows: null }
 
@@ -7446,6 +7461,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.dataAsk': { exempt: "the same as runner.data: the connection is looked for by its name among those that are open for the person, in the organisation of the token (data-connections/__tests__/runner.integration.ts)" },
   'runner.dataNote': { exempt: "the same as runner.data: a note is proposed for a connection that is open for the person, in the organisation of the token (data-connections/__tests__/notes.integration.ts)" },
   'runner.dataMapWords': { exempt: "the same as runner.data: the map is that of the organisation of the token, and the choice is that of the person in its workspace (company-map/across/__tests__/words.integration.ts)" },
+  'runner.dataMapNumbers': { exempt: "the same as runner.data: the numbers are those of the map of the organisation of the token that the person of its workspace may ask for (company-map/watched-numbers/__tests__/goals.integration.ts)" },
+  'runner.dataNumber': { exempt: "the same as runner.data: a number of the map of the organisation of the token, asked in the name of a person of its workspace; what is kept of the goal is of that workspace (company-map/watched-numbers/__tests__/goals.integration.ts)" },
   'runner.dataMap': { exempt: "the same as runner.data: the map is that of the organisation of the token, and only what the person may ask of it (company-map/across/__tests__/runner-across.integration.ts)" },
   'runner.dataAskAcross': { exempt: "the same as runner.data: a question over the map of the organisation of the token, in the name of a person of its workspace (company-map/across/__tests__/runner-across.integration.ts)" },
   'runner.tunnels': { exempt: "a runner's session token names its workspace and organisation, and only whether somebody may be in that workspace is answered (tunnels.integration.ts)" },
@@ -11773,6 +11790,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapWatched.list': companyMapWatchedFixture({ of: 'number' }),
   'companyMapWatched.people': companyMapWatchedFixture({ of: 'number', query: { search: '' } }),
   'companyMapWatched.try': companyMapWatchedFixture({ of: 'number', body: (numberId) => ({ numberId, ...WATCH_BODY, isHourly: false, timeZone: 'UTC', hasOthers: false }) }),
+  'companyMapWatched.goals': companyMapWatchedFixture({ of: 'goal' }),
   'companyMapWatched.add': companyMapWatchedFixture({ of: 'number', body: (numberId) => ({ id: Bun.randomUUIDv7(), numberId, ...WATCH_BODY, twice: false, quietDays: 1, when: { days: [1] }, time: '07:00', timeZone: 'UTC', me: true, people: [], rooms: [] }) }),
   'companyMapWatched.one': companyMapWatchedFixture({ of: 'watch' }),
   'companyMapWatched.change': companyMapWatchedFixture({ of: 'watch', body: () => ({ expectedVersion: 1, isPaused: true }) }),

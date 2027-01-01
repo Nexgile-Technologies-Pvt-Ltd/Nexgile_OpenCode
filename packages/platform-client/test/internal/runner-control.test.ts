@@ -238,6 +238,8 @@ describe('the routes', () => {
       'runner.dataNote': 'POST /internal/v1/runner/data/note',
       'runner.dataMap': 'POST /internal/v1/runner/data/map',
       'runner.dataMapWords': 'POST /internal/v1/runner/data/map-words',
+      'runner.dataMapNumbers': 'POST /internal/v1/runner/data/map-numbers',
+      'runner.dataNumber': 'POST /internal/v1/runner/data/number',
       'runner.dataAskAcross': 'POST /internal/v1/runner/data/ask-across',
       'runner.tunnels': 'POST /internal/v1/runner/tunnels',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
