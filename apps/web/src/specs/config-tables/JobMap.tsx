@@ -11,6 +11,7 @@ import { reasonOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usesRepositories } from '../code-uses/CodeUsesPage'
 import { USES_LINK } from '../code-uses/UsesResult'
+import { isNotTheirs, NotRead, notRead } from '../components/choices'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -41,8 +42,11 @@ export function JobMap({ org, project, client, table, plan, codeOn, onWritten, o
   const id = useId()
   const params = { orgId: org.orgId, projectId: project.id, tableId: table.id }
   const readRepositories = useCallback(async () => (codeOn && plan.mayWrite ? usesRepositories(client, org.orgId, project.id) : []), [client, codeOn, plan.mayWrite, org.orgId, project.id])
-  const { state } = useQuietRead(readRepositories, org.orgId, project.id)
+  const { state, reload } = useQuietRead(readRepositories, org.orgId, project.id)
   const repositories = state.status === 'ready' ? state.value : []
+  const failed = state.status === 'error' ? notRead('repositories', state.error) : null
+  // a map without its code would leave out where the jobs are, and the changes to one would take that out again: it is written once the code can be chosen
+  const unread = failed && !isNotTheirs(failed) ? failed : null
   /** Null until the person chooses. */
   const [chosen, setChosen] = useState<string | null>(null)
   const repository = mapRepository(plan, repositories, chosen)
@@ -86,6 +90,7 @@ export function JobMap({ org, project, client, table, plan, codeOn, onWritten, o
       (error) => tablesProblem(error, 'jobs'),
     )
   const off = busy !== null
+  const cannotWrite = off || state.status === 'loading' || unread !== null
   return (
     <section aria-labelledby={`${id}-title`} aria-busy={off} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-config-job-map={plan.document?.name ?? ''}>
       <div className="max-w-3xl min-w-0">
@@ -106,10 +111,11 @@ export function JobMap({ org, project, client, table, plan, codeOn, onWritten, o
           </select>
         </div>
       )}
+      <NotRead choices={{ problem: unread, again: () => void reload(false) }} />
       {(plan.mayWrite || plan.measurable > 0) && (
         <div className="flex min-w-0 flex-wrap gap-2">
           {plan.mayWrite && (
-            <PrimaryButton onClick={() => void write()} disabled={off || state.status === 'loading'} aria-disabled={off || state.status === 'loading'} data-config-map-write="">
+            <PrimaryButton onClick={() => void write()} disabled={cannotWrite} aria-disabled={cannotWrite} data-config-map-write="">
               {t(busy === 'map' ? 'specs.configTables.jobs.map.writing' : plan.document ? 'specs.configTables.jobs.map.suggest' : 'specs.configTables.jobs.map.write')}
             </PrimaryButton>
           )}

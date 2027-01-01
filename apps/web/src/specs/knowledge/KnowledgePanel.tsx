@@ -60,6 +60,7 @@ import { unlessGone } from '../specs-errors'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
 import { Id, KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { NotRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useFlag } from '../../shell/flags'
 import { knowledgeFileHref, orgKnowledgePath } from '../paths'
@@ -74,11 +75,10 @@ import { folderPath, orderFolders } from './folders-model'
 import { AddedWithoutText, isWithoutText, LeftOutFiles, UnsentFiles } from './AddedFiles'
 import { useAnnouncement } from './announcements'
 import { FileRow } from './FileRow'
-import { askedName, NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
+import { askNames, type NamedAnswer, NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
 import { useFileActions } from './useFileActions'
 import { useKnowledgeUpload } from './useKnowledgeUpload'
 import { usePeopleNames } from './usePeopleNames'
-import type { FindFiles } from './FileState'
 import { FolderActions, FolderTree, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
@@ -126,7 +126,7 @@ export interface KnowledgePanelProps {
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
-type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[]; named: Awaited<ReturnType<FindFiles>>; notChecked: readonly string[] } | { status: 'error'; query: string; problem: SpecsProblem }
+type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[]; named: NamedAnswer; notChecked: readonly string[] } | { status: 'error'; query: string; problem: SpecsProblem }
 
 /** KB-2: how often the organisation's page reads its folders and files again (a project's follows its event stream). */
 export const KNOWLEDGE_REFRESH_MS = 30_000
@@ -678,19 +678,15 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     })
   }
 
-  async function runSearch(event: FormEvent) {
-    event.preventDefault()
-    const q = query.trim()
+  async function runSearch(q: string) {
     if (!q || projectId === null) return
     setSearch({ status: 'searching', query: q })
     // whoever corrected the words meanwhile waits for the answer to those
     const mine = ++searches.current
     try {
-      const name = askedName(q)
       const [answer, named] = await Promise.all([
         client.call('specs.knowledge.search', { params: { orgId, projectId }, query: { q } }),
-        // the passages are the answer: without the names it is still one
-        name ? findFiles(name).catch(() => []) : [],
+        askNames(findFiles, q),
       ])
       if (mine !== searches.current) return
       setSearch({ status: 'done', query: q, hits: answer.hits, named, notChecked: answer.notChecked ?? [] })
@@ -745,7 +741,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       {projectId !== null && (
         <section aria-labelledby={`${id}-search`} className="flex flex-col gap-2">
           <h2 id={`${id}-search`} className="text-label-lg font-semibold">{t('specs.knowledge.search.title')}</h2>
-          <form role="search" className="flex flex-wrap items-center gap-2" onSubmit={(e) => void runSearch(e)}>
+          <form role="search" className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void runSearch(query.trim()) }}>
             <label htmlFor={`${id}-q`} className="sr-only">{t('specs.knowledge.search.label')}</label>
             <input
               id={`${id}-q`}
@@ -762,8 +758,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             </PrimaryButton>
           </form>
           {search.status === 'searching' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.search.searching')}</p>}
-          {search.status === 'done' && <NamedFiles files={search.named} hrefOf={hrefOf} />}
-          {search.status === 'done' && <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
+          {search.status === 'done' && <NamedFiles files={search.named.files} hrefOf={hrefOf} />}
+          {search.status === 'done' && search.named.problem && <NotRead choices={{ problem: search.named.problem, again: () => void runSearch(search.query) }} />}
+          {search.status === 'done' && (search.named.problem && search.hits.length === 0
+            ? <p className="text-label-sm text-foreground/70">{t('specs.knowledge.search.results', { count: 0 })}</p>
+            : <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />)}
           {search.status === 'done' && <NotChecked sources={search.notChecked} />}
           {search.status === 'error' && <SpecsProblemNotice problem={search.problem} />}
         </section>

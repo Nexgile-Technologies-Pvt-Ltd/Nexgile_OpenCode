@@ -17,6 +17,7 @@ const NOT_READ = {
   designCategories: 'specs.project.notRead.designCategories',
   documents: 'specs.project.notRead.documents',
   features: 'specs.project.notRead.features',
+  fileNames: 'specs.project.notRead.fileNames',
   files: 'specs.project.notRead.files',
   impact: 'specs.project.notRead.impact',
   openCases: 'specs.project.notRead.openCases',
