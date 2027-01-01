@@ -523,6 +523,25 @@ describe('who hears what', () => {
 })
 
 describe('the number means something else', () => {
+  test('three watches that stop by one change are three lines in the app and wait to go out as one email', async () => {
+    await m.watch()
+    await m.watch({ rule: { is: 'under', limit: '90' } })
+    await m.watch({ rule: { is: 'under', limit: '80' } })
+    await isFall(YESTERDAY)
+    const before = (await m.map(m.editor, 'GET', '/entries/number/on-time')).content
+    await m.change('number/on-time', { formula: '100 * count(state == "late") / count()' } as never)
+    try {
+      await m.to(SEVEN)
+      await m.work()
+      expect((await m.told()).map(({ type, payload }) => [type, payload.why])).toEqual(Array(3).fill(['company_map.watch_stopped', 'meaning']))
+      const mails = await m.sql`select template, status, digest from email_outbox` as unknown as object[]
+      expect(mails.map((row) => ({ ...row }))).toEqual(Array(3).fill({ template: 'company_map.watch_stopped', status: 'pending', digest: true }))
+    } finally {
+      await m.map(m.editor, 'PUT', '/entries/number/on-time', { revision: (await m.map(m.editor, 'GET', '/entries/number/on-time')).revision, content: before })
+      await m.approve('number/on-time')
+    }
+  })
+
   test('the watch waits until somebody looked at its limit, and says so', async () => {
     const one = await m.watch()
     await isFall(YESTERDAY)
