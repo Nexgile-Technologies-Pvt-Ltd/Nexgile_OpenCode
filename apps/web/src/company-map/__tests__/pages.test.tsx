@@ -14,6 +14,7 @@ import { AsFile } from '../AsFile'
 import { Row } from '../Chips'
 import { EntryCard } from '../EntryCard'
 import { companyMap } from '../map'
+import { Problem } from '../../studio/ontology/parts'
 import { COMPANY_WORDS } from '../words'
 import { EntryForm } from '../write/EntryForm'
 import { bodyOf, startOf } from '../write/new'
@@ -152,4 +153,9 @@ describe('the forms', () => {
     const has = (mayApprove: boolean) => form(server, 'rule', null, {}, mayApprove).includes('data-write-save="approve"')
     expect([has(true), has(false)]).toEqual([true, false])
   })
+})
+
+test('whoever writes one entry more than the map can have reads that it is full, and what to do', () => {
+  const full = { status: 409, code: 'limit_reached', message: '', details: { limit: 'company_map_entries', max: 20_000 } }
+  expect(textOf(html(<Problem error={full} />))).toContain('The map is full. First take out some entries that nobody needs.')
 })
