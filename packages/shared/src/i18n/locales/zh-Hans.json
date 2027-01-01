@@ -7522,6 +7522,7 @@
   "dictation.note.here": "在这台电脑上转换为文本。声音不会离开这台电脑，也不保留记录。",
   "dictation.options": "语音转换为文本的位置和麦克风",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "浏览器没有启动此页面的声音。某些浏览器需要扬声器或耳机：请连接一个，或使用其他浏览器。",
   "dictation.problem.busy": "另一个程序正在使用麦克风，或者麦克风无法启动。",
   "dictation.problem.denied": "浏览器不允许此页面使用麦克风。请在浏览器设置中允许此页面使用麦克风，然后重试。",
   "dictation.problem.gone": "麦克风已断开连接。在此之前你说的话已写入。",

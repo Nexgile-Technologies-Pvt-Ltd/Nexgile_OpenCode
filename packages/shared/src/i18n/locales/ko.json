@@ -7522,6 +7522,7 @@
   "dictation.note.here": "이 컴퓨터에서 텍스트로 변환했습니다. 소리는 컴퓨터를 벗어나지 않으며 기록은 보관되지 않습니다.",
   "dictation.options": "음성 텍스트 변환 위치 및 마이크",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "브라우저가 이 페이지의 소리를 시작하지 않았습니다. 일부 브라우저에서는 스피커나 헤드폰이 필요합니다. 연결하거나 다른 브라우저를 사용하세요.",
   "dictation.problem.busy": "다른 프로그램이 마이크를 사용 중이거나 마이크를 시작하지 못했습니다.",
   "dictation.problem.denied": "브라우저가 이 페이지의 마이크 사용을 허용하지 않습니다. 브라우저 설정에서 이 페이지의 마이크를 허용한 후 다시 시도하세요.",
   "dictation.problem.gone": "마이크 연결이 끊겼습니다. 그때까지 말한 내용은 기록되었습니다.",

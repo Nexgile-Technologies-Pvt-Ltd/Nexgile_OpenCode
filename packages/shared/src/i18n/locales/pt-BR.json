@@ -8218,6 +8218,7 @@
   "dictation.note.here": "Convertido em texto neste computador. O som não sai dele, e o registro não é mantido.",
   "dictation.options": "Onde a fala é convertida em texto e o microfone",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "O navegador não iniciou o som desta página. Alguns navegadores precisam de um alto-falante ou de fones de ouvido para isso: conecte um ou use outro navegador.",
   "dictation.problem.busy": "Outro programa está usando o microfone, ou ele não pôde iniciar.",
   "dictation.problem.denied": "O navegador não permite que esta página use o microfone. Permita nas configurações do navegador para esta página e tente novamente.",
   "dictation.problem.gone": "O microfone foi desconectado. O que você falou até então foi escrito.",

@@ -8218,6 +8218,7 @@
   "dictation.note.here": "Transcrit sur cet ordinateur. Le son ne quitte pas l’ordinateur et l’enregistrement n’est pas conservé.",
   "dictation.options": "Lieu de transcription de la parole et microphone",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "Le navigateur n'a pas démarré le son de cette page. Certains navigateurs ont besoin pour cela d'un haut-parleur ou d'un casque : connectez-en un ou utilisez un autre navigateur.",
   "dictation.problem.busy": "Un autre programme utilise le microphone, ou il n’a pas pu démarrer.",
   "dictation.problem.denied": "Le navigateur n’autorise pas cette page à utiliser le microphone. Autorisez-le dans les paramètres du navigateur pour cette page, puis réessayez.",
   "dictation.problem.gone": "Le microphone a été déconnecté. Ce que vous avez dit jusque-là est écrit.",

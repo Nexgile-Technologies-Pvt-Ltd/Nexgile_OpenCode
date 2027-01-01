@@ -8274,6 +8274,7 @@
   "dictation.note.here": "Turned into text on this computer. The sound does not leave it, and the record is not kept.",
   "dictation.options": "Where speech is turned into text, and the microphone",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "The browser did not start the sound of this page. Some browsers need a loudspeaker or headphones for it: connect some, or use another browser.",
   "dictation.problem.busy": "Another program uses the microphone, or it could not start.",
   "dictation.problem.denied": "The browser does not let this page use the microphone. Allow it in the browser's settings for this page, then try again.",
   "dictation.problem.gone": "The microphone was disconnected. What you said until then is written.",

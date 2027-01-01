@@ -116,7 +116,7 @@ export function useProblemText(): (problem: DictationProblem, way: Way | null) =
   const memberId = useMemberId()
   return (problem, way) => {
     if (problem.kind === 'microphone') {
-      return t({ denied: 'dictation.problem.denied', missing: 'dictation.problem.missing', busy: 'dictation.problem.busy', unavailable: 'dictation.problem.unavailable' }[problem.why])
+      return t({ denied: 'dictation.problem.denied', missing: 'dictation.problem.missing', busy: 'dictation.problem.busy', asleep: 'dictation.problem.asleep', unavailable: 'dictation.problem.unavailable' }[problem.why])
     }
     if (problem.kind === 'gone') return t('dictation.problem.gone')
     if (problem.kind === 'quiet') return t('dictation.problem.quiet')

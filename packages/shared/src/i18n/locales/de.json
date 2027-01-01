@@ -7870,6 +7870,7 @@
   "dictation.note.here": "Auf diesem Computer in Text umgewandelt. Der Ton verlässt ihn nicht, und die Aufnahme wird nicht gespeichert.",
   "dictation.options": "Wo Sprache in Text umgewandelt wird, und das Mikrofon",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "Der Browser hat den Ton dieser Seite nicht gestartet. Manche Browser brauchen dafür einen Lautsprecher oder Kopfhörer: Schließ welche an oder nutze einen anderen Browser.",
   "dictation.problem.busy": "Ein anderes Programm nutzt das Mikrofon, oder es konnte nicht starten.",
   "dictation.problem.denied": "Der Browser lässt diese Seite das Mikrofon nicht nutzen. Erlaube es in den Browsereinstellungen für diese Seite und versuch es dann erneut.",
   "dictation.problem.gone": "Das Mikrofon wurde getrennt. Was du bis dahin gesagt hast, ist geschrieben.",

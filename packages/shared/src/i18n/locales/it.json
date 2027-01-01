@@ -8218,6 +8218,7 @@
   "dictation.note.here": "Trascritto su questo computer. L'audio non esce dal computer e la registrazione non viene conservata.",
   "dictation.options": "Dove viene trascritta la voce e quale microfono usare",
   "dictation.pending": "{{words}} …",
+  "dictation.problem.asleep": "Il browser non ha avviato l'audio di questa pagina. Alcuni browser hanno bisogno di un altoparlante o di cuffie: collegali o usa un altro browser.",
   "dictation.problem.busy": "Un altro programma usa il microfono, oppure non è stato possibile avviarlo.",
   "dictation.problem.denied": "Il browser non consente a questa pagina di usare il microfono. Consentilo nelle impostazioni del browser per questa pagina, poi riprova.",
   "dictation.problem.gone": "Il microfono è stato scollegato. Quello che hai detto fino a quel momento è scritto.",
