@@ -60,7 +60,7 @@ export function AcceptDialog({ request, projectKey, today, onAccept, onClose }: 
   const key = item.trim().toUpperCase()
   const ready = date !== '' && (as === 'new' || key !== '')
   const choice = (value: 'new' | 'existing', words: string) => (
-    <label className="flex items-start gap-2 text-label-sm">
+    <label className="flex pointer-coarse:min-h-11 items-start gap-2 text-label-sm">
       <input type="radio" className="mt-0.5 size-4 shrink-0" name={`${id}-as`} value={value} checked={as === value} disabled={busy} onChange={() => setAs(value)} data-request-as={value} />
       {words}
     </label>
