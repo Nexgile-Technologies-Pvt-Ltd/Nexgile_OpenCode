@@ -87,8 +87,10 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
       const around = area(!part && Number.parseFloat(style.outlineOffset) < 0 ? at : at.parentElement)
       if (!around) return least
       const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
-      // a line with a gap is two rings, and the first one has the colour of the ground
-      for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d)/g)) lines.push(ring!)
+      // a line with a gap is two rings, and the first one has the colour of the ground. One pixel is enough on the inside, where it makes the edge thicker
+      for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d|1px inset)/g)) lines.push(ring!)
+      // a part of a drawing has its line in the drawing
+      if (at instanceof SVGElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
       // the edge between two parts of a page shows it with a line that stands in it
       if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
       return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
@@ -120,7 +122,7 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
     if (best < least) say('a box to tick or a switch', one, best)
   }
   for (const one of document.querySelectorAll('button, a[href], [role="button"], summary')) {
-    if (isOff(one) || !isSeen(one) || (one as HTMLElement).innerText?.trim()) continue
+    if (isOff(one) || !isSeen(one) || (one as HTMLElement).innerText?.trim() || (one instanceof SVGElement && one.querySelector('text'))) continue
     const signs = [...one.querySelectorAll('svg :is(path, line, rect, circle, polyline, polygon, ellipse)')].filter((sign) => !sign.closest('defs, marker, clipPath, mask'))
     if (signs.length === 0) continue
     const behind = area(one)
@@ -144,6 +146,11 @@ export async function palePartsOf(page: Page, { stops = 0 } = {}): Promise<strin
     for (const one of document.getAnimations()) if (one instanceof CSSTransition) one.finish()
   })
   const found = new Set(await page.evaluate(lookForPale, { of: 'page', least: LEAST }))
+  // a part that puts on its new colours a moment later than the page is as it should be
+  if (found.size > 0) {
+    const later = await page.evaluate(() => new Promise((done) => setTimeout(done, 200))).then(() => page.evaluate(lookForPale, { of: 'page', least: LEAST }))
+    for (const one of found) if (!later?.includes(one)) found.delete(one)
+  }
   for (let stop = 0; stop < stops; stop++) {
     await page.keyboard.press('Tab')
     const now = await page.evaluate(lookForPale, { of: 'focus', least: LEAST })

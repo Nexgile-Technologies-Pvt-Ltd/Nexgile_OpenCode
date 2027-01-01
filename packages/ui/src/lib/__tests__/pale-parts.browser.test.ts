@@ -59,6 +59,13 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
   })
 
+  test('a part of a drawing has its words and its line in the drawing, and a part that changes its colours after the page is looked at once more', async () => {
+    const drawing = (line: string) => `<style>.part:focus-visible { outline: none } .part:focus-visible rect { stroke: ${line}; stroke-width: 3 }</style><svg width="90" height="30"><g class="part" role="button" tabindex="0" aria-label="Basket"><rect width="80" height="20" fill="#eee"/><text x="4" y="14">Basket</text></g></svg>`
+    expect(await found(drawing('#1a73e8'), 1)).toEqual([])
+    expect(await found(drawing('#ddd'), 1)).toEqual([expect.stringContaining('the line of the focus is too pale')])
+    expect(await found(`<button aria-label="Close" id="late">${sign('#ddd')}</button><script>setTimeout(() => document.querySelector('#late path').setAttribute('stroke', '#333'), 120)</script>`)).toEqual([])
+  })
+
   test('what can be seen, what is switched off, what has words and what the browser draws are no faults', async () => {
     expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
