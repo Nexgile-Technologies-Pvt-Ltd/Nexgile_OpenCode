@@ -8,7 +8,7 @@ const TO_CUSTOMER = 'ontology/links/invoice-customer.yaml'
 const ASK = 'ontology/reads/ask-company.yaml'
 const WORD = 'ontology/words/customer.yaml'
 const ERP = 'erp: { object: kna1, key: kunnr, zeros: none }'
-const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }'
+const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }'
 const erp = (to: string): Change => swap(CUSTOMER, ERP, to)
 const CONTRACTS = 'ontology/reads/find-contracts.yaml'
 /** A search in the contracts that says of which customers each of them is. */
