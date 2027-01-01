@@ -36,6 +36,9 @@ const CERTIFICATE = /certificate|self.signed|unable to (?:get|verify)|CERT_/i
 function why(error: unknown): string {
   const said = `${(error as { code?: unknown }).code ?? ''} ${error instanceof Error ? error.message : String(error)}`.trim()
   if (CERTIFICATE.test(said)) return 'its certificate is not trusted here: put the one of your authority into secrets/company.pem and say "docker compose run --rm prepare"'
+  const by = /tunnel: (\d{3})/.exec(said)?.[1]
+  if (by === '407') return 'your proxy asks for a login, and the platform has none: let this machine through without one'
+  if (by !== undefined) return `your proxy does not let it through (${by}): put it on the list of what this machine may reach`
   if (/Timeout|timed? ?out|no answer/i.test(said)) return 'it does not answer'
   return `it cannot be reached (${said.slice(0, 120)})`
 }
