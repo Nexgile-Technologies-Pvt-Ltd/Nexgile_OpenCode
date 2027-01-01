@@ -129,7 +129,13 @@ export function ChangeView({ client, params, change, at, seq, onChange, onStale,
   /** Null: what a person has to look at first, which changes with the state. */
   const [picked, setPicked] = useState<{ of: string; show: WordTextShow; kind: WordTextKind | null } | null>(null)
   const mine = `${change.id} ${change.state === 'trial'}`
-  const { show, kind } = picked?.of === mine ? picked : { show: firstShow(change), kind: null }
+  /** The list in which somebody writes: it stays as it is until they are done, whatever a colleague decides meanwhile. */
+  const [writing, setWriting] = useState<{ show: WordTextShow; kind: WordTextKind | null } | null>(null)
+  const { show, kind } = writing ?? (picked?.of === mine ? picked : { show: firstShow(change), kind: null })
+  const pick = (next: { show: WordTextShow; kind: WordTextKind | null }) => {
+    setWriting(null)
+    setPicked({ of: mine, ...next })
+  }
   const list = useRef<HTMLHeadingElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const may = (action: WordChange['allowed'][number]) => change.allowed.includes(action)
@@ -155,7 +161,7 @@ export function ChangeView({ client, params, change, at, seq, onChange, onStale,
   }
   const needsMoney = change.rules.waiting > 0
   const showKind = (next: WordTextKind) => {
-    setPicked({ of: mine, show: 'all', kind: next })
+    pick({ show: 'all', kind: next })
     list.current?.focus()
     list.current?.scrollIntoView({ block: 'nearest' })
   }
@@ -194,7 +200,7 @@ export function ChangeView({ client, params, change, at, seq, onChange, onStale,
       {change.state === 'done' && <WhatFollows change={change} at={at} busy={busy} onFollow={(next) => run(() => client.call('specs.wordChanges.follow', { params: to, body: { kind: next } }))} onShow={showKind} />}
       <section className={BOX} aria-labelledby={`${id}-list`}>
         <h2 ref={list} id={`${id}-list`} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t(listKey(change, kind))}</h2>
-        <TextList {...{ client, params, change, at, show, kind, seq, onStale }} onShow={(next) => setPicked({ of: mine, show: next, kind: null })} onDecided={onStale} />
+        <TextList {...{ client, params, change, at, show, kind, seq, onStale }} onShow={(next) => pick({ show: next, kind: null })} onWriting={(isWriting) => setWriting(isWriting ? { show, kind } : null)} onDecided={onStale} />
       </section>
       {dialog === 'budget' && <BudgetDialog {...{ client, params, change, onStale }} onClose={() => setDialog(null)} onChange={changed} />}
       {dialog === 'back' && (
