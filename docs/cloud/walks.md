@@ -42,6 +42,8 @@ With `NEXGILE_WALK_PLAIN=1` the rounds run alone. `NEXGILE_WALK_STOPS='the merge
 before these steps, to go through a round again that went wrong. While the host is away its process is halted, so nothing else may use the stack meanwhile. The model is a
 program that answers what the story needs (`apps/web/e2e/walks/story-model.ts`).
 
+The steps are in `apps/web/e2e/walks/story.ts`, because they are walked in a second place too: [in an installation for one customer](single-customer.md#the-walk), in a closed network.
+
 ## A day with the machines
 
 1. An [environment](environments.md) is described and built: a database that is filled, a package, a test.

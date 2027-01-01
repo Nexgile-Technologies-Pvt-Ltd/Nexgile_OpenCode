@@ -384,6 +384,9 @@ docker compose run --rm machine nexgile-machine pair <key> --no-service
 echo COMPOSE_PROFILES=machine >> .env && docker compose up -d --wait
 ```
 
+Agents that work for the company, such as the [automatic review](automatic-review.md) and the search for weaknesses, get workspaces there as well, one for each repository, which sleep between two pieces of work. When the
+machine has no more room, a start is refused with the reason. To let it wait for its turn instead, put the machine into [a pool](own-machines.md#pools) that is used for **All workspaces**.
+
 ### The web app
 
 It is built once for all installations, with three names that lead nowhere (`infra/deploy/web-env/installation.json`). Nobody builds it for a customer: on one machine the front door puts your names in
@@ -402,6 +405,12 @@ cd apps/web && bunx playwright test --config e2e/walks/installation/playwright.c
 
 On the way, people with every role come in through the company's sign-in, and a program of the company starts a thread with a token. Each of them tries what they may not do, past the pages and
 at both copies of the platform (`people.ts` beside the walk).
+
+Then [the long walk from a message outside to a merged pull request](walks.md#from-a-message-outside-to-a-merged-pull-request) is told here too, in the same words (`apps/web/e2e/walks/story.ts`) and through
+all three doors: a message in Slack, over the line that the platform opens by itself; a ticket in the company's own Jira; and a call of a program. Each one wakes a workspace, becomes a pull request in the name
+of who asked, is reviewed, and is repaired three times: after the review, after a check that failed, and after what a colleague wrote at the preview. Somebody who may not ask gets nothing. Slack is the
+one name outside that the made-up company lets through. On a machine of its own company a thread works in the workspace and gets
+[no machine of its own](own-machines.md#what-is-different-from-a-workspace-in-our-cloud); that is the only step that is different.
 
 It needs Docker with 12 GB of memory and 30 GB of disk, and takes about a quarter of an hour.
 
@@ -477,6 +486,7 @@ What goes out of an installation can go through your network's own rules. In a c
 | **A proxy that is the only way out** | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` of platform-api (the value `proxy`; on one machine `COWORK_PROXY`, `COWORK_PROXY_NOT_FOR`): `http://<host>:<port>`, without a name and a password | Every call of the platform, also to your key service and to chat programs. In a cloud account the cloud's own key service and file storage stay inside the cloud's network. The [egress gateway](runner-hosting.md) of each workspace in the cluster holds its own list first and then hands the connection to the proxy. Mail goes straight to the mail server, and a database of your own network straight to its address |
 | **A name service that knows no name outside** | `PLATFORM_PROXY_RESOLVES=1` beside the proxy | The platform looks up each address that a person enters, and refuses one inside your network. A name that it cannot look up then goes to the proxy, so the proxy has to refuse by itself what nobody may reach through it |
 | **An authority for certificates** | `NODE_EXTRA_CA_CERTS`: a file with its certificates (PEM; on one machine `secrets/company.pem`) | The platform, and every program in a workspace in the cluster: the certificates stand in the list that Git, curl, Python and the package managers read, beside the public ones |
+| **No way in from outside** | For Slack: **This platform opens the line itself** ([slack.md](slack.md#when-nothing-may-come-in-from-outside)). A ticket system or a Git host inside your network needs nothing: it reaches the installation there | Slack works, and nothing is opened in your firewall. Microsoft Teams cannot work so: Microsoft has to reach the address of its bot ([teams.md](teams.md)) |
 | **A time server** | Nothing to the product. Give it to the machines (`server time.example.com iburst` in `/etc/chrony/chrony.conf`); in AWS and Azure the nodes take the time of the cloud, inside its network | Sign-ins, links that end and the order of the records. Everything takes the time of its machine and asks nobody. `docker compose run --rm check` says when the clock is more than a minute away from the one of your sign-in |
 | **A Git host, tickets, documents or a database at an address inside** | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for the Git host, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for everything else that people connect: that part of the network (`10.20.0.0/16`) | The platform, over HTTPS. Addresses that somebody writes down for a webhook or a callback are never called inside: a program in your network asks instead ([api-threads.md](api-threads.md)). Workspaces reach addresses inside from a [machine of yours](own-machines.md) (`network.reach` in its settings) or through a [relay](inner-systems.md) |
 | **A model of your own** | Its address under **Settings, AI** | Workspaces: each asks it from its next start. The platform itself asks only the providers that it knows, so what it writes without a workspace (the answer to a question before one runs, a summary) needs a connection to one of those |

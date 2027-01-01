@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { newAuthority } from '../../dev/authority.ts'
-import { addressOf, type Asked, COMPANY, COMPANY_NET, SITE, type Seen } from './names.ts'
+import { addressOf, ANSWERED, type Asked, COMPANY_NET, hereOf, OUTSIDE, SITE, type Seen } from './names.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
 /** Docker in Docker, with the programs for addresses and ways. */
@@ -58,6 +58,8 @@ export class ClosedNetwork {
     docker(['run', '-d', '--privileged', '--name', MACHINE_NAME, '--network', NETWORK, '--ip', MACHINE, '--hostname', 'machine', '-v', `${IMAGES}:/var/lib/docker`, '-v', `${this.installation}:${FOLDER}`, '--entrypoint', 'sh', DOCKER_IMAGE, '-c', way])
     docker(['run', '-d', '--name', WITNESS_NAME, '--network', `container:${MACHINE_NAME}`, '--user', '0', '--cap-add', 'NET_RAW', '-v', `${import.meta.dirname}:/walk:ro`, '-v', `${this.state}:/state`, '--no-healthcheck', '--entrypoint', 'python3', this.runnerImage, '-I', '/walk/witness.py', 'eth0', '/state/gateway.jsonl'])
     await until('Docker of the machine', async () => this.on(['docker', 'info', '--format', '{{.ServerVersion}}'], { quiet: true }).code === 0)
+    // a network without a way out drops every address that is not its own, so the machine itself leads what is meant for outside to the wall, as a company's gateway would
+    for (const name of Object.values(OUTSIDE)) for (const chain of ['PREROUTING', 'OUTPUT']) this.on(['iptables', '-t', 'nat', '-I', chain, '-d', addressOf(name)!, '-j', 'DNAT', '--to-destination', hereOf(name)])
   }
 
   async startWall(isOnlyProxy: boolean): Promise<void> {
@@ -68,7 +70,7 @@ export class ClosedNetwork {
       // the made-up GitHub uses Git itself, which in this image otherwise runs in the sandbox of a workspace
       '-e', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', '-e', 'NODE_EXTRA_CA_CERTS=/state/authority.pem', '-e', 'NEXGILE_ENV=test', '--entrypoint', 'bun', this.runnerImage, 'infra/single-customer/walk/wall.ts', '--state', '/state', '--machine', MACHINE, '--here', WALL, ...(isOnlyProxy ? ['--only-proxy'] : []),
     ])
-    const addresses = Object.values(COMPANY).map((name) => `ip addr add ${addressOf(name)}/32 dev lo`).join(' && ')
+    const addresses = ANSWERED.map((name) => `ip addr add ${hereOf(name)}/32 dev lo`).join(' && ')
     docker(['run', '--rm', '--network', `container:${WALL_NAME}`, '--cap-add', 'NET_ADMIN', '--entrypoint', 'sh', DOCKER_IMAGE, '-c', addresses])
     await until('the made-up company', async () => {
       if (docker(['inspect', '-f', '{{.State.Running}}', WALL_NAME]) !== 'true') throw new Error(`the made-up company ended:\n${docker(['logs', '--tail', '40', WALL_NAME])}`)
@@ -122,7 +124,7 @@ export class ClosedNetwork {
     this.read = lines.length
     return fresh.map((line) => {
       const one = JSON.parse(line) as Seen
-      return one.kind === 'packet' ? { ...one, name: one.to === WALL ? 'name service' : one.to === MACHINE ? SITE.app : Object.values(COMPANY).find((name) => addressOf(name) === one.to) ?? null } : one
+      return one.kind === 'packet' ? { ...one, name: one.to === WALL ? 'name service' : one.to === MACHINE ? SITE.app : ANSWERED.find((name) => hereOf(name) === one.to) ?? null } : one
     })
   }
 
