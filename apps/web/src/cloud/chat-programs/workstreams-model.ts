@@ -6,6 +6,7 @@ import type { ChatHome, ChatHomeHeld, ChatRoom } from '@nexgile/platform-client'
 import { activeLanguage, browserTimeZone, dateTimeFormat, zoneName } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { chatProblem, type ChatProblemSaid } from './model'
+import { holdsWords } from '../../shell/find-words'
 
 export const WORKSTREAMS_FLAG = 'cloud.workstream_goal'
 
@@ -39,12 +40,8 @@ export const waitsForSomebody = ({ held }: Pick<ChatHome, 'held'>): boolean => h
 export const homeRoom = (room: Pick<ChatHome['room'], 'name' | 'isPrivate'>, t: Translate): string => room.name ?? t('web.chatPrograms.room.noName')
 /** Those whose name, channel, workspace or person holds every word. */
 export function foundHomes(items: readonly ChatHome[], typed: string): readonly ChatHome[] {
-  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return items
-  return items.filter((one) => {
-    const text = [one.workstream.name, one.room.name, one.title, one.workspace.name, one.owner?.displayName].join(' ').toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+  if (typed.trim() === '') return items
+  return items.filter((one) => holdsWords(typed, one.workstream.name, one.room.name ?? '', one.title ?? '', one.workspace.name, one.owner?.displayName ?? ''))
 }
 
 /** A channel in which a workstream can live. */

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Named } from '../../settings/components/picked'
 import { PickedChips, PickRows } from '../../settings/components/PickRows'
 import { FIELD, LABEL } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 /** From here on there is a search field. */
 const LONG = 8
@@ -15,7 +16,7 @@ export function PickMany({ label, hint, empty, items, chosen, disabled, problem,
   const id = useId()
   const [words, setWords] = useState('')
   const picked = items.filter((one) => chosen.includes(one.id))
-  const found = words.trim() === '' ? items : items.filter((one) => one.name.toLowerCase().includes(words.trim().toLowerCase()))
+  const found = items.filter((one) => holdsWords(words, one.name))
   const toggle = ({ id: one }: Named) => onChange(chosen.includes(one) ? chosen.filter((other) => other !== one) : [...chosen, one])
   return (
     <div role="group" aria-labelledby={id} aria-describedby={`${id}-hint${problem ? ` ${id}-problem` : ''}`} className="flex min-w-0 flex-col gap-2" data-pick-many={name} {...(problem && { 'data-wrong': '' })}>

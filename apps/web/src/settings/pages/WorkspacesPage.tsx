@@ -74,6 +74,7 @@ import {
   workspaceTitle,
   type WorkspaceControl,
 } from './workspaces-model'
+import { holdsWords } from '../../shell/find-words'
 
 /** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, the automatic review of pull requests and the searches of repositories where they are on. */
 type AgentKind = Exclude<WorkspaceKind, 'interactive'>
@@ -511,10 +512,7 @@ function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, on
       name={name}
       filter={{
         label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
-        match: (ws, text) => {
-          const needle = text.toLowerCase()
-          return [workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)].some(value => value.toLowerCase().includes(needle))
-        },
+        match: (ws, text) => holdsWords(text, workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)),
       }}
       caption={caption}
       columns={columns}

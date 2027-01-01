@@ -116,12 +116,12 @@ describe('the parts of a product', () => {
   })
   test('of 1,000 at the top the first are shown; the search finds the others, and a chosen one stays in sight', () => {
     const many = branchesOf(Array.from({ length: 1_000 }, (_, n) => node(`f${n}`, null, `Feature ${n + 1}`)))
-    expect(branchesShown(many, '', new Set(), 'en')).toMatchObject({ shown: { length: BRANCHES_SHOWN }, more: 1_000 - BRANCHES_SHOWN })
-    const chosen = branchesShown(many, '', new Set(['f700']), 'en')
+    expect(branchesShown(many, '', new Set())).toMatchObject({ shown: { length: BRANCHES_SHOWN }, more: 1_000 - BRANCHES_SHOWN })
+    const chosen = branchesShown(many, '', new Set(['f700']))
     expect(chosen.shown.at(-1)?.id).toBe('f700')
     expect(chosen.more).toBe(1_000 - BRANCHES_SHOWN - 1)
-    expect(branchesShown(many, 'feature 99', new Set(['f700']), 'en').shown.map((b) => b.title)).toEqual(['Feature 99', 'Feature 701', ...Array.from({ length: 10 }, (_, n) => `Feature ${990 + n}`)])
-    expect(branchesShown(many, 'nothing like it', new Set(), 'en')).toEqual({ shown: [], more: 0 })
+    expect(branchesShown(many, 'feature 99', new Set(['f700'])).shown.map((b) => b.title)).toEqual(many.map((b) => b.title).filter((title) => title.includes('99') || title === 'Feature 701'))
+    expect(branchesShown(many, 'nothing like it', new Set())).toEqual({ shown: [], more: 0 })
   })
 })
 

@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { FEATURE_RULE_LIMITS, RULE_CHANGE_ACTIONS, type FeatureRuleView, type SpecRuleChange, type SpecRuleChangeList } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
+import { holdsWords } from '../../shell/find-words'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -53,15 +54,11 @@ export const RULES_IN_MENU = 200
 
 /** The features' rules that hold every word of `query`, at most `max` in all. */
 export function searchRules(features: readonly FeatureRulesOption[], query: string, max = RULES_IN_MENU): { features: FeatureRulesOption[]; more: number } {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   let room = max
   let more = 0
   const out: FeatureRulesOption[] = []
   for (const f of features) {
-    const found = f.rules.filter((r) => {
-      const text = `${r.ref ?? ''} ${r.text}`.toLowerCase()
-      return words.every((w) => text.includes(w))
-    })
+    const found = f.rules.filter((r) => holdsWords(query, r.ref ?? '', r.text))
     const shown = found.slice(0, room)
     room -= shown.length
     more += found.length - shown.length

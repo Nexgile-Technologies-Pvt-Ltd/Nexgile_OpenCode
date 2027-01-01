@@ -31,6 +31,7 @@ import { sourceIcon, sourceName } from './ProductTreeCards'
 import { readInOrder, readWords } from './product-tree'
 import { asksOf, chosenCode, codeFor, faultsOf, firstAnswers, keepAnswers, keptAnswers, leaveKey, missingFor, oldSystemsOf, runBody, stillThere, type StartAnswers, type StartFault, type StartMissing } from './start-model'
 import { WorkModelField } from './WorkModel'
+import { holdsWords } from '../../shell/find-words'
 
 const LINK = 'inline-flex min-h-9 w-fit items-center font-medium text-accent underline underline-offset-4 pointer-coarse:min-h-11'
 /** Rows of documents before the others are folded. */
@@ -338,8 +339,8 @@ function Documents({ id, read, isNew, without, busy, fault, onChange }: { id: st
   const [search, setSearch] = useState('')
   const [isAll, setAll] = useState(false)
   const hasSearch = useHasSearch(read.length, search)
-  const needle = search.trim().toLowerCase()
-  const found = useMemo(() => (needle === '' ? read : read.filter((r) => r.name.toLowerCase().includes(needle))), [read, needle])
+  const needle = search.trim()
+  const found = useMemo(() => read.filter((r) => holdsWords(needle, r.name)), [read, needle])
   const left = useMemo(() => new Set(without), [without])
   const keys = found.flatMap((r) => (r.leave ? [leaveKey(r.leave)] : []))
   const shown = isAll || needle !== '' ? found : found.slice(0, SHOWN)

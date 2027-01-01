@@ -7,6 +7,7 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { LABEL } from '../../studio/ontology/parts'
 import { ALL, type CompanyFilters } from '../place'
 import { Combo } from './Combo'
+import { folded } from '../../shell/find-words'
 
 const SHOWN = 20
 /** The service finds words anywhere in an entry, the riskiest first. Of so many the ones with the word in their name come first here. */
@@ -14,7 +15,7 @@ const LOOKED_AT = 50
 
 /** 0: it is called that, or begins with it. Then the word is somewhere in its name, then in its id, and then somewhere else in the entry. */
 function rankOf(item: MapItem, words: string): number {
-  const [name, id, wanted] = [entryName(item).toLowerCase(), item.id.toLowerCase(), words.toLowerCase()]
+  const [name, id, wanted] = [folded(entryName(item)), folded(item.id), folded(words)]
   return name.startsWith(wanted) ? 0 : name.includes(wanted) ? 1 : id.includes(wanted) ? 2 : 3
 }
 

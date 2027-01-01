@@ -161,7 +161,7 @@ export function FeatureTree(props: FeatureTreeProps) {
       return { filter: filterKey, keys: next }
     })
   const rows = useMemo(() => visibleRows(nodes, { view, filter, hits, order, collapsed, locale }), [nodes, view, filter, hits, order, collapsed, locale])
-  const shown = useMemo(() => (view === 'tree' ? shownInTree(nodes, filter, locale, hits) : null), [nodes, view, filter, hits, locale])
+  const shown = useMemo(() => (view === 'tree' ? shownInTree(nodes, filter, hits) : null), [nodes, view, filter, hits])
   const below = useMemo(() => (isLongTree && isTree ? countsBelow(nodes) : null), [nodes, isLongTree, isTree])
   const initial = useMemo(() => {
     const current = rows.find((r) => (r.kind === 'feature' && r.feature.id === currentFeatureId) || (r.kind === 'spec' && r.spec.id === currentSpecId))

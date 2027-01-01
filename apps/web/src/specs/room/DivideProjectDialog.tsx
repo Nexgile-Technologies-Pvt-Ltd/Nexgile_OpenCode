@@ -133,11 +133,11 @@ function DivideForm({ org, project, client, of, onClose, onDivided }: DivideProj
 }
 
 export function BranchChoice({ branches, chosen, error, busy, onChoose }: { branches: readonly Branch[]; chosen: ReadonlySet<string>; error: string | null; busy: boolean; onChoose(branch: Branch, on: boolean): void }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
   const hasSearch = useHasSearch(branches.length, search)
-  const { shown, more } = branchesShown(branches, search, chosen, i18n.language || 'en')
+  const { shown, more } = branchesShown(branches, search, chosen)
   const all = branches.reduce((n, b) => n + b.ids.length, 0)
   const going = idsIn(branches, chosen).length
   return (

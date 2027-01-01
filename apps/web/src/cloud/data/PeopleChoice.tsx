@@ -10,6 +10,7 @@ import { ListSearch } from '../../settings/components/SettingsList'
 import { nameProps } from '../../shell/display'
 import { useAnswer, type Read } from '../use-answer'
 import { NotRead } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const ROWS = 50
 export const nameOf = ({ displayName, email }: Pick<Member, 'displayName' | 'email'>): string => displayName || email || ''
@@ -26,8 +27,8 @@ export function PeopleChoice({ members, chosen, busy, onChosen }: { members: Rea
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [most, setMost] = useMoreLines(ROWS)
-  const words = text.trim().toLowerCase()
-  const found = useMemo(() => (members.value ?? []).filter((member) => words === '' || `${nameOf(member)} ${member.email ?? ''}`.toLowerCase().includes(words)), [members.value, words])
+  const words = text.trim()
+  const found = useMemo(() => (members.value ?? []).filter((member) => holdsWords(words, nameOf(member), member.email ?? '')), [members.value, words])
   const people = stillThere(members.value, chosen)
   const toggle = (person: string, is: boolean) => {
     const next = new Set(chosen)

@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
 import { DangerButton, LOCKED, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
@@ -515,7 +515,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
     ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: {} })),
   ]
   const needle = folded(find.trim())
-  const shown = needle ? people.filter((p) => folded(`${p.displayName ?? ''} ${p.guest?.domain ?? ''}`).includes(needle)) : people
+  const shown = needle ? people.filter((p) => holdsWords(needle, p.displayName ?? '', p.guest?.domain ?? '')) : people
   const full = who.approvers.length >= APPROVAL_LIMITS.approvers
   return (
     <div className="flex min-w-0 flex-col gap-1.5">

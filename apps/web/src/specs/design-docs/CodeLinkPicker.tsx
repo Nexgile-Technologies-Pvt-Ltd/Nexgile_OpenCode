@@ -32,6 +32,7 @@ import { isSuggesting } from '../suggestions/suggest-remote'
 import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
 import { linksView, loadLinks, subscribeLinks } from './links-store'
+import { holdsWords } from '../../shell/find-words'
 
 /**
  * Gives the editor the focus back once a picker's modal dialog is gone. While the dialog is open the rest of the page
@@ -298,9 +299,8 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
           next = found.items.map((p: RepositoryPath) => ({ key: p.path, label: linkText(p.path), detail: p.path, path: p.path, type: p.type }))
         } else {
           designs.current ??= (await client.call('specs.designDocs.list', { params: { orgId, projectId }, query: {} })).items
-          const words = query.toLowerCase().split(/\s+/).filter(Boolean)
           next = designs.current
-            .filter(d => d.id !== documentId && words.every(w => `${d.title} ${d.name}`.toLowerCase().includes(w)))
+            .filter(d => d.id !== documentId && holdsWords(query, d.title, d.name))
             .map(d => ({ key: d.id, label: d.title, detail: d.exportPath, path: d.exportPath, type: 'design' as const }))
         }
         if (stale) return

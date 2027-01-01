@@ -16,6 +16,7 @@ import { useAnswer } from '../use-answer'
 import { isTrusted, shownOf, withNewName, withShown, withTrust, type Choice } from './choice'
 import { NotRead, Pill } from './parts'
 import { listOf, shownWord, tableTitle } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 /** So many columns are drawn at first, and with each press: a table may have thousands. */
 const COLUMNS = 100
@@ -58,8 +59,8 @@ function Contents({ found, saved, choice, schemas, onChoice }: { found: DataTabl
   const [text, setText] = useState('')
   const [most, setMost] = useMoreLines(COLUMNS)
   const { columns, view, lost, about, rows, kind } = found
-  const words = text.trim().toLowerCase()
-  const matching = useMemo(() => (words === '' ? columns : columns.filter(({ name, about: said }) => `${name} ${said ?? ''}`.toLowerCase().includes(words))), [columns, words])
+  const words = text.trim()
+  const matching = useMemo(() => columns.filter(({ name, about: said }) => holdsWords(words, name, said ?? '')), [columns, words])
   /** What the rules say now. One that no rule names can be hidden all the same, because the database makes it of a hidden one: that is known for what is saved. */
   const answerOf = (column: DataTable['columns'][number]): { shown: DataShown | 'all'; usual: DataShown | 'all'; isMadeOf: boolean } => {
     const usual = shownOf(saved, found, column.name) === undefined ? column.shown : 'all'

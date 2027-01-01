@@ -23,6 +23,7 @@ import { useRoles } from '../use-roles'
 import { keyOfPick, PaperPicker } from './papers'
 import { draftProblem } from './problem'
 import { type DraftsClient, useStart } from './use-runs'
+import { holdsWords } from '../../../shell/find-words'
 
 type Choices = NonNullable<CompanyMapDraftRuns['start']>
 type Choice = Choices['sources'][number]
@@ -174,7 +175,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
 function SourceList({ sources, href, chosen, busy, onPick }: { sources: readonly Choice[]; /** Of the page with all of them. */ href: string; chosen: ReadonlySet<string>; busy: boolean; onPick(key: string, isOn: boolean): void }) {
   const t = useMapText()
   const [words, setWords] = useState('')
-  const shown = sources.filter(({ key, name }) => chosen.has(key) || `${name} ${key}`.toLowerCase().includes(words.trim().toLowerCase()))
+  const shown = sources.filter(({ key, name }) => chosen.has(key) || holdsWords(words, name, key))
   return (
     <>
       {sources.length > MANY && <input type="search" value={words} maxLength={100} onChange={({ target }) => setWords(target.value)} aria-label={t('companyMap.agent.form.find')} placeholder={t('companyMap.agent.form.find')} className={`${FIELD} h-9 max-w-sm`} data-find-source="" />}

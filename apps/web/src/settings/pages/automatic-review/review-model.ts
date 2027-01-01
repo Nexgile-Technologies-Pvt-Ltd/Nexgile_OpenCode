@@ -22,6 +22,7 @@ import { codeOf, detailString, reasonOf } from '../../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../../settings-errors'
 import type { FieldProblems } from '../../components/use-checked-form'
 import type { FieldProblem } from '../secret-rules'
+import { holdsWords } from '../../../shell/find-words'
 
 export type Say = (key: string, values?: Record<string, string | number>) => string
 
@@ -80,7 +81,7 @@ export function whenWords(s: ReviewSettings, locale: string, say: Say): { main: 
   }
 }
 
-export const isMatch = (r: Pick<ReviewOverviewRepository, 'fullName'>, text: string): boolean => r.fullName.toLowerCase().includes(text.trim().toLowerCase())
+export const isMatch = (r: Pick<ReviewOverviewRepository, 'fullName'>, text: string): boolean => holdsWords(text, r.fullName)
 
 // ── the form ────────────────────────────────────────────────────────────────
 

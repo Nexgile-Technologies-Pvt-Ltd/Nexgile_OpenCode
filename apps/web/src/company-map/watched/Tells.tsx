@@ -13,6 +13,7 @@ import { SELECT, Tick } from './parts'
 import { ownTasks } from './tasks'
 import type { WatchPlace } from './WatchRow'
 import { roomName } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 const FOUND = 20
 
@@ -42,8 +43,7 @@ export function Tells({ place: { orgId, client, isPersonal }, numberId, draft, d
   const findTasks = useCallback(async (words: string): Promise<readonly Task[]> => {
     own.current ??= ownTasks(client, orgId)
     try {
-      const wanted = words.toLowerCase().split(/\s+/)
-      return (await own.current).tasks.filter(({ name, workspace }) => wanted.every((word) => `${name} ${workspace}`.toLowerCase().includes(word))).slice(0, FOUND)
+      return (await own.current).tasks.filter(({ name, workspace }) => holdsWords(words, name, workspace)).slice(0, FOUND)
     } catch (error) {
       own.current = null
       throw error

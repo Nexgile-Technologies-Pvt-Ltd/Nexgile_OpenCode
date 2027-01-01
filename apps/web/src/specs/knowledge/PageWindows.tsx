@@ -16,6 +16,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { EraseOffer } from './KnowledgeDialogs'
 import { countOf, countsWords, foldersFor, pagesFor, treeProblem, withoutItself, type TreeSpot } from './pages-model'
 import { TYPING_MS } from './use-found-files'
+import { holdsWords } from '../../shell/find-words'
 
 const sameRef = (a: KnowledgeTreeRef | null, b: KnowledgeTreeRef | null): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -57,8 +58,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
   const spots = useMemo(() => foldersFor(folders, item), [folders, item])
   const shown = useMemo((): TreeSpot[] => {
     if (words === '') return spots
-    const asked = words.toLowerCase()
-    return [...spots.filter(({ name, path }) => [...path, name].join(' ').toLowerCase().includes(asked)), ...pagesFor(folders, item, named.files ?? [])]
+    return [...spots.filter(({ name, path }) => holdsWords(words, ...path, name)), ...pagesFor(folders, item, named.files ?? [])]
   }, [spots, words, folders, item, named.files])
   const option = (under: KnowledgeTreeRef | null, label: string, level: number, note: string | null, isPage = false) => {
     const Icon = isPage ? FileText : Folder

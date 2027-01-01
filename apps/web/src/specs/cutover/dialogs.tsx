@@ -23,6 +23,7 @@ import type { Members } from '../open-points/parts'
 import { describedBy, Field } from '../parity/parts'
 import { KIND_HINT_KEYS, KIND_KEYS, minutesOf, placeOf, samePerson } from './model'
 import { useSend, useStepNames } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 
@@ -247,8 +248,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
   }
   const wrong = (Object.keys(faults) as (keyof typeof faults)[]).find((f) => faults[f] !== null)
   const shown = (f: keyof typeof faults) => (touched ? faults[f] : null)
-  const words = q.trim().toLowerCase()
-  const offered = others.filter((s) => words === '' || waits.has(s.id) || names.get(s.id)!.toLowerCase().includes(words))
+  const offered = others.filter((s) => waits.has(s.id) || holdsWords(q, names.get(s.id)!))
 
   const save = () =>
     send(async () => {

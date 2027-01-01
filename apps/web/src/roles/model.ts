@@ -6,6 +6,7 @@ import {
 import type { z } from 'zod'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
 import { codeOf, detailsOf, invalidPaths, reasonOf } from '../shell/errors'
+import { holdsWords } from '../shell/find-words'
 
 export const ROLES_FLAG = 'cloud.own_roles'
 
@@ -129,7 +130,7 @@ export const createBody = (form: NewRoleForm, rights: readonly RightId[]): z.inp
 })
 
 const plain = (text: string): string => text.normalize('NFKC').toLowerCase()
-export const matches = (name: string, search: string): boolean => plain(name).includes(plain(search.trim()))
+export const matches = (name: string, search: string): boolean => holdsWords(search, name)
 
 /** Two names that would be the same for the platform. */
 export const isTaken = (name: string, list: OwnRoleList, except?: string): boolean => {

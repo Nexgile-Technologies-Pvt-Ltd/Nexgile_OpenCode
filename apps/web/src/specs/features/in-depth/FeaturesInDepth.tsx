@@ -89,7 +89,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   // typing stays quick in a long list
   const words = useDeferredValue(query.filter)
   const isFiltered = words.trim() !== '' || (query.only.length > 0 && facts !== null)
-  const found = useMemo(() => (nodes && isFiltered ? hitsOf(nodes, facts, { filter: words, only: query.only, locale }) : nodes), [nodes, facts, isFiltered, words, query.only, locale])
+  const found = useMemo(() => (nodes && isFiltered ? hitsOf(nodes, facts, { filter: words, only: query.only }) : nodes), [nodes, facts, isFiltered, words, query.only])
   const hits = useMemo(() => (isFiltered && found ? new Set(found.map((f) => f.id)) : null), [isFiltered, found])
   const withChanges = shows('changes')
   const inTree = useMemo(() => (withChanges ? nodes : nodes?.map((f) => (f.specCount === 0 ? f : { ...f, specs: [], specCount: 0 }))) ?? [], [nodes, withChanges])
@@ -196,7 +196,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           )}
           {!isNothing ? (
             <FeatureTree nodes={inTree} view={query.view} filter={words} orgSlug={org.slug} projectKey={project.key} mayMove={mayEdit} label={t('specs.features.page.title')} now={serverNow()} onMove={page.onMove} askMove={page.askMove} request={page.request} inDepth={inDepth} />
-          ) : retiredShown(retired, words, locale).length === 0 && (
+          ) : retiredShown(retired, words).length === 0 && (
             <p className="p-6 text-center text-label-sm text-secondary" data-features-no-match="">
               {t('specs.features.depth.noMatch')}{' '}
               <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={() => setQuery((q) => ({ ...q, filter: '', only: [] }))}>{t('specs.features.depth.showAll')}</button>
@@ -275,7 +275,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           cameToBe={open && <CameToBe client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, featureId: open.id }} heading="h3" />}
           onRename={mayEdit ? unsaid(page.rename) : null}
           onDelete={projectAllows(project, 'spec.delete') ? unsaid(page.remove) : null}
-          onMove={mayEdit ? (feature, arrow) => page.moveBy(feature, arrow, query.view === 'tree' ? shownInTree(inTree, words, locale, hits) : null) : null}
+          onMove={mayEdit ? (feature, arrow) => page.moveBy(feature, arrow, query.view === 'tree' ? shownInTree(inTree, words, hits) : null) : null}
         />
       )}
       {page.dialogs}

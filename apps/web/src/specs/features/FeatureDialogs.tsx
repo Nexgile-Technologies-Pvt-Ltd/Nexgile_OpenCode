@@ -23,6 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { checkFeature, FEATURE_TITLE_MAX, featureFile, featureProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, withTitle, type NewFeatureValues } from './model'
+import { holdsWords } from '../../shell/find-words'
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 
@@ -308,8 +309,7 @@ export function FeaturePicker({ features, selected, onChange, busy, legend, hint
   const [filter, setFilter] = useState('')
   const chosen = new Set(selected)
   const full = chosen.size >= SPEC_FEATURE_LIMITS.perSpec
-  const words = filter.trim().toLowerCase()
-  const shown = words ? features.filter((f) => chosen.has(f.id) || f.title.toLowerCase().includes(words) || f.name.includes(words)) : features
+  const shown = features.filter((f) => chosen.has(f.id) || holdsWords(filter, f.title, f.name))
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5" data-feature-picker={features.length}>
       <legend className="mb-1.5 text-label-sm font-medium">{legend}</legend>

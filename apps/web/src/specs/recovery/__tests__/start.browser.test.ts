@@ -221,14 +221,15 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       const rows = page.locator('[data-start-read]')
       expect(await rows.count()).toBe(8)
       await page.locator('[data-start-search]').fill('page 3')
-      await rows.nth(2).waitFor({ state: 'detached' })
-      expect(await rows.count()).toBe(2)
+      // 3, 13, 23 and 30
+      await rows.nth(4).waitFor({ state: 'detached' })
+      expect(await rows.count()).toBe(4)
       // the buttons count for what is found
       await page.locator('[data-start-take="none"]').click()
       await page.locator('[data-start-search]').fill('')
       await page.locator('[data-start-all]').click()
       expect(await rows.count()).toBe(30)
-      expect(await page.locator('[data-start-document]').evaluateAll((all) => all.filter((one) => !(one.matches('input') ? (one as HTMLInputElement) : one.querySelector('input')!).checked).length)).toBe(2)
+      expect(await page.locator('[data-start-document]').evaluateAll((all) => all.filter((one) => !(one.matches('input') ? (one as HTMLInputElement) : one.querySelector('input')!).checked).length)).toBe(4)
       await page.waitForFunction(() => document.activeElement?.closest('[data-start-read]') !== null)
       await page.locator('[data-start-search]').fill('nothing like this')
       await page.getByRole('status').filter({ hasText: /./ }).waitFor()

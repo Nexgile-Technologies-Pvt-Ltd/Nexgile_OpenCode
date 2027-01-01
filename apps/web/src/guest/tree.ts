@@ -5,6 +5,7 @@
  */
 import type { GuestDocument, GuestRole } from '@nexgile/platform-client'
 import { mayDo } from './model'
+import { holdsWords } from '../shell/find-words'
 
 export interface GuestGroup {
   /** The document's id, or the spec's. */
@@ -34,15 +35,11 @@ export function guestTree(items: readonly GuestDocument[]): GuestGroup[] {
   return roots
 }
 
-const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
 /** The groups with these words in a name, each with what is above it. A feature whose own name has them keeps all that is under it. */
 export function withWords(groups: readonly GuestGroup[], words: string): GuestGroup[] {
-  const wanted = folded(words).split(/\s+/).filter(Boolean)
-  if (wanted.length === 0) return [...groups]
-  const has = (text: string) => wanted.every((word) => folded(text).includes(word))
+  if (words.trim() === '') return [...groups]
   return groups.flatMap((group) => {
-    if (has([group.title, ...group.documents.map((d) => d.title)].join(' '))) return [group]
+    if (holdsWords(words, group.title, ...group.documents.map((d) => d.title))) return [group]
     const below = withWords(group.below, words)
     return below.length > 0 ? [{ ...group, below }] : []
   })

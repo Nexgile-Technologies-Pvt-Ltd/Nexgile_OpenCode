@@ -14,6 +14,7 @@ import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import { ChoiceList } from '../sources/SourceTarget'
 import { changeOf, COLUMN_KEYS, columnOf, daysText, faultText, formOf, importanceOf, namesOf, parseDays, placesOf, rebaseForm, SCOPE_COLUMNS, scopeProblem, theirWords, titleWords, type RequirementForm, type ScopeColumnId } from './model'
+import { holdsWords } from '../../shell/find-words'
 
 /** How many of the requirements that match the search are shown at once. */
 const NEEDS_SHOWN = 30
@@ -78,14 +79,13 @@ function Needs({ board, own, needs, busy, onChange }: { board: ScopeBoard; own: 
     const { name, title, spec } = names.get(key) ?? { name: key.slice(key.indexOf(' ') + 1), title: '', spec: null }
     return { text: title ? `${name}: ${title}` : name, note: spec, name }
   }
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const found = board.requirements
     .filter((r) => r.key !== own && !needs.includes(r.key))
     .map((r) => {
       const { text, note } = full(r.key)
       return { id: r.key, text, note: note ?? '' }
     })
-    .filter((c) => words.every((w) => `${c.text} ${c.note}`.toLowerCase().includes(w)))
+    .filter((c) => holdsWords(query, c.text, c.note))
   const isFull = needs.length >= SCOPE_LIMITS.needs
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
