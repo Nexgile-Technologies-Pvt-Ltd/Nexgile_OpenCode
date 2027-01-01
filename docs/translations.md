@@ -21,7 +21,7 @@ Nobody's own choice is changed by it, and it says nothing about the language in 
 
 ## For whoever runs the platform
 
-`cloud.languages` is off by default ([feature flags](cloud/feature-flags.md)). It is asked for each organisation, and a person sees the choice when one of their organisations has it. With the switch off, everybody reads English, whatever they had chosen, and the choice comes back with the switch. English costs nothing extra: a browser that reads English loads no file of another language.
+`cloud.languages` is off by default ([feature flags](cloud/feature-flags.md)). It is asked for each organisation, and a person sees the choice when one of their organisations has it. An organisation that it was taken from (`--deny-org`) reads English also while it is on for everybody else. With the switch off, everybody reads English, whatever they had chosen, and the choice comes back with the switch. English costs nothing extra: a browser that reads English loads no file of another language.
 
 | What | Where |
 | --- | --- |

@@ -1,7 +1,7 @@
 /** ACR-5: what a try as somebody says. */
 import { expect, test } from 'bun:test'
 import type { DataRowsTry } from '@nexgile/platform-client'
-import { inOrder, linesOf, openAndClosed, type Tried } from '../try-rows'
+import { doesNotAnswer, inOrder, linesOf, openAndClosed, type Tried } from '../try-rows'
 
 const tried = (name: string, found: DataRowsTry | null): Tried => ({ connection: { id: name, name, rows: { by: 'column', tables: [] } }, found })
 const found = (over: Partial<DataRowsTry>): DataRowsTry => ({ state: 'counted', message: null, tables: [], more: 0, ...over }) as DataRowsTry
@@ -23,4 +23,9 @@ test('a question over one that is open and one that is closed is refused; what c
 })
 test('the one that is open comes first', () => {
   expect(inOrder([{ id: 'a' }, { id: 'b' }, { id: 'c' }], 'b').map(({ id }) => id)).toEqual(['b', 'a', 'c'])
+})
+test('a database that nobody answers for is not tried, and the others are; what holds for all of them ends the try', () => {
+  const error = (code: string, status: number, reason?: string) => ({ status, code, message: 'made up', ...(reason && { details: { reason } }) })
+  expect([error('network', 0), error('timeout', 0), error('unavailable', 503)].map(doesNotAnswer)).toEqual([true, true, true])
+  expect([error('unavailable', 503, 'no_changes'), error('unavailable', 503, 'disk_full'), error('forbidden', 403), error('internal', 500), new Error('x')].map(doesNotAnswer)).toEqual([false, false, false, false, false])
 })
