@@ -22,7 +22,7 @@
  * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
 import { accessSync, constants, mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import { largeFileHost, setLargeFileHost } from '@nexgile/shared/large-files'
@@ -169,7 +169,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   // Every child process (agent commands, MCP servers, the engine's own git and gh) finds the socket and the
   // helpers, and inherits no GitHub token.
   env.NEXGILE_GIT_CREDENTIAL_SOCKET = socketPath
-  env.PATH = [cfg.gitHelpersDir, ...(env.PATH ?? '').split(':').filter(p => p && p !== cfg.gitHelpersDir)].join(':')
+  env.PATH = [cfg.gitHelpersDir, ...(env.PATH ?? '').split(delimiter).filter(p => p && p !== cfg.gitHelpersDir)].join(delimiter)
   env.GIT_TERMINAL_PROMPT = '0'
   env.GH_PROMPT_DISABLED = '1'
   for (const name of [...GITHUB_TOKEN_VARS, ...GITLAB_TOKEN_VARS, ...AZURE_DEVOPS_TOKEN_VARS, ...BITBUCKET_TOKEN_VARS]) delete env[name]

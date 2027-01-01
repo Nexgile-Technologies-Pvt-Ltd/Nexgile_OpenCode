@@ -22,6 +22,7 @@
  */
 
 import type { WorkspaceDatabase, WorkspaceMachineFacts } from '../agent/workspace-machine.ts';
+import type { OwnSystem } from '../sandbox/own-system.ts';
 import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
 import type { WindowsBash } from '../terminal/windows-bash.ts';
 
@@ -48,6 +49,8 @@ export interface EnvironmentFacts {
   cloudMemoryMb?: number;
   /** A cloud workspace: its Docker, its system packages, its databases and its phones. */
   cloudMachine?: WorkspaceMachineFacts;
+  /** MCH-11: a cloud workspace on a company's own Windows or Mac, without a container. */
+  ownSystem?: OwnSystem;
 }
 
 /**
@@ -130,25 +133,50 @@ function databaseLines(on: readonly WorkspaceDatabase[] | null): string[] {
   ];
 }
 
+/** What is different where the workspace is no container (docs/cloud/own-machines-windows-macos.md). */
+const OWN_SYSTEM_LINES: Record<OwnSystem, readonly string[]> = {
+  windows: [
+    '- This is a cloud workspace on a Windows machine of the organisation. Everything here runs as a user of its own, without administrator rights and without a container: nothing can be installed for the whole machine, no service and no driver. The code and the home folder stay.',
+    '- Installed for the workspace: Node.js 22 with npm, Bun, git and gh. Everything else is what the administrator of this machine put there. Look before you rely on it: `where dotnet`, and for MSBuild and the .NET Framework `"/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products "*" -find "MSBuild/**/Bin/MSBuild.exe"`. What is missing and needs an administrator, name to the user; do not search for a way around it.',
+    '- Programs that expect Command Prompt: put the line into a `.cmd` file and run `cmd.exe //c build.cmd`; with one slash Git Bash makes a path of `/c`. Git does not change line endings here: keep those that a file has, and give new files those of the files beside them (`.sln`, `.csproj`, `.cmd` and `.ps1` mostly have CRLF).',
+    '- The disk does not tell `Readme.md` from `README.md`, a file that a program holds open cannot be deleted or replaced, and older programs fail with a path of more than 260 characters, though Git and Node.js do not: keep folders of builds short.',
+  ],
+  macos: [
+    '- This is a cloud workspace on a Mac of the organisation. Everything here runs as a user of its own, without administrator rights and without a container, so there is no `sudo`, and Homebrew cannot install for the whole machine. The code and the home folder stay.',
+    '- Installed for the workspace: Node.js 22 with npm, Bun, git and gh. Everything else is what the administrator of this machine put there. Look before you rely on it: `xcodebuild -version`, `xcrun simctl list runtimes`, `which brew`. What is missing and needs an administrator (Xcode, a simulator of another iOS version), name to the user; do not search for a way around it.',
+    '- An iOS app is built for the simulator without a signature: `xcodebuild -scheme <name> -destination \'generic/platform=iOS Simulator\' CODE_SIGNING_ALLOWED=NO build`. Other threads use the simulators too: make one of your own with `xcrun simctl create`, name it by its id, and delete it when you are done.',
+    '- The disk does not tell `Readme.md` from `README.md`: two files whose names differ only in that cannot be beside each other.',
+  ],
+};
+
+function ownSystemLines(system: OwnSystem): string[] {
+  return [
+    ...OWN_SYSTEM_LINES[system],
+    '- Not here, because they need a container: Docker, the databases beside the workspace, Android phones and systems in the company\'s network that an administrator of Nexgile opened. Say which tests did not run because of that, and never count them as passed.',
+  ];
+}
+
 /**
  * What a cloud workspace has and reaches. Without these lines an agent asked to run a Java project's tests spent 80
  * commands on finding out that there is no root, no JDK and no way to Maven's repository, and was about to take the
  * packages from an unknown person's copy. In step with infra/Dockerfile.runner, `TOOL_FOLDERS` (apps/cloud-runner) and
  * infra/runner/etc/commands.sh.
  */
-function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cloudMemoryMb: memoryMb, cloudMachine: machine }: EnvironmentFacts): string[] {
+function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cloudMemoryMb: memoryMb, cloudMachine: machine, ownSystem }: EnvironmentFacts): string[] {
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
   return [
-    `- This is a cloud workspace: a Linux container ${machine?.packages ? 'in which `sudo apt-get install <package>` adds Debian packages, which stay' : 'without root, so there is no `sudo` and no `apt-get`'}. The code and what package managers and installers keep in their usual folders of the home folder (\`~/.local\`, \`~/.cache\`, \`~/.cargo\`, \`~/.gradle\`, \`~/.m2\`, \`~/go\` and others) stay; the rest of the home folder is read-only. \`/tmp\` is small, uses the memory, and is emptied; what \`dev_server\` runs has a \`/tmp\` of its own, so share files in the working folder.`,
-    `- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH.`,
-    ...databaseLines(machine?.databases ?? null),
-    ...phoneLines(machine?.phones),
-    machine?.docker
-      // Threads share the engine as they share localhost: two that started the same Compose project stopped each other's
-      ? '- Docker works as on a computer: `docker`, `docker compose` and Testcontainers need nothing set. Nothing has to be started first. All threads share one engine, so give a Compose project a name of its own (`docker compose -p <name>`), leave out fixed ports where a test can take a free one, and remove what you started when you are done. `--privileged` and mounts from outside the working folder are refused.'
-      // Asked for a service with tests against PostgreSQL, an agent wrote them for Testcontainers. All four were skipped, and it ended as blocked.
-      : `- Without Docker, Testcontainers and Docker Compose do not start here, and tests that need them are skipped or fail: say which ones did not run, and never count them as passed. Where the repository has no tests with a database yet, write them so that they run here too, also when a plan names Testcontainers: with ${machine?.databases?.length ? 'the databases named above, or with one' : 'a database'} that starts as a normal program, for PostgreSQL in Java and Kotlin \`io.zonky.test:embedded-postgres\`. Say so in your summary.`,
+    ...(ownSystem ? ownSystemLines(ownSystem) : [
+      `- This is a cloud workspace: a Linux container ${machine?.packages ? 'in which `sudo apt-get install <package>` adds Debian packages, which stay' : 'without root, so there is no `sudo` and no `apt-get`'}. The code and what package managers and installers keep in their usual folders of the home folder (\`~/.local\`, \`~/.cache\`, \`~/.cargo\`, \`~/.gradle\`, \`~/.m2\`, \`~/go\` and others) stay; the rest of the home folder is read-only. \`/tmp\` is small, uses the memory, and is emptied; what \`dev_server\` runs has a \`/tmp\` of its own, so share files in the working folder.`,
+      `- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH.`,
+      ...databaseLines(machine?.databases ?? null),
+      ...phoneLines(machine?.phones),
+      machine?.docker
+        // Threads share the engine as they share localhost: two that started the same Compose project stopped each other's
+        ? '- Docker works as on a computer: `docker`, `docker compose` and Testcontainers need nothing set. Nothing has to be started first. All threads share one engine, so give a Compose project a name of its own (`docker compose -p <name>`), leave out fixed ports where a test can take a free one, and remove what you started when you are done. `--privileged` and mounts from outside the working folder are refused.'
+        // Asked for a service with tests against PostgreSQL, an agent wrote them for Testcontainers. All four were skipped, and it ended as blocked.
+        : `- Without Docker, Testcontainers and Docker Compose do not start here, and tests that need them are skipped or fail: say which ones did not run, and never count them as passed. Where the repository has no tests with a database yet, write them so that they run here too, also when a plan names Testcontainers: with ${machine?.databases?.length ? 'the databases named above, or with one' : 'a database'} that starts as a normal program, for PostgreSQL in Java and Kotlin \`io.zonky.test:embedded-postgres\`. Say so in your summary.`,
+    ]),
     // Its tests ran on H2 and passed. On MySQL the service did not start: a table option for MySQL alone had gone to every CREATE INDEX of the migration too.
     '- Tests on another database than the one the product runs on (H2 for MySQL) do not try what a migration does only there. After you add or change a migration, write its statements for the real one and read each of them; most tools do that without a server, such as Liquibase `updateSQL` with the URL `offline:mysql`. Say in your summary that the migration did not run on the real database.',
     // Four threads built with Gradle at once: the system ended their builds, `free` showed 16 GB of the host, and each started its build again as it was

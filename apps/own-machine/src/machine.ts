@@ -30,7 +30,8 @@ import type { Cards } from './graphics.ts'
 import { machineEgress, OUTSIDE } from './egress.ts'
 import { isLocal, type CompanyProxy, type Settings } from './settings.ts'
 import { RunnerCertificates } from './tls.ts'
-import { Refusal, type Machine } from './work.ts'
+import { Refusal } from './refusal.ts'
+import type { Machine } from './work.ts'
 
 export const MACHINE_LABEL = 'nexgile.machine'
 /** As the platform calls the place of a machine's snapshots (`MACHINE_REGION`). */

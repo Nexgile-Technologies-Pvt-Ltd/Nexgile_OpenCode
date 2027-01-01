@@ -12,7 +12,7 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MachineUpdate } from '@nexgile/platform-client/schemas/own-machines'
 import { compareVersions, RELEASE_KEYS, signedRelease, type Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
-import { Fetching, fetchFile, type Images } from './images.ts'
+import { Fetching, fetchFile, type RunnerPrograms } from './images.ts'
 import { errorWords, type Log } from './log.ts'
 import { TRIES, type Programs } from './programs.ts'
 import { updateWindow, type Settings } from './settings.ts'
@@ -43,7 +43,7 @@ export interface UpdatesOptions {
   way: Way
   settings: Settings
   programs: Programs
-  images: Images
+  images: RunnerPrograms
   version: string
   architecture: 'x64' | 'arm64'
   /** Pieces of work that are not finished. */

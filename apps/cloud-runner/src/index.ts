@@ -93,7 +93,7 @@ import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
-import { createShutdown, installSignalHandlers } from './shutdown.ts'
+import { createShutdown, followParent, installSignalHandlers } from './shutdown.ts'
 import { MachineLoadReader } from './machine-load.ts'
 import { VolumeHold } from './volume-hold.ts'
 import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
@@ -195,7 +195,8 @@ logEvent('runner.time_zone', { timeZone: cfg.timeZone, from: process.env.TZ ? 'T
 {
   const hardened = makeProcessNonDumpable()
   if (hardened.ok) logEvent('runner.hardened', { dumpable: false })
-  else if (cfg.mode === 'platform') fail(`the runner process cannot be made non-dumpable: ${hardened.reason}`)
+  // MCH-11: Windows and macOS have no such switch. There the page says that such a machine is for trusted people only, and asked for a yes
+  else if (cfg.mode === 'platform' && !cfg.system) fail(`the runner process cannot be made non-dumpable: ${hardened.reason}`)
   else logEvent('runner.hardened', { dumpable: true, reason: hardened.reason, effect: 'processes with the runner\'s user id can read its environment and memory' }, 'warn')
 }
 // RUN-16 step 1: the image sets NEXGILE_SANDBOX_REQUIRED=1, so every command runs in bubblewrap; a runner that
@@ -237,6 +238,8 @@ const earlyStop = (signal: NodeJS.Signals) => {
 }
 process.on('SIGTERM', earlyStop)
 process.on('SIGINT', earlyStop)
+let leave = () => earlyStop('SIGTERM')
+if (cfg.system) followParent(() => leave())
 
 // 4. The volume (RUN-04): nothing is written to it before its identity is checked and its lease taken.
 if (cfg.claimVolume) {
@@ -321,7 +324,7 @@ if (wrapper.argv) {
   const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
   setChildCommandWrapper(wrapper.argv, agentWrapper.argv ?? wrapper.argv)
   process.env[SANDBOX_NPROC_ENV] = String(limits.nproc)
-} else if (cfg.environment === 'staging' || cfg.environment === 'production') {
+} else if ((cfg.environment === 'staging' || cfg.environment === 'production') && !cfg.system) {
   fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
 }
 logEvent('runner.process_limits', {
@@ -418,7 +421,7 @@ if (platformApi) {
 // (`git-sandbox/`) goes first on PATH before RUN-03 starts, so no `git` of the runner's process tree runs outside.
 // The plan socket and the launcher run in a process of their own, so a synchronous `git` of the runner gets an answer.
 let gitSandbox: import('./git-sandbox/start.ts').RunnerGitSandbox | null = null
-if (sandboxForced) {
+if (sandboxForced && !cfg.system) {
   const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { ownGitSocketOf }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
     import('./git-sandbox/start.ts'),
     import('./github/access.ts'),
@@ -1197,7 +1200,8 @@ if (sandboxForced) {
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
     ...(building ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
-  if (platformApi && session && !building) {
+  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11)
+  if (platformApi && session && !building && !cfg.system) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
     paths.systemsFolder = innerSystemsFolder(cfg)
     innerSystems = new InnerSystems({
@@ -1221,6 +1225,7 @@ if (sandboxForced) {
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
     paths,
+    ...(cfg.system === 'windows' ? { withoutSandbox: true as const } : {}),
     env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []), replaced: { PLAYWRIGHT_BROWSERS_PATH: browsersFolder(cfg.homeDir), UV_PYTHON_INSTALL_DIR: pythonsFolder(cfg.homeDir) } },
     limitRun: () => wrapper.argv ?? [],
     // `portRouter` is made below; a command asks only once the runner serves
@@ -1230,7 +1235,7 @@ if (sandboxForced) {
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
-      if (outcome.result !== 'sandboxed') logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
+      if (outcome.result !== 'sandboxed' && outcome.result !== 'open') logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
     },
   })
   setCommandLauncher(launcher.launch)
@@ -1248,9 +1253,13 @@ if (sandboxForced) {
     logEvent('sandbox.file_tool_refused', { tool: refusal.tool, pathClass: refusal.pathClass, ...(refusal.sessionId ? { sessionId: refusal.sessionId } : {}) }, 'warn')
   })
   // The bubblewrap probe, once: without it every command would fail, so the runner stays out of service
-  const backend = await getSandboxBackend()
-  logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
-  registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
+  const backend = cfg.system === 'windows' ? { kind: null, reason: 'Windows has no sandbox for its own programs' } : await getSandboxBackend()
+  if (cfg.system === 'windows') {
+    logEvent('runner.sandbox', { backend: null, reason: backend.reason, effect: "commands run with the rights of the agent's own user of this machine" }, 'warn')
+  } else {
+    logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
+    registerReadinessCheck('sandbox', () => backend.kind === (cfg.system ? 'sandbox-exec' : 'bwrap'))
+  }
   if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
   if (paths.screenSocketDir && backend.kind === 'bwrap') {
     const workspaceScreen = new WorkspaceScreen({
@@ -2356,6 +2365,7 @@ const shutdown = createShutdown({
 process.off('SIGTERM', earlyStop)
 process.off('SIGINT', earlyStop)
 installSignalHandlers(shutdown)
+leave = () => void shutdown.trigger('SIGTERM')
 
 const instance = await boot.catch((error: unknown) => {
   fail(`the engine did not start: ${error instanceof Error ? error.message : String(error)}`, 1)

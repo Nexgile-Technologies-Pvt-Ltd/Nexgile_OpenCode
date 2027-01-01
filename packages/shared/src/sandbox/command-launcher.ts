@@ -91,7 +91,8 @@ export function getCommandLauncher(): CommandLauncher | null {
 }
 
 /** `/bin/sh -c <line>` as a launcher's inner program: how a shell request runs inside the sandbox. */
-export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>): { file: string; args: string[] } {
-  if (req.shell) return { file: '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
+export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { file: string; args: string[] } {
+  // MCH-11: on Windows the shell of Git, which the agent's own commands run in, too
+  if (req.shell) return { file: platform === 'win32' ? env.CLAUDE_CODE_GIT_BASH_PATH || 'bash.exe' : '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
   return { file: req.command, args: [...(req.args ?? [])] }
 }

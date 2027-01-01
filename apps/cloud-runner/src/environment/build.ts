@@ -18,7 +18,7 @@
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { delimiter, dirname, join, relative, sep } from 'node:path'
 import {
   commandText,
   emptyDescription,
@@ -542,9 +542,9 @@ export class EnvironmentBuild {
       CI: 'true',
       DEBIAN_FRONTEND: 'noninteractive',
       ...d.variables,
-      PATH: [...d.pathBefore.map(home), ...(env.PATH ?? '').split(':').filter(Boolean), ...d.pathAfter.map(home)].join(':'),
+      PATH: [...d.pathBefore.map(home), ...(env.PATH ?? '').split(delimiter).filter(Boolean), ...d.pathAfter.map(home)].join(delimiter),
       // commands.sh puts folders of the image in front of that
-      ...(d.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: d.pathBefore.map(home).join(':') } : {}),
+      ...(d.pathBefore.length > 0 ? { [PATH_BEFORE_ENV]: d.pathBefore.map(home).join(delimiter) } : {}),
     })
     this.commandEnv = withThe(all)
     this.featureEnv = withThe(this.merged([{ ...parts[0]!, read: { ...parts[0]!.read, description: emptyDescription() } }]))

@@ -1,0 +1,184 @@
+/**
+ * MCH-11 (#2336): the account of its own that workspaces work as on a machine without containers. It has no rights beyond those of every user, its home folder is not
+ * used, and nobody signs in with it unless the administrator wants the Screen panel. So an agent there cannot read the files of the people of the machine, change the
+ * system, or read what this program keeps: its key, and the certificates of the other programs.
+ *
+ * On macOS this program is root and starts the runner with the numbers of that account. On Windows it is the system's own account, and ../../windows/host.cs starts the
+ * runner for it: no program but one in C# or C++ can ask Windows for that.
+ */
+import { chmodSync, chownSync, mkdirSync, rmSync } from 'node:fs'
+import { Problem } from '../settings.ts'
+import { windowsHost, type WindowsHost } from './windows-host.ts'
+
+export interface Command {
+  argv: string[]
+  env: Record<string, string>
+  cwd: string
+}
+export interface Started extends Command {
+  uid?: number
+  gid?: number
+  /** Written to the program before anything else: what nobody may read in the list of processes. */
+  first?: string
+}
+
+/** What a keeper, which is another process, needs to know of the account. */
+export type AccountFacts = { kind: 'same' } | { kind: 'macos'; name: string; uid: number; gid: number } | { kind: 'windows'; name: string; password: string; host: string }
+
+export interface Account {
+  /** Null: everything runs as whoever started this program (a developer, and the tests). */
+  readonly name: string | null
+  /** Makes the account when it is not there, and everything that it needs. */
+  ready(): Promise<void>
+  /** A new folder that belongs to the account alone. */
+  give(folder: string): Promise<void>
+  facts(): AccountFacts
+  /** Whether somebody is signed in with it, which the Screen panel needs. */
+  isSignedIn(): Promise<boolean>
+  /** Takes it off the machine, with its home folder. */
+  remove(): Promise<void>
+}
+
+export const ACCOUNT = { macos: 'nexgile', windows: 'nexgile-agent' } as const
+
+export interface Ran {
+  code: number
+  out: string
+  err: string
+}
+export type Run = (argv: readonly string[], opts?: { input?: string; timeoutMs?: number }) => Promise<Ran>
+
+export const run: Run = async (argv, { input, timeoutMs = 60_000 } = {}) => {
+  const child = Bun.spawn([...argv], { stdin: input === undefined ? 'ignore' : new Blob([input]), stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, windowsHide: true })
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  return { code, out: out.trim(), err: err.trim() }
+}
+const must = async (run: Run, argv: readonly string[], what: string, opts?: { input?: string }): Promise<string> => {
+  const r = await run(argv, opts)
+  if (r.code !== 0) throw new Problem(`${what}: ${(r.err || r.out || `exit ${r.code}`).split('\n').at(-1)?.slice(0, 300)}`)
+  return r.out
+}
+
+export class SameAccount implements Account {
+  readonly name = null
+  ready = async () => {}
+  give = async (folder: string) => void mkdirSync(folder, { recursive: true, mode: 0o700 })
+  facts = (): AccountFacts => ({ kind: 'same' })
+  isSignedIn = async () => true
+  remove = async () => {}
+}
+
+/** Above those that System Settings gives to people, and not shown at the sign-in. */
+const FIRST_UID = 560
+const LAST_UID = 599
+
+export class MacAccount implements Account {
+  readonly name = ACCOUNT.macos
+  private ids: { uid: number; gid: number } | null = null
+  constructor(private readonly run_: Run = run) {}
+
+  private async find(): Promise<{ uid: number; gid: number } | null> {
+    const r = await this.run_(['/usr/bin/dscl', '.', '-read', `/Users/${this.name}`, 'UniqueID', 'PrimaryGroupID'])
+    const [uid, gid] = ['UniqueID', 'PrimaryGroupID'].map((key) => Number(new RegExp(`^${key}: (\\d+)$`, 'm').exec(r.out)?.[1]))
+    return r.code === 0 && uid! > 0 && gid! > 0 ? { uid: uid!, gid: gid! } : null
+  }
+
+  async ready(): Promise<void> {
+    this.ids = (await this.find()) ?? (await this.make())
+    const groups = (await must(this.run_, ['/usr/bin/id', '-Gn', this.name], 'The groups of the account cannot be read')).split(/\s+/)
+    if (groups.includes('admin') || groups.includes('wheel')) throw new Problem(`The account "${this.name}" of this Mac is one of its administrators. Workspaces do not run as such an account: take it out of the group "admin".`)
+  }
+
+  private async make(): Promise<{ uid: number; gid: number }> {
+    const taken = new Set((await must(this.run_, ['/usr/bin/dscl', '.', '-list', '/Users', 'UniqueID'], 'The accounts of this Mac cannot be read')).split('\n').map((line) => Number(line.trim().split(/\s+/).at(-1))))
+    const groups = new Set((await must(this.run_, ['/usr/bin/dscl', '.', '-list', '/Groups', 'PrimaryGroupID'], 'The groups of this Mac cannot be read')).split('\n').map((line) => Number(line.trim().split(/\s+/).at(-1))))
+    let uid = FIRST_UID
+    while (uid <= LAST_UID && (taken.has(uid) || groups.has(uid))) uid++
+    if (uid > LAST_UID) throw new Problem('There is no free number for the account of the workspaces on this Mac.')
+    const home = `/Users/${this.name}`
+    const make = (...args: string[]) => must(this.run_, ['/usr/bin/dscl', '.', '-create', ...args], `The account "${this.name}" could not be made`)
+    // a group of its own: in "staff" it would read what the people of this Mac share with each other
+    await make(`/Groups/${this.name}`)
+    await make(`/Groups/${this.name}`, 'PrimaryGroupID', String(uid))
+    await make(`/Users/${this.name}`)
+    for (const [key, value] of [['UniqueID', uid], ['PrimaryGroupID', uid], ['UserShell', '/bin/zsh'], ['RealName', 'Nexgile workspaces'], ['NFSHomeDirectory', home], ['IsHidden', 1], ['Password', '*']] as const) await make(`/Users/${this.name}`, key, String(value))
+    mkdirSync(home, { recursive: true, mode: 0o700 })
+    chownSync(home, uid, uid)
+    return { uid, gid: uid }
+  }
+
+  private get known(): { uid: number; gid: number } {
+    if (!this.ids) throw new Error('the account was not made ready')
+    return this.ids
+  }
+
+  async give(folder: string): Promise<void> {
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    chmodSync(folder, 0o700)
+    chownSync(folder, this.known.uid, this.known.gid)
+  }
+
+  facts(): AccountFacts {
+    return { kind: 'macos', name: this.name, ...this.known }
+  }
+
+  async isSignedIn(): Promise<boolean> {
+    return this.ids !== null && (await this.run_(['/bin/launchctl', 'print', `gui/${this.ids.uid}`])).code === 0
+  }
+
+  async remove(): Promise<void> {
+    if (!(await this.find())) return
+    await must(this.run_, ['/usr/bin/dscl', '.', '-delete', `/Users/${this.name}`], `The account "${this.name}" could not be taken away`)
+    await this.run_(['/usr/bin/dscl', '.', '-delete', `/Groups/${this.name}`])
+    rmSync(`/Users/${this.name}`, { recursive: true, force: true })
+  }
+}
+
+export class WindowsAccount implements Account {
+  readonly name = ACCOUNT.windows
+  /** A new one at each start of this program, which alone knows it: it is written down nowhere. */
+  private password = ''
+  private host: WindowsHost | null = null
+  constructor(private readonly folder: string) {}
+
+  async ready(): Promise<void> {
+    this.host ??= await windowsHost(this.folder)
+    const password = `${Buffer.from(crypto.getRandomValues(new Uint8Array(30))).toString('base64url')}-Aa1`
+    await this.host.ask(['account', this.name], password)
+    this.password = password
+  }
+
+  async give(folder: string): Promise<void> {
+    if (!this.host) throw new Error('the account was not made ready')
+    mkdirSync(folder, { recursive: true })
+    await this.host.ask(['give', this.name, folder])
+  }
+
+  facts(): AccountFacts {
+    if (!this.host) throw new Error('the account was not made ready')
+    return { kind: 'windows', name: this.name, password: this.password, host: this.host.program }
+  }
+
+  async isSignedIn(): Promise<boolean> {
+    return this.host !== null && (await this.host.ask(['signed-in', this.name])) === 'yes'
+  }
+
+  async remove(): Promise<void> {
+    this.host ??= await windowsHost(this.folder)
+    await this.host.ask(['remove-account', this.name])
+  }
+}
+
+/** How a keeper starts `command` as the account. */
+export function startedAs(account: AccountFacts, command: Command, isSignedIn: boolean): Started {
+  if (account.kind === 'same') return command
+  if (account.kind === 'macos') {
+    const { uid, gid, name } = account
+    // in the session of the account the programs reach its screen and its simulators; `launchctl` starts them as root, so `sudo` gives that away again
+    if (isSignedIn) return { ...command, argv: ['/bin/launchctl', 'asuser', String(uid), '/usr/bin/sudo', '-n', '-E', '-u', name, '--', ...command.argv] }
+    return { ...command, uid, gid }
+  }
+  return { ...command, argv: [account.host, 'start', account.name, command.cwd, ...command.argv], first: `${account.password}\n` }
+}
+
+export const accountHere = (system: 'windows' | 'macos', folder: string, isOwn: boolean): Account => (!isOwn ? new SameAccount() : system === 'macos' ? new MacAccount() : new WindowsAccount(folder))
