@@ -50,7 +50,7 @@ export function startMemoryTidy({ sessions, changed, log, models = createComplet
   const tidy = new MemoryTidy({
     model: () => {
       const model = models.pick({ chosen: null })
-      return model && (({ system, ...question }) => models.ask({ ...question, systemPrompt: system, model }))
+      return model && (({ system, ...question }) => models.ask({ ...question, systemPrompt: system, model, thinks: true }))
     },
     clean: withoutKeys,
     may: person => sessionRuntimeHooks.memoryTidy?.may(person) ?? true,
