@@ -135,6 +135,17 @@ in a row, once for each width: `over` (a field or a button reaches over the bord
 `on` (two things that can be pressed lie on each other). Look at each line in the app: a field that belongs over the border is no mistake.
 It works in every browser, and it is not for the tests that measure a time.
 
+### What jumps
+
+```bash
+NEXGILE_E2E_JUMPS=/tmp/jumps.jsonl NEXGILE_E2E_LATE_ANSWERS=900 bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+An answer that comes late puts a line above what stands on the page already, and the button that somebody is about to press is
+somewhere else (`@nexgile/ui/jumps`). With this switch each page of the web app and of the Console writes down what moved by 12 pixels or more
+after it had stood in its place for 0.4 seconds: `what`, `from` where `to` where, how long it `stood` there, and what `came` or had `gone` just
+before. What moves in the half second after a press is the answer to it and is left out. Chromium alone measures it.
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash

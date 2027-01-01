@@ -187,6 +187,12 @@
   }
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
+[data-below] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 @keyframes appear {
   from {
     visibility: hidden;

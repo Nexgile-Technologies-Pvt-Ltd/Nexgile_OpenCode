@@ -13,11 +13,10 @@ import { visible } from '../ui/outside.ts'
 import { Choices, Field } from '../ui/PageField.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { FIELD } from '../ui/field.ts'
-import { Failed } from '../ui/Page.tsx'
 import { giveColour, isColour } from '../work/look.ts'
 import { Sign } from '../work/Sign.tsx'
 import type { ConsolePageProps } from './index.ts'
-import { SaveDraft, type SettingDraft, useSettingDraft } from './SettingDraft.tsx'
+import { SaveDraft, type SettingDraft, useSettingDraft, WhyNoForm } from './SettingDraft.tsx'
 import { signOf } from './sign-picture.ts'
 import { changesOfLook, isPicture, isSameLook, type LookField, lookIn, problemsOfLook, valueOfLook, type WorkLook as Look } from './work-look.ts'
 
@@ -98,7 +97,7 @@ function LookForm({ area, me, now, refresh }: Props & { now: Look | null; refres
   return (
     <>
       {now && <Facts area={area} look={now} />}
-      {isLocked ? <p className="mt-3 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
+      <WhyNoForm isLocked={isLocked} error={error} />
     </>
   )
 }

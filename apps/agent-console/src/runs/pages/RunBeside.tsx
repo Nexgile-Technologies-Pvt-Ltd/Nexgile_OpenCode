@@ -15,7 +15,7 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { KnownPart, MayCome } from '../../ui/Page.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { useHeard } from '../../ui/Voice.tsx'
@@ -169,7 +169,7 @@ function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, o
         <KnownPart known={known} isSecond>
           {known.data && <Values area={area.id} run={known.data} times={times} conversation={row?.conversation ?? null} />}
         </KnownPart>
-        {row && (
+        {row ? (
           <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5">
             {FACTS.filter((fact) => (seesAll || !OF_ALL_ROLES.has(fact)) && isTold(row, fact)).map((fact) => (
               <div key={fact} className="contents">
@@ -180,6 +180,8 @@ function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, o
               </div>
             ))}
           </dl>
+        ) : (
+          <MayCome known={facts} />
         )}
         {hasScores && <Judges area={area.id} run={run} />}
       </div>

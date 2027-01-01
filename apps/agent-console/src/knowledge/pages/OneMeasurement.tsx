@@ -9,7 +9,7 @@ import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { KnownPart, MayCome } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { separatorFor } from '../../ui/spreadsheet.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
@@ -181,8 +181,10 @@ function Others({ area, base, number }: { area: string; base: OneBase; number: n
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { data } = useAnswer('knowledge_bases.measurements', { params: { area, base: base.id }, query: { limit: KEPT } })
-  if (!data || data.measurements.length < 2) return null
+  const known = useAnswer('knowledge_bases.measurements', { params: { area, base: base.id }, query: { limit: KEPT } })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (data.measurements.length < 2) return null
   return (
     <section aria-labelledby={id} className="mt-8">
       <h3 id={id} className="mb-2 text-label-lg font-semibold">

@@ -110,6 +110,11 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
   )
 }
 
+/** In the place of a part of which nobody knows yet whether there is one. What stands below it waits for the answer too, and does not move away under a finger. */
+export function MayCome({ known }: { known: Pick<Known<unknown>, 'data' | 'error'> }) {
+  return known.data === undefined && !known.error && <div data-waits="" />
+}
+
 /** Why the Runtime said no, with a way to ask once more after a mistake of its own. Nothing while there is no error. */
 export function Failed({ error, refresh, isPage = false }: Pick<Known<unknown>, 'error'> & { refresh?: Shown<unknown>['refresh'] | undefined; isPage?: boolean }) {
   return (
@@ -157,7 +162,7 @@ export function Waiting({ label, isLost = false }: { label?: string; isLost?: bo
   // with words of its own it is an answer that somebody has asked for on this page, such as a search. That takes long, and leaves the keyboard where it is
   useHeldVoice(isOnTheWay && label === undefined)
   return (
-    <p data-not-yet="" className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${isOnTheWay ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
+    <p data-not-yet="" data-waits={isOnTheWay ? '' : undefined} className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${isOnTheWay ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
       {isOnTheWay && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}
       {isOnTheWay ? label ?? t('shell.loading') : t('shell.nothingYet')}
     </p>

@@ -21,10 +21,11 @@ export function Waiting({ client, params, hrefOf, onMove }: WaitingProps) {
   const { t } = useTranslation()
   const ask = useCallback((signal: AbortSignal) => client.call('studio.caseTests.list', { params }, { signal }), [client, params])
   // without an answer the way to the page is still here, and the page says what is wrong
-  const { value } = useKeptFresh(ask)
+  const { value, error } = useKeptFresh(ask)
   return (
     <Section title={t('studio.proposed.title')} name="proposed">
       <p className="text-secondary">{t('studio.proposed.overview')}</p>
+      {!value && error === null && <div data-waits="" />}
       <SaidHere>{value && <p data-proposed-waiting={value.open.length}>{value.open.length === 0 ? t('studio.proposed.noneWaits') : t('studio.proposed.waits', { count: value.open.length, number: formatNumber(value.open.length) })}</p>}</SaidHere>
       <ShellLink href={hrefOf({ page: 'proposed' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-proposed="">{t('studio.proposed.open')}</ShellLink>
     </Section>

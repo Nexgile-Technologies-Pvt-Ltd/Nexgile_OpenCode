@@ -354,7 +354,8 @@ function Ready({ id, client }: { id: ReadyId; client: StudioClient }) {
   // Those for one industry stand behind the switch (LIB-4)
   if (one.industry && more === 'off') return <NotFoundPage />
   if (error !== null) return <div className={LOADING}><Problem error={error} onRetry={again} /></div>
-  if (!value || (one.industry && more === 'wait')) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
+  // what there is to change stands above the flow, and nobody knows yet whether it is shown
+  if (!value || (more === 'wait' && (one.industry || value.change !== null))) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
   return <Look client={client} one={one} opened={value.opened} hrefOf={hrefOf} onChanged={again} change={more === 'on' ? value.change : null} />
 }
 

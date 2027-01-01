@@ -34,12 +34,14 @@ export interface ComparisonPageProps {
   newest: { version: number; files: PackageFiles; model: PackageModel }
 }
 
-function End({ title, version }: { title: string | null; version: StudioVersion | undefined }) {
+/** One of the two sides. Who made it, and when, `comes` with the comparison: its line has its place from the beginning. */
+function End({ title, version, comes }: { title: string | null; version: StudioVersion | undefined; comes: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="min-w-0 flex-1 basis-60" data-end={version?.version ?? 0}>
       {title && <p className="text-label-sm font-semibold">{title}</p>}
       {version && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{makerWords(t, version)}, {formatDateTime(version.at)}</p>}
+      {!version && comes && <p aria-hidden="true" className="text-label-sm" data-waits="">&nbsp;</p>}
       {version?.message && <p dir="auto" className="text-label-sm wrap-anywhere">{version.message}</p>}
     </div>
   )
@@ -52,6 +54,7 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
   const pathOf = useCallback((place: Partial<Place>) => comparisonPath(orgSlug, projectId, { of, from, to, ...place }), [orgSlug, projectId, of, from, to])
   const read = useCallback((signal: AbortSignal) => client.call('studio.versions.compare', { params: { orgId, projectId }, query: { to, ...(from !== null && { from }), ...(of !== null && { of }) } }, { signal }), [client, orgId, projectId, of, from, to])
   const { value: comparison, error, again } = useRead(read)
+  const comes = comparison === null && error === null
   const other = comparison?.of ?? null
   const title = from === null ? t('studio.changes.title.whole', { version: to }) : of === null ? t('studio.changes.title.pair', { from, to }) : t('studio.branches.compare.title', { from, to, branch: other?.name ?? t('studio.branches.another') })
   useNameInTitle(title)
@@ -81,8 +84,8 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
           </nav>
         </div>
         <div className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-2">
-          {from !== null && <End title={other ? t('studio.branches.versionOf', { version: from, branch: other.name }) : t('studio.changes.title.from', { version: from })} version={other ? other.version : versionOf(from)} />}
-          <End title={from === null ? null : t('studio.changes.title.to', { version: to })} version={versionOf(to)} />
+          {from !== null && <End title={other ? t('studio.branches.versionOf', { version: from, branch: other.name }) : t('studio.changes.title.from', { version: from })} version={other ? other.version : versionOf(from)} comes={comes} />}
+          <End title={from === null ? null : t('studio.changes.title.to', { version: to })} version={versionOf(to)} comes={comes} />
           <p className="flex shrink-0 flex-wrap gap-x-4">
             {from !== null && (from !== to || of !== null) && <ShellLink href={of === null ? pathOf({ from: to, to: from, form }) : comparisonPath(orgSlug, of, { of: projectId, from: to, to: from, form })} className={`${LINK} inline-flex items-center gap-1`} data-swap=""><ArrowLeftRight aria-hidden="true" className="size-4" />{t('studio.changes.swap')}</ShellLink>}
             <ShellLink href={studioProjectPath(orgSlug, projectId, 'versions')} className={LINK} data-all-versions="">{t('studio.changes.allVersions')}</ShellLink>

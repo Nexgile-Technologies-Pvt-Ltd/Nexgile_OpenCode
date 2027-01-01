@@ -96,6 +96,12 @@ html {
   --webui-css-zoom: 1;
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
+[data-below] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 /* For the moment in which the page turns light or dark (`shell/theme.ts`) */
 .theme-turns, .theme-turns *, .theme-turns ::before, .theme-turns ::after {
   transition: none !important;

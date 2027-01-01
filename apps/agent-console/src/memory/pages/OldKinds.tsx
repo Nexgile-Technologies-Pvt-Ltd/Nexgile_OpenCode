@@ -13,6 +13,7 @@ import { dollarsIn } from '../../ui/dollars.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
+import { MayCome } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { clockIn } from '../../ui/time.ts'
 import { goesOnFor, isUnderWay, looked, money, MOST_USD, type Old, type Work } from '../old-kinds.ts'
@@ -41,7 +42,7 @@ export function OldKinds({ area, onNews }: { area: AreaOfMe; /** Entries have a 
     if (before.state === 'open' && now.state === 'done') voice.say(t('oldKinds.over'))
     if (before.state === 'open' && now.state === 'paused') voice.say(t('oldKinds.waits'))
   }, [now?.said, now?.state])
-  if (!data) return null
+  if (!data) return <MayCome known={known} />
   const isOn = job !== null && isUnderWay(job)
   return (
     <>

@@ -1,6 +1,7 @@
 /** How many entries there are of each kind, and with one press only those. What is chosen stands in the address. */
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
+import { MayCome } from '../../ui/Page.tsx'
 import type { Which } from '../from.ts'
 import { kindText } from '../words.ts'
 
@@ -21,8 +22,9 @@ export interface KindChipsProps {
 export function KindChips({ area, which, chosen, isFinding, pathOf }: KindChipsProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { data } = useAnswer('memory.kinds', { params: { area }, query: { ...which } })
-  if (!data) return null
+  const known = useAnswer('memory.kinds', { params: { area }, query: { ...which } })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
   const chips = [
     { kind: '', name: t('memories.kinds.all'), count: data.all },
     ...data.kinds.filter(({ kind, entries }) => entries > 0 || kind === chosen).map(({ kind, entries, isOwn }) => ({ kind, name: isOwn ? t('memories.kinds.own', { kind: kindText(texts, kind) }) : kindText(texts, kind), count: entries })),

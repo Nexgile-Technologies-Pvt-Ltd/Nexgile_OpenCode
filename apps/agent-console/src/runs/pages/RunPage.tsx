@@ -46,7 +46,7 @@ import type { PlanViewProps } from './PlanView.tsx'
 import type { FileIsReadProps } from './FileIsRead.tsx'
 import type { ProofProps } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
-import { RunTags } from './RunTags.tsx'
+import type { RunTagsProps } from './RunTags.tsx'
 import { StateMark } from './StateMark.tsx'
 import { Story } from './Story.tsx'
 import { useRunEvents } from './useRunEvents.ts'
@@ -74,6 +74,8 @@ const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(imp
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
+/** Only those who may put words on a run, and it stands below what everybody reads first. */
+const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
 /** Only in an area where work is judged. */
 const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes')).RunClass }
 /** What judges and people say about it. */
@@ -178,7 +180,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
-          {!isPrint && !isPicture && <RunTags area={area} known={known} />}
+          {!isPrint && !isPicture && run.facts?.tags && maySee({ needs: 'runs.tag' }, area.roles) && <OpenPage<RunTagsProps> page={TAGS} area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, serverNow()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} atWork={isAtWork ? { stop, isHeld: holding.length > 0 } : null} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}

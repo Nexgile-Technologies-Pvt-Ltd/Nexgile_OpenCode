@@ -18,7 +18,12 @@ interface Change {
   isAdded: boolean
 }
 
-export function RunTags({ area, known }: { area: AreaOfMe; known: Shown<Answer<'runs.get'>> }) {
+export interface RunTagsProps {
+  area: AreaOfMe
+  known: Shown<Answer<'runs.get'>>
+}
+
+export function RunTags({ area, known }: RunTagsProps) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const id = useId()

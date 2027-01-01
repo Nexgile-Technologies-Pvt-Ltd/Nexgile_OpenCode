@@ -15,7 +15,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { KnownPart, Page } from '../../ui/Page.tsx'
+import { KnownPart, MayCome, Page } from '../../ui/Page.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 
@@ -128,8 +128,10 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
 /** Only when there are some: whoever has nothing to do with them reads nothing of them. */
 function TestsOfCases({ area }: { area: string }) {
   const { t } = useTexts()
-  const { data } = useAnswer('case_tests.list', { params: { area }, query: { state: 'asked' } }, { every: EVERY_MS })
-  if (!data || Object.values(data.counts).every((count) => count === 0)) return null
+  const known = useAnswer('case_tests.list', { params: { area }, query: { state: 'asked' } }, { every: EVERY_MS })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (Object.values(data.counts).every((count) => count === 0)) return null
   const { asked } = data.counts
   return (
     <p className="-mt-3 text-label">

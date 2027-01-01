@@ -25,7 +25,7 @@ import { FIELD } from '../ui/field.ts'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
-import { KnownPart, Page } from '../ui/Page.tsx'
+import { KnownPart, MayCome, Page } from '../ui/Page.tsx'
 import { dayIn } from '../ui/time.ts'
 import { useHeard } from '../ui/Voice.tsx'
 import type { AreaOfMe, ConsolePageProps } from './index.ts'
@@ -152,8 +152,10 @@ function AroundTheCost({ children, end }: AroundCost) {
 
 function NearLimits({ area }: { area: string }) {
   const { t } = useTexts()
-  const { data } = useAnswer('agents.list', { params: { area }, query: { only: 'limits' } })
-  if (!data || data.found === 0) return null
+  const known = useAnswer('agents.list', { params: { area }, query: { only: 'limits' } })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (data.found === 0) return null
   return (
     <Notice kind="bad" title={t('agents.cost.limits', { count: data.found })}>
       <ul className="mt-1 list-disc ps-5">

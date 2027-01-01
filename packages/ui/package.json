@@ -100,6 +100,8 @@
     "./high-contrast": "./src/lib/high-contrast.ts",
     "./looks-at-end": "./src/lib/looks-at-end.ts",
     "./pale-parts": "./src/lib/pale-parts.ts",
+    "./jumps": "./src/lib/jumps.ts",
+    "./from-above": "./src/lib/from-above.ts",
     "./wide-text": "./src/lib/wide-text.ts",
     "./translator": "./src/lib/translator.ts",
     "./on-paper": "./src/lib/on-paper.ts",
