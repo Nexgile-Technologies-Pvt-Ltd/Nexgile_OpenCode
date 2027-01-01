@@ -56,8 +56,9 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
   const { id: projectId, version } = project
   const connection = git?.connection ?? null
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
-  // `version`: with a newer one the list says something else about this branch
-  const read = useCallback((signal: AbortSignal) => client.call('studio.branches.list', { params }, { signal }), [client, params, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  // `version` and what is wrong over there: with another one the list says something else about this branch
+  const wrong = connection?.problem?.code
+  const read = useCallback((signal: AbortSignal) => client.call('studio.branches.list', { params }, { signal }), [client, params, version, wrong]) // eslint-disable-line react-hooks/exhaustive-deps
   const { value: list, error, again, reading } = useKept(read)
   useEffect(() => {
     if (reading) return

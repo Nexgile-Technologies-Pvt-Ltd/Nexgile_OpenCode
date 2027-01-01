@@ -260,6 +260,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     if (gone) await once(gone, (idempotencyKey) => client.call('studio.branches.bringBack', { params: { orgId: org.orgId, projectId: gone.main, branchId: projectId } }, { idempotencyKey }))
     else await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
     await store.readAfter()
+    // nobody could say it of a project that was deleted, and it has the same version now
+    lookHowFar()
   }
   return (
     // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the

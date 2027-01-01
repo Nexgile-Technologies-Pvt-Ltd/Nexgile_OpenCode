@@ -570,6 +570,10 @@ export default function MembersPage() {
         <PeopleList
           orgId={org.orgId} orgName={org.name} path={path} changed={changed} viewer={org} roleLabel={roleLabel} lastDays={lastDays}
           roleOf={({ member, invitation }) => (member ? roleCell(member, true) : invitation && roleBadge(invitation.role))} aboutOf={aboutLine} actionsOf={actionsOf} onShown={onShown}
+          onChanged={() => {
+            left.refresh()
+            requests.refresh()
+          }}
         />
       )}
       {wide === 'off' && (

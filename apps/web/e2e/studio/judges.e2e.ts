@@ -84,6 +84,8 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     await page.locator('[data-make-judge]').dblclick()
     await expect(said(page)).toHaveText(`"${COMPLETE.title}" judges the tests of this project now.`)
     await expect(toggle(page, 'refund-letter-is-complete')).toHaveAttribute('aria-checked', 'true')
+    // the page of the judge says it too, without a second look
+    await expect(page.locator('[data-judge-uses="1"]')).toContainText('Refund a customer has version 1')
     const { files } = await filesOf(page.request, org, project)
     const file = textAt(files, 'judges/refund-letter-is-complete.yaml')
     expect(file).toContain('version: 1')

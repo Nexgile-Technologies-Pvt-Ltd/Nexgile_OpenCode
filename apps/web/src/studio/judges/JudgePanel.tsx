@@ -134,6 +134,8 @@ export function NewJudge({ client, params, roles, heading, start, from, onCode, 
 
 interface JudgePanelProps extends PanelProps {
   id: string
+  /** The version of the project. Another one is a reason to ask again which projects have the judge. */
+  version: number
   /** What the project has of it. */
   has: readonly StudioProjectJudge[]
   /** Whether it fits the agents of the project (EVA-2). Undefined for one that does not come with the program. */
@@ -153,10 +155,11 @@ interface JudgePanelProps extends PanelProps {
   hrefOfProgram(name: string): string
 }
 
-export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, id, has, fits, mayRule, onSay, onChanged, onDeleted, onTake, isTaking, onCopy, hrefOfProgram }: JudgePanelProps) {
+export function JudgePanel({ client, params, version, orgSlug, mayEdit, roles, heading, id, has, fits, mayRule, onSay, onChanged, onDeleted, onTake, isTaking, onCopy, hrefOfProgram }: JudgePanelProps) {
   const { t } = useTranslation()
   const { orgId } = params
-  const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.get', { params: { orgId, judgeId: id } }, { signal }), [client, orgId, id])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- another version of the project may have it, or have it no more
+  const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.get', { params: { orgId, judgeId: id } }, { signal }), [client, orgId, id, version])
   const { value, error, again } = useKeptFresh(ask)
   const [dialog, setDialog] = useState<{ version: StudioJudgeVersion } | 'delete' | null>(null)
   const read = useMemo(() => value && readFile(value.file), [value])

@@ -456,6 +456,8 @@ test('a newer version while the page is open, a deleted project that comes back,
   await expectNoSeriousViolations(page)
   await page.getByRole('button', { name: en('studio.project.deleted.bringBack') }).click()
   await expect(canvas(page)).toBeVisible()
+  // how far it is stands there again too
+  await expect(page.locator('[data-project-progress]')).toContainText('rules checked')
   await expect(details(page, 'book')).toBeVisible()
 
   const outside = await signedInRequestContext('owner@globex.test')
