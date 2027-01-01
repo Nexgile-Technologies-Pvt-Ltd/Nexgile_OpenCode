@@ -268,9 +268,11 @@ async function checkAssignee(tx: OrgTx, project: ProjectRef, userId: string, ite
 /** The item `ref` names in the project, or 400. */
 async function itemOfProject(tx: OrgTx, projectId: string, ref: string, path: string): Promise<string> {
   const found = WORK_ITEM_REF_PATTERN.test(ref) ? await findItem(tx, ref) : null
-  if (!found || found.projectId !== projectId) throw invalid(path, 'must be a work item of the same project')
+  if (!found || found.projectId !== projectId) throw notOfProject(path)
   return found.id
 }
+
+const notOfProject = (path: string) => invalid(path, 'must be a work item of the same project')
 
 /** 400 when setting `parentId` as the parent of `itemId` would make the item its own ancestor. AGT-2.2's `propose_move` checks it too. */
 export async function checkParent(tx: OrgTx, itemId: string, parentId: string): Promise<void> {
@@ -1094,6 +1096,11 @@ export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkI
   await lockCircles(tx, row.projectId)
   // one change of a project's graph at a time, so two adds cannot close a loop between them
   await tx.named('specs.work_items.dependency_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_dependencies:${row.projectId}`}, 0))`
+  // both stay until this is stored: one that somebody deleted since it was read answers as one that never was
+  const there = await tx.named('specs.work_items.dependency_ends')<{ id: string }>`
+    select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray([row.id, otherId])}::uuid[]) order by id for key share`
+  if (!there.some((item) => item.id === row.id)) throw new ApiError('not_found')
+  if (!there.some((item) => item.id === otherId)) throw notOfProject('body.waitsFor')
   const exists = await tx.named('specs.work_items.dependency_exists')<{ origin: string }>`
     select origin from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id} and waits_for_id = ${otherId}`
   if (exists[0]) return

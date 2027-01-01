@@ -353,6 +353,29 @@ describe('dependencies', () => {
     expect(await scalar(w.t.admin`select count(*)::int from work_item_dependencies where project_id = ${p.id}`)).toBe(1)
   })
 
+  test('an item that somebody deletes at the same moment answers as one that is not there, on either side', async () => {
+    const p = await aProject()
+    for (const gone of ['a', 'b'] as const) {
+      const [a, b] = await Promise.all(['A', 'B'].map((t) => create(P.editor, p.id, { title: t })))
+      const deleted = Promise.withResolvers<void>()
+      const asked = Promise.withResolvers<void>()
+      const deleting = w.t.admin.begin(async (tx) => {
+        await tx`delete from work_items where id = ${(gone === 'a' ? a : b)!.body.id}`
+        deleted.resolve()
+        await asked.promise
+        // the request reads both while they are still there for it, and waits for this
+        const waiting = () => scalar(w.t.admin`select count(*)::int from pg_stat_activity where wait_event_type = 'Lock' and query like '%work_item%'`)
+        for (let i = 0; i < 200 && (await waiting()) === 0; i++) await Bun.sleep(20)
+      })
+      await deleted.promise
+      const answer = api(P.editor, 'POST', `${item(a!.body.key)}/dependencies`, { waitsFor: b!.body.key })
+      asked.resolve()
+      await deleting
+      const { status, body } = await answer
+      expect([gone, status, body.error.code, body.error.details?.[0]?.path ?? null]).toEqual(gone === 'a' ? ['a', 404, 'not_found', null] : ['b', 400, 'validation_failed', 'body.waitsFor'])
+    }
+  })
+
   test('the 51st dependency of an item is 422 limit_reached', async () => {
     const p = await aProject()
     const owner = { userId: P.owner.userId, source: 'person' as const }
