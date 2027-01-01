@@ -68,9 +68,13 @@ export interface EntryCardProps {
   /** How many places use it, where the map knows that. */
   usedBy?: ReactNode
   onAnswer?: ((field: string | null) => void) | undefined
+  /** What becomes of it now, beside its name. */
+  chip?: ReactNode
+  /** What came out of it, below what it means. */
+  children?: ReactNode
 }
 
-export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswer }: EntryCardProps) {
+export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswer, chip, children }: EntryCardProps) {
   const t = useMapText()
   const { kind, content, checks } = entry
   const { named, sentences } = useSentences(entry, calls)
@@ -101,6 +105,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
         <h2 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 text-title font-semibold outline-none wrap-anywhere">{entryName(entry)}</h2>
         <span className={`${CHIP} bg-sunken text-secondary`} data-entry-kind={kind}>{kindWord(t, kind)}</span>
         <StateChip item={entry} />
+        {chip}
         <p className="ms-auto text-label-sm text-secondary" data-written-by="">{by}</p>
       </header>
       {entry.counts && entry.state !== 'approved' && entry.state !== 'outdated' && <p className="text-label-sm text-secondary" data-entry-counts="">{t('companyMap.card.stillCounts')}</p>}
@@ -110,6 +115,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
         <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
       )}
       {kind === 'example' && textOf(content.query) !== null && <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{written(textOf(content.query)!)}</pre>}
+      {children}
       <div className="@container text-label-sm">
         <dl className="gap-x-8 @[36rem]:columns-2">
           {facts.map(({ name, label, value }) => (

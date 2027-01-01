@@ -6,6 +6,7 @@
 import type { MatchedPair } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { textArray } from '../../modules/directory/store.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
 export const PAIRS_LABEL = 'company-match-pairs'
@@ -33,14 +34,36 @@ export async function putPairs(env: Pick<DataEnv, 'encryptForOrg'>, tx: OrgTx, e
 }
 export const dropPairs = (tx: OrgTx, entryId: string) => tx.named('company_map.match_pairs_out')`delete from company_match_pairs where org_id = ${tx.orgId} and entry_id = ${entryId}`
 
-/** Whoever calls it has looked whether the person may ask both sources. */
-export async function keptPairs(env: Pick<DataEnv, 'decryptForOrg'>, tx: OrgTx, entryId: string, result?: 'same' | 'look'): Promise<MatchedPair[]> {
-  const rows = await tx.named('company_map.match_pairs')<{ id: string; result: 'same' | 'look'; value: Uint8Array }>`
-    select id, result, pairs_encrypted as value from company_match_pairs where org_id = ${tx.orgId} and entry_id = ${entryId} and (${result ?? null}::text is null or result = ${result ?? null}::text) order by result, id`
+type Piece = { id: string; result: 'same' | 'look'; value: Uint8Array }
+async function opened(env: Pick<DataEnv, 'decryptForOrg'>, tx: OrgTx, entryId: string, pieces: readonly Piece[]): Promise<MatchedPair[]> {
   const pairs: MatchedPair[] = []
-  for (const row of rows) {
-    const text = new TextDecoder().decode(await env.decryptForOrg(tx, { label: PAIRS_LABEL, id: `${entryId}:${row.id}` }, unpackEncrypted(new Uint8Array(row.value))))
-    for (const [left, right, sure, pattern, others] of JSON.parse(text) as Kept[]) pairs.push({ left, right, sure, result: row.result, pattern, others })
+  for (const { id, result, value } of pieces) {
+    const text = new TextDecoder().decode(await env.decryptForOrg(tx, { label: PAIRS_LABEL, id: `${entryId}:${id}` }, unpackEncrypted(new Uint8Array(value))))
+    for (const [left, right, sure, pattern, others] of JSON.parse(text) as Kept[]) pairs.push({ left, right, sure, result, pattern, others })
   }
   return pairs
+}
+
+/** Whoever calls it has looked whether the person may ask both sources. */
+export async function keptPairs(env: Pick<DataEnv, 'decryptForOrg'>, tx: OrgTx, entryId: string, result?: 'same' | 'look'): Promise<MatchedPair[]> {
+  const rows = await tx.named('company_map.match_pairs')<Piece>`
+    select id, result, pairs_encrypted as value from company_match_pairs where org_id = ${tx.orgId} and entry_id = ${entryId} and (${result ?? null}::text is null or result = ${result ?? null}::text) order by result, id`
+  return opened(env, tx, entryId, rows)
+}
+
+/** Some of them, in the order of their keys on the side "from", and how many there are. Only the pieces that hold them are opened. */
+export async function keptPage(env: Pick<DataEnv, 'decryptForOrg'>, tx: OrgTx, entryId: string, { result, after, limit }: { result: 'same' | 'look'; after: number; limit: number }): Promise<{ pairs: MatchedPair[]; total: number }> {
+  const sizes = await tx.named('company_map.match_pairs_sizes')<{ id: string; pairs: number }>`
+    select id, pairs from company_match_pairs where org_id = ${tx.orgId} and entry_id = ${entryId} and result = ${result} order by id`
+  let total = 0
+  const wanted: Array<{ id: string; before: number }> = []
+  for (const { id, pairs } of sizes) {
+    if (total < after + limit && total + pairs > after) wanted.push({ id, before: total })
+    total += pairs
+  }
+  if (wanted.length === 0) return { pairs: [], total }
+  const pieces = await tx.named('company_map.match_pairs_page')<Piece>`
+    select id, result, pairs_encrypted as value from company_match_pairs where org_id = ${tx.orgId} and id = any(${textArray(wanted.map(({ id }) => id))}::uuid[]) order by id`
+  const begin = after - wanted[0]!.before
+  return { pairs: (await opened(env, tx, entryId, pieces)).slice(begin, begin + limit), total }
 }

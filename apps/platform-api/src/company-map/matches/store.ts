@@ -27,7 +27,8 @@ export interface RunRow {
   kind: 'all' | 'new' | 'nothing' | null
   numbers: Numbers | null
   news: News | null
-  reason: NoMatchReason | 'no_right' | 'no_entry' | 'lost' | null
+  /** `stopped`: a person did it. */
+  reason: NoMatchReason | 'no_right' | 'no_entry' | 'stopped' | 'lost' | null
   details: Record<string, string | number> | null
   tries: number
   heldBy: string | null

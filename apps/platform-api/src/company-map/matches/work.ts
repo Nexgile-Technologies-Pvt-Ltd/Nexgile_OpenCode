@@ -230,10 +230,12 @@ export async function pairsFor(env: MatchEnv, reader: Reader, entryId: string, m
   const ran = await runMatch(env, reader, match, { ...env.matching, isKept: false, onStep }, signal)
   return ran.kind === 'nothing' ? null : { pairs: ran.pairs, at: null }
 }
-/** Whether both sources of a match are open for somebody at this moment. */
-export async function mayAskBoth(tx: OrgTx, reader: Reader, match: { from: { connectionId: string }; to: { connectionId: string } }): Promise<boolean> {
-  return (await connectionFor(tx, match.from.connectionId, reader)) !== null && (await connectionFor(tx, match.to.connectionId, reader)) !== null
+/** The first list of a match whose source is not open for somebody at this moment. Null: both are. */
+export async function closedList<L extends { connectionId: string }>(tx: OrgTx, reader: Reader, match: { from: L; to: L }): Promise<L | null> {
+  for (const list of [match.from, match.to]) if ((await connectionFor(tx, list.connectionId, reader)) === null) return list
+  return null
 }
+export const mayAskBoth = async (tx: OrgTx, reader: Reader, match: { from: { connectionId: string }; to: { connectionId: string } }): Promise<boolean> => (await closedList(tx, reader, match)) === null
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 

@@ -195,6 +195,8 @@ function portionOf({ system, from, keys, columns, changed }: OpenList, at: numbe
 
 /** One key as one text. Several columns are written so that no two keys become the same one. */
 export const keyOf = (parts: ReadonlyArray<string | null>): string => (parts.some((part) => part === null || part === '') ? '' : parts.length === 1 ? parts[0]! : JSON.stringify(parts))
+/** Back into the fields of the key, as the source wrote them. */
+export const partsOfKey = (key: string, fields: number): string[] => (fields === 1 ? [key] : (JSON.parse(key) as string[]))
 
 function rowOf({ keys, places }: OpenList, row: ReadonlyArray<string | null>): MatchRow {
   return [keyOf(row.slice(0, keys.length)), ...places.map(({ of, between }) => {
