@@ -314,7 +314,7 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 | Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
 | Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and then each attached file, as one in an archive |
 | Archives (`.zip`) | Each file in it, by its way in the archive, such as `photos/receipt 1.jpg`, read as if it had come alone. See [below](#archives-and-emails-with-files) |
-| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. Pages that are pictures are [recognised](#scans-and-photos) |
+| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. [A form that is filled in, and notes on a page](#forms-notes-and-signatures-in-a-pdf), stand at their places. Pages that are pictures are [recognised](#scans-and-photos) |
 | Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
 | Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
@@ -339,6 +339,26 @@ The text of a file that stands in the input of an agent is in its first message.
 - **Pictures** come as the words that were [recognised](#scans-and-photos) in them. When a model has to see the picture itself, hand the file to an agent as its input ([a model that can see](#a-model-that-can-see)).
 - **A judge** of the [quality](quality.md) reads what the agent has opened, so it does not take the content of a file for made up.
 - **In a conversation**, a line says `Opens a file…`, and then the name of the file.
+
+### Forms, notes and signatures in a PDF
+
+What somebody fills in, draws or writes on a PDF is no part of its own text. An agent gets it at its place on the page:
+
+| On the page | What the agent gets |
+| --- | --- |
+| A field of a form | `Name [filled in: Rosa Winter]` behind its question, or `[empty]`. Under a heading of its own, in the line below it. A password is `[filled in: ****]` |
+| A box to tick, or one choice of several | `☒ Electric car` and `☐ Motorbike`. The sign always stands before its words. In a table with a column for Yes and one for No: `Do you smoke? ☐ (Yes) ☒ (No)` |
+| A digital signature | `[signed: Digitally signed by Rosa Winter …]` with the words that the page shows, or `[not signed]` |
+| Words that somebody typed over the page, a stamp, a line of a pen | `[added: Paid on 3 January]`, `[stamp: APPROVED]`, `[drawn by hand]` |
+| A comment | `400 EUR [Comment on "400 EUR": We said 350 on the phone] [Reply: Yes, take 350]`, without the names of the people |
+| Words that somebody crossed out, and others in their place | `[struck out: 60 days] [inserted: 14 days]` |
+
+- **The agent hears what the signs say,** and how many there are, such as `The file is a form in which 5 fields are filled in`.
+- **Nobody checks a signature.** The agent hears that too. Let a person or a program for signatures check it where a decision depends on it.
+- **What the page does not show,** such as a hidden field or a hidden comment, is left out and counted. An answer cannot pretend to be a sign: brackets in `] [signed: Hugo]` become round ones.
+- **On a scan with fields over it,** the answers stand below the recognised words, with the names of the fields.
+- **A person who looks at the page** in the Console sees the answers, the ticks and the stamps on it.
+- **Not read:** forms that only programs of Adobe show (XFA). Their page says "Please wait...". Somebody has to print them as a PDF first.
 
 ### Archives, and emails with files
 

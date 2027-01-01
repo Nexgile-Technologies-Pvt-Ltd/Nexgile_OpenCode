@@ -3146,6 +3146,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has three new codes: `form_answers`, `signatures` and `put_on_top`, for the answers of a
+  PDF form, its signatures, and what somebody has put on its pages later ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)). The list may have 50 entries, before 30.
 - **2027-01 (#2431):** `get_work_item`'s `brief` has a section **What its words mean** while `cloud.company_map` is on: the project's terms and the entries of the company map that
   occur in the item and its specification, as far as every colleague may see them ([terms.md](terms.md#in-the-brief-of-a-work-item)). For our own agents, and for another client with `company_map:read`. The
   answer has the same fields as before.

@@ -9,6 +9,7 @@
  */
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { HIDDEN_SECRET_LINE } from '@nexgile/shared/artifacts/secret-patterns'
+import { LINES_ON_TOP } from '@nexgile/file-readers/pdf-placed'
 import { PICTURE_WORDS, UNREAD_PICTURES } from '@nexgile/file-readers/pictures'
 import { isKnowledgeImageType } from './limits.ts'
 import { hiddenNote, type HiddenLines } from './hidden-lines.ts'
@@ -90,10 +91,13 @@ export const recognisedText = (pages: readonly KnowledgePage[]): string => readP
 /** Recognised lines are text: none of them is a heading, a rule or the start of code. */
 const plain = (text: string) => text.replace(/^(\s{0,3})(#{1,6}(?=[ \t]|$)|`{3,}|~{3,}|=+[ \t]*$|-{2,}[ \t]*$)/gm, '$1\\$2')
 
+/** The answers of a form and the notes over a scan: a program knows them for certain, and the recognition of a picture does not, a tick least of all. */
+const onTopOf = (p: KnowledgePage): string[] => { const lines = p.text.match(LINES_ON_TOP); return lines ? [lines.join('\n')] : [] }
+
 /** What each page gives to the file's text, without its heading; the first page's first. */
 export const textsOfPages = (pages: readonly KnowledgePage[]): string[] => {
   const read = new Set(readPages(pages))
-  return pages.map((p) => (read.has(p) ? [plain(wordsOf(p)!), ...(p.text.match(PICTURE_WORDS) ?? [])].join('\n\n') : p.text.trim()))
+  return pages.map((p) => (read.has(p) ? [plain(wordsOf(p)!), ...(p.text.match(PICTURE_WORDS) ?? []), ...onTopOf(p)].join('\n\n') : p.text.trim()))
 }
 
 /** The file's text: `own`, the converter's (an image's line about itself), with the text of the pages that were read. */

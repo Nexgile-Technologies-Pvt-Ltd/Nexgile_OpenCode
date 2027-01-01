@@ -36,7 +36,7 @@ async function openPdf(bytes: Uint8Array): Promise<PageSource> {
         const { originalWidth, originalHeight } = page.getOriginalSize()
         if (!(originalWidth > 0 && originalHeight > 0)) throw new Error('the page has no size')
         const dotsPerInch = dotsPerInchFor(originalWidth, originalHeight)
-        const { data, width, height } = await page.render({ scale: dotsPerInch / POINTS_PER_INCH, colorSpace: 'Gray', render: 'bitmap' })
+        const { data, width, height } = await page.render({ scale: dotsPerInch / POINTS_PER_INCH, colorSpace: 'Gray', render: 'bitmap', renderFormFields: true })
         return { grey: data, width, height, dotsPerInch }
       } finally {
         page.close()
@@ -57,7 +57,7 @@ export async function pagePicture(bytes: Uint8Array, number: number, maxBytes: n
   try {
     const { originalWidth, originalHeight } = page.getOriginalSize()
     if (!(originalWidth > 0 && originalHeight > 0)) return null
-    const { data, width, height } = await page.render({ scale: SHOWN_SIDE / Math.max(originalWidth, originalHeight), colorSpace: 'RGBA', render: 'bitmap' })
+    const { data, width, height } = await page.render({ scale: SHOWN_SIDE / Math.max(originalWidth, originalHeight), colorSpace: 'RGBA', render: 'bitmap', renderFormFields: true })
     return encodePng({ width, height, kind: RGBA, data }, maxBytes)
   } finally {
     page.close()

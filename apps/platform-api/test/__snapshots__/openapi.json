@@ -60948,7 +60948,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -60963,6 +60963,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -62451,7 +62454,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -62466,6 +62469,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -66391,7 +66397,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -66406,6 +66412,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -68472,7 +68481,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -68487,6 +68496,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -74436,7 +74448,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -74451,6 +74463,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -76205,7 +76220,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -76220,6 +76235,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -77904,7 +77922,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -77919,6 +77937,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -79820,7 +79841,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -79835,6 +79856,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -138476,7 +138500,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -138491,6 +138515,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -139989,7 +140016,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -140004,6 +140031,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -143690,7 +143720,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 30,
+                          "maxItems": 50,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -143705,6 +143735,9 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "form_answers",
+                                  "signatures",
+                                  "put_on_top",
                                   "hidden_sheets",
                                   "hidden_cells",
                                   "hidden_slides",
@@ -145139,7 +145172,7 @@
                           },
                           "readingReport": {
                             "minItems": 1,
-                            "maxItems": 30,
+                            "maxItems": 50,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -145154,6 +145187,9 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "form_answers",
+                                    "signatures",
+                                    "put_on_top",
                                     "hidden_sheets",
                                     "hidden_cells",
                                     "hidden_slides",
@@ -160910,7 +160946,7 @@
                                   },
                                   "readingReport": {
                                     "minItems": 1,
-                                    "maxItems": 30,
+                                    "maxItems": 50,
                                     "type": "array",
                                     "items": {
                                       "type": "object",
@@ -160925,6 +160961,9 @@
                                             "struck_text",
                                             "open_changes",
                                             "comments",
+                                            "form_answers",
+                                            "signatures",
+                                            "put_on_top",
                                             "hidden_sheets",
                                             "hidden_cells",
                                             "hidden_slides",

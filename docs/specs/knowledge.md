@@ -997,7 +997,16 @@ order in which the page draws them.
   chip of an answer marks that row.
 - **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
 - **Struck-through text** is read as `~~2 days~~ (removed)`, as in a Word file, so also what a Word file printed with its open changes
-  would take out. A line that somebody added with the comment tools of a PDF program is not seen, and neither are its comments.
+  would take out, and words that somebody crossed out with the tools of a PDF program.
+- **The answers of a form** stand behind their questions: `Supplier: [filled in: Example Ltd]`. A box that is ticked is `☒` before its words,
+  one that is not is `☐`, and `[empty]` stands where nobody has written anything, so that an open question is not taken for an answer.
+  A password is read as `****`. A form that only programs of Adobe show, whose page says "Please wait...", is not read: print it as a PDF first.
+- **What somebody put on a page later** stands at its place: typed words as `[added: 14 days]`, a stamp as `[stamp: APPROVED]`, and what is drawn
+  with a pen, such as a signature, as `[drawn by hand]`. A digital signature is `[signed: …]` with the words that the page shows for it. Nobody has
+  checked whether it is valid, and the agent is told so.
+- **Comments** stand behind the words they are about, with their replies: `[Comment on "within 2 days": Legal says 5] [Reply: Agreed]`. The names
+  of the people who wrote them are left out.
+- **Fields and comments that the page does not show** are left out, and the file says how many there are.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
 - **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.

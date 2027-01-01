@@ -5330,7 +5330,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "maxLength": 5000,
                       "type": "string",
                     },
-                    "maxItems": 30,
+                    "maxItems": 50,
                     "type": "array",
                   },
                   "replacedBy": {
@@ -5830,7 +5830,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 5000,
                 "type": "string",
               },
-              "maxItems": 30,
+              "maxItems": 50,
               "type": "array",
             },
             "replacedBy": {
@@ -8440,7 +8440,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 5000,
                 "type": "string",
               },
-              "maxItems": 30,
+              "maxItems": 50,
               "type": "array",
             },
             "shown": {

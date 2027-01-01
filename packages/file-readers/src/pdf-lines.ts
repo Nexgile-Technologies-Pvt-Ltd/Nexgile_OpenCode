@@ -16,6 +16,8 @@
  */
 
 import { STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
+import type { PdfLetter } from './pdf-on-top.ts'
+import type { Placed } from './pdf-placed.ts'
 
 /** A piece of text as pdf.js gives it. */
 export interface PdfWords {
@@ -55,6 +57,8 @@ interface Piece {
   across: number
   size: number
   direction: number
+  /** It is no text of the page, and has the spaces around it in itself. */
+  isOnTop?: true
 }
 
 function pieceOf({ str, width, transform }: PdfWords): Piece {
@@ -71,6 +75,7 @@ const gapOf = (a: Piece, b: Piece) => Math.max(b.from - a.to, a.from - b.to)
 
 /** What stands between two pieces of a line, whose marks of struck-through text say nothing here. */
 function between(one: Piece, other: Piece): string {
+  if (one.isOnTop || other.isOnTop) return ''
   const [a, b] = [one, other].map((piece) => ({ ...piece, str: withoutMarks(piece.str) })) as [Piece, Piece]
   if (a.str === '' || b.str === '') return ''
   const gap = gapOf(a, b) / Math.max(a.size, b.size)
@@ -129,9 +134,9 @@ const GOES_ON = /^\s*(?:\p{Ll}(?!\))|[\u2022\u25aa\u25ab\u25cf\u25cb\u25e6\u2023
 /** Two struck-through pieces that stand side by side are one passage. */
 const STRUCK_TWICE = new RegExp(`${STRUCK_END}([^\\S\\n]*)${STRUCK_START}`, 'g')
 
-/** The lines of a page as one text, with an empty line below each paragraph. */
+/** The lines of a page, in the order in which each is read, as one text with an empty line below each paragraph. */
 function inParagraphs(lines: readonly Piece[][]): string {
-  const marked = lines.map((line) => written(inReadingOrder(line)).replace(STRUCK_TWICE, '$1'))
+  const marked = lines.map((line) => written(line).replace(STRUCK_TWICE, '$1'))
   const texts = marked.map(withoutMarks)
   const steps = lines.map((line, i) => {
     const next = lines[i + 1]?.[0]
@@ -148,8 +153,14 @@ function inParagraphs(lines: readonly Piece[][]): string {
   }, '')
 }
 
+/** What stands on top of a page comes into its lines. `direction`: in degrees, that of a text which stands upright when the page is shown. */
+export interface ComesIn {
+  direction: number
+  place(letters: readonly PdfLetter[]): Placed[]
+}
+
 /** The text of a page: a new line where the pieces stand at another height, and what the gaps between them say. */
-export function linesOf(items: readonly PdfWords[]): string {
+export function linesOf(items: readonly PdfWords[], comesIn?: ComesIn): string {
   const lines: Piece[][] = []
   /** The piece that says where the line stands: the last one that is not small beside it. */
   let main: Piece | null = null
@@ -180,5 +191,70 @@ export function linesOf(items: readonly PdfWords[]): string {
     lines.push([piece])
     main = piece
   }
-  return inParagraphs(lines).replace(BROKEN_NUMBER, '$1').replace(SIGN_BULLET, '•')
+  const read = lines.map(inReadingOrder)
+  return inParagraphs(comesIn ? withOnTop(read, comesIn) : read).replace(BROKEN_NUMBER, '$1').replace(SIGN_BULLET, '•')
+}
+
+const NO_SPACE_BEFORE = /^[\p{P}\s]/u
+
+/** A PDF says how wide a piece is, and not how wide each of its letters, so all of them are taken to be the same. */
+function withOnTop(lines: readonly Piece[][], { direction, place }: ComesIn): Piece[][] {
+  const letters: PdfLetter[] = []
+  /** The piece of each letter, and where it stands in that. */
+  const from: Array<{ piece: Piece; offset: number }> = []
+  for (const [line, pieces] of lines.entries()) {
+    for (const piece of pieces) {
+      const isUpright = (((piece.direction - direction) % 360) + 360) % 360 === 0
+      const width = (piece.to - piece.from) / Math.max(1, piece.str.length)
+      for (let offset = 0; offset < piece.str.length; offset++) {
+        // what stands across the page has no place beside the others
+        letters.push({ letter: piece.str[offset]!, line, left: piece.from + offset * width, right: piece.from + (isUpright ? offset + 1 : offset) * width, bottom: piece.across - 0.2 * piece.size, top: piece.across + 0.8 * piece.size })
+        from.push({ piece, offset })
+      }
+    }
+  }
+  const into = new Map<Piece, Array<{ at: number; text: string; isBefore: boolean }>>()
+  const behind = new Map<number, Map<number, string>>()
+  for (const placed of place(letters)) {
+    if ('line' in placed) {
+      const rows = behind.get(placed.line) ?? new Map<number, string>()
+      behind.set(placed.line, rows.set(placed.row, rows.has(placed.row) ? `${rows.get(placed.row)} ${placed.text}` : placed.text))
+      continue
+    }
+    const isBefore = 'before' in placed
+    const { piece, offset } = from[isBefore ? placed.before : placed.after]!
+    into.set(piece, [...(into.get(piece) ?? []), { at: isBefore ? offset : offset + 1, text: placed.text, isBefore }])
+  }
+  const ownLines = (line: number): Piece[][] => [...(behind.get(line)?.values() ?? [])].map((text) => {
+    const beside = (lines[line]?.[0] ?? lines.flat()[0])!
+    return [{ ...beside, across: beside.across - 0.6 * beside.size, str: text, isOnTop: true as const }]
+  })
+  return [...ownLines(-1), ...lines.flatMap((pieces, line) => [pieces.flatMap((piece, i) => cutAt(piece, into.get(piece) ?? [], pieces[i - 1], pieces[i + 1])), ...ownLines(line)])]
+}
+
+/** A piece with what comes into it, as pieces of their own. `before`, `after`: those beside it in its line. */
+function cutAt(piece: Piece, comes: ReadonlyArray<{ at: number; text: string; isBefore: boolean }>, before: Piece | undefined, after: Piece | undefined): Piece[] {
+  if (comes.length === 0) return [piece]
+  const at = (offset: number): number => piece.from + ((piece.to - piece.from) * offset) / Math.max(1, piece.str.length)
+  const out: Piece[] = []
+  let [done, sign] = [0, '']
+  const upTo = (offset: number): void => {
+    if (offset <= done) return
+    out.push({ ...piece, str: sign + piece.str.slice(done, offset), from: at(done), to: at(offset) })
+    done = offset
+    sign = ''
+  }
+  for (const { at: offset, text, isBefore } of [...comes].sort((a, b) => a.at - b.at || Number(a.isBefore) - Number(b.isBefore))) {
+    upTo(offset)
+    // a mark belongs to its words, so that the room before them counts as it did
+    if (text === STRUCK_START) sign = text
+    else if (text === STRUCK_END) out.findLast((one) => !one.isOnTop)!.str += text
+    else {
+      const last = (out.at(-1) ?? before)?.str ?? ''
+      const next = piece.str.slice(offset) || (after?.str ?? '')
+      out.push({ ...piece, str: `${last === '' || /\s$/.test(last) ? '' : ' '}${text}${isBefore || !(next === '' || NO_SPACE_BEFORE.test(next)) ? ' ' : ''}`, from: at(offset), to: at(offset), isOnTop: true })
+    }
+  }
+  upTo(piece.str.length)
+  return out
 }

@@ -7,6 +7,9 @@
  * To find the pictures the reader has to unpack them, so what a page draws is asked for at most `LOOK_MS`, and not for a file with a
  * picture above `PIXELS_MAX`. A picture that fills its page is a scan, not a picture on it.
  *
+ * What stands on top of a page comes into its text where it belongs (`pdf-on-top.ts`): the answers of a form, and what people have typed, drawn or
+ * noted there later.
+ *
  * DRD-5: for a file with scanned pages (`pdf-scans.ts`) the answer says where each page starts in the text and which
  * pages are scans, so that text recognition can add what they say in its place.
  */
@@ -14,9 +17,12 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { FileLocked } from './locked.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
-import { linesOf, type PdfWords } from './pdf-lines.ts'
+import { type ComesIn, linesOf, type PdfWords } from './pdf-lines.ts'
+import { codeOf, type OnTop } from './pdf-on-top.ts'
+import { listed, placedOn } from './pdf-placed.ts'
 import { ScanFinder } from './pdf-scans.ts'
 import { linesDrawn, struckThrough, times, type Matrix, type PdfLine } from './pdf-struck.ts'
+import type { ReadingNote } from './notes.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { MIN_SIDE, pictureKey, Pictures } from './pictures.ts'
 import { encodePng, type Pixels } from './png.ts'
@@ -29,9 +35,13 @@ interface PdfSteps {
 /** What is used of pdf.js, the version pdf-parse brings along. */
 interface PdfPage {
   view: [number, number, number, number]
+  /** So many degrees to the right it is turned when it is shown. */
+  rotate: number
   pageIndex: number
   getTextContent(options: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }): Promise<{ items: PdfWords[] }>
   getOperatorList(): Promise<PdfSteps>
+  /** Its links, fields and notes. */
+  getAnnotations(): Promise<Array<{ subtype: string }>>
   objs: { get(id: string): unknown }
   cleanup(): void
 }
@@ -84,9 +94,42 @@ const GOES_ON_STRUCK = new RegExp(`${STRUCK_END}\\s*${STRUCK_START}`, 'g')
 const withoutMarksOr = (text: string | null): string | null => (text === null ? null : withoutMarks(text))
 
 /** The text of a page, with marks around what is struck through by one of these lines. */
-async function textOf(page: PdfPage, lines: readonly PdfLine[]): Promise<string> {
+async function textOf(page: PdfPage, lines: readonly PdfLine[], comesIn?: ComesIn): Promise<string> {
   const { items } = await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })
-  return linesOf(struckThrough(items.map((item) => ({ ...item, str: withoutMarks(item.str) })), lines))
+  return linesOf(struckThrough(items.map((item) => ({ ...item, str: withoutMarks(item.str) })), lines), comesIn)
+}
+
+/** A link and the window of a note say nothing of their own. */
+const SAY_NOTHING = ['Link', 'Popup']
+const SIGNS = { struckStart: STRUCK_START, struckEnd: STRUCK_END }
+
+const NOTHING_ON_TOP: { things: OnTop[]; hidden: number } = { things: [], hidden: 0 }
+
+/** The text of a page with what stands on top of it. A scan has no letters of its own beside which it could stand, so it comes in lines behind it. */
+async function withOnTop(own: string, page: PdfPage, drawn: readonly PdfLine[], things: readonly OnTop[], scanned: boolean): Promise<string> {
+  let isPlaced = false
+  const text = scanned ? null : await textOf(page, drawn, {
+    direction: page.rotate,
+    place: (letters) => {
+      const places = placedOn(letters, things, SIGNS)
+      isPlaced = places.length > 0
+      // whoever fills in a form cannot write our marks into it
+      return places.map((place) => (place.text === STRUCK_START || place.text === STRUCK_END ? place : { ...place, text: withoutMarks(place.text) }))
+    },
+  }).catch(() => null)
+  return text !== null && isPlaced ? text : [own, ...listed(things).map(withoutMarks)].filter((part) => part.trim() !== '').join('\n')
+}
+
+/** How many of each kind stand on the page, for the notes. */
+function notesOf(things: readonly OnTop[], hidden: number): ReadingNote[] {
+  const counts = new Map<ReadingNote['code'], number>()
+  const count = (code: ReadingNote['code'], more = 1): void => void counts.set(code, (counts.get(code) ?? 0) + more)
+  for (const thing of things) {
+    const code = codeOf(thing)
+    if (code) count(code)
+  }
+  if (hidden > 0) count('hidden_text', hidden)
+  return [...counts].map(([code, total]) => ({ code, count: total, places: [] }))
 }
 
 export interface PdfPicture {
@@ -130,7 +173,21 @@ const keyOf = (picture: PdfPicture): string => pictureKey(new TextEncoder().enco
 export function pdfJs(): PdfJs {
   const pdfjs = load(`pdf-parse-tt-message-gone/lib/pdf.js/${VERSION}/build/pdf.js`) as PdfJs & { PDFJS: { disableFontFace: boolean; disableWorker: boolean } }
   Object.assign(pdfjs.PDFJS, { disableFontFace: true, disableWorker: true })
+  beQuiet()
   return pdfjs
+}
+
+/** What a part of pdf.js does when the other one sends it something. */
+interface PdfJsWorker {
+  WorkerMessageHandler: { setup(messages: { on(name: string, does: (settings: { verbosity: number }) => void): void }): void }
+}
+let isQuiet = false
+/** The part that reads the file would write a line into the log for every stamp and every signature that it cannot draw. Nobody draws one here. */
+function beQuiet(): void {
+  if (isQuiet) return
+  isQuiet = true
+  const { WorkerMessageHandler } = load(`pdf-parse-tt-message-gone/lib/pdf.js/${VERSION}/build/pdf.worker.js`) as PdfJsWorker
+  WorkerMessageHandler.setup({ on: (name, does) => (name === 'configure' ? does({ verbosity: 0 }) : undefined) })
 }
 
 /** The name Microsoft's rights management has in a file: as its lock, or in the page that stands for the locked file inside. */
@@ -175,12 +232,16 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
         const start = performance.now()
         const steps = page && time > 0 ? await page.getOperatorList().catch(() => null) : null
         time -= performance.now() - start
-        const text = (page && (await textOf(page, steps ? linesDrawn(steps, OPS) : []).catch(() => null))) ?? withoutMarksOr(await scans.textOf(number))
-        if (text === null) {
+        const drawn = page && steps ? linesDrawn(steps, OPS) : []
+        const own = (page && (await textOf(page, drawn).catch(() => null))) ?? withoutMarksOr(await scans.textOf(number))
+        if (own === null) {
           yield null
           continue
         }
-        const characters = withoutMarks(text).match(/[\p{L}\p{N}]/gu)?.length ?? 0
+        const characters = withoutMarks(own).match(/[\p{L}\p{N}]/gu)?.length ?? 0
+        const scanned = await scans.isScan(number, characters)
+        const { things, hidden } = page && (await page.getAnnotations().catch(() => [])).some(({ subtype }) => !SAY_NOTHING.includes(subtype)) ? await scans.onTopOf(number) : NOTHING_ON_TOP
+        const text = things.length === 0 ? own : await withOnTop(own, page!, drawn, things, scanned)
         const struck = text.split(STRUCK_START).length - 1 - (text.match(GOES_ON_STRUCK)?.length ?? 0)
         const pictures = new Pictures()
         const marks: string[] = []
@@ -191,7 +252,7 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
         }
         page?.cleanup()
         const { notes, ...placed } = pictures.place(`\n\n${[renderMarks(text), ...marks].filter((part) => part !== '').join('\n\n')}`)
-        yield { ...placed, notes: [...(struck > 0 ? [{ code: 'struck_text' as const, count: struck, places: [] }] : []), ...notes], characters, scanned: await scans.isScan(number, characters) }
+        yield { ...placed, notes: [...(struck > 0 ? [{ code: 'struck_text' as const, count: struck, places: [] }] : []), ...notesOf(things, hidden), ...notes], characters, scanned }
       }
     } finally {
       await scans.close()
