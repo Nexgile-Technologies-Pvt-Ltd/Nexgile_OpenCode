@@ -124,7 +124,7 @@ test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setSettings', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
@@ -145,12 +145,18 @@ test('files come in as drafts by whoever may write, and nothing in them is a dec
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
 const READERS: Record<string, string> = {
   'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
+  'company-map/drafting/numbers/map.ts': 'no place: the numbers of a draft are tried in a copy of the map, and nothing of it is kept',
+  'company-map/leads/thing.ts': 'no place: the page of a thing shows which system leads today',
+  'company-map/leads/view.ts': 'no place: the page of a thing shows its fields and systems as they are today',
   'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
   'company-map/notes/meanings.ts': 'answer',
   'company-map/notes/shown.ts': 'no place: a term of Specs is one from the moment that it belongs to the entry (notes/term-uses.ts)',
   'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
   'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',
+  'mcp/company-map/ask.ts': 'no place: a question of another AI tool, and the entries of its answer stand in its own record',
+  'mcp/company-map/find.ts': 'no place: another AI tool looks at what counts today',
+  'mcp/company-map/propose.ts': 'no place: what counts today stands beside what another AI tool proposes, which is a draft',
 }
 test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {
   const readers = having(/\b(?:countingEntries|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
