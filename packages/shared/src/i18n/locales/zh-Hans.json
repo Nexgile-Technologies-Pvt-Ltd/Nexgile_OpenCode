@@ -31392,6 +31392,7 @@
   "web.wayBack.text_other": "此浏览器可从任意地址进入，持续 {{count}} 小时。请在此期间修复列表。",
   "web.wayBack.title": "重新登录",
   "web.wayBack.use": "重新登录",
+  "web.weakCode.guide": "工作原理、费用以及谁能看到什么",
   "web.welcome.addSpace": "添加空间",
   "web.welcome.createOrg": "创建组织",
   "web.welcome.hasOrgs": "打开现有空间或创建新空间。",

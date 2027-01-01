@@ -18,7 +18,7 @@ the [feature-flags guide](feature-flags.md).
 3. **Accept the agreement** — which addresses may be reached, on which days and hours, how many requests a second, which
    test accounts to sign in with, and whom to call. An owner accepts it with a **fresh sign-in**.
 4. **Run** — pick which kinds of check to try and the money limit, and start. The run goes through a gateway of its own
-   that lets only the agreed addresses through and holds the pace. **Stop now** closes it within a second.
+   that lets only the agreed addresses through and holds the pace. **Stop** closes it within a second.
 5. **Read the result** — each hole with the request that shows it, as a finding in the list when the target has a
    repository, a report for the people who decide, and every request the run made.
 
@@ -97,7 +97,7 @@ request is written down before it leaves, so nothing is lost and no hole is foun
 kept, and the agent is told so. After five attempts that each broke off, the run ends with what it has. **When the AI model does
 not answer** for a while, the run waits and goes on; when there is none, or its money is used up, the run ends and says why.
 
-**Stop now** closes the gateway so the next request is refused at once (within a second). What was found so far stays, and
+**Stop** closes the gateway so the next request is refused at once (within a second). What was found so far stays, and
 goes into the list of findings too.
 
 ## The result

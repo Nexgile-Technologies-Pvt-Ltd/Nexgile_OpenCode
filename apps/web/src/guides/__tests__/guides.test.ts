@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_PARTS } from '../../cloud/KnowledgeGuide'
+import { WEAK_CODE_PARTS } from '../../cloud/WeakCodeGuide'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { API_CALLER_LIMITS, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
@@ -173,6 +174,11 @@ describe('the texts', () => {
   test('the one about wiki, code, data, look back and memory has each part that a page leads to (#2301)', () => {
     const ids = guide('knowledge').blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))
     for (const [part, id] of Object.entries(KNOWLEDGE_PARTS)) expect({ part, there: ids.includes(id) }).toEqual({ part, there: true })
+  })
+
+  test('the one about weak code has each part that a page leads to (#2300)', () => {
+    const ids = guide('weak-code').blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))
+    for (const [part, id] of Object.entries(WEAK_CODE_PARTS)) expect({ part, there: ids.includes(id) }).toEqual({ part, there: true })
   })
 
   test("have only addresses of the systems' makers and PnP, of the open standard a request is signed by, our releases, names that stand for the reader's own, and those Microsoft's documentation makes up", () => {

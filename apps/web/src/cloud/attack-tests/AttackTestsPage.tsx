@@ -23,6 +23,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
 import { securityPath } from '../security/asked'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { attackTestsPath, placeOf } from './address'
 import { AddTargetDialog, AgreementDialog, StartRunDialog } from './dialogs'
 import { NotRead, Refused, StatusMark } from './parts'
@@ -163,6 +164,7 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
         </div>
       )}
 
+      <WeakCodeGuide part="attackTests" />
       {dialog?.kind === 'add' && <AddTargetDialog client={client} orgId={orgId} onClose={() => setDialog(null)} onAdded={added} />}
       {dialog?.kind === 'agreement' && <AgreementDialog client={client} orgId={orgId} target={dialog.target} agreement={agreement.isOther ? null : agreement.value ?? null} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh() }} />}
       {dialog?.kind === 'start' && <StartRunDialog client={client} orgId={orgId} target={dialog.target} onClose={() => setDialog(null)} onStarted={(run) => { setDialog(null); refresh(); leadOn(attackTestsPath(slug, { runId: run.id })) }} />}

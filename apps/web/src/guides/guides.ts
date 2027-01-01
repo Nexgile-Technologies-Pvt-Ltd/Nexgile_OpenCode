@@ -49,6 +49,7 @@ export const GUIDE_FILES = {
   benefit: 'docs/cloud/benefit.md',
   knowledge: 'docs/cloud/knowledge.md',
   'phone-voice-languages': 'docs/cloud/phone-voice-languages.md',
+  'weak-code': 'docs/cloud/weak-code.md',
   'api-threads': 'docs/cloud/api-threads.md',
   'settings-api': 'docs/cloud/settings-api.md',
   'terminal-cloud': 'docs/terminal/cloud.md',

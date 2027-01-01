@@ -22,6 +22,7 @@ import { wholeList } from '../../shell/whole-list'
 import { type RepositoryChoice, repositoriesOf } from '../repositories'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { AddScanner, ChangeScanner } from './AddScanner'
 import { securityPath } from './asked'
 import { CARD, LINK, NotRead, Refused } from './parts'
@@ -155,6 +156,7 @@ export function ScannersPage({ client, orgId, slug }: { client: SecurityClient; 
         </ul>
       )}
       {repositories.error !== null && <NotRead error={repositories.error} reading={repositories.reading} onRetry={repositories.again} />}
+      <WeakCodeGuide part="scanners" />
       {dialog?.kind === 'add' && <AddScanner client={client} orgId={orgId} onClose={() => setDialog(null)} onAdded={(source) => { take(source); setDialog(null); setSaid(t('web.security.scanners.saidAdded', { name: written(source.name) })) }} />}
       {dialog?.kind === 'change' && about && <ChangeScanner client={client} orgId={orgId} source={about} onClose={() => setDialog(null)} onOld={again} onChanged={(source) => { take(source); setDialog(null); setSaid(t('web.security.scanners.saidChanged', { name: written(source.name) })) }} />}
       {dialog?.kind === 'remove' && about && (

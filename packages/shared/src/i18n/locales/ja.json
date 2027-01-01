@@ -31390,6 +31390,7 @@
   "web.wayBack.text_other": "このブラウザーは {{count}} 時間、どのアドレスからでもアクセス可能です。この間にリストを修復してください。",
   "web.wayBack.title": "再びサインイン",
   "web.wayBack.use": "再びサインイン",
+  "web.weakCode.guide": "仕組み、費用、閲覧できる人",
   "web.welcome.addSpace": "スペースを追加",
   "web.welcome.createOrg": "組織を作成",
   "web.welcome.hasOrgs": "既存のスペースを開くか、新しいスペースを作成します。",
