@@ -459,7 +459,8 @@ conditions away (`apps/web/build/color-mix.ts`): 17 KB less. The step of the
 sizes (`p-3`, `gap-2`) is written out in each rule instead of
 `calc(var(--spacing) * 3)`, because `tokens.css` names it in `@theme inline`:
 another 17 KB less. `--spacing` itself is in no built stylesheet; write
-`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`.
+`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`. The variant
+`rtl:` asks for the attribute `dir="rtl"` alone (`tokens.css`): 2 KB less.
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end

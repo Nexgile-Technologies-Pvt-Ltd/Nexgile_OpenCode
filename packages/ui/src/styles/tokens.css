@@ -20,6 +20,8 @@
    ============================================================================= */
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* By the attribute alone. Tailwind's own variant asks for :dir(rtl) too, which the builds write as a list of 19 languages in each rule. */
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
 
 :root {
   color-scheme: light;

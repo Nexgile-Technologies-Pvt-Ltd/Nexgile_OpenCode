@@ -18,6 +18,17 @@ const DOTTED = /[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
  */
 const PREFIX = /[`'"]([A-Za-z_][\w-]*(?:\.[\w-]*)+)(?=\$\{|[`'"]\s*\+)/g
 
+/** What each piece of code says, read once: a build asks for the same thousands of modules for each of its areas. */
+const read = new Map<string, { dotted: ReadonlySet<string>; prefixes: readonly string[] }>()
+function readOnce(source: string) {
+  let found = read.get(source)
+  if (!found) {
+    found = { dotted: new Set(Array.from(source.matchAll(DOTTED), ([name]) => name)), prefixes: Array.from(source.matchAll(PREFIX), (match) => match[1]!) }
+    read.set(source, found)
+  }
+  return found
+}
+
 /**
  * The keys of `messages` that `code` names. A name that is a plural's base (`chat.files` for `chat.files_one` and
  * `chat.files_other`) takes its forms, and a name takes its wordings for a context (`web.usage.intro_personalSpace`,
@@ -36,10 +47,9 @@ export function keysNamed(messages: Readonly<Record<string, string>>): (code: It
     const named = new Set<string>()
     const prefixes = new Set<string>()
     for (const source of code) {
-      for (const match of source.matchAll(DOTTED)) {
-        for (const key of byBase.get(match[0]) ?? []) named.add(key)
-      }
-      for (const match of source.matchAll(PREFIX)) prefixes.add(match[1]!)
+      const { dotted, prefixes: begun } = readOnce(source)
+      for (const name of dotted) for (const key of byBase.get(name) ?? []) named.add(key)
+      for (const prefix of begun) prefixes.add(prefix)
     }
     const sortedPrefixes = [...prefixes]
     return key => named.has(key) || sortedPrefixes.some(prefix => key.startsWith(prefix))
