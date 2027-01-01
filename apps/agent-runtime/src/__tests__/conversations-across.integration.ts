@@ -283,9 +283,12 @@ test('two companies in one program ask the same at the same time, and each gets 
   }
 }, 180_000)
 
+/** A call to the model that a kill cuts off counts with all that it could have cost, and the answer of an agent has a budget. That is not what is looked at here. */
+const CHEAP = '{ input: "0.03", output: "0.15" }'
 test('two programs answer together, and one of them is killed again and again: each question has its one answer', async () => {
+  await program.stop() // this process can hold one program
   let settings = ''
-  const two = await createInstallation((text) => (settings = world.settings(text).replace('https://sign-in.example.com', `${world.desk.origin}/issuer`).replace('https://studio.example.com', 'http://127.0.0.1:1')))
+  const two = await createInstallation((text) => (settings = world.settings(text).replace('{ input: "3.00", output: "15.00" }', CHEAP).replace('https://sign-in.example.com', `${world.desk.origin}/issuer`).replace('https://studio.example.com', 'http://127.0.0.1:1')))
   Object.assign(two.env, world.env)
   const running = new Set<OwnProcess>()
   try {
