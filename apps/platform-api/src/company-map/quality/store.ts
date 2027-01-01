@@ -6,6 +6,7 @@ import { textList } from '../../studio/lists.ts'
 import { isVisibleHere, type OpenSources } from '../access.ts'
 import type { Plan } from '../ask/store.ts'
 import type { Judged } from './judge.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
 /** Without a page: the answer itself. With `page`: that one is counted again each time. */
@@ -59,13 +60,11 @@ export interface QuestionsPage {
   after?: { at: string; id: string } | undefined
   limit: number
 }
-const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
 /** The newest first. */
 export async function pageOfQuestions(tx: OrgTx, open: OpenSources, { query, only, after, limit }: QuestionsPage): Promise<QuestionRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('map_quality.questions')<QuestionRow>`
     select ${columns(tx)} from company_map_questions q ${lastOf(tx)}
-    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and q.question ilike all (${textList(tx, words)})
+    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and ${holdsWords(tx, tx.fragment`q.question`, query)}
       and (${only ?? null}::text is null or ${only ?? null}::text = coalesce(l.verdict, 'not_measured') or (${only ?? null}::text = 'worse' and l.is_worse))
       and (${after?.at ?? null}::timestamptz is null or (q.added_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.added_at desc, q.id desc limit ${limit}`

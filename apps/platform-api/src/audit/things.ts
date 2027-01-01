@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditThing } from '@nexgile/platform-client'
-import { like } from '../modules/own-roles/store.ts'
+import { beginsWith, holdsWords } from '../text-search/looked-for.ts'
 import { calledNow, idsIn, namesIn, UUID, type NamedRow } from './named.ts'
 import { planWithValues } from './search.ts'
 
@@ -28,9 +28,8 @@ export async function thingsCalled(tx: OrgTx, words: string): Promise<AuditThing
     group by 1, 2 order by at desc`]
   else {
     const ids = UUID.test(q) ? [q.toLowerCase()] : null
-    const [holds, begins] = [like(q), like(q).slice(1)]
     // A number that somebody has from elsewhere finds its thing too
-    const isIt = (column: 'n.name' | 'name') => (ids ? tx.fragment`true` : column === 'name' ? tx.fragment`name ilike ${holds}` : tx.fragment`n.name ilike ${holds}`)
+    const isIt = (column: 'n.name' | 'name') => (ids ? tx.fragment`true` : holdsWords(tx, column === 'name' ? tx.fragment`name` : tx.fragment`n.name`, q))
     rows = [...await tx.named('audit.things')<Row>`
       with called as (
         select n.id, n.name, ${STILL}::timestamptz as until, true as is_now from (${calledNow(tx, ids)}) n where n.name is not null and ${isIt('n.name')}
@@ -39,14 +38,14 @@ export async function thingsCalled(tx: OrgTx, words: string): Promise<AuditThing
       ), each as (
         select distinct on (id) id, name, until from called order by id, is_now desc, until desc
       ), first as materialized (
-        select id::text as id, name, until from each order by (name ilike ${begins}) desc, until desc limit ${LOOKED_AT}
+        select id::text as id, name, until from each order by ${beginsWith(tx, tx.fragment`name`, q)} desc, until desc limit ${LOOKED_AT}
       )
       select f.id as target_id, e.target_type as type, e.occurred_at as at, f.until as occurred_at, null as details
       from first f cross join lateral (
         select target_type, occurred_at from audit_events
         where org_id = ${tx.orgId} and length(target_id) <= 200 and target_id = f.id order by occurred_at desc limit 1
       ) e
-      order by (f.name ilike ${begins}) desc, e.occurred_at desc`]
+      order by ${beginsWith(tx, tx.fragment`f.name`, q)} desc, e.occurred_at desc`]
   }
   const nameOf = await namesIn(tx, rows, ({ target_id }) => idsIn({ target_id, details: null }))
   return rows.flatMap((row) => {

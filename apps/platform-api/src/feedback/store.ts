@@ -56,7 +56,7 @@ import { readOnlyRow } from '../specs/authz.ts'
 import { HAS_LEFT } from '../specs/guests/former.ts'
 import { textArray } from '../specs/requirement-sources.ts'
 import { attachmentsOfItem, missingFilesOfItem } from './attachment-store.ts'
-import { likeWords } from '../text-search/like-words.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const DAY_MS = 86_400_000
 
@@ -316,7 +316,6 @@ function inInbox(tx: OrgTx, projectId: string, q: Pick<FeedbackListQuery, 'statu
   const theme = q.theme && q.theme !== 'none' ? q.theme : null
   const noTheme = q.theme === 'none'
   const since = q.days === undefined ? null : new Date(now - q.days * DAY_MS)
-  const like = q.query ? likeWords(q.query) : null
   // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
   const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
   const keyNumber = keyed ? Number(keyed[1]) : null
@@ -326,7 +325,7 @@ function inInbox(tx: OrgTx, projectId: string, q: Pick<FeedbackListQuery, 'statu
       and (${since}::timestamptz is null or i.created_at >= ${since}::timestamptz)
       and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
       and (not ${noTheme}::boolean or i.theme_id is null)
-      and (${like}::text[] is null or concat_ws(' ', i.title, i.body) ilike all(${like}::text[]) or i.number = ${keyNumber}::int))`
+      and (${holdsWords(tx, tx.fragment`concat_ws(' ', i.title, i.body)`, q.query)} or i.number = ${keyNumber}::int))`
 }
 
 /**

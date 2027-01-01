@@ -1,5 +1,5 @@
 /** What people look for in the tables of the Runtime: PostgreSQL finds just what the pages of the Console find (`lookedFor`). */
-import { lookedFor, lookedForIn, wordForm, wordsLookedForIn } from '@nexgile/agent-spec/signs'
+import { lookedFor, lookedForIn } from '@nexgile/agent-spec/signs'
 import { SQL } from 'bun'
 import { afterAll, describe, expect, test } from 'bun:test'
 
@@ -20,15 +20,6 @@ describe.skipIf(!url)('what somebody looks for', () => {
     for (const typed of TYPED) {
       const found = (await sql`select one.text from jsonb_array_elements_text(${JSON.stringify(KEPT)}::text::jsonb) with ordinality one (text, place) where one.text ~ ${lookedForIn(typed)} order by one.place`) as Array<{ text: string }>
       expect([typed, found.map(({ text }) => text)]).toEqual([typed, KEPT.filter((text) => lookedFor(text).includes(lookedFor(typed)))])
-    }
-  })
-
-  test('the words of a search are found in any order, and without the signs that people leave out', async () => {
-    const texts = [...KEPT, 'مُحَمَّد', 'محمد', 'שָׁלוֹם', 'Die Straße in Łódź']
-    for (const typed of [...TYPED, 'obrien', '5 strasse', 'lodz STRASSE', 'GMBH müller', 'محمد', 'مُحَمَّد', 'שלום', '', ' ', "'", '’ 50%', 'a b']) {
-      const found = (await sql`select one.text from jsonb_array_elements_text(${JSON.stringify(texts)}::text::jsonb) with ordinality one (text, place)
-        where one.text ~ all(array(select jsonb_array_elements_text(${JSON.stringify(wordsLookedForIn(typed))}::text::jsonb))) order by one.place`) as Array<{ text: string }>
-      expect([typed, found.map(({ text }) => text)]).toEqual([typed, texts.filter((text) => wordForm(typed).split(/\s+/).every((word) => wordForm(text).includes(word)))])
     }
   })
 

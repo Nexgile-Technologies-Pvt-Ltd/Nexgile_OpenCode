@@ -12,6 +12,7 @@ import { shortSha } from './changes.ts'
 import type { RepoFile } from './choose.ts'
 import type { KeptLines } from './lines.ts'
 import type { SectionLines } from './merge.ts'
+import { holdsWords, wordsIn } from '../text-search/looked-for.ts'
 
 export interface RepositoryRow {
   id: string
@@ -561,13 +562,12 @@ const like = (words: string): string => `%${words.replace(/[\\%_]/g, (c) => `\\$
 
 /** Repositories whose files a wiki can read, those with a wiki first; one more than `limit`. */
 export async function listWikis(tx: OrgTx, opts: { query?: string; limit: number; after?: { rank: number; pushedAt: string | null; id: string } }): Promise<Array<ListedWiki & { rank: number }>> {
-  const pattern = opts.query ? like(opts.query) : null
   const rows = await tx.named('wiki.list')<ListedWiki & { rank: number }>`
     select x.* from (
       select r.id, r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch", r.html_url as "htmlUrl", to_jsonb(r.pushed_at) #>> '{}' as "pushedAt", coalesce(r.pushed_at, '-infinity'::timestamptz) as pushed,
         case when w.repository_id is null then 1 else 0 end as rank, w.repository_id is not null as "hasWiki", w.commit_sha as commit, w.checked_at as "checkedAt"
       from repositories r left join repository_wikis w on w.org_id = r.org_id and w.repository_id = r.id
-      where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider in ('github', 'gitlab', 'azure_devops', 'bitbucket') and (${pattern}::text is null or r.full_name ilike ${pattern}::text)
+      where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider in ('github', 'gitlab', 'azure_devops', 'bitbucket') and ${holdsWords(tx, tx.fragment`r.full_name`, opts.query)}
     ) x
     where ${opts.after?.rank ?? null}::integer is null or x.rank > ${opts.after?.rank ?? null}::integer
       or (x.rank = ${opts.after?.rank ?? null}::integer and (x.pushed, x.id) < (coalesce(${opts.after?.pushedAt ?? null}::timestamptz, '-infinity'::timestamptz), ${opts.after?.id ?? null}::uuid))
@@ -604,12 +604,11 @@ export interface FoundSection {
 /** The parts of the pages that have all of the words, in the title, the heading or the text; the ones with a word in the title first. */
 export async function searchSections(tx: OrgTx, repositoryId: string, words: readonly string[], max: number): Promise<FoundSection[]> {
   if (words.length === 0) return []
-  const patterns = words.map(like)
   const rows = await tx.named('wiki.search')<FoundSection>`
     select s.id, p.slug, p.title, s.heading, s.body
     from repository_wiki_sections s join repository_wiki_pages p on p.org_id = s.org_id and p.id = s.page_id
-    where s.org_id = ${tx.orgId} and p.repository_id = ${repositoryId} and not s.is_removed and (p.title || ' ' || s.heading || ' ' || s.body) ilike all (${textArray(patterns)}::text[])
-    order by (select count(*) from unnest(${textArray(patterns)}::text[]) as w(p1) where p.title ilike w.p1) desc, (select count(*) from unnest(${textArray(patterns)}::text[]) as w(p1) where s.heading ilike w.p1) desc, p.position, s.position
+    where s.org_id = ${tx.orgId} and p.repository_id = ${repositoryId} and not s.is_removed and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.title, s.heading, s.body)`, words.join(' '))}
+    order by ${wordsIn(tx, tx.fragment`p.title`, words)} desc, ${wordsIn(tx, tx.fragment`s.heading`, words)} desc, p.position, s.position
     limit ${max}`
   return rows.map((row) => ({ ...row }))
 }

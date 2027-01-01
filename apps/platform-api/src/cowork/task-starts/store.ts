@@ -26,6 +26,7 @@ import type { RunnerTask, RunnerTasksResponse } from '@nexgile/platform-client/i
 import { textArray } from '../../specs/requirement-sources.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 import type { Content } from './message.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export const iso = (d: Date): string => new Date(d).toISOString()
 /** The rows that a statement changed. */
@@ -598,14 +599,13 @@ export interface MessagePlace {
 }
 
 export async function messagesOf(tx: OrgTx, { workspaceId, taskId }: TaskKey, o: { after?: MessagePlace | null; q?: string; state?: TaskMessageState; limit: number }): Promise<MessageRow[]> {
-  const like = o.q ? `%${o.q.replace(/[\\%_]/g, '\\$&')}%` : null
   const number = o.q && /^#?\d{1,9}$/.test(o.q) ? Number(o.q.replace('#', '')) : null
   return await tx.named('cowork.task_messages')<MessageRow>`
     select ${IN_LIST(tx)} from cowork_task_messages m
     where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.task_id = ${taskId}
       ${o.after ? tx.fragment`and (m.received_at, m.id) < (${o.after.at}, ${o.after.id}::uuid)` : tx.fragment``}
       ${o.state ? tx.fragment`and m.state = ${o.state}` : tx.fragment``}
-      ${like ? tx.fragment`and (m.title ilike ${like} or m.detail ilike ${like} or m.check_reason ilike ${like} or m.number = ${number}::int)` : tx.fragment``}
+      and (${holdsWords(tx, tx.fragment`concat_ws(' ', m.title, m.detail, m.check_reason)`, o.q)} or m.number = ${number}::int)
     order by m.received_at desc, m.id desc limit ${o.limit}`
 }
 

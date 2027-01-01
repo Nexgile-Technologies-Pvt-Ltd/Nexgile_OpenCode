@@ -18,6 +18,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 import type { ReviewEnv } from '../env.ts'
 import { canBeReviewed, pullRequestUrl } from '../hosts.ts'
 import { numberedRepositories, personOf, readableRepository, signedIn, sourceOf } from '../readable.ts'
@@ -95,7 +96,6 @@ const recordColumns = (tx: OrgTx) => tx.fragment`
 const RECORDS = (tx: OrgTx) => tx.fragment`
   review_approvals a join repositories r on r.org_id = a.org_id and r.id = a.repository_id left join pull_requests p on p.org_id = a.org_id and p.repository_id = a.repository_id and p.number = a.pr_number`
 
-const likeOf = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&').toLowerCase()}%`
 
 export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Handlers<typeof REVIEW_APPROVAL_ROUTES> {
   const MANAGE = { action: 'git.installation.manage', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
@@ -297,7 +297,7 @@ export function reviewApprovalHandlers(deps: AppDeps, env: () => ReviewEnv): Han
             const where = tx.fragment`a.org_id = ${tx.orgId} and a.state = any(${[...VIEWS[query.view]]}::text[])
               and ${ids === null ? tx.fragment`true` : tx.fragment`a.repository_id = any(${textArray([...ids])}::uuid[])`} and ${query.ruleId === undefined ? tx.fragment`true` : tx.fragment`a.rule_id = ${query.ruleId}`}
               and ${query.repositoryId === undefined ? tx.fragment`true` : tx.fragment`a.repository_id = ${query.repositoryId}`} and ${query.number === undefined ? tx.fragment`true` : tx.fragment`a.pr_number = ${query.number}`}
-              and ${query.query === undefined ? tx.fragment`true` : tx.fragment`(a.pr_number = ${number}::int or lower(r.full_name) like ${likeOf(query.query)} or lower(p.title) like ${likeOf(query.query)})`}`
+              and ${query.query === undefined ? tx.fragment`true` : tx.fragment`(a.pr_number = ${number}::int or ${holdsWords(tx, tx.fragment`concat_ws(' ', r.full_name, p.title)`, query.query)})`}`
             const rows = await tx.named('review.approval_records')<RecordRow>`
               select ${recordColumns(tx)} from ${RECORDS(tx)} where ${where} and ${after === null ? tx.fragment`true` : tx.fragment`(a.created_at, a.id) < (to_timestamp(${after.us}::numeric / 1000000), ${after.id}::uuid)`}
               order by a.created_at desc, a.id desc limit ${query.limit + 1}`

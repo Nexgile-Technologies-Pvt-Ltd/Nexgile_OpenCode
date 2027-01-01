@@ -34,6 +34,7 @@ import { missingWords } from './label-starts/words.ts'
 import { audit, lockedAutomation, personActor, refuseWhileDisabled, startRun, type AutomationsEnv } from './service.ts'
 import type { AutomationRow, RunRow } from './store.ts'
 import { approvalSummary, feedbackSummary, testsSummary } from './triggers/activity.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
@@ -63,23 +64,6 @@ function triggerAt(row: AutomationRow, index: number, path: string): AutomationT
   return trigger
 }
 
-/** Words to look for as an ILIKE pattern (its wildcards escaped), or null for none. Pure. */
-export function likePattern(q: string | undefined): string | null {
-  const words = q?.trim()
-  if (!words) return null
-  return `%${words.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-}
-
-/**
- * The words a person typed into Test's search, each to be found in this order with anything between them: "email req"
- * finds the requirements of the spec "Email notices", which no single phrase of its label holds. Pure.
- */
-export function wordsPattern(q: string | undefined): string | null {
-  const words = (q ?? '').split(/\s+/).filter(Boolean)
-  if (words.length === 0) return null
-  return `%${words.map((w) => w.replace(/[\\%_]/g, (c) => `\\${c}`)).join('%')}%`
-}
-
 const arrayLiteral = (values: readonly string[] | undefined): string | null => (values && values.length > 0 ? `{${values.map((v) => `"${v.replace(/["\\]/g, '\\$&')}"`).join(',')}}` : null)
 
 interface RecordRow extends Omit<AutomationTestRecord, 'at'> {
@@ -93,7 +77,8 @@ interface RecordRow extends Omit<AutomationTestRecord, 'at'> {
 interface Find {
   /** One record by id (with the filters unless `filters` is false). */
   id?: string
-  like?: string | null
+  /** What somebody typed to find them. */
+  words?: string | null
   /** Apply the trigger's filters (kinds, spec, labels, theme). */
   filters: boolean
   limit: number
@@ -103,7 +88,6 @@ interface Find {
 async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTrigger, type: AutomationTestRecordType, f: Find): Promise<RecordRow[]> {
   const projectId = row.projectId
   const id = f.id ?? null
-  const like = f.like ?? null
   switch (type) {
     case 'document': {
       // an approval is about a phase: one of a spec's documents
@@ -122,8 +106,8 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and s.deleted_at is null
           and (${id}::uuid is null or d.id = ${id}::uuid)
           and (${kinds}::text[] is null or d.kind = any(${kinds}::text[]))
-          -- every requirements document has the same title, so the spec's title beside it is searched too, before and after it
-          and (${like}::text is null or concat_ws(' ', s.title, coalesce(nullif(d.title, ''), d.name), s.title) ilike ${like})
+          -- every requirements document has the same title, so the spec's title is searched too
+          and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.title, coalesce(nullif(d.title, ''), d.name))`, f.words)}
         order by d.updated_at desc, d.id desc
         limit ${f.limit}`
     }
@@ -145,7 +129,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
           and (${labels}::text[] is null or exists (
             select 1 from work_item_label_links k join work_item_labels l on l.org_id = k.org_id and l.id = k.label_id
             where k.org_id = w.org_id and k.item_id = w.id and lower(l.name) = any(${labels}::text[])))
-          and (${like}::text is null or (p.key || '-' || w.number::text || ' ' || w.title) ilike ${like})
+          and ${holdsWords(tx, tx.fragment`p.key || '-' || w.number::text || ' ' || w.title`, f.words)}
         order by w.updated_at desc, w.id desc
         limit ${f.limit}`
     }
@@ -159,7 +143,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         where f.org_id = ${tx.orgId} and f.project_id = ${projectId}
           and (${id}::uuid is null or f.id = ${id}::uuid)
           and (${themeId}::uuid is null or f.theme_id = ${themeId}::uuid)
-          and (${like}::text is null or ('FB-' || f.number::text || ' ' || f.title) ilike ${like})
+          and ${holdsWords(tx, tx.fragment`'FB-' || f.number::text || ' ' || f.title`, f.words)}
         order by f.updated_at desc, f.id desc
         limit ${f.limit}`
     }
@@ -169,7 +153,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         from knowledge_files k
         where k.org_id = ${tx.orgId} and k.project_id = ${projectId} and k.status <> 'deleted'
           and (${id}::uuid is null or k.id = ${id}::uuid)
-          and (${like}::text is null or k.name ilike ${like})
+          and ${holdsWords(tx, tx.fragment`k.name`, f.words)}
         order by k.updated_at desc, k.id desc
         limit ${f.limit}`
     case 'push': {
@@ -191,7 +175,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
             and r.trigger_summary->>'type' = 'code_push' and r.trigger_summary->>'repositoryId' = ${repositoryId}
             and r.trigger_summary->>'commit' ~ '^[0-9a-f]{40}$'
             and (${id}::text is null or r.trigger_summary->>'commit' = ${id})
-            and (${like}::text is null or r.trigger_summary->>'commit' ilike ${like})
+            and ${holdsWords(tx, tx.fragment`r.trigger_summary->>'commit'`, f.words)}
           order by r.trigger_summary->>'commit', r.created_at desc
         ) pushes
         order by at desc, id
@@ -205,7 +189,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         from test_cases c
         where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null
           and (${id}::uuid is null or c.id = ${id}::uuid)
-          and (${like}::text is null or ('TC-' || c.number::text || ' ' || c.title) ilike ${like})
+          and ${holdsWords(tx, tx.fragment`'TC-' || c.number::text || ' ' || c.title`, f.words)}
         order by c.updated_at desc, c.id desc
         limit ${f.limit}`
     case 'test_run':
@@ -218,7 +202,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
           and (not ${f.filters}::boolean or r.status = 'completed')
           and (${id}::uuid is null or r.id = ${id}::uuid)
-          and (${like}::text is null or r.name ilike ${like})
+          and ${holdsWords(tx, tx.fragment`r.name`, f.words)}
         order by coalesce(r.completed_at, r.updated_at) desc, r.id desc
         limit ${f.limit}`
     case 'test_bug':
@@ -228,7 +212,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         from test_bugs b
         where b.org_id = ${tx.orgId} and b.project_id = ${projectId} and b.deleted_at is null
           and (${id}::uuid is null or b.id = ${id}::uuid)
-          and (${like}::text is null or ('BUG-' || b.number::text || ' ' || b.title) ilike ${like})
+          and ${holdsWords(tx, tx.fragment`'BUG-' || b.number::text || ' ' || b.title`, f.words)}
         order by b.updated_at desc, b.id desc
         limit ${f.limit}`
     case 'release':
@@ -238,7 +222,7 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
           and (not ${f.filters}::boolean or r.state = 'frozen')
           and (${id}::uuid is null or r.id = ${id}::uuid)
-          and (${like}::text is null or r.name ilike ${like})
+          and ${holdsWords(tx, tx.fragment`r.name`, f.words)}
         order by coalesce(r.frozen_at, r.updated_at) desc, r.id desc
         limit ${f.limit}`
   }
@@ -251,7 +235,7 @@ export async function testRecords(tx: OrgTx, row: AutomationRow, query: { trigge
   const trigger = triggerAt(row, query.triggerIndex, 'query.triggerIndex')
   const type = testRecordTypeOf(trigger)
   if (!type) return { type: null, items: [] }
-  const rows = await findRecords(tx, row, trigger, type, { like: wordsPattern(query.q), filters: true, limit: AUTOMATION_TEST_RECORDS_MAX })
+  const rows = await findRecords(tx, row, trigger, type, { words: query.q, filters: true, limit: AUTOMATION_TEST_RECORDS_MAX })
   return { type, items: rows.map(recordJson) }
 }
 

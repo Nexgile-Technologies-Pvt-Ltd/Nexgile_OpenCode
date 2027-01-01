@@ -16,7 +16,7 @@ import type { Standing } from '../../authz/policy.ts'
 import { foldedName } from '../../modules/orgs/store.ts'
 import { mayThereRow } from '../../modules/runners/access.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
-import { foldedIn } from '../../text-search/looked-for.ts'
+import { beginsWith, foldedIn, holdsWords } from '../../text-search/looked-for.ts'
 
 /** The notification of the database when something of a shared chat changed: its id. */
 export const SHARED_CHATS_CHANNEL = 'shared_chats'
@@ -184,8 +184,7 @@ export async function isInOrg(tx: OrgTx, to: SharedChatTo): Promise<boolean> {
  * one finds a person only when it is typed whole. `besides`: whoever looks.
  */
 export async function findWhom(tx: OrgTx, words: string, besides: string): Promise<SharedChatWhom> {
-  const text = foldedName(words)
-  const name = foldedIn(tx, tx.fragment`coalesce(f.name, '')`)
+  const name = tx.fragment`coalesce(f.name, '')`
   const rows = await tx.named('shared_chats.whom')<{ kind: 'person' | 'group' | 'directory_group'; id: string; name: string | null; people: number | null }>`
     select f.kind, f.id::text as id, f.name, f.people from (
       select 'person' as kind, u.id, nullif(trim(u.display_name), '') as name, lower(u.primary_email::text) as email, null::int as people
@@ -196,8 +195,8 @@ export async function findWhom(tx: OrgTx, words: string, besides: string): Promi
       select 'directory_group', g.id, g.display_name::text, null, (
         select count(distinct dm.user_id)::int from org_directory_members d join org_directory_people dp on dp.org_id = d.org_id and dp.id = d.person_id
           join memberships dm on dm.org_id = dp.org_id and dm.user_id = dp.user_id where d.org_id = g.org_id and d.group_id = g.id) from org_directory_groups g where g.org_id = ${tx.orgId}
-    ) f where (${text} <> '' and position(${text} in ${name}) > 0) or f.email = ${words.trim().toLowerCase()}
-    order by (${text} <> '' and position(${text} in ${name}) = 1) desc, ${name}, f.id limit ${SHARED_CHAT_LIMITS.found + 1}`
+    ) f where (${words.trim() !== ''} and ${holdsWords(tx, name, words)}) or f.email = ${words.trim().toLowerCase()}
+    order by ${beginsWith(tx, name, words)} desc, ${foldedIn(tx, name)}, f.id limit ${SHARED_CHAT_LIMITS.found + 1}`
   const toOne = ({ kind, id }: { kind: string; id: string }): SharedChatTo => (kind === 'person' ? { userId: id } : kind === 'group' ? { groupId: id } : { directoryGroupId: id })
   return { found: rows.slice(0, SHARED_CHAT_LIMITS.found).map((row) => ({ to: toOne(row), name: cutName(row.name), people: row.people })), hasMore: rows.length > SHARED_CHAT_LIMITS.found }
 }
@@ -303,8 +302,6 @@ export interface ListedRow {
   who: Standing
 }
 
-const like = (words: string) => `%${words.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 /**
  * The shared chats of one kind, those that were shared last first. `with_me`: shared with the person, by somebody else. `by_me`: those of which they
  * shared something with somebody. `all`: every one, for administrators.
@@ -313,7 +310,7 @@ export async function listChats(tx: OrgTx, which: 'with_me' | 'by_me' | 'all', u
   const mine = which === 'all'
     ? tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)})`
     : tx.fragment`exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, page.at)} and ${which === 'by_me' ? tx.fragment`p.given_by = ${userId}` : tx.fragment`${isFor(tx, userId)} ${page.readsAllOf === null ? tx.fragment`` : tx.fragment`and ${page.readsAllOf(tx.fragment`s.workspace_id`)}`}`})`
-  const where = tx.fragment`s.org_id = ${tx.orgId} and ${isThere(tx)} and ${mine} and (${page.words ?? null}::text is null or s.title ilike ${like(page.words ?? '')})`
+  const where = tx.fragment`s.org_id = ${tx.orgId} and ${isThere(tx)} and ${mine} and ${holdsWords(tx, tx.fragment`s.title`, page.words)}`
   const rows = await tx.named('shared_chats.list')<ListedRow>`
     select s.id, s.title, s.created_at as "createdAt", s.changed_at as "changedAt", s.is_working as "isWorking", s.is_asking as "isAsking", s.workspace_id as "workspaceId", w.name as "workspaceName", s.chat_id as "chatId",
       (extract(epoch from s.created_at) * 1000000)::bigint::text as us, (select a.role from workspace_access a where a.org_id = s.org_id and a.workspace_id = s.workspace_id and a.user_id = ${userId}) as role,

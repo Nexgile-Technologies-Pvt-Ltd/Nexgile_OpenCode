@@ -231,8 +231,9 @@ describe('the numbers', () => {
     const both = all.find((d) => d.handbook?.quote && d.today.places.length > 0 && d.today.ruleId !== null)!
     expect(await having(`${both.handbook!.quote} ${both.today.places[0]!.path} REQ-`)).toEqual([says(both)])
     // each word has to be there; nothing in it is a pattern; and without a word it is the list
-    for (const q of ['customer unicorn', 'cust%er', 'cust_mer', '\\', "'", '\u0000 unicorn']) expect([q, await having(q)]).toEqual([q, []])
-    for (const q of ['', '   ', '\u0000']) expect([q, (await having(q)).length]).toEqual([q, all.length])
+    for (const q of ['customer unicorn', 'cust%er', 'cust_mer', '\\', '\u0000 unicorn']) expect([q, await having(q)]).toEqual([q, []])
+    // an apostrophe is left out of every search, so one alone looks for nothing yet
+    for (const q of ['', '   ', '\u0000', "'"]) expect([q, (await having(q)).length]).toEqual([q, all.length])
     // with a kind
     expect(await having('customer borrow', P.viewer, '&kind=value')).toEqual([])
 

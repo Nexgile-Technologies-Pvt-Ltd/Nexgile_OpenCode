@@ -9,6 +9,7 @@ import { isSubjectOf, readRaises, rulesWith, spendTimeZone, subjectOf } from './
 import { forecast, spanOf, type Span } from './local-days.ts'
 import { placesOfAll, readGroupBudgets, type Place } from './spend-groups.ts'
 import { budgetsVersion, byWork, ORG_SUBJECT, personSubject, sumsOf, UNREPORTED, type SumAsked } from './spend.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** What runners said they used and did not report yet, for one person (null: nobody), their group and kind of work. */
 export interface OnTheWay {
@@ -39,7 +40,6 @@ export const sum = (rows: readonly { microusd: number }[]): number => rows.reduc
 
 /** Budgets with the names of their people; an exception of somebody who is not here any more says nothing. `after`: a page of the exceptions, by name. */
 async function named(tx: OrgTx, which: { exceptions: boolean; id?: string; q?: string; cursor?: string; limit?: number }): Promise<Named[]> {
-  const like = which.q ? `%${which.q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
   const after = decodeCursor(which.cursor)
   return (
     await tx.named('budgets.named')<Omit<Named, 'person'> & { name: string | null }>`
@@ -50,7 +50,7 @@ async function named(tx: OrgTx, which: { exceptions: boolean; id?: string; q?: s
         and (${which.id ?? null}::uuid is null or b.id = ${which.id ?? null}::uuid)
         and (b.user_id is null or exists (select 1 from memberships m where m.org_id = b.org_id and m.user_id = b.user_id)
           or exists (select 1 from org_guests g where g.org_id = b.org_id and g.user_id = b.user_id and g.ended_at is null))
-        and (${like}::text is null or lower(concat_ws(chr(10), u.display_name, u.primary_email)) like ${like})
+        and ${holdsWords(tx, tx.fragment`concat_ws(' ', u.display_name, u.primary_email)`, which.q)}
         and (${after?.us ?? null}::bigint is null or ((extract(epoch from b.created_at) * 1000000)::bigint, b.id) < (${after?.us ?? null}::bigint, ${after?.id ?? null}::uuid))
       order by b.created_at desc, b.id desc limit ${which.limit ?? null}`
   ).map(({ name, ...b }) => ({ ...b, person: b.userId ? { id: b.userId, name: (name ?? '').slice(0, 200) } : null }))

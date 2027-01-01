@@ -1,4 +1,5 @@
 /** The web in the catalogue of ready connections (CNX-10): it is no system with actions, so it has a card of its own, which leads to its form or to its settings. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
 import type { Card } from './catalogue.ts'
 import type { SystemState } from './state.ts'
@@ -16,7 +17,7 @@ export function webState(webs: readonly Listed[]): WebState {
   return IN_ORDER.find((one) => states.has(one)) ?? 'off'
 }
 
-const wordsOf = (text: string): string[] => text.toLowerCase().split(/[\s,.]+/).filter(Boolean)
+const wordsOf = (text: string): string[] => lookedFor(text).split(/[\s,.]+/).filter(Boolean)
 /** Whether it is what somebody looks for: each word begins one of its own. `own`: its name and what people call its tasks. */
 export function isWebFound(text: string, own: string): boolean {
   const known = wordsOf(own)
