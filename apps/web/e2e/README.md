@@ -110,6 +110,18 @@ something are left alone.
 
 A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
 
+### What stands out
+
+```bash
+NEXGILE_E2E_STANDS_OUT=/tmp/out.jsonl bun run test:e2e:web -- roles.e2e.ts --project=chromium
+```
+
+A page that does not scroll sideways can still have a field that is wider than its card (`support/stands-out.ts`). With this switch
+each page looks at itself twice a second, in every state and width that the tests bring it to, and writes what it saw twice
+in a row, once for each width: `over` (a field or a button reaches over the border of the box around it, `by` so many pixels), `text` (a text does) and
+`on` (two things that can be pressed lie on each other). Look at each line in the app: a field that belongs over the border is no mistake.
+It works in every browser, and it is not for the tests that measure a time.
+
 ## Fixtures
 
 Import `test` and `expect` from `support/fixtures.ts`, never from `@playwright/test`:
