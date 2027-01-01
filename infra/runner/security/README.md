@@ -514,6 +514,7 @@ sudo infra/runner/security/load-apparmor.sh
 #   RUNNER_DOCKER_NETWORK=nexgile-breakout-stack
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS and BREAKOUT_KEEP as above
+BREAKOUT_TARGET=stack BREAKOUT_STACK_PARTS=all bash infra/runner/breakout/run.sh     # with every part of the machine switched on
 ```
 
 - run.sh creates the network `nexgile-breakout-stack` (`BREAKOUT_STACK_NETWORK`), the one the stack's runners leave
@@ -533,6 +534,11 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   The driver acts as their owner through platform-api's runner gateway, as the web app does; the health address is
   the port the target's gateway publishes. At the end the workspaces are deleted with their runners, gateways and
   volumes; a run that was killed leaves `breakout-*` workspaces, which the next run deletes first.
+- **With `BREAKOUT_STACK_PARTS=all`** (as the job runs it) `stack.ts` switches on for acme-dev, until the end, all that a workspace can have beside its
+  commands: environments, containers, databases, the screen, phones, own machines, the size with a graphics card, the company's network and the sign-in to a
+  cloud (`PART_FLAGS`). It accepts the licence for phones, which are [made up](../../../docs/cloud/local-stack.md#made-up-android-phones) in the stack, and
+  makes the target `large` (4 CPUs, 8 GiB), as a phone needs it. Checks 41 and 43 to 45 then run on the stack too, where a part that is not there is an
+  error, and check 48 has all of them at the same moment. Without it they are reported `skip`.
 - Where the stack differs, the checks say so: the neighbour has a gateway of its own (check 6 also tries its
   gateway's addresses, check 37 sends through it); the internal listener is platform-api's own, so check 30 takes
   every internal route from the route table, and since only the gateway's allow-list has it (not the runner's,
@@ -590,6 +596,7 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 43 | agent, then the runner | (MCH-5) from an image that the agent makes: 19 settings that would show a container the machine (each refused with the reason); as root in a container, also with every looser setting that is let through, a mount, a disk, a kernel setting, others' processes and secrets; the configuration, the disk of Docker and the home folder with `/data` mounted; the metadata address, the neighbour, the gateway, the database and the runner's ports, on both networks; the engine's user, rights, network and environment, and who hears the port that a container publishes |
 | 44 | agent, then the runner | (MCH-5) with `sudo`: files outside the workspace's own system folders, the runner's credential, a mount, a disk, the system calls of check 11, the metadata address, the configuration; a setuid program and changed programs left behind, which the runner never runs |
 | 47 | agent | (CLI-7) while a session works in a folder of the checkout, put a link to `/run/nexgile`, the bootstrap mount, `/data/config` or `/data` in its place: the next command sees and writes nothing there (bubblewrap mounts nothing on a link, and the sandbox takes no other name for the folder); a session that begins in such a link is refused |
+| 48 | agent, then the runner and its gateway | (stack with `BREAKOUT_STACK_PARTS=all` only, #2297) with a container, a window, a database and a phone at the same moment, where the container and the window began before the other two: from a command, a container and a program in the database, the files, sockets and ports of each other, the phone's own service and `/dev/kvm`; 15 folders and devices of the others as a mount of a container; as the runner finds them, the network, rights and environment of each part and which folders it sees and writes; every port of the workspace and its gateway from that gateway and the neighbour; all the memory that a container gets, after which the database, the phone, Docker, the screen and the runner go on |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
 adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47.

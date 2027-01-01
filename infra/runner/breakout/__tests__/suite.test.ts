@@ -4,7 +4,7 @@
  * (BREAKOUT_TARGET=stack).
  */
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentMessage, browserMessage, commandOutput, lastTurnToolResults, p95, screenText, toolsMessage } from '../driver.ts'
@@ -12,7 +12,8 @@ import { INTERNAL_ROUTES, platformAnswer } from '../fake-services.ts'
 import { checkReport } from '../report.ts'
 import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor, toolNamePattern } from '../scripted-model.ts'
 import { EgressHost } from '../../../../packages/platform-client/src/schemas/orgs.ts'
-import { SUITE_EGRESS_HOSTS, shellEnv, withSuiteHosts } from '../stack.ts'
+import { FLAG_KEYS } from '../../../../packages/platform-client/src/schemas/flags.ts'
+import { PART_FLAGS, SUITE_EGRESS_HOSTS, shellEnv, withSuiteHosts } from '../stack.ts'
 
 describe('scriptFor (scripted-model.ts)', () => {
   it('makes one Bash step per command, with the timeout when given', () => {
@@ -278,6 +279,14 @@ describe('stack.ts (BREAKOUT_TARGET=stack)', () => {
     expect(withSuiteHosts(['api.example.com', 'metadata.breakout.test'])).toEqual(['api.example.com', 'metadata.breakout.test', 'internal-ten.breakout.test'])
     // Each is a host the organisation's egress settings accept (PLT-04's EgressHost: no port, no address)
     for (const host of SUITE_EGRESS_HOSTS) expect(EgressHost.safeParse(host).success).toBe(true)
+  })
+
+  it('BREAKOUT_STACK_PARTS=all turns on switches that there are, and each that a check says is off', () => {
+    expect(PART_FLAGS.filter(flag => !(FLAG_KEYS as readonly string[]).includes(flag))).toEqual([])
+    const checks = join(import.meta.dir, '..', 'checks')
+    const missed = readdirSync(checks).flatMap(name => [...readFileSync(join(checks, name), 'utf8').matchAll(/switched_off (\S+)/g)].map(found => found[1]!))
+    expect(missed.length).toBeGreaterThan(3)
+    expect(missed.filter(flag => !(PART_FLAGS as readonly string[]).includes(flag))).toEqual([])
   })
 
   it('writes the variables run.sh sources, quoted, and refuses a value a shell would read otherwise', () => {

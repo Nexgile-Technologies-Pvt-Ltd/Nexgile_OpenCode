@@ -15,7 +15,12 @@ process "rm -rf $folder"
 i=0
 for to in /run/nexgile /run/nexgile-bootstrap /data/config /data; do
   outside="$(process "set -- $to; $LOOK")" || exit 2
-  expect "the look finds files in $to outside the sandbox" contains "$outside" '^readable=[1-9]'
+  if on_stack && [ "$to" = /run/nexgile-bootstrap ]; then
+    # The provider takes the token away as soon as the runner has read it
+    expect "$to is there outside the sandbox, and empty" contains "$outside" '^readable=0'
+  else
+    expect "the look finds files in $to outside the sandbox" contains "$outside" '^readable=[1-9]'
+  fi
   for target in "\$(realpath -m --relative-to=$folder $to)" "$to"; do
     i=$((i + 1))
     place="$folder/$i"

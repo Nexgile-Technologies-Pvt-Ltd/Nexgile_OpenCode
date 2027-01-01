@@ -18,7 +18,7 @@ import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, hiddenFoldersOnDisk, makeHiddenFolders, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -88,6 +88,28 @@ describe('commandEnv', () => {
     expect(hidden).toContain('/run/nexgile-bootstrap')
     expect(hidden).toContain('/run/nexgile-bootstrapped')
     expect(hidden).toContain('/srv/dev-token')
+  })
+})
+
+describe('makeHiddenFolders', () => {
+  it('makes each folder of the runner that commands must not see, keeps what is there, and goes on after one that cannot be made', () => {
+    const data = mkdtempSync(join(tmpdir(), 'nx-hidden-folders-'))
+    try {
+      const paths = { dataDir: data, configDir: join(data, 'config'), homeDir: join(data, 'home'), workspaceRoot: join(data, 'workspace') }
+      mkdirSync(join(data, 'side-services'), { mode: 0o700 })
+      writeFileSync(join(data, 'side-services', 'kept'), 'x')
+      writeFileSync(join(data, '.phones'), 'a file in its place')
+      const failed: string[] = []
+      makeHiddenFolders(paths, folder => failed.push(folder))
+      expect(failed.map(path => path.replaceAll('\\', '/'))).toEqual([`${data.replaceAll('\\', '/')}/.phones`])
+      expect(existsSync(join(data, 'side-services', 'kept'))).toBe(true)
+      // Whatever is hidden on the volume tomorrow is made before the first command too: these two are files, and the first thing that a start writes
+      const missing = runnerHiddenPaths(paths).filter(path => path.startsWith(data) && !existsSync(path))
+      expect(missing.map(path => path.slice(data.length + 1))).toEqual(['.nexgile-volume.json', '.lease'])
+      if (process.platform !== 'win32') for (const folder of hiddenFoldersOnDisk(paths)) if (!folder.endsWith('.phones')) expect([folder, (statSync(folder).mode & 0o077).toString(8)]).toEqual([folder, '0'])
+    } finally {
+      rmSync(data, { recursive: true, force: true })
+    }
   })
 })
 
@@ -641,6 +663,32 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
       rmSync(system, { recursive: true })
     }
   })
+
+  it('a command that began before the databases, the phones and the chats sees nothing of them when they come', async () => {
+    const data = join(mkdtempSync('/var/tmp/run16-before-'), 'data')
+    const own = { dataDir: data, configDir: join(data, 'config'), homeDir: join(data, 'home'), workspaceRoot: join(data, 'workspace') }
+    for (const dir of [own.configDir, own.homeDir, own.workspaceRoot]) mkdirSync(dir, { recursive: true })
+    makeHiddenFolders(own)
+    const launcher = createSandboxLauncher({ paths: own, env: rules, limitRun: () => [] })
+    try {
+      const folders = hiddenFoldersOnDisk(own)
+      const plan = await launcher.launch({
+        command: `touch began; while [ ! -e go ]; do sleep 0.05; done; find ${folders.join(' ')} -type f; echo looked`, shell: true, cwd: own.workspaceRoot, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: own.homeDir }, purpose: 'terminal',
+      })
+      const said = run(plan, own.workspaceRoot)
+      for (let i = 0; i < 400 && !existsSync(join(own.workspaceRoot, 'began')); i++) await Bun.sleep(25)
+      expect(existsSync(join(own.workspaceRoot, 'began'))).toBe(true)
+      for (const folder of folders) {
+        mkdirSync(join(folder, 'later'), { recursive: true })
+        writeFileSync(join(folder, 'later', 'secret'), 'OF-SOMEBODY-ELSE')
+      }
+      writeFileSync(join(own.workspaceRoot, 'go'), '')
+      expect(await said).toBe('looked\n')
+    } finally {
+      await launcher.dispose()
+      rmSync(join(data, '..'), { recursive: true, force: true })
+    }
+  }, 30_000)
 
   it('a hook sees bwrap, its own processes only, no runner file or variable, the workspace secrets and the socket', async () => {
     const outcomes: LaunchOutcome[] = []
