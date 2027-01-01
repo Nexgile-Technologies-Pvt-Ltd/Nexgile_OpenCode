@@ -2,7 +2,8 @@
  * The epic DOR (#2295, docs/cloud/threads-from-outside.md): the same small task through all seven ways in which work starts from outside, in one real
  * workspace container with the scripted model (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise). Eddie, an editor, asks for all of it, and never opens the app:
  *
- * 1. Seven threads, alike but for the door. Each way gets the report and the pull request back; nothing is approved or merged.
+ * 1. Seven threads, alike but for the door. Each way gets the report and the pull request back; nothing is approved or merged, and the audit log has who came
+ *    through which way in.
  * 2. Seven more are at work when Eddie may only read in the organisation from now on: all of them stop, each way says so, and none starts another one.
  *
  * What a door refuses, and events that come twice, are tested at every door in `apps/platform-api/test/every-door.integration.ts`.
@@ -123,6 +124,20 @@ test('the same task through the API, another tool, Slack, Teams, Jira, Linear an
     for (const way of ways) await expect(cards.locator(`[data-door="${way.door}"]`).first()).toBeVisible()
     await expect(page.locator('[data-chat-kind="thread-card"] [data-thread-state="finished"]').first()).toBeVisible()
     await shot(page, testInfo, 'cards')
+  })
+
+  await test.step('the audit log tells an owner who came through which way in', async () => {
+    await page.goto(`/o/${org.slug}/settings/audit`)
+    await page.locator('[data-audit-family]').selectOption('cowork_thread')
+    await page.locator('[data-audit-apply]').click()
+    const started = page.locator('[data-settings-table="audit"] tbody tr').filter({ has: page.locator('[data-audit-action]', { hasText: /^cowork_thread\.requested$/ }) })
+    await expect(started.filter({ hasText: 'Eddie Editor' })).toHaveCount(7)
+    for (const way of ways) {
+      const rows = started.filter({ hasText: `"door":"${way.door}"` })
+      // a ticket is one way in, whichever tracker it is in
+      await expect(rows, `${way.name} in the audit log`).toHaveCount(ways.filter((one) => one.door === way.door).length)
+    }
+    await shot(page, testInfo, 'audit')
     await page.goto('about:blank')
   })
 
