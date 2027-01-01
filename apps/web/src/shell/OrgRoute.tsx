@@ -7,7 +7,8 @@
  *   (`/o/<slug>/specs/<KEY>…`) open for them as for a member, with the least role in the organisation; the settings
  *   page of a step of the setup opens for whoever it was handed to (docs/cloud/setup.md);
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
- *   the page shows (the switcher only navigates; this is where the switch happens);
+ *   the page shows (the switcher only navigates; this is where the switch happens); when the service does not answer it, the
+ *   error screen offers Retry and asks again by itself (`ask-again.ts`);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
  *   personal space they read the personal wording of every sentence that has one (`space-wording.tsx`, ADR 0014);
  * - somebody who is taken out of the organisation while a page of it is open reads that they are no member any more, with what they had typed
@@ -25,6 +26,7 @@ import { guestHomePath } from '../guest/paths'
 import { restoreTargetOf } from '../privacy/restore-target'
 import { handoverOf, useSetupHandovers } from '../setup-step/handovers'
 import { STEP_ROLES, stepOfPath } from '../setup-step/steps'
+import { askUntilItWorks } from './ask-again'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
 import { wordsOfGone } from './kept-typing'
@@ -190,6 +192,21 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
       cancelled = true
     }
   }, [orgId, current, suspended, round, store])
+
+  const isFailed = !current && !suspended && state?.status === 'failed' && state.orgId === orgId && state.round === round
+  useEffect(() => {
+    if (!isFailed || !orgId) return
+    const again = async (): Promise<boolean> => {
+      try {
+        await store.setCurrentOrg(orgId)
+        return true
+      } catch (error) {
+        if (statusOf(error) === 404 || statusOf(error) === 403) await store.refresh()
+        return false
+      }
+    }
+    return askUntilItWorks(again, () => setState({ orgId, round, status: 'done' }))
+  }, [isFailed, orgId, round, store])
 
   // One value per organisation and role (the session's array is new after every refresh)
   const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}\n${org.studioApprover === true}\n${org.auditor === true}\n${org.rights?.join() ?? '-'}` : ''

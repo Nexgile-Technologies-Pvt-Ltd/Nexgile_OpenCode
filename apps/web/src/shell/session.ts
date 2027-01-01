@@ -97,6 +97,8 @@ export const REFRESH_AFTER_MS = 5 * 60_000
 /** State `error`: the tab asks again after this long, then twice as long each time, up to the maximum. */
 export const ERROR_RETRY_MS = 5_000
 export const ERROR_RETRY_MAX_MS = 60_000
+/** The wait after the `failures`-th failure in a row (from 0). `random`, 0 to 1: tabs that lost the service together do not all ask again together. */
+export const retryWaitMs = (failures: number, random = Math.random()): number => Math.min(ERROR_RETRY_MAX_MS, ERROR_RETRY_MS * 2 ** failures) * (1 + random / 2)
 /** How long the reauth notice shows before the tab goes to sign in. */
 export const REAUTH_NOTICE_MS = 1_500
 
@@ -284,10 +286,9 @@ export class SessionStore {
 
   private askAgainLater(): void {
     const after = this.sequence
-    const wait = Math.min(ERROR_RETRY_MAX_MS, ERROR_RETRY_MS * 2 ** this.failures++)
     this.later(() => {
       if (this.sequence === after && !(this.deps.hidden?.() ?? false)) this.askAgain()
-    }, wait * (1 + (this.deps.random ?? Math.random)() / 2))
+    }, retryWaitMs(this.failures++, (this.deps.random ?? Math.random)()))
   }
 
   /** While the error screen shows: `me.get` once more, without a change of the screen. */
