@@ -24,7 +24,7 @@ import { matchesSearchQuery, normalizeSearchText, searchItems } from '../../sear
 import { withSearchTerms } from '../../search/term-pages.ts';
 import { withBrowseFallback } from '../../search/browse-fallback.ts';
 import { createHash } from 'crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from '../../utils/guarded-fs.ts';
 import { join } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
 import { CONFIG_DIR } from '../../config/paths.ts';

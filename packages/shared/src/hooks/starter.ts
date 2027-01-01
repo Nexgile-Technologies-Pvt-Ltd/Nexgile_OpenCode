@@ -12,7 +12,7 @@
  * Windows and would fail as a command.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, isAbsolute } from 'node:path';
 import { getGlobalHooksJsonPath, getProjectHooksJsonPath } from './hooks-file.ts';
 

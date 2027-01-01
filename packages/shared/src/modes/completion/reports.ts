@@ -4,7 +4,7 @@
  * (`./messages.ts`).
  */
 import type { Dirent } from "fs"
-import * as fs from "fs/promises"
+import * as fs from "../../utils/guarded-fs-promises.ts"
 import * as path from "path"
 
 import { isAppAddress } from "@nexgile/protocol/browser-page-health"

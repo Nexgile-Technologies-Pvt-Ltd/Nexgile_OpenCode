@@ -16,7 +16,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { lstatSync } from 'node:fs'
+import { lstatSync } from '@nexgile/shared/utils/guarded-fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {

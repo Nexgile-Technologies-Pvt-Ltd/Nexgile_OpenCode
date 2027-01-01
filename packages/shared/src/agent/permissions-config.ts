@@ -11,7 +11,7 @@
  * Rules are additive - custom configs extend the defaults (more permissive).
  */
 
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';

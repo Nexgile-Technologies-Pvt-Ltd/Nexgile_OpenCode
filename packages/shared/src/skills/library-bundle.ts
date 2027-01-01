@@ -21,7 +21,7 @@
  */
 
 import { createHash } from 'crypto';
-import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import { gunzipSync } from 'zlib';
 import { parseSkillMd, safeJoin, unsafePathReason } from './marketplace/validate.ts';

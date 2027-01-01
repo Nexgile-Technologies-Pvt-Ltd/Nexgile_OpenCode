@@ -15,7 +15,7 @@
  * hooks.json are re-read only when their size or mtime changes.
  */
 
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { getGlobalHooksJsonPath, loadHooksJsonFile } from './hooks-file.ts';

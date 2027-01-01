@@ -18,7 +18,7 @@
  * its session starts (a dispatch gate on the runner; see spec-task-hooks.ts)
  * and after it finishes.
  */
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, join } from 'path'
 import { atomicWriteFileSync, createLogger } from '@nexgile/shared/utils'
 import { runDir, saveTaskSpec, type RunLogEntry } from '@nexgile/shared/tasks'

@@ -10,8 +10,8 @@
  */
 
 import { spawn } from 'child_process'
-import { constants, existsSync } from 'fs'
-import { type FileHandle, realpath, stat } from 'fs/promises'
+import { constants, existsSync } from '@nexgile/shared/utils/guarded-fs'
+import { type FileHandle, realpath, stat } from '@nexgile/shared/utils/guarded-fs-promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import {
   WORKBENCH_SEARCH_MAX_FILES,

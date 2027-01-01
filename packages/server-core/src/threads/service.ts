@@ -13,7 +13,7 @@
 import { RewindRefusal, rewindOptions, rewindRefusalNow, type RewindMessage, type RewindResult } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { LONG_SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 
 /** THR-14: the largest recording a report card plays as its thumbnail. */
 export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024

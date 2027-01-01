@@ -19,7 +19,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { resolveConfigDir } from '../config/paths.ts'
 import { normalizeFolderPath, isPathInside } from '../config/trusted-folders.ts'

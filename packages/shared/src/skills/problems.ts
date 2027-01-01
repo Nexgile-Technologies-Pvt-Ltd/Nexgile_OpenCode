@@ -9,7 +9,7 @@
  * `.nexgile/skills` (trusted folders only, NAM-06). After them the copies of the organisation's repositories (SKL-06).
  */
 
-import { existsSync, readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';

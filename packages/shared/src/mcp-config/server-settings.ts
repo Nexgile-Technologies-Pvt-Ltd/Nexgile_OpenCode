@@ -4,7 +4,7 @@
  * call, so the file is parsed again only when it changed. No sources imports (the pool uses it).
  */
 
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from '../utils/guarded-fs.ts'
 import { join } from 'node:path'
 import type { McpServerSettings } from '../sources/types.ts'
 

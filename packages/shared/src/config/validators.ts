@@ -13,7 +13,7 @@
  */
 
 import { z } from 'zod';
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import { CONFIG_DIR } from './paths.ts';
 import { safeJsonParse, readJsonFileSync } from '../utils/files.ts';

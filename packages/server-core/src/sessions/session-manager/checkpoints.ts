@@ -14,8 +14,8 @@
  * SessionManager methods; the class delegates to them.
  */
 
-import { existsSync } from 'fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
+import { mkdir, readFile, rename, rm, writeFile } from '@nexgile/shared/utils/guarded-fs-promises'
 import { isAbsolute, join, relative } from 'path'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'

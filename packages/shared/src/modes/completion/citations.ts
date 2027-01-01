@@ -3,7 +3,7 @@
  * (mode parity gap 3). Only the imports differ; agent messages are the adapter's
  * (`./messages.ts`).
  */
-import * as fs from "fs/promises"
+import * as fs from "../../utils/guarded-fs-promises.ts"
 import * as path from "path"
 import { readProjectFile } from "../../agent/core/project-files.ts"
 

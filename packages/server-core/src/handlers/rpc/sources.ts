@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -129,7 +129,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return null
 
-    const { existsSync, readFileSync } = await import('fs')
+    const { existsSync, readFileSync } = await import('@nexgile/shared/utils/guarded-fs')
     const { getSourcePermissionsPath } = await import('@nexgile/shared/agent')
     const path = getSourcePermissionsPath(workspace.rootPath, sourceSlug)
 
@@ -149,7 +149,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return null
 
-    const { existsSync, readFileSync } = await import('fs')
+    const { existsSync, readFileSync } = await import('@nexgile/shared/utils/guarded-fs')
     const { getWorkspacePermissionsPath } = await import('@nexgile/shared/agent')
     const path = getWorkspacePermissionsPath(workspace.rootPath)
 
@@ -166,7 +166,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
 
   // Get default permissions from ~/.nexgile-opencode/permissions/default.json
   server.handle(RPC_CHANNELS.permissions.GET_DEFAULTS, async () => {
-    const { existsSync, readFileSync } = await import('fs')
+    const { existsSync, readFileSync } = await import('@nexgile/shared/utils/guarded-fs')
     const { getAppPermissionsDir } = await import('@nexgile/shared/agent')
     const { join } = await import('path')
 

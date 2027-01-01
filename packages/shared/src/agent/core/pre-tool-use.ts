@@ -24,7 +24,7 @@
  */
 
 import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from '../../utils/guarded-fs.ts';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';

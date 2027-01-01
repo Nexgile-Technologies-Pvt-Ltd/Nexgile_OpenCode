@@ -9,7 +9,7 @@
  * share one source for each server.
  */
 
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from '../utils/guarded-fs.ts'
 import { join } from 'node:path'
 import { loadRawSourcePermissions, setConnectorToolRule } from '../agent/permissions-config.ts'
 import { resolveConfigDir } from '../config/paths.ts'

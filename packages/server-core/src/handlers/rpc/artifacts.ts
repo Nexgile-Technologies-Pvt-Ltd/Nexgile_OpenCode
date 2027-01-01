@@ -43,7 +43,7 @@ import { ArtifactShareError, importArtifactBundle, shareArtifact } from '../../a
 import { artifactStandaloneHtml } from '../../artifacts/publish-claude'
 import { ARTIFACT_BUNDLE_EXTENSION, ARTIFACT_BUNDLE_LIMITS, isClaudePublishableType } from '@nexgile/shared/artifacts/bundle'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
-import { readFile as readFileAsync, stat as statAsync } from 'node:fs/promises'
+import { readFile as readFileAsync, stat as statAsync } from '@nexgile/shared/utils/guarded-fs-promises'
 import { validateFilePath } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from './workbench'
 import type { HandlerDeps } from '../handler-deps'
@@ -936,7 +936,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         return null
       }
       try {
-        const { readFileSync } = await import('node:fs')
+        const { readFileSync } = await import('@nexgile/shared/utils/guarded-fs')
         return { version: current.n, digest, light: `data:image/jpeg;base64,${readFileSync(getPageThumbnailPath(workspace.rootPath, id)).toString('base64')}` }
       } catch {
         return null
@@ -955,7 +955,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.artifacts.GET_DATA, async (_ctx, workspaceId: string, id: string): Promise<Record<string, unknown> | null> => {
     const workspace = workspaceOf(workspaceId)
     if (!isArtifactId(id)) return null
-    const { readFile } = await import('node:fs/promises')
+    const { readFile } = await import('@nexgile/shared/utils/guarded-fs-promises')
     try {
       const snapshot = JSON.parse(await readFile(join(artifactPaths(workspace.rootPath, id).data, 'snapshot.json'), 'utf8')) as unknown
       return snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? (snapshot as Record<string, unknown>) : null

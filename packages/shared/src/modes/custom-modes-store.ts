@@ -14,7 +14,7 @@
  * the next read. Node only.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { resolveConfigDir } from '../config/paths.ts';

@@ -1,5 +1,5 @@
-import { existsSync, watch } from 'fs'
-import { writeFile, stat } from 'fs/promises'
+import { existsSync, watch } from '@nexgile/shared/utils/guarded-fs'
+import { writeFile, stat } from '@nexgile/shared/utils/guarded-fs-promises'
 import { join } from 'path'
 import { CodedError, RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
@@ -223,7 +223,7 @@ const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'editor-texts',
 // `session.jsonl.tmp` and moves it over `session.jsonl`, so the copy can be listed and gone a moment later. That
 // emptied the chat's Session files list on GitHub's Windows runner (editor.e2e.ts, Tests run 48861475829).
 async function scanSessionDirectory(dirPath: string, top = true): Promise<import('@nexgile/shared/protocol').SessionFile[]> {
-  const { readdir, stat } = await import('fs/promises')
+  const { readdir, stat } = await import('@nexgile/shared/utils/guarded-fs-promises')
   let entries: import('fs').Dirent[]
   try {
     entries = await readdir(dirPath, { withFileTypes: true })

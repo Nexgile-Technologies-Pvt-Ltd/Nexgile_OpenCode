@@ -8,7 +8,7 @@
  * next turn without a watcher.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, extname, join } from 'path';
 import { getGlobalAgentsDir, getProjectAgentsDir } from '../nexgile-project/paths.ts';
 import { placeOutsideProject } from '../config/project-boundary.ts';

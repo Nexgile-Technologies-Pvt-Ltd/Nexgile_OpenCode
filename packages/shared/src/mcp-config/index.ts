@@ -17,7 +17,7 @@
  * server to one of the files after the user confirms it in a dialog.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { dirname, join } from 'node:path'
 import { CONFIG_DIR } from '../config/paths.ts'
 import { stripJsonComments } from '../keybindings/format.ts'

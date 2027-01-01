@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from '../utils/guarded-fs.ts';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';

@@ -233,6 +233,10 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.skills.CREATE]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.DELETE_AT]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.SET_MODES]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_SEARCH]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_INSTALL]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_UPDATE]: field(1, 'workingDirectory'),
+  [RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.skills.MARKETPLACE_DETAIL]: arg(1),
   [RPC_CHANNELS.skills.MARKETPLACE_INSTALLED]: field(1, 'workingDirectory'),
   [RPC_CHANNELS.specs.LIST]: arg(1),
@@ -532,6 +536,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
   // DOR-1: and so does a thread from outside the app
   [RPC_CHANNELS.threads.START_OUTSIDE_THREAD]: args => folderValue(record(args[1]).folder),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
+  // The chat that writes the plan of a task works there
+  [RPC_CHANNELS.tasks.GENERATE]: args => folderValue(record(args[1]).cwd),
   [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
   // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation
   [RPC_CHANNELS.tasks.CREATE]: args => {

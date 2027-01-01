@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -276,6 +276,24 @@ describe('status, staging and commits', () => {
     writeFileSync(join(dir, 'b [glob].txt'), 'two\n')
     expect(await fileDiff(dir, 'b [glob].txt', false)).toEqual({ path: 'b [glob].txt', original: '', modified: 'two\n' })
     expect(await fileDiff(dir, 'b [glob].txt', true)).toEqual({ path: 'b [glob].txt', original: '', modified: '' })
+  })
+
+  it.skipIf(process.platform === 'win32')('shows of a link where it leads, as Git does, and never a file behind one', async () => {
+    const dir = freshRepo('links')
+    const elsewhere = freshRepo('links-elsewhere')
+    writeFileSync(join(elsewhere, 'secret.txt'), 'kept elsewhere\n')
+    writeFileSync(join(dir, 'a.txt'), 'here\n')
+    symlinkSync(join(elsewhere, 'secret.txt'), join(dir, 'link.txt'))
+    symlinkSync(elsewhere, join(dir, 'folder'))
+    symlinkSync('a.txt', join(dir, 'own.txt'))
+    expect(await fileDiff(dir, 'link.txt', false)).toEqual({ path: 'link.txt', original: '', modified: join(elsewhere, 'secret.txt') })
+    expect(await fileDiff(dir, 'own.txt', false)).toEqual({ path: 'own.txt', original: '', modified: 'a.txt' })
+    // through a folder that is a link: no file of this repository
+    expect(await fileDiff(dir, 'folder/secret.txt', false)).toEqual({ path: 'folder/secret.txt', original: '', modified: '' })
+    // committed, it is the same text on both sides
+    sh(dir, 'add', '.')
+    sh(dir, 'commit', '-q', '-m', 'feat: links')
+    expect(await fileDiff(dir, 'link.txt', false)).toEqual({ path: 'link.txt', original: join(elsewhere, 'secret.txt'), modified: join(elsewhere, 'secret.txt') })
   })
 
   it('shows renames with their old name, and flags binary files', async () => {

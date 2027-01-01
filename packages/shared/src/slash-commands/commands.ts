@@ -25,7 +25,7 @@
  * Node-only (reads files). Parsed files are cached by inode, size and modification time.
  */
 
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, type Stats } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, type Stats } from '../utils/guarded-fs.ts';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { placeOutsideProject } from '../config/project-boundary.ts';

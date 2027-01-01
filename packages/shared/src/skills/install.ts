@@ -6,7 +6,7 @@
  * {workspace}/skills/.security-scans.json (see scans.ts).
  */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from '../utils/guarded-fs.ts';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';

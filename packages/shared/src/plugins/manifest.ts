@@ -6,7 +6,7 @@
  * workspace, so the skills loader can use it without an import cycle.
  */
 
-import { existsSync, readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
 import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';

@@ -12,7 +12,7 @@
  * Node only.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { SPEC_AUDIT_SCRIPT_PLACEHOLDER } from './prompts/spec-architect-prompt.ts';

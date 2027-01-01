@@ -2,7 +2,7 @@
  * Reads ignore files. Imports nothing from the app, because the checker of the Pi agent subprocess uses it too.
  */
 
-import { readFileSync, statSync, type Stats } from 'node:fs';
+import { readFileSync, statSync, type Stats } from '../utils/guarded-fs.ts';
 
 interface CachedFile {
   mtimeMs: number;

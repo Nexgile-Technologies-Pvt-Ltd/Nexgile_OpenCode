@@ -6,7 +6,7 @@
  *
  * It is a list of what is allowed: a path that nothing here recognises is outside.
  */
-import { realpathSync } from 'node:fs';
+import { realpathSync } from '../utils/guarded-fs.ts';
 import * as nodePath from 'node:path';
 
 export interface AgentReadScope {

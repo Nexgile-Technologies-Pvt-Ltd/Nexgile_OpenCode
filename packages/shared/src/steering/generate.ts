@@ -15,7 +15,7 @@
  * All three files use `inclusion: always`.
  */
 
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, extname, join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { getProjectSteeringDir } from '../nexgile-project/paths.ts';

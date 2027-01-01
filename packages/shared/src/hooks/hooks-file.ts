@@ -31,7 +31,8 @@
  *   spec task or a new chat.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { stripJsonComments } from '../keybindings/format.ts';

@@ -4,7 +4,7 @@
  * folders, plus the agent-maintained folder instructions file.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join, resolve, sep } from 'path';
 import { homedir } from 'os';
 import { getGlobalNexgileDir, getGlobalSteeringDir, getProjectSteeringDir } from '../nexgile-project/paths.ts';

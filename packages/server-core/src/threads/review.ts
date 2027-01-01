@@ -13,11 +13,11 @@
  * - **Compared with** a branch: from where the thread's work and that branch last met.
  */
 
-import { existsSync, mkdirSync, lstatSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, lstatSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { realpathSync } from 'node:fs'
+import { realpathSync } from '@nexgile/shared/utils/guarded-fs'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { threadIdKey } from '@nexgile/shared/threads/worktrees'

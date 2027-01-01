@@ -4,7 +4,7 @@
  */
 
 import { currentSkillsPolicy } from './policy-state.ts';
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import { getSkillListBudget, getSkillShellEnabled, getSkillSuggestionsEnabled } from '../config/storage/preferences.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';

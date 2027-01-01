@@ -8,7 +8,7 @@
  * that the person typed is ever written over: where the editor and a command of the agent changed the same file, the editor's text stays as it is.
  */
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, stat } from '../../utils/guarded-fs-promises.ts'
 import { basename } from 'node:path'
 import { readTextBytes } from '../../utils/text-file.ts'
 
