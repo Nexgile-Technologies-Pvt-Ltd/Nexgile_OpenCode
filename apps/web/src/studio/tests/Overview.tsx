@@ -1,7 +1,8 @@
 /** All tests of a project at a glance (EVL-4): those of the package, the sets of settled cases, and what no test touches. */
-import { lazy, Suspense, useState, type RefObject } from 'react'
+import { Suspense, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioTests, StudioTestsMade, StudioTestSet } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -16,8 +17,8 @@ import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { Untouched } from './Untouched'
 
-const FitHint = lazy(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })))
-const Trend = lazy(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
+const FitHint = lazyPart(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })), { isQuiet: true })
+const Trend = lazyPart(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
 
 interface OverviewProps {
   client: StudioClient

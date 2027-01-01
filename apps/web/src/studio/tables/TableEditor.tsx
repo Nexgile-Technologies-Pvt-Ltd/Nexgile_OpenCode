@@ -2,13 +2,14 @@
  * One decision table (STU-9, docs/agents/decision-tables.md): the grid, what is said about it, "Try it", and the bar that saves it as a new
  * version of the project.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FileUp, FlaskConical, Plus, Redo2, Rows3, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
 import { addColumn, besideBasis, changeColumn, choiceOf, changeFits, changeWhole, clarified, goesByPlace, isOfNumbers, looked, partId, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, writeSheetHtml, type BothChanged, type KeptRow, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
+import { fetchCode, isLoadFailure, lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDateTime, formatList } from '../../format'
 import { copyTable } from '../../specs/components/copy-text'
 import { useScrollStop } from '../../specs/components/scroll-stop'
@@ -62,7 +63,7 @@ import { WaysPanel } from './WaysPanel'
 import { WholeDialog } from './WholeDialog'
 
 /** It comes when somebody asks for it: most people never do. */
-const TakeInDialog = lazy(() => import('./variants/TakeInDialog').then((all) => ({ default: all.TakeInDialog })))
+const TakeInDialog = lazyPart(() => import('./variants/TakeInDialog').then((all) => ({ default: all.TakeInDialog })))
 
 const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
 const NONE_DECIDED: ReadonlySet<string> = new Set()
@@ -283,10 +284,15 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     const { base, draft: shown } = store.getSnapshot()
     const { table: whole } = readDraft(base.rule, shown, { work: 0 })
     if (!whole) return setTold(t('studio.tables.dmn.told.mistakes'))
-    const { writeDmn } = await import('@nexgile/agent-spec/dmn')
-    const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
-    saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
-    setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
+    try {
+      const { writeDmn } = await fetchCode(() => import('@nexgile/agent-spec/dmn'))
+      const { text, formulas } = writeDmn({ ...base.rule, ...sidesOf(base.rule, shown), table: whole })
+      saveAs(new Blob([text], { type: 'application/xml' }), `${base.rule.id}.dmn`)
+      setTold(formulas.length === 0 ? t('studio.tables.dmn.told.saved') : t('studio.tables.dmn.told.formulas', { count: formulas.length }))
+    } catch (error) {
+      if (!isLoadFailure(error)) throw error
+      setTold(t('studio.tables.dmn.told.notSaved'))
+    }
   }
   /** Without Ctrl+V. The browser may ask the person first. */
   const pasteHere = async () => {

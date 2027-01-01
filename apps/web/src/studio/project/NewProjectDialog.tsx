@@ -1,7 +1,8 @@
 /** Makes a project: its name, and what it begins with, which is nothing, a template (STU-4, TMS-2) or a file (FLW-8). */
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind, type StudioTextInfo } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -26,7 +27,7 @@ import { nameOf } from './name'
 import type { FileToBeginWith } from '../as-file/FileBeginning'
 
 /** Few projects begin with a file, so its readers are loaded when somebody asks for them. */
-const FileBeginning = lazy(() => import('../as-file/FileBeginning').then(({ FileBeginning: choice }) => ({ default: choice })))
+const FileBeginning = lazyPart(() => import('../as-file/FileBeginning').then(({ FileBeginning: choice }) => ({ default: choice })))
 
 const OPTION = 'flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-label-sm hover:bg-fill-hover has-checked:border-accent has-checked:bg-fill-selected has-focus-visible:ring-2 has-focus-visible:ring-accent'
 

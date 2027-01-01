@@ -1,8 +1,9 @@
 /** Above a project (#1771): shared texts that it has in an older version. Nothing changes before a person takes the newer one. */
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { Suspense, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScrollText } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -10,7 +11,7 @@ import { useRead } from '../changes/use-read'
 import { useLibraryWords } from './library-words'
 import type { ProjectTextsProps } from './ProjectTextsDialog'
 
-const ProjectTextsDialog = lazy(() => import('./ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
+const ProjectTextsDialog = lazyPart(() => import('./ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
 /** Texts whose names stand in the note. */
 const NAMED = 3
 

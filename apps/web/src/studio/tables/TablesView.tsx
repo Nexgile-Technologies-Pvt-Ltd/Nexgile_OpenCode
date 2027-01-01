@@ -1,6 +1,7 @@
 /** The decision tables of a project (STU-9): a list of the rules that decide with one, and the table that the address names. */
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { EmptyState } from '../EmptyState'
 import { PAGE_STACK } from '../layout'
 import { ArrowLeft, FileInput, Library, Plus, Table2, TriangleAlert } from 'lucide-react'
@@ -28,8 +29,8 @@ import { useMapStates } from './use-map-states'
 import type { KeptTable } from './table-store'
 
 /** Few projects have such a file, so its reader is loaded when somebody asks for it. */
-const DmnDialog = lazy(() => import('./DmnDialog').then(({ DmnDialog: dialog }) => ({ default: dialog })))
-const ChooseDialog = lazy(() => import('../table-library/ChooseDialog').then(({ ChooseDialog: dialog }) => ({ default: dialog })))
+const DmnDialog = lazyPart(() => import('./DmnDialog').then(({ DmnDialog: dialog }) => ({ default: dialog })))
+const ChooseDialog = lazyPart(() => import('../table-library/ChooseDialog').then(({ ChooseDialog: dialog }) => ({ default: dialog })))
 
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()

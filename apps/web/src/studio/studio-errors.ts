@@ -4,6 +4,7 @@
  */
 import type { StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { isLoadFailure } from '@nexgile/ui/lazy-part'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 import { writtenMeanwhile } from './opened'
 
@@ -78,6 +79,8 @@ const WORDS_SHOWN = 200
 
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
+  // the code of a part of the page did not come: a file of it is read there, or made
+  if (isLoadFailure(error)) return { key: 'crash.partNotLoaded' }
   const code = codeOf(error)
   const status = statusOf(error)
   if (code === 'feature_disabled') return { key: 'web.flags.disabled', switchedOff: true }

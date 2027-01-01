@@ -40,6 +40,13 @@ describe('lazyPart', () => {
     expect(page).toContain(i18n.t('crash.reload'))
   })
 
+  it('says nothing in the place of a note that did not arrive', async () => {
+    const Note = lazyPart<React.ComponentType>(gone, { isQuiet: true })
+    const page = await html(<div>the project<Note /></div>)
+    expect(page).toContain('the project')
+    expect(page).not.toContain(i18n.t('crash.partNotLoadedTitle'))
+  })
+
   it('leaves an error of the part\'s own code to the app', async () => {
     const Part = lazyPart<React.ComponentType>(() => Promise.reject(new Error('x is not a function')))
     expect(await html(<Part />)).not.toContain(i18n.t('crash.partNotLoadedTitle'))

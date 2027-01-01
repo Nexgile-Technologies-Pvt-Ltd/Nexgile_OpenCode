@@ -2,8 +2,9 @@
  * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -49,13 +50,13 @@ import { TogetherPage } from './TogetherPage'
 import { useReview } from './use-review'
 
 /** Read when somebody opens it: most people never take in a service. */
-const ServicePage = lazy(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
+const ServicePage = lazyCode(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
 
-const TextsPage = lazy(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
+const TextsPage = lazyCode(() => import('./texts/TextsPage').then(({ TextsPage: page }) => ({ default: page })))
 
-const ContentPage = lazy(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
+const ContentPage = lazyCode(() => import('./content/ContentPage').then(({ ContentPage: page }) => ({ default: page })))
 
-const DatabasePage = lazy(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
+const DatabasePage = lazyCode(() => import('./questions/DatabasePage').then(({ DatabasePage: page }) => ({ default: page })))
 
 const BUTTON_LINK = 'inline-flex min-h-8 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-label-sm font-medium text-foreground shadow-lift-1 hover:bg-fill-hover'
 

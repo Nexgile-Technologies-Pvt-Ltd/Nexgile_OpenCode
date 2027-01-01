@@ -1,15 +1,16 @@
 /** One file in a small editor on a page that is about something else, such as the script of a step or the program of a judge: the text, its keys as buttons, and below it what the check says. */
-import { forwardRef, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { forwardRef, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { Undecided } from '@nexgile/agent-spec/merge'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { FOCUS, LINK, Reading } from '../changes/parts'
 import type { EditorHandle, EditorPlace } from './Editor'
 import type { HintsSource } from './editor-hints'
 import { EditorTools } from './EditorTools'
 import { keepTabMoves, tabMoves } from './tab-moves'
 
-const Editor = lazy(() => import('./Editor').then(({ Editor: editor }) => ({ default: editor })))
+const Editor = lazyPart(() => import('./Editor').then(({ Editor: editor }) => ({ default: editor })))
 
 const NO_PLACES: readonly Undecided[] = []
 const START: EditorPlace = { line: 1, column: 1, canUndo: false, canRedo: false }

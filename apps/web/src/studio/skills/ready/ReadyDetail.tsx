@@ -1,10 +1,11 @@
 /** One ready skill (BLD-6): when it is needed, what is in it, what it needs and how its ten cases ended, with the way to try it, to take it, and to a newer version of a copy. */
-import { lazy, Suspense, useCallback, useId, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText } from 'lucide-react'
 import { SKILL_TEXT } from '@nexgile/agent-spec/skills'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioReadyPlace, StudioReadySkill, StudioReadySkillOne } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDay, formatNumber } from '../../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -23,7 +24,7 @@ import { skillProblem } from '../skill-words'
 import { Words } from '../Words'
 import { besideText, LANGUAGE, measuredWords, needsWords, ownWords, type ReadyLanguage } from './ready-words'
 
-const TakeDialog = lazy(() => import('./TakeDialog').then(({ TakeDialog: dialog }) => ({ default: dialog })))
+const TakeDialog = lazyPart(() => import('./TakeDialog').then(({ TakeDialog: dialog }) => ({ default: dialog })))
 
 const LINK_BUTTON = `${SECONDARY_BUTTON_CLASS} inline-flex items-center`
 const Row = ({ name, title, children }: { name: string; title: string; children: ReactNode }) => (

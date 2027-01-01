@@ -2,10 +2,11 @@
  * The library of skills, `/o/:orgSlug/studio/skills` (LIB-2, docs/agents/skills.md): how something is done in the company, written once. The
  * list stands beside the skill that is open. On a narrow page, each of them has the page for itself.
  */
-import { lazy, Suspense, useCallback, useRef, useState } from 'react'
+import { Suspense, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpFromLine, GitBranch, Plus, Search, Sparkles } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioSkillInfo, type StudioSkillList } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -31,8 +32,8 @@ import { SkillTabs } from './from/SkillTabs'
 import { SkillTable } from './SkillTable'
 import { SkillView } from './SkillView'
 
-const ZipDialog = lazy(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
-const GitDialog = lazy(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
+const ZipDialog = lazyPart(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
+const GitDialog = lazyPart(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
 
 /** What somebody else writes or approves shows without a reload. */
 const REFRESH_MS = 30_000

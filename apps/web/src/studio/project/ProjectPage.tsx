@@ -3,9 +3,10 @@
  * the address names (`views.ts`). When somebody saves a newer version, the page has it as soon as the person comes back to the window, and
  * a view that is live has it after a few seconds.
  */
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -42,12 +43,12 @@ import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
 
 /** Read after the project: most projects have nothing to say there, and no lock. */
-const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })))
-const LockBanner = lazy(() => import('../locks/LockBanner'))
-const ProtectedNote = lazy(() => import('../branches/ProtectedNote'))
-const BranchSwitch = lazy(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
-const ReadyNote = lazy(() => import('../skills/ready/ReadyNote').then(({ ReadyNote: note }) => ({ default: note })))
-const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
+const OriginNote = lazyPart(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })), { isQuiet: true })
+const LockBanner = lazyPart(() => import('../locks/LockBanner'))
+const ProtectedNote = lazyPart(() => import('../branches/ProtectedNote'))
+const BranchSwitch = lazyPart(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
+const ReadyNote = lazyPart(() => import('../skills/ready/ReadyNote').then(({ ReadyNote: note }) => ({ default: note })), { isQuiet: true })
+const TextsNote = lazyPart(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })), { isQuiet: true })
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 

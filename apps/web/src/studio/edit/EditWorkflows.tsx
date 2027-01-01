@@ -4,7 +4,7 @@
  *
  * The address keeps what is open (`?workflow=&step=&thing=`), so a link and the way back open it again.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
@@ -16,6 +16,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
 import { nameOfStep, pictureOf, type PictureStep } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -76,10 +77,10 @@ import { useOtherTitles } from '../others/use-others'
 import { useEditing } from './use-editing'
 
 // The catalogue comes along only for whoever opens it
-const ReadyDialog = lazy(() => import('../ready/ReadyDialog').then(({ ReadyDialog: dialog }) => ({ default: dialog })))
-const NewTemplateDialog = lazy(() => import('./NewTemplateDialog').then(({ NewTemplateDialog: dialog }) => ({ default: dialog })))
-const OwnFieldsDialog = lazy(() => import('../ready/OwnFieldsDialog').then(({ OwnFieldsDialog: dialog }) => ({ default: dialog })))
-const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewConnection: dialog }) => ({ default: dialog })))
+const ReadyDialog = lazyPart(() => import('../ready/ReadyDialog').then(({ ReadyDialog: dialog }) => ({ default: dialog })))
+const NewTemplateDialog = lazyPart(() => import('./NewTemplateDialog').then(({ NewTemplateDialog: dialog }) => ({ default: dialog })))
+const OwnFieldsDialog = lazyPart(() => import('../ready/OwnFieldsDialog').then(({ OwnFieldsDialog: dialog }) => ({ default: dialog })))
+const NewConnection = lazyPart(() => import('../ready/NewConnection').then(({ NewConnection: dialog }) => ({ default: dialog })))
 
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 

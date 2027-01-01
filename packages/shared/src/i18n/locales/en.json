@@ -68020,6 +68020,7 @@
   "studio.tables.dmn.told.formulas_one": "Saved as a DMN file. One cell holds a formula that only Studio reads, so another program refuses this file.",
   "studio.tables.dmn.told.formulas_other": "Saved as a DMN file. {{count}} cells hold a formula that only Studio reads, so another program refuses this file.",
   "studio.tables.dmn.told.mistakes": "Correct the cells that are marked first. No file was made.",
+  "studio.tables.dmn.told.notSaved": "No file was made, because a part of this page did not load. Check your connection and press again. If that does not help, save your changes and load the page again.",
   "studio.tables.dmn.told.saved": "Saved as a DMN file.",
   "studio.tables.dmn.variants_one": "One variant.",
   "studio.tables.dmn.variants_other": "{{number}} variants.",

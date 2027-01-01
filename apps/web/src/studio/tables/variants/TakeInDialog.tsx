@@ -24,7 +24,7 @@ const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files'
 /** Whole keys: the build gives the pages of Studio only the texts that their code names. */
 const WHY_KEYS: Readonly<Record<WhyNoSheets, string>> = {
   kind: 'studio.tables.variants.file.why.kind', too_large: 'studio.tables.variants.file.why.too_large', empty: 'studio.ownTables.why.empty', nothing: 'studio.ownTables.why.empty', gone: 'studio.ownTables.why.gone',
-  password: 'studio.ownTables.why.password', too_much: 'studio.ownTables.why.too_much', damaged: 'studio.ownTables.why.damaged',
+  password: 'studio.ownTables.why.password', too_much: 'studio.ownTables.why.too_much', damaged: 'studio.ownTables.why.damaged', not_loaded: 'crash.partNotLoaded',
 }
 const MOST_NAMES = 12
 const MOST_DIFFERENT = 20

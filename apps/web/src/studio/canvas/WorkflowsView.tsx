@@ -2,9 +2,10 @@
  * The workflows of a project as pictures (STU-4). The address keeps the workflow and the step that are open (`?workflow=&step=`), so a
  * link shows the same to everybody, and another view can lead to a step.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -34,8 +35,8 @@ import { usePinMarks } from '../try/Pins'
 import { NEW_CHAT, queryOf } from '../try/place'
 import { usePins } from '../try/use-pins'
 
-const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
-const ModelPage = lazy(() => import('../pick-model/ModelPage'))
+const EditWorkflows = lazyCode(() => import('../edit/EditWorkflows'))
+const ModelPage = lazyCode(() => import('../pick-model/ModelPage'))
 
 /** Who may change the project gets the same picture with the forms (STU-5). The proposal of a model for one of its agents is a page of this step (BLD-2). */
 export default function WorkflowsView(props: ProjectViewProps) {

@@ -12,6 +12,7 @@ import { type SheetWords, titleOrKind } from '@nexgile/agent-picture/sheets/card
 import type { TrySource } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { reasonOf } from '../../../shell/errors'
@@ -27,7 +28,6 @@ import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
 import { useKeptBar } from '../../kept-bar'
 import { activeLanguage } from '../../../format'
-import { lazyPage } from '../../../specs/components/lazy-page'
 import { PageCatch } from '../../../specs/components/PageCatch'
 import { useMedia } from '../../../specs/hooks/use-media'
 import { useOnce } from '../../once'
@@ -480,7 +480,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
 }
 
 /** The pane with its charts and tables: most people who try an agent never open it. */
-const SheetPanel = lazyPage(() => import('./SheetPanel').then((module) => ({ default: module.SheetPanel })))
+const SheetPanel = lazyPart(() => import('./SheetPanel').then((module) => ({ default: module.SheetPanel })))
 const PART = 'text-label font-semibold'
 
 /** What goes to the agent with the next message beside its words: the sheet that is open, and what the person has changed by hand. */
