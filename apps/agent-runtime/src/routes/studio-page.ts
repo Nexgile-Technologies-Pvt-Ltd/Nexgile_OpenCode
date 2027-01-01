@@ -44,6 +44,8 @@ const StudioPage = z.object({
     /** Why Studio does not hear this Runtime any more, such as `runtime_unknown`. Then a new code connects it again. */
     refused: z.string().nullable(),
     clockBehindMs: z.int(),
+    /** Of a Runtime with very many areas Studio hears of the first ones in its settings: of how many, and whether this is one of them. */
+    areas: z.object({ all: z.int(), told: z.int(), isThisOne: z.boolean() }),
   }).nullable(),
   /** The keys that count here, and those that somebody took back. */
   keys: z.array(z.object({
@@ -132,7 +134,7 @@ async function pageFor(runtime: Runtime, area: string, caller: Caller): Promise<
   const offered = link ? await keysOfStudio(list) : []
   return {
     address: settings.studio!.address,
-    connection: link && { name: link.name, organization: link.organization, connectedAt: link.pairedAt, connectedBy: link.pairedBy, heardAt: link.heardAt, refused: link.refused, clockBehindMs: link.clockBehindMs },
+    connection: link && { name: link.name, organization: link.organization, connectedAt: link.pairedAt, connectedBy: link.pairedBy, heardAt: link.heardAt, refused: link.refused, clockBehindMs: link.clockBehindMs, areas: { all: settings.areas.length, told: Math.min(settings.areas.length, STUDIO_LINK_LIMITS.areas), isThisOne: settings.areas.findIndex(({ id }) => id === area) < STUDIO_LINK_LIMITS.areas } },
     keys: [
       ...[...inFile].map(([id, { name, state, valid_until: until }]) => ({ id, name, from: 'file' as const, state: state === 'revoked' ? ('revoked' as const) : until !== undefined && Date.parse(until) <= now ? ('ended' as const) : ('active' as const), until: until ?? null, asked: null, agreed: null, takenBack: null, active: active.get(id) ?? [] })),
       ...ofPage.map(({ signingKey: id, name, asked, agreed, ended }) => ({ id, name, from: 'page' as const, state: ended === null ? ('active' as const) : ('revoked' as const), until: null, asked: step(asked), agreed: step(agreed), takenBack: ended === 'lines_missing' ? null : ended && step(ended), active: ended === null ? (active.get(id) ?? []) : [] })),

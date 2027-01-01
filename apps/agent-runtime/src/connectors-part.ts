@@ -5,7 +5,7 @@
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { mirrorSecret, siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
-import { machineNow } from '@nexgile/agent-runtime/clock'
+import { eachOf, machineNow } from '@nexgile/agent-runtime/clock'
 import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import type { PackagesFrom } from '@nexgile/agent-spec/schema'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
@@ -39,6 +39,7 @@ import { type AreaFeature, hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Environment } from './models-part.ts'
 import { callsAt } from './other-agents-part.ts'
+import { AREAS_AT_ONCE } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 /** The name that a package has in its `connections.yaml`. */
@@ -422,14 +423,14 @@ const MOST_LOOKS = 5
 
 /** Brings the connections of every area to what the settings say. A row that says the same already stays as it is. */
 export async function putConnections(now: ConnectionsNow, { areas, folder }: Pick<Settings, 'areas' | 'folder'>, store: Store, log: Log, at: Date): Promise<void> {
-  for (const { id } of areas) {
+  await eachOf(areas, AREAS_AT_ONCE, async ({ id }) => {
     let gone: string[] | null = null
     for (let look = 1; gone === null; look++) {
       gone = await store.inArea(id, (tx) => putAll(tx, now, { area: id, folder, at, isLast: look === MOST_LOOKS }), 'connections.settings')
       if (gone === null) await now.look()
     }
     if (gone.length > 0) log.warn('connections_removed', { area: id, connections: gone.join(', ') })
-  }
+  })
 }
 
 /** The names of those that are gone. Null: somebody has saved one that is not known here yet. */

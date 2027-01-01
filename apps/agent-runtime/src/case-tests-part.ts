@@ -2,6 +2,7 @@
 import { CaseSetDesk, CaseTestDesk, type CaseTestDeskOptions } from '@nexgile/agent-runtime/case-tests'
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { type PicturesOfCases, StoredCaseFiles } from '@nexgile/agent-runtime/people'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -41,9 +42,10 @@ export function createCaseTests({ settings, areaSettings, files, log, programId,
     onError: (error, { areaId, set, runId }) => log.warn('case_set_not_made', { area: areaId, set, ...(runId !== undefined && { run: runId }), ...errorWords(error) }),
     onMade: ({ set, ...counts }, area) => log.info('case_set_made', { area, set, ...counts }),
   })
+  const where = whereWaits(rest, 'case_sets.where', ['caseSets'])
   const run = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
-      const became = await rest.classes.openOnly([area], () => caseSets.work(area, signal)).catch((error: unknown) => void (signal.aborted || log.warn('case_sets_wait', { area, ...errorWords(error) })))
+      const became = (await where.isIn(area)) && await rest.classes.openOnly([area], () => caseSets.work(area, signal)).catch((error: unknown) => void (signal.aborted || log.warn('case_sets_wait', { area, ...errorWords(error) })))
       if (became !== 'worked') await caseSets.waitFor(area, everyMs, signal)
     }
   }

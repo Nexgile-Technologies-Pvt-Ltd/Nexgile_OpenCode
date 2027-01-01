@@ -582,15 +582,21 @@ export class Installation {
   /** Three people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
   private async people(): Promise<void> {
     const { owner } = this
-    const [at, key] = [new Date(this.now()), `${KEY_START}${newSessionToken()}`]
+    const at = new Date(this.now())
     for (const id of ['otto', 'lea', 'mia']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
     for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead'], ['mia', 'finance-lead']] as const)
       await owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${personId}, ${role}, 'hand', 'load', ${at})`
-    await owner`
-      insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
-      values (${AREA}, 'load', 'load', ${sha256(key)}, ${key.slice(0, 10)}, 'operator', 'otto', ${at}, ${new Date(at.getTime() + 30 * DAY)})`
-    this.useKey(key)
+    this.useKey(await this.keyFor(AREA))
     await this.signInAgain()
+  }
+
+  /** A key for the program that starts the runs of an area. */
+  async keyFor(area: string, id = 'load'): Promise<string> {
+    const [at, key] = [new Date(this.now()), `${KEY_START}${newSessionToken()}`]
+    await this.owner`
+      insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
+      values (${area}, ${id}, ${id}, ${sha256(key)}, ${key.slice(0, 10)}, 'operator', 'otto', ${at}, ${new Date(at.getTime() + 30 * DAY)})`
+    return key
   }
 
   /** The people sign in, or once more after some weeks: a sign-in ends after 30 days. */
@@ -636,25 +642,25 @@ export class Installation {
   }
 
   /** Signs these files, installs them, gives everything in them its access, and activates them: the operator does it. */
-  async release(files: ReadonlyMap<string, Uint8Array>, version = '1.0.0'): Promise<void> {
+  async release(files: ReadonlyMap<string, Uint8Array>, version = '1.0.0', area = AREA): Promise<void> {
     const report = this.options.from?.knowsNoTeams && withoutLaterRules
     const archive = await testRelease(this.key, { files, version, ...(report && { report }), ...(this.ahead > 0 && { signedAt: new Date(this.now()), tested: { madeAt: new Date(this.now()) } }) })
-    const installed = await this.call('operator', 'POST', '/releases', archive)
+    const installed = await this.call('operator', 'POST', '/releases', archive, area)
     if (installed.status !== 201) throw new Error(`The release was not installed: ${JSON.stringify(installed.body)}`)
     const read = readPackage(files)
     if (!read.ok) throw new Error('The package of the load test has mistakes.')
-    await this.giveAccess(read.package.model)
-    const active = await this.call('operator', 'POST', `/releases/${(installed.body as { release: { id: string } }).release.id}/activate`, { reason: 'The load test.' })
+    await this.giveAccess(read.package.model, area)
+    const active = await this.call('operator', 'POST', `/releases/${(installed.body as { release: { id: string } }).release.id}/activate`, { reason: 'The load test.' }, area)
     if (active.status !== 200) throw new Error(`The release was not activated: ${JSON.stringify(active.body)}`)
   }
 
   /** Each agent and each workflow may use every connection that its package names. The program writes it: an older one has other columns. */
-  private async giveAccess({ manifest, agents, workflows, connections }: AgentPackage): Promise<void> {
+  private async giveAccess({ manifest, agents, workflows, connections }: AgentPackage, area: string): Promise<void> {
     const until = new Date(this.now() + 300 * DAY).toISOString().slice(0, 10)
     // a knowledge base says itself which packages may search in it
     const names = Object.fromEntries(Object.entries(connections?.connections ?? {}).filter(([, { kind }]) => kind !== 'knowledge').map(([name]) => [name, name]))
     for (const who of [...Object.keys(agents).map((id) => `agent/${manifest.name}/${id}`), ...Object.keys(workflows).map((id) => `workflow/${manifest.name}/${id}`)]) {
-      const { status, body } = await this.call('operator', 'PUT', `/identities/${who}`, { sponsor: 'otto', until, connections: names })
+      const { status, body } = await this.call('operator', 'PUT', `/identities/${who}`, { sponsor: 'otto', until, connections: names }, area)
       if (status !== 200) throw new Error(`${who} got no access: ${status} ${JSON.stringify(body)}`)
     }
   }

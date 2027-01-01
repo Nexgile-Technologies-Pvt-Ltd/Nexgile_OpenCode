@@ -4,6 +4,7 @@
  */
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { AreaFactId } from '@nexgile/agent-spec/content-rules'
+import { eachOf } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { noteSettingsFile, type Store } from '@nexgile/agent-runtime/store'
@@ -11,6 +12,7 @@ import { AreaProofs, type SettingFacts } from '@nexgile/agent-runtime/studio-lin
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
+import { AREAS_AT_ONCE } from './parts.ts'
 import { isLoopback, type ObjectSettings, type Settings } from './settings.ts'
 
 /** Whether what goes to this address goes over a network without encryption. */
@@ -83,8 +85,8 @@ export async function noteSettingsFiles({ settings, inFile, store, clock, log }:
   const { fileDigest } = settings
   if (fileDigest === null) return
   const ofFile: Settings = { ...settings, areas: settings.areas.map((area) => ({ ...area, features: [...inFile(area.id)] })) }
-  for (const { id, recordDays } of settings.areas) {
-    if (!hasFeature(settings, id, 'organization_rules')) continue
+  await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id, recordDays }) => {
+    if (!hasFeature(settings, id, 'organization_rules')) return
     const numbers: Partial<Record<AreaFactId, number | null>> = { record_days: recordDays, ...factsOfSettings(ofFile, id) }
     const changed = await store.inArea(id, async (tx) => {
       const before = await noteSettingsFile(tx, { digest: fileDigest, numbers })
@@ -94,5 +96,5 @@ export async function noteSettingsFiles({ settings, inFile, store, clock, log }:
       return others
     }, 'settings.file')
     if (changed) log.info('settings_file_is_new', { area: id, changed: changed.join(', ') })
-  }
+  })
 }

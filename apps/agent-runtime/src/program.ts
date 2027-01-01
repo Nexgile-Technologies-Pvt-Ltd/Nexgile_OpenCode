@@ -13,7 +13,7 @@ import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Benches, Clock, ContentPlace, ModelClient, WhyNotTo } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { type ContentPolicy, createContentChecks, forgottenValues, harmDesk, hidesInNames, holdsNotKept, type MeaningFinder, judgedCheck, MOVE_OF_RECORDINGS, processMeaningFinder, rulesOfRelease, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
-import { machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
+import { eachOf, machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
 import { checkKeys } from '@nexgile/agent-runtime/keys'
@@ -117,7 +117,7 @@ import { objectsOf } from './objects-part.ts'
 import { withOwnParts } from './new-parts/now.ts'
 import { onParts } from './new-parts/where-on.ts'
 import { needsMeanings } from './package-rules.ts'
-import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
+import { AREAS_AT_ONCE, startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { PagePieces, type PiecesReader, type ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
 import { createPageReading } from './page-reading/part.ts'
 import { PageReaders } from './page-reading/readers.ts'
@@ -545,9 +545,9 @@ async function putAreas(settings: Settings, fromStart: (area: string) => readonl
   }, 'areas')
   for (const [area, parts] of made) log.info('area_made', { area, parts_from_start: parts.join(', ') })
   if (closed.length > 0) log.warn('areas_closed', { areas: closed.join(', ') })
-  for (const { id, recordDays } of settings.areas) {
+  await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id, recordDays }) => {
     if (await setRecordDays({ store, clock }, id, recordDays)) log.info('record_days_set', { area: id, days: recordDays ?? 'for ever' })
-  }
+  })
   return last
 }
 
@@ -688,7 +688,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { outsidePlaces, part: outsidePlacesPart } = createOutsidePlaces({ settings, areaSettings, above: outsideAbove, secrets, store, clock, network, boxes, log })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes, whyNotTo, outside: outsidePlaces, isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, areaSettings, store, clock, pageKeys: studioTrust, code, inTest: options.inTest, onChange: (area) => {
-      search.ring()
+      search.ring(area)
       lookAtActive(area)
       namesGone.soon(area)
     }, accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)

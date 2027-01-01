@@ -27,6 +27,7 @@ import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
 import { saidProblem } from '../conversations/sentences.ts'
 import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
 import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
 import type { TalkAgent, TalkAnswer, Talks, Turn } from './talks.ts'
@@ -272,6 +273,8 @@ export class ChannelDesk {
         if (did === 0) await pause(this.deps.clock, ms, wakes ? AbortSignal.any([until, woken.signal]) : until).catch(() => {})
       }
     }
+    const where = { events: whereWaits(this.deps, 'channels.events_where', ['channelEvents']), messages: whereWaits(this.deps, 'channels.messages_where', ['channelMessages']), cards: whereWaits(this.deps, 'channels.cards_where', ['channelCards']) }
+    const due = async (list: WhereWaits, areaId: string, work: () => Promise<boolean>, until: AbortSignal): Promise<number> => ((await list.isIn(areaId)) ? this.each(areaId, work, until) : 0)
     // an area can get its first channel while the desk works, and one that has none any more has no work
     const atWork = new Map<string, { ends: AbortController; isOver: Promise<unknown> }>()
     const over: Array<Promise<unknown>> = []
@@ -287,9 +290,9 @@ export class ChannelDesk {
         const ends = new AbortController()
         const until = AbortSignal.any([signal, ends.signal])
         const isOver = Promise.all([
-          again(() => this.each(areaId, () => this.nextEvent(areaId), until), PAUSE_MS, true, until),
-          again(() => this.each(areaId, () => this.nextMessage(areaId, until), until), PAUSE_MS, true, until),
-          again(() => this.each(areaId, () => this.nextCard(areaId), until), PAUSE_MS, true, until),
+          again(() => due(where.events, areaId, () => this.nextEvent(areaId), until), PAUSE_MS, true, until),
+          again(() => due(where.messages, areaId, () => this.nextMessage(areaId, until), until), PAUSE_MS, true, until),
+          again(() => due(where.cards, areaId, () => this.nextCard(areaId), until), PAUSE_MS, true, until),
           again(() => this.keepOrder(areaId).then(() => 0), MINUTE, false, until),
         ])
         atWork.set(areaId, { ends, isOver })

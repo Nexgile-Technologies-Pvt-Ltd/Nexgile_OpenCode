@@ -6,6 +6,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import type { RowsAsked, RunFinder } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { hasFeature } from './features.ts'
 import { errorWords } from './log.ts'
 import { type HearsOfParts, workWhereOn } from './new-parts/where-on.ts'
@@ -57,9 +58,10 @@ export function createRunFiles({ settings, areaSettings, store, clock, conversat
     onError: (error, { areaId, file }) => log.warn('run_file_failed', { area: areaId, file, ...errorWords(error) }),
   })
 
+  const where = whereWaits({ store, clock }, 'run_files.where', ['runFiles'])
   const makeAll = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
-      const became = await runFiles.work(area, signal).catch((error: unknown) => void (signal.aborted || log.warn('run_files_wait', { area, ...errorWords(error) })))
+      const became = (await where.isIn(area)) && await runFiles.work(area, signal).catch((error: unknown) => void (signal.aborted || log.warn('run_files_wait', { area, ...errorWords(error) })))
       if (became !== 'worked') await runFiles.waitFor(area, roundMs, signal)
     }
   }

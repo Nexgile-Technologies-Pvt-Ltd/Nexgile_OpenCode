@@ -2,7 +2,7 @@
 import { all, sqlOf, type AreaTx } from './internal.ts'
 import { type InboxKind, type NoticeKind, type PersonInArea, tellOfAsked } from './inbox.ts'
 
-/** Another text as soon as anybody of the area has other roles, another address, or an account that is turned off or on. */
+/** Another text as soon as anybody of the area has other roles, another address, or an account that is turned off or on. `rolesMarks` asks for that of all areas. */
 export async function rolesMark(tx: AreaTx): Promise<string> {
   const [row] = await sqlOf(tx)<{ mark: string }>`
     select coalesce(md5(string_agg(r.person_id || ' ' || r.role || ' ' || coalesce(address_of(p), ''), chr(10) order by r.person_id, r.role, r.source)), '') as mark
