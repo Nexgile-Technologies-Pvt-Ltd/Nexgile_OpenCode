@@ -155,14 +155,14 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
     {
       key: 'name',
       header: t('web.settings.secrets.name'),
-      className: 'align-top max-sm:w-[38%]',
+      className: 'align-top',
       cell: (one) => {
         const state = stateKey(one.state)
         return (
           <span className="flex min-w-0 flex-col gap-0.5" data-personal-secret={one.name} data-state={one.state}>
             <SecretName name={one.name} className="font-medium" />
             {state && <span className="text-destructive">{t(state)}</span>}
-            <span className="text-secondary @lg:hidden"><Age one={one} /></span>
+            <span className="flex min-w-0 flex-col gap-0.5 @lg:hidden"><Whose person={one.person} /><span className="text-secondary"><Age one={one} /></span></span>
           </span>
         )
       },
@@ -170,8 +170,9 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
     {
       key: 'person',
       header: t('web.settings.ownSecrets.person'),
+      wideOnly: 'small-table',
       className: 'align-top',
-      cell: ({ person }) => <span className="flex min-w-0 flex-col gap-0.5"><bdi className="wrap-anywhere">{person.name || person.email}</bdi>{person.name && <span className="text-secondary wrap-anywhere">{withBreaks(person.email)}</span>}</span>,
+      cell: ({ person }) => <span className="flex min-w-0 flex-col gap-0.5"><Whose person={person} /></span>,
     },
     { key: 'for', header: t('web.ownSecrets.for'), wideOnly: 'table', className: 'align-top', cell: (one) => (one.everywhere ? t('web.ownSecrets.everywhere') : t('web.settings.ownSecrets.some', { count: one.workspaces + one.repositories, number: formatNumber(one.workspaces + one.repositories) })) },
     { key: 'age', header: t('web.settings.ownSecrets.age'), wideOnly: 'small-table', className: 'align-top', cell: (one) => <Age one={one} /> },
@@ -231,6 +232,10 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
       )}
     </div>
   )
+}
+
+function Whose({ person }: { person: PersonalSecretOfPerson['person'] }) {
+  return <><bdi className="wrap-anywhere">{person.name || person.email}</bdi>{person.name && <span className="text-secondary wrap-anywhere">{withBreaks(person.email)}</span>}</>
 }
 
 function Day({ at }: { at: string }) {
