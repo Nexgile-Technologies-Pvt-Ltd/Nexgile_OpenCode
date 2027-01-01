@@ -174,6 +174,9 @@ rates: { object: rate }                                     # an amount in dolla
   orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
   lines never counts three times.
 - **`count()` counts things.** A claim with three letters is one claim.
+- **Who did something counts once.** `count_different(customer_no)` over the customer, with `where: order.state != "cancelled"` or with `day: order.ordered_on`, counts the customers
+  with such an order: each of them once, however many orders there are, and also when a customer has an old and a new number. The same holds for `min` and `max`. A sum of a field
+  of the customer is refused there, because it would count once for each order.
 - **`where` holds for every number in the formula.** What it names has to be something that each of them leads to.
 - **Each number has its own day.** "Claims for each 1,000 orders by month" takes the claims that were written and the orders that were placed in the same month.
   A month begins by a clock, so sources that hold times need the same `time_zone`. When one of them says another one, or none, there are no months, and the answer says which

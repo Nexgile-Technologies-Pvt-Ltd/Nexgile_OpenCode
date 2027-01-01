@@ -96,6 +96,27 @@ describe('a number over a thing', () => {
     expect(wrong(over('order', 'sum(shipping)', { where: 'order_line.product_no == "20"' }))).toEqual(['formula: One row of "Orders" can have several of "Order lines", so it would count once for each of them. So "sum" cannot be worked out with fields of both.'])
     expect(wrong(over('order', 'sum(shipping)', { where: 'target.region == "North"' }))).toEqual(['formula: No link of the map leads from "Orders" to "Targets". Draw one. So "sum" cannot be worked out with fields of both.'])
   })
+  test('counts the different customers with an order that was not cancelled, each of them once however many orders there are', () => {
+    const parts = (formula: string, more: Parameters<typeof number>[1]) => right(over('customer', formula, more)).parts
+    const sold = { where: 'order.state != "cancelled"' }
+    expect(parts('count_different(buyer_no)', { ...sold, day: 'order.ordered_on' })).toEqual([['p0', 'order', 'count_different(buyer.buyer_no)', '(order.state != "cancelled")', 'order.ordered_on']])
+    // the day alone says it too, and so does a line of an order
+    expect(parts('count_different(buyer_no)', { where: 'not is_test', day: 'order.ordered_on' })).toEqual([['p0', 'order', 'count_different(buyer.buyer_no)', 'not account.is_test', 'order.ordered_on']])
+    expect(parts('count_different(region)', { where: 'order.channel == "web" and order_line.pieces > 1' })).toEqual([['p0', 'order-line', 'count_different(account.region)', '((order.channel == "web") and (order-line.pieces > 1))', null]])
+    expect(parts('max(credit)', { ...sold, unit: 'EUR' })).toEqual([['p0', 'order', 'max(buyer.credit)', '(order.state != "cancelled")', null]])
+    // what is added up would count once for each order, and nothing leads to an order and a claim at once
+    for (const formula of ['sum(credit)', 'average(credit)']) expect(wrong(over('customer', formula, { ...sold, unit: 'EUR' }))[0]).toStartWith('formula: One row of "Buyers" can have several of "Orders", so it would count once for each of them.')
+    expect(wrong(over('customer', 'count_different(buyer_no)', { where: 'order.channel == "web" and target.region == "North"' }))[0]).toStartWith('formula: One row of "Buyers" can have several of "Orders"')
+    // without a word about an order it goes over the customers, as it always did
+    expect(parts('count_different(buyer_no)', { where: 'not is_test' })).toEqual([['p0', 'account', 'count_different(buyer.buyer_no)', 'not account.is_test', null]])
+  })
+  test('asks the one letter that counts for a claim when it counts customers by their claims', () => {
+    const map = mapWith(over('customer', 'count_different(account_no)', { where: 'claim.reason == "late"', day: 'claim.written_at' }))
+    map.things.claim = thing('claim', { support: { object: 'letter', key: 'claim_no', first_by: 'written_at' } })
+    const { number: one, problems } = checkAcross('mine', map)
+    expect(problems).toEqual([])
+    expect(shown(one!).parts).toEqual([['p0', 'letter, each claim once', 'count_different(account.account_no)', '(letter.reason == "late")', 'letter.written_at']])
+  })
   test('does not touch what agents may not use or are not asked about', () => {
     expect(wrong(over('customer', 'count_different(note)'))).toEqual(['formula: Agents may never use "note", so no number is made of it. Say in its table what they may do ("agents_may"), or take another column.'])
     const map = mapWith(over('order', 'sum(shipping)'))

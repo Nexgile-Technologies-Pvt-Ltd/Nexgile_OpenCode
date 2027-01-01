@@ -400,7 +400,7 @@ class Across {
     const bases = new Map<string, { object: string; once: string | undefined; calls: Expr[]; places: Expr[] }>()
     const placed = new Map<Expr, Expr>()
     for (const call of calls) {
-      const found = this.baseOf(call, thing, where, fields)
+      const found = this.baseOf(call, thing, where, fields, day)
       if (found === null) return null
       const key = `${found.object}\n${found.once ?? ''}`
       const group = bases.get(key) ?? { object: found.object, once: found.once, calls: [], places: [] }
@@ -416,9 +416,10 @@ class Across {
 
   /**
    * The table through whose rows a function goes: the one that has its amount, and for `count()` the part of the thing that leads. A value that counts
-   * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first.
+   * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first,
+   * and at last in those of a condition or of the day: the different customers with an order, each of them once.
    */
-  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>): { object: string; call: Expr; once?: string } | null {
+  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>, day: FieldAt | null): { object: string; call: Expr; once?: string } | null {
     const at = (expr: Expr | undefined | null): string[] => (expr ? [...new Set([...partsOf(expr)].flatMap((part) => { const name = columnOf(part); return name === null ? [] : [fields.get(name)?.object ?? '']  }))].filter((one) => one !== '') : [])
     if (call.name === 'count') {
       const part = thing.in[leadingPart(thing)]!
@@ -439,19 +440,28 @@ class Across {
       const [name] = key as [string]
       return { object: part.object, call: { ...call, name: 'count_different', args: [{ kind: 'reference', reference: { root: 'row', path: [part.object, name] }, from: call.from, to: call.to }, ...call.args] } }
     }
-    const over = overOf(fields.values())
+    const over = new Map([...overOf(day === null ? [] : [day]), ...overOf(fields.values())])
     const leads = (from: string, to: string): boolean => isWay(this.reach.to(from, to, over.get(to)))
     const mine = at(call.args[0])
     const needs = [...new Set([...mine, ...at(call.args[1]), ...at(where)])]
     const first = own(this.map.objects, thing.in[leadingPart(thing)]!.object)
     const isSameTwice = call.name === 'count_different' || call.name === 'min' || call.name === 'max'
-    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return { object: first.id, call, ...this.onceOf(first.id, thing.id) }
+    const besides = (): { object: string; call: Expr; once?: string } | null => {
+      const all = [...new Set([...needs, ...(day === null ? [] : [day.object])])]
+      const object = isSameTwice ? all.find((one) => all.every((other) => leads(one, other))) : undefined
+      return object === undefined ? null : { object, call, ...this.onceOf(object, over.get(object)) }
+    }
+    /** With a day to which its rows do not lead it is none, and then the rows that have the day can be. */
+    const orWithDay = (one: { object: string; call: Expr; once?: string }) => (day === null || leads(one.object, day.object) ? one : besides() ?? one)
+    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return orWithDay({ object: first.id, call, ...this.onceOf(first.id, thing.id) })
     const fits = mine.filter((object) => needs.every((other) => leads(object, other)))
     if (fits.length > 0) {
       const [object] = fits as [string]
       const named = [...partsOf(call.args[0]!)].flatMap((part) => fields.get(columnOf(part) ?? '') ?? []).find((one) => one.object === object && one.over !== undefined)
-      return { object, call, ...this.onceOf(object, named?.over) }
+      return orWithDay({ object, call, ...this.onceOf(object, named?.over) })
     }
+    const beside = besides()
+    if (beside !== null) return beside
     const [amount] = mine as [string]
     const other = needs.find((one) => !mine.some((object) => leads(object, one))) ?? needs.find((one) => one !== amount)!
     return this.say(['formula'], 'not_allowed', `${this.whyNot(amount, other, over.get(other))} So "${call.name}" cannot be worked out with fields of both.`, call)

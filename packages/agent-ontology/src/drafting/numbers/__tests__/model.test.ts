@@ -85,6 +85,62 @@ describe('what code takes of the answer', () => {
     expect(one({ title: 'Pupils', formula: 'count_different(pupil.c_no)', where: 'not pupil.left' }, own).said).toEqual({ thing: 'lesson', formula: 'count_different(pupil.pupil_no)', where: 'not pupil.left' })
     expect(one({ over: 'pupil', title: 'Contacts', formula: 'count_different(c_no)' }, own).said.formula).toBe('count_different(c_no)')
   })
+  describe('where the lessons are a table and no thing', () => {
+    const pupils = (more: object = {}) => byId(MapThingSchema, [{ id: 'pupil', title: 'Pupil', leading: 'crm', in: { crm: { object: 'contact', key: 'c_no' }, school: { object: 'pupil-record', key: 'pupil_no', ...more } } }])
+    const school = (more: object = {}) => ({ given: { ...given, map: { ...map, objects: { ...map.objects, ...byId(ObjectSchema, [object('contact', 'Contact', ['c_no'], { c_no: key, left: mark }), object('pupil-record', 'Pupils', ['pupil_no'], { pupil_no: key, guest: mark, now: key })]) }, things: pupils(more) } } })
+    const counted = (number: object, own = school()) => one({ over: 'lesson', title: 'Pupils', ...number }, own).said
+    test('the different pupils with a lesson that took place are each counted once, over the lessons', () => {
+      expect(counted({ formula: 'count_different(pupil.c_no)', where: 'state != "C" and not pupil.left' })).toEqual({ thing: 'pupil', formula: 'count_different(pupil_no)', where: 'ustd.ST != "C" and not left' })
+      expect(counted({ formula: 'count_different(pupil.c_no)', where: 'not pupil.left', day: 'held_on' })).toEqual({ thing: 'pupil', formula: 'count_different(pupil_no)', where: 'not left', day: 'ustd.DAT' })
+    })
+    test('where nothing in it speaks of a lesson, it says so: otherwise everybody would count, also without one', () => {
+      expect(counted({ formula: 'count_different(pupil.c_no)', where: 'not pupil.left' }).where).toBe('not left and not is_missing(ustd.ID)')
+      expect(counted({ formula: 'count_different(pupil.c_no)' }).where).toBe('not is_missing(ustd.ID)')
+      expect(counted({ formula: 'count_different(pupil.c_no)', where: 'pupil.left or pupil.guest' }).where).toBe('(left or guest) and not is_missing(ustd.ID)')
+      // over the pupils it was never about lessons, and a part of a lesson belongs to one
+      expect(counted({ over: 'pupil', formula: 'count_different(c_no)', where: 'not left' }).where).toBe('not left')
+      expect(counted({ formula: 'count_different(pupil.c_no)', where: 'part_of_a_lesson.pieces > 1' }).where).toBe('part.pieces > 1')
+      // each pupil has one credit, and it does not count once for each lesson
+      expect(problem({ over: 'bill', title: 'Countries', formula: 'sum(pupil.pupil_no)' }, school())).not.toStartWith('taken')
+    })
+    test('a pupil with an old and a new number is one pupil, and where nobody gets a new one the number in the lesson is enough', () => {
+      expect(counted({ formula: 'count_different(pupil)', where: 'state != "C"' })).toEqual({ object: 'ustd', formula: 'count_different(PUP)', where: 'ST != "C"' })
+      const moving = school({ moved_to: 'now' })
+      expect(counted({ formula: 'count_different(pupil)', where: 'state != "C"' }, moving)).toEqual({ thing: 'pupil', formula: 'count_different(pupil_no)', where: 'ustd.ST != "C"' })
+      expect(counted({ formula: 'count_different(pupil)' }, moving).where).toBe('not is_missing(ustd.ID)')
+      // the lessons of each pupil are lessons all the same
+      expect(counted({ title: 'Lessons', formula: 'count()' }, moving)).toEqual({ object: 'ustd', formula: 'count()' })
+    })
+  })
+  describe('by which day on time and late count', () => {
+    const dayOf = (number: object, more: Parameters<typeof one>[1] = {}) => one({ over: 'bill', title: 'Bills paid on time', formula: '100 * count(paid_on <= sent_on) / count()', ...number }, more).said.day ?? null
+    const planned = (number: object, more: Parameters<typeof one>[1] = {}) => one({ title: 'Lessons on time', formula: '100 * count(held_on <= planned_on) / count()', ...number }, more).said.day ?? null
+    const entered = (title: string, sentences: NumbersGiven['sentences'] = SENTENCES) => ({ given: { ...given, sentences, map: { ...map, objects: { ...map.objects, ustd: { ...map.objects.ustd!, fields: { ...map.objects.ustd!.fields, ERD: ObjectSchema.parse({ ...ENTRY, ...object('x', 'x', ['id'], { id: key, ERD: { ...day, title } }) }).fields.ERD! } } } } } })
+    test('it is the day on which it happened, and not the one on which it was entered', () => {
+      for (const formula of ['100 * count(held_on <= planned_on) / count()', '100 * count(held_on > planned_on) / count()', '100 * count(planned_on >= held_on) / count()', 'count(planned_on < held_on)', '100 * count_different(lesson, held_on <= planned_on) / count_different(lesson)', '100 * count(days_between(held_on, planned_on) >= 0) / count()', '100 * count(days_between(planned_on, held_on) > 0) / count()'])
+        expect({ formula, day: planned({ formula: formula.replaceAll('(lesson', '(ID'), day: 'entered_on' }, entered('Entered on')) }).toEqual({ formula, day: 'DAT' })
+      expect(planned({ formula: 'count()', where: 'held_on > planned_on', day: 'entered_on' }, entered('Entered on'))).toBe('DAT')
+      // nobody named one, or one that is none
+      expect([planned({}), planned({ day: 'since' }, entered('Entered on')), planned({ day: 'nothing' })]).toEqual(['DAT', 'DAT', 'DAT'])
+      expect(dayOf({ day: 'lesson.held_on' })).toBe('bill.paid_on')
+    })
+    test('of everything that took place, what took place is what happened', () => {
+      expect(planned({ formula: '100 * count(planned_on <= held_on) / count()', where: 'not is_missing(held_on)', day: 'entered_on' }, entered('Entered on'))).toBe('DAT')
+      expect(planned({ formula: '100 * count(planned_on < held_on) / count()', where: 'not is_missing(held_on) and not is_missing(planned_on)', day: 'entered_on' }, entered('Entered on'))).toBe('DAT')
+    })
+    test('the day for which it was planned, and the day that the company names, stand', () => {
+      expect(planned({ day: 'planned_on' })).toBe('PLN')
+      const says = (text: string, word = 'On time') => entered('Entered on', [...SENTENCES, { id: 's4', word, text, paper: 'handbook.md', dated: null }])
+      expect(planned({ day: 'entered_on' }, says('What was on time goes by the day on which the lesson was entered.'))).toBe('ERD')
+      // a sentence about something else, or one that only calls the rows by their name
+      expect(planned({ day: 'entered_on' }, says('Fees belong to the day on which the lesson was entered.', 'Fees'))).toBe('DAT')
+      expect(planned({ day: 'lesson_day' }, entered('Lesson day', [...SENTENCES, { id: 's4', word: 'On time', text: 'A lesson is on time when it is held on the day for which it was planned, or before.', paper: 'handbook.md', dated: null }]))).toBe('DAT')
+    })
+    test('what compares no two days of one row keeps its day', () => {
+      for (const number of [{ formula: 'count()' }, { formula: '100 * count(state == "C") / count()' }, { formula: 'count()', where: 'days_between(held_on, today()) <= 90 and days_between(held_on, today()) > 1', sentences: ['s2'] }, { formula: 'average(days_between(planned_on, held_on))' }, { formula: 'average(minutes)', where: 'held_on <= planned_on' }, { formula: '100 * count(held_on == planned_on) / count()' }, { formula: '100 * count(teacher.since <= held_on) / count()' }, { formula: 'count(held_on <= planned_on and entered_on >= held_on)' }])
+        expect({ number, day: planned({ title: 'Lessons', day: 'entered_on', ...number }, entered('Entered on')) }).toEqual({ number, day: 'ERD' })
+    })
+  })
   test('an amount in several currencies is added up only with the table of rates, and it says by which day', () => {
     const fees = { title: 'Fees', formula: 'sum(fee)', day: 'held_on', unit: 'EUR' }
     expect(problem(fees)).toContain('"fee" is in several currencies')
@@ -116,6 +172,10 @@ describe('what code takes of the answer', () => {
     expect(problem(bills, { ...own, rates: RATES })).toContain('"s4" says whose day gives the rate: a day of "Lesson", the table "ustd", and not "sent_on" of "bill". Say that column in "day" of "rates"')
     expect(problem({ ...bills, rate_day: 'sent_on', sentences: ['s4'] }, { ...own, rates: RATES })).toContain('"s4" says whose day')
     expect(one(bills, { ...own, rates: { ...RATES, day: 'lesson.held_on' } }).said.rates).toEqual({ object: 'course', day: 'DAT' })
+    // the table can be called "Music lesson", and the sentence speaks of a lesson. Of two that end in this word nobody knows which one is meant
+    const called = (title: string, other = 'Teacher') => ({ given: { ...own.given, map: { ...own.given.map, objects: { ...own.given.map.objects, ustd: { ...map.objects.ustd!, title }, teacher: { ...map.objects.teacher!, title: other } } } } })
+    expect(problem(bills, { ...called('Music lesson'), rates: RATES })).toContain('"s4" says whose day gives the rate: a day of "Music lesson"')
+    expect(one(bills, { ...called('Music lesson', 'Free lesson'), rates: RATES }).said.rates).toEqual({ object: 'course' })
     // the own day of a lesson is a day of the lesson
     expect(one({ title: 'Fees', formula: 'sum(fee)', day: 'held_on', unit: 'EUR' }, { ...own, rates: RATES }).said.rates).toEqual({ object: 'course' })
     // nothing of a thing is said, or nothing of a rate
@@ -157,6 +217,10 @@ describe('what code takes of the answer', () => {
     ['a limit without a question', { formula: 'count(minutes > {limit})' }, '{limit} needs "asks"'],
     ['a limit in quotes', { where: 'state == "{limit}"', asks: { question: 'Which state?', choices: [1, 2] } }, '{limit} stands only in the place of a number'],
   ])('%s is given back with a reason', (_what, number, reason) => { expect(problem(number)).toContain(reason) })
+  test('"is not an empty text" asks whether something is there, also of a day', () => {
+    expect(one({ title: 'Lessons', where: 'held_on != "" and state != "C"' }).said.where).toBe('not is_missing(DAT) and ST != "C"')
+    expect(one({ over: 'bill', title: 'Open bills', formula: 'count(paid_on == " ")', where: 'not (sent_on == "")' }).said).toMatchObject({ formula: 'count(is_missing(paid_on))', where: 'not is_missing(sent_on)' })
+  })
   test('a limit rests on a sentence that the number names and that is about it', () => {
     const active = { title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(held_on, today()) < 90', unit: 'pupils' }
     expect(one({ ...active, sentences: ['s2'] }).said.looks_back).toBe('90 days')
