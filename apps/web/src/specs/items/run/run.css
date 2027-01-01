@@ -296,6 +296,8 @@ button.run-tried-time {
   aspect-ratio: 16 / 9;
 
   & > video, & > a, & img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  /* the line lies on the ground of the film, whatever the picture shows */
+  & > a:focus-visible { padding: .375rem; outline: 3px solid var(--film-text); outline-offset: -3px; }
 }
 .run-film-says {
   display: flex;

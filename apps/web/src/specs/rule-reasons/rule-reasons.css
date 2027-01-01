@@ -64,6 +64,7 @@
 }
 .reasons-table [data-can-open] { cursor: pointer; }
 .reasons-tick { width: 2rem; }
+.reasons-all { display: none; }
 .reasons-tick input { width: 1rem; height: 1rem; vertical-align: middle; accent-color: var(--accent-solid); }
 .reasons-open { display: inline; border-radius: .25rem; text-align: start; overflow-wrap: anywhere; }
 .reasons-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -78,8 +79,12 @@
 
 /* Under this width a row is a card: the rule, its reason below it, and how well it fits */
 @container (max-width: 39.99rem) {
-  .reasons-table, .reasons-table tbody { display: block; }
-  .reasons-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .reasons-table, .reasons-table :is(tbody, thead, thead tr) { display: block; }
+  /* the names of the columns are only heard; the box that chooses all stays above the boxes of the rows, with its words */
+  .reasons-table th:not(.reasons-tick) { position: absolute; width: 1px; min-width: 0; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .reasons-table thead tr:not(:has(.reasons-tick)) { border: 0; }
+  .reasons-table th.reasons-tick { display: block; width: auto; padding: .4375rem 0; }
+  .reasons-all { display: inline; }
   .reasons-table tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .625rem; padding-block: .625rem; }
   .reasons-table tbody tr:not(:has(.reasons-tick)) { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; }
   .reasons-table td { display: block; padding: .0625rem 0; }
