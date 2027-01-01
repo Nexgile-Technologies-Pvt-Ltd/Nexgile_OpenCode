@@ -56,7 +56,7 @@ The program does not start with a name that leads to nothing, and says which one
 
 ## The encryption key
 
-`encryptionKeys` open what the database keeps encrypted: the keys of the cases, the keys of [files](files.md), hidden values, stored secrets, the accounts that people have connected, calls of action workers, messages of chat programs that wait, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
+`encryptionKeys` open what the database keeps encrypted: the keys of the cases, the keys of [files](files.md), hidden values, stored secrets, the accounts that people have connected, calls of action workers, messages of chat programs that wait, sessions and the key for Studio. What people decided on a page about settings, Studio and the [rules of the organization](content-rules.md) is sealed with them, so that nobody changes it in the database unseen. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
 
 1. Make a key of 32 random bytes, and keep it where the others are, apart from the copies of the database:
 
@@ -88,8 +88,8 @@ The program does not start with a name that leads to nothing, and says which one
 
    | It says | What to do |
    | --- | --- |
-   | nothing needs it any more | Take the key out of the settings. Keep it in your key service for as long as you keep copies of the database from its time |
-   | nothing is encrypted with it any more | Leave it in the settings, behind the others. The signatures of the older [lists of the record](record.md) can be checked only with it, and actions of [forgotten cases](record.md#delete-the-personal-data-of-one-case) are known only with it, so that none is done a second time |
+   | nothing needs it any more | Take the key out of the settings, 30 days after step 3 at the earliest: so long a [name of a request](starts.md) from its time (`Idempotency-Key`) is known only with it, and without it the same request would begin a second run. Keep it in your key service for as long as you keep copies of the database from its time |
+   | nothing is encrypted with it any more | Leave it in the settings, behind the others. The signatures of the older [lists of the record](record.md) can be checked only with it. Actions of [forgotten cases](record.md#delete-the-personal-data-of-one-case) are known only with it, so that none is done a second time. And a part of a document or a file with a [class](classes-of-information.md), such as PROTECTED, that somebody pastes elsewhere is known again only with it, for as long as that text is there |
    | opens what is older | Do step 3 again |
    | encrypts nothing yet | A program that works now does not have it. The log of the others names it |
    | is not in the settings, and something needs it | Put it back behind the others |

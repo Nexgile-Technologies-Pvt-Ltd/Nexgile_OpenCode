@@ -11,13 +11,14 @@ import { sameValueKey } from '../content-checks/find.ts'
 import { aboutHiddenValue, NOT_KEPT, openKeptValue } from '../content-checks/stored-hidden-values.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { RecordSeals } from '../document-records/seals.ts'
+import { checkRulesSeal, sealRules } from '../organization-rules/seal.ts'
 import { aboutMarker } from '../knowledge-sources/there.ts'
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeNamed, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdOrganizationRules, holdStudioTrust, type KeyUse, leavePrintsTo, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRulesSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeNamed, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedRules, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -41,6 +42,8 @@ export interface RenewListener {
 }
 
 const AT_ONCE = 500
+/** Each version of the rules of the organisation has its whole file, over which the seal goes. */
+const RULES_AT_ONCE = 20
 
 /** One page of one kind: what it took, where it goes on, and what of it does not open. */
 interface Page<Cursor> {
@@ -140,6 +143,8 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putFileKey),
       anew: (row) => ({ ...row, ...anew(['file', areaId, row.id], row) }),
     })
+    // nobody can make these without the texts. Where the first key has made some too, the others are needed no more
+    await store.inArea(areaId, (tx) => leavePrintsTo(tx, { key: keys.current, keys: others }), 'keys.renew')
     await inArea(areaId, 'setting', (tx, after: number | null) => takeSealedSettings(tx, { ...from, after: after ?? 0 }), {
       cursor: ({ number }) => number, id: ({ name, number }) => `${name}, change ${number}`, put: each(putSettingSeal),
       anew(row) {
@@ -233,6 +238,20 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     for (const row of done) await putTrustSeal(tx, row)
     // all of them at once: there are few
     return { taken: 0, renewed: done.length, after: null, notOpened }
+  }, 'keys.renew'))
+
+  await through<number>(null, 'organization_rules', (after) => store.asAdministrator(async (tx: AdminTx) => {
+    await holdOrganizationRules(tx)
+    const rows = await takeSealedRules(tx, { keys: others, after: after ?? 0, limit: RULES_AT_ONCE })
+    const { anew: done, notOpened } = split(rows, {
+      id: ({ change }) => `change ${change}`,
+      anew(row) {
+        if (checkRulesSeal(keys, row) !== 'right') throw new CannotDecrypt('The Runtime has not made this change')
+        return sealRules(keys, row)
+      },
+    })
+    for (const row of done) await putRulesSeal(tx, row)
+    return { taken: rows.length < RULES_AT_ONCE ? 0 : AT_ONCE, renewed: done.length, after: rows.at(-1)?.change ?? null, notOpened }
   }, 'keys.renew'))
   return renewed
 }

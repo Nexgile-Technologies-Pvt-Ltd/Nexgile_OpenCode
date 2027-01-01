@@ -26,7 +26,7 @@ export interface KeyInUse {
 }
 
 /** What `keys renew` cannot make anew, so it needs its key for good. */
-export const STAYS: readonly KeyNeed[] = ['forgotten_action', 'signed_list']
+export const STAYS: readonly KeyNeed[] = ['forgotten_action', 'class_print', 'signed_list']
 
 export interface KeysOptions {
   store: Store
