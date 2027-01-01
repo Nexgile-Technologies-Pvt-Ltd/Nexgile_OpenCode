@@ -2,7 +2,7 @@
 import { withTextsOf } from '@nexgile/agent-runtime/classes'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { asViewer, getArea, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
+import { asViewer, getArea, hasLeft, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { hasFeature } from '../features.ts'
@@ -132,7 +132,10 @@ async function admitted(route: Route, runtime: Runtime, caller: Caller, area: st
   if (!isOn() && runtime.settings.areas.some(({ id }) => id === area)) await runtime.areaSettings.look().catch(() => {})
   if (isOn()) {
     authorize(route, caller, area)
-    if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    if (route.who.kind !== 'own') return
+    if (!runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    // somebody whose role has ended still reads what is theirs. Somebody of whom an administrator has said that they have left does not
+    if (caller.kind === 'person' && !caller.areas.has(area) && (await runtime.store.asAdministrator((tx) => hasLeft(tx, area, caller.id), 'request.has_left'))) throw noSuchArea()
     return
   }
   authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }), ...('programKey' in route.who && { programKey: route.who.programKey }) } }, caller, area)

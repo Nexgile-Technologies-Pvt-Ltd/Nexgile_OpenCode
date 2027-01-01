@@ -125,6 +125,43 @@ export async function takeEveryRole(tx: AreaTx, personId: string): Promise<Ended
   return all(rows).sort((a, b) => (a.role + a.source < b.role + b.source ? -1 : 1))
 }
 
+/** Somebody of whom an administrator has said that they have left, and who has got no role in the area since. */
+export interface Leaver {
+  personId: string
+  name: string
+  email: string | null
+  leftAt: Date
+  saidBy: string | null
+  saidByName: string | null
+  /** When they were here for the last time, if that was later: then their account at the sign-in service is still open. */
+  seenSince: Date | null
+  /** The place of what was said in the record of the area, for the page after this one. */
+  number: number
+}
+
+/** Who has left, the last one first. */
+export async function listLeavers(tx: AreaTx, { personId, search, before, limit }: { personId?: string; /** A part of the name or of the address, in any letters. */ search?: string; before?: number; limit?: number } = {}): Promise<Leaver[]> {
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<Leaver>`
+    with last as (
+      select distinct on (e.details ->> 'person') e.details ->> 'person' as person, e.number, e.at, e.actor_id, e.details ->> 'hasLeft' = 'true' as has_left from area_events e
+      where e.area_id = ${tx.area} and e.type in ('role.given', 'role.taken') ${personId === undefined ? part`` : part`and e.details ->> 'person' = ${personId}`} order by e.details ->> 'person', e.number desc
+    )
+    select l.person as "personId", p.name, p.email, l.at as "leftAt", l.actor_id as "saidBy", b.name as "saidByName", l.number,
+      case when p.last_seen_at > l.at then p.last_seen_at end as "seenSince"
+    from last l join people p on p.id = l.person left join people b on b.id = l.actor_id
+    where l.has_left and not exists (select from area_events e where e.area_id = ${tx.area} and e.type = 'person.back' and e.details ->> 'person' = l.person and e.number > l.number)
+      ${search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`}
+      ${before === undefined ? part`` : part`and l.number < ${before}`}
+    order by l.number desc limit ${pageSize(limit, 501)}`)
+}
+
+/** Whether this person has left, for whoever says now that they are back: of two who say it at the same moment, one does. */
+export async function holdLeaver(tx: AreaTx, personId: string): Promise<boolean> {
+  await sqlOf(tx)`select id from areas where id = ${tx.area} for no key update`
+  return (await listLeavers(tx, { personId })).length > 0
+}
+
 /**
  * Why somebody has a role no more. `taken`: an administrator took it. `left`: one said that the person has left. `settings`: the settings or the group do not
  * give it any more. `away`: the person was not here for so long that nobody knows their groups. `closed`: the sign-in service has closed the account.
@@ -317,4 +354,11 @@ export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: stri
 export async function countRoles(tx: AreaTx): Promise<Array<{ role: string; people: number }>> {
   return all(await sqlOf(tx)<{ role: string; people: number }>`
     select r.role, count(distinct r.person_id)::int as people from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null group by r.role order by r.role`)
+}
+
+/** The roles that somebody else has in the area. Where a second person has to agree, nobody can when their role is not among them. */
+export async function rolesOfOthers(tx: AreaTx, personId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ role: string }>`
+    select distinct r.role from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null and r.person_id <> ${personId} order by r.role`
+  return rows.map(({ role }) => role)
 }

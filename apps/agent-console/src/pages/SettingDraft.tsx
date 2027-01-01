@@ -5,6 +5,7 @@
 import { type ReactNode, useRef, useState } from 'react'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
+import { NobodyElse } from '../people/NobodyElse.tsx'
 import { areaPath } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
@@ -253,6 +254,11 @@ export function WaitingChange<Value>({ form, isHere, changes }: WaitingProps<Val
           </ReasonDialog>
         </div>
       </Notice>
+      {isMine && (
+        <div className="mt-3 empty:hidden">
+          <NobodyElse area={area} role="administrator" />
+        </div>
+      )}
     </div>
   )
 }

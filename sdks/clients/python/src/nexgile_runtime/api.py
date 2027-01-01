@@ -44,6 +44,7 @@ channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
 people.list GET /api/v1/areas/{area}/people
 people.roles GET /api/v1/areas/{area}/roles
 people.role_times GET /api/v1/areas/{area}/role-times
+people.leavers GET /api/v1/areas/{area}/people-who-left
 access_keys.list GET /api/v1/areas/{area}/access-keys
 identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents

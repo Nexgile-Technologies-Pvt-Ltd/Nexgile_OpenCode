@@ -2,6 +2,7 @@
  * The functions that see all areas. They are the only ones without an area, and `src/store/__tests__/areas.integration.ts` lists
  * each of them: a new one is added there by hand, with its reason.
  */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
@@ -161,6 +162,22 @@ async function endSignInsOf(tx: AdminTx, personId: string, at: Date): Promise<vo
   await sqlOf(tx)`update sign_ins set ended_at = ${at} where person_id = ${personId} and ended_at is null`
 }
 
+/** Signs somebody out everywhere who has left and has no role in any area now: with their sign-in ends what they still listen to. */
+export async function endSignInsOfLeaver(tx: AdminTx, personId: string, at: Date): Promise<void> {
+  const [still] = await sqlOf(tx)`select 1 from area_roles r join areas a on a.id = r.area_id where r.person_id = ${personId} and a.closed_at is null limit 1`
+  if (!still) await endSignInsOf(tx, personId, at)
+}
+
+/** Whether somebody else has this role in each of these areas: where something holds for all of them, only such a person can agree. */
+export async function hasOtherEverywhere(tx: AdminTx, { personId, role, areas }: { personId: string; role: string; areas: readonly string[] }): Promise<boolean> {
+  const wanted = [...new Set(areas)]
+  const [found] = await sqlOf(tx)`
+    select r.person_id from area_roles r join people p on p.id = r.person_id
+    where r.role = ${role} and r.area_id in (select jsonb_array_elements_text(${JSON.stringify(wanted)}::text::jsonb)) and p.deactivated_at is null and r.person_id <> ${personId}
+    group by r.person_id having count(distinct r.area_id) = ${wanted.length} limit 1`
+  return found !== undefined
+}
+
 /** Those who signed in with this address, the last one first: somebody can have an account at two sign-in services. */
 export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[]> {
   return all(
@@ -219,14 +236,33 @@ export async function appendAreaEventIn(tx: AdminTx, area: string, make: (place:
 }
 
 /**
+ * Whether an administrator has said that somebody has left the area (`role.taken` with `hasLeft`), and nobody has given them a role there since, or said that they
+ * are here again (`person.back`). `area` and `person`: what stands for them in the query.
+ */
+const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFragment => {
+  const part = partOf(tx)
+  return part`coalesce((
+    select e.details ->> 'hasLeft' = 'true' and not exists (select from area_events b where b.area_id = e.area_id and b.type = 'person.back' and b.details ->> 'person' = e.details ->> 'person' and b.number > e.number)
+    from area_events e where e.area_id = ${area} and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = ${person} order by e.number desc limit 1), false)`
+}
+
+/** Whether somebody has left this area. */
+export async function hasLeft(tx: AdminTx, area: string, personId: string): Promise<boolean> {
+  const part = partOf(tx)
+  return (await sqlOf(tx)<{ left: boolean }>`select ${hasLeftNow(tx, part`${area}`, part`${personId}`)} as "left"`)[0]!.left
+}
+
+/**
  * Puts the roles that a person has through the settings in place of the ones from before, and says what changed, for the record of each area. Roles that were
- * given by hand stay. Mostly nothing changes, and then no area is held.
+ * given by hand stay. Where somebody has said that the person has left, their groups give nothing. Mostly nothing changes, and then no area is held.
  */
 export async function setGroupRoles(tx: AdminTx, personId: string, roles: readonly RoleOfSettings[], at: Date): Promise<ChangedRole[]> {
   const sql = sqlOf(tx)
+  const part = partOf(tx)
+  const isHere = part`not ${hasLeftNow(tx, part`x.area`, part`${personId}`)}`
   const wanted = JSON.stringify(roles)
   const others = all(await sql<{ area: string }>`
-    with wanted as (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text) join areas a on a.id = x.area),
+    with wanted as (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text) join areas a on a.id = x.area where ${isHere}),
       has as (select area_id as area, role from area_roles where person_id = ${personId} and source = 'group')
     select distinct d.area from ((table wanted except table has) union all (table has except table wanted)) d order by 1`).map(({ area }) => area)
   // through another group now: the role is the same
@@ -235,13 +271,14 @@ export async function setGroupRoles(tx: AdminTx, personId: string, roles: readon
     where r.person_id = ${personId} and r.source = 'group' and r.area_id = x.area and r.role = x.role and x.through is not null and r.through is distinct from x.through`
   if (others.length === 0) return []
   await holdAreas(tx, others)
+  // somebody can have said it in this moment: so the last query asks again who is here
   const gone = await sql<ChangedRole>`
     delete from area_roles where person_id = ${personId} and source = 'group'
       and (area_id, role) not in (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text))
     returning person_id as "personId", area_id as area, role, through, given_at as since`
   const given = await sql<ChangedRole>`
     insert into area_roles (area_id, person_id, role, source, given_at, through)
-    select x.area, ${personId}, x.role, 'group', ${at}::timestamptz, min(x.through) from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text, through text) join areas a on a.id = x.area group by x.area, x.role
+    select x.area, ${personId}, x.role, 'group', ${at}::timestamptz, min(x.through) from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text, through text) join areas a on a.id = x.area where ${isHere} group by x.area, x.role
     on conflict (area_id, person_id, role, source) do nothing returning person_id as "personId", area_id as area, role, through, null::timestamptz as since`
   return inOrder([...all(gone), ...all(given)])
 }

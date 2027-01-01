@@ -292,6 +292,7 @@ export async function listPeopleWhoLeft(tx: AreaTx, { after, most }: { after: st
     with said as (
       select e.details ->> 'person' as id from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'hasLeft' = 'true'
         and not exists (select from area_events g where g.area_id = e.area_id and g.type = 'role.given' and g.type in ('role.given', 'role.taken') and g.details ->> 'person' = e.details ->> 'person' and g.number > e.number)
+        and not exists (select from area_events b where b.area_id = e.area_id and b.type = 'person.back' and b.details ->> 'person' = e.details ->> 'person' and b.number > e.number)
     )
     select p.id, p.email, coalesce((select array_to_json(i.groups) from sign_ins i where i.person_id = p.id order by i.checked_at desc limit 1), '[]'::json) as groups from people p
     where (p.deactivated_at is not null or (p.id in (select id from said) and not exists (select from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id))) and (${after}::text is null or p.id > ${after}) and not exists (select from people o where o.id <> p.id and o.deactivated_at is null and lower(o.email) = lower(p.email))

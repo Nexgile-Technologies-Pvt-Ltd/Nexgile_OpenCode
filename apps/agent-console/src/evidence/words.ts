@@ -53,6 +53,7 @@ export function changeWords(texts: Texts, { kind, about, more }: Pick<Changed, '
     case 'rules_ended': return t('evidence.change.rules_ended')
     case 'role_given': return t('evidence.change.role_given', { who: name, role })
     case 'role_taken': return t('evidence.change.role_taken', { who: name, role })
+    case 'person_back': return t('evidence.change.person_back', { who: name })
     case 'key_made': return t('evidence.change.key_made', { name, role })
     case 'key_ended': return t('evidence.change.key_ended', { name })
     case 'secret_given': return t('evidence.change.secret_given', { name })

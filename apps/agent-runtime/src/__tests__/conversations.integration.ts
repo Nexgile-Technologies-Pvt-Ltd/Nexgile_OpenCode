@@ -255,6 +255,21 @@ describe('who sees it', () => {
     // now there is nothing of theirs any more, and they are not told that there is such an area
     expect((await ina.ask('GET', '/conversations')).body.error.message).toBe('There is no such area, or you have no role in it.')
   })
+
+  test('of whom somebody says that they have left reads nothing of it any more, before their account is closed', async () => {
+    const eli = new Talker(() => program, await addPerson(program, 'Eli', { finance: ['employee'], sales: ['operator'] }))
+    const admin = await addPerson(program, 'Ada', { finance: ['administrator'] })
+    const first = await eli.begin('Is INV-1 paid?')
+    await eli.answer(first)
+    expect((await call(program, admin, 'DELETE', `/api/v1/areas/finance/people/${eli.who.id}`)).status).toBe(204)
+    for (const path of ['/conversations', `/conversations/${first.conversation}`, `/conversations/${first.conversation}/messages`, `/conversations/${first.conversation}/export?format=markdown`]) {
+      const { status, body } = await eli.ask('GET', path)
+      expect([path, status, body.error.message]).toEqual([path, 404, 'There is no such area, or you have no role in it.'])
+    }
+    // somebody who is here again has all of it again
+    expect((await call(program, admin, 'POST', `/api/v1/areas/finance/people/${eli.who.id}/back`)).status).toBe(204)
+    expect((await eli.ask('GET', '/conversations')).body.conversations).toHaveLength(1)
+  })
 })
 
 describe('the same rules as before', () => {

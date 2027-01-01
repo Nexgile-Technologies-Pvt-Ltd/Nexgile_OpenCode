@@ -54,7 +54,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'worker') return 'Only for the access key of an action worker, of the role worker.'
   if (who.kind === 'outside_agent') return 'Only for the access key of an agent of another kit, of the role agent.'
   if (who.kind === 'memory') return `Only for the access key of a program of the role memory that may ${who.does} what agents remember.`
-  if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key.'
+  if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
   return `Needs ${needs}.${who.people ? ` Not with ${who.programKey ? 'any other' : 'an'} access key.` : ''}${who.kind === 'roles' && who.costsKey ? ' Also with the access key of the role costs, which can do nothing else.' : ''}${who.kind === 'roles' && who.guardKey ? ' Also with the access key of the role guard, which can do nothing else.' : ''}${who.programKey ? ` Also with an access key of the role program that has the right ${who.programKey.join(' or ')}, for its own workflow or agent.` : ''}`
 }

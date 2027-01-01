@@ -10,9 +10,10 @@ import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sig
 import { keysPart } from '../keys-part.ts'
 import type { Part } from '../parts.ts'
 import type { PartsBase, Program } from '../program.ts'
+import { giveSettingsRoles } from '../sign-in/roles.ts'
 import type { Fetch } from '../sign-in/service.ts'
 import { TestBrowser, type Visit } from './browser.ts'
-import { addKey, call } from './callers.ts'
+import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 const MINUTE = 60_000
@@ -462,6 +463,84 @@ describe('while somebody is signed in', () => {
     expect((await noted('sales'))[0]).toEqual(['administrator', 'group', 'group:sales-admins', null, 'settings'])
     const last = (await store.inArea('sales', (tx) => listAreaEvents(tx, { types: ['role.given', 'role.taken'], limit: 1000 }))).filter((event) => event.details.person === id).slice(0, 2)
     expect(last.map(({ type, actor, details }) => [type, actor, details.role, details.through])).toEqual([['role.taken', { kind: 'system' }, 'administrator', 'group:sales-admins'], ['role.given', { kind: 'system' }, 'administrator', 'group:sales-admins']])
+  })
+
+  describe('an administrator says that somebody has left, before their account is closed', () => {
+    const idOf = async (email: string) => (await program.runtime.store.asAdministrator((tx) => findPeople(tx, email)))[0]!.id
+    const at = (path: string, area = 'finance') => `/api/v1/areas/${area}${path}`
+    const leavers = async (who: TestCaller) => (await call(program, who, 'GET', at('/people-who-left'))).body as { people: Array<{ id: string; seenSince: string | null; saidBy: { id: string } | null }>; next: number | null }
+    let dana: TestCaller
+    beforeAll(async () => void (dana = await addPerson(program, 'Dana', { finance: ['administrator'] })))
+
+    test('their groups give nothing back: not while they are signed in, not with a new sign-in, and only in this area', async () => {
+      const lea = newBrowser()
+      groups['lea@acme.test'] = ['finance-leads', 'sales-admins']
+      await signIn(lea, 'lea@acme.test')
+      const id = await idOf('lea@acme.test')
+      expect((await call(program, dana, 'DELETE', at(`/people/${id}`))).status).toBe(204)
+      // they work in another area too: so they stay signed in, and the service is asked every ten minutes who they are
+      expect(await role(lea)).toEqual({ sales: ['administrator'] })
+      await pass(31 * MINUTE)
+      expect(await role(lea)).toEqual({ sales: ['administrator'] })
+      await signIn(newBrowser(), 'lea@acme.test')
+      expect(await role(lea)).toEqual({ sales: ['administrator'] })
+      // without a role anywhere they are signed out, in every browser
+      groups['lea@acme.test'] = ['finance-leads']
+      await pass(15 * MINUTE)
+      expect(await role(lea)).toEqual({})
+      const noted = (await program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['role.given', 'role.taken'], limit: 1000 }))).filter((event) => event.details.person === id)
+      expect(noted[0]).toMatchObject({ type: 'role.taken', details: { hasLeft: true } })
+      expect((await leavers(dana)).people.find((one) => one.id === id)).toMatchObject({ saidBy: { id: dana.id }, seenSince: expect.any(String) })
+    })
+
+    test('"Is here again" lets the groups count from the next sign-in on, once, and only an administrator says it', async () => {
+      const id = await idOf('lea@acme.test')
+      const back = (who: TestCaller, area = 'finance') => call(program, who, 'POST', at(`/people/${id}/back`, area))
+      expect((await back(await addPerson(program, 'Otto', { finance: ['operator', 'auditor'] }))).status).toBe(403)
+      // nobody of another area can say it here, and in the other area they have not left
+      expect((await back(await addPerson(program, 'Sally', { sales: ['administrator'] }), 'sales')).status).toBe(404)
+      const both = await Promise.all([back(dana), back(dana)])
+      expect(both.map(({ status }) => status).sort()).toEqual([204, 404])
+      expect((await leavers(dana)).people.map((one) => one.id)).not.toContain(id)
+      const lea = newBrowser()
+      await signIn(lea, 'lea@acme.test')
+      expect(await role(lea)).toEqual({ finance: ['approver', 'finance-lead'] })
+      const said = (await program.runtime.store.inArea('finance', (tx) => listAreaEvents(tx, { types: ['person.back'], limit: 10 })))
+      expect(said.map(({ actor, details }) => [actor, details])).toEqual([[{ kind: 'person', id: dana.id }, { person: id }]])
+    })
+
+    test('a role that somebody gives by hand says it too; and whoever has no role anywhere else is signed out at once', async () => {
+      const lea = newBrowser()
+      await signIn(lea, 'lea@acme.test')
+      const id = await idOf('lea@acme.test')
+      expect((await call(program, dana, 'DELETE', at(`/people/${id}`))).status).toBe(204)
+      expect((await me(lea)).status).toBe(401)
+      await signIn(lea, 'lea@acme.test')
+      expect(await role(lea)).toEqual({})
+      expect((await call(program, dana, 'POST', at(`/people/${id}/roles`), { role: 'auditor', do: 'give', reason: 'Helps with the yearly accounts.' })).status).toBe(200)
+      await pass(15 * MINUTE)
+      expect(await role(lea)).toEqual({ finance: ['approver', 'auditor', 'finance-lead'] })
+      await call(program, dana, 'POST', at(`/people/${id}/roles`), { role: 'auditor', do: 'take', reason: 'It is done.' })
+    })
+
+    test('said in the moment in which their groups are written, it holds', async () => {
+      const { store } = program.runtime
+      const id = await idOf('lea@acme.test')
+      const roles = [{ area: 'finance', role: 'approver', through: 'group:finance-leads' }, { area: 'sales', role: 'administrator', through: 'group:sales-admins' }]
+      for (let round = 0; round < 12; round++) {
+        await store.asAdministrator((tx) => giveSettingsRoles(tx, clock, id, round % 2 === 0 ? roles.slice(1) : roles, clock.now()))
+        await Promise.all([
+          call(program, dana, 'DELETE', at(`/people/${id}`)).then(({ status }) => expect([204, 404]).toContain(status)),
+          ...[0, 1].map(() => store.asAdministrator((tx) => giveSettingsRoles(tx, clock, id, roles, clock.now()))),
+        ])
+        const has = await store.inArea('finance', (tx) => listAreaPeople(tx))
+        const isLeaver = (await leavers(dana)).people.some((one) => one.id === id)
+        // either it came before they had any role here, and was refused, or they have none now
+        expect([round, has.some((one) => one.id === id)]).toEqual([round, !isLeaver])
+        if (isLeaver) expect((await call(program, dana, 'POST', at(`/people/${id}/back`))).status).toBe(204)
+      }
+      await store.asAdministrator((tx) => giveSettingsRoles(tx, clock, id, [], clock.now()))
+    })
   })
 
   test('when the service ends the sign-in, the session ends within 15 minutes', async () => {

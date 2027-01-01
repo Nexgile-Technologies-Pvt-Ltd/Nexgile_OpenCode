@@ -4,6 +4,7 @@
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type ConsolePageProps } from '../../pages/index.ts'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import { CARD } from '../../ui/card.ts'
 import { filterOf } from '../../runs/filter.ts'
 import { tagOf } from '../../runs/lengths.ts'
@@ -179,6 +180,7 @@ function Where({ page: { set, may }, times, isMine, area }: { page: SetPageOf; t
         <div className="space-y-1">
           <p className="text-label">{t('caseSets.link')}</p>
           <CopyText text={new URL(address.base + setPath(area, set.id), globalThis.location.origin).href} name={t('caseSets.link.name')} label={t('caseTests.link.copy')} copied="caseTests.link.copied" notCopied="caseTests.link.copied.not" />
+          <NobodyElse area={area} role="operator" />
         </div>
       )}
     </div>

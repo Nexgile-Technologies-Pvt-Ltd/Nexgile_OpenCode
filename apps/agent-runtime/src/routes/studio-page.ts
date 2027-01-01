@@ -17,8 +17,7 @@ import type { Runtime } from '../runtime.ts'
 import { codeStays } from '../studio-command.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
 import { VERSION } from '../version.ts'
-import { administersAll } from './organization-rules.ts'
-import { namesIn, personOf } from './people.ts'
+import { administersAll, namesIn, personOf } from './people.ts'
 
 const PairingCode = z.string().max(200).transform((text, ctx): string => {
   const code = pairingCodeIn(text)

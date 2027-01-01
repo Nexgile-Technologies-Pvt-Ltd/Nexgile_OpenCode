@@ -3568,6 +3568,17 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'somebody is here again': {
+    route: 'people.is_back',
+    hears: / has the roles of their groups again from the next sign-in on\./,
+    async open(bench, context) {
+      const back = unique('Luzi')
+      const { id } = await bench.tell('person', { name: back, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('DELETE', `people/${id}`) })
+      await page.getByRole('button', { name: `${back} is here again` }).click()
+      return { page, button: () => page.getByRole('button', { name: 'Give the roles of the groups back' }), shows: says(page, `${back} has the roles of their groups again from the next sign-in on.`), count: async () => ((await get(`people-who-left?search=${back}`)).people.length === 0 ? 1 : 0) }
+    },
+  },
   'a role that is given': {
     route: 'people.change_role',
     hears: / has the role “Auditor” now\./,

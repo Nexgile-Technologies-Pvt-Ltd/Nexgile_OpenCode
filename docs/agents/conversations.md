@@ -237,7 +237,7 @@ A conversation keeps the release with which it began, for `releaseDays` at most.
 
 | Who | Sees |
 | --- | --- |
-| The person | Their own conversations, in every browser, also after they lost the role: they can read them, take them along and delete them, and not write any more |
+| The person | Their own conversations, in every browser, also after they lost the role: they can read them, take them along and delete them, and not write any more. Not when an administrator has said that they [have left](runtime.md#when-somebody-leaves) |
 | Everybody else | 404 for a conversation that is not theirs, as if there were none |
 | `operator`, `auditor` | That there is one, whose it is, with which agent, in which state, and what it costs. In its runs also what was changed in other systems and who approved it, and not what was said |
 | The roles in `textsFor` | The text, one conversation at a time. Each look writes `conversation.read` into the record of the area, with who looked at whose. What the content checks hid stays hidden |
