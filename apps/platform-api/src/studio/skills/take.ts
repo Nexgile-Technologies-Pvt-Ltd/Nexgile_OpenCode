@@ -11,6 +11,7 @@ import { ApiError } from '../../http/errors.ts'
 import { noText, type Writer } from '../texts/service.ts'
 import * as texts from '../texts/store.ts'
 import { requireIn, unitForNew } from '../units/rights.ts'
+import { holdTree } from '../units/store.ts'
 import { ConnectedPlace } from './connected-place.ts'
 import { incoming, listOfFiles, type Incoming } from './incoming.ts'
 import { conflict, followThem, insertNew, insertNext, nameTaken, ownerFrom, sumOf, type Came, type Given } from './put.ts'
@@ -98,7 +99,8 @@ export async function takeSkills(env: SkillsEnv, orgId: string, by: Writer, { fr
   const at = env.now()
   const once = { ...env, now: () => at }
   return env.db.withOrg(orgId, async (tx) => {
-    // the texts first and in one order, then the names of the library
+    // the units first, as whoever closes one: a skill of it belongs to the unit above then. Then the texts in one order, then the names of the library
+    await holdTree(tx, 'use')
     const held = new Map<string, texts.HeldText>()
     for (const { folder, version } of [...wanted].sort((a, b) => ((a.version?.id ?? '') < (b.version?.id ?? '') ? -1 : 1))) {
       if (!version) continue
