@@ -165,6 +165,27 @@ describe('one row by its number', () => {
     expect(address('mysql', { anyCase: true }, 'müller@acme.test')).not.toContain('= {0} and ')
   })
 
+  test('what begins with something has a pattern in front, where an index of the company can have it', () => {
+    const begins = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string) => {
+      const found = checkQuestion(`select order_no from order where region like '${text}%'`, ASKABLE, { today: TODAY, limit: 5 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const table = described('order')
+      const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
+      const written = writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: null })
+      return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!, values: written.values }
+    }
+    expect(begins('postgresql', { type: 'character varying(20)' }, 'RE-20')).toEqual({ where: `(lower(t0."ctry_cd") like lower({0}) escape '!' and strpos(lower(t0."ctry_cd"), lower({1})) = 1)`, values: ['RE-20%', 'RE-20'] })
+    expect(begins('oracle', { type: 'VARCHAR2(20)' }, 'RE-20!').values).toEqual(['RE-20!!%', 'RE-20!'])
+    expect(begins('mysql', { type: 'varchar(20)', anyCase: true }, 'RE-20').where).toStartWith("(t0.`ctry_cd` like {0} escape '!' and locate(")
+    expect(begins('mysql', { type: 'varchar(20)', anyCase: true, signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'RE-20').where).toStartWith("(t0.`ctry_cd` like convert(cast({0} as char) using latin1) collate latin1_german1_ci escape '!' and ")
+    expect(begins('sqlserver', { type: 'varchar(20)', anyCase: true }, 'RE[20')).toMatchObject({ where: expect.stringMatching(/^\(t0\.\[ctry_cd\] like cast\(\{0\} as varchar\(8000\)\) escape '!' and charindex\(/), values: ['RE![20%', 'RE[20'] })
+    // a letter at its end can be the half of another letter in some languages, a column in which capitals count finds too little, and a number is no text
+    for (const [engine, column, text] of [
+      ['mysql', { type: 'varchar(20)', anyCase: true }, 'Mus'], ['sqlserver', { type: 'nvarchar(20)', anyCase: true }, 'Mus'], ['mysql', { type: 'varchar(20)' }, 'RE-20'], ['sqlserver', { type: 'nvarchar(20)' }, 'RE-20'], ['mysql', { type: 'varchar(20)', anyCase: true }, 'Ä-20'],
+      ['postgresql', { kind: 'integer', type: 'bigint' }, '47'], ['postgresql', { type: 'character(10)' }, 'RE-20'], ['oracle', { type: 'CHAR(10)' }, 'RE-20'], ['snowflake', {}, 'RE-20'], ['bigquery', {}, 'RE-20'],
+    ] as const) expect([engine, column, text, begins(engine, column, text).where.includes(' like ')]).toEqual([engine, column, text, false])
+  })
+
   test('and so are the numbers that another source gave', () => {
     const whole = { kind: 'integer', type: 'bigint' } as const
     expect(condition('postgresql', whole, 'x', ['17', 'K-1', '18'])).toEqual({ where: 't0."ctry_cd" in (17, 18) and t0."ctry_cd"::text in ({0}, {1}, {2})', values: ['17', 'K-1', '18'] })
@@ -174,6 +195,40 @@ describe('one row by its number', () => {
     // SQL Server takes 2,100 values in one question, and a thousand keys still fit
     const keys = Array.from({ length: 1000 }, (_, at) => `A-${at}`)
     expect(condition('sqlserver', { type: 'varchar(40)' }, 'x', keys).values.length).toBe(2000)
+  })
+})
+
+describe('a column with numbers', () => {
+  /** The condition, and how the column is shown, when the table keeps the net amount in this type. */
+  const about = (engine: SqlEngine, type: string, condition: string) => {
+    const found = checkQuestion(`select order_no, net_amount from order where net_amount ${condition}`, ASKABLE, { today: TODAY, limit: 5 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const table = described('order')
+    const own = { ...table, columns: table.columns.map((one) => (one.name === 'net_amt' ? { ...one, kind: type === 'year' ? 'integer' : 'decimal', type } : one)) } as TableDescription
+    const text = textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: null }))
+    return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(text)![1]!, shown: /, (.*net_amt.*) as /.exec(text)![1]! }
+  }
+
+  test('stays as it is beside a number, so that its index is used, except where the database would say something else', () => {
+    for (const engine of SQL_ENGINES) expect([engine, about(engine, 'numeric(14,2)', '>= 17.1').where.replace(/["`[\]]/g, '')]).toEqual([engine, 't0.net_amt >= 17.1'])
+    for (const [engine, type] of [['postgresql', 'real'], ['mysql', 'float'], ['mariadb', 'float unsigned'], ['sqlserver', 'real']] as const) {
+      const { where, shown } = about(engine, type, '= 17.1')
+      // a number of four bytes that is no more than near to 17.1 is the one that somebody wrote as 17.1
+      expect([engine, where]).toEqual([engine, `${shown} = 17.1`])
+      expect([engine, about(engine, type, '> 1000').where.replace(/["`[\]]/g, '')]).toEqual([engine, 't0.net_amt > 1000'])
+      // 2 to the power of 24 and one more: the column has no such number
+      expect([engine, about(engine, type, '> 16777217').where]).toEqual([engine, `${shown} > 16777217`])
+    }
+    expect(about('postgresql', 'money', '> 1000').where).toBe('t0."net_amt"::numeric > 1000')
+    for (const engine of ['mysql', 'mariadb'] as const) expect(['= 2026', '= 26', '> 1900', '< 2156', '= 2026.5'].map((condition) => about(engine, 'year', condition).where.startsWith('t0.`net_amt` '))).toEqual([true, false, false, false, false])
+  })
+
+  test('of four bytes is read as the number that somebody wrote, and not with the digits that come from its bytes', () => {
+    expect(about('postgresql', 'real', '> 1').shown).toBe('t0."net_amt"::text::numeric')
+    expect(about('databricks', 'FLOAT', '> 1').shown).toBe('cast(cast(t0.`net_amt` as string) as decimal(38, 10))')
+    for (const [engine, type] of [['mysql', 'float'], ['mariadb', 'float'], ['sqlserver', 'real'], ['oracle', 'BINARY_FLOAT']] as const) expect([engine, /round\(.*log/.test(about(engine, type, '> 1').shown)]).toEqual([engine, true])
+    // eight bytes hold fifteen digits
+    for (const [engine, type] of [['mysql', 'double'], ['sqlserver', 'float'], ['oracle', 'BINARY_DOUBLE'], ['databricks', 'DOUBLE']] as const) expect([engine, /round|string/.test(about(engine, type, '> 1').shown)]).toEqual([engine, false])
   })
 })
 

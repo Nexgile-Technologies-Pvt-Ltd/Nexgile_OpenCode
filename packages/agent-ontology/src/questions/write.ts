@@ -108,7 +108,10 @@ type Side =
   | { is: 'text'; text: string }
   | { is: 'address'; text: string }
   | { is: 'day'; day: string }
-  | { is: 'number'; sql: string; /** It is always there. */ isFixed: boolean }
+  | NumberSide
+
+/** `isFixed`: it is always there. `column`: it is this column and nothing else. */
+interface NumberSide { is: 'number'; sql: string; isFixed: boolean; column?: Column }
 
 /**
  * `values`: the texts beside the query, in the order in which their places stand in it. So what is written first has to stand first. Several
@@ -164,7 +167,11 @@ export class RowsWriter {
     const [column, ...others] = own
     if (column === undefined || others.length > 0) throw new Error('Several columns are one key only with a rule.')
     const { field, name, sort } = column
-    if (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) return `${name} in (${keys.map((value) => this.worked({ kind: 'literal', type: 'decimal', value, from: 0, to: 0 }).sql).join(', ')})`
+    if (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) {
+      const numbers = keys.map((value) => this.worked({ kind: 'literal', type: 'decimal', value, from: 0, to: 0 }).sql)
+      const own = numbers.map((number) => this.sql.beside?.(name, sort, number) ?? name)
+      return `${own.find((one) => one !== name) ?? name} in (${numbers.join(', ')})`
+    }
     if (field.type === 'string' && (field.format === 'date' || field.format === 'date-time')) return `(${keys.map((value) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) throw new Error('A key of a column of days is a day.')
       return this.withDay(column, '==', this.realDay(value))
@@ -232,10 +239,13 @@ export class RowsWriter {
       case 'holds_word': {
         const { name, sort } = this.column(this.nameOf(first!))
         return this.wanted(wanted, [name], () => {
+          const part = textOf(others[0]!)
+          const first = expr.name === 'begins_word' ? (this.sql.begins?.(name, sort, part, (pattern) => this.place(pattern)) ?? null) : null
           const [before, whole] = [this.values.length, this.sql.anyCase(this.sql.text(name, sort))]
-          const written = this.sql.position(whole, this.sql.anyCase(this.place(textOf(others[0]!))))
+          const written = this.sql.position(whole, this.sql.anyCase(this.place(part)))
           if (this.values.length !== before + 1) throw new Error('One text has one place.')
-          return `${written} ${expr.name === 'holds_word' ? '> 0' : '= 1'}`
+          const exactly = `${written} ${expr.name === 'holds_word' ? '> 0' : '= 1'}`
+          return first === null ? exactly : `(${first} and ${exactly})`
         })
       }
       default: throw new NotWritten(`"${expr.name}" is not possible in a condition over rows.`)
@@ -277,7 +287,7 @@ export class RowsWriter {
     if (left.is === 'day' && right.is === 'day') return isTrue(op, left.day, right.day) === wanted ? ALWAYS : NEVER
     if (left.is === 'day column' && right.is === 'day') return this.wanted(wanted, [left.column.name], () => this.withDay(left.column, op, right.day))
     if (left.is === 'day column' && right.is === 'day column') return this.wanted(wanted, [left.column.name, right.column.name], () => `${this.dayIn(left.column)} ${sign} ${this.dayIn(right.column)}`)
-    if (left.is === 'number' && right.is === 'number') return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql }) => sql), () => `${left.sql} ${sign} ${right.sql}`)
+    if (left.is === 'number' && right.is === 'number') return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql }) => sql), () => `${this.beside(left, right)} ${sign} ${this.beside(right, left)}`)
     if (op === '==' && left.is === 'text column') {
       const { name, sort } = left.column
       if (right.is === 'text') return this.wanted(wanted, [name], () => this.sameText(name, sort, right.text))
@@ -290,6 +300,10 @@ export class RowsWriter {
     }
     if (op === '==' && (left.is === 'text' || left.is === 'address') && (right.is === 'text' || right.is === 'address')) return (left.text === right.text) === wanted ? ALWAYS : NEVER
     throw new NotWritten('These two cannot be compared in a database.')
+  }
+
+  private beside({ sql, column }: NumberSide, other: NumberSide): string {
+    return (column && this.sql.beside?.(column.name, column.sort, other.isFixed ? other.sql : null)) ?? sql
   }
 
   private sameText(name: string, sort: ColumnSort, text: string): string {
@@ -499,7 +513,7 @@ export class RowsWriter {
     return this.worked(expr).sql
   }
 
-  private worked(expr: Expr): Extract<Side, { is: 'number' }> {
+  private worked(expr: Expr): NumberSide {
     switch (expr.kind) {
       case 'literal': {
         const digits = String(expr.value)
@@ -575,9 +589,9 @@ export class RowsWriter {
   }
 
   /** A column that is only compared stays as it is, so that its index is used. */
-  private compareNumber(column: Column): Side {
+  private compareNumber(column: Column): NumberSide {
     const worked = this.worked({ kind: 'reference', reference: { root: 'row', path: [column.id] }, from: 0, to: 0 })
-    return column.sort.kind === 'boolean' ? worked : { ...worked, sql: column.name }
+    return column.sort.kind === 'boolean' ? worked : { ...worked, sql: column.name, column }
   }
 
   private ofPerson(field: 'id' | 'email'): Side {

@@ -367,7 +367,9 @@ What is refused, each time with a sentence that says what to write instead:
 
    **So does one row by its number.** "What is with order 4711?" goes to the index of this column, whatever the column is in the table: a text, a whole number that the map calls a text, an id of the type
    `uuid` or `uniqueidentifier`, a `char(10)` as old systems have it, a `varchar` of SQL Server or of MySQL with one of the older orders of letters. The number has to be written as the database shows it.
-   Words in it that begin with something (`like '47%'`) are looked for in every row, because capitals do not count there.
+   Numbers that begin with something (`like 'RE-2027-%'`) come from the same index in MySQL, MariaDB and SQL Server, when capitals do not count for the column and the beginning ends with a digit or a
+   sign. PostgreSQL and Oracle find any beginning in an index on the small letters, which PostgreSQL has to be told: `create index on invoices (lower(no) text_pattern_ops)`. Otherwise, and for
+   a part in the middle (`like '%47%'`), each row is read.
 
    **And so do the rows of one person.** With "each person sees their own rows" the address of the person stands in every question that this person asks, in whatever capitals the database has it. In MySQL,
    MariaDB and SQL Server an index on the column of the address is enough, when its order of letters takes capitals and small letters as the same, as most of them do. In PostgreSQL and Oracle
