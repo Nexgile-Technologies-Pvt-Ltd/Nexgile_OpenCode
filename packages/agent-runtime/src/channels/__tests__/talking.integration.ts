@@ -1,6 +1,6 @@
 /** Between a question and its answer (CHN-2): an answer that grows, Stop, a question that is changed or deleted, files, and whoever is known without a link. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { listWhoIsWho } from '../../store/index.ts'
+import { holdArea, listWhoIsWho, setChannel } from '../../store/index.ts'
 import { OFFER_MS } from '../links.ts'
 import type { Turn } from '../talks.ts'
 import { saying } from '../testing/index.ts'
@@ -435,6 +435,23 @@ describe('whoever is not known yet', () => {
     // the link of before does nothing any more
     expect(await w.desk.links.look('finance', w.tokenIn(MIA))).toBeNull()
     expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toMatchObject([{ person: { id: 'ada' } }])
+  })
+
+  test('the sign-in service says who it is while somebody changes the settings of the channel: each waits for the other in one order', async () => {
+    await w.sql`update people set directory_id = 'tenant/ada' where id = 'ada'`
+    const held = Promise.withResolvers<void>()
+    const goOn = Promise.withResolvers<void>()
+    const changed = w.t.store.inArea('finance', async (tx) => {
+      await holdArea(tx)
+      held.resolve()
+      await goOn.promise
+      await setChannel(tx, 'chat', true, w.clock.now())
+    })
+    await held.promise
+    const shown = w.desk.take('finance', 'chat', w.chat.event({ key: 'e', signsIn: 'tenant/ada' } as never))
+    while (((await w.sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as Array<{ n: number }>)[0]!.n === 0) await Bun.sleep(5)
+    goOn.resolve()
+    expect(await Promise.all([changed, shown])).toMatchObject([undefined, { body: 'known' }])
   })
 
   test('somebody without a role, with a closed account, or with a number that two accounts have is not known by it', async () => {
