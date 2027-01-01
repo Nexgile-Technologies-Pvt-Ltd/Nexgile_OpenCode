@@ -19470,6 +19470,8 @@
   "studio.map.variantsAbout": "Jede einzelne wird für sich freigegeben. Wer diese Regel freigibt, entscheidet, welche Varianten es gibt, für wen jede gilt und wer sie freigibt.",
   "studio.map.withOthers": "Hat deine Freigabe, wartet auf die von jemand anderem",
   "studio.meanwhile.failed": "„{{what}}“: Dein letzter Schritt dort hat nicht funktioniert.",
+  "studio.meanwhile.noAnswer": "„{{what}}“: Auf deinen letzten Schritt dort kam keine Antwort.",
+  "studio.meanwhile.noAnswerHint": "Er kann trotzdem funktioniert haben. Sieh dort nach, bevor du ihn wiederholst.",
   "studio.meanwhile.open": "Dorthin",
   "studio.project.views.assistant": "Assistent",
   "studio.project.views.code": "Code",

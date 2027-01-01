@@ -63068,6 +63068,8 @@
   "studio.map.willBeInFile": "It is not in the package yet. When it is approved, it gets the file",
   "studio.map.withOthers": "Has your approval, waits for that of somebody else",
   "studio.meanwhile.failed": "“{{what}}”: your last step there did not work.",
+  "studio.meanwhile.noAnswer": "“{{what}}”: no answer came to your last step there.",
+  "studio.meanwhile.noAnswerHint": "It may have worked all the same. Look there before you do it again.",
   "studio.meanwhile.open": "Go there",
   "studio.notes.about": "What people wrote to each other on the pictures of this project. No agent and no customer ever gets it, and it is in no release.",
   "studio.notes.all": "Notes",

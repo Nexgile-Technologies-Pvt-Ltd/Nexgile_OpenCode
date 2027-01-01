@@ -135,5 +135,5 @@ test('whatever deletes is done when the thing is not there any more', () => {
   const others = ['assistant.removeDocument', 'tryFiles.delete', 'answers.unmark', 'git.disconnect', 'tests.takeBack'].map((id) => `studio.${id}`)
   const found = callsOf(({ method }) => method === 'DELETE')
   expect(found.length).toBeGreaterThan(25)
-  expect(found.filter(({ place, before }) => !others.some((id) => place.startsWith(`${id} `)) && !/untilGone\((once\([^()]*\(\) => )?(this\.)?client\.$/.test(before)).map(({ place }) => place)).toEqual([])
+  expect(found.filter(({ place, before }) => !others.some((id) => place.startsWith(`${id} `)) && !/untilGone\((once\([^()]*\(\) => )?(this\.)?(client|platform)\.$/.test(before)).map(({ place }) => place)).toEqual([])
 })

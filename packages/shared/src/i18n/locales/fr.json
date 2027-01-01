@@ -20096,6 +20096,8 @@
   "studio.map.variantsAbout": "Chacune est approuvée séparément. Celui qui approuve cette règle décide des variantes existantes, de qui chacune vaut pour, et de qui l’approuve.",
   "studio.map.withOthers": "A votre approbation, attend celle de quelqu’un d’autre",
   "studio.meanwhile.failed": "« {{what}} » : votre dernière étape ici n’a pas fonctionné.",
+  "studio.meanwhile.noAnswer": "« {{what}} » : aucune réponse à votre dernière étape ici.",
+  "studio.meanwhile.noAnswerHint": "Elle a peut-être fonctionné quand même. Vérifiez sur cette page avant de recommencer.",
   "studio.meanwhile.open": "Y aller",
   "studio.project.views.assistant": "Assistant",
   "studio.project.views.code": "Code",
