@@ -1,4 +1,4 @@
-/** DRF-4: the question of a number passes the check that stands in front of every database, in each of the six systems, and its texts stay texts. */
+/** DRF-4: the question of a number passes the check that stands in front of every database, in each of the systems, and its texts stay texts. */
 import { describe, expect, test } from 'bun:test'
 import { checkNumberEntry } from '@nexgile/agent-ontology/checks'
 import { describedFrom } from '@nexgile/agent-ontology/from-models'
@@ -14,6 +14,10 @@ const TYPES: Readonly<Record<DataSystem, Record<'text' | 'money' | 'whole' | 'da
   bigquery: { text: 'STRING', money: 'NUMERIC', whole: 'INT64', day: 'DATE', moment: 'TIMESTAMP', yes: 'BOOL' },
   databricks: { text: 'string', money: 'decimal(12,2)', whole: 'int', day: 'date', moment: 'timestamp', yes: 'boolean' },
   sqlserver: { text: 'nvarchar(200)', money: 'decimal(12,2)', whole: 'int', day: 'date', moment: 'datetimeoffset(7)', yes: 'bit' },
+  salesforce: { text: 'string(200)', money: 'currency(12, 2)', whole: 'int(9)', day: 'date', moment: 'datetime', yes: 'boolean' },
+  sap: { text: 'String(200)', money: 'Decimal(12, 2)', whole: 'Int32', day: 'Date', moment: 'DateTimeOffset', yes: 'Boolean' },
+  servicenow: { text: 'string(200)', money: 'decimal', whole: 'integer', day: 'glide_date', moment: 'glide_date_time', yes: 'boolean' },
+  dynamics: { text: 'String(200)', money: 'Money', whole: 'Integer', day: 'DateTime(DateOnly)', moment: 'DateTime(UserLocal)', yes: 'Boolean' },
 }
 const fields = {
   id: { type: 'string' }, status: { type: 'string' }, 'order total': { type: 'string', format: 'decimal', agents_may: ['show', 'add_up'] }, pieces: { type: 'integer', agents_may: ['show', 'add_up'] }, day: { type: 'string', format: 'date', agents_may: ['show', 'group'] },

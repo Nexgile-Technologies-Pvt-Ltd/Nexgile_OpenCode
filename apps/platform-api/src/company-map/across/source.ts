@@ -33,7 +33,7 @@ const WHY: Partial<Record<DataReason, ReturnType<WhyOf>>> = {
   time: 'too_slow', too_many_at_once: 'too_slow', no_table: 'gone', no_column: 'gone', no_right: 'no_right', hidden_column: 'no_right', look_at_view: 'no_right', lost_rule: 'no_right', database: 'failed',
 }
 /** Over a limit of the connection, which is no fault of the source. */
-const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'too_large'])
+const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls', 'too_large'])
 const AWAY: ReadonlySet<DataReason> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'stopped'])
 /** As PostgreSQL says it, which everybody here knows. */
 const NO_LOGIN = '28000'

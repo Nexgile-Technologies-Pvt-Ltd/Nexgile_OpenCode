@@ -19,6 +19,8 @@ The switch is `cloud.data_agent`. It is off until the owner of the installation 
 | PostgreSQL | a password, or a certificate |
 | SQL Server and Azure SQL | a password, or an application in Entra ID with a client secret or a certificate |
 
+Salesforce, SAP, ServiceNow and Microsoft Dynamics can be asked too: [systems that are no database](data-apps.md).
+
 PostgreSQL and SQL Server were tried with real servers. Snowflake, BigQuery, Databricks and Redshift were tried with made-up services so far, which answer and
 refuse as the documents of each vendor say, not yet with a real account (#2294).
 

@@ -17,7 +17,7 @@ import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask, estimate } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
-import { WRITING } from '../../data-connections/statement/systems.ts'
+import { ofApps, WRITING } from '../../data-connections/statement/systems.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { NoMatch } from './why.ts'
@@ -161,8 +161,8 @@ export function timeIn({ system }: Pick<OpenList, 'system'>, type: string, at: s
   // BigQuery and Databricks call a time with its zone "timestamp", the others one without
   const isZoned = ZONED.test(type) || ((system === 'bigquery' || system === 'databricks') && /^timestamp$/i.test(type))
   const offset = zone === undefined || /^(?:z|utc)$/i.test(zone) ? '+00:00' : /^[+-]\d\d$/.test(zone) ? `${zone}:00` : zone.includes(':') ? zone : `${zone.slice(0, 3)}:${zone.slice(3)}`
-  if (isZoned) return `cast(${text(system === 'sqlserver' ? `${local} ${offset}` : `${local}${offset}`)} as ${{ postgresql: 'timestamptz', redshift: 'timestamptz', snowflake: 'timestamp_tz', bigquery: 'timestamp', databricks: 'timestamp', sqlserver: 'datetimeoffset' }[system]})`
-  return `cast(${text(local)} as ${{ postgresql: 'timestamp', redshift: 'timestamp', snowflake: 'timestamp_ntz', bigquery: 'datetime', databricks: 'timestamp_ntz', sqlserver: 'datetime2' }[system]})`
+  if (isZoned) return `cast(${text(system === 'sqlserver' ? `${local} ${offset}` : `${local}${offset}`)} as ${{ postgresql: 'timestamptz', redshift: 'timestamptz', snowflake: 'timestamp_tz', bigquery: 'timestamp', databricks: 'timestamp', sqlserver: 'datetimeoffset', ...ofApps('timestamptz') }[system]})`
+  return `cast(${text(local)} as ${{ postgresql: 'timestamp', redshift: 'timestamp', snowflake: 'timestamp_ntz', bigquery: 'datetime', databricks: 'timestamp_ntz', sqlserver: 'datetime2', ...ofApps('timestamp') }[system]})`
 }
 
 const counted = (said: string | null | undefined): number | null => (said !== null && said !== undefined && /^\d+(?:\.0+)?$/.test(said) ? Number(said) : null)

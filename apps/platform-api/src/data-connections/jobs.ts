@@ -31,7 +31,7 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
   const { due, forgotten, dropped } = await env.db.system('data.due', async (tx) => {
     const orgs = (await organisationsWithConnections(tx)).filter(env.isOn)
     return {
-      due: orgs.length === 0 ? [] : await dueConnections(tx, orgs, at, IN_A_LOOK),
+      due: orgs.length === 0 ? [] : await dueConnections(tx, { all: orgs, apps: orgs.filter(env.mapIsOn) }, at, IN_A_LOOK),
       forgotten: await forgottenQuestions(tx, before, IN_A_LOOK),
       dropped: (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)) +
         // USE-10: what people asked the company map

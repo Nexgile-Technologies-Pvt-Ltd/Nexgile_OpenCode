@@ -748,7 +748,7 @@ const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
 const DataPlace = z.enum(['me', 'chat', 'channel'])
 const SourceKey = z.string().max(COMPANY_SOURCE_LIMITS.keyChars).regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const SourceWayKind = z.enum(['cowork', 'runtime'])
-const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused', 'rows'] as const
+const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused', 'rows', 'calls', 'only_reads'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const SignInName = z.string().max(60)
 const SignInDetails = { sign_in: SignInName, cloud: z.enum(CLOUDS), minutes: z.number().int(), outside: z.boolean(), repositories: z.number().int(), rule_sets: z.number().int() }
@@ -8752,7 +8752,7 @@ export const AUDIT_ACTIONS = {
   'data.connection_updated': {
     targetType: 'data_connection',
     details: z.strictObject({ connection: DataName, fields: z.array(z.enum(DATA_FIELDS)).max(DATA_FIELDS.length), rows_by: z.enum(DATA_ROWS_BY).optional() }),
-    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, who may ask, or whose rows each of them gets (`rows`) and by what from now on (`rows_by`).',
+    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, how often a system that is no database may be called (`calls`), who may ask, that the person has looked at the role of the account there and says that it can only read (`only_reads`), or whose rows each of them gets (`rows`) and by what from now on (`rows_by`).',
     sample: { connection: 'sales', fields: ['hidden', 'people'] },
   },
   'data.connection_deleted': {

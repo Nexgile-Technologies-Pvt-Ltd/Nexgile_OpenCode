@@ -1,5 +1,5 @@
 /** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
-import { DATA_SYSTEM_TITLES, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
 import type { SettingsProblem } from '../../settings/settings-errors'
@@ -14,14 +14,17 @@ export interface Said {
 }
 
 /** How a connection is, in a few words. */
-export function stateOf({ state, isChecking }: Pick<DataConnection, 'state' | 'isChecking'>): Said {
+export function stateOf({ state, isChecking, confirmed }: Pick<DataConnection, 'state' | 'isChecking' | 'confirmed'>): Said {
   if (state === 'paused') return { key: 'web.data.state.paused', tone: 'quiet' }
+  if (state === 'confirm') return { key: 'web.data.state.confirm', tone: 'warn' }
   if (state === 'checking' || (isChecking && state === 'failing')) return { key: 'web.data.state.checking', tone: 'busy' }
   if (state === 'failing') return { key: 'web.data.state.failing', tone: 'bad' }
-  return state === 'choose' ? { key: 'web.data.state.choose', tone: 'warn' } : { key: 'web.data.state.ready', tone: 'good' }
+  if (state === 'choose') return { key: 'web.data.state.choose', tone: 'warn' }
+  // a person said it here, where the system does not tell it
+  return { key: confirmed ? 'web.data.state.confirmed' : 'web.data.state.ready', tone: 'good' }
 }
 
-const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate'])
+const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls'])
 /** What became of a question. */
 export function endOf({ state, reason }: Pick<DataQuestion, 'state' | 'reason'>): Said {
   if (state === 'ok') return { key: 'web.data.end.ok', tone: 'good' }
@@ -39,7 +42,11 @@ export function sizeOf(bytes: number): string {
 }
 
 /** Nobody has connected a real account of these yet (#2294). The others were tried with real servers. */
-export const TRIED_WITH_MADE_UP: ReadonlySet<DataConnection['system']> = new Set(['snowflake', 'bigquery', 'databricks', 'redshift'])
+export const TRIED_WITH_MADE_UP: ReadonlySet<DataConnection['system']> = new Set(['snowflake', 'bigquery', 'databricks', 'redshift', 'salesforce', 'sap', 'servicenow', 'dynamics'])
+const OF_DATABASE = { seen: 'web.data.facts.seen', hidden: 'web.data.facts.hidden', nothingHidden: 'web.data.facts.nothingHidden' } as const
+const OF_APP = { seen: 'web.data.facts.seenApp', hidden: 'web.data.facts.hiddenApp', nothingHidden: 'web.data.facts.nothingHiddenApp' } as const
+/** In a system that is no database a table is called an object, and a column a field (ACR-8). */
+export const wordsOf = ({ system }: Pick<DataConnection, 'system'>) => (isDataApp(system) ? OF_APP : OF_DATABASE)
 export const systemTitle = ({ system }: Pick<DataConnection, 'system'>): string => DATA_SYSTEM_TITLES[system]
 export const tableTitle = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
@@ -67,6 +74,7 @@ export const listOf = (names: readonly string[]): string => formatList(names)
 /** Fields whose words about a mistake are their own (`web.data.wrong.<name>`). */
 const WRONG: ReadonlySet<string> = new Set([
   'relaySystemId', 'host', 'port', 'ca', 'project', 'location', 'warehouse_id', 'account', 'token_url', 'sign_in_url', 'tenant', 'region', 'cluster', 'workgroup', 'role', 'key', 'private_key', 'certificate', 'access_key_id', 'secret_access_key',
+  'services', 'client', 'language', 'time_zone',
 ])
 export const wrongKey = (field: string): string => (WRONG.has(field) ? `web.data.wrong.${field}` : 'web.data.wrong.other')
 

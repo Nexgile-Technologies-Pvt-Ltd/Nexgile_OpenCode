@@ -1,6 +1,7 @@
 /** What the databases that a chat can ask need of the running service (WIS-4; docs/cloud/data-connections.md). */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { isDataApp } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { chatProgramsOn } from '../cowork/chat/env.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -41,6 +42,9 @@ export interface DataEnv {
   seenEveryMs: number
 }
 
+/** ACR-8: a system that is no database is there only while the company map is on. Without it the connection is kept and neither shown nor asked nor checked. */
+export const isThere = (env: Pick<DataEnv, 'mapIsOn'>, orgId: string, { system }: Pick<ConnectionRow, 'system'>): boolean => !isDataApp(system) || env.mapIsOn(orgId)
+
 const envs = new WeakMap<AppDeps, DataEnv>()
 
 /** One for each running service: the routes, the chats and the jobs share the open connections. */
@@ -61,9 +65,9 @@ export function dataEnv(deps: AppDeps): DataEnv {
 }
 
 /** A connection as the sessions take it. The secret is read when somebody signs in, and only that of this place. */
-export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, { id, system, way, settings, placeVersion, limits, relaySystemId }: Pick<ConnectionRow, 'id' | 'system' | 'way' | 'settings' | 'placeVersion' | 'limits' | 'relaySystemId'>): OpenPlace {
+export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, { id, system, way, settings, placeVersion, limits, calls, relaySystemId }: Pick<ConnectionRow, 'id' | 'system' | 'way' | 'settings' | 'placeVersion' | 'limits' | 'calls' | 'relaySystemId'>): OpenPlace {
   return {
-    orgId, id, place: { system, way, settings }, placeVersion: String(placeVersion), limits, personId: null,
+    orgId, id, place: { system, way, settings }, placeVersion: String(placeVersion), limits: { seconds: limits.seconds, bytes: limits.bytes, calls: calls?.question ?? null }, personId: null,
     secret: () => env.db.withOrg(orgId, async (tx: OrgTx) => {
       const value = await secretOfConnection(tx, id, placeVersion)
       return value === null ? '' : new TextDecoder().decode(await env.decryptForOrg(tx, { label: SECRET_LABEL, id }, unpackEncrypted(value)))

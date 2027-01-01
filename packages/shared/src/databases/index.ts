@@ -82,7 +82,10 @@ export interface AgentDatabaseNote {
   fits: boolean;
 }
 
-const SYSTEMS: Readonly<Record<string, string>> = { snowflake: 'Snowflake', bigquery: 'BigQuery', databricks: 'Databricks', redshift: 'Redshift', postgresql: 'PostgreSQL', sqlserver: 'SQL Server' };
+const SYSTEMS: Readonly<Record<string, string>> = { snowflake: 'Snowflake', bigquery: 'BigQuery', databricks: 'Databricks', redshift: 'Redshift', postgresql: 'PostgreSQL', sqlserver: 'SQL Server',
+  salesforce: 'Salesforce', sap: 'SAP (OData)', servicenow: 'ServiceNow', dynamics: 'Microsoft Dynamics' };
+/** No databases (docs/cloud/data-apps.md): what is asked of them is worked out by an engine of its own, so their own languages are of no use. */
+const APPS: ReadonlySet<string> = new Set(['salesforce', 'sap', 'servicenow', 'dynamics']);
 const STATES: Readonly<Record<AgentDatabase['state'], string>> = {
   checking: 'it is being checked for the first time: ask again in a minute',
   choose: 'nobody has chosen yet what may be seen in it, so it cannot be asked: whoever looks after it does that under Settings, Databases',
@@ -165,7 +168,8 @@ const noted = ({ items, isMore }: AgentDatabaseNotes): string[] => (items.length
 /** `database_describe` without a table. */
 export function tablesText(database: AgentDatabase, { schemas, items, isMore }: { schemas: ReadonlyArray<{ name: string; tables: number }>; items: readonly AgentDatabaseTable[]; isMore: boolean }, query?: string, notes: AgentDatabaseNotes = NO_NOTES, isBare = false): string {
   if (database.state !== 'ready') return `"${oneLine(database.name)}" cannot be asked now: ${STATES[database.state]}.`;
-  const head = `${systemOf(database)}: write its own kind of SQL. ${database.readAt ? `Its tables were read last on ${database.readAt.slice(0, 16).replace('T', ' at ')} UTC.` : ''}`.trim();
+  const how = APPS.has(database.system) ? 'its objects are the tables here. Write SQL as DuckDB has it, and never its own language. Each call to it counts, so give conditions and ask for sums and counts rather than for many records.' : 'write its own kind of SQL.';
+  const head = `${systemOf(database)}: ${how} ${database.readAt ? `Its tables were read last on ${database.readAt.slice(0, 16).replace('T', ' at ')} UTC.` : ''}`.trim();
   if (items.length === 0) return `${head}\n\n${query ? `No table that may be seen has the words "${oneLine(query)}" in its name or its comment. Try others, or leave query out.` : 'It has no table that may be seen.'}`;
   const lines = [
     ...(query || isBare ? [] : [`Schemas: ${schemas.map(({ name, tables }) => `${oneLine(name)} (${count(tables)})`).join(', ')}`, '']),

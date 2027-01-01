@@ -23,7 +23,7 @@ import { ApiError } from '../http/errors.ts'
 import { askForAnswer, lookFor } from './answers.ts'
 import { answerInChat, channelMissing, missingInChat, payloadOf } from './answer-says.ts'
 import { rulesOf } from './ask.ts'
-import type { DataEnv } from './env.ts'
+import { type DataEnv, isThere } from './env.ts'
 import * as pages from './pages.ts'
 import { connectionFor } from './store.ts'
 
@@ -107,7 +107,8 @@ async function take(env: DataEnv, orgId: string, runId: string): Promise<Taken |
     const ids = { asked: Bun.randomUUIDv7(), checked: Bun.randomUUIDv7() }
     const holder = `data:${randomUUID()}`
     await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), { ...ids, mapVersion: page && ((await usedVersions(tx, 'answer', [page.id])).get(page.id) ?? null) })
-    const connection = page && (await connectionFor(tx, page.connection.id, { userId: schedule.personId, manages }))
+    const found = page && (await connectionFor(tx, page.connection.id, { userId: schedule.personId, manages }))
+    const connection = found && isThere(env, orgId, found) ? found : null
     const statements = page ? [page.statement, ...(page.checkStatement === null ? [] : [page.checkStatement])] : []
     const look = page && connection ? lookFor(page.look, { ...connection, keptRules: page.keptRules, rules: await rulesOf(tx, connection, statements, { userId: schedule.personId, manages }) }) : null
     return { schedule, run: { ...run, tries: run.tries + 1 }, page, manages, look, ids, holder }

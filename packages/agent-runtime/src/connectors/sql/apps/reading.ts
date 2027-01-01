@@ -106,7 +106,22 @@ interface Scope {
   /** What the statement calls its own columns. */
   named: Map<string, () => void>
   parts: ReadonlyMap<string, { view: View; shared: Shared } | null>
+  /** What holds for every row of this select, each as `wordsOf` writes it. */
+  always: ReadonlySet<string>
   outer: Scope | null
+}
+
+/** The same for two parts that say the same thing, wherever they stand. */
+const wordsOf = (part: Json): string => JSON.stringify(withoutBrackets(part), (key, value: Json) => (key === 'span' || key.endsWith('token') ? undefined : value))
+/**
+ * `case when <condition> then <column> end`, where every row fulfils the condition: that is the column. Whoever gives a person only some of the rows writes each column so
+ * (ACR-5, apps/platform-api/src/data-connections/statement/rows.ts).
+ */
+function seenThrough(expr: Json, { always }: Pick<Scope, 'always'>): Json {
+  const [kind, inside] = only(withoutBrackets(expr))
+  if (kind !== 'Case' || !isPart(inside) || isGiven(inside.operand) || isGiven(inside.else_result)) return expr
+  const [one, ...others] = inside.conditions as Part[]
+  return one && others.length === 0 && always.has(wordsOf(one.condition!)) ? one.result! : expr
 }
 
 const UNKNOWN: Column = { name: null, shown: '', target: null, demand: () => undefined }
@@ -145,7 +160,7 @@ class Reader {
   }
 
   read(query: Part): Reading {
-    const { columns } = this.query(query, { sources: [], ons: [], using: [], named: new Map(), parts: new Map(), outer: null }, true)
+    const { columns } = this.query(query, { sources: [], ons: [], using: [], named: new Map(), parts: new Map(), always: new Set(), outer: null }, true)
     for (const column of columns) column.demand()
     this.sameTime()
     const isOne = (through: readonly Shared[]): boolean => through.every(({ uses }) => uses <= 1)
@@ -232,7 +247,7 @@ class Reader {
   }
 
   private select(select: Part, outer: Scope, { order, limit, isWhole }: { order: Part | null; limit: Limit; isWhole: boolean }): View {
-    const scope: Scope = { sources: [], ons: [], using: [], named: new Map(), parts: outer.parts, outer: outer.sources.length > 0 || outer.named.size > 0 ? outer : outer.outer }
+    const scope: Scope = { sources: [], ons: [], using: [], named: new Map(), parts: outer.parts, always: new Set(eachOf(select.selection ?? null).map(wordsOf)), outer: outer.sources.length > 0 || outer.named.size > 0 ? outer : outer.outer }
     const tables = select.from as Part[]
     for (const one of tables) this.joined(one, scope)
     const source = tables.length === 1 && (tables[0]!.joins as Json[]).length === 0 ? scope.sources[0]! : null
@@ -461,7 +476,7 @@ class Reader {
     const [kind, inside] = only(item)
     const of = (expr: Json, shown: string | null): Column => {
       let isAsked = false
-      return { name: shown && low(shown), shown: shown ?? '', target: this.targetOf(expr, scope), demand: () => {
+      return { name: shown && low(shown), shown: shown ?? '', target: this.targetOf(seenThrough(expr, scope), scope), demand: () => {
         if (isAsked) return
         isAsked = true
         // its own name is no column that it could be made of

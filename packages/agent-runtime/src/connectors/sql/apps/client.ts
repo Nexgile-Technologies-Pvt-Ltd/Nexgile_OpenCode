@@ -3,7 +3,7 @@
  * of them costs the company a part of what its system takes in a day.
  */
 import { SqlFailure } from '../failure.ts'
-import type { Around } from '../driver.ts'
+import type { Around, Taken } from '../driver.ts'
 import { exactJson } from '../values.ts'
 import { Caller, type Said } from '../warehouse/caller.ts'
 
@@ -25,17 +25,17 @@ export interface ClientOptions {
 }
 
 export const MOST_CALLS = 20
-const number = (count: number): string => count.toLocaleString('en-US')
+export const callsOf = (count: number): string => `${count.toLocaleString('en-US')} ${count === 1 ? 'call' : 'calls'}`
 export const tooManyCalls = (title: string, most: number, needs?: string): SqlFailure =>
-  new SqlFailure('refused', 'needs_calls', `${needs ?? `This question needs more than ${number(most)} calls to ${title}.`} The connection allows ${number(most)} calls for one question, so that the other programs of the company keep theirs. Say more in WHERE, such as a shorter time, or ask for a sum in place of each record.`)
+  new SqlFailure('refused', 'needs_calls', `${needs ?? `This question needs more than ${callsOf(most)} to ${title}.`} The connection allows ${callsOf(most)} for one question, so that the other programs of the company keep theirs. Say more in WHERE, such as a shorter time, or ask for a sum in place of each record.`)
 
 export class Client {
   /** Since the last `begin`. */
-  calls = 0
   bytes = 0
   /** What whoever asked should know beside the answer. */
   readonly notes = new Set<string>()
   private most = Number.POSITIVE_INFINITY
+  private taken: Taken = { calls: 0, needs: null }
   private readonly caller: Caller
 
   constructor(private readonly options: ClientOptions) {
@@ -50,14 +50,19 @@ export class Client {
       },
       before: () => {
         if (this.calls >= this.most) throw tooManyCalls(title, this.most)
-        this.calls++
+        this.taken.calls++
       },
     })
   }
 
-  /** From here on no more than `most` calls are made. */
-  begin(most = Number.POSITIVE_INFINITY): void {
-    this.calls = 0
+  /** Of the question that is asked now. */
+  get calls(): number {
+    return this.taken.calls
+  }
+
+  /** From here on no more than `most` calls are made, and those of `taken` count: the estimate of a question is a part of it. */
+  begin(most = Number.POSITIVE_INFINITY, taken: Taken = { calls: 0, needs: null }): void {
+    this.taken = taken
     this.bytes = 0
     this.notes.clear()
     this.most = most

@@ -29,6 +29,8 @@ export interface AppConnection {
   seen: string[]
   /** Where the made-up one answers, for each machine of it. */
   at: Readonly<Record<string, string>>
+  /** From now on its account may change something there, or this is another one that may. Not for a system that tells nobody what an account may. */
+  mayWrite?: () => Promise<Partial<Pick<AppConnection, 'settings' | 'password'>>>
 }
 export type OpenedApps = { apps: FakeApps; business: FakeBusiness }
 const SALESFORCE = `${DEV_SALESFORCE.site}.my.salesforce.com`
@@ -42,7 +44,7 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
     await world.do('salesforce', 'program', { person: 'victor' })
     return {
       settings: settingsOf({ system: 'salesforce', host: SALESFORCE, client_id: DEV_SALESFORCE.clientId, ...more }), password: DEV_SALESFORCE.clientSecret,
-      names: salesforce.NAMES, tables, ignoresCase: true, digits: DIGITS, ...over({ [SALESFORCE]: world.at(SALESFORCE) }),
+      names: salesforce.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('salesforce', 'program', { person: 'adam' }).then(() => ({})), ...over({ [SALESFORCE]: world.at(SALESFORCE) }),
     }
   },
   sap({ apps }, more = {}) {
@@ -57,6 +59,7 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
     const tables = company(3, 320, serviceNow.idOf)
     const world = business.openWorld({ servicely: serviceNow.startOf(tables) } as never)
     return Promise.resolve({
+      mayWrite: () => Promise.resolve({ settings: settingsOf({ system: 'servicenow', host: SERVICENOW, sign_in: 'password', user: 'olivia.owner', ...more }), password: 'made-up-servicely-olivia-password' }),
       settings: settingsOf({ system: 'servicenow', host: SERVICENOW, sign_in: 'oauth', client_id: DEV_SERVICELY.oauth.clientId, ...more }), password: DEV_SERVICELY.oauth.clientSecret,
       names: serviceNow.NAMES, tables, ignoresCase: true, digits: DIGITS, ...over({ [SERVICENOW]: world.urls.servicely }),
     })
@@ -67,7 +70,7 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
     await world.do('dynamics', 'role', { person: 'app', writes: false })
     return {
       settings: settingsOf({ system: 'dynamics', host: DYNAMICS_HOST, tenant: DEV_ENTRA.tenantId, client_id: DEV_ENTRA.connections.clientId, ...more }), password: DEV_ENTRA.connections.clientSecret,
-      names: dynamics.NAMES, tables, ignoresCase: true, digits: DIGITS, ...over({ [DYNAMICS_HOST]: world.at(DYNAMICS_HOST), [LOGIN_HOST]: world.at(LOGIN_HOST) }),
+      names: dynamics.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('dynamics', 'role', { person: 'app', writes: true }).then(() => ({})), ...over({ [DYNAMICS_HOST]: world.at(DYNAMICS_HOST), [LOGIN_HOST]: world.at(LOGIN_HOST) }),
     }
   },
 }

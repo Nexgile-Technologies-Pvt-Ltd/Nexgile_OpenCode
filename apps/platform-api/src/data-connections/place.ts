@@ -106,14 +106,17 @@ export function accountOf({ way, settings }: Place, secret: string): string | nu
 }
 
 const MEGABYTE = 1_000_000
-/** With the limits of the connection, where the warehouse holds them itself. */
-export function withLimits(settings: SqlSettings, { seconds, bytes }: Pick<DataLimits, 'seconds' | 'bytes'>): SqlSettings {
+/** What one question may take. `calls`: to a system that is no database (ACR-8); null for a database. */
+export type QuestionLimits = Pick<DataLimits, 'seconds' | 'bytes'> & { calls: number | null }
+/** With the limits of the connection, where the warehouse holds them itself, or the one who reads a system that is none. */
+export function withLimits(settings: SqlSettings, { seconds, bytes, calls }: QuestionLimits): SqlSettings {
   const megabytes = { most_megabytes: Math.min(100_000_000, Math.max(1, Math.ceil(bytes / MEGABYTE))) }
   switch (settings.system) {
     case 'snowflake': case 'bigquery': return { ...settings, most_seconds: seconds, ...megabytes }
     // it lets no call wait longer
     case 'databricks': return { ...settings, most_seconds: Math.min(50, seconds) }
     case 'redshift': return { ...settings, most_seconds: seconds }
+    case 'salesforce': case 'sap': case 'servicenow': case 'dynamics': return { ...settings, most_seconds: seconds, ...(calls !== null && { most_calls: calls }) }
     default: return settings
   }
 }

@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import { type FakeBusiness, startFakeBusiness } from '../../../../../../../infra/dev/fake-business.ts'
+import { writtenType } from '@nexgile/agent-ontology/from-sql'
 import { ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../../gateway/asked.ts'
@@ -126,6 +127,23 @@ describe.each(APP_SYSTEMS.map((system) => [system] as const))('%s', (system) => 
     const fill = await rows.fill({ table: found.tables[0]!, columns: [connection.names.Amount ?? 'Amount'], times: [], today: '2026-12-31' } as never)
     expect(fill.ok).toBe(true)
   })
+
+  test('the word for the type of each field says what it holds, also to whoever has only the word', async () => {
+    const { tables } = await connector.contents('sales', 'crm', AbortSignal.timeout(20_000))
+    const { reader } = await connector.catalogue('sales', 'crm')
+    const all = (await reader.describe(tables.map(({ schema, name }) => ({ schema, name })))).tables.flatMap(({ name, columns }) => columns.map((column) => ({ ...column, table: name })))
+    const other = all.filter(({ type, kind }) => { const written = writtenType(type, system).kind; return written !== kind && !(kind === 'decimal' && written === 'integer') })
+    expect(other.map(({ table, name, type, kind }) => `${table}.${name}: ${type} is ${kind}`)).toEqual([])
+    expect(new Set(all.map(({ kind }) => kind)).size).toBeGreaterThanOrEqual(5)
+  })
+})
+
+test('which of their times have a zone', () => {
+  const zones = (system: AppSystem, ...types: string[]) => types.map((type) => writtenType(type, system).hasZone)
+  expect(zones('salesforce', 'datetime')).toEqual([true])
+  expect(zones('sap', 'DateTimeOffset', 'DateTime')).toEqual([true, false])
+  expect(zones('servicenow', 'glide_date_time', 'due_date')).toEqual([true, true])
+  expect(zones('dynamics', 'DateTime(UserLocal)', 'DateTime', 'DateTime(TimeZoneIndependent)', 'DateTime(DateOnly)')).toEqual([true, true, false, undefined])
 })
 
 test('the settings of the four systems, and what is no address of theirs', () => {

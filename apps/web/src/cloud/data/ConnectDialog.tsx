@@ -1,7 +1,7 @@
 /** Connect a database, or change where one is and how its account signs in (WIS-4). The secret goes to the platform and never comes back. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, memberAllows, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
+import { DATA_APPS, DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, isDataApp, memberAllows, type DataApp, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { PRIVATE_NETWORK_FLAG } from '../../settings/pages/private-network-model'
@@ -22,10 +22,12 @@ const HINTS: ReadonlySet<string> = new Set([
   'snowflake.host', 'bigquery.host', 'databricks.host', 'redshift.host', 'postgresql.host', 'sqlserver.host', 'snowflake.role', 'redshift.role',
   'port', 'warehouse', 'warehouse_id', 'project', 'location', 'account', 'ca', 'user', 'token_url', 'scope', 'tenant', 'sign_in_url', 'region', 'cluster', 'workgroup', 'external_id',
   'key', 'private_key', 'private_key_password', 'certificate', 'certificate_password', 'session_token', 'person_setting',
+  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone',
 ])
 export const hintKey = (system: DataSystem, field: string): string | null => (HINTS.has(`${system}.${field}`) ? `web.data.hints.${system}.${field}` : HINTS.has(field) ? `web.data.hints.${field}` : null)
 export const fieldKey = (field: string): string => `web.data.fields.${field}`
 
+const DATABASES = DATA_SYSTEMS.filter((system) => !isDataApp(system))
 const USUAL_PORTS: Partial<Record<DataSystem, number>> = { postgresql: 5432, redshift: 5439, sqlserver: 1433 }
 /** What a file of a key or a certificate is called. */
 const FILES = '.pem,.p8,.key,.crt,.cer,.json,application/json,application/x-pem-file'
@@ -84,18 +86,22 @@ function OneField({ id, field: { name, type, isRequired }, system, value, isSecr
   )
 }
 
+const Kinds = ({ systems }: { systems: readonly DataSystem[] }) => systems.map((one) => <option key={one} value={one}>{DATA_SYSTEM_TITLES[one]}</option>)
+
 interface ConnectDialogProps {
   /** The one that is changed. Null: a new one. */
   before: DataConnection | null
   /** Of a new one: the system that is meant. It can be changed. */
   system?: DataSystem | null
+  /** Systems that are no database can be chosen too (ACR-8). */
+  hasApps: boolean
   mayBePlain: boolean
   onClose(): void
   onConnect(body: DataConnectionBody): Promise<void>
   onChange(body: DataConnectionPatch): Promise<void>
 }
 
-export function ConnectDialog({ before, system: meant = null, mayBePlain, onClose, onConnect, onChange }: ConnectDialogProps) {
+export function ConnectDialog({ before, system: meant = null, hasApps, mayBePlain, onClose, onConnect, onChange }: ConnectDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const org = useCurrentOrg()
@@ -158,13 +164,20 @@ export function ConnectDialog({ before, system: meant = null, mayBePlain, onClos
   const notTried = before === null && TRIED_WITH_MADE_UP.has(system) ? t('web.data.form.notTried', { system: DATA_SYSTEM_TITLES[system] }) : ''
   return (
     <SettingsDialog
-      name="data-connect" wide scrollBody busy={busy} title={before ? t('web.data.form.changeTitle', { name: before.name }) : t('web.data.form.title')} description={<p>{t('web.data.form.about')}</p>} onClose={onClose} onSubmit={submit}
+      name="data-connect" wide scrollBody busy={busy} title={before ? t('web.data.form.changeTitle', { name: before.name }) : t(isDataApp(system) ? 'web.data.apps.title' : 'web.data.form.title')} description={<p>{t(isDataApp(system) ? 'web.data.form.aboutApp' : 'web.data.form.about')}</p>} onClose={onClose} onSubmit={submit}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-save="">{t(busy ? 'web.data.form.saving' : before ? 'web.data.form.save' : 'web.data.form.connect')}</PrimaryButton></>}
     >
       <Labelled id={`${id}-system`} label={t('web.data.form.system')} hint={notTried}>
         {/* where it is and what it is belong together: another system is another connection */}
         <select {...saidOf(`${id}-system`, notTried !== '', null)} value={system} disabled={busy || before !== null} onChange={({ target }) => change({ system: target.value as DataSystem, ...(form.behind && { behind: NONE_CHOSEN, certificateName: '' }) })} className={`${FIELD} h-9 w-full`} data-field="system">
-          {DATA_SYSTEMS.map((one) => <option key={one} value={one}>{DATA_SYSTEM_TITLES[one]}</option>)}
+          {hasApps
+            ? (
+                <>
+                  <optgroup label={t('web.data.form.databases')}><Kinds systems={DATABASES} /></optgroup>
+                  <optgroup label={t('web.data.form.apps')}><Kinds systems={DATA_APPS} /></optgroup>
+                </>
+              )
+            : <Kinds systems={DATABASES} />}
         </select>
       </Labelled>
       <Labelled id={`${id}-name`} label={t('web.data.form.name')} hint={t('web.data.form.nameHint')} problem={said('name')}>

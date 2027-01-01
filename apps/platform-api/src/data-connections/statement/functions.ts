@@ -7,8 +7,9 @@
  * https://www.postgresql.org/docs/18/functions.html · https://docs.snowflake.com/en/sql-reference/functions-all
  * https://cloud.google.com/bigquery/docs/reference/standard-sql/functions-all · https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-functions-builtin-alpha
  * https://docs.aws.amazon.com/redshift/latest/dg/c_SQL_functions.html · https://learn.microsoft.com/en-us/sql/t-sql/functions/functions
+ * and on 1 January 2027: https://duckdb.org/docs/stable/sql/functions/overview
  */
-import type { SystemKind } from './systems.ts'
+import { ofApps, type SystemKind } from './systems.ts'
 
 const words = (...lists: string[]): string[] => lists.flatMap((list) => list.trim().split(/\s+/))
 
@@ -123,6 +124,21 @@ const SQLSERVER = words(`
   bit_count get_bit left_shift right_shift generate_series
 `)
 
+/** What the closed engine knows that puts the answers of Salesforce, SAP, ServiceNow and Dynamics together (ACR-8). It reaches no file, no address and no setting, whatever is called. */
+const DUCKDB = words(`
+  rollup cube
+  approx_count_distinct approx_quantile arbitrary arg_max arg_min max_by min_by array_agg list string_agg listagg group_concat bit_and bit_or bit_xor bool_and bool_or count_if countif count_star entropy favg fsum first last geomean geometric_mean histogram kurtosis mad mean median mode
+  product quantile quantile_cont quantile_disc regr_avgx regr_avgy regr_count regr_intercept regr_r2 regr_slope regr_sxx regr_sxy regr_syy sem skewness wavg weighted_avg
+  if ifnull acosh asinh atanh even factorial fdiv fmod gcd lcm isfinite isinf isnan lgamma gamma round_even signbit divide bit_count
+  array_to_string ascii bar base64 to_base64 from_base64 from_hex to_hex hex unhex bin chr contains damerau_levenshtein ends_with starts_with prefix suffix format formatreadablesize hamming hash instr jaccard jaro_similarity jaro_winkler_similarity lcase ucase len left_grapheme
+  length_grapheme levenshtein md5 nfc_normalize ord overlay printf regexp_escape regexp_extract regexp_extract_all regexp_full_match regexp_matches regexp_replace regexp_split_to_array right_grapheme sha1 sha256 split split_part str_split str_split_regex string_split
+  string_split_regex string_to_array strip_accents strlen strpos substring_grapheme unicode url_decode url_encode encode decode
+  ago century date_add date_diff date_sub datediff datepart datesub datetrunc day dayname dayofmonth dayofweek dayofyear days_in_month decade epoch epoch_ms epoch_us era hour isodow isoyear julian last_day make_date make_time make_timestamp make_timestamptz microsecond millisecond minute month
+  monthname quarter second strftime strptime try_strptime time_bucket timezone timezone_hour timezone_minute to_timestamp to_seconds to_minutes to_hours to_days to_weeks to_months to_quarters to_years to_milliseconds to_microseconds today week weekday weekofyear year yearweek
+  array_length array_contains array_distinct array_position array_sort array_slice cardinality flatten list_contains list_distinct list_sort list_reverse_sort list_sum list_avg list_min list_max list_count list_concat list_has_any list_has_all list_value list_zip list_slice list_position
+  generate_series range unnest
+`)
+
 /** Those that give rows and stand where a table does. They are in the lists above too. */
 const GIVE_ROWS: Readonly<Record<SystemKind, readonly string[]>> = {
   postgresql: words('generate_series unnest string_to_table regexp_split_to_table regexp_matches json_array_elements jsonb_array_elements json_array_elements_text jsonb_array_elements_text json_each jsonb_each json_each_text jsonb_each_text json_object_keys jsonb_object_keys'),
@@ -131,9 +147,10 @@ const GIVE_ROWS: Readonly<Record<SystemKind, readonly string[]>> = {
   bigquery: ['unnest'],
   databricks: words('explode explode_outer posexplode posexplode_outer inline inline_outer stack json_tuple range variant_explode variant_explode_outer'),
   sqlserver: words('openjson string_split generate_series'),
+  ...ofApps(words('generate_series range unnest')),
 }
 
-const OWN: Readonly<Record<SystemKind, readonly string[]>> = { postgresql: POSTGRES, redshift: REDSHIFT, snowflake: SNOWFLAKE, bigquery: BIGQUERY, databricks: DATABRICKS, sqlserver: SQLSERVER }
+const OWN: Readonly<Record<SystemKind, readonly string[]>> = { postgresql: POSTGRES, redshift: REDSHIFT, snowflake: SNOWFLAKE, bigquery: BIGQUERY, databricks: DATABRICKS, sqlserver: SQLSERVER, ...ofApps(DUCKDB) }
 const allowed = new Map<SystemKind, ReadonlySet<string>>()
 const givingRows = new Map<SystemKind, ReadonlySet<string>>()
 

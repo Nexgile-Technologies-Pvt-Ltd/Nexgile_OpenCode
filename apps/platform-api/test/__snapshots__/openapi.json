@@ -29137,7 +29137,11 @@
                               "databricks",
                               "redshift",
                               "postgresql",
-                              "sqlserver"
+                              "sqlserver",
+                              "salesforce",
+                              "sap",
+                              "servicenow",
+                              "dynamics"
                             ]
                           },
                           "state": {
@@ -29147,7 +29151,8 @@
                               "choose",
                               "ready",
                               "failing",
-                              "paused"
+                              "paused",
+                              "confirm"
                             ]
                           },
                           "account": {
@@ -29508,6 +29513,101 @@
                             ],
                             "additionalProperties": false
                           },
+                          "calls": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "question": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20
+                                  },
+                                  "day": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 1000000
+                                  },
+                                  "today": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "question",
+                                  "day",
+                                  "today"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "confirmed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "price": {
                             "type": "object",
                             "properties": {
@@ -29865,6 +29965,8 @@
                           "hidden",
                           "trustedViews",
                           "limits",
+                          "calls",
+                          "confirmed",
                           "price",
                           "audience",
                           "people",
@@ -29998,7 +30100,11 @@
                             "databricks",
                             "redshift",
                             "postgresql",
-                            "sqlserver"
+                            "sqlserver",
+                            "salesforce",
+                            "sap",
+                            "servicenow",
+                            "dynamics"
                           ]
                         },
                         "state": {
@@ -30008,7 +30114,8 @@
                             "choose",
                             "ready",
                             "failing",
-                            "paused"
+                            "paused",
+                            "confirm"
                           ]
                         },
                         "account": {
@@ -30369,6 +30476,101 @@
                           ],
                           "additionalProperties": false
                         },
+                        "calls": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "question": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 20
+                                },
+                                "day": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000000
+                                },
+                                "today": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "question",
+                                "day",
+                                "today"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "confirmed": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "by": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "by",
+                                "at"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "price": {
                           "type": "object",
                           "properties": {
@@ -30726,6 +30928,8 @@
                         "hidden",
                         "trustedViews",
                         "limits",
+                        "calls",
+                        "confirmed",
                         "price",
                         "audience",
                         "people",
@@ -31304,6 +31508,7 @@
                                   "bytes",
                                   "day",
                                   "no_estimate",
+                                  "calls",
                                   "not_ready",
                                   "look_at_view",
                                   "lost_rule",
@@ -31464,6 +31669,18 @@
                               }
                             ]
                           },
+                          "calls": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "ms": {
                             "anyOf": [
                               {
@@ -31498,6 +31715,7 @@
                           "statedBytes",
                           "readBytes",
                           "usd",
+                          "calls",
                           "ms",
                           "at"
                         ],
@@ -31672,6 +31890,7 @@
                                 "bytes",
                                 "day",
                                 "no_estimate",
+                                "calls",
                                 "not_ready",
                                 "look_at_view",
                                 "lost_rule",
@@ -31832,6 +32051,18 @@
                             }
                           ]
                         },
+                        "calls": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "ms": {
                           "anyOf": [
                             {
@@ -31866,6 +32097,7 @@
                         "statedBytes",
                         "readBytes",
                         "usd",
+                        "calls",
                         "ms",
                         "at"
                       ],
@@ -381311,7 +381543,11 @@
                           "databricks",
                           "redshift",
                           "postgresql",
-                          "sqlserver"
+                          "sqlserver",
+                          "salesforce",
+                          "sap",
+                          "servicenow",
+                          "dynamics"
                         ]
                       },
                       "way": {
@@ -381794,7 +382030,11 @@
                           "databricks",
                           "redshift",
                           "postgresql",
-                          "sqlserver"
+                          "sqlserver",
+                          "salesforce",
+                          "sap",
+                          "servicenow",
+                          "dynamics"
                         ]
                       },
                       "way": {
@@ -408716,7 +408956,11 @@
                   "databricks",
                   "redshift",
                   "postgresql",
-                  "sqlserver"
+                  "sqlserver",
+                  "salesforce",
+                  "sap",
+                  "servicenow",
+                  "dynamics"
                 ]
               },
               "way": {

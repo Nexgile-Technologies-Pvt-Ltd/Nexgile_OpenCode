@@ -3822,11 +3822,15 @@
       "databricks",
       "redshift",
       "postgresql",
-      "sqlserver"
+      "sqlserver",
+      "salesforce",
+      "sap",
+      "servicenow",
+      "dynamics"
      ],
      "required": true,
      "fixed": true,
-     "more": "One of `snowflake`, `bigquery`, `databricks`, `redshift`, `postgresql` or `sqlserver`. Another one makes a new one and deletes the old one."
+     "more": "One of `snowflake`, `bigquery`, `databricks`, `redshift`, `postgresql`, `sqlserver`, `salesforce`, `sap`, `servicenow` or `dynamics`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "way",

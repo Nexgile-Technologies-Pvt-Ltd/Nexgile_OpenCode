@@ -4,7 +4,7 @@ import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { GoneBefore, SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { DataSessions, type OpenPlace } from '../sessions.ts'
 
-const open: OpenPlace = { orgId: 'org', id: 'one', placeVersion: '1', personId: null, limits: { seconds: 5, bytes: 1e9 }, place: { system: 'postgresql', way: 'password', settings: {} }, secret: async () => 'a-word-of-its-own', relayed: null }
+const open: OpenPlace = { orgId: 'org', id: 'one', placeVersion: '1', personId: null, limits: { seconds: 5, bytes: 1e9, calls: null }, place: { system: 'postgresql', way: 'password', settings: {} }, secret: async () => 'a-word-of-its-own', relayed: null }
 /** Sessions whose turns end as `turns` say, one after the other. */
 function sessionsWith(...turns: Array<Error | number>): { ask: (signal?: AbortSignal) => Promise<number | null>; tried: () => number } {
   let tried = 0

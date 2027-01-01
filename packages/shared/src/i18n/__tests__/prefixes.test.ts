@@ -198,6 +198,8 @@ describe("prefix registry", () => {
       "web.data.kept.*": "apps/web/src/cloud/data/kept.ts",
       "web.data.no.*": "apps/web/src/cloud/data/kept.ts",
       "web.data.facts.rowsBy.*": "apps/web/src/cloud/data/parts.tsx",
+      "web.data.facts.rightsOf.*": "apps/web/src/cloud/data/parts.tsx",
+      "web.data.calls.field.*": "apps/web/src/cloud/data/CallsCard.tsx",
       "web.data.known.wrong.*": "apps/web/src/cloud/data/KnownCard.tsx",
       "web.data.mine.refused.*": "apps/web/src/cloud/data/OwnAccountCard.tsx",
       "web.data.rows.*": "apps/web/src/cloud/data/RowsCard.tsx",
