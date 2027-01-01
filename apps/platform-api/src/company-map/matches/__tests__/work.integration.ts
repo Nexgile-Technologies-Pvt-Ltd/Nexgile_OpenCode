@@ -258,7 +258,7 @@ describe('each night', () => {
     const before = await pairs()
     await x.change(crmDb.id, { isPaused: true })
     const run = await night()
-    expect(run).toMatchObject({ state: 'waiting', reason: 'away', tries: 1, details: { list: 'Customers of the CRM', said: 'This connection is paused.' } })
+    expect(run).toMatchObject({ state: 'waiting', reason: 'away', tries: 1, details: { list: 'Customers of the CRM', source: 'CRM', said: 'This connection is paused.' } })
     expect(run.nextTryAt!.getTime() - x.w.clock.now).toBe(5 * 60_000)
     expect((await lookForMatches(env)).again).toBe(0)
     x.w.clock.now += 5 * 60_000

@@ -43,6 +43,8 @@ export interface ListOf {
 }
 export interface OpenList {
   list: ListOf
+  /** What people call its connection. */
+  source: string
   system: store.ConnectionRow['system']
   /** Rows that the connection gives in one answer. */
   portion: number
@@ -121,7 +123,7 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
   }))
   const changed = list.changed === null ? null : column(list.changed)
   return {
-    list, system: row.system, portion: row.limits.rows, dayBytes: row.limits.personDayBytes, from: `${quoted(table.schema)}.${quoted(table.name)}`, keys, columns, places,
+    list, source: row.name, system: row.system, portion: row.limits.rows, dayBytes: row.limits.personDayBytes, from: `${quoted(table.schema)}.${quoted(table.name)}`, keys, columns, places,
     changed: changed && { column: quoted(changed.name), type: changed.type },
   }
 }
@@ -131,7 +133,7 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
 const AGAIN_SMALLER: ReadonlySet<DataReason> = new Set(['too_large'])
 
 /** Null: the answer was too large. */
-async function askFor(env: DataEnv, reader: Reader, { list }: OpenList, what: string, statement: string, signal: AbortSignal): Promise<Array<Array<string | null>> | null> {
+async function askFor(env: DataEnv, reader: Reader, { list, source }: OpenList, what: string, statement: string, signal: AbortSignal): Promise<Array<Array<string | null>> | null> {
   const title = `Match: ${list.title.slice(0, DATA_LIMITS.titleChars - what.length - 10)}, ${what}`
   let asked
   try {
@@ -145,7 +147,7 @@ async function askFor(env: DataEnv, reader: Reader, { list }: OpenList, what: st
   signal.throwIfAborted()
   if (question.reason !== null && AGAIN_SMALLER.has(question.reason)) return null
   const said = question.message ?? 'The question was asked, and its answer was lost on the way.'
-  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, said })
+  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, source, said })
 }
 
 const ZONED = /with time zone|^timestamptz|_(?:tz|ltz)\b|^datetimeoffset/i
@@ -169,7 +171,7 @@ const counted = (said: string | null | undefined): number | null => (said !== nu
 
 /** How many records there are, and how many have changed since `since`. Asked before anything else, and before the records are read: what changes meanwhile is new the next time. */
 export async function stateOf(env: DataEnv, reader: Reader, open: OpenList, signal: AbortSignal): Promise<ListState> {
-  const broken = () => new NoMatch('not_asked', { list: open.list.title, said: 'The database did not say how many records there are.' })
+  const broken = () => new NoMatch('not_asked', { list: open.list.title, source: open.source, said: 'The database did not say how many records there are.' })
   const all = await askFor(env, reader, open, 'how many', `select count(*) as n${open.changed ? `, max(${open.changed.column}) as newest` : ''} from ${open.from}`, signal)
   const rows = counted(all?.[0]?.[0])
   if (rows === null) throw broken()
@@ -259,7 +261,7 @@ async function readOnce(env: DataEnv, reader: Reader, open: OpenList, into: Rows
     const again = last !== null && portion > 1 ? 1 : 0
     const rows = await askFor(env, reader, open, `records from ${read - again + 1}`, portionOf(open, read - again, portion, since), signal)
     if (rows === null) {
-      if (portion <= SMALLEST_PORTION) throw new NoMatch('not_asked', { list: open.list.title, said: 'Its records are too long to be read.' })
+      if (portion <= SMALLEST_PORTION) throw new NoMatch('not_asked', { list: open.list.title, source: open.source, said: 'Its records are too long to be read.' })
       portion = Math.max(SMALLEST_PORTION, Math.floor(portion / 2))
       continue
     }

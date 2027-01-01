@@ -40,7 +40,7 @@ Somebody can make the match and look at its numbers before it is approved. Quest
 | **Somebody should look** | Between 0.60 and 0.92. About 80 of 100 are right. No question counts them until a person has looked |
 | **No partner** | Under 0.60. Nothing in the other list is like it |
 
-Some pairs are never sure by themselves, however much agrees: a GmbH and an AG of one name, senior and junior, two birthdays, two tax numbers, two names without one word in common, and two names with nothing else to compare. Somebody looks at them.
+Some pairs are never sure by themselves, however much agrees: a GmbH and an AG of one name, senior and junior, two birthdays, two tax numbers, two names without one word in common, and two names with nothing else to compare. Somebody looks at them. Somebody also looks when several records fit: they take from each other, so that even the best of them can stand below the border, and the page says that other records fit as well.
 
 A number that the two lists never share is no reason to look: when somebody compares the customer number of the one list with the tax number of the other, they differ in every pair, and then the number says nothing at all.
 

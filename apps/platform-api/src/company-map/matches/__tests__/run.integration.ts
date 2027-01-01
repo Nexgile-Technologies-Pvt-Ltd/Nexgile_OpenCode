@@ -163,11 +163,11 @@ describe('when something goes wrong in the middle', () => {
   test('a source that is paused, away or refuses a table is named, and the other one is not read to its end', async () => {
     const { x, crm, crmDb } = w
     await x.change(crmDb.id, { isPaused: true })
-    expect(await whyNot(run())).toBe('away: “Customers of the CRM” could not be read now. This connection is paused.')
+    expect(await whyNot(run())).toBe('away: “Customers of the CRM” could not be read from CRM now. This connection is paused.')
     await x.change(crmDb.id, { isPaused: false })
     await x.work()
     await crm.admin.query(`revoke select on sales.customers_of_crm from ${crm.reader}`)
-    expect(await whyNot(run())).toStartWith('not_asked: “Customers of the CRM” could not be read. ')
+    expect(await whyNot(run())).toStartWith('not_asked: “Customers of the CRM” could not be read from CRM. ')
     await crm.admin.query(`grant select on sales.customers_of_crm to ${crm.reader}`)
     expect((await run()).kind).toBe('all')
   }, 60_000)

@@ -15,7 +15,8 @@ interface Shown { of: Result; pairs: MapMatchPairs['pairs']; total: number; next
 
 const keyWords = (key: readonly string[]): string => key.join(' · ')
 
-export function MatchPairs({ state, names }: { state: Pick<MatchState, 'pairs'>; names: ListNames }) {
+/** `look`: from there on somebody has to look. One pair alone is never below it: it is the best of several that fit, and those take from each other. */
+export function MatchPairs({ state, names, look }: { state: Pick<MatchState, 'pairs'>; names: ListNames; look: number }) {
   const t = useMapText()
   const [isOpen, setIsOpen] = useState(false)
   const [result, setResult] = useState<Result>('same')
@@ -64,7 +65,7 @@ export function MatchPairs({ state, names }: { state: Pick<MatchState, 'pairs'>;
                       <td dir="auto" className="py-1.5 pe-4 font-mono wrap-anywhere">{keyWords(from)}</td>
                       <td dir="auto" className="py-1.5 pe-4 font-mono wrap-anywhere">{keyWords(to)}</td>
                       <td className="py-1.5 pe-4 tabular-nums">{formatPercent(Math.min(99, Math.floor(sure * 100)))}</td>
-                      <td className="min-w-48 py-1.5">{pairWords(t, outcomes)}</td>
+                      <td className="min-w-48 py-1.5">{pairWords(t, outcomes, sure < look)}</td>
                     </tr>
                   ))}
                 </tbody>
