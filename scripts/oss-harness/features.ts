@@ -194,7 +194,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
       'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
-      'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
+      'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
@@ -221,7 +221,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
 
 /** Pages for the people who run the service: nothing of them is on a screen. Only the person whose deep part the group is checks them. */
 export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
-  'cloud/platform-api', 'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
+  'cloud/platform-api', 'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
   'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
 ])
 
