@@ -60,6 +60,7 @@ Once a rule stands in the map, [`nexgile-agents map check`](../agents/map-checks
 - **The limits of the connection hold**, such as its seconds for one question. What goes over them gets the sentence "could not be looked at", and no half answer. Where a connection gives only 1,000 rows in one answer, fewer keys than that are compared, and the evidence says how many.
 - **In the name of one person.** In Cowork somebody has to be named who asks. Each question then goes the way that a typed one goes: their right to the connection, closed tables, hidden columns, the limit of the day and the record of questions. A column that is hidden, or shown in part, can be no key. In the record the question stands without its values, because they can be keys of customers.
 - A text with more than 200 letters is no key. It is counted, and stays where it is.
+- A day is a key, written as `2026-12-31`, whatever the system calls it. In Oracle a day has an hour too: a row whose day has one counts as a row without a key.
 
 It was tried with PostgreSQL, MySQL, MariaDB, SQL Server and Oracle, and with made-up Snowflake, BigQuery, Databricks and Redshift.
 
