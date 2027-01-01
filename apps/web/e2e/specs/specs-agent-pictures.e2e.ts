@@ -48,7 +48,8 @@ const RULES: Array<[says: string, line: string]> = [
 const PAGE = `## Overview\n\nSomebody approves an invoice.\n\n## Requirements\n\n${RULES.map(([says], i) => `- REQ-INV-${String(i + 1).padStart(3, '0')}: ${says}`).join('\n')}\n`
 
 async function drawn(browser: Browser): Promise<Buffer> {
-  const page = await browser.newPage({ viewport: { width: SIZE[0], height: SIZE[1] } })
+  // as large as it says in every browser: the profile of Safari has two pixels for one
+  const page = await browser.newPage({ viewport: { width: SIZE[0], height: SIZE[1] }, deviceScaleFactor: 1 })
   const box = ({ kind, name, says, at: [x, y, w, h] }: Part) => {
     const look = kind === 'button' ? `border-radius:8px;background:${says ? '#ddd' : '#bfe3dd'};text-align:center` : kind === 'field' ? 'border:1px solid #777' : kind === 'number' ? 'border-radius:50%;background:#c22;color:#fff;text-align:center' : 'color:#a00'
     return `<div style="position:absolute;box-sizing:border-box;left:${x}px;top:${y}px;width:${w}px;height:${h}px;padding:8px;${look}">${name}</div>`

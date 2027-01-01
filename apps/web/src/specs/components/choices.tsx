@@ -8,6 +8,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { SpecsProblemNotice } from './parts'
 
 const NOT_READ = {
+  alarmAddress: 'specs.project.notRead.alarmAddress',
   apis: 'specs.project.notRead.apis',
   approvalTemplates: 'specs.project.notRead.approvalTemplates',
   automations: 'specs.project.notRead.automations',

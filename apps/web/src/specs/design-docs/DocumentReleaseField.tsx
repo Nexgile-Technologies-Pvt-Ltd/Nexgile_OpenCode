@@ -11,6 +11,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentLinkList } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
+import { NotRead } from '../components/choices'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ReleaseCodeSelect } from '../releases/ReleaseCodeSelect'
@@ -46,9 +47,9 @@ export function DocumentReleaseField({ ctx, list, client }: { ctx: Pick<SpecDocu
   }
 
   if (list.release === undefined) return null
-  const offered = releases.status === 'ready' ? releases.value : []
+  const offered = releases.items ?? []
   if (!mayChoose) return release && <p className="text-label-sm wrap-anywhere" data-document-release={release.id}>{t('specs.designDocs.release.about', { release: release.name })}</p>
-  if (!release && offered.length === 0) return null
+  if (!release && offered.length === 0) return <NotRead choices={releases} />
   return (
     <div className="flex min-w-0 flex-col gap-1" data-document-release={release?.id ?? ''}>
       <ReleaseCodeSelect
@@ -62,6 +63,7 @@ export function DocumentReleaseField({ ctx, list, client }: { ctx: Pick<SpecDocu
         onChange={(releaseId) => void choose(releaseId)}
       />
       <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t(release ? 'specs.designDocs.release.hintRelease' : 'specs.designDocs.release.hintToday')}</p>
+      <NotRead choices={releases} />
       {problem && <p className="text-label-sm" role="alert">{t(problem)}</p>}
     </div>
   )

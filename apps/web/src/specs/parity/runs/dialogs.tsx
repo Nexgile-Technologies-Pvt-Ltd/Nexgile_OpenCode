@@ -226,8 +226,8 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
 function ItemField({ id, client, params, value, disabled, onChange }: { id: string; client: SpecsClient; params: RunsParams; value: RuleForm['item']; disabled: boolean; onChange(item: RuleForm['item']): void }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
-  /** `failed`: nobody knows whether there is one. */
-  const [found, setFound] = useState<Array<{ id: string; name: string }> | 'failed' | null>(null)
+  /** `isPart`: one of the two questions was not answered, so there can be more, or one after all. */
+  const [found, setFound] = useState<{ items: ReadonlyArray<{ id: string; name: string }>; isPart: boolean } | null>(null)
   const nameOf = (i: ParityItem) => {
     const lead = i.old ?? i.new[0]
     return lead ? [lead.name, lead.ref ?? lead.text?.slice(0, 80)].filter(Boolean).join(': ') : i.id
@@ -241,7 +241,7 @@ function ItemField({ id, client, params, value, disabled, onChange }: { id: stri
         (['feature', 'rule'] as const).map((level) => client.call('specs.parity.items', { params, query: { level, q: words, limit: 10 } }).catch(() => null)),
       )
       const items = lists.flatMap((l) => l?.items ?? [])
-      if (open) setFound(items.length === 0 && lists.includes(null) ? 'failed' : items.map((i) => ({ id: i.id, name: nameOf(i).slice(0, 200) })))
+      if (open) setFound({ items: items.map((i) => ({ id: i.id, name: nameOf(i).slice(0, 200) })), isPart: lists.includes(null) })
     }, 300)
     return () => {
       open = false
@@ -259,10 +259,15 @@ function ItemField({ id, client, params, value, disabled, onChange }: { id: stri
       ) : (
         <>
           <input id={id} type="search" className={SPECS_FIELD} value={q} maxLength={200} disabled={disabled} placeholder={t('specs.parityRuns.rule.itemSearch')} onChange={(event) => setQ(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} data-runs-item-search="" />
-          <p role="status" className="empty:hidden text-label-sm text-foreground/70">{found && (found === 'failed' ? t('specs.project.notRead.search') : found.length === 0 ? t('specs.parityRuns.rule.itemNone') : t('specs.parityRuns.rule.itemFound', { count: found.length, formatted: formatNumber(found.length) }))}</p>
-          {found && found !== 'failed' && found.length > 0 && (
-            <ul className="flex max-h-48 min-w-0 flex-col overflow-y-auto rounded-md border border-border" data-runs-items={found.length}>
-              {found.map((i) => (
+          <p role="status" className="empty:hidden text-label-sm text-foreground/70">
+            {found && [
+              found.items.length > 0 ? t('specs.parityRuns.rule.itemFound', { count: found.items.length, formatted: formatNumber(found.items.length) }) : found.isPart ? null : t('specs.parityRuns.rule.itemNone'),
+              found.isPart ? t(found.items.length > 0 ? 'specs.project.notRead.searchPart' : 'specs.project.notRead.search') : null,
+            ].filter(Boolean).join(' ')}
+          </p>
+          {found && found.items.length > 0 && (
+            <ul className="flex max-h-48 min-w-0 flex-col overflow-y-auto rounded-md border border-border" data-runs-items={found.items.length}>
+              {found.items.map((i) => (
                 <li key={i.id}>
                   <button
                     type="button"

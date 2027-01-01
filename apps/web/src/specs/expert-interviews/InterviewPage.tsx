@@ -19,6 +19,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
 import { documentsApart } from '../by-name'
+import { WarningNotRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -297,6 +298,8 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
           <>
             <InterviewState projectId={project.id} interview={interview} />
             {interview.features.length > 0 && <p className="min-w-0 text-label-sm wrap-anywhere">{t('specs.expertInterviews.card.about')} <span dir="auto">{interview.features.map((f) => f.title).join(', ')}</span></p>}
+            {/* whom to ask, whom to pass a question on to, and the features that an answer can belong to */}
+            {areas.state.status === 'error' && <WarningNotRead of="choices" error={areas.state.error} again={areas.reload} />}
             {interview.state === 'draft' && (
               <>
                 {areas.state.status === 'ready' && <div className="max-w-sm min-w-0"><PersonField label={t('specs.expertInterviews.start.who')} people={areas.state.data.people} value={areas.state.data.people.some((p) => p.id === expert) ? expert : ''} busy={busy} onChange={setExpertId} /></div>}
