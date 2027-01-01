@@ -48,7 +48,7 @@ export const SELF: MachineSelf = {
 export const IMAGE = 'registry.test/nexgile/cloud-runner:1.0.0'
 
 /** Rounds in tenths of a second instead of seconds. */
-export const FAST: NonNullable<DoorsDeps['timing']> = { pingMs: 100, silentMs: 600, holdMs: 150, copyMs: 400, handshakeMs: 1_500 }
+export const FAST: NonNullable<DoorsDeps['timing']> = { pingMs: 100, silentMs: 600, holdMs: 150, copyMs: 400, handshakeMs: 1_500, reportGapMs: 50 }
 export const FAST_LINE: Partial<LineTiming> = { connectMs: 1_000, handshakeMs: 1_500, pingMs: 100, silentMs: 600, reportMs: 200, againMs: 100, refusedMs: 500, leaveMs: 500 }
 
 export interface Copy {

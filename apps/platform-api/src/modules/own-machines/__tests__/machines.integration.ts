@@ -7,7 +7,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MACHINE_LIMITS, MACHINE_PROTOCOL, type MachineSelf } from '@nexgile/platform-client'
-import { newKey, signedWith } from '../../../../../own-machine/src/identity.ts'
+import { newKey, publicKeyFor, signedWith } from '../../../../../own-machine/src/identity.ts'
 import { relayedServerUrl } from '../../../relay/workspace-git.ts'
 import { importsBaseUrl } from '../../../specs/code-imports/token.ts'
 import { insertToken } from '../../api-tokens/store.ts'
@@ -17,8 +17,9 @@ import { MachineAwayError, MachineCallError } from '../calls.ts'
 import { machineOfRequest } from '../origin.ts'
 import { peerAddress } from '../peers.ts'
 import { LINE_PATH, MACHINE_PLATFORM_URL, PROTOCOLS, signedText } from '../wire/messages.ts'
+import { CLOSED, FRAME, PART_BYTES, WINDOW_BYTES } from '../wire/mux.ts'
 import { signRelease, type Release } from '../wire/release.ts'
-import { FAST, machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
+import { FAST, IMAGE, machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
@@ -51,6 +52,9 @@ async function whileOff(then: () => Promise<void>): Promise<void> {
     await m.flip(true)
   }
 }
+
+/** What a program says of itself besides. */
+const REPORT = { load: { processors: 12, memory: 30, disk: 41, diskFreeGiB: 500 }, image: IMAGE, update: { state: 'off', version: null, at: null, problem: null } }
 
 describe('a key', () => {
   test('is told once, is stored as its hash, and pairs one machine', async () => {
@@ -574,6 +578,63 @@ describe('what is no program', () => {
     await two.closed()
     expect(JSON.parse(two.said[1]!).code).toBe('signature_invalid')
     one.ws.close()
+  })
+
+  test('a program of somebody\'s own, with a machine\'s key, that sends more than it may is cut off', async () => {
+    const program = await m.program({ name: 'own-way', start: false })
+    const one = socket()
+    await until(() => one.said.length > 0, 3_000, 'hello')
+    one.ws.send(here(program)(JSON.parse(one.said[0]!).nonce))
+    await until(() => one.said.length > 1, 3_000, 'welcome')
+    const frame = (kind: number, rest: Uint8Array) => {
+      const out = new Uint8Array(5 + rest.byteLength)
+      out.set([kind, 0, 0, 0, 2])
+      out.set(rest, 5)
+      one.ws.send(out)
+    }
+    const text = (said: unknown) => new TextEncoder().encode(JSON.stringify(said))
+    // while the platform writes the first report down, nobody reads what comes behind it
+    frame(FRAME.open, text({ k: 'report' }))
+    frame(FRAME.data, new Uint8Array([3, ...text({ now: m.w.clock.now, self: SELF, ...REPORT })]))
+    for (let i = 0; i <= WINDOW_BYTES / PART_BYTES; i++) frame(FRAME.data, new Uint8Array(1 + PART_BYTES).fill(2, 0, 1))
+    expect(await one.closed()).toBe(CLOSED.protocol)
+    // the real one comes back as before
+    program.line.start()
+    await until(() => program.line.isConnected, 5_000, 'the connection')
+  })
+
+  test('reports that come all at once count once, and a certificate comes when it is due and no more than twenty times a day', async () => {
+    const program = await m.program({ name: 'eager', timing: { reportMs: 60_000 } })
+    const id = program.identity.machineId
+    await until(async () => (await m.shown(id)).state === 'works', 5_000, 'the first report')
+    await Bun.sleep(100)
+    const ends = (header: { k: 'report' } | { k: 'renew' }, body: unknown) =>
+      new Promise<string>((resolve) => {
+        const stream = program.line.begin(header)!
+        stream.handle({ onMessage: () => resolve('an answer'), onClose: (code) => resolve(String(code)) })
+        stream.send(JSON.stringify(body))
+      })
+    const report = { now: m.w.clock.now, self: SELF, ...REPORT }
+    const answers = await Promise.all(Array.from({ length: 5 }, () => ends({ k: 'report' }, report)))
+    expect(answers).toEqual(['an answer', ...Array(4).fill(String(CLOSED.refused))])
+
+    const renew = () => ends({ k: 'renew' }, { publicKey: publicKeyFor(newKey().privateKey) })
+    expect(await renew()).toBe(String(CLOSED.failed))
+    await m.w.t.admin`update own_machine_certificates set expires_at = ${new Date(m.w.clock.now + 86_400_000)} where machine_id = ${id}`
+    const due = await m.program({ identity: structuredClone(program.identity), start: false })
+    await program.stop()
+    due.line.start()
+    await until(() => due.line.isConnected && due.identity.certificate.id !== program.identity.certificate.id, 5_000, 'its own renewal')
+    const more: string[] = []
+    for (let i = 0; i < 22; i++) {
+      const stream = due.line.begin({ k: 'renew' })!
+      more.push(await new Promise<string>((resolve) => {
+        stream.handle({ onMessage: () => resolve('an answer'), onClose: (code) => resolve(String(code)) })
+        stream.send(JSON.stringify({ publicKey: publicKeyFor(newKey().privateKey) }))
+      }))
+    }
+    // with the one from pairing and the one that it asked for itself
+    expect([more.filter((one) => one === 'an answer').length, more.at(-1)]).toEqual([18, String(CLOSED.failed)])
   })
 
   test('a request that is no WebSocket gets an answer that says so', async () => {

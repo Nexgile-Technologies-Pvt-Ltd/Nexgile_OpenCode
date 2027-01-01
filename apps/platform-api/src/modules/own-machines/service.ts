@@ -72,6 +72,8 @@ export const OWN_MACHINES_FLAG = 'cloud.own_machines'
 export const CERTIFICATE_DAYS = 30
 /** Another one is asked for from here on. */
 export const RENEW_DAYS = 10
+/** New certificates of one machine in a day. A program that loses the answer asks again with the same key, which counts once. */
+export const RENEWALS_A_DAY = 20
 /** The same refusal of the same machine within this time is one row of the audit log. */
 export const REFUSED_AGAIN_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
@@ -509,7 +511,8 @@ export class OwnMachines {
 
   /** A certificate for a new key of the machine that is connected. The same key again gets the same one. */
   async renew(me: SignedIn, publicKey: string): Promise<MachineCertificate | null> {
-    if (!isPublicKey(publicKey)) return null
+    // the program asks when the answer to a report says so. Whoever asks at another time, or again and again, gets none: each one is a row, and a line in the audit log
+    if (!isPublicKey(publicKey) || !this.isRenewalDue(me)) return null
     const at = new Date(this.deps.now())
     return this.deps.db.withOrg(
       me.orgId,
@@ -521,6 +524,9 @@ export class OwnMachines {
         const [same] = await tx.named('machines.renew_same')<{ id: string; expiresAt: Date }>`
           select id, expires_at as "expiresAt" from own_machine_certificates where org_id = ${tx.orgId} and machine_id = ${me.machineId} and public_key = ${publicKey} and ended_at is null`
         if (same) return { id: same.id, expiresAt: same.expiresAt.toISOString() }
+        const [day] = await tx.named('machines.renew_count')<{ n: number }>`
+          select count(*)::int as n from own_machine_certificates where org_id = ${tx.orgId} and machine_id = ${me.machineId} and issued_at > ${new Date(at.getTime() - DAY_MS)}`
+        if (day!.n >= RENEWALS_A_DAY) return null
         // one that was asked for and never used: the program lost it before it could write it down
         await tx.named('machines.renew_unused')`
           update own_machine_certificates set ended_at = ${at}, ended_reason = 'renewed' where org_id = ${tx.orgId} and machine_id = ${me.machineId} and id <> ${me.certificateId} and first_used_at is null and ended_at is null`
