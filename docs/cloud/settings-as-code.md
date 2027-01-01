@@ -149,7 +149,7 @@ is what makes a run that was killed go on: start it again.
 ## The company map
 
 The entries of the company map can stand in the files too. They are the only ones that somebody has to approve: what the files say waits in the map, and nothing counts before a person looked at it.
-How that works, with the files for it, stands in [The company map for programs](/guides/company-map-as-code#the-map-in-terraform-and-one-entry-at-a-time).
+How that works, with the files for it, stands in [The company map for programs](company-map-as-code.md#the-map-in-terraform-and-one-entry-at-a-time).
 
 ## Secrets
 
