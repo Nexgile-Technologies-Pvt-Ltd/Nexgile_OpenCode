@@ -5,6 +5,7 @@
  *
  * Nothing here is a text of a question: those stand in a `Beside`, which is a value for the database and never a field, an operator or a step.
  */
+import { FAR } from './clock.ts'
 
 /** A value that is handed over as a value of the database: `at` is its place among the texts of the question. */
 export class Beside {
@@ -68,8 +69,23 @@ export const flagIn = (path: string): Part => ({ $switch: { branches: [{ case: i
 const WRITTEN_DAY = '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
 const isWrittenDay = (path: string): Part => isWritten(path, WRITTEN_DAY)
 
+/**
+ * What is worked out of a time, except on the last day there is and on the first one, and beyond them. They stand for "without an end" and for "nobody has filled it in", so they are the same day by every
+ * clock, and the database writes no year after 9999. `of`: a time or nothing, which comes before every time.
+ */
+export const withinTime = (of: Part, last: (time: string) => Part, first: (time: string) => Part, others: (time: string) => Part): Part => named('w', of, (time) => ({
+  $switch: {
+    branches: [
+      { case: { $gte: [time, dayAt(FAR.last)] }, then: last(time) },
+      { case: { $gte: [time, dayAt(FAR.second)] }, then: others(time) },
+      { case: isSort(time, 'date'), then: first(time) },
+    ],
+    default: null,
+  },
+}))
 /** The day of a time by a clock, as its midnight in UTC. */
-export const dayOf = (time: Part, zone: string): Part => named('p', { $dateToParts: { date: time, timezone: zone } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day` } }))
+export const dayOf = (of: Part, zone: string): Part => withinTime(of, () => dayAt(FAR.last), () => dayAt(FAR.first), (time) =>
+  named('p', { $dateToParts: { date: time, timezone: zone } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day` } })))
 
 /** A day without a clock, as its midnight in UTC. `zone`: by which clock the database keeps a day that it has as a time. */
 export const dayIn = (path: string, zone: string): Part => ({

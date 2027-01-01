@@ -191,7 +191,7 @@ The settings are those of PostgreSQL with `system: mysql` or `system: mariadb`, 
 - A value for a table with columns finds only what is written with the same signs, as far as the collation of the column tells them apart. With a collation such as `utf8mb4_0900_ai_ci` "Open" and "open" are one value, as [on SQL Server](#prepare-a-sql-server-database), and "fermé" is "ferme" too. Tables in an older set of letters (`latin1`, `utf8mb3`) are asked in their own letters and their own order of them, so their index is used; a letter that such a table cannot hold is in none of its rows.
 - MySQL and MariaDB have no rules about rows, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
 - `tinyint(1)` and `bit(1)` can be yes and no, because `boolean` becomes the first one there.
-- A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note.
+- A `timestamp` is a moment and is given in UTC; a `datetime` has no zone and gets the one of the connection. The day `0000-00-00` is left out with a note, and to a [question](questions.md) it is an empty column.
 - A list is JSON in a query: `where order_no in (select no from json_table(:orderNos, '$[*]' columns (no varchar(100) path '$')) as l)`.
 - In a query `"…"` is a text, and a name with special signs stands in backticks.
 

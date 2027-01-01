@@ -9,8 +9,8 @@ import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
-import { beginOf, dayAfter, type Clocks } from './clock.ts'
-import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, type Part } from './documents.ts'
+import { beginOf, dayAfter, FAR, type Clocks } from './clock.ts'
+import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, withinTime, type Part } from './documents.ts'
 import { FLIPPED, IS_NUMBER, isTrue, NotWritten, PARTS, textOf, type AskedRows, type Asking, type CompareOp } from './write.ts'
 
 /** What stands in a row: a text, a number, yes or no, a day as its midnight, or a time. */
@@ -236,13 +236,15 @@ export class DocumentRows {
   private withDay(field: DocumentField, op: CompareOp, day: string): Part {
     const at = this.value(field)
     const begin = (one: string): Beside => (field.sort === 'day' ? dayAt(one) : beginAt(one, field.clocks.to))
+    // nothing comes after the last day there is, and nothing before the first one. What is empty comes before every day
+    const from = day === FAR.first ? isThere(at) : { $gte: [at, begin(day)] }
+    const until = day === FAR.last ? isThere(at) : { $lt: [at, begin(dayAfter(day))] }
     switch (op) {
-      case '==': return field.sort === 'day' ? { $eq: [at, begin(day)] } : { $and: [{ $gte: [at, begin(day)] }, { $lt: [at, begin(dayAfter(day))] }] }
-      case '>=': return { $gte: [at, begin(day)] }
-      case '>': return { $gte: [at, begin(dayAfter(day))] }
-      // what is empty comes before every day
-      case '<': return { $and: [isThere(at), { $lt: [at, begin(day)] }] }
-      default: return { $and: [isThere(at), { $lt: [at, begin(dayAfter(day))] }] }
+      case '==': return field.sort === 'day' ? { $eq: [at, begin(day)] } : { $and: [from, until] }
+      case '>=': return from
+      case '>': return day === FAR.last ? { $literal: false } : { $gte: [at, begin(dayAfter(day))] }
+      case '<': return day === FAR.first ? { $literal: false } : { $and: [isThere(at), { $lt: [at, begin(day)] }] }
+      default: return { $and: [isThere(at), until] }
     }
   }
 
@@ -267,7 +269,8 @@ export class DocumentRows {
   minutes(path: string): Part {
     const field = this.field(path)
     if (field.sort === 'day') return { $multiply: [daysFrom(dayAt(FIRST_MONDAY), this.value(field)), 1440] }
-    const local = named('p', { $dateToParts: { date: this.value(field), timezone: field.clocks.to } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day`, hour: `${parts}.hour`, minute: `${parts}.minute` } }))
+    const near = (time: string): Part => named('p', { $dateToParts: { date: time, timezone: field.clocks.to } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day`, hour: `${parts}.hour`, minute: `${parts}.minute` } }))
+    const local = withinTime(this.value(field), (time) => ({ $min: [time, moment(`${FAR.last} 23:59:59`)] }), (time) => ({ $max: [time, dayAt(FAR.first)] }), near)
     return { $toLong: { $divide: [{ $subtract: [local, dayAt(FIRST_MONDAY)] }, 60_000] } }
   }
   /** The whole minutes since 1970, by the clock of UTC. */
