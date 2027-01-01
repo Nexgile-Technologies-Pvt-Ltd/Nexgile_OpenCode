@@ -103,6 +103,14 @@ describe('what code takes of the answer', () => {
       // each pupil has one credit, and it does not count once for each lesson
       expect(problem({ over: 'bill', title: 'Countries', formula: 'sum(pupil.pupil_no)' }, school())).not.toStartWith('taken')
     })
+    test('so it does where the lesson calls the number of its pupil as the pupils do, and the right of a column is asked for at the pupils', () => {
+      const { given: own } = school({ moved_to: 'now' })
+      const ustd = own.map.objects.ustd!
+      const { PUP: pupil, ...fields } = ustd.fields
+      const same = { given: { ...own, map: { ...own.map, objects: { ...own.map.objects, ustd: { ...ustd, fields: { ...fields, pupil_no: pupil!, guest: { ...text, title: 'Guest of the lesson' } } } as typeof ustd }, links: { ...own.map.links, ...byId(LinkSchema, [link('ustd', 'pupil_no', 'pupil-record', 'pupil_no')]) } } } }
+      expect(counted({ formula: 'count_different(pupil)', where: 'not pupil.left' }, same)).toEqual({ thing: 'pupil', formula: 'count_different(pupil_no)', where: 'not left and not is_missing(ustd.ID)' })
+      expect(counted({ formula: 'count_different(pupil.pupil_no)', where: 'not pupil.guest' }, same)).toEqual({ thing: 'pupil', formula: 'count_different(pupil_no)', where: 'not guest and not is_missing(ustd.ID)' })
+    })
     test('a pupil with an old and a new number is one pupil, and where nobody gets a new one the number in the lesson is enough', () => {
       expect(counted({ formula: 'count_different(pupil)', where: 'state != "C"' })).toEqual({ object: 'ustd', formula: 'count_different(PUP)', where: 'ST != "C"' })
       const moving = school({ moved_to: 'now' })

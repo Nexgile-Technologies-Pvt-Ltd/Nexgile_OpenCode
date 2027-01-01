@@ -217,12 +217,12 @@ class Reader {
 
     const isOpen = `${formula} ${where}`.includes(MARK)
     if (isOpen && choices.length < 2) stop('{limit} needs "asks" with a question and two or three "choices".')
-    const at = (name: string): At | null => this.fieldAt(home, name)
+    const at = (name: string): At | null => this.inText(home, name)
     const inWhere = where === '' ? null : this.named(where, home, false)
     saysNothing(inFormula.expr)
     const used = [...new Set([...inFormula.names, ...(inWhere?.names ?? [])].flatMap(({ name, isNumber }) => (isNumber ? [] : [name])))].flatMap((name) => at(name) ?? [])
     // each number of a share has a day of its own
-    const dayAt = day === '' ? null : at(day) ?? (isOfOthers(formula) ? null : stop(`There is no column "${day}" for "day".`))
+    const dayAt = day === '' ? null : this.fieldAt(home, day) ?? (isOfOthers(formula) ? null : stop(`There is no column "${day}" for "day".`))
     if (dayAt && !isDay(dayAt.schema)) stop(`"${day}" holds no day.`)
 
     const fields = [...used, ...(dayAt ? [dayAt] : [])]
@@ -353,7 +353,7 @@ class Reader {
     const { thing, object, where } = home
     const [key] = object.key
     if (thing === null || key === undefined || isPartOf(thing, object) || names.some(({ isNumber }) => isNumber)) return where
-    const all = [...names, ...(namesInText(where, { over: 'thing', isFormula: false }) ?? []), ...(day === '' ? [] : [{ name: day }])].map(({ name }) => this.fieldAt(home, name)?.object)
+    const all = [...names.map(({ name }) => this.inText(home, name)), ...[...(namesInText(where, { over: 'thing', isFormula: false }) ?? []), ...(day === '' ? [] : [{ name: day }])].map(({ name }) => this.fieldAt(home, name))].map((one) => one?.object)
     if (all.some((id) => id === undefined || id === object.id || isWay(this.reach.to(id, object.id)))) return where
     const isPlain = where === '' || conditionsIn(where)!.length > 1 || parsed(where).kind !== 'logic'
     return `${where === '' ? '' : `${isPlain ? where : `(${where})`} and `}not is_missing(${this.names.column(object.id, key)})`
@@ -401,7 +401,7 @@ class Reader {
     if (expr.kind === 'logic') { this.isAsked(expr.left, home); this.isAsked(expr.right, home) }
     if (expr.kind === 'not') this.isAsked(expr.of, home)
     const name = columnIn(expr)
-    const at = name ? this.fieldAt(home, name) : null
+    const at = name ? this.inText(home, name) : null
     if (at && at.schema.type !== 'boolean') stop(`"${this.names.column(at.object, at.field)}" is not true or false. Compare it with the value that the words of the column or a sentence give: == "X".`)
   }
   private whyNotThere({ thing, object }: Home, name: string): string {
@@ -413,6 +413,13 @@ class Reader {
   }
   private nameOf({ thing }: Home, { object, field }: Pick<At, 'object' | 'field'>): string { return thing === null ? field : nameOver(this.given.map, thing, object, field) }
 
+  /**
+   * A name that stands in the text of the map already. Without a table in front it is a column of the thing there, and in the question one of the table whose rows are counted: an order has the number of
+   * its customer too, and both can be called the same.
+   */
+  private inText({ thing, object }: Home, name: string): At | null {
+    return this.fieldAt({ thing, object: thing === null || isPartOf(thing, object) ? object : this.given.map.objects[thing.in[leadingPart(thing)]!.object]! }, name)
+  }
   private fieldAt(home: Home, name: string): At | null { return fieldNamed(this.given.map, this.names, home, name) ?? this.onlyThere(home, name) }
   /** `customer_account.test_account` names the column that leads to the account, and no table. When the rows lead to one column only that is called so, it is that one. */
   private onlyThere({ thing, object }: Home, name: string): At | null {
@@ -474,7 +481,7 @@ class Reader {
           break
         case 'day': if (!proof.hasText(one.value)) stop(`Nothing says the day "${one.value}".`); break
         case 'text': {
-          const at = one.column === null ? null : this.fieldAt(home, one.column)
+          const at = one.column === null ? null : this.inText(home, one.column)
           if (proof.hasText(one.value) || this.isCounted(one.value) || (at && evidenceOf(wordsOfColumn(at.field, at.schema)).hasText(one.value))) break
           // a word of one or two letters is in every text
           if (one.value === MARK) stop('{limit} stands only in the place of a number, and without quotes.')
@@ -577,11 +584,11 @@ class Reader {
       return rights === 'never' || rights?.includes(right) ? one : ({ ...one, agents_may: [...(rights ?? (right === 'show' ? [] : ['show' as const])), right] } as ObjectField)
     }
     for (const one of used) change(one, may('show'))
-    for (const name of addedIn(formula)) { const at = this.fieldAt(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
+    for (const name of addedIn(formula)) { const at = this.inText(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
     if (dayAt) change(dayAt, may('group'))
     if (!rates) return [...objects.values()]
     for (const name of addedIn(formula)) {
-      const at = this.fieldAt(home, name)
+      const at = this.inText(home, name)
       // pieces of an order have no currency, although its row has one
       const holder = at && this.holderOf(at)
       if (!at || holder === null) continue
