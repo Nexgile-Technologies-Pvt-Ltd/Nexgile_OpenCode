@@ -153,6 +153,45 @@ describe('worker', () => {
     expect(entries().filter((e) => e.event === 'worker_jobs_given_back')).toHaveLength(1)
   })
 
+  test('how a job ended while the database was away is told when it answers again, and not only after the lock', async () => {
+    const registry = new JobRegistry()
+    registry.register('good.job', { handler: async () => {}, samplePayload: {} })
+    registry.register('bad.job', { handler: () => Promise.reject(new RetryJobAt(new Date('2026-12-31T10:00:00Z'), 'the workspace did not answer')), samplePayload: {} })
+    const job = (id: string, kind: string) => ({ id, kind, orgId: null, payload: {}, attempt: 1, maxAttempts: 8 })
+    const told: string[] = []
+    let isAway = true
+    let looks = 0
+    const orAway = async <T,>(what: string, answer: T): Promise<T> => {
+      if (isAway) throw new DbUnavailableError('connection', 'The database connection failed')
+      told.push(what)
+      return answer
+    }
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async () => {
+        looks += 1
+        if (looks === 1) return [job('a', 'good.job'), job('b', 'bad.job')]
+        if (isAway) throw new DbUnavailableError('connection', 'The database connection failed')
+        return []
+      },
+      complete: (id) => orAway(`${id} went well`, true),
+      fail: (id, _worker, _error, more) => orAway(`${id} again at ${more?.retryAt?.toISOString()}`, { status: 'failed' as const, attempts: 1, runAt: more!.retryAt! }),
+    }
+    const { logger, entries } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 4, lockSeconds: 300 }, registry })
+    for (let i = 0; i < 400 && looks < 3; i++) await Bun.sleep(5)
+    expect(told).toEqual([])
+    isAway = false
+    for (let i = 0; i < 400 && told.length < 2; i++) await Bun.sleep(5)
+    const seen = looks
+    for (let i = 0; i < 400 && looks < seen + 3; i++) await Bun.sleep(5)
+    await w.stop()
+    // each once
+    expect(told.sort()).toEqual(['a went well', 'b again at 2026-12-31T10:00:00.000Z'])
+    expect(entries().filter((e) => e.event === 'job_finish_failed')).toHaveLength(2)
+    expect(entries().filter((e) => e.event === 'job_failed')).toHaveLength(1)
+  })
+
   test('with nothing left to do it waits its full pause again', async () => {
     const { logger } = createCapturingLogger()
     const registry = new JobRegistry()

@@ -8,6 +8,8 @@
  * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
  * (registry.ts) are claimed after the others, or before them with `isFirst`, and never hold more than those places.
  * A job queued with `isSoon` is claimed at once: the database tells every worker of it.
+ * How a job ended that ended while the database was away is told as soon as it answers again (LST-4): else the job stood still until its lock passes,
+ * and with it whatever waits for it.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
  * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
@@ -102,6 +104,10 @@ export function createJobMetrics(registry: MetricsRegistry): JobMetrics {
   }
 }
 
+/** How a job ended: null when it went well. */
+type End = { err: unknown } | null
+interface Untold { job: ClaimedJob; log: Logger; end: End; at: number }
+
 export function startWorker(options: WorkerOptions): WorkerHandle {
   const { logger, lifecycle, db } = options
   const registry = options.registry ?? defaultJobRegistry
@@ -132,8 +138,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   let freed = false
   let failures = 0
   let lastFailureLog = 0
-  /** Jobs that ended here while the database could not be told: they wait for their lock, because they ran. */
-  const untold = new Set<string>()
+  /** Jobs that ended here while the database could not be told. They are not given back, because they ran. */
+  const untold = new Map<string, Untold>()
 
   const schedulePoll = (delayMs: number) => {
     if (stopping) return
@@ -168,7 +174,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     try {
       if (failures > 0) {
         // the claim that failed may have taken jobs all the same: the database did it, and only its answer was lost
-        const back = await queue.giveBack(workerId, [...running.keys(), ...untold])
+        const back = await queue.giveBack(workerId, [...running.keys(), ...untold.keys()])
         if (back > 0) logger.info('Jobs of a claim without an answer wait again', { event: 'worker_jobs_given_back', jobs: back })
       }
       await enqueueDue()
@@ -196,6 +202,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       await claimShared(false)
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
+      await tellUntold()
       // Quick jobs are done before the claims are: whoever waited its full time then let them wait for nothing
       if (freed) next = Math.min(pollMs, SOON_MS)
     } catch (err) {
@@ -208,6 +215,36 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     } finally {
       ticking = false
       schedulePoll(next)
+    }
+  }
+
+  /** Throws while the database is away. */
+  async function tell(job: ClaimedJob, log: Logger, end: End): Promise<void> {
+    if (!end) {
+      if (!(await queue.complete(job.id, workerId))) log.warn('Job finished after its lock passed to another worker', { event: 'job_lock_lost', attempt: job.attempt })
+      return
+    }
+    const { err } = end
+    const result = await queue.fail(job.id, workerId, err, retryOf(err))
+    if (result?.status === 'dead') {
+      metrics.dead.inc({ kind: job.kind })
+      log.error('Job failed its last attempt', { event: 'job_dead', attempt: job.attempt, max_attempts: job.maxAttempts, err })
+    } else if (result) {
+      log.warn('Job failed; it will be retried', { event: 'job_failed', attempt: job.attempt, retry_at: result.runAt.toISOString(), err })
+    }
+  }
+
+  /** What could not be told before. One that still cannot be told waits for the next look; after its lock another worker has the job. */
+  async function tellUntold(): Promise<void> {
+    for (const [id, { job, log, end, at }] of [...untold]) {
+      if (performance.now() - at < lockSeconds * 1000) {
+        try {
+          await tell(job, log, end)
+        } catch {
+          return
+        }
+      }
+      untold.delete(id)
     }
   }
 
@@ -231,6 +268,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       Math.max(500, (lockSeconds * 1000) / 3),
     )
     const run = (async () => {
+      let end: End = null
       try {
         if (!def) throw new Error(`no handler for job kind ${job.kind}`)
         await def.handler(job.payload, {
@@ -245,24 +283,17 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
           queue,
           now,
         })
-        clearInterval(heartbeat)
-        if (!(await queue.complete(job.id, workerId))) log.warn('Job finished after its lock passed to another worker', { event: 'job_lock_lost', attempt: job.attempt })
       } catch (err) {
-        clearInterval(heartbeat)
         metrics.failed.inc({ kind: job.kind })
-        const result = await queue.fail(job.id, workerId, err, retryOf(err)).catch((e: unknown) => {
-          untold.add(job.id)
-          log.warn('Could not record the job failure; the job runs again when its lock passes', { event: 'job_finish_failed', err: e })
-          return null
-        })
-        if (result?.status === 'dead') {
-          metrics.dead.inc({ kind: job.kind })
-          log.error('Job failed its last attempt', { event: 'job_dead', attempt: job.attempt, max_attempts: job.maxAttempts, err })
-        } else if (result) {
-          log.warn('Job failed; it will be retried', { event: 'job_failed', attempt: job.attempt, retry_at: result.runAt.toISOString(), err })
-        }
+        end = { err }
+      }
+      clearInterval(heartbeat)
+      try {
+        await tell(job, log, end)
+      } catch (err) {
+        untold.set(job.id, { job, log, end, at: performance.now() })
+        log.warn('Could not record how the job ended; the database hears it when it answers again', { event: 'job_finish_failed', err })
       } finally {
-        clearInterval(heartbeat)
         running.delete(job.id)
         ran.add(job)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
