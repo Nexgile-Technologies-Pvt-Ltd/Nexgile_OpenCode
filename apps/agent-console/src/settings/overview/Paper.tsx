@@ -31,7 +31,7 @@ function Lines({ title, head, rows }: { title: string; head: readonly string[]; 
           {rows.map((cells, row) => (
             <tr key={row} className="break-inside-avoid border-t border-subtle">
               {cells.map((cell, index) => index === 0
-                ? <th key={index} scope="row" className={`${CELL} text-start font-normal wrap-anywhere`}>{cell}</th>
+                ? <th key={index} scope="row" className={`${CELL} min-w-26 text-start font-normal wrap-anywhere`}>{cell}</th>
                 : <td key={index} className={`${CELL} text-end`}>{cell}</td>)}
             </tr>
           ))}

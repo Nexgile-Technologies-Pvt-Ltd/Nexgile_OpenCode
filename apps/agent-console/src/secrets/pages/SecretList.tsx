@@ -37,7 +37,7 @@ export function SecretList({ secrets, open, timeZone, isShort, pathOf }: SecretL
   )
   return (
     <div className={isShort ? 'max-h-96 overflow-y-auto overscroll-contain rounded-b-lg' : ''}>
-      <Table label={t('secrets.title')} columns={columns} isInCard>
+      <Table label={t('secrets.title')} look="many" columns={columns} isInCard>
         {secrets.map((one) => {
           const until = untilWords(texts, one.daysLeft)
           return (

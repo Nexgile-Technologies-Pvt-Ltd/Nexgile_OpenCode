@@ -148,7 +148,7 @@ function Samples({ one }: { one: EntryScore }) {
   const { t, language } = texts
   const columns = [{ id: 'kind', name: t('quality.samples.kind'), className: 'w-36' }, { id: 'judges', name: t('quality.entry.judges') }, { id: 'sample', name: t('quality.samples.sample'), className: 'w-44' }, { id: 'most', name: t('quality.samples.most'), className: 'w-32' }, { id: 'warn', name: t('quality.entry.warn'), className: 'w-28' }]
   return (
-    <Table label={t('quality.judged')} look="few" isInCard columns={columns}>
+    <Table label={t('quality.judged')} look="many" isInCard columns={columns}>
       {sampleRows(one).map(({ sample, ...row }) => (
         <Row key={row.kind}>
           <RowName>{kindText(t, row)}</RowName>
