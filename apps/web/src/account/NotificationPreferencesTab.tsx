@@ -20,7 +20,7 @@ import { Bell, Building2, Layers, Monitor, UserRound } from 'lucide-react'
 import { formatList } from '../format'
 import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
-import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
+import { descriptionKeyOf, KIND_SWITCHES, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
 import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
@@ -45,6 +45,12 @@ function useOpenIn(orgIds: readonly string[], ...keys: FlagKey[]): boolean {
   }, [asked])
   return orgIds.some(orgId => keys.every(key => flagsStore.isSetOn(orgId, key)))
 }
+/** Those of the switches that at least one of these organisations has on. The same set as long as its answer is the same. */
+function useSwitchesOnIn(orgIds: readonly string[], keys: readonly FlagKey[]): ReadonlySet<FlagKey> {
+  useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
+  const on = keys.filter(key => orgIds.some(orgId => flagsStore.isSetOn(orgId, key))).join()
+  return useMemo(() => new Set((on ? on.split(',') : []) as FlagKey[]), [on])
+}
 const useStudioIn = (orgIds: readonly string[], ...keys: FlagKey[]): boolean => useOpenIn(orgIds, 'studio.enabled', ...keys)
 
 /** The types that any of these organisations can send. */
@@ -61,7 +67,8 @@ function useListedTypes(orgIds: readonly string[], personal: boolean): readonly 
   const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
   const benefit = useOpenIn(orgIds, 'cloud.adoption_numbers')
   const companyMap = useOpenIn(orgIds, 'cloud.company_map')
-  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
+  const switchesOn = useSwitchesOnIn(orgIds, KIND_SWITCHES)
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven, switchesOn }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven, switchesOn])
 }
 
 const FAILED_KEYS = {

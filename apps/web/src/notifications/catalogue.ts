@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type FlagKey, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { exactInWords, heldInWords, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
@@ -37,9 +37,33 @@ export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['benefit.
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
+/**
+ * The kinds of messages of a part that is off until somebody turns it on, by how their names begin, and the switch that opens the part (one of several is
+ * enough). Where no organisation of the person has it, nothing sends them, and the preferences say nothing of a part that is nowhere to be seen (LST #2305).
+ * A kind without a switch is always listed; `catalogue.test.ts` wants to know of each new one which of the two it is.
+ */
+export const SWITCHES_OF_KINDS: readonly (readonly [begins: string, switches: readonly FlagKey[]])[] = [
+  ['workspace.task_asks', ['cloud.task_starts']],
+  ['workspace.task_check_failed', ['cloud.task_starts']],
+  ['chat.shared', ['cloud.shared_chats']],
+  ['budget.', ['cloud.person_budgets']],
+  ['customer_key.', ['cloud.customer_keys']],
+  ['git.account_needed', ['cloud.person_commits', 'cloud.repository_rights']],
+  ['browser.sign_in_stopped', ['cloud.org_sign_ins']],
+  ['security.', ['cloud.findings']],
+  ['data.', ['cloud.data_agent']],
+  ['machine.', ['cloud.own_machines']],
+  ['environment.', ['cloud.environments']],
+  ['plugins.', ['cloud.plugin_rules']],
+]
+/** Every switch that `typesListedFor` asks for. */
+export const KIND_SWITCHES: readonly FlagKey[] = [...new Set(SWITCHES_OF_KINDS.flatMap(([, switches]) => switches))]
+const switchesOf = (type: string) => SWITCHES_OF_KINDS.find(([begins]) => type.startsWith(begins))?.[1]
+
 /** The types to list for a space: all of them, in a personal space those it can be sent, and the one about a list of single people only where the page Benefit is (CTL-11), the one about the company map only where there is one (CMP-7), those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; benefit?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean; companyMap?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.benefit === false && type === 'benefit.people_shown') && !(space?.companyMap === false && type.startsWith('company_map.')) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && (type === 'studio.agents.nobody' || type.startsWith('studio.promotion.'))) && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; benefit?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean; companyMap?: boolean; switchesOn?: ReadonlySet<FlagKey> } | null | undefined): readonly T[] {
+  const on = space?.switchesOn
+  return types.filter(({ type }) => !(on && switchesOf(type)?.every((key) => !on.has(key))) && !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.benefit === false && type === 'benefit.people_shown') && !(space?.companyMap === false && type.startsWith('company_map.')) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && (type === 'studio.agents.nobody' || type.startsWith('studio.promotion.'))) && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
 /** Off in the app until somebody turns it on (EVA-8). */

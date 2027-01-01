@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
-import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { FOR_OTHERS, KIND_SWITCHES, SWITCHES_OF_KINDS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 /** The payload that platform-api renders the sample email of each type with. */
@@ -90,6 +90,36 @@ describe('the catalogue and its words', () => {
       expect(said('company_map.source_changed', { what, name: 'Sales handbook.docx', source: null })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'Sales handbook.docx' } })
     }
     expect(said('company_map.source_repaired', { name: null, source: null })).toEqual({ key: 'web.notifications.inbox.companyMap.paperRepaired', values: {} })
+  })
+
+  test('LST: the kinds of a part that is off are not listed, one of its switches brings them, and the others are always there', () => {
+    const listed = (...on: string[]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { switchesOn: new Set(on) as never }).map(({ type }) => type)
+    const nothingOn = new Set(listed())
+    const ofParts = NOTIFICATION_TYPES_PUBLIC.map(({ type }) => type).filter((type) => !nothingOn.has(type) && !FOR_OTHERS.has(type))
+    expect(ofParts).toEqual(NOTIFICATION_TYPES_PUBLIC.map(({ type }) => type).filter((type) => SWITCHES_OF_KINDS.some(([begins]) => type.startsWith(begins))))
+    expect(ofParts.length).toBeGreaterThan(20)
+    for (const [begins, switches] of SWITCHES_OF_KINDS) {
+      const its = ofParts.filter((type) => type.startsWith(begins))
+      expect({ begins, kinds: its.length > 0 }).toEqual({ begins, kinds: true })
+      for (const key of switches) expect({ key, listed: listed(key).filter((type) => its.includes(type)) }).toEqual({ key, listed: its })
+    }
+    expect(listed(...KIND_SWITCHES)).toEqual(typesListedFor(NOTIFICATION_TYPES_PUBLIC, undefined).map(({ type }) => type))
+    // a task's limits hold for every scheduled task, whether something from outside starts it or not (AUT-5)
+    for (const type of ['workspace.task_full', 'workspace.task_off', 'thread.needs_you', 'quota.warning', 'git.token_invalid', 'org.suspended']) expect({ type, always: nothingOn.has(type) }).toEqual({ type, always: true })
+  })
+
+  test('LST: a new kind of message says which switch its part has (SWITCHES_OF_KINDS), or that it has none (here)', () => {
+    // Specs and Studio have a say of their own, and so have the company map and the list of people of Benefit
+    const elsewhere = /^(specs|studio|company_map|guest|handover|feedback|automations|knowledge|benefit)\./
+    const withoutSwitch = [
+      'ai.connection_failing', 'api_token.expiring', 'billing.payment_failed', 'git.token_expiring', 'git.token_invalid', 'invitation.received', 'join_request.accepted', 'join_request.made',
+      'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'quota.warning', 'role_request.accepted', 'role_request.made', 'setup.handover_ending',
+      'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed',
+      'thread.coordinator_posted', 'thread.failed', 'thread.finished', 'thread.needs_you', 'thread.reminder', 'thread.turn_finished', 'workspace.asked_for', 'workspace.failed',
+      'workspace.retention_warning', 'workspace.task_full', 'workspace.task_off', 'workspace.transferred',
+    ]
+    const unsaid = typesListedFor(NOTIFICATION_TYPES_PUBLIC, { switchesOn: new Set() }).map(({ type }) => type).filter((type) => !elsewhere.test(type))
+    expect(unsaid.sort()).toEqual(withoutSwitch)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {

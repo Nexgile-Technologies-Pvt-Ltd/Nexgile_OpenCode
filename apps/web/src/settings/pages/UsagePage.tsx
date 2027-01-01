@@ -27,7 +27,7 @@ import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useSetFlag } from '../../shell/flags'
+import { useSetFlag, useSetFlags } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { BENEFIT_FLAG } from '../../benefit/model'
@@ -61,6 +61,7 @@ import {
   groupKeyWords,
   meterNoteKey,
   shownInSpace,
+  SWITCH_OF_LIMIT,
   usageExportFileName,
   withRest,
   type DailyGroup,
@@ -108,6 +109,7 @@ function PlanBlock() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
+  const isOn = useSetFlags(org.orgId)
   const { state, reload } = useLoaded(`plan:${org.orgId}`, () => platform.call('plan.get', { params: { orgId: org.orgId } }))
   const id = useId()
   return (
@@ -121,7 +123,7 @@ function PlanBlock() {
             <span className="text-secondary">{t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
           </p>
           <dl className="grid grid-cols-1 gap-x-8 text-label-sm sm:grid-cols-2 2xl:grid-cols-3">
-            {Object.entries(state.data.limits).filter(([key]) => shownInSpace(key, org.personal)).map(([key, value]) => (
+            {Object.entries(state.data.limits).filter(([key]) => shownInSpace(key, org.personal) && (!SWITCH_OF_LIMIT[key] || isOn(SWITCH_OF_LIMIT[key]))).map(([key, value]) => (
               <div key={key} className="flex justify-between gap-3 border-b border-border py-2.5" data-usage-limit={key}>
                 <dt className="text-secondary">{LIMIT_KEYS[key] ? t(LIMIT_KEYS[key]!) : key}</dt>
                 <dd className="text-right font-medium tabular-nums">{formatLimitValue(key, value, locale) ?? t('web.settings.usage.noLimit')}</dd>

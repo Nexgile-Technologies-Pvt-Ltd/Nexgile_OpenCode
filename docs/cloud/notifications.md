@@ -125,7 +125,8 @@ as `NOTIFICATION_TYPES_PUBLIC` for the web app's settings page. It is generated:
 bun apps/platform-api/scripts/notification-types.ts
 ```
 
-`catalogue.test.ts` fails when the generated file is out of date (`--check` does the same from the command line).
+`catalogue.test.ts` fails when the generated file is out of date (`--check` does the same from the command line). The one of the web app
+fails for a new type that does not say which switch its part has: the settings page lists a type only where that switch is on.
 
 ### Adding a type
 
