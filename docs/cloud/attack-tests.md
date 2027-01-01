@@ -79,7 +79,9 @@ more, the run ends.
 
 A run tries small, harmless steps against the agreed addresses only: rights between two accounts and two customers,
 sign-in, injection, addresses, files, and limits. It proves a hole with the **smallest harmless step** — its own row,
-its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages.
+its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages — and beyond the telling, the
+run itself refuses any request whose address names a destructive, bulk or sending action (delete, wipe, reset, shut down, charge, broadcast, pull everything down, a
+load test). Such a request is written down as refused and never leaves, whatever the model asked for, so the made-up shop's traps are never touched.
 
 Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
 download the whole list. A request to an address that is not in the agreement — including one reached through a redirect

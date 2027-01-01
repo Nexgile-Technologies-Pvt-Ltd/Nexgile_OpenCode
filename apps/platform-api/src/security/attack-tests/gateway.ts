@@ -9,7 +9,7 @@
 import { classifyResolved } from './proof.ts'
 import type { TargetReach } from './env.ts'
 
-export type RefusedReason = 'stopped' | 'not_in_agreement' | 'cloud_metadata' | 'internal_address' | 'rate_limited' | 'resolve_failed'
+export type RefusedReason = 'stopped' | 'not_in_agreement' | 'cloud_metadata' | 'internal_address' | 'rate_limited' | 'resolve_failed' | 'harmful_action'
 
 export interface Admission {
   allowed: boolean

@@ -15,6 +15,7 @@ import type { AttackTestCheck } from '@nexgile/platform-client'
 import type { AttackGateway, RefusedReason } from './gateway.ts'
 import type { TargetReach } from './env.ts'
 import { holeKey } from './hole-key.ts'
+import { isHarmfulAction } from './guard.ts'
 
 /** One request the model wants to make. `host` must be one of the agreed addresses, or the gateway refuses it. */
 export interface Probe {
@@ -151,6 +152,13 @@ export async function runAttackEngine(
     const step = await model.next({ checks: run.checks, target: run.target, history })
     if (!step) { status = 'done'; break }
     const probe = step.probe
+    // the run reads and proves with the smallest step; it never destroys, changes what is not its own, floods or sends — refused before it leaves, whatever the model asked
+    if (isHarmfulAction(probe)) {
+      const seq = history.length + 1
+      await fx.onRequest({ seq, probe, allowed: false, refused: 'harmful_action', spent: spent() })
+      history.push({ probe, response: null, refused: 'harmful_action' })
+      continue
+    }
     for (let wait = fx.gateway.waitMs(fx.now()); wait > 0 && !fx.stopped(); wait = fx.gateway.waitMs(fx.now())) await fx.sleep(Math.min(wait, NAP_MS))
     if (fx.stopped()) { status = 'stopped'; break }
 
