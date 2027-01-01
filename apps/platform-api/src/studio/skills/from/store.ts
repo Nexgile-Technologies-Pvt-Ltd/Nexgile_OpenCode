@@ -222,6 +222,5 @@ export async function dueOrganizations(tx: Tx, at: Date): Promise<string[]> {
 /** Those that wait longest. Until `until` nobody else takes them. */
 export const claimDue = (tx: Tx, organizations: readonly string[], at: Date, until: Date, limit: number): Promise<Due[]> =>
   tx.named('studio.skills.claim_due')<Due>`
-    update studio_skill_sources s set next_at = ${until}
-    from (select org_id, id from studio_skill_sources where org_id = any(array(select jsonb_array_elements_text((${{ organizations }}::jsonb)->'organizations')::uuid)) and next_at <= ${at} order by next_at, id limit ${limit} for update skip locked) due
-    where s.org_id = due.org_id and s.id = due.id returning s.org_id as "orgId", s.id`
+    with due as materialized (select org_id, id from studio_skill_sources where org_id = any(array(select jsonb_array_elements_text((${{ organizations }}::jsonb)->'organizations')::uuid)) and next_at <= ${at} order by next_at, id limit ${limit} for update skip locked)
+    update studio_skill_sources s set next_at = ${until} from due where s.org_id = due.org_id and s.id = due.id returning s.org_id as "orgId", s.id`

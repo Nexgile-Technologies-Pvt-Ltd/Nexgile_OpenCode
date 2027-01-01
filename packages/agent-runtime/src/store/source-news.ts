@@ -54,11 +54,11 @@ export interface DueLook {
 export async function takeDueLooks(tx: AreaTx, now: Date, until: Date, limit: number): Promise<DueLook[]> {
   const rows = all(await sqlOf(tx)<RawSource & { heard: number; heardAt: Date | null; bytes: Uint8Array | null; keyId: string | null }>`
     update knowledge_source_news n set looked_at = ${now}, look_at = ${until} from knowledge_sources s
-    where n.area_id = ${tx.area} and s.area_id = n.area_id and s.id = n.source_id and n.source_id in (
+    where n.area_id = ${tx.area} and s.area_id = n.area_id and s.id = n.source_id and n.source_id = any(array(
       select d.source_id from knowledge_source_news d join knowledge_sources s on s.area_id = d.area_id and s.id = d.source_id
       where d.area_id = ${tx.area} and d.look_at <= ${now} and ${isAtOnce(tx)} and s.readings > 0
         and not exists (select 1 from knowledge_readings r where r.area_id = d.area_id and r.source_id = d.source_id and r.state = 'open')
-      order by d.look_at limit ${limit} for update of d skip locked)
+      order by d.look_at limit ${limit} for update of d skip locked))
     returning ${sourceColumns(tx)}, n.heard, n.heard_at as "heardAt", n.mark as bytes, n.mark_key as "keyId"`)
   return rows.map(({ heard, heardAt, bytes, keyId, ...source }) => ({ source: toSource(source), heard, heardAt, mark: bytes === null || keyId === null ? null : { bytes: new Uint8Array(bytes), keyId } }))
 }
@@ -126,8 +126,8 @@ export async function noteRightsChanged(tx: AreaTx, source: string, { rights, gr
 export async function takeSourcesToTend(tx: AreaTx, now: Date, until: Date, limit: number): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`
     update knowledge_source_news n set tend_at = ${until} from knowledge_sources s
-    where n.area_id = ${tx.area} and s.area_id = n.area_id and s.id = n.source_id and n.source_id in (
-      select d.source_id from knowledge_source_news d where d.area_id = ${tx.area} and d.tend_at <= ${now} order by d.tend_at, d.source_id limit ${limit} for update skip locked)
+    where n.area_id = ${tx.area} and s.area_id = n.area_id and s.id = n.source_id and n.source_id = any(array(
+      select d.source_id from knowledge_source_news d where d.area_id = ${tx.area} and d.tend_at <= ${now} order by d.tend_at, d.source_id limit ${limit} for update skip locked))
     returning ${sourceColumns(tx)}`).map(toSource)
 }
 
@@ -192,8 +192,8 @@ const watchColumns = (tx: AreaTx) => partOf(tx)`w.id::text as id, w.system, w.co
 export async function takeDueWatches(tx: AreaTx, now: Date, until: Date, limit: number): Promise<DueWatch[]> {
   const sql = sqlOf(tx)
   const watches = all(await sql<WatchRow>`
-    update knowledge_source_watches w set next_at = ${until} where w.area_id = ${tx.area} and w.id in (
-      select d.id from knowledge_source_watches d where d.area_id = ${tx.area} and d.next_at <= ${now} order by d.next_at limit ${limit} for update skip locked)
+    update knowledge_source_watches w set next_at = ${until} where w.area_id = ${tx.area} and w.id = any(array(
+      select d.id from knowledge_source_watches d where d.area_id = ${tx.area} and d.next_at <= ${now} order by d.next_at limit ${limit} for update skip locked))
     returning ${watchColumns(tx)}`)
   const found: DueWatch[] = []
   for (const watch of watches) {

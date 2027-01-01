@@ -489,6 +489,8 @@ A step of a workflow that [keeps a document](knowledge-bases.md#a-step-that-keep
 
 A row is also held so that whoever waits for it decides by what is there after the wait. PostgreSQL gives a statement that has waited the newest version of the row itself, and every other table as it was when the statement began. So `delete … where not exists (…)` on a memory took away an entry that somebody had written down a moment before, together with the memory. Who decides about a row by what stands in another table does it in two statements: the first one holds the row (`select … for update`), and the second one looks and writes. And whoever changes the other table holds the same row before. `after-waiting.integration.ts` has an example for each place where this went wrong once.
 
+Who takes at most so many of the things that are due writes the choice as `id = any(array(select … limit … for update skip locked))`, or as `with … as materialized (select … limit … for update skip locked)` in front of the `update` when the key has more than one column. Inside `in (select …)` or `from (select …)` PostgreSQL may choose again for each row while it takes the table for an empty one, and then takes all of them: of 20 notices that waited, one program took 20 in place of 5 (`late-statistics.integration.ts`).
+
 On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other. On 1 January 2027 we did it again with the plans of all statements, so that also the rows are seen that triggers and keys take, and compared every two kinds of transactions with each other.
 
 ## For developers

@@ -1480,14 +1480,13 @@ async function tidy(db: Db, orgId: string, step: Step): Promise<void> {
     const removed = await db.withOrg(
       orgId,
       (tx) => tx.named('knowledge.sync.tidy')`
-        delete from knowledge_sync_items i
-        using (
-          select o.external_id, o.run_id from knowledge_sync_items o join knowledge_sync_runs r on r.org_id = o.org_id and r.id = o.run_id
-          where o.org_id = ${orgId} and o.source_id = ${step.source.id} and r.finished_at is not null
-            and (o.state not in ('failed', 'left_out') or (${step.kind === 'full'} and o.run_id <> ${step.runId}))
-          limit ${TIDY_BATCH}
-        ) gone
-        where i.org_id = ${orgId} and i.source_id = ${step.source.id} and i.external_id = gone.external_id and i.run_id = gone.run_id`,
+        delete from knowledge_sync_items i where i.org_id = ${orgId} and i.source_id = ${step.source.id}
+          and i.ctid = any(array(
+            select o.ctid from knowledge_sync_items o join knowledge_sync_runs r on r.org_id = o.org_id and r.id = o.run_id
+            where o.org_id = ${orgId} and o.source_id = ${step.source.id} and r.finished_at is not null
+              and (o.state not in ('failed', 'left_out') or (${step.kind === 'full'} and o.run_id <> ${step.runId}))
+            limit ${TIDY_BATCH}))
+          and exists (select 1 from knowledge_sync_runs r where r.org_id = i.org_id and r.id = i.run_id and r.finished_at is not null)`,
       { name: 'knowledge.sync.tidy', files: 'platform' },
     )
     if ((removed.count ?? 0) < TIDY_BATCH) break

@@ -1,19 +1,21 @@
 /**
- * Right after many rows were written PostgreSQL does not know yet how many there are, and takes each condition for one that finds a row or two. Work that goes over all of them stays quick in that minute:
- * it reads each side once, and does not choose again for each row (docs/cloud/database.md).
+ * Right after many rows were written PostgreSQL does not know yet how many there are, and takes each condition for one that finds a row or two. Work that goes over all of them stays quick in that minute,
+ * and takes no more than it was asked for: it makes its choice once, and not again for each row (docs/cloud/database.md).
  */
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import * as store from '../index.ts'
-import { createTestStore, type TestStore } from '../testing/index.ts'
+import { addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
 let owner: SQL
 const at = new Date('2026-12-05T09:00:00Z')
+const later = new Date(Date.now() + 3_600_000)
 beforeAll(async () => {
   t = await createTestStore({ connections: 2 })
   owner = new SQL(t.ownerUrl, { max: 1 })
+  await addTestRun(t.store, 'finance', { id: 'run-1', at })
 })
 afterAll(async () => {
   await owner?.close()
@@ -53,3 +55,26 @@ for (const [turn, known] of LATE_STATISTICS.entries()) {
     }, 60_000)
   })
 }
+
+/** Work that takes some of what is due takes only so many, also when PostgreSQL takes the table for an empty one: then it could make the choice again for each row, and each time without those that were taken already. */
+describe('no more is taken than asked for', () => {
+  const ROWS = 20
+  const due = (from: string) => owner.unsafe(`insert into ${from} from generate_series(1, ${ROWS}) n`)
+  const taken: Array<[name: string, table: string, from: string, take: () => Promise<ArrayLike<unknown> | number>]> = [
+    ['notices', 'knowledge_source_watches', `knowledge_source_watches (area_id, id, system, connection, place, since, next_at) select 'finance', gen_random_uuid(), 'made-up', 'docs', 'place ' || n, now(), now() - make_interval(mins => ${ROWS} - n)`, () => inFinance((tx) => store.takeDueWatches(tx, new Date(), later, 5))],
+    ['maps', 'guard_maps', `guard_maps (area_id, id, by_whom, ciphertext, key_id, made_at, until) select 'finance', 'map_' || md5(n::text), 'ann', '', 'key', now(), now() - make_interval(mins => ${ROWS} - n)`, () => inFinance((tx) => store.endGuardMaps(tx, new Date(), 5))],
+    ['sessions', 'outside_sessions', `outside_sessions (area_id, id, place, settings, began_at, held_until, ends_at) select 'finance', gen_random_uuid(), 'made-up', '{}', now(), now() - make_interval(mins => ${ROWS} - n, secs => 1), now() + interval '1 day'`, () => t.store.asAdministrator((tx) => store.takeLeftOutsideSessions(tx, { holdSeconds: 60, limit: 5 }))],
+    ['waits', 'connection_waits', `connection_waits (area_id, id, connection, kind, is_missing, run_id, request_key, since) select 'finance', 'wait-' || n, 'docs', 'person', true, 'run-1', 'request-' || n, now() - make_interval(mins => ${ROWS} - n)`, () => inFinance((tx) => store.takeConnectionWaits(tx, { connection: 'docs', kind: 'person' }, { at: new Date(), tellAgain: at, limit: 5 }))],
+  ]
+  for (const known of LATE_STATISTICS) {
+    for (const [name, table, from, take] of taken) {
+      test(`${name} (${known})`, async () => {
+        await owner.unsafe(`delete from ${table}`)
+        await lateStatistics(owner, known, [table])
+        await due(from)
+        const got = await take()
+        expect(typeof got === 'number' ? got : got.length).toBe(5)
+      })
+    }
+  }
+})

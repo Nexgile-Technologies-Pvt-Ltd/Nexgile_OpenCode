@@ -2900,6 +2900,12 @@ await db.withOrg(orgId, async (tx) => {
   own condition, as `with … as materialized`, and join those (`CODE_OF_RULES` in `specs/rule-certainty.ts`: 1 second in place
   of more than 60). `lateStatistics` in `packages/db/src/testing.ts` holds a test database in that minute, so that a test shows it
   every time and not now and then.
+- A statement that takes some of what is due makes its choice once: `where id = any(array(select id … limit 20 for update skip locked))`, or
+  `with due as materialized (select … for update skip locked) update … from due` when the key has more than one column. Written as
+  `where id in (select … limit 20 for update skip locked)` or `from (select … limit 20 for update skip locked) due`, PostgreSQL may make the choice
+  again for each row, as soon as it takes the table for an empty one, and each time without the rows that the statement has changed already: it then takes
+  everything that waits. A table of things to do is an empty one most of the time. `apps/platform-api/src/__tests__/query-lists.test.ts` finds
+  that form, and `store/__tests__/late-statistics.integration.ts` of the Runtime shows it.
 - Two more guesses go wrong however long the rows are there. A table with a policy has no statistics for `like`: `path like 'agents/%'` counts as one
   row where there are thousands, and a join behind it reads the other table again for each. And after some requests a connection keeps one plan
   for all values, which knows nothing of how much this project or organisation has. So begin with the small side and look up the other one for each

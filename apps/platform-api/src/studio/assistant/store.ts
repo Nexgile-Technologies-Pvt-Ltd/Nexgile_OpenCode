@@ -81,8 +81,8 @@ export async function markChatDeleted(tx: OrgTx, chatId: string, at: Date): Prom
 /** Deletes chats for good, with their messages and drafts. */
 export async function purgeChats(tx: OrgTx, { deletedBefore, unusedBefore }: { deletedBefore: Date; unusedBefore: Date }, limit: number): Promise<number> {
   const rows = await tx.named('studio.assistant.purge')`
-    delete from studio_chats where org_id = ${tx.orgId} and id in (
-      select id from studio_chats where org_id = ${tx.orgId} and (deleted_at < ${deletedBefore} or updated_at < ${unusedBefore}) order by id limit ${limit} for update)
+    delete from studio_chats where org_id = ${tx.orgId} and id = any(array(
+      select id from studio_chats where org_id = ${tx.orgId} and (deleted_at < ${deletedBefore} or updated_at < ${unusedBefore}) order by id limit ${limit} for update))
     returning 1`
   return rows.length
 }

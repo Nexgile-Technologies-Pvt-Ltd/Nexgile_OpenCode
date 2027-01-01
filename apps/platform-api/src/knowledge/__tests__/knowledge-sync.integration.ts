@@ -22,6 +22,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { KnowledgeSourceList, KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { Lifecycle } from '../../lifecycle.ts'
@@ -145,6 +146,23 @@ describe('a run', () => {
     // within the interval of an hour and 5 minutes: the clock stands still while a job runs, so this is what the waits take
     expect(w.clock.now - changedAt).toBeLessThanOrEqual(65 * 60_000)
   })
+
+  for (const known of LATE_STATISTICS)
+    test(`the rows of 20,000 originals that went well go at the end of a run, also while PostgreSQL does not know yet how many there are (${known})`, async () => {
+      const m = new MemoryConnector().put(...originals(2))
+      const id = await connected()
+      const o = { deps: depsWith([m]), options: MANY }
+      await sync(id, o)
+      const [run] = (await w.t.admin`select id from knowledge_sync_runs where source_id = ${id}`) as [{ id: string }]
+      await lateStatistics(w.t.admin, known, ['knowledge_sync_items', 'knowledge_sync_runs'])
+      await w.t.admin`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state) select ${A}, ${id}, 'well-' || n, ${run.id}, 'copy', 'done' from generate_series(1, 20000) n`
+      await w.t.admin`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state) values (${A}, ${id}, 'not-well', ${run.id}, 'copy', 'failed')`
+      m.put(...originals(3))
+      const began = performance.now()
+      expect((await sync(id, o)).run).toMatchObject({ state: 'done' })
+      expect(performance.now() - began).toBeLessThan(10_000)
+      expect((await items(id)).map((one) => one.external_id)).toEqual(['not-well'])
+    })
 
   test('two originals of one name both come, and a file someone deleted by hand comes back with the next full listing only', async () => {
     const m = new MemoryConnector().put({ id: 'a', name: 'Read me.md', text: 'A' }, { id: 'b', name: 'Read me.md', text: 'B' })

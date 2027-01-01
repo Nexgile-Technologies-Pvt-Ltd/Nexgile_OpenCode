@@ -316,8 +316,8 @@ export async function dropMemoryOutside(tx: AreaTx, service: string, holder: str
 /** Nothing of it is there any more, or nobody asks for it: `most` of its rows go. Gives how many are left at least. */
 export async function clearMemoryOutside(tx: AreaTx, service: string, most: number): Promise<number> {
   const rows = await sqlOf(tx)`
-    delete from memory_outside where area_id = ${tx.area} and service = ${service} and (memory_id, number) in (
-      select memory_id, number from memory_outside where area_id = ${tx.area} and service = ${service} order by memory_id, number limit ${most} for update skip locked) returning number`
+    with gone as materialized (select memory_id, number from memory_outside where area_id = ${tx.area} and service = ${service} order by memory_id, number limit ${most} for update skip locked)
+    delete from memory_outside o using gone where o.area_id = ${tx.area} and o.service = ${service} and o.memory_id = gone.memory_id and o.number = gone.number returning o.number`
   return rows.length === most ? 1 : 0
 }
 
@@ -377,8 +377,8 @@ export async function doubtMemoryOutside(tx: AreaTx, service: string, memoryId: 
 /** Those that nobody has seen in the service since then are asked for again, at most so many at once. */
 export async function doubtUnseenMemory(tx: AreaTx, service: string, { before, most }: { before: Date; most: number }): Promise<number> {
   const rows = await sqlOf(tx)`
-    update memory_outside set state = 'doubt', after = null where area_id = ${tx.area} and service = ${service} and state = 'there' and (memory_id, number) in (
-      select memory_id, number from memory_outside where area_id = ${tx.area} and service = ${service} and state = 'there' and seen_at < ${before} order by seen_at limit ${most} for update skip locked) returning number`
+    with unseen as materialized (select memory_id, number from memory_outside where area_id = ${tx.area} and service = ${service} and state = 'there' and seen_at < ${before} order by seen_at limit ${most} for update skip locked)
+    update memory_outside o set state = 'doubt', after = null from unseen where o.area_id = ${tx.area} and o.service = ${service} and o.memory_id = unseen.memory_id and o.number = unseen.number returning o.number`
   return rows.length
 }
 

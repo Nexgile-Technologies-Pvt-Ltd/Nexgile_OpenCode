@@ -124,9 +124,9 @@ const PLACING_MS = 600_000
 /** Takes on what waits to be written into a document, or to become an open point: nobody else gets the same. */
 export async function takeToPlace(tx: OrgTx, runId: string, at: Date, limit: number): Promise<VerdictRow[]> {
   const ids = await tx.named('specs.rule_verdicts.take_to_place')<{ id: string }>`
-    update rule_verdicts set placing_at = ${at} where org_id = ${tx.orgId} and id in (
+    update rule_verdicts set placing_at = ${at} where org_id = ${tx.orgId} and id = any(array(
       select id from rule_verdicts where org_id = ${tx.orgId} and run_id = ${runId} and to_place is not null and (placing_at is null or placing_at < ${new Date(at.getTime() - PLACING_MS)})
-      order by recovery_document_id, document_id, position, id limit ${limit} for no key update skip locked)
+      order by recovery_document_id, document_id, position, id limit ${limit} for no key update skip locked))
     returning id`
   return verdictsByIds(tx, ids.map((r) => r.id))
 }

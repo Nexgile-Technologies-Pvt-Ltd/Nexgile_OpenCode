@@ -411,7 +411,7 @@ export async function hasWork(tx: OrgTx, until: Date): Promise<boolean> {
 /** The one that waits longest is looked at now: a place in the machine is free. */
 export async function callNext(tx: OrgTx, at: Date): Promise<void> {
   await tx.named('hosted_code.next')`
-    update hosted_code_indexes set due_at = ${at} where org_id = ${tx.orgId} and repository_id in (
+    update hosted_code_indexes set due_at = ${at} where org_id = ${tx.orgId} and repository_id = any(array(
       select repository_id from hosted_code_indexes where org_id = ${tx.orgId} and state = 'waiting' and step = 'place' and ask is null and claim is null and due_at > ${at}
-      order by coalesce(wanted_at, changed_at), repository_id limit 1 for update skip locked)`
+      order by coalesce(wanted_at, changed_at), repository_id limit 1 for update skip locked))`
 }

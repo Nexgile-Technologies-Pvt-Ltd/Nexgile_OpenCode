@@ -191,10 +191,10 @@ export async function listAlertMessages(tx: AreaTx, timeIds: readonly string[]):
 export async function takeAlertMessages(tx: AreaTx, { now, until, mailUntil, limit }: { now: Date; until: Date; /** A mail server may take longer. */ mailUntil: Date; limit: number }): Promise<Array<AlertMessageRow & { alert: string }>> {
   return (await sqlOf(tx)<RawMessage & { alert: string }>`
     update alert_messages m set taken_until = case when m.by = 'email' then ${mailUntil}::timestamptz else ${until}::timestamptz end, tries = m.tries + 1 from alert_times t
-    where m.area_id = ${tx.area} and t.area_id = m.area_id and t.id = m.time_id and m.id in (
+    where m.area_id = ${tx.area} and t.area_id = m.area_id and t.id = m.time_id and m.id = any(array(
       select id from alert_messages where area_id = ${tx.area} and state = 'waits' and next_at <= ${now} and (taken_until is null or taken_until <= ${now})
         and not exists (select 1 from recoveries r where r.area_id = ${tx.area} and r.opened_at is null)
-      order by next_at, id limit ${limit} for update skip locked)
+      order by next_at, id limit ${limit} for update skip locked))
     returning ${messageColumns(tx)}, t.alert`).map(asMessage)
 }
 
