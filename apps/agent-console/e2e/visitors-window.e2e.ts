@@ -84,8 +84,8 @@ test.describe('the website around it', () => {
     const talk = inWindow(page, 'Hilfe im Laden')
     await expect(talk.getByText('Ein Programm antwortet.')).toBeVisible()
     await expect(talk.locator('html')).toHaveAttribute('lang', 'de')
-    // axe asks the frame, which is of another host, and WebKit says that it may not
-    quiet.allows = /^Unable to post message to http:\/\/localhost:\d+\. Recipient has origin http:\/\/127\.0\.0\.1:\d+\.$/m
+    // axe asks the frame, which is of another host, and WebKit and Firefox say that it may not
+    quiet.allows = /^Unable to post message to http:\/\/localhost:\d+\. Recipient has origin http:\/\/127\.0\.0\.1:\d+\.$|‘postMessage’ on ‘DOMWindow’: The target origin provided \(‘http:\/\/localhost:\d+’\) does not match the recipient window’s origin \(‘http:\/\/127\.0\.0\.1:\d+’\)/m
     await expectAccessible(page)
     quiet.allows = null
     // a language that the package does not have: the first one that the browser wants
