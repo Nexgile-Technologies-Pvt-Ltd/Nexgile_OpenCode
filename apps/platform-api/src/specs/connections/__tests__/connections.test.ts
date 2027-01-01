@@ -125,7 +125,7 @@ describe('an answer that is too large', () => {
     }
     for (const [ref, step] of more.found ?? []) found.set(ref, step)
     more.details?.(details)
-    return { start: SPEC, project: { id: ID(9), key: 'BIG' }, found, rows: [...rows, ...(more.rows ?? [])], details, knowledge: true, files: new Map(), changes: null, isGuest: false, missing: new Set(), closed: new Set(more.closed ?? []) }
+    return { start: SPEC, project: { id: ID(9), key: 'BIG' }, found, rows: [...rows, ...(more.rows ?? [])], details, knowledge: true, files: new Map(), changes: null, isGuest: false, missing: new Set(), gone: new Set(), closed: new Set(more.closed ?? []) }
   }
 
   test('nothing stands alone: what is shown hangs on something shown', () => {
