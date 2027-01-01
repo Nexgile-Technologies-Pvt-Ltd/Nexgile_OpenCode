@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react'
 import { KNOWLEDGE_DELETED_DAYS, type KnowledgeDeletion } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatDate, formatShortDateTime } from '../../settings/format'
+import { useMoreAgain } from '../../shell/kept-place'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -20,7 +21,7 @@ import { kindIcon } from './tree-look'
 type Listed = { state: 'loading' } | { state: 'failed'; problem: SpecsProblem } | { state: 'ready'; items: readonly KnowledgeDeletion[]; nextCursor: string | null; isMore: boolean }
 
 /** What was deleted in a place; null: the person is not told, or has no such place. `round`: with another value it may be another list by now. */
-function useDeletions(client: KnowledgeWhere['client'], orgId: string, placeId: string | null, round: unknown): { listed: Listed | null; show(): Promise<void>; more(): Promise<void> } {
+function useDeletions(client: KnowledgeWhere['client'], orgId: string, name: string, placeId: string | null, round: unknown): { listed: Listed | null; show(): Promise<void>; more(): Promise<void> } {
   const [listed, setListed] = useState<Listed>({ state: 'loading' })
   const turn = useRef(0)
   const read = useCallback((cursor?: string) => client.call('specs.knowledge.tree.deleted', { params: { orgId, placeId: placeId! }, query: cursor ? { cursor } : {} }), [client, orgId, placeId])
@@ -48,6 +49,8 @@ function useDeletions(client: KnowledgeWhere['client'], orgId: string, placeId: 
     const had = new Set(listed.items.map(({ id }) => id))
     setListed(page ? { state: 'ready', items: [...listed.items, ...page.items.filter(({ id }) => !had.has(id))], nextCursor: page.nextCursor, isMore: false } : { ...listed, isMore: false })
   }
+  const isReady = listed.state === 'ready'
+  useMoreAgain(`deleted-${name}`, isReady ? listed.items.length : null, isReady && listed.nextCursor !== null && !listed.isMore ? () => void more() : null)
   return { listed: placeId === null ? null : listed, show, more }
 }
 
@@ -65,8 +68,8 @@ export function DeletedPages({ where, areaId, round, restoring, onRestore, onPur
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { client, orgId, projectId, canManage } = where
-  const ours = useDeletions(client, orgId, canManage ? projectId : null, round)
-  const own = useDeletions(client, orgId, areaId, round)
+  const ours = useDeletions(client, orgId, 'ours', canManage ? projectId : null, round)
+  const own = useDeletions(client, orgId, 'own', areaId, round)
   const row = (deletion: KnowledgeDeletion, isPrivate: boolean) => {
     const { id, name, kind, counts, deletedBy, deletedAt, goneAt } = deletion
     const Icon = kindIcon({ kind, contentType: null })

@@ -11,6 +11,7 @@
  * switch `specs.release_fixes` off. Read again on the project's events. The notice leads to `#release-fixes`.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK as LINK, SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -60,7 +61,7 @@ function useMainBranch() {
 function FixFacts({ fix, children }: { fix: ReleaseFix; children?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`fix.${fix.id}`)
   const main = useMainBranch()(fix)
   const commit = shortCommit(fix.commit)
   return (
@@ -81,7 +82,7 @@ function FixFacts({ fix, children }: { fix: ReleaseFix; children?: ReactNode }) 
       {children}
       {fix.files.length > 0 && (
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <button type="button" className={`text-label-sm ${LINK}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-label={t('specs.releaseFixes.actionOf', { action: t(open ? 'specs.releaseFixes.hideFiles' : 'specs.releaseFixes.showFiles'), commit })} onClick={() => setOpen(o => !o)} data-release-fix-files={fix.files.length + fix.moreFiles}>
+          <button type="button" className={`text-label-sm ${LINK}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-label={t('specs.releaseFixes.actionOf', { action: t(open ? 'specs.releaseFixes.hideFiles' : 'specs.releaseFixes.showFiles'), commit })} onClick={() => setOpen(!open)} data-release-fix-files={fix.files.length + fix.moreFiles}>
             {t(open ? 'specs.releaseFixes.hideFiles' : 'specs.releaseFixes.showFiles')}
           </button>
           {open && (
@@ -150,7 +151,7 @@ export interface ReleaseFixesViewProps {
 export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey, busy = false, done = null, problem = null, onMakeItem, onClose, onOpen }: ReleaseFixesViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [showClosed, setShowClosed] = useState(false)
+  const [showClosed, setShowClosed] = useKeptOpen('fixes-closed')
   const heading = useRef<HTMLHeadingElement>(null)
   const said = useRef<HTMLDivElement>(null)
   const hash = useShellHash()
@@ -210,7 +211,7 @@ export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey
       )}
       {view.closed.length > 0 && (
         <div className="flex min-w-0 flex-col gap-2">
-          <SecondaryButton className={`${BUTTON} self-start`} aria-expanded={showClosed} aria-controls={showClosed ? id : undefined} onClick={() => setShowClosed(o => !o)} data-release-fixes-show-closed={view.closed.length}>
+          <SecondaryButton className={`${BUTTON} self-start`} aria-expanded={showClosed} aria-controls={showClosed ? id : undefined} onClick={() => setShowClosed(!showClosed)} data-release-fixes-show-closed={view.closed.length}>
             {t(showClosed ? 'specs.releaseFixes.closed.hide' : 'specs.releaseFixes.closed.show')}
           </SecondaryButton>
           {showClosed && (

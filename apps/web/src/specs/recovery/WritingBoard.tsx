@@ -14,6 +14,7 @@ import { formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptMost } from '../../shell/kept-place'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { KIND_LOOK } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -250,7 +251,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
   const { t } = useTranslation()
   const person = usePersonName()
   const id = useId()
-  const [shown, setShown] = useState(PAGES_SHOWN)
+  const [shown, setShown] = useKeptMost('writing-pages', PAGES_SHOWN)
   const rows = useMemo(() => readyRows(pages.pages), [pages])
   const body = useRef<HTMLTableSectionElement>(null)
   const goOn = useRef<number | null>(null)
@@ -329,7 +330,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
           className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`}
           onClick={() => {
             goOn.current = shown
-            setShown((n) => n + PAGES_MORE)
+            setShown(shown + PAGES_MORE)
           }}
           data-work-pages-more={rest}
         >
@@ -369,7 +370,7 @@ type LineButtonProps = Omit<Parameters<typeof LineButton>[0], 'line'>
 function Lines({ lines, isDiffers = false, isAnswered = false, ...button }: LineButtonProps & { lines: readonly RecoveryReportLine[]; isDiffers?: boolean; isAnswered?: boolean }) {
   const { t } = useTranslation()
   const stateWords = useStateWords()
-  const [shown, setShown] = useState(LINES_SHOWN)
+  const [shown, setShown] = useKeptMost(`writing-${isAnswered ? 'answered' : isDiffers ? 'differs' : 'waits'}`, LINES_SHOWN)
   const rest = lines.length - shown
   return (
     <>
@@ -386,7 +387,7 @@ function Lines({ lines, isDiffers = false, isAnswered = false, ...button }: Line
           </li>
         ))}
       </ul>
-      {rest > 0 && <button type="button" className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`} onClick={() => setShown((n) => n + LINES_MORE)} data-work-lines-more={rest}>{t('specs.recovery.work.waits.more', { count: rest, number: formatNumber(rest) })}</button>}
+      {rest > 0 && <button type="button" className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`} onClick={() => setShown(shown + LINES_MORE)} data-work-lines-more={rest}>{t('specs.recovery.work.waits.more', { count: rest, number: formatNumber(rest) })}</button>}
     </>
   )
 }

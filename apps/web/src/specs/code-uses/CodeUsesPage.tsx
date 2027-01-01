@@ -14,6 +14,7 @@ import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -222,6 +223,9 @@ function Uses({ orgId, projectId, query, search, client, path }: { orgId: string
   const { snapshot, store } = useUses(client, orgId, projectId, query)
   const area = useRef<HTMLElement>(null)
   const pressed = useRef(false)
+  const answered = snapshot.answer?.state === 'answered' ? snapshot.answer : null
+  const hasMore = answered !== null && snapshot.uses.length < answered.total && snapshot.uses.length < CODE_USES_LIMITS.maxUses
+  useMoreAgain('code-uses', answered ? snapshot.uses.length : null, hasMore && !snapshot.asking ? () => void store.more() : null)
   // the last page was read and its button is gone: the focus goes to the line that counts them
   const all = snapshot.answer?.state === 'answered' && snapshot.uses.length >= snapshot.answer.total
   useEffect(() => {

@@ -419,7 +419,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             <div className={`grid min-w-0 items-start gap-6 ${hasRoom ? 'grid-cols-[minmax(17rem,22.5rem)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
               {showsList && (
                 // on a wide page the list stays where it is while somebody reads the theme beside it
-                <div ref={list} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
+                <div ref={list} data-keeps-place={hasRoom ? 'themes' : undefined} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
                   {!hasRoom && open === null && (
                     <StandAtLastRead
                       list={feedbackPath(org.slug, project.key)}

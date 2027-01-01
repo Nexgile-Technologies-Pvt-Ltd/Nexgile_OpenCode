@@ -20,6 +20,7 @@
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { serverNow } from '../../server-clock'
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -192,7 +193,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, pe
   const due = date.draft
   // EAS-3: what was begun is there again when the person comes back to the point
   const [comment, setComment] = useUnsentText(unsentComment(point.id))
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('point-history')
   const shown = all ? history : history.slice(-HISTORY_SHOWN)
   const dueWrong = due === point.dueOn ? null : dueFault(due, now)
   const commentLong = Array.from(comment.trim()).length > OPEN_POINT_LIMITS.commentChars

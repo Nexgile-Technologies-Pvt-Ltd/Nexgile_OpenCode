@@ -9,6 +9,7 @@
  *
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
+import { useMoreAgain } from '../../shell/kept-place'
 import { PeopleNotRead } from '../components/lists-not-read'
 import { FilterFold } from '../components/FilterFold'
 import { LineSearch } from '../components/ListSearch'
@@ -125,7 +126,7 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }, [client, execution, list.more, list.next, list.status, orgId, projectId, run])
-
+  useMoreAgain('bugs', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
   const reload = useAgain(list, (rows) => void load(filtersRef.current, rows))
   return { list, reload, more }
 }

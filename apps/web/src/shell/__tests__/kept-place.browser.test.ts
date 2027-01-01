@@ -186,4 +186,50 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
       })
     }
   }, 60_000)
+
+  test('a board stands as far to the side as it did, and a visit by a link begins at its first column', async () => {
+    await fixture.open(async (page) => {
+      const go = (path: string) => page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), path)
+      const aside = () => page.locator('#board').evaluate((one) => one.scrollLeft)
+      await go('/o/acme/specs/SHOP/grows')
+      await page.locator('#part li').nth(19).waitFor()
+      await page.locator('#board').evaluate((one) => { one.scrollLeft = 700 })
+      // the keyboard alone: a mouse would bring the link, which stands at the left, into the window
+      await page.locator('#board a').evaluate((one: HTMLElement) => one.focus({ preventScroll: true }))
+      await page.keyboard.press('Enter')
+      await page.locator('h1', { hasText: 'SHOP-card' }).waitFor()
+      await page.goBack()
+      await page.locator('#part li').nth(19).waitFor()
+      await wait(page)
+      expect(await aside()).toBe(700)
+      await go(LIST)
+      await go('/o/acme/specs/SHOP/grows')
+      await page.locator('#part li').nth(19).waitFor()
+      await wait(page)
+      expect(await aside()).toBe(0)
+    })
+  }, 60_000)
+
+  test('a part that does not come any more is asked for twice, and the page is left in peace', async () => {
+    await fixture.open(async (page) => {
+      const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked)
+      await page.evaluate(() => (window as unknown as { go(path: string): void }).go('/o/acme/specs/SHOP/grows'))
+      await page.getByRole('button', { name: 'More parts' }).click()
+      await page.locator('#part li').nth(39).waitFor()
+      await page.getByRole('link', { name: 'part 15' }).press('Enter')
+      await page.locator('h1', { hasText: 'SHOP-part15' }).waitFor()
+      await page.evaluate(() => Object.assign(window, { loses: true }))
+      await page.goBack()
+      await page.locator('#part li').nth(19).waitFor()
+      await wait(page, 1_500)
+      // two before, the first part, and two tries
+      expect(await asked()).toBe(5)
+      expect(await page.locator('#part li').count()).toBe(20)
+      // the button works as ever
+      await page.evaluate(() => Object.assign(window, { loses: false }))
+      await page.getByRole('button', { name: 'More parts' }).click()
+      await page.locator('#part li').nth(39).waitFor()
+      expect(await asked()).toBe(6)
+    })
+  }, 60_000)
 })

@@ -606,7 +606,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
     await openShown(page, team, url, read(page, 6))
-    await page.locator('[data-agents-more]').click()
+    // the same address once more is a reload, and the list stays as long as it was
+    if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'false') await page.locator('[data-agents-more]').click()
     await expect(lines(page)).toHaveCount(6)
     for (const part of [box(page), goOn(page)]) expect(await wrongIn(part, width < 640), `at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -625,6 +626,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   // by keyboard: each line once, and the links in it after it
   await page.setViewportSize({ width: 1280, height: 800 })
   await openShown(page, team, url, read(page, 6))
+  await page.locator('[data-agents-more][aria-expanded="true"]').click()
+  await expect(lines(page)).toHaveCount(5)
   await lines(page).first().locator('[data-work-open]').focus()
   const order: string[] = []
   for (let n = 0; n < 12 && !(await page.locator('[data-agents-more]').evaluate((b) => b === document.activeElement)); n++) {

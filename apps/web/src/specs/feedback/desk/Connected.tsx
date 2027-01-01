@@ -5,6 +5,7 @@ import { FileText, Network, Rocket, SquareKanban, Waypoints, type LucideIcon } f
 import type { Connections, SpecProjectDetail, ThemeDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { useKeptOpen } from '../../../shell/kept-place'
 import { ShellLink } from '../../components/parts'
 import { useSheet } from '../../components/sheet-address'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
@@ -21,7 +22,7 @@ const ICONS: Readonly<Record<ConnectedKind, LucideIcon>> = { requirement: FileTe
 
 export function ConnectedView({ rows, isLoading, everything, after }: { rows: readonly ConnectedRow[]; isLoading: boolean; everything?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('desk-connected')
   const shown = showsAll ? rows : rows.slice(0, CONNECTED_SHOWN)
   return (
     <DeskCard id="desk-connected" title={t('specs.feedback.desk.connected.title')} aside={everything} data-desk-connected={String(rows.length)}>

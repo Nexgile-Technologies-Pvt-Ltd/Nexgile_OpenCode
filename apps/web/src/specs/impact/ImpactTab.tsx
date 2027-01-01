@@ -11,6 +11,7 @@
  * an approval: what holds a rule is as it is now, not as it was that day. The same goes for what the spec's API contracts
  * change for their callers (IMP-4, `SpecApis`), which is there without a report too.
  */
+import { useKeptMost } from '../../shell/kept-place'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -238,7 +239,7 @@ function Group({ name, headingId, report, only, orgSlug, onMark }: { name: Impac
   const { t } = useTranslation()
   const group = report.groups[name]
   const entries = useMemo(() => (only === null ? group.entries : group.entries.filter((e) => only.has(e.key))), [group.entries, only])
-  const [limit, setLimit] = useState(SHOWN)
+  const [limit, setLimit] = useKeptMost(`impact-${name}`, SHOWN)
   const shown = entries.slice(0, limit)
   const list = useRef<HTMLUListElement>(null)
   const from = useRef<number | null>(null)

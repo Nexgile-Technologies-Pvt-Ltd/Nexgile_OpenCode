@@ -1,9 +1,10 @@
 /** RUL-3.2: **Show the code** of a rule: closed until it is asked for, because many who know the rule do not read code. */
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RequirementSource, RuleCheck } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
+import { useKeptOpen } from '../../shell/kept-place'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -49,7 +50,7 @@ export interface RuleCodeProps {
 export function RuleCode({ client, orgId, projectId, check }: RuleCodeProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`rule-code.${check.rule.ref}`)
   if (check.code === 0 || !check.rule.ref) return null
   return (
     <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-rule-code={open ? 'open' : 'closed'}>

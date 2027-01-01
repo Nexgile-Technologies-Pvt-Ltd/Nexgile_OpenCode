@@ -17,6 +17,7 @@ import { saveSettings } from '../../settings/merge-settings'
 import { formatDate } from '../../format'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptOpen } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { byTitle } from '../by-name'
@@ -357,7 +358,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const { snapshot: specs, store } = useProjectSpecs(org.orgId, project.id, client)
   const releases = usePlannedReleases(org.orgId, project.id, client)
   const [shown, setShown] = useState<{ of: string; board: ScopeBoard } | null>(null)
-  const [isPlanOpen, setPlanOpen] = useState(false)
+  const [isPlanOpen, setPlanOpen] = useKeptOpen('scope-plan')
   const [isSetting, setSetting] = useState(false)
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'release.changed', releases.reload)
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'spec.changed', () => void store.refresh())
@@ -397,7 +398,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
         {picker && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3" data-scope-line-above="">
             {picker}
-            {board !== null && board.requirements.length > 0 && <PlanToggle board={board} panel={`${id}-plan`} isOpen={isPlanOpen} onToggle={() => setPlanOpen((now) => !now)} />}
+            {board !== null && board.requirements.length > 0 && <PlanToggle board={board} panel={`${id}-plan`} isOpen={isPlanOpen} onToggle={() => setPlanOpen(!isPlanOpen)} />}
             {board !== null && board.requirements.length > 0 && hasSearch && <FoldedSearch id={`${id}-q`} label={t('specs.scope.search')} placeholder={t('specs.scope.search')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-scope-search="" />}
             <FoundCount found={found ? found.size : null} />
             {board !== null && board.requirements.length > 0 && (

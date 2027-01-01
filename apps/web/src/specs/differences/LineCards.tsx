@@ -4,12 +4,13 @@
  *
  * Choosing: a click or Space takes one line; with Shift all from the last one to this one; the arrow keys go from box to box.
  */
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DifferenceLine, DifferenceOverview } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatList, formatNumber, formatRelative } from '../../format'
 import { initialsOf } from '../../initials'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { useKeptLines } from '../../shell/kept-place'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { differencePath, workItemPath } from '../paths'
@@ -46,7 +47,7 @@ const PRESS = 'min-h-8 px-3 py-1 text-label-sm no-underline max-sm:min-h-11 poin
 export function LineCards(props: LineCardsProps) {
   const { cards, chosen, onChoose } = props
   const box = useRef<HTMLDivElement>(null)
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const [opened, setOpened] = useKeptLines('cards')
   const lastCard = useRef<number | null>(null)
   const order = orderOf(cards)
   // lines that come above, and the bar that comes when the first one is chosen, do not take away what the person is at

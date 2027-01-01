@@ -55,7 +55,8 @@ function Grows() {
     if (!parts.isReading) return
     const answer = setTimeout(() => {
       Object.assign(window, { asked: ((window as unknown as { asked?: number }).asked ?? 0) + 1 })
-      setParts({ count: Math.min(70, parts.count + PART), isReading: false })
+      const isLost = parts.count > 0 && (window as unknown as { loses?: boolean }).loses === true
+      setParts({ count: isLost ? parts.count : Math.min(70, parts.count + PART), isReading: false })
     }, LATER_MS)
     return () => clearTimeout(answer)
   }, [parts])
@@ -70,6 +71,8 @@ function Grows() {
       {turned.get('a') === true && <ul id="group">{line('group', 1)}</ul>}
       <ul id="part">{Array.from({ length: parts.count }, (_, at) => line('part', at))}</ul>
       {!parts.isReading && parts.count < 70 && <button type="button" onClick={ask}>More parts</button>}
+      {/* a board: its columns come late too, and it scrolls to the side */}
+      <div id="board" data-keeps-place="board" style={{ width: 300, overflowX: 'auto' }}>{parts.count > 0 && <div style={{ width: 2000, height: 40 }}><ShellLink href={`${HOME}/SHOP-card`}>card</ShellLink></div>}</div>
     </>
   )
 }
@@ -86,6 +89,8 @@ function Page() {
       </nav>
       <div id="below-the-bar" data-page-scroll="" style={{ position: 'fixed', insetInlineStart: 0, bottom: 0, width: 60, height: 60, overflow: 'auto' }}><div style={{ height: 300 }} /></div>
       {path === HOME ? <List /> : path === '/o/acme/specs/SHOP/grows' ? <Grows /> : path.startsWith(HOME) ? <Item name={path.slice(HOME.length + 1)} /> : null}
+      {/* a menu that stands behind the page in the document, and is there at once */}
+      <aside data-keeps-place="foot"><ShellLink href={`${HOME}/SHOP-part35`}>Part seen last</ShellLink></aside>
     </main>
   )
 }

@@ -14,6 +14,7 @@
  * switch `specs.new_code` off, nothing at all. Read again on the project's events. The notices lead to `#new-code`.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK as LINK, SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -72,7 +73,7 @@ function Commit({ row }: { row: NewCodeFolder }) {
 function FolderFacts({ row, children }: { row: NewCodeFolder; children?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`new-code.${row.id}`)
   const name = folderName(t, row)
   const more = row.files - row.names.length
   return (
@@ -89,7 +90,7 @@ function FolderFacts({ row, children }: { row: NewCodeFolder; children?: ReactNo
       {children}
       {row.names.length > 0 && (
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <button type="button" className={`text-label-sm ${LINK}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-label={t('specs.newCode.actionOf', { action: t(open ? 'specs.newCode.hideFiles' : 'specs.newCode.showFiles'), folder: name })} onClick={() => setOpen(o => !o)} data-new-code-show-files="">
+          <button type="button" className={`text-label-sm ${LINK}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-label={t('specs.newCode.actionOf', { action: t(open ? 'specs.newCode.hideFiles' : 'specs.newCode.showFiles'), folder: name })} onClick={() => setOpen(!open)} data-new-code-show-files="">
             {t(open ? 'specs.newCode.hideFiles' : 'specs.newCode.showFiles')}
           </button>
           {open && (
@@ -127,7 +128,7 @@ export interface NewCodeViewProps {
 export function NewCodeView({ view, rights, orgSlug, projectKey, documents, busy = false, done = null, problem = null, onWrite, onStart, onLink, onLeaveOut, onPutBack }: NewCodeViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [showLeftOut, setShowLeftOut] = useState(false)
+  const [showLeftOut, setShowLeftOut] = useKeptOpen('new-code-left-out')
   const heading = useRef<HTMLHeadingElement>(null)
   const said = useRef<HTMLDivElement>(null)
   const hash = useShellHash()
@@ -188,7 +189,7 @@ export function NewCodeView({ view, rights, orgSlug, projectKey, documents, busy
       {view.more > 0 && <p className="text-label-sm text-foreground/70" data-new-code-more={view.more}>{t('specs.newCode.more', { count: view.more, folders: formatNumber(view.more) })}</p>}
       {view.leftOut.length > 0 && (
         <div className="flex min-w-0 flex-col gap-2">
-          <SecondaryButton className={`${BUTTON} self-start`} aria-expanded={showLeftOut} aria-controls={showLeftOut ? id : undefined} onClick={() => setShowLeftOut(o => !o)} data-new-code-show-left-out={view.leftOut.length}>
+          <SecondaryButton className={`${BUTTON} self-start`} aria-expanded={showLeftOut} aria-controls={showLeftOut ? id : undefined} onClick={() => setShowLeftOut(!showLeftOut)} data-new-code-show-left-out={view.leftOut.length}>
             {t(showLeftOut ? 'specs.newCode.leftOut.hide' : 'specs.newCode.leftOut.show', { count: view.leftOut.length, folders: formatNumber(view.leftOut.length) })}
           </SecondaryButton>
           {showLeftOut && (

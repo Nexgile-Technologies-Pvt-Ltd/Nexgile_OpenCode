@@ -3,10 +3,10 @@
  * how many have one, and on a press those without, each with the way to its place in the text and **Add source** for
  * people who may. An entry goes as soon as a source stands on the requirement or on one of its criteria.
  */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RequirementPlaces } from '@nexgile/spec-model/source-coverage'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptMost } from '../../shell/kept-place'
 import type { Coverage } from './coverage'
 import { placeName } from './model'
 
@@ -25,7 +25,7 @@ export interface WithoutSourceProps {
 
 export function WithoutSource({ coverage, open, onOpen, onPlace, onAdd }: WithoutSourceProps) {
   const { t } = useTranslation()
-  const [limit, setLimit] = useState(STEP)
+  const [limit, setLimit] = useKeptMost('without-source', STEP)
   const { requirements, missing } = coverage
   if (requirements === 0) return null
   const listed = open && missing.length > 0

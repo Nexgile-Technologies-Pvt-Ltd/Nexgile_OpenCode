@@ -39,6 +39,7 @@ import {
   type TestBugStatus,
   type TestComment,
 } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -324,7 +325,7 @@ export function TestBugView(props: TestBugViewProps) {
   const [itemDraft, setItemDraft] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
-  const [showLogs, setShowLogs] = useState(false)
+  const [showLogs, setShowLogs] = useKeptOpen('logs')
   const [titleFaults, setTitleFaults] = useState<CaseFault[]>([])
   const titleFault = faultOf(titleFaults, 'title') ?? (problem?.faults ? faultOf(problem.faults, 'title') : undefined)
   const assigneeFault = problem?.faults ? faultOf(problem.faults, 'assigneeId') : undefined
@@ -651,7 +652,7 @@ export function TestBugView(props: TestBugViewProps) {
     <section aria-labelledby={id('history-h')} className={SPECS_SECTION} data-bug-history="">
       <div className="flex items-center justify-between gap-2">
         <h2 id={id('history-h')} className={SPECS_HEADING}><History aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.page.history')}</h2>
-        <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-bug-logs="">
+        <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs(!showLogs)} data-bug-logs="">
           {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
         </SecondaryButton>
       </div>

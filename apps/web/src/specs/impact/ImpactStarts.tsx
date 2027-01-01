@@ -3,6 +3,7 @@
  * added. Whoever may edit the spec adds a name, takes one away, and chooses which of several things of a name is meant;
  * each of these has the spec looked at again. A spec with no starting point says how to get some.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -110,7 +111,7 @@ export interface ImpactStartsProps {
 export function ImpactStarts({ report, busy, onNames }: ImpactStartsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('impact-starts')
   // what waits for a choice comes first: nothing of it is in the report
   const starts = [...report.starts].sort((a, b) => Number(b.state === 'choose') - Number(a.state === 'choose'))
   const shown = all ? starts : starts.slice(0, LISTED)

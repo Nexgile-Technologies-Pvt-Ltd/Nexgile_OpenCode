@@ -551,7 +551,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           </header>
           {/* Its keys work with the tree folded too */}
           {org && <div className="frame-search"><SpecsSearchBar embedded shortcutBadge onSummon={() => !isTreeShown && flushSync(openTree)} /></div>}
-          <div ref={treeBody} className="frame-tree-body" onScroll={(event) => { treeTop = event.currentTarget.scrollTop }}>{isTreeRead.current && tree}</div>
+          <div ref={treeBody} data-keeps-place="tree" className="frame-tree-body" onScroll={(event) => { treeTop = event.currentTarget.scrollTop }}>{isTreeRead.current && tree}</div>
           <div ref={slotRefs.outline} className="frame-outline" />
           {!isPhone && <Edge part="tree" at={fit.tree} label={t(treeWords.width)} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
         </nav>

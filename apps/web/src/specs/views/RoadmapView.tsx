@@ -672,6 +672,7 @@ export function RoadmapView(props: RoadmapViewProps) {
               const key = (e.target as HTMLElement).closest('[data-roadmap-bar]')?.getAttribute('data-roadmap-bar')
               setFocused(key ? (items.find((i) => i.key === key)?.id ?? null) : null)
             }}
+            data-keeps-place="roadmap"
             className="relative min-w-0 overflow-auto bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             style={{ height, maxHeight: '70vh' }}
             data-roadmap-region=""
