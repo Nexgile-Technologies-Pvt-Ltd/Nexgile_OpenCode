@@ -35,14 +35,14 @@ import { defaultName } from './line.ts'
 import { consoleLog, errorWords } from './log.ts'
 import { MACHINE_LABEL } from './machine.ts'
 import { Programs, thisProgram } from './programs.ts'
-import { FOLDER, Problem, readSettings, SETTINGS_FILE, takeProxy, type CompanyProxy, type Settings } from './settings.ts'
+import { FOLDER, folderOf, Problem, readSettings, SETTINGS_FILE, takeProxy, type CompanyProxy, type Settings } from './settings.ts'
 import { ENDS_WITH_INPUT, HOPELESS, supervise } from './supervisor.ts'
 import { VERSION } from './version.ts'
 import { newestRelease, NoWay, pairWith, Refused } from './way.ts'
 import { factsOf, selfOf } from './linux.ts'
 import { ACCOUNT } from './native/account.ts'
 import { stopKeeper } from './native/keeper.ts'
-import { accountFor, closeFolder, keepHere, nativeFacts, removeNative } from './native/native.ts'
+import { accountFor, closeFolder, keepHere, mustBeOurs, nativeFacts, removeNative } from './native/native.ts'
 import { installService, INSTALLED, logOf, removeService } from './native/service.ts'
 import { foldersIn, systemHere, type NativeSystem } from './native/system.ts'
 import { namedProxy, NOT_PAIRED, untilPaired, wayOf, work } from './worker.ts'
@@ -131,7 +131,7 @@ const UNIT = '/etc/systemd/system/nexgile-machine.service'
 
 /** False: this machine starts its services in another way, or the program runs from its source code. */
 function canBeService(settings: Settings): boolean {
-  if (settings.system !== 'linux') return thisProgram().length === 1 && settings.file === SETTINGS_FILE && settings.folder === FOLDER
+  if (settings.system !== 'linux') return thisProgram().length === 1 && settings.file === SETTINGS_FILE && settings.folder === folderOf(SETTINGS_FILE)
   return thisProgram().length === 1 && process.getuid?.() === 0 && existsSync('/run/systemd/system') && settings.file === SETTINGS_FILE && settings.folder === FOLDER
 }
 
@@ -183,6 +183,7 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   if (!MACHINE_KEY.test(key)) throw new Problem('The key looks like NXM-7F2K-9QWD-3MXA-V8TR. An owner or admin makes one on the page "Your own machines" of the organisation\'s settings.')
   const settings = settingsFor(command, file, folder)
   const proxy = takeProxy(settings)
+  if (settings.system !== 'linux') mustBeOurs(folder)
   const self = settings.system === 'linux' ? await linuxSelf(settings) : await nativeSelf(settings, settings.system, command)
   if (!self) return 1
   const { facts } = self
@@ -207,7 +208,7 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   const works = () => last?.isConnected && last.machineId === paired.machineId
   for (const until = performance.now() + 60_000; performance.now() < until && !works(); await Bun.sleep(300)) last = await ask(folder, 'status').catch(() => null)
   if (!last || !works()) {
-    const log = settings.system === 'linux' ? 'journalctl -u nexgile-machine' : logOf(settings.system)
+    const log = settings.system === 'linux' ? 'journalctl -u nexgile-machine' : logOf(settings.system, folder)
     bad(`${there ? 'The program that runs here' : 'The service was started and'} has no connection yet. Look with: nexgile-machine status${there ? '' : `, and: ${log}`}`)
     return 1
   }
@@ -431,7 +432,8 @@ export async function main(args: readonly string[]): Promise<number> {
     const [name] = command.words
     if (name === 'version') return (say(VERSION), 0)
     const file = resolve(command.values.settings?.at(-1) ?? SETTINGS_FILE)
-    const folder = resolve(command.values.folder?.at(-1) ?? FOLDER)
+    const given = command.values.folder?.at(-1)
+    const folder = given === undefined ? folderOf(file) : resolve(given)
     switch (name) {
       case 'pair':
         return await pair(command, file, folder)

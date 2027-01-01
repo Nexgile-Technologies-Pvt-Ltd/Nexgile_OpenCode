@@ -82,8 +82,12 @@ It puts the program to `/usr/local/bin` and starts it as a background program of
 
 A Mac that sleeps takes its workspaces along: System Settings, Energy, *Prevent automatic sleeping when the display is off*.
 
-**The settings** of both are [those of Linux](own-machines.md#the-settings), on Windows in `C:\ProgramData\Nexgile\settings.json`, with two differences: `isolation`, `graphics` and `phones` mean nothing here, and a change counts after the service started again (Windows:
-`Restart-Service NexgileMachine`; macOS: `sudo launchctl kickstart -k system/com.nexgileaidynamics.machine`).
+**The settings** of both are [those of Linux](own-machines.md#the-settings), on Windows in `C:\ProgramData\Nexgile\settings.json`, with these differences:
+
+- `isolation`, `runtime`, `graphics` and `phones` are only for Linux, and the program refuses a file with one of them.
+- `"folder": "D:\\Nexgile"` (on a Mac `"/Volumes/Work/nexgile"`) puts everything, the workspaces too, on **another disk**. Write the file before you pair: `{ "server": "https://app.nexgileaidynamics.com", "folder": "D:\\Nexgile" }`. The
+  folder must be new or empty, its path has at most 45 letters and no spaces, and the disk has to keep the rights of files (NTFS or ReFS; on a Mac not one that ignores ownership).
+- A change counts after the service started again: on Windows `Restart-Service NexgileMachine`, on a Mac `sudo launchctl kickstart -k system/com.nexgileaidynamics.machine`.
 
 ## Workspaces there
 
@@ -160,6 +164,7 @@ The app shows each of these in grey, with the reason.
 | What it says | What to do |
 | --- | --- |
 | *Git for Windows is not installed* | Install it for all people of the computer, then start the service again. |
+| *… has other files in it* | The folder that the settings name is not new or empty. `remove` would take those files away too, so the program wants one of its own. |
 | *The firewall of this Windows is switched off* | Switch it on. Without it a workspace could reach every address of your network, so none starts. |
 | *The account … is one of its administrators* | Take it out of that group. |
 | *Nobody is signed in as …* | Only the Screen panel and programs with a window need it. [See above](#the-screen-panel). |

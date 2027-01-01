@@ -45,7 +45,7 @@ static class Host
                 case "start-service": return Starter.Start(null, null, args[1], Rest(args, 2));
                 case "signed-in": Console.Out.WriteLine(Starter.SessionOf(args[1]) >= 0 ? "yes" : "no"); return 0;
                 case "give": Give(args[2], SidOf(args[1]), FileSystemRights.FullControl); return 0;
-                case "lock": Give(args[1], null, FileSystemRights.Read); return 0;
+                case "lock": MustKeepRights(args[1]); Give(args[1], null, FileSystemRights.Read); return 0;
                 case "share": Give(args[1], new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute); return 0;
                 case "network": Network(args[1], args[2] == "on"); return 0;
                 case "remove-account": RemoveAccount(args[1]); return 0;
@@ -168,6 +168,13 @@ static class Host
             // its profile; a file of it may be held open for a moment
             for (int tries = 0; tries < 10 && !Native.DeleteProfile(sid, null, null) && Marshal.GetLastWin32Error() != 2; tries++) Thread.Sleep(500);
         }
+    }
+
+    // On a disk without rights of files every user of this computer reads and changes everything.
+    static void MustKeepRights(string folder)
+    {
+        string format = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))).DriveFormat;
+        if (format != "NTFS" && format != "ReFS") throw new Exception("The disk of " + folder + " has " + format + ", which keeps no rights of files. The folder has to be on one with NTFS or ReFS.");
     }
 
     static void Give(string folder, SecurityIdentifier who, FileSystemRights rights)

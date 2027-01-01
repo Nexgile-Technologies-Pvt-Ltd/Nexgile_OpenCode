@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { rootCertificates } from 'node:tls'
 import { gatewayVariables } from '../src/egress.ts'
-import { certificatesOf, isLocal, Problem, proxyFor, readSettings, takeProxy, updateWindow } from '../src/settings.ts'
+import { certificatesOf, folderOf, isLocal, Problem, proxyFor, readSettings, takeProxy, updateWindow } from '../src/settings.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-settings-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -74,6 +74,36 @@ test('what is wrong is named with its place, and never with its value', () => {
     expect(said).not.toContain('s3cret')
   }
   expect(() => readSettings(join(dir, 'nothing.json'), '/var/lib/x')).toThrow('There is no')
+})
+
+test('on Windows and macOS the file may name a folder on another disk, and nothing that speaks of containers (MCH-11)', () => {
+  const file = join(dir, 'settings.json')
+  const folderIn = (folder: string | undefined, system: 'linux' | 'windows' | 'macos', given: string | null = null) => {
+    writeFileSync(file, JSON.stringify({ server, folder }))
+    try {
+      return readSettings(file, given, system).folder
+    } catch (err) {
+      return (err as Error).message
+    }
+  }
+  expect(folderIn('D:\\Nexgile', 'windows')).toBe('D:\\Nexgile')
+  expect(folderIn(undefined, 'windows')).toBe('C:\\ProgramData\\Nexgile\\machine')
+  expect(folderIn('/Volumes/Work/nexgile', 'macos')).toBe('/Volumes/Work/nexgile')
+  // what the command says counts more
+  expect(folderIn('/Volumes/Work/nexgile', 'macos', '/opt/other')).toBe('/opt/other')
+  for (const wrong of ['D:\\', '\\\\server\\share', 'D:\\Our Work', `D:\\${'a'.repeat(45)}`]) expect([wrong, folderIn(wrong, 'windows')]).toEqual([wrong, expect.stringContaining(wrong.startsWith('D') ? 'such as D:\\Nexgile' : 'path from the root')])
+  for (const wrong of ['/', '/Volumes/Our Work']) expect([wrong, folderIn(wrong, 'macos')]).toEqual([wrong, expect.stringContaining('The folder has to be')])
+  expect(folderIn('/srv/nexgile', 'linux')).toContain('"folder" is only for machines with Windows and macOS')
+  for (const [name, value] of [['isolation', 'container'], ['phones', false], ['graphics', {}], ['runtime', 'runc']] as const) {
+    writeFileSync(file, JSON.stringify({ server, [name]: value }))
+    expect(() => readSettings(file, null, 'windows')).toThrow(`"${name}" is only for machines with Linux`)
+    expect(readSettings(file, null, 'linux').folder).toBe('/var/lib/nexgile-machine')
+  }
+  // a command that needs the folder alone does not guess when the file cannot be read: "remove" would look in the wrong place
+  writeFileSync(file, '{')
+  expect(() => folderOf(file, 'macos')).toThrow('is not JSON')
+  expect(folderOf(file, 'linux')).toBe('/var/lib/nexgile-machine')
+  expect(folderOf(join(dir, 'none.json'), 'macos')).toBe('/opt/nexgile-machine')
 })
 
 test('the folder is short enough for a socket below it, and no option of Docker', () => {
