@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { MAP_WRONG_LIMITS, type MapWrongState } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import type { Asker } from '../quality/known.ts'
 import { Away } from '../quality/known.ts'
 import { Ends } from './count.ts'
@@ -74,7 +74,7 @@ export async function workOnWrong(env: WrongEnv, orgId: string, id: string, sign
   try {
     outcome = await lookWhy({
       env, wrong, voice, asker, signal: both, cost: (of) => inOrg('cost', (tx) => store.addCost(tx, id, of)),
-      mayGoOn: () => inOrg('may_go_on', async (tx) => maySay(await standingIn(tx, asker.userId)) && (await store.goesOn(tx, id, holder, until()))),
+      mayGoOn: () => inOrg('may_go_on', async (tx) => maySay(await memberNow(tx, asker.userId)) && (await store.goesOn(tx, id, holder, until()))),
     })
   } catch (error) {
     if (lost.signal.aborted) return 'nothing'

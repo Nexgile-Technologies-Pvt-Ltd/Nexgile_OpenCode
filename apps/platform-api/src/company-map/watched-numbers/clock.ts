@@ -17,7 +17,7 @@ import { type CompanyMapNumberValue, NUMBER_WATCH_LIMITS as L, type NumberWatchP
 import { isBeside } from '@nexgile/shared/databases/missing'
 import { unlessHalted } from '../../authz/halted.ts'
 import { memberAllows } from '../../authz/policy.ts'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { enqueueSend } from '../../cowork/chat/queue.ts'
 import { wantMessage } from '../../cowork/chat/store.ts'
 import { tellNumber } from '../../cowork/task-triggers/numbers-queue.ts'
@@ -289,12 +289,12 @@ async function tell(env: WatchEnv, tx: OrgTx, { watch, look, days, title, unit, 
     const isMaker = person === watch.personId
     const mayAsk = isMaker || (await hearingOf(env, tx, person, watch.numberId)) !== null
     // whoever is in the organisation no more hears nothing
-    if (!isMaker && !mayAsk && (await standingIn(tx, person)) === null) continue
+    if (!isMaker && !mayAsk && (await memberNow(tx, person)) === null) continue
     await env.notifier.notify(tx, { type: 'company_map.number_told', orgId: tx.orgId, recipients: [person], payload: { ...(mayAsk ? open : closed), by: isMaker ? null : by }, dedupeKey: `watched-number:${look.id}` })
     heard[mayAsk ? 'people' : 'closed'] += 1
   }
   if (rooms.length > 0 && env.chatsOn(tx.orgId)) {
-    const standing = await standingIn(tx, watch.personId)
+    const standing = await memberNow(tx, watch.personId)
     const [org] = await tx.named('company_map.watched_org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
     const link = `${env.publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(org!.slug)}/map/entries?entry=${encodeURIComponent(`number/${watch.numberId}`)}`
     for (const id of rooms) {
@@ -313,7 +313,7 @@ async function tell(env: WatchEnv, tx: OrgTx, { watch, look, days, title, unit, 
 
 /** Only whoever made it hears why it does not go on. */
 async function tellMaker(env: WatchEnv, tx: OrgTx, { id, personId, numberId }: store.WatchRow, why: Exclude<NumberWatchPause, 'person'> | 'no_answer', message: string | null, lookId: string): Promise<void> {
-  if ((await standingIn(tx, personId)) === null) return
+  if ((await memberNow(tx, personId)) === null) return
   // the name of a number that is not for them any more is not said
   const hearing = why === 'no_right' ? null : await hearingOf(env, tx, personId, numberId)
   await env.notifier.notify(tx, {

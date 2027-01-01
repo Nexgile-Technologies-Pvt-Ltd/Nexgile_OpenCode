@@ -90,6 +90,9 @@ describe('no number', () => {
   test('any number is wrong where nobody can know it, also a zero', () => { for (const value of ['0', '4711']) expect(verdict(card({ value }), none)).toBe('wrong') })
   test('a source or a model that does not answer proves nothing', () => {
     for (const answer of [none, number('1')]) for (const came of [said('no'), { error: 'provider' }]) expect(verdict(came, answer)).toBe('failed')
+    // a source that was asked and has nothing for it, or an entry that somebody stopped, is an answer: nobody can know it
+    for (const why of ['no_rows', 'no_value', 'stopped'] as const) expect([none, number('1')].map((answer) => verdict({ ...said('no'), no: { why, message: '' } } as CameOut, answer))).toEqual(['right', 'open'])
+    for (const why of ['away', 'closed', 'limit'] as const) expect([none, number('1')].map((answer) => verdict({ ...said('no'), no: { why, message: '' } } as CameOut, answer))).toEqual(['failed', 'failed'])
   })
   test('a wrong number that was counted in one way only says so itself', () => {
     const alone = card({ value: '2', check: { state: 'none', statement: null, value: null, how: null, because: 'there is one table' } })

@@ -11,7 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { type AnsweredPair, asksAgain, bordersNow, type Learned, type Lessons, type MatchedPair, resorted, untaught } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { factsOf } from '../../data-connections/rows-of-person.ts'
@@ -59,7 +59,7 @@ const enqueue = (env: Pick<MatchEnv, 'queue'>, tx: OrgTx, runId: string, at: Dat
 
 /** What somebody may do now, or null when they may ask no database at all. */
 export async function readerNow(tx: OrgTx, userId: string): Promise<Reader | null> {
-  const standing = await standingIn(tx, userId)
+  const standing = await memberNow(tx, userId)
   return standing !== null && memberAllows(standing, 'data.ask') ? { orgId: tx.orgId, userId, manages: memberAllows(standing, 'data.manage'), isProgram: true } : null
 }
 

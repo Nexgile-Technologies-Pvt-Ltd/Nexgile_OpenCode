@@ -67,8 +67,7 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
   const ids = new Map(question.tables.map(({ as, id }) => [as, id]))
   return [...new Set(countedBy(question))].flatMap((path) => {
     const [table, field] = [tables.find(({ id }) => id === ids.get(sideOf(path))), path.slice(path.lastIndexOf('.') + 1)]
-    // a thing has one row for each, whatever number of it is counted
-    if (!table || table.thing) return []
+    if (!table) return []
     for (const { from, to } of links) for (const [own, other] of [[from, to], [to, from]] as const) {
       if (own.table !== table.id || own.fields.length !== 1 || own.fields[0] !== field) continue
       const whole = tables.find(({ id }) => id === other.table)

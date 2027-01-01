@@ -354,6 +354,19 @@ describe('who hears what', () => {
     }
     expect(await m.changeWatch(one.id, { isPaused: false }, colleague)).toMatchObject({ paused: null, nextAt: plus(SEVEN, 2 * DAY) })
   })
+  test('the last day of whoever made it is over: nothing is asked in their name', async () => {
+    await m.watch({ people: [m.admin.userId] }, colleague)
+    await isFall(YESTERDAY)
+    await m.sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${m.x.A} and user_id = ${colleague.userId}`
+    try {
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['failed'])
+      expect((await m.sql`select count(*)::int as n from data_questions`)[0]!.n).toBe(0)
+      expect(await m.told()).toEqual([])
+    } finally {
+      await m.sql`update memberships set ends_at = null where org_id = ${m.x.A} and user_id = ${colleague.userId}`
+    }
+  })
   test('the right goes while the source is asked: nobody hears the value that comes back', async () => {
     const one = await m.watch({ people: [m.admin.userId] }, colleague)
     await isFall(YESTERDAY)

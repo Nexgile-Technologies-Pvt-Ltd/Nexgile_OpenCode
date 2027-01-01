@@ -359,6 +359,19 @@ describe('rights', () => {
       await addMember(w.x.w, w.x.A, mia, 'editor')
     }
   })
+  test('somebody whose last day is over is nobody any more, though their row is still there', async () => {
+    await planted()
+    await w.said((await w.ask(OPEN, { who: mia })).id, { who: mia, right: RIGHT.open })
+    await w.sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${w.x.A} and user_id = ${mia.userId}`
+    try {
+      w.x.w.clock.now += 1_000
+      const from = new Date(w.x.w.clock.now)
+      await w.work()
+      expect((await w.sql`select count(*)::int as n from data_questions where asked_at >= ${from} and user_id = ${mia.userId}`)[0]!.n).toBe(0)
+    } finally {
+      await w.sql`update memberships set ends_at = null where org_id = ${w.x.A} and user_id = ${mia.userId}`
+    }
+  })
 })
 
 describe('saying it', () => {

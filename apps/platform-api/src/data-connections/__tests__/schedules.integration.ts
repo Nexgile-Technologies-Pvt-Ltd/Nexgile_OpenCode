@@ -241,6 +241,21 @@ describe('the rights are those of the moment', () => {
     const { page: on } = await x.call(colleague, 'PATCH', at(page.id, `/schedules/${one.id}`), { expectedVersion: stopped.version, isPaused: false }, 200)
     expect(on.mySchedules[0]).toMatchObject({ paused: null, nextAt: '2027-01-18T07:00:00.000Z' })
   })
+  test('for somebody whose last day is over no database is asked', async () => {
+    page = await kept(colleague)
+    const one = await order({}, colleague)
+    await x.w.t.admin`update memberships set ends_at = now() - interval '1 minute' where org_id = ${x.A} and user_id = ${colleague.userId}`
+    try {
+      await to(MONDAY)
+      const before = (await x.w.t.admin`select count(*)::int as n from data_questions`)[0]!.n
+      await work()
+      expect((await x.w.t.admin`select count(*)::int as n from data_questions`)[0]!.n).toBe(before)
+      expect((await told()).map(({ payload }) => [payload.why, payload.title, payload.message])).toEqual([['no_right', '', null]])
+    } finally {
+      await x.w.t.admin`update memberships set ends_at = null where org_id = ${x.A} and user_id = ${colleague.userId}`
+    }
+    expect(await now(one.id, colleague)).toMatchObject({ paused: 'no_right', runs: [{ state: 'failed', reason: 'no_right' }] })
+  })
   test('a database that is closed for them, a table that is hidden, and somebody who left the organisation get no number', async () => {
     page = await kept(colleague)
     await order({}, colleague)

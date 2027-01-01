@@ -145,6 +145,15 @@ const OF_SEVERAL = /(?<!\p{L})(?:by|per|each|every|(?<!for )which|spread|split|c
 /** Whether a question asks for one number of everything: "what are the open opportunities of our key accounts worth". A line for each region is no answer to it. */
 export const asksForOne = (question: string): boolean => ONE_NUMBER.test(question) && !OF_SEVERAL.test(question)
 
+const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|je|pro|nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr])\s+)?((?!how(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
+/** What a question wants a number for each of ("by person in charge"), when nothing in the query is called so. Null: it wants none, or the query has it. Another word for the same is not known here, so this is only asked about. */
+export function splitNotIn(question: string, query: string): string | null {
+  const wanted = SPLIT_BY.exec(question.replace(/\s+/g, ' '))?.[1]?.trim()
+  const words = wanted?.toLowerCase().match(/\p{L}{4,}/gu) ?? []
+  const has = query.toLowerCase()
+  return wanted === undefined || words.length === 0 || words.some((word) => has.includes(word.slice(0, Math.max(4, word.length - 3)))) ? null : wanted
+}
+
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */
 export const daysIn = (statement: string): string => (withoutComments(statement).match(DATE) ?? []).join(' ')

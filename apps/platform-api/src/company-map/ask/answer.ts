@@ -42,7 +42,7 @@ import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, typ
 import { isOfSomeTime } from './its-time.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -372,6 +372,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfShare = false
     let isToldOfEach = false
     let isToldOfTwice = false
+    let isToldOfSplit = false
     let isToldOfMore = false
     let isToldOfMuch = false
     /** Once, when they give up before they have tried to count. */
@@ -590,14 +591,14 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
       const counted = await countMapPlan(plan, { isAgain: false, mark })
-      const otherYear = (days: string) => {
-        isToldOfTime = true
-        return { tell: `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.` }
-      }
+      const otherYear = (days: string): string => `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.`
       if ('no' in counted) {
         const { no, isForModel, isTooMuch } = counted
         // that there was nothing yet in another year than the one that was asked about answers nothing
-        if (!isLast && !isToldOfTime && counted.days !== undefined && isOfOtherYear(look.question, `${daysIn(query)} ${counted.days}`)) return otherYear(counted.days)
+        if (!isLast && !isToldOfTime && counted.days !== undefined && isOfOtherYear(look.question, `${daysIn(query)} ${counted.days}`)) {
+          isToldOfTime = true
+          return { tell: otherYear(counted.days) }
+        }
         if (!isForModel || (isTooMuch && isToldOfMuch)) return { ending: { result: 'no', no, broken: counted.broken } }
         isToldOfMuch ||= isTooMuch === true
         // two ways that differ leave nobody sure; a question that was not understood says nothing about the number
@@ -606,41 +607,43 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         return { tell: told ?? 'It could not be counted.' }
       }
       const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice } = counted
-      if (!isLast && !isTimed && !isToldOfTime && meant !== null) {
-        isToldOfTime = true
-        return { tell: `The question names a time ("${meant}"), and the number that the card would show counts everything that there ever was: only another one in query is of these days. Choose its days too, with FILTER over a day of its table, such as FILTER (WHERE during(opened_on, 'last month')). When it has no day, or its time was not asked for, count again as it is.` }
+      // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
+      const hints: string[] = []
+      if (!isLast) {
+        if (numbers.length === 0 && check === null && said('no_check') === null) hints.push('No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".')
+        if (!isToldOfTime) {
+          const ofDays = asksForSingleDays(query) ? numbers.flatMap((number) => { const many = daysMeant(map!.text, number); return many === null ? [] : [{ number, many }] })[0] : undefined
+          const ofTime = !isTimed && meant !== null ? `The question names a time ("${meant}"), and the number that the card would show counts everything that there ever was: only another one in query is of these days. Choose its days too, with FILTER over a day of its table, such as FILTER (WHERE during(opened_on, 'last month')). When it has no day, or its time was not asked for, count again as it is.`
+            : isOfOtherYear(look.question, `${daysIn(query)} ${days}`) ? otherYear(days)
+            : isAlways !== null ? `${isAlways} A time inside of EXISTS says only which rows are looked for. Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.`
+            : ofDays !== undefined ? `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` : null
+          if (ofTime !== null) { isToldOfTime = true; hints.push(ofTime) }
+        }
+        if (!isToldOfMore && isMore !== null) {
+          isToldOfMore = true
+          hints.push(isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.`)
+        }
+        if (!isToldOfTwice && isTwice !== null) {
+          isToldOfTwice = true
+          hints.push(`${isTwice} When these numbers themselves are meant, count again as it is.`)
+        }
+        const isList = (card.points?.labels.length ?? 0) > 1 && asksForOne(look.question)
+        if (!isToldOfEach && (isEach.length > 0 || isList)) {
+          isToldOfEach = true
+          hints.push(isEach.length > 0 ? `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.`
+            : 'The question asks for one number, and query gives one for each of several lines. Leave out GROUP BY and what it stands for, and one number of everything comes. When it was asked for each of them after all, count again as it is.')
+        }
+        const split = isToldOfSplit ? null : splitNotIn(look.question, query)
+        if (split !== null) {
+          isToldOfSplit = true
+          hints.push(`The question wants a number for each "${split}", and nothing in query is called so. Something near it is not the same. Look whether the map has it, or says that nobody has decided it. When it has none, end with cannot_answer. When query has it under another name, count again as it is.`)
+        }
+        if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
+          isToldOfShare = true
+          hints.push('The question asks for a share or a change in percent, and query gives amounts or counts. Work it out in query: 100 * turnover FILTER (WHERE …) / turnover for a share, 100 * (now - before) / before for a change. When an amount was asked for after all, count again as it is.')
+        }
       }
-      if (!isLast && numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
-      if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) return otherYear(days)
-      if (!isLast && !isToldOfTime && isAlways !== null) {
-        isToldOfTime = true
-        return { tell: `${isAlways} A time inside of EXISTS says only which rows are looked for. Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.` }
-      }
-      const ofDays = !isLast && !isToldOfTime && asksForSingleDays(query) ? numbers.flatMap((number) => { const many = daysMeant(map!.text, number); return many === null ? [] : [{ number, many }] })[0] : undefined
-      if (ofDays !== undefined) {
-        isToldOfTime = true
-        return { tell: `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` }
-      }
-      if (!isLast && !isToldOfMore && isMore !== null) {
-        isToldOfMore = true
-        return { tell: isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.` }
-      }
-      if (!isLast && !isToldOfTwice && isTwice !== null) {
-        isToldOfTwice = true
-        return { tell: `${isTwice} When these numbers themselves are meant, count again as it is.` }
-      }
-      if (!isLast && !isToldOfEach && isEach.length > 0) {
-        isToldOfEach = true
-        return { tell: `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.` }
-      }
-      if (!isLast && !isToldOfEach && (card.points?.labels.length ?? 0) > 1 && asksForOne(look.question)) {
-        isToldOfEach = true
-        return { tell: 'The question asks for one number, and query gives one for each of several lines. Leave out GROUP BY and what it stands for, and one number of everything comes. When it was asked for each of them after all, count again as it is.' }
-      }
-      if (!isLast && !isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
-        isToldOfShare = true
-        return { tell: 'The question asks for a share or a change in percent, and query gives amounts or counts. Work it out in query: 100 * turnover FILTER (WHERE …) / turnover for a share, 100 * (now - before) / before for a change. When an amount was asked for after all, count again as it is.' }
-      }
+      if (hints.length > 0) return { tell: hints.join('\n') }
       if (isWrittenDown(countedIn(query, plan.isCount === true).isCount ? `select count(*) from (${countedIn(query, true).query})` : countsOf(query, numbers), card.value, null)) { isUnsure = true; return { tell: 'The number stands in your query itself, so nothing was counted. Let the sources count it.' } }
       const unseen = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? unseenIn(query.replace(/\bduring\s*\([^)]*\)/gi, ' '), seen) : []
       if (unseen.length > 0) {
