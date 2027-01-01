@@ -554,8 +554,8 @@ function GroupAndSortMenu({ view, onViewChange, onNewProject, onMarkAllRead, has
 /** Shared row chrome: 34px, 14px text, fill on hover / selection, a fading cut for long titles */
 const ROW_CLASS =
   "relative flex h-[2.125rem] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[0.875rem] text-foreground select-none outline-none " +
-  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
-  "data-[selected=true]:bg-fill-selected data-[focused=true]:ring-2 data-[focused=true]:ring-focus-ring/40"
+  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
+  "data-[selected=true]:bg-fill-selected data-[focused=true]:ring-2 data-[focused=true]:ring-inset data-[focused=true]:ring-accent"
 
 function HistorySessionRow({
   item,
@@ -664,7 +664,7 @@ function HistorySessionRow({
                   : t("session.showSubSessions", { count: subSessionCount })}
                 title={t("session.subSessionCount", { count: subSessionCount })}
                 onClick={onToggleSubSessions}
-                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent hover:bg-fill-pressed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
+                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent hover:bg-fill-pressed outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <GitBranch className="size-3.5" aria-hidden="true" />
                 {subSessionCount}

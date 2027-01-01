@@ -133,6 +133,9 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
       const around = area(at.parentElement)
       best = Math.max(best, around ? edge(at, around) : least)
     }
+    // the card of a message, with its buttons, is further out
+    const card = one.closest('[data-message-box]'), around = card && area(card.parentElement)
+    if (card) best = Math.max(best, around ? edge(card, around) : least)
     if (best < least) say('the edge of a field', one, best)
   }
   for (const one of document.querySelectorAll('input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"]')) {

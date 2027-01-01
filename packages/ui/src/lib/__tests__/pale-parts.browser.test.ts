@@ -51,6 +51,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(body)).toEqual([said].flat())
   })
 
+  test('the edge of a message is the one of its card, which is further out', async () => {
+    const message = (edge: string) => `<div data-message-box style="border: 1px solid ${edge}"><div><div><div><div><textarea aria-label="Message" style="border: 0; outline: none"></textarea></div></div></div></div></div>`
+    expect(await found(message('#767676'))).toEqual([])
+    expect(await found(message('#ddd'))).toEqual(['the edge of a field is too pale (1.4 on #ffffff): textarea "Message" (.)'])
+  })
+
   test('the line of the focus is told when somebody comes to it with Tab', async () => {
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })

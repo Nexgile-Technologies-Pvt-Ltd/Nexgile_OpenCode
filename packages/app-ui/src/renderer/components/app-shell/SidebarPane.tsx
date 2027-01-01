@@ -81,7 +81,7 @@ interface SidebarPaneProps {
 /** Primary-navigation row chrome: 34px, 14px text, 16px glyph */
 const NAV_ROW_CLASS =
   "group flex h-[2.125rem] w-full items-center gap-2.5 rounded-lg px-2 text-[0.875rem] text-foreground select-none outline-none " +
-  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
+  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
   "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
 
 export function SidebarPane({
