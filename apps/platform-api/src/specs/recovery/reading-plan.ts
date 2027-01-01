@@ -94,6 +94,9 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
       const files = sorted.code.filter((f) => !isHidden(f.path))
       const out = new LeftOutFiles()
       planFiles(tree, new Set(), excluded, out)
+      // named one by one: a person decides about them (DBR-8)
+      const notCalled = sorted.unread.get('unused') ?? []
+      for (const path of notCalled) out.add('unused', path)
       const guides = guidesOf(repo.id, tree.files, (path) => isHidden(path) || excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`)))
       listed.push({
         repo,
@@ -103,7 +106,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
         guides,
         hasChanged: before && (await changedSince(env, orgId, repo, before.commits.get(repo.id), tree, [...files.map((f) => f.path), ...guides.map((g) => g.title)])),
       })
-      repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length, planned: files.length, leftOut: out.rows(), truncated: tree.truncated, error: null })
+      repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length + notCalled.length, planned: files.length, leftOut: out.rows(), truncated: tree.truncated, error: null })
     } catch (err) {
       // no answer of its host: a database that is away for a while must not take a repository out of the product
       const { retry, githubStatus } = failureOf(err, env.now())
