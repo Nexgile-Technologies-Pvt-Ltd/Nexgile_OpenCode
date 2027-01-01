@@ -37,6 +37,8 @@ export interface ReasonDialogProps {
   leave?: string
   /** Null: nobody has to say why. What the person writes then stands in `children`. */
   reasonLabel: string | null
+  /** So many characters the Runtime takes as the reason. */
+  longest?: number
   /** There is something to fill in above the reason, so the keyboard begins there. */
   isForm?: boolean
   /** Asked before it is sent: false when something is missing in `children`, which says so itself. */
@@ -104,7 +106,7 @@ export function ReasonDialog({ label, named, of, look, offBecause = null, confir
 }
 
 /** The dialog alone, for what opens it in another way than with a button that has a name on it. */
-export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
+export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_000, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -209,7 +211,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
                 ref={field}
                 id={`${id}-reason`}
                 rows={2}
-                maxLength={2000}
+                maxLength={longest}
                 value={reason}
                 aria-invalid={isMissing}
                 // what is about to be done: Orca leaves the name of the dialog out in Firefox

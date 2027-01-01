@@ -164,7 +164,7 @@ function Decide({ takes, area, known }: { takes: boolean; area: string; known: S
 }
 
 /** `before`: the version that held when the file was sent. */
-type Sent = 'idle' | 'missing' | 'sends' | { taken: number } | ApiError | { lost: Lost; before: number | null }
+type Sent = 'idle' | 'missing' | 'empty' | 'sends' | { taken: number } | ApiError | { lost: Lost; before: number | null }
 
 function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>; refresh(): void }) {
   const texts = useTexts()
@@ -180,7 +180,8 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
     event.preventDefault()
     const form = event.currentTarget
     const file = new FormData(form).get('file')
-    if (!(file instanceof File) || file.size === 0) return setState('missing')
+    // no file chosen is one without a name
+    if (!(file instanceof File) || file.size === 0) return setState(file instanceof File && file.name !== '' ? 'empty' : 'missing')
     setState('sends')
     try {
       const { version } = await client('organization_rules.take', { params: { area }, body: new Blob([file], { type: 'application/json' }) })
@@ -199,7 +200,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('rules.file.choose')}</span>
-          <input name="file" type="file" accept=".json,application/json" aria-invalid={state === 'missing'} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1 pointer-coarse:min-h-11" />
+          <input name="file" type="file" accept=".json,application/json" aria-invalid={state === 'missing' || state === 'empty'} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1 pointer-coarse:min-h-11" />
         </label>
         <Button type="submit" disabled={state === 'sends'}>
           {t('rules.file.take')}
@@ -209,7 +210,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
         {taken !== null && <Notice kind="good">{t('rules.file.taken', { number: taken })}</Notice>}
       </Said>
       <div role="alert" className="empty:hidden">
-        {state === 'missing' && <p className="text-label font-medium text-destructive">{t('rules.file.missing')}</p>}
+        {(state === 'missing' || state === 'empty') && <p className="text-label font-medium text-destructive">{t(state === 'empty' ? 'rules.file.empty' : 'rules.file.missing')}</p>}
         {state instanceof ApiError &&
           (state.reason !== null && isProblem(state.reason) ? (
             <Notice kind="bad" title={t('rules.file.refused')}>

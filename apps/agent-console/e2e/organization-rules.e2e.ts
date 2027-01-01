@@ -154,6 +154,8 @@ test('who administers every area takes a version from its signed file, and a wro
   await rules.getByRole('button', { name: 'Take this version' }).click()
   await expect(rules.getByRole('alert')).toHaveText('Choose a file first.')
   await expectAccessible(page)
+  await take('empty.json', Buffer.alloc(0))
+  await expect(rules.getByRole('alert')).toHaveText('This file is empty.')
   await take('holiday.json', Buffer.from('{"what":"else"}'))
   await expect(rules.getByRole('alert')).toContainText('The file holds no version of the rules of an organization, or it is damaged.')
   const eight = await file(8)

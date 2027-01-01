@@ -11,6 +11,7 @@ const WORDS: Record<string, TextKey> = {
   conflict: 'shell.error.conflict',
   not_signed_in: 'shell.error.notSignedIn',
   page_closed: 'shell.error.pageClosed',
+  bad_request: 'shell.error.notTaken',
   too_large: 'shell.error.tooLarge',
   too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
 }
@@ -45,6 +46,7 @@ export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: bo
   const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other')
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
+      {!wasSignedOut && words === 'shell.error.notTaken' && <p>{t('shell.error.notTaken.more')}</p>}
       {!wasSignedOut && error.requestId && <p className="wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
     </Notice>
   )

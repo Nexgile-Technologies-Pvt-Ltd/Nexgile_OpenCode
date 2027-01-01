@@ -238,6 +238,26 @@ test('the list of five hundred finds one by its name, its owner and its state, a
   await expect(dialog(page)).toContainText('This area has as many knowledge bases as it can have.')
 })
 
+test('a name with a sign that nobody sees: the window says that it does not fit, and what was written stays (#2215)', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+  const field = dialog(page).getByLabel('Name', { exact: true })
+  const tries = async (open: string, make: string, title: string, more: string): Promise<void> => {
+    await main(page).getByRole('button', { name: open }).click()
+    // as it comes with a copy from another program: it turns the direction of what follows
+    await field.fill('Hidden\u202e rules')
+    await dialog(page).locator('select').first().selectOption('administrator')
+    await dialog(page).getByRole('button', { name: make }).click()
+    await expect(dialog(page).getByRole('alert').filter({ hasText: title })).toContainText(more)
+    await expect(field).toHaveValue('Hidden\u202e rules')
+  }
+  await tries('New knowledge base', 'Make it', 'What was entered does not fit, so nothing was changed.', 'hold a sign that nobody sees')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await tries('Neue Wissensbasis', 'Anlegen', 'Was eingegeben wurde, passt so nicht. Deshalb wurde nichts geändert.', 'ein Zeichen, das man nicht sieht')
+})
+
 test('the roles come late: letters typed until then choose nothing, and without an answer a role can be written', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
   let come = (): void => {}
