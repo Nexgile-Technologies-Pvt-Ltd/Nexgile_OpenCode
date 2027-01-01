@@ -133,7 +133,7 @@ test('each request for a list that has pages names the page, or says why the fir
     for (const { route, asks } of requestsIn(readFileSync(file, 'utf8'))) {
       if (!paged.has(route)) continue
       requests++
-      if (!/cursor|pageAt\(/i.test(asks)) found.add(`${relative(root, file)} ${route}`)
+      if (!/cursor|pageAt\(/i.test(asks)) found.add(`${relative(root, file).replaceAll('\\', '/')} ${route}`)
     }
   }
   expect(requests).toBeGreaterThan(150)

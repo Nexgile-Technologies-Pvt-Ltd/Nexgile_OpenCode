@@ -10,7 +10,7 @@
  * which reads NEXGILE_CONFIG_DIR once at load time. Tests that need their own folder still pass NEXGILE_CONFIG_DIR to
  * the subprocess they spawn.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { keepBunChildPipes } from '../packages/browser-host/src/bun-child-pipes.ts'
@@ -36,6 +36,10 @@ compareLengthsInToEqual()
 
 // Apple's words for a time differ from those of every other system, and of Chromium on a Mac
 if (process.platform === 'darwin') sayTimesAsElsewhere()
+
+// GitHub's Windows names its temporary folder in the short form of DOS (C:\Users\RUNNER~1). Git and the system answer with the long one, and a
+// test that compares both is red there and on no other computer
+if (process.platform === 'win32') process.env.TEMP = process.env.TMP = realpathSync.native(tmpdir())
 
 const testConfigDir = mkdtempSync(join(tmpdir(), 'nexgile-test-config-'))
 process.env.NEXGILE_CONFIG_DIR = testConfigDir

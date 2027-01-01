@@ -22,7 +22,8 @@ function callAt(code: string, at: number): string {
 
 test('each question of the Runtime has its words from the place where both languages stand', async () => {
   const found: Array<[string, string]> = []
-  for (const name of new Bun.Glob('**/*.ts').scanSync(SRC)) {
+  for (const file of new Bun.Glob('**/*.ts').scanSync(SRC)) {
+    const name = file.replaceAll('\\', '/')
     if (name.includes('__tests__/') || name.includes('testing/')) continue
     const code = await Bun.file(join(SRC, name)).text()
     for (const { index } of code.matchAll(/\bquestions\.ask\(\{/g)) {

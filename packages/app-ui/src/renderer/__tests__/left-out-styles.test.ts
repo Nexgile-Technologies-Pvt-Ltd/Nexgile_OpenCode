@@ -16,7 +16,7 @@ const parts = leftOut.filter((path) => !isTest(path))
 test('it leaves tests out, and names only files that are there', () => {
   expect(leftOut.filter(isTest)).toHaveLength(3)
   expect(parts.length).toBeGreaterThan(0)
-  for (const path of parts) expect(existsSync(path.replace(/\/\*\*$/, '')), path).toBe(true)
+  for (const path of parts) expect(existsSync(path.replace(/[\\/]\*\*$/, '')), path).toBe(true)
 })
 
 test('no part of the app uses what is left out', () => {
