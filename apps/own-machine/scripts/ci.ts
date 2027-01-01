@@ -3,17 +3,20 @@
  * `bun scripts/ci.ts runner`. It makes an account, rules of the firewall and a service on the computer: not for your own. Every part runs, also after one that failed,
  * and the run fails when one did. What a part wrote is in a file of `$RUNNER_TEMP/logs`, and here in full where it failed.
  */
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, parse, resolve } from 'node:path'
 import { OUT } from './build.ts'
 
 const ROOT = resolve(import.meta.dir, '../../..')
 const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
 const TARGET = `${isWindows ? 'windows' : 'macos'}-${process.arch}`
-// GitHub's Windows names its folder for temporary files `C:\Users\RUNNER~1\…`, and programs answer with the long name of the same folder
-if (isWindows) process.env.TEMP = process.env.TMP = realpathSync.native(tmpdir())
+// the folder of a machine may have 45 letters, and that of GitHub's Windows for temporary files is `C:\Users\RUNNER~1\AppData\Local\Temp`
+if (isWindows) {
+  process.env.TEMP = process.env.TMP = join(parse(ROOT).root, 'tmp')
+  mkdirSync(process.env.TEMP, { recursive: true })
+}
 const LOGS = join(process.env.RUNNER_TEMP ?? tmpdir(), 'logs')
 const say = (text: string) => process.stdout.write(`${text}\n`)
 
@@ -29,17 +32,45 @@ interface Options {
   cwd?: string
   env?: Record<string, string>
   minutes?: number
-  /** As an administrator: GitHub's Windows is one already. */
-  root?: boolean
+  /** `administrator`: root on macOS, and GitHub's Windows is one already. `service`: as the service of this program runs, on Windows the system itself, which alone may start a program as another account. */
+  as?: 'administrator' | 'service'
   /** Not a part of its own in the list. */
   quiet?: boolean
 }
-async function run(name: string, argv: string[], { cwd = ROOT, env = {}, minutes = 10, root = false, quiet = false }: Options = {}): Promise<Result> {
+
+interface Work {
+  argv: string[]
+  cwd: string
+  env: Record<string, string>
+  log: string
+}
+const start = ({ argv, cwd, env, log }: Work, minutes?: number): Promise<number> =>
+  Bun.spawn(argv, { cwd, env, stdin: 'ignore', stdout: Bun.file(log), stderr: Bun.file(`${log}.err`), ...(minutes && { timeout: minutes * 60_000 }), killSignal: 'SIGKILL' }).exited
+
+/** Through the Task Scheduler, which gives back no output and no code: this script runs there again with `as-the-system <file>`, and writes them down. */
+async function asTheSystem(work: Work, minutes: number): Promise<number> {
+  const file = join(mkdtempSync(join(tmpdir(), 'as-')), 'work.json')
+  writeFileSync(file, JSON.stringify(work))
+  const schtasks = (...words: string[]) => {
+    const { exitCode, stdout, stderr } = Bun.spawnSync(['schtasks.exe', ...words])
+    if (exitCode !== 0) throw new Error(`schtasks ${words[0]}: ${stdout}${stderr}`)
+  }
+  const name = ['/TN', 'nexgile-ci']
+  schtasks('/Create', '/F', ...name, '/SC', 'ONCE', '/ST', '00:00', '/RU', 'SYSTEM', '/RL', 'HIGHEST', '/TR', `"${process.execPath}" "${import.meta.path}" as-the-system "${file}"`)
+  schtasks('/Run', ...name)
+  const done = `${file}.done`
+  for (const end = performance.now() + minutes * 60_000; !existsSync(done) && performance.now() < end; ) await Bun.sleep(500)
+  if (!existsSync(done)) schtasks('/End', ...name)
+  schtasks('/Delete', '/F', ...name)
+  return existsSync(done) ? Number(readFileSync(done, 'utf8')) : 124
+}
+
+async function run(name: string, argv: string[], { cwd = ROOT, env = {}, minutes = 10, as, quiet = false }: Options = {}): Promise<Result> {
   const began = performance.now()
-  const all = root && isMac ? ['sudo', '-H', 'env', ...Object.entries({ PATH: process.env.PATH!, TMPDIR: '/tmp', ...env }).map(([k, v]) => `${k}=${v}`), ...argv] : argv
+  const all = as && isMac ? ['sudo', '-H', 'env', ...Object.entries({ PATH: process.env.PATH!, TMPDIR: '/tmp', ...env }).map(([k, v]) => `${k}=${v}`), ...argv] : argv
   const log = join(LOGS, `${name.replaceAll(/[^A-Za-z0-9.-]+/g, '_')}.log`)
-  const child = Bun.spawn(all, { cwd, env: { ...process.env, ...env }, stdin: 'ignore', stdout: Bun.file(log), stderr: Bun.file(`${log}.err`), timeout: minutes * 60_000, killSignal: 'SIGKILL' })
-  const code = await child.exited
+  const work: Work = { argv: all, cwd, env: { ...(process.env as Record<string, string>), ...env }, log }
+  const code = as === 'service' && isWindows ? await asTheSystem(work, minutes) : await start(work, minutes)
   const text = `${await Bun.file(log).text()}\n${await Bun.file(`${log}.err`).text()}`
   const counts = [...text.matchAll(/^\s*(\d+) (pass|fail|skip|todo)\s*$/gm)].map(([, n, what]) => `${n} ${what}`).join(', ')
   const result = { name, code, seconds: Math.round((performance.now() - began) / 1000), counts }
@@ -67,13 +98,13 @@ const PLATFORM = './apps/platform-api/src/modules/own-machines/__tests__'
 
 async function machine(): Promise<void> {
   const whole = { NEXGILE_TEST_THIS_MACHINE: '1' }
-  await run('tests of apps/own-machine', test('./apps/own-machine/test'), { root: true, env: whole, minutes: 15 })
+  await run('tests of apps/own-machine', test('./apps/own-machine/test'), { as: 'service', env: whole, minutes: 15 })
   const TEST_DATABASE_URL = await database()
-  await run('the program is killed at random moments', test(`${PLATFORM}/kills.integration.ts`), { root: true, env: { ...whole, TEST_DATABASE_URL }, minutes: 15 })
+  await run('the program is killed at random moments', test(`${PLATFORM}/kills.integration.ts`), { as: 'service', env: { ...whole, TEST_DATABASE_URL }, minutes: 15 })
   await run('build of the program', [bun, 'apps/own-machine/scripts/build.ts', TARGET])
   await run('build of the runner', [bun, 'apps/own-machine/scripts/runner-package.ts'], { minutes: 20 })
   say(readdirSync(OUT).map((name) => `${name} ${Math.round(Bun.file(join(OUT, name)).size / 1e6)} MB`).join('\n'))
-  await run('the program as a customer uses it', test(`${PLATFORM}/native.integration.ts`), { root: true, env: { ...whole, TEST_DATABASE_URL }, minutes: 40 })
+  await run('the program as a customer uses it', test(`${PLATFORM}/native.integration.ts`), { as: 'administrator', env: { ...whole, TEST_DATABASE_URL }, minutes: 40 })
 }
 
 /** Each file of the runner in a process of its own: one that crashes or hangs takes no other with it. */
@@ -95,6 +126,14 @@ async function runner(): Promise<void> {
   results.push({ name: `the runner's own tests, ${files.length} files`, code: failed.length, seconds: Math.round((performance.now() - began) / 1000), counts: failed.map((r) => `\n    ${r.name}: ${r.counts || `exit ${r.code}`}`).join('') })
 }
 
+if (process.argv[2] === 'as-the-system') {
+  const file = process.argv[3]!
+  const code = await start(JSON.parse(readFileSync(file, 'utf8')) as Work)
+  // whole at once: the other one reads it as soon as it is there
+  writeFileSync(`${file}.new`, String(code))
+  renameSync(`${file}.new`, `${file}.done`)
+  process.exit(0)
+}
 mkdirSync(LOGS, { recursive: true })
 const parts = { machine, runner }
 const part = parts[process.argv[2] as keyof typeof parts]
