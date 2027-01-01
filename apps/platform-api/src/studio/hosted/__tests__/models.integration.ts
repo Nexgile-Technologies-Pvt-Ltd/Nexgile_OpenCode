@@ -231,6 +231,41 @@ describe('the limit', () => {
   })
 })
 
+describe('the trial ends, and its calls are counted, in the same moment', () => {
+  /** As the end of a trial does it: the trial first, and then its calls. `meanwhile` begins once the trial is held, and waits for it. */
+  const ends = async (meanwhile: () => void) =>
+    all.w.t.admin.begin(async (tx) => {
+      await tx`update studio_trials set awake_seconds = awake_seconds where id = ${id}`
+      meanwhile()
+      for (let look = 0; ; look++) {
+        const [row] = (await tx`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (row.n > 0) break
+        if (look > 500) throw new Error('Nobody waits for the trial')
+        await Bun.sleep(10)
+      }
+      const calls = (await tx`delete from studio_trial_calls where trial_id = ${id} returning id`) as unknown[]
+      return { calls: calls.length }
+    })
+
+  test('the answer of a model comes in', async () => {
+    const [isAsked, mayAnswer] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    answer = async () => (isAsked.resolve(), await mayAnswer.promise, said())
+    const call = ask().then((res) => res.text())
+    await isAsked.promise
+    expect(await ends(mayAnswer.resolve)).toEqual({ calls: 1 })
+    expect(await call).toContain('message_stop')
+    expect(await money()).toEqual({ spent: 0, open: 0 })
+  })
+
+  test('the service looks for calls that nobody heard of any more', async () => {
+    await all.w.t.admin`insert into studio_trial_calls (org_id, trial_id, id, usd, at) select org_id, id, gen_random_uuid(), 0.5, ${new Date(all.w.clock.now - 86_400_000)} from studio_trials where id = ${id}`
+    let looks: Promise<unknown> | undefined
+    expect(await ends(() => void (looks = watchTrials(all.env)))).toEqual({ calls: 1 })
+    await looks
+    expect(await money()).toEqual({ spent: 0, open: 0 })
+  })
+})
+
 test('neither the maker\'s key nor a text of a call is in the database, the log or an answer', async () => {
   const words = 'a sentence that only this call has'
   const res = await ask({ messages: [{ role: 'user', content: words }] })

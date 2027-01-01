@@ -242,6 +242,32 @@ test('an administrator changes a schedule at the moment in which a run of it beg
   await begun
 }, 20_000)
 
+test('a budget lets in what waits for a schedule, and notes that it has nothing left, while an administrator changes that schedule', async () => {
+  const id = 'refunds.refund.at-noon'
+  await inFinance((tx) => store.putTrigger(tx, { id, package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, nextAt: at, at }))
+  const hasLine = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const limits = { atOnce: null, perHour: null, most: 10, now: at }
+  const lets = inFinance(async (tx) => {
+    await store.holdBudgets(tx)
+    const may = await store.startsThatMayBegin(tx, id, { ...limits, closed: [] })
+    hasLine.resolve()
+    await goOn.promise
+    // as the event in the record of the area does it
+    await store.holdArea(tx)
+    return may
+  })
+  await hasLine.promise
+  // nobody else has the line meanwhile, and it waits for nobody either
+  expect(await inFinance((tx) => store.letStartsIn(tx, id, limits))).toEqual([])
+  const changes = inFinance(async (tx) => {
+    await store.holdArea(tx)
+    setTimeout(goOn.resolve, 300)
+    return (await store.holdSchedules(tx, 'all')).map((one) => one.id)
+  })
+  expect(await Promise.all([lets, changes])).toEqual([{ over: [], next: [] }, expect.arrayContaining([id])])
+}, 20_000)
+
 test('a set of tests is sent back with a reason while the run of one of them is deleted: nobody asks for the run', async () => {
   await t.store.asAdministrator(async (tx) => {
     for (const id of ['eva', 'finn']) await store.putPerson(tx, { id, issuer: 'https://id.test', subject: id, email: null, name: id, at })
