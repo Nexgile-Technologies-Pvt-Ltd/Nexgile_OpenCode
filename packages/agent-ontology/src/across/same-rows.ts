@@ -28,7 +28,7 @@ export interface FieldPair {
   /** Rows with a value on both sides, and how many of them say the same. */
   rows: number
   same: number
-  /** The same for rows that do not belong together. */
+  /** The share of rows that say the same although they do not belong together. */
   byChance: number
   /** `words`: each value of the one side stands for one of the other, as `North` for `1`. */
   how: 'same' | 'words'

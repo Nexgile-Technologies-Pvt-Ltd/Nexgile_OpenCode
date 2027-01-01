@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { sayRun, type Proposals } from '@nexgile/agent-ontology/across'
 import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
-import type { DataConnection } from '@nexgile/platform-client'
+import { RIGHT_IDS, type DataConnection } from '@nexgile/platform-client'
 import { dataWorld, type DataWorld, openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { sourcesEnv } from '../../sources/env.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
@@ -53,6 +53,7 @@ const SEEN_ERP = seen('KNA1', 'LFA1', 'sales_orders')
 
 beforeAll(async () => {
   [x, crmShop, erpShop] = await Promise.all([dataWorld(), openShop(), openShop()])
+  await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.own_roles', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test')`
   await flagOn(true)
   await Promise.all([fillCrm(crmShop, numbers.slice(0, 800)), fillErp(erpShop, numbers.slice(100))])
   await x.connected(crmShop.body({ name: 'CRM' }), { ...SEEN_CRM, hidden: [{ schema: 'sales', table: 'accounts', column: 'iban', shown: 'nothing' }] })
@@ -157,7 +158,15 @@ describe('who may do it', () => {
     const found = await propose(editor)
     const before = await questions()
     const viewer: ForPerson = { orgId: x.A, userId: x.P.viewer.userId }
-    for (const act of [() => propose(viewer), () => draft(viewer, found)]) await expect(act()).rejects.toMatchObject({ code: 'forbidden' })
+    // one of the two rights alone is not enough
+    for (const rights of [[], ['data.ask'], ['company_map.write']]) {
+      const roleId = crypto.randomUUID()
+      await x.w.t.admin`insert into org_roles (org_id, id, name, description, rights, known) values (${x.A}, ${roleId}, ${`Only ${rights}`}, '', ${rights}, ${[...RIGHT_IDS]})`
+      await x.w.t.admin`insert into org_role_grants (org_id, id, role_id, user_id) values (${x.A}, ${crypto.randomUUID()}, ${roleId}, ${viewer.userId})`
+      try {
+        for (const act of [() => propose(viewer), () => draft(viewer, found)]) await expect(act()).rejects.toMatchObject({ code: 'forbidden' })
+      } finally { await x.w.t.admin`delete from org_role_grants where org_id = ${x.A} and user_id = ${viewer.userId}` }
+    }
     for (const off of [() => flagOn(false), () => x.flag(false)]) {
       await off()
       try {
