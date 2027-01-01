@@ -126,10 +126,12 @@ describe('orderProjectChat (THR-03)', () => {
   })
 
   // Live: a stopped reply, the message edited, and "The coordinator's reply was stopped" stood under the new answer
-  it('keeps a stopped or failed reply before the answer that came after it', () => {
-    const cut = (id: string, event: 'coordinator_stopped' | 'coordinator_failed', replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'event', event, ...(replyTo ? { replyTo } : {}) })
+  it('keeps a stopped or failed reply, or one that waited for money, before the answer that came after it', () => {
+    const cut = (id: string, event: 'coordinator_stopped' | 'coordinator_failed' | 'budget_end', replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'event', event, ...(replyTo ? { replyTo } : {}) })
     expect(ids([msg('m1'), cut('s1', 'coordinator_stopped', 'm1'), answer('a1', 'm1')])).toEqual(['m1', 's1', 'a1'])
     expect(ids([msg('m1'), card('c1', 'thr_1', 'm1'), cut('f1', 'coordinator_failed', 'm1'), msg('m2'), answer('a1', 'm1')])).toEqual(['m1', 'f1', 'a1', 'c1', 'm2'])
+    // Live: the budget was raised, and "Your budget for today is used" stood under the answer
+    expect(ids([msg('m1'), cut('b1', 'budget_end', 'm1'), answer('a1', 'm1')])).toEqual(['m1', 'b1', 'a1'])
     // Written before lines knew their message, or a turn no message started
     expect(ids([msg('m1'), cut('s1', 'coordinator_stopped')])).toEqual(['m1', 's1'])
   })

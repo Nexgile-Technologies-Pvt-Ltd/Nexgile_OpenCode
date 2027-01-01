@@ -385,14 +385,14 @@ describe('the marks file', () => {
 })
 
 describe('turns', () => {
-  it('says what the chat of a person is called, and nothing of a turn that nobody started or a chat without a name', () => {
+  it('says what the chat is called, also when a schedule began the turn, and nothing of a chat without a name', () => {
     const { meter, queued } = setup({ titleOf: id => ({ s1: ' Compare\nthe contracts ', s2: undefined, s3: 'Every night' })[id] })
     for (const id of ['s1', 's2', 's3']) {
       if (id !== 's3') meter.noteSender(id, 'erin-sub')
       meter.onSessionEvent({ type: 'user_message', sessionId: id, status: 'processing' })
       meter.onSessionEvent({ type: 'complete', sessionId: id })
     }
-    expect(queued.map(({ sessionId, title }) => [sessionId, title])).toEqual([['s1', 'Compare the contracts'], ['s2', undefined], ['s3', undefined]])
+    expect(queued.map(({ sessionId, title }) => [sessionId, title])).toEqual([['s1', 'Compare the contracts'], ['s2', undefined], ['s3', 'Every night']])
     for (const event of queued) expect(runnerEventRejection(event)).toBeNull()
   })
 

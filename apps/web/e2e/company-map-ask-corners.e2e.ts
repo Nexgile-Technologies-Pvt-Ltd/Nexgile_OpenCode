@@ -157,7 +157,7 @@ test('nothing to ask, no model and no money: each says what to do, to who can do
     await openAsk(page, org)
     const one = await ask(page, QUESTION)
     await expect(one).toHaveAttribute('data-asked-state', 'failed')
-    await expect(one.getByRole('alert')).toContainText('1 US dollars')
+    await expect(one.getByRole('alert')).toContainText('1.00 US dollars')
     await expect(one).toContainText(QUESTION)
     await shot(page, 'no-money')
     await inBothThemes(page)

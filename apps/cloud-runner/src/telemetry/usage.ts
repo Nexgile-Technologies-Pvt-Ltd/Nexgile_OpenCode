@@ -611,7 +611,8 @@ export class UsageMeter {
     const before = this.marks.sessions[sessionId] ?? ZERO_MARK
     const mark: UsageMark = { ...before, turns: before.turns + 1 }
     const userId = turn?.starter
-    const title = userId ? redact(this.options.titleOf?.(sessionId) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    // Also of a turn that a schedule began: whoever it runs as reads on the page of their own use what the money went to
+    const title = redact(this.options.titleOf?.(sessionId) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
     const event: RunnerEventEntry = {
       id: uuidV5(`${this.marks.epoch}:${sessionId}:turn:${mark.turns}`, USAGE_EVENT_NAMESPACE),
       type: 'session.turn_finished',

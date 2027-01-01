@@ -58,7 +58,7 @@ export function LibraryVersions({ entry, busy, formatSize, onOpen, onRestore }: 
           {t('projectLibrary.versions')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[26rem] max-w-[calc(100vw-2rem)] p-1" data-testid="library-versions-list">
+      <PopoverContent align="end" className="max-h-[min(26rem,var(--radix-popover-content-available-height))] w-[26rem] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-1" data-testid="library-versions-list">
         <ul aria-label={t('projectLibrary.versionsOf', { name: entry.name })}>
           {shown.map((version) => {
             const label = t('projectLibrary.versionShort', { n: version.n })
