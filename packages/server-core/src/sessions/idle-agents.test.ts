@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, watchIdleAgents } from './session-manager/idle-agents.ts'
+import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, WAIT_FOR_ROOM_MS, watchIdleAgents, whenThereIsRoom } from './session-manager/idle-agents.ts'
 
 const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
 const NOW = 1_800_000_000_000
@@ -54,6 +54,24 @@ describe('releaseIdleAgents', () => {
     Object.assign(sm.sessions.get('asked')!.agent!, { isProcessing: () => false, hasIdleProcess: () => false })
     expect(await sm.releaseIdleAgents({ roomMb: 2_000, freeMb: () => 0, now: NOW })).toEqual(['claude'])
     expect(ended).toEqual(['claude'])
+  })
+
+  it('ends an agent once, however many ask for its memory, and whoever writes there meanwhile gets a new one', async () => {
+    const { sm } = manager({ one: { idleMin: 9 }, two: { idleMin: 8 }, three: { idleMin: 7 } })
+    const ends: Array<[string, () => void]> = []
+    for (const id of ['one', 'two', 'three']) Object.assign(sm.sessions.get(id)!.agent!, { disposeForRestart: () => new Promise<void>(resolve => { ends.push([id, resolve]) }) })
+    const asks = () => sm.releaseIdleAgents({ roomMb: 400, freeMb: () => 140, now: NOW })
+    const all = [asks(), asks(), asks()]
+    // 260 MB are missing, and two that end give them back: the others that ask end no third one
+    expect(ends.map(([id]) => id)).toEqual(['one', 'two'])
+    expect(idleAgentsMb.call(sm, () => 100, NOW)).toBe(150)
+    const before = sm.sessions.get('one')!.agent
+    sm.releaseIdleAgents = async () => { throw new Error('begins') }
+    const writes = sm.getOrCreateAgent(sm.sessions.get('one')!).then(() => 'old', () => 'begins')
+    expect(await Promise.race([writes, Bun.sleep(5)])).toBeUndefined()
+    for (const [, end] of ends) end()
+    expect([await writes, before === null, sm.sessions.get('one')!.agent]).toEqual(['begins', false, null])
+    expect(await Promise.all(all)).toEqual([['one', 'two'], [], []])
   })
 
   it('ends nothing while there is room, and nothing on a machine whose limit is not known', async () => {
@@ -141,6 +159,17 @@ describe('releaseIdleAgents', () => {
       expect(await waits({ works, asks: { ...asks, agent: true } }, () => 100).begins('asks')).toBe(0)
     })
 
+    it('and after two minutes they begin one after the other, each when the memory of the one before counts', async () => {
+      const { begins } = waits({ works: { idleMin: 1, working: true }, a: asks, b: asks, c: asks }, () => 100)
+      // the three share a clock, which each of them moves by half a second
+      const apart = BOOKED_MS / 1000 - 1
+      const seconds = await Promise.all(['a', 'b', 'c'].map(id => begins(id)))
+      const [first, second, third] = seconds.toSorted((x, y) => x - y) as [number, number, number]
+      expect(first).toBeGreaterThanOrEqual(WAIT_FOR_ROOM_MS / 1000)
+      expect(second - first).toBeGreaterThanOrEqual(apart)
+      expect(third - second).toBeGreaterThanOrEqual(apart)
+    })
+
     it('no longer than its person wants: whoever stops it while it waits ends the wait', async () => {
       const { sm, said, begins } = waits({ works: { idleMin: 1, working: true }, asks }, () => 100)
       expect(await begins('asks', (second) => { if (second === 2) sm.sessions.get('asks')!.isProcessing = false })).toBe(2)
@@ -213,5 +242,56 @@ describe('bookTurn', () => {
     expect(answers(manager({}).sm, 100)).toBe(1)
     expect(answers(manager({ working: { idleMin: 0, working: true } }).sm, 100)).toBe(0)
     expect(answers(manager({ working: { idleMin: 0, working: true } }).sm, null)).toBe(8)
+  })
+})
+
+describe('whenThereIsRoom', () => {
+  const line = (count: number, freeMb: (second: number, running: number) => number | null) => {
+    const { sm } = manager({ works: { idleMin: 0, working: true }, ...Object.fromEntries(Array.from({ length: count }, (_, i) => [`chat ${i}`, { idleMin: count - i, agent: false }])) })
+    let at = NOW
+    const began: Array<[string, number]> = []
+    const second = () => (at - NOW) / 1000
+    const goes = (id: string, begins = () => {}) => whenThereIsRoom.call(sm, sm.sessions.get(id)!, () => { began.push([id, second()]); begins() }, {
+      now: () => at, sleep: async (ms) => { at += ms; await Bun.sleep(0) }, freeMb: () => freeMb(second(), began.filter(([, since]) => second() - since >= 5 && second() - since < 20).length),
+    })
+    return { sm, began, goes, all: async () => { for (let i = 0; i < 5_000 && began.length < count; i++) await Bun.sleep(0) } }
+  }
+  const names = (count: number) => Array.from({ length: count }, (_, i) => `chat ${i}`)
+
+  it('sixty chats that go on in the same moment begin as the memory allows, the one where something happened last first', async () => {
+    const { began, goes, all } = line(60, (_second, running) => 1_230 - running * TURN_MB)
+    for (const name of names(60)) goes(name)
+    // the first one finds room at once, and the others stand in the line behind those that work
+    expect(began.length).toBeLessThanOrEqual(4)
+    await all()
+    expect(began.map(([id]) => id).toSorted()).toEqual(names(60).toSorted())
+    for (const [, from] of began) expect(began.filter(([, at]) => at >= from && at < from + 10).length).toBeLessThanOrEqual(4)
+    const [, ...behind] = began.map(([id]) => Number(id.slice(5)))
+    expect(behind.slice(-5)).toEqual(behind.slice(-5).toSorted((a, b) => b - a))
+  })
+
+  it('at once where the limit is not known, each chat once, and the others also when one of them fails', async () => {
+    const free = line(3, () => null)
+    for (const name of names(3)) free.goes(name)
+    expect(free.began.map(([, second]) => second)).toEqual([0, 0, 0])
+    const { began, goes, all } = line(3, second => (second < 30 ? 100 : 2_000))
+    goes('chat 0')
+    goes('chat 0')
+    goes('chat 2', () => { throw new Error('gone') })
+    goes('chat 1')
+    await all()
+    expect(began).toEqual([['chat 2', 30], ['chat 1', 30], ['chat 0', 30]])
+  })
+
+  it('without any room one begins every two minutes, and none when the runner ends', async () => {
+    const { sm, began, goes, all } = line(3, () => 100)
+    for (const name of names(3)) goes(name)
+    await all()
+    expect(began.map(([, second]) => second)).toEqual([120, 240, 360])
+    const ends = line(1, () => 100)
+    ends.goes('chat 0')
+    Object.assign(ends.sm, { quitting: true })
+    await Bun.sleep(20)
+    expect([ends.began, sm.sessions.size]).toEqual([[], 4])
   })
 })
