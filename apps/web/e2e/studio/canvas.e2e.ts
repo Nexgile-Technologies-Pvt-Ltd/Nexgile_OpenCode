@@ -146,7 +146,8 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   const search = page.getByRole('searchbox', { name: en('studio.canvas.search.label') })
   const reached: string[] = []
   await search.focus()
-  for (let press = 0; press < 12 && !(await focused(page))?.match(/^think$/); press++) {
+  // Firefox stops at the picture too, because it can be scrolled
+  for (let press = 0; press < 16 && !(await focused(page))?.match(/^think$/); press++) {
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent!.slice(0, 20)))
   }
