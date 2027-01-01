@@ -3,22 +3,19 @@
  * project that is not there, and nothing changes), and asked with each right on the project and each role in the organisation. The requests
  * are those of the isolation suite (test/isolation-fixtures.ts), so they are real ones: with the right each does something.
  *
- * A new route that stands in neither list of routes-by-right.ts fails here. Run by `bun run test:platform studio/access` with TEST_DATABASE_URL.
+ * A new route that stands in neither list of routes-by-right.ts is named by routes-by-right.test.ts. Run by `bun run test:platform studio/access` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ORG_ROLES, STUDIO_PROJECT_RIGHTS, type StudioProjectRight } from '@nexgile/platform-client'
 import { routeAction } from '../../../../test/helpers/isolation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { roleAllows } from '../../../authz/policy.ts'
-import { STUDIO_ROUTE_IDS } from '../../../flags/registry.ts'
 import { createHandlers } from '../../../handlers.ts'
 import { accessWorld, type AccessWorld } from './access-world.ts'
-import { askEveryRoute, errorOf, routeOf } from './ask-every-route.ts'
+import { askEveryRoute, errorOf } from './ask-every-route.ts'
 import { BELOW, BESIDE, FINDS, FOR_MORE, OF_THE_ORGANISATION, refusalOf } from './routes-by-right.ts'
 
 setDefaultTimeout(900_000)
-
-const isBelowProject = (id: string) => routeOf(id).path.includes('/studio/projects/:projectId')
 
 let s: AccessWorld
 let handlers: Record<string, unknown>
@@ -44,12 +41,6 @@ async function shutAll(who?: Person, may?: StudioProjectRight): Promise<void> {
     await admin`insert into studio_project_people (id, org_id, project_id, user_id, may, how) select gen_random_uuid(), org_id, id, ${who.userId}, ${may}, 'added' from studio_projects where org_id = ${s.A}`
   }
 }
-
-test('each route of Studio is in one of the two lists, and its place in it is right', () => {
-  expect([...BELOW.map(({ id }) => id), ...OF_THE_ORGANISATION].sort()).toEqual([...STUDIO_ROUTE_IDS].sort())
-  expect(BELOW.filter(({ id }) => !isBelowProject(id))).toEqual([])
-  expect(OF_THE_ORGANISATION.filter(isBelowProject)).toEqual([])
-})
 
 test('a project that is shut to somebody answers each route as one that is not there, tells nothing, and nothing changes', async () => {
   const wrong: unknown[] = []
