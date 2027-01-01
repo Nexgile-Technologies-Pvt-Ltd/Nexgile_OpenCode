@@ -11,11 +11,13 @@ export interface HttpShop {
   booked: string[]
   /** How often somebody came with another key. */
   refused: number
+  /** How it answers about an order. An update of the shop can change that. */
+  order: (order: string, amount: string) => Record<string, unknown>
   stop(): Promise<void>
 }
 
 export function startHttpShop(key: string): HttpShop {
-  const shop: HttpShop = { key, url: '', refunds: new Map(), booked: [], refused: 0, stop: () => server.stop(true) }
+  const shop: HttpShop = { key, url: '', refunds: new Map(), booked: [], refused: 0, order: (order, amount) => ({ order, amount }), stop: () => server.stop(true) }
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
     async fetch(request) {
@@ -25,7 +27,7 @@ export function startHttpShop(key: string): HttpShop {
         return new Response('No.', { status: 401 })
       }
       if (what === 'me') return Response.json({ name: 'agents' })
-      if (what === 'orders') return Response.json({ order: id, amount: `${/\d+/.exec(id)![0]}.00` })
+      if (what === 'orders') return Response.json(shop.order(id, `${/\d+/.exec(id)![0]}.00`))
       if (request.method === 'GET') return Response.json({ state: shop.refunds.has(id) ? 'booked' : 'none' })
       const { order } = (await request.json()) as { order: string }
       shop.booked.push(order)

@@ -10,7 +10,7 @@ import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { ContentChecks, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { StoredCameAlong } from '@nexgile/agent-runtime/files'
-import { attemptEvents, Gateway, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, type GatewayParts } from '@nexgile/agent-runtime/gateway'
+import { attemptEvents, Gateway, StoredAnswers, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import { FileLinks, type PostgresApprovals, StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
@@ -83,8 +83,9 @@ export async function createGateway({ settings, store, releases, record, approva
   const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: caseFiles, rulesFor: files.rulesForSystems })
   const fileLinks = new FileLinks({ store, clock, whyNotTo, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
   const came = cameAlong({ store, files, record, clock })
-  const gateway = new Gateway({ visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
-  return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
+  const answers = new StoredAnswers({ store, clock, log })
+  const gateway = new Gateway({ answers, visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, answers, ledger, store, log, time }, closing) }
 }
 
 /** What comes with the answer of an agent of another platform is looked at like every other file, and an area without files gets none. */
@@ -100,13 +101,14 @@ function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & {
 
 interface Sweeping {
   gateway: Gateway
+  answers: StoredAnswers
   ledger: PostgresLedger
   store: Store
   log: Log
   time: SharedTime
 }
 
-function gatewayPart({ gateway, ledger, store, log, time: { clock, measure, measureAfterJump } }: Sweeping, closing: AbortController): Part {
+function gatewayPart({ gateway, answers, ledger, store, log, time: { clock, measure, measureAfterJump } }: Sweeping, closing: AbortController): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
   let jumps: ReturnType<typeof setInterval> | undefined
@@ -154,6 +156,7 @@ function gatewayPart({ gateway, ledger, store, log, time: { clock, measure, meas
       await Promise.race([Promise.all([loop, gateway.idle()]), clock.waitUntil(deadline, over.signal).catch(() => {})])
       over.abort()
       closing.abort(new Error('the program ends'))
+      await answers.write()
     },
   }
 }

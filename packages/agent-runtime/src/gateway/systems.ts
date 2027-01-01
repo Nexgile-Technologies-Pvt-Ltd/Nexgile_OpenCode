@@ -58,6 +58,8 @@ type Called = ToolOutcome & { isOurs?: true }
 export interface Asking {
   scope: RunScope
   requestKey: string
+  /** The name of the package. Left out: nobody notes what its answers are like. */
+  package?: string
   /** The agent that asks, or null for a step of the workflow. */
   agentId?: string | null
   /** What is not in here is not called. */
@@ -135,7 +137,7 @@ type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
-type Parts = Pick<GatewayParts, 'acrossWithinMs' | 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses' | 'whyNotTo'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'acrossWithinMs' | 'answers' | 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses' | 'whyNotTo'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -216,12 +218,20 @@ export class Systems {
 
   /** What an outcome is for whoever asked: in the shape that the package says, and with what the area hides hidden. */
   private async seenIn(asking: Asking, tool: PreparedRead, outcome: Called, onlyPages?: readonly ApprovedVersion[]): Promise<Seen> {
-    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
+    if (outcome.kind !== 'done') {
+      if (!outcome.isOurs) this.noteAnswer(asking, tool, outcome)
+      return this.saidNo(asking, outcome)
+    }
     // one that does not tell its documents has not heard that only some of them may be used
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
     const fits = fitData(tool.output, outcome.output)
-    if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
+    if (!fits.ok) {
+      const other = { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` } as const
+      this.noteAnswer(asking, tool, other)
+      return other
+    }
+    this.noteAnswer(asking, tool, { kind: 'done', output: fits.value })
     const { version, at, notes, more, used, leaves, personal } = outcome
     const [shown, documents] = [await this.shown(asking, fits.value, personal), await this.documents(asking, outcome.documents ?? [])]
     return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }), ...(leaves && { leaves }) }
@@ -274,6 +284,7 @@ export class Systems {
     })
     if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
+    if (!('isOurs' in outcome && outcome.isOurs)) this.noteAnswer(asking, tool, outcome)
     // nobody hears this question again when it gets lost here
     const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => (await this.wordsOf(unhurried(asking), outcome)).message) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said, ...(outcome.clearInMs !== undefined && { clearInMs: outcome.clearInMs }) } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
@@ -372,8 +383,13 @@ export class Systems {
 
   /** That it happened must not be lost with its answer: an answer that nobody can use becomes none. */
   private async answerOf(asking: Asking, tool: PreparedAction, { output, personal }: Pick<Extract<ToolOutcome, { kind: 'done' }>, 'output' | 'personal'>): Promise<Json> {
-    if (!tool.output) return null
+    if (!tool.output) {
+      this.noteAnswer(asking, tool, { kind: 'done', output: {} })
+      return null
+    }
     const fits = fitData(tool.output, output)
+    // an order that is taken and done later has no answer yet
+    if (output !== null) this.noteAnswer(asking, tool, fits.ok ? { kind: 'done', output: fits.value } : { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the action "${tool.id}" says: ${whereOf(fits.problems)}` })
     if (!fits.ok) {
       this.parts.log.warn('action_answer_does_not_fit', { action: tool.id, problem: whereOf(fits.problems) })
       return null
@@ -562,6 +578,18 @@ export class Systems {
   /** A try is no work of the area, and what never left has used nothing. */
   private noteUse({ onlyForTests }: Asking, { areaId, connection }: ToolCall, { kind }: ToolOutcome): void {
     if (!onlyForTests && kind !== 'not_sent') this.parts.uses?.note(areaId, connection)
+  }
+
+  /** What an answer has in it, for whoever notices that a system was changed. What no package has written down has no shape of its own, and a made-up system none to trust. */
+  private noteAnswer({ scope: { areaId, runId }, package: name, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, outcome: { kind: 'done'; output: Json } | { kind: string; code: string; message: string }): void {
+    const { answers, aroundCalls } = this.parts
+    const { id, kind, connection } = tool
+    if (!answers || aroundCalls || onlyForTests || name === undefined || connection.kind === 'knowledge' || connection.kind === 'web' || (tool.kind === 'read' && (tool.own !== null || tool.asks !== null))) return
+    const about = { areaId, connection: accounts.get(connection.name) ?? connection.name, package: name, kind, tool: id }
+    const schema = tool.output ?? NO_OUTPUT
+    if ('output' in outcome) return answers.fits(about, schema, outcome.output)
+    // in a database, and in what a system says to its no, a value of the case can stand
+    answers.other(about, schema, { code: outcome.code, words: connection.kind !== 'sql' && (outcome.code === 'bad_answer' || outcome.code === 'wrong_shape') ? outcome.message : null, runId })
   }
 
   /**
@@ -800,6 +828,8 @@ const fitted = (schema: DataSchema, value: Json): Json => {
   const fits = fitData(schema, value)
   return fits.ok ? fits.value : null
 }
+
+const NO_OUTPUT: DataSchema = { type: 'object', properties: {} }
 
 /** Where something does not fit, without the value itself. */
 const whereOf = (problems: ReadonlyArray<{ path: (string | number)[]; code: string }>): string =>

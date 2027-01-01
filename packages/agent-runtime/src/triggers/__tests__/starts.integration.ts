@@ -589,3 +589,13 @@ describe('a trial', () => {
     expect(await rowsOf('runs')).toBe(1)
   })
 })
+
+test('what an event had in it is noted as the workflow names it, and of no other start: whether its sender was changed shows only over many events (#2215)', async () => {
+  await area.activate(workflow({ triggers: '- { id: by-api, kind: api }\n  - { id: shop, kind: event, proof: signature }' }))
+  area.seenEvents = []
+  const event = { areaId: area.id, trigger: SHOP, accessKey: null }
+  expect(await area.program.starts.startByEvent({ ...event, id: 'e-1', input: { order: 'A-17', pieces: 2, buyer: 'Ada' } })).toMatchObject({ kind: 'started' })
+  expect(reasonOf(await area.program.starts.startByEvent({ ...event, id: 'e-2', input: { pieces: 2 } }))).toBe('input_wrong')
+  await area.started({ order: 'A-18' })
+  expect(area.seenEvents).toEqual([{ areaId: area.id, connection: '', package: 'orders', kind: 'start', tool: SHOP, value: { order: 'A-17', pieces: 2 } }])
+})

@@ -11,6 +11,7 @@ export { ACQUIRE_TIMEOUT_MS, areTablesNewer, assertAreaId, migrateStore, needsOf
 export { withSameLetters } from './letters.ts'
 export { INLINE_BYTES, inRow, loadFile, type Kept, type Owner, toColumns, type ValueColumns } from './values.ts'
 export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceContent } from './areas.ts'
+export * from './answers-seen.ts'
 export * from './admin.ts'
 export * from './apart.ts'
 export * from './closed-areas.ts'

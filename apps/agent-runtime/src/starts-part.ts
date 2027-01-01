@@ -5,6 +5,7 @@ import type { HarmDesk, HidesInName, HoldsNotKept } from '@nexgile/agent-runtime
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import { StoredAnswers } from '@nexgile/agent-runtime/gateway'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
@@ -77,8 +78,10 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
     onWaits: () => keeper.wake(),
   }
+  const answers = new StoredAnswers({ store, clock, log })
   const starts = new Starts({
     store,
+    answers,
     classes,
     releases,
     content,
@@ -159,6 +162,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
         forget()
         stopped.abort()
         await Promise.all([...loops, keeper.idle(), after.idle()])
+        await answers.write()
       },
     },
   }

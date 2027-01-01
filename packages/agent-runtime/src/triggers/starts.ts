@@ -334,6 +334,7 @@ export class Starts {
       const fitted = fitData(start.workflow.input, input)
       if (fitted.ok) input = fitted.value
       problems = fitted.ok ? [] : fitted.problems
+      if (fitted.ok) this.options.answers?.fits({ areaId, connection: '', package: row.package, kind: 'start', tool: row.id }, start.workflow.input, fitted.value)
     } else problems = checkData(start.workflow.input, input)
     if (problems.length > 0) return this.refuse(asked, row.id, 'input_wrong', `The input does not fit the workflow "${row.workflow}".`, problems.map((one) => ({ ...one, word: fieldCode(start.workflow.input, input, one) })))
     const { files } = this.options
