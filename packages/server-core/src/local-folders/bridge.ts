@@ -336,11 +336,12 @@ export class LocalFolders {
     this.connect()
   }
 
-  /** The app ends. What was shared goes on when it starts again. */
+  /** The app ends. What was shared goes on when it starts again, and a share that somebody stopped in the last moment does not: that is on the disk before this is over. */
   async close(): Promise<void> {
     this.isClosed = true
     const { live } = this
     this.cease()
+    await this.changing
     await live?.commands.close().catch(() => {})
     await this.calls.close()
   }
@@ -430,6 +431,8 @@ export class LocalFolders {
         // what is refused now is refused later too
         if (!(error instanceof PlatformApiError) || error.status >= 500 || error.status === 429 || error.status === 401) continue
       }
+      // nothing is written any more: the next start tells it once more
+      if (this.isClosed) return
       await this.inTurn(() => this.keepIfItCan({ ...this.kept, untold: this.kept.untold.filter(({ id }) => id !== one.id) }))
     }
   }
