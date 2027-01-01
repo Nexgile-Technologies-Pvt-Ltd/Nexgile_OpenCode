@@ -50,6 +50,7 @@ export const GUIDE_FILES = {
   'customer-keys': 'docs/cloud/customer-keys.md',
   benefit: 'docs/cloud/benefit.md',
   knowledge: 'docs/cloud/knowledge.md',
+  'pull-requests': 'docs/cloud/pull-requests.md',
   'phone-voice-languages': 'docs/cloud/phone-voice-languages.md',
   'weak-code': 'docs/cloud/weak-code.md',
   'api-threads': 'docs/cloud/api-threads.md',
