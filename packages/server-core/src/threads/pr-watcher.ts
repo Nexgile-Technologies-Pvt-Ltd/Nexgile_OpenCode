@@ -38,6 +38,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { appendProjectChatEntry, getProjectThreadsPath, newThreadsId, readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
 import {
   PR_REPAIRS_PER_DAY,
+  PR_REVIEW_ROUNDS_PER_DAY,
   PR_WATCH_TICK_MS,
   allThreadPrsDone,
   behindKey,
@@ -393,8 +394,16 @@ export class ThreadPrWatcher {
         ? await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
         : ''
       this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url), logs)))
-      const freshFeedback = prFeedback(view, inline, person).filter(item => !seen.has(item.key))
+      // LST-1: what the automatic review finds past its rounds of a day stays on the PR for a person
+      const rounds = (entry.reviewRounds ?? []).filter(at => Date.parse(at) > now.getTime() - DAY_MS)
+      const freshFeedback = prFeedback(view, inline, person).filter(({ key, ofReview }) => {
+        if (seen.has(key)) return false
+        if (!ofReview || rounds.length < PR_REVIEW_ROUNDS_PER_DAY) return true
+        seen.add(key)
+        return false
+      })
       this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE, requestHostOf(pr.url))))
+      if (watching && freshFeedback.some(({ key, ofReview }) => ofReview && seen.has(key))) entry.reviewRounds = [...rounds, now.toISOString()]
 
       if (freshChecks.length + freshFeedback.length > 0) {
         await this.host.turnStarted?.(thread.id)

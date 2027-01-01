@@ -284,7 +284,12 @@ export interface PrFeedback {
   url?: string
   /** `path:line` for an inline comment. */
   where?: string
+  /** LST-1: a finding of Nexgile's own automatic review, which writes with the same account as the thread. */
+  ofReview?: true
 }
+
+/** The last line of a finding of the automatic review, hidden at the host (`findingMark` in apps/platform-api/src/review/host.ts). */
+const REVIEW_FINDING = /\s*^(?:<!-- |\[\/\/\]: # \()nexgile-review:finding:[0-9a-f-]{36}(?: -->|\))\s*$/m
 
 /** Who can write to a repository: their comments reach the thread. */
 const WRITERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
@@ -310,7 +315,8 @@ function withoutCommand(body: string): string {
  * The comments, reviews and inline comments of someone other than the person: people who can
  * write to the repository, and review bots for a review or an inline comment. `person` is the
  * login `gh` is signed in as, which the thread posts with too, so neither the person's own
- * comments nor the thread's replies are news to it. A stranger's comment on a public repository,
+ * comments nor the thread's replies are news to it. In the cloud Nexgile's automatic review writes
+ * with that login as well: its findings are news, and known by their mark. A stranger's comment on a public repository,
  * a bot's plain comment (deploy previews, coverage) and a command to Nexgile are never passed on.
  */
 export function prFeedback(view: PrView, inline: readonly PrInlineComment[], person: string): PrFeedback[] {
@@ -331,8 +337,9 @@ export function prFeedback(view: PrView, inline: readonly PrInlineComment[], per
   }
   for (const comment of inline) {
     const login = comment.user?.login
-    if (isPerson(login) || !trusted(comment.author_association, comment.user?.type === 'Bot', true)) continue
-    const body = comment.body?.trim()
+    const ofReview = REVIEW_FINDING.test(comment.body ?? '') && (isPerson(login) || comment.user?.type === 'Bot')
+    if (!ofReview && (isPerson(login) || !trusted(comment.author_association, comment.user?.type === 'Bot', true))) continue
+    const body = (ofReview ? comment.body!.replace(REVIEW_FINDING, '') : comment.body)?.trim()
     if (!body) continue
     const line = comment.line ?? comment.original_line
     feedback.push({
@@ -341,6 +348,7 @@ export function prFeedback(view: PrView, inline: readonly PrInlineComment[], per
       body,
       ...urlOf(comment.html_url),
       ...(comment.path ? { where: line ? `${comment.path}:${line}` : comment.path } : {}),
+      ...(ofReview ? { ofReview } : {}),
     })
   }
   return feedback
@@ -526,6 +534,8 @@ export const PR_QUIET_MS = 60 * 60_000
 export const PR_POLL_BACKOFF_MINUTES = 10
 /** Automatic repairs of a conflict or a branch behind its base, per PR in a day, under Merge when ready. */
 export const PR_REPAIRS_PER_DAY = 3
+/** How often in a day a thread is told of new findings of the automatic review on one PR: a repair is reviewed again, and two agents never end by themselves. */
+export const PR_REVIEW_ROUNDS_PER_DAY = 5
 
 /** What the watcher keeps about one PR in `pr-watch.json`: what it told, and when it read and saw it change. */
 export interface PrWatchEntry {
@@ -536,6 +546,8 @@ export interface PrWatchEntry {
   changedAt?: string
   /** When Merge when ready repaired a conflict or a branch behind its base, for the daily bound. */
   repairs?: string[]
+  /** When the thread was told of findings of the automatic review, for the daily bound. */
+  reviewRounds?: string[]
   /** It was read merged or closed, and that was said: it is not read again. */
   ended?: true
   /** PRQ-11: its description was not held against the team's template yet, after so many tries that failed. */

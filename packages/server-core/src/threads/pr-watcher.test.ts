@@ -650,6 +650,32 @@ describe('a thread\'s other repositories, the base branch and the interval (THR-
     expect(told()[0]).not.toContain('also fails')
   })
 
+  it('LST-1: tells the thread what the automatic review found, five times a day at most, and a comment of a person after that too', async () => {
+    const th = threadWithPr()
+    const login = await github.viewerLogin()
+    const finding = (id: number) => ({ id, user: { login, type: 'Bot' }, author_association: 'NONE', body: `Finding ${id}\n\n<!-- nexgile-review:finding:01a2ceeb-b4ef-72e0-850b-${String(id).padStart(12, '0')} -->`, path: 'a.ts', line: 1 })
+    const look = async () => {
+      nowMs += 3 * 60_000
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      endTurn()
+      await runner.settled()
+    }
+    for (let id = 1; id <= 7; id++) {
+      github.inline.push(finding(id))
+      await look()
+    }
+    const found = () => told().flatMap(text => /Finding \d+/.exec(text) ?? [])
+    expect(found()).toEqual([1, 2, 3, 4, 5].map(id => `Finding ${id}`))
+    github.inline.push({ id: 20, user: { login: 'maintainer' }, author_association: 'MEMBER', body: 'And a word of mine.', path: 'a.ts', line: 1 })
+    await look()
+    expect(told().at(-1)).toContain('And a word of mine.')
+    nowMs += 25 * 60 * 60_000
+    github.inline.push(finding(8))
+    await look()
+    expect(found().at(-1)).toBe('Finding 8')
+  })
+
   it('killed while it merges: the comment that the thread was told before is not told again', async () => {
     threadWithPr({ mergeWhenReady: true })
     github.view = ready(github.view)
