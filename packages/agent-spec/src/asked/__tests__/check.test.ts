@@ -164,6 +164,22 @@ describe('what agents may do with a column', () => {
   })
 })
 
+describe('from one time to another one', () => {
+  test('in the ways in which each database writes it', () => {
+    for (const [query, wanted] of [
+      ['avg(minutes_between(opened, closed))', 'average(minutes_between(t0.opened, t0.closed))'], ['avg(hours_between(opened, closed))', 'average((minutes_between(t0.opened, t0.closed) / 60))'],
+      ["sum(datediff('minute', opened, closed))", 'sum(minutes_between(t0.opened, t0.closed))'], ['sum(datediff(mi, opened, closed))', 'sum(minutes_between(t0.opened, t0.closed))'], ['sum(timestampdiff(minute, opened, closed))', 'sum(minutes_between(t0.opened, t0.closed))'],
+      ['sum(date_diff(closed, opened, minute))', 'sum(minutes_between(t0.opened, t0.closed))'],
+    ] as const) expect([query, formulas(`select ${query} from complaint`)]).toEqual([query, [wanted]])
+  })
+  test('needs two columns with a time', () => {
+    expect(said("select avg(hours_between(opened, '2026-01-01')) from complaint")[0]).toContain('a column with a time has to stand here')
+    expect(said('select avg(hours_between(order_day, shipped_day)) from order')[0]).toContain('"shipped_day" holds no time')
+    expect(said("select avg(datediff('hour', opened, closed)) from complaint")[0]).toContain('hours_between(first_time, last_time)')
+    expect(said('select avg(minutes_between(opened, closed, 3)) from complaint')[0]).toContain('Write minutes_between(first_time, last_time).')
+  })
+})
+
 describe('conditions', () => {
   test('are trees of the language of the map', () => {
     for (const [text, wanted] of [
@@ -300,6 +316,7 @@ describe('tables together', () => {
 
   test('the days between an order and one of its lines belong to that line', () => {
     expect(said('select avg(days_between(o.order_day, k.closed)) from complaint k join order o on k.about_no = o.order_no')).toEqual([])
+    expect(said('select avg(hours_between(o.order_day, k.closed)) from complaint k join order o on k.about_no = o.order_no')).toEqual([])
     expect(said('select avg(days_between(o.order_day, today())) from complaint k join order o on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
     expect(said('select avg(days_between(o.order_day, k.closed) + o.net_amount) from complaint k join order o on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
   })

@@ -35,6 +35,6 @@ export type { CompareOp, Expr, LiteralType, PersonField, Reference, RunPersonFie
 export { FIELDS_OF_FILE, INSIDE_CALL, isFileField, sayType } from './types.ts'
 export type { ExprField, ExprType, ExprTypes, FileField } from './types.ts'
 export type { Json } from './values.ts'
-export { parseDay, parseMoment, writeDay } from './dates.ts'
+export { minuteOf, parseDay, parseMoment, writeDay } from './dates.ts'
 export { clockAt, isZone, momentOf, writeMoment } from './zones.ts'
 export type { Clock } from './zones.ts'

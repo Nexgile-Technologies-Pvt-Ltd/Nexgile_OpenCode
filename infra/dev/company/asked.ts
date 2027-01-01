@@ -90,7 +90,7 @@ const questions = (eur: Euros): Record<string, Asked | string> => {
     'open-claims-of-left-customers': `select ${CLAIMS} ${LETTERS} where q.closed_at is null and c.left_at is not null`,
     'stars-by-branch': { queries: [`select c.branch, avg(q.stars) ${LETTERS} where c.branch is not null and ${in2026('q.written_at')} group by 1`], off: 'several letters of one claim' },
     'claims-of-service-contracts': { queries: [`select ${CLAIMS} ${LETTERS} where ${in2026('q.written_at')} and exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and ${RUNS})`], off: 'without_number' },
-    'hours-to-close-2026': { queries: [`select avg(days_between(q.written_at, q.closed_at)) ${LETTERS} where c.key_account and q.closed_at is not null and ${in2026('q.written_at')}`], off: 'hours' },
+    'hours-to-close-2026': { queries: [`select avg(hours_between(q.written_at, q.closed_at)) ${LETTERS} where c.key_account and q.closed_at is not null and ${in2026('q.written_at')}`], off: 'several letters of one claim' },
     'clients-nobody-knows': { queries: ['select count(*) from client x', 'select count(distinct q.client_id) from claim_letter q join customer c on c.id = q.client_id where c.account_no is not null'], off: 'without_number' },
     'open-claim-and-no-call': { queries: [`select count(*) from customer c where exists (select 1 from claim_letter q where q.client_id = c.id and q.closed_at is null) and not exists (select 1 from call t where t.account_no = c.account_no and ${between('t.called_at', '2026-10-03', '2026-12-31')})`], off: 'without_number' },
     // ERP and Support

@@ -53,7 +53,7 @@ const sortOf = (field: ObjectField | undefined): string => (field === undefined 
 /** One count over another: nearly everything that can be wrong with it is what its first count takes in. */
 const isShare = (tree: Expr): boolean => [...partsOfExpr(tree)].some((part) => part.kind === 'math' && part.op === '/' && [...partsOfExpr(part.left)].some((one) => one.kind === 'compare' || (one.kind === 'call' && one.name === 'count' && one.args.length > 0)))
 const callsIn = (tree: Expr | null) => (tree ? [...partsOfExpr(tree)].filter((part): part is Extract<Expr, { kind: 'call' }> => part.kind === 'call') : [])
-const ofOneCall = (calls: ReturnType<typeof callsIn>): boolean => calls.filter(({ name }) => name !== 'days_between' && name !== 'today').length === 1 && /^(?:sum|count|count_different)$/.test(calls[0]?.name ?? '')
+const ofOneCall = (calls: ReturnType<typeof callsIn>): boolean => calls.filter(({ name }) => name !== 'days_between' && name !== 'minutes_between' && name !== 'today').length === 1 && /^(?:sum|count|count_different)$/.test(calls[0]?.name ?? '')
 /** Of a sum or a count alone it is known that fewer rows give less. Of a share or an average nobody knows it. */
 export function isLessOfLess(formula: string): boolean {
   const parsed = parseExpression(formula, { inRows: true, ofTables: true })

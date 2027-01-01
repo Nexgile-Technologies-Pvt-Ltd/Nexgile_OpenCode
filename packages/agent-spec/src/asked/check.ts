@@ -557,7 +557,7 @@ class Check {
       return [...(isOfLine(value.right) ? [] : left), ...(isOfLine(value.left) ? [] : right)]
     }
     // the days from an order to one of its parcels belong to that parcel, also when the order has several
-    if (value.kind === 'call' && value.name === 'days_between' && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
+    if (value.kind === 'call' && (value.name === 'days_between' || value.name === 'minutes_between') && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
     return columnsIn(value)
   }
   private once(used: UsedTable, how: string, spot: Spot): void {

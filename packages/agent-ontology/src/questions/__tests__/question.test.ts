@@ -60,6 +60,24 @@ describe('the query of a question', () => {
     expect(() => write(query, { clock: "Europe/Berlin' or 1 = 1 --" })).toThrow()
   })
 
+  test('minutes are counted by the clock of UTC, and a day without a time has none', () => {
+    const found = checkQuestion('select avg(minutes_between(opened, closed)) from complaint', ASKABLE, { today: TODAY, limit: 9 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const written = (from: string, kind: 'moment' | 'date', engine: SqlEngine = 'postgresql') => {
+      const table = described('complaint')
+      const own = new Set(['opened', 'closed'].map((name) => (FIGURES.objects.complaint!.fields[name] as { column?: string }).column ?? name))
+      const columns = table.columns.map((column) => (own.has(column.name) ? { ...column, kind, type: kind === 'date' ? 'date' : 'timestamp without time zone' } : column))
+      return textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'complaint')!.fields, table: { ...table, columns } as TableDescription, clocks: { from, to: 'Asia/Tokyo' }, seen: null }]]), { today: TODAY }))
+    }
+    // one clock without a summer is the same for both, and so is that of the company: nothing is moved
+    expect(written('UTC', 'moment')).not.toMatch(/interval|case when t0/)
+    expect(written('Asia/Tokyo', 'moment')).not.toMatch(/interval|case when t0/)
+    // the clock of the database that changes twice a year is looked at for each of the two times
+    expect(written('Europe/Berlin', 'moment').match(/else -?\d+ end/g)).toHaveLength(2)
+    for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
+    expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
+  })
+
   test('the days that a condition lets through', () => {
     const left = (where: string) => { const found = checkQuestion(`select count(*) from order where ${where}`, ASKABLE, { today: TODAY, limit: 9 }); if (!found.ok) throw new Error(where); const { first, last } = daysLeft(found.question.where, 't0.order_day'); return `${first}..${last}` }
     expect([left("order_day >= '2026-01-01' and order_day < '2026-02-01'"), left("'2026-01-01' <= order_day and region = 'DE'"), left("order_day in ('2026-01-01', '2026-03-01')"), left("during(order_day, 'last month')")]).toEqual(['2026-01-01..2026-02-01', '2026-01-01..9999-12-31', '2026-01-01..2026-03-01', '2027-05-01..2027-05-31'])

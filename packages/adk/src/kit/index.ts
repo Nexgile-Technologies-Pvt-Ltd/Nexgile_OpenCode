@@ -15,7 +15,7 @@ export { boolean, date, dateTime, decimal, email, fields, file, fromPerson, inte
 export type { Currency, Day, DecimalOptions, DecimalText, Described, Duration, Field, FieldSpec, IntegerOptions, ListOptions, Shape, TextOptions, Word } from './data.ts'
 export { DescriptionError, money, person, role } from './entry.ts'
 export type { CopyFields, Entry, EntryFields, EntryPart, Money, Person, Ref, Role, Sha256, SourceSpec } from './entry.ts'
-export { all, any, daysBetween, ExpressionError, fieldNames, fieldValues, isMissing, largest, not, smallest, today, workingDaysBetween } from './expr.ts'
+export { all, any, daysBetween, ExpressionError, fieldNames, fieldValues, isMissing, largest, minutesBetween, not, smallest, today, workingDaysBetween } from './expr.ts'
 export type { AnyExpr, BooleanExpr, Condition, DateExpr, DateWriting, DayUnit, DecimalExpr, ExprOf, IntegerExpr, Language, ListExpr, ObjectExpr, ReferenceText, RunExpr, Sign, TableWriting, TextExpr, TimeExpr, TimeUnit, UnknownExpr, ValueFor } from './expr.ts'
 export type { ContentDataKind, ContentFollow, ContentHarmKind, ContentPlace, ContentRule, ContentRulesSpec, ContentSeverity, ContentSeveritySpec, JudgedRuleSpec, JudgedSpec } from './content-rules.ts'
 export { judge, judgeProgram } from './judges.ts'

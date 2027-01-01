@@ -99,7 +99,8 @@ const postgres: QuestionSql = {
   inZone: (name, isInstant, zone) => `(${isInstant ? name : `${name} at time zone 'UTC'`} at time zone '${zone}')`,
   later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
   dayOf: (time) => `(${time})::date`,
-  daysBetween: (from, to) => `(${to} - ${from})`,
+  // the minutes of 4,000 years are more than its usual whole number holds
+  daysBetween: (from, to) => `(${to} - ${from})::bigint`,
   written: (number) => `(${number})::text`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -168,7 +169,8 @@ const sqlserver: QuestionSql = {
   inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
   later: (time, minutes) => `dateadd(minute, ${minutes}, cast(${time} as datetime2))`,
   dayOf: (time) => `cast(${time} as date)`,
-  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  // the days of a million rows, and the minutes of 4,000 years, are more than its usual whole number holds
+  daysBetween: (from, to) => `cast(datediff(day, ${from}, ${to}) as bigint)`,
   written: (number) => `cast(${number} as varchar(80))`,
   part: (unit, time) => `datepart(${unit}, ${time})`,
   // the order of letters of "position" does it
@@ -263,7 +265,7 @@ const databricks: QuestionSql = {
   inUtc: (name) => `convert_timezone('UTC', ${name})`,
   later: (time, minutes) => `(${time} + ${minutes} * interval '1' minute)`,
   dayOf: (time) => `cast(${time} as date)`,
-  daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  daysBetween: (from, to) => `cast(datediff(${to}, ${from}) as bigint)`,
   written: (number) => `cast(${number} as string)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,

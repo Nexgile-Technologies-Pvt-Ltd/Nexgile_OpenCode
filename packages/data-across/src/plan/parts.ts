@@ -10,7 +10,7 @@
  */
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnsIn, type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
+import { columnOf, columnsIn, type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import type { Group, Grouped } from './groups.ts'
@@ -98,6 +98,10 @@ export class Part {
     if (field.type !== 'string' || field.format !== 'date-time') return fieldOf(this.column(path))
     return this.add(['moment', path], `${fieldOf(path)}_time`, field, () => ({ from: this.key({ kind: 'field', field: path }), kind: 'time' }))
   }
+  /** The minute of a time by the clock of UTC, as a number: by the clock of the company an hour is there twice in autumn. */
+  minuteOf(path: string): string {
+    return this.path(this.add(['minute', path], `${fieldOf(path)}_minute`, WHOLE, () => ({ from: this.key({ kind: 'number', expr: call('minute_of', [ref(path)]) }), kind: 'whole' })))
+  }
   common(paths: readonly string[], rule: KeyReading, movedTo?: string): string {
     const of = paths.map((path) => fieldOf(this.column(path)))
     const moved = movedTo === undefined ? undefined : fieldOf(this.column(movedTo))
@@ -163,7 +167,11 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
   const parts = new Map(groups.map((group) => [group.id, new Part(group, group === sums ? 'sums' : (isSame || group.choice !== null) && !group.tables.some(isAlone) ? 'different' : 'rows', showsTime)]))
   const partAt = (path: string): Part => parts.get(groupOf.get(tableOf(path))!.id)!
   const column = (path: string): string => partAt(path).column(path)
-  const inLast = (expr: Expr): Expr => renamed(expr, column)
+  const inLast = (expr: Expr): Expr => renamed(expr, column, (one) => {
+    if (one.name !== 'minutes_between') return null
+    const [from, to] = one.args.map((arg) => { const path = columnOf(arg)!; return ref(partAt(path).minuteOf(path)) })
+    return math('-', to!, from!)
+  })
   /** The one part that has all of these columns, and gives no single rows. */
   const oneOf = (paths: readonly string[]): Part | null => {
     const [first, ...others] = [...new Set(paths.map(partAt))]

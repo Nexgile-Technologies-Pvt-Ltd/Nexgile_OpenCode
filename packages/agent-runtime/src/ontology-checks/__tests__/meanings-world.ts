@@ -41,6 +41,8 @@ const MOMENTS = [
   // the night in which a day of Berlin begins, in summer and in winter, and the hours in which a clock changes
   '2027-03-30T21:59:59.000Z', '2027-03-30T22:00:00.000Z', '2027-01-01T22:59:59.999Z', '2027-01-01T23:00:00.000Z', '2027-03-28T00:59:59.000Z', '2027-03-28T01:00:00.000Z', '2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z',
   '2026-12-31T12:00:00.000Z', '2015-07-01T03:00:00.000Z', '1999-12-31T23:30:00.000Z', null,
+  // what has no end yet stands there with a year that never comes, and its minutes are more than a small whole number holds
+  '9000-01-15T12:00:00.000Z',
 ]
 const pick = <T>(all: readonly T[], at: number): T => all[at % all.length]!
 /** 84 rows: enough that each value of one column meets several of each other one. */
@@ -100,6 +102,10 @@ function valueOf(expr: Expr, row: Row, world: World): { is: 'text' | 'address' |
         const [from, to] = expr.args.map((arg) => valueOf(arg, row, world).value) as [Value, Value]
         return { is: 'number', value: from === null || to === null ? null : parseDay(String(to))! - parseDay(String(from))! }
       }
+      if (expr.name === 'minutes_between') {
+        const [from, to] = expr.args.map((arg) => (arg.kind === 'reference' && arg.reference.root === 'row' ? row[arg.reference.path[0] as keyof typeof FIELDS] : null)) as [Value, Value]
+        return { is: 'number', value: from === null || to === null ? null : Math.floor(Date.parse(String(to)) / 60_000) - Math.floor(Date.parse(String(from)) / 60_000) }
+      }
       return { is: 'flag', value: holds(expr, row, world) }
     }
     default: return { is: 'flag', value: holds(expr, row, world) }
@@ -151,7 +157,7 @@ export const CONDITIONS = [
   'day == 2026-12-29', 'day >= 2027-01-11', 'day < 2027-01-11', 'day > today()', 'day <= today()', 'day != 2026-12-29', 'not day > 2027-01-11', 'day == booked', 'day <= booked', 'booked == 2027-01-01', 'booked < 2027-03-31', 'today() > 2027-01-01', 'not today() > 2027-01-01',
   'placed == 2027-03-31', 'placed == 2027-01-01', 'placed == 2027-01-02', 'placed >= 2027-03-28', 'placed > 2027-01-01', 'placed <= 2027-01-01', 'placed < 2027-01-02', 'placed != 2027-01-01', 'placed == sent', 'placed < sent', 'is_missing(placed)',
   'sent == 2027-03-31', 'sent == 2027-03-30', 'sent >= 2027-01-02', 'sent < 2016-01-01', 'sent == day', 'sent >= day',
-  'days_between(day, today()) <= 30', 'days_between(placed, sent) > 0', 'days_between(day, booked) == 0', 'days_between(today(), day) < 0', 'not days_between(placed, sent) > 0', 'days_between(2027-01-01, sent) >= 1',
+  'days_between(day, today()) <= 30', 'days_between(placed, sent) > 0', 'days_between(day, booked) == 0', 'days_between(today(), day) < 0', 'not days_between(placed, sent) > 0', 'days_between(2027-01-01, sent) >= 1', 'minutes_between(placed, sent) > 0', 'minutes_between(sent, placed) / 60 >= 24', 'minutes_between(placed, sent) == 60', 'minutes_between(placed, placed) == 0', 'not minutes_between(placed, sent) < -1440',
   '(region == "DE" and state != "cancelled") or net > 10000', 'not (region == "DE" and state == "open")', 'not (region == "DE" or paid)', '(region == "DE" or region == "AT") and not (paid and qty > 1)',
 ]
 
@@ -179,7 +185,7 @@ export function worksOut(expr: Expr, rows: readonly Row[], world: World): number
 }
 export const FORMULAS: [formula: string, where?: string][] = [
   ['sum(net)'], ['sum(net)', 'state != "cancelled"'], ['sum(net)', 'net > 100000000'], ['sum(net * qty)'], ['sum(net - net * 0.19)'], ['sum(qty * qty)'], ['sum(weight)'], ['sum(net, region == "DE") / sum(net)'],
-  ['average(net)'], ['average(net)', 'is_missing(net)'], ['average(qty)'], ['average(weight, paid)'], ['average(net / 3)'], ['min(net)'], ['max(net)'], ['min(net)', 'region == "XX"'], ['max(days_between(day, booked))'], ['average(days_between(placed, sent))'],
+  ['average(net)'], ['average(net)', 'is_missing(net)'], ['average(qty)'], ['average(weight, paid)'], ['average(net / 3)'], ['min(net)'], ['max(net)'], ['min(net)', 'region == "XX"'], ['max(days_between(day, booked))'], ['average(days_between(placed, sent))'], ['average(minutes_between(placed, sent)) / 60'], ['max(minutes_between(placed, sent))'], ['sum(minutes_between(sent, placed), paid)'], ['min(minutes_between(placed, sent))', 'sent >= 2026-10-25 and placed >= 2026-10-25'],
   ['count()'], ['count(paid)'], ['count(not paid)'], ['count(not is_missing(net))'], ['100 * count(sent <= day) / count()'], ['count() / count(region == "XX")'], ['1 - 2 * count(paid) / count()'], ['-(sum(net))'], ['sum(net) / 7 / 11'],
   ['count_different(id)'], ['count_different(day)'], ['count_different(placed)'], ['count_different(state, not is_missing(day))'], ['count_different(paid)'], ['count_different(net)'], ['sum(net, city == "München" and other_city != "x") - sum(net, city == "50_50")', 'not is_missing(city)'],
 ]

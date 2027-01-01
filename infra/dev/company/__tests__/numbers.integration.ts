@@ -88,6 +88,7 @@ const NUMBERS: Record<string, { splits?: string[][]; of?: System[]; count: (spli
   'days-to-pay': { count: outOf(1n, (by) => hand.payment(by, true), (by) => hand.payment(by, false)) },
   'paid-late': { count: outOf(100n, (by) => hand.paid(by, true), (by) => hand.paid(by, false)) },
   claims: { splits: [[], ['claim.reason'], ['product.group'], ['customer.region'], ['customer.country', 'month'], ['claim.reason', 'product.group', 'quarter']], count: just((by) => hand.claims(by)) },
+  'hours-to-close': { splits: [[], ['claim.reason'], ['product.group'], ['customer.region'], ['customer.country', 'month'], ['claim.reason', 'product.group', 'quarter']], count: outOf(1n, (by) => hand.closed(by, true), (by) => hand.closed(by, false), 60n) },
   'claims-per-1000-orders': { of: ['claims', 'orders'], count: outOf(1_000n, (by) => hand.claims(by), (by) => hand.orders(by)) },
   parcels: { splits: [[], ['parcel.carrier'], ['parcel.site', 'customer.country'], ['order.channel'], ['week'], ['region.name', 'month']], count: just((by) => hand.parcels(by, false)) },
   'shipping-cost': { splits: [[], ['parcel.carrier'], ['customer.region'], ['order.channel'], ['day'], ['parcel.site', 'quarter']], count: outOf(1n, (by) => hand.parcels(by, true), () => new Map(), 1n) },
@@ -130,8 +131,8 @@ const ask = (tables = way.askable.tables) => asking({
 })
 const titleOf = (id: string): string => map.numbers[id]?.title ?? id
 
-test('there are 24 numbers, and each of them is split in six ways', () => {
-  expect(Object.keys(NUMBERS)).toHaveLength(24)
+test('there are 25 numbers, and each of them is split in six ways', () => {
+  expect(Object.keys(NUMBERS)).toHaveLength(25)
   for (const { splits = OF_ORDERS } of Object.values(NUMBERS)) expect(splits).toHaveLength(6)
 })
 

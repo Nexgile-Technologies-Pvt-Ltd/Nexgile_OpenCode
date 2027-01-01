@@ -165,6 +165,7 @@ function unitOf(found: FoundNumber, fieldAt: (name: ColumnName) => { object: Bus
   }
   if (rates && amounts(formula)) return into ?? fieldAt({ table: rates.table, field: rates.currency }).object.rates?.into ?? null
   if (formula.kind === 'call' && formula.args[0]?.kind === 'call' && formula.args[0].name === 'days_between') return 'days'
+  if (formula.kind === 'call' && formula.args[0]?.kind === 'call' && formula.args[0].name === 'minutes_between') return 'minutes'
   if (!amounts(formula)) return null
   // one currency for all of it, as the objects say
   const currencies = new Set(columnsOf(formula).flatMap((name) => { const { object, name: field } = fieldAt(name); const at = object.fields[field]!; return at.type === 'string' && at.format === 'decimal' ? [at.currency ?? null] : [] }))

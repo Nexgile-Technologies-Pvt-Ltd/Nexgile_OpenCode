@@ -30,6 +30,9 @@ export interface RowValue {
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
 const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestampdiff'])
+/** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
+const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
+const isMinute = (expr: AskedExpr | undefined): boolean => (expr?.kind === 'text' ? /^(?:mi|minutes?)$/i.test(expr.value) : expr?.kind === 'name' && expr.table === null && /^(?:mi|minutes?)$/i.test(expr.name))
 const TREE_OP: Readonly<Record<CompareSign, CompareOp>> = { '=': '==', '<>': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
 const TURNED: Readonly<Record<CompareSign, CompareSign>> = { '=': '=', '<>': '<>', '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
 
@@ -383,6 +386,14 @@ export class Rows {
     return typeOf(column.field, column.used, this.scope)?.is === 'day' ? refTo(column, expr) : null
   }
 
+  /** A column that holds a time, and not only its day. */
+  private timeColumn(expr: AskedExpr): Expr {
+    if (expr.kind !== 'name') return this.fail('wrong_type', 'The name of a column with a time has to stand here. For days write days_between(first_day, last_day).', expr)
+    const column = this.scope.column(expr.table, expr.name, expr)
+    if (column.field.type !== 'string' || column.field.format !== 'date-time') return this.fail('wrong_type', `"${expr.name}" holds no time. For days write days_between(first_day, last_day).`, expr)
+    return refTo(column, expr)
+  }
+
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): RowValue {
     const { name, args } = expr
     const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null }, expr: made, column: null })
@@ -393,9 +404,18 @@ export class Rows {
       return { ...value, isAnyCase: true }
     }
     if (name === 'date' && args.length === 1) return { type: { is: 'day' }, expr: refTo(this.dayColumn(args[0]!), expr), column: null }
+    if (TIMES_BETWEEN.has(name) || (DIFFERENCES.has(name) && args.length === 3 && (isMinute(args[0]) || isMinute(args[2])))) {
+      // date_diff(last, first, minute) of BigQuery
+      const isTurned = !TIMES_BETWEEN.has(name) && !isMinute(args[0])
+      const times = TIMES_BETWEEN.has(name) ? args : isTurned ? [args[1]!, args[0]!] : args.slice(1)
+      if (times.length !== 2) return this.fail('wrong_arguments', `Write ${name}(first_time, last_time).`, expr)
+      const minutes = call('minutes_between', times.map((arg) => this.timeColumn(arg)), expr)
+      if (name !== 'hours_between') return whole(minutes)
+      return { type: { is: 'number', isWhole: false, money: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
+    }
     if (DIFFERENCES.has(name)) {
       const unit = args.length === 3 ? (unitIn(args[0]) ?? unitIn(args[2])) : 'day'
-      if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day).', expr)
+      if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
       const days = (args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args).map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
       // datediff(last, first) of MySQL, and date_diff(last, first, day) of BigQuery
       const isTurned = (name === 'datediff' && args.length === 2) || (name === 'date_diff' && unitIn(args[0]) === null)
@@ -403,7 +423,7 @@ export class Rows {
     }
     if (name === 'coalesce' || name === 'ifnull' || name === 'nvl' || name === 'isnull') return this.fail('not_allowed', 'An empty value stays empty, and a sum counts it as nothing by itself. Take this function out.', expr)
     if (['sum', 'avg', 'count', 'min', 'max', 'average'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
-    return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
+    return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
   }
 }
 

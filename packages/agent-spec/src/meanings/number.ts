@@ -18,7 +18,7 @@ export const NUMBER_HELP: Readonly<Record<NumberFunction, { usage: string; help:
   count_different: { usage: 'count_different(column) or count_different(column, condition)', help: 'How many different values a column has. An empty one does not count.' },
 }
 /** What can be worked out for each row beside + - * /: how long something took. */
-const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'today'])
+const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'today'])
 const isFunction = (name: string): name is NumberFunction => (NUMBER_FUNCTIONS as readonly string[]).includes(name)
 
 export interface CheckedFormula {
@@ -127,7 +127,7 @@ class Formula {
   private inEachRow(name: Exclude<NumberFunction, 'count'>, value: Expr, condition: Expr | undefined): ExprType | null {
     const { fields } = this.added
     const inner = [...partsOf(value)].find((part) => part.kind === 'call' && !IN_EACH_ROW.has(part.name))
-    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * / and days_between are.`, inner)
+    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * /, days_between and minutes_between are.`, inner)
     const never = columnsIn(value).find((column) => Object.hasOwn(fields, column) && isNever(fields[column]))
     if (never !== undefined) return this.say('not_allowed', `Agents may never use "${never}", so no number is made of it. Say in its table what they may do ("agents_may"), or take another column.`, value)
     // sum(net_amount, currency == "EUR") fixes the currency for this function alone
