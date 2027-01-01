@@ -2,10 +2,10 @@
  * The job queue against PostgreSQL 16: concurrent claimers, retries with backoff, dead jobs, dedupe, schedules on
  * several instances, expired locks, retention, and jobs enqueued inside a transaction.
  */
-import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
-import type { Db } from '../src/db.ts'
-import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey, type JobsRan } from '../src/jobs.ts'
+import type { Db, OrgTx } from '../src/db.ts'
+import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey, type JobQueue, type JobsRan } from '../src/jobs.ts'
 import { ORG_A, ORG_B, twoOrgFixture } from '../src/testing.ts'
 import { testDb } from './helpers.ts'
 
@@ -585,6 +585,69 @@ describe('several events that one job works through', () => {
     expect([(await jobRow(first)).status, (await jobRow(second)).status, (await jobRow(others)).status]).toEqual(['running', 'done', 'queued'])
     expect((await jobRow(second)).finished_at).not.toBeNull()
     await clear()
+  })
+})
+
+describe('a job that has to see what its transaction writes', () => {
+  const kind = 'test.sees'
+  const ask = (queue: JobQueue, dedupeKey: string, tx?: OrgTx) => queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey, seesThis: true }, tx)
+  const keysOf = async () => ((await t.admin`select dedupe_key as key, status from jobs where kind = ${kind} order by id`) as unknown as { key: string; status: string }[]).map((j) => `${j.key} ${j.status}`)
+  afterEach(async () => void (await t.admin`delete from jobs where kind = ${kind}`))
+
+  test('one that is due and has not begun is the same one, and no worker takes it before the commit', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await ask(queue, 'sees:1')
+    await t.db.withOrg(ORG_A.id, async (tx) => {
+      expect(await ask(queue, 'sees:1', tx)).toBe(id)
+      // somebody else asks for it at the same time, and nobody waits for the other
+      await t.db.withOrg(ORG_A.id, async (other) => expect(await ask(queue, 'sees:1', other)).toBe(id))
+      expect(await queue.claim('early', [kind], 5, 60)).toEqual([])
+    })
+    expect((await queue.claim('worker', [kind], 5, 60)).map((job) => job.id)).toEqual([id])
+    expect(await keysOf()).toEqual(['sees:1 running'])
+  })
+
+  test('behind one that runs, or is over, another is queued, and one for all who ask meanwhile', async () => {
+    const queue = createJobQueue(t.db)
+    const first = await ask(queue, 'sees:2')
+    await queue.claim('worker', [kind], 5, 60)
+    // without the word nothing is queued, which is right for a push that is told twice
+    expect(await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey: 'sees:2' })).toBe(first)
+    const second = await ask(queue, 'sees:2')
+    expect([await ask(queue, 'sees:2'), await ask(queue, 'sees:2')]).toEqual([second, second])
+    expect(await keysOf()).toEqual(['sees:2 running', 'sees:2:2 queued'])
+    await queue.complete(first, 'worker')
+    expect((await queue.claim('worker', [kind], 5, 60)).map((job) => job.id)).toEqual([second])
+    await queue.complete(second, 'worker')
+    await ask(queue, 'sees:2')
+    expect(await keysOf()).toEqual(['sees:2 done', 'sees:2:2 done', 'sees:2:3 queued'])
+  })
+
+  test('one that failed and is tried again reads anew, so it is the same one', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await ask(queue, 'sees:3')
+    await queue.claim('worker', [kind], 5, 60)
+    await queue.fail(id, 'worker', new Error('later'))
+    expect(await ask(queue, 'sees:3')).toBe(id)
+    expect(await keysOf()).toEqual(['sees:3 failed'])
+  })
+
+  test('one that a worker takes at this moment does not count, and is not waited for', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await ask(queue, 'sees:4')
+    await t.admin.begin(async (worker) => {
+      await worker`select id from jobs where id = ${id} for update`
+      expect(await ask(queue, 'sees:4')).not.toBe(id)
+    })
+    expect(await keysOf()).toEqual(['sees:4 queued', 'sees:4:2 queued'])
+  })
+
+  test('of many who ask at the same time while one runs, all have the same next one', async () => {
+    const queue = createJobQueue(t.db)
+    await ask(queue, 'sees:5')
+    await queue.claim('worker', [kind], 5, 60)
+    await Promise.all(Array.from({ length: 12 }, () => ask(queue, 'sees:5')))
+    expect(await keysOf()).toEqual(['sees:5 running', 'sees:5:2 queued'])
   })
 })
 

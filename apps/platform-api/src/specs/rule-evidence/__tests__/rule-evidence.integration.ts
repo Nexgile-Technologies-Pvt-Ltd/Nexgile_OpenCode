@@ -311,7 +311,15 @@ describe('lines of code named by a person', () => {
     const res = await w.call(P.editor, 'POST', sources(documentId), codeBody())
     expect(res.status).toBe(201)
     expect(res.body.code).toMatchObject({ state: 'unchecked', checkedAt: null, commit: head, text: LIMIT.quote })
-    expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`).length).toBe(1)
+    const jobs = async () => ((await w.t.admin`select status from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId} order by id`) as Array<{ status: string }>).map((j) => j.status)
+    expect(await jobs()).toEqual(['queued'])
+    // one job for what is named before it begins, and another for what is named while it is at work (#2506)
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ lineFrom: 2, lineTo: 2, quote: SECRET_LINE }))).status).toBe(201)
+    expect(await jobs()).toEqual(['queued'])
+    await w.t.admin`update jobs set status = 'running', locked_by = 'evidence-test', locked_until = now() + interval '1 minute' where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ lineFrom: 3, lineTo: 3, quote: LIMIT.quote.split('\n')[1]! }))).status).toBe(201)
+    expect(await jobs()).toEqual(['running', 'queued'])
+    await w.t.admin`update jobs set status = 'done', locked_by = null, locked_until = null, finished_at = now() where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`
   })
 
   test('the kill switch off: 403 feature_disabled, and other sources still go', async () => {

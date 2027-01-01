@@ -31,8 +31,14 @@ export interface EnqueueInput {
   payload: Record<string, unknown>
   orgId?: string | null
   runAt?: Date
-  /** A second enqueue with the same key returns the existing job and adds nothing. */
+  /** A second enqueue with the same key returns the existing job and adds nothing, also when that job runs or is over. */
   dedupeKey?: string
+  /**
+   * With a `dedupeKey`: the job has to see what this transaction writes. One of this key that has not begun does, since it begins only after
+   * the commit then. One that runs has read already, and one that is over too: another is queued behind it, with `:2`, `:3`, … after its key.
+   * For a key that stands for a time ("once a minute"), where something else may be asked for while the job of that minute is at work (#2506).
+   */
+  seesThis?: boolean
   maxAttempts?: number
   /**
    * EAS-4: how many jobs of the same person wait already. Each one makes this job wait like one that came `TURN_SECONDS` later, so
@@ -106,6 +112,7 @@ export function checkEnqueue(input: EnqueueInput): void {
     throw new RangeError('maxAttempts must be a whole number from 1 to 100')
   }
   if (input.isSoon && input.runAt) throw new TypeError(`job "${input.kind}" cannot be for now and for a later time`)
+  if (input.seesThis && input.dedupeKey === undefined) throw new TypeError(`job "${input.kind}" has no key: each enqueue is a job of its own`)
   if (input.dedupeKey !== undefined && (typeof input.dedupeKey !== 'string' || input.dedupeKey.length < 1 || input.dedupeKey.length > 300)) {
     throw new TypeError('dedupeKey must be 1 to 300 characters')
   }
@@ -125,6 +132,28 @@ const dueAt = (tx: Tx, at: Date) => {
 }
 
 async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string> {
+  if (input.dedupeKey === undefined || !input.seesThis) return (await insertOne(tx, input, orgId)) ?? (await jobOfKey(tx, input))
+  for (let n = 1; ; n++) {
+    const dedupeKey = n === 1 ? input.dedupeKey : `${input.dedupeKey}:${n}`
+    const id = (await insertOne(tx, { ...input, dedupeKey }, orgId)) ?? (await heldUntilCommit(tx, dedupeKey))
+    if (id) return id
+  }
+}
+
+async function jobOfKey(tx: Tx, { kind, dedupeKey }: EnqueueInput): Promise<string> {
+  const existing = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${dedupeKey ?? null}`
+  if (existing.length === 0) throw new Error(`job dedupe key of "${kind}" is taken by a job this transaction cannot see`)
+  return existing[0]!.id as string
+}
+
+/** The job of this key if it has not begun: no worker takes it before this transaction is over. Several transactions may hold it at once. */
+async function heldUntilCommit(tx: Tx, dedupeKey: string): Promise<string | null> {
+  const rows = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${dedupeKey} and status in ('queued', 'failed') for key share skip locked`
+  return (rows[0]?.id as string | undefined) ?? null
+}
+
+/** Null when a job has this key already. */
+async function insertOne(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string | null> {
   const id = Bun.randomUUIDv7()
   const runAt = input.runAt ? dueAt(tx, input.runAt) : tx.fragment`now()`
   const rows = await tx.named('jobs.enqueue')`
@@ -132,13 +161,9 @@ async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Pro
     values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, least(${runAt}, case when ${input.isSoon === true}::boolean then now() end), ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
     on conflict (dedupe_key) do nothing`
   // No RETURNING: a platform row (null org_id) is not visible to nexgile_app, and RETURNING would need it to be.
-  if (rows.count === 1) {
-    if (input.isSoon) await tx.named('jobs.enqueue')`select pg_notify(${JOBS_SOON_CHANNEL}, ${input.kind})`
-    return id
-  }
-  const existing = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${input.dedupeKey ?? null}`
-  if (existing.length === 0) throw new Error(`job dedupe key of "${input.kind}" is taken by a job this transaction cannot see`)
-  return existing[0]!.id as string
+  if (rows.count !== 1) return null
+  if (input.isSoon) await tx.named('jobs.enqueue')`select pg_notify(${JOBS_SOON_CHANNEL}, ${input.kind})`
+  return id
 }
 
 export interface JobQueue {

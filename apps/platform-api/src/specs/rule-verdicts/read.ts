@@ -183,8 +183,8 @@ export async function decideCheck(env: RuleVerdictsEnv, orgId: string, actor: Sp
     if (row.state !== 'person') throw refused('rule_verdict_state', 'Nobody is asked about this rule (any more).', { state: stateOf(row.state) })
     if (o.version >= row.versions.length) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.version', message: `must be one of the ${row.versions.length} texts of the rule` }] })
     await writeVerdicts(tx, [withDecision(row, o.version, userId, new Date(env.now()))], new Date(env.now()))
-    // should this process end now, the run's work brings the words where they belong
-    await enqueueWork(tx, o.runId, `decided:${row.id}`, new Date(env.now() + 60_000))
+    // should this process end now, the run's work brings the words where they belong: for each decision, since one that finds no place is made again
+    await enqueueWork(tx, o.runId, `decided:${Bun.randomUUIDv7()}`, new Date(env.now() + 60_000))
   })
   await placeVerdicts(env, { orgId, projectId: o.projectId, runId: o.runId, userId })
   return inOrg('decided', async (tx) => {

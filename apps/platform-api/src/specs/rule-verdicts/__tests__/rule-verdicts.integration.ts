@@ -1866,9 +1866,14 @@ describe('what changes meanwhile, and who may', () => {
     // nobody can place it as long as the document is approved, and once it is open again somebody can
     const [blocked] = (await verdicts(s, run.id, 'person')).filter((v) => v.documentId === approved.id)
     expect(await placeErrorOf(blocked!.id)).toBe('document_approved')
+    /** What goes on with the run if the server ends in the middle of a decision, as if it had run. */
+    const nets = async () => (await w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${RECOVERY_WORK_JOB} and status = 'queued' and payload ->> 'runId' = ${run.id} returning id`).length
+    await nets()
     expect(answered(await decide(s, run.id, blocked!.id, 1))).toEqual([409, 'conflict', 'rule_verdict_not_placed'])
+    expect(await nets()).toBe(1)
     await w.t.admin`update spec_documents set lock = 'none' where id = ${approved.id}`
     expect(ok(await decide(s, run.id, blocked!.id, 1), RuleVerdictView)).toMatchObject({ state: 'to_accept', suggested: true, text: FEE_RIGHT })
+    expect(await nets()).toBe(1)
     expect(await numbers(s, words.id, gone.id, approved.id)).toMatchObject({ withCode: 2 })
     // nobody named code for the new words yet; once somebody does, the next run reads them
     expect(answered(await createCheck(s))).toEqual([409, 'conflict', 'recovery_no_rules'])

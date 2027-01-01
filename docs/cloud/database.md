@@ -3143,10 +3143,13 @@ server has none, and fail in CI if they would be.
 `createJobQueue(db)` in `packages/db/src/jobs.ts`; the worker role of platform-api runs them
 (`apps/platform-api/src/jobs/worker.ts`).
 
-- `enqueue({ kind, payload, orgId?, runAt?, dedupeKey?, maxAttempts? }, tx?)` returns the job id. With `tx`, the job
+- `enqueue({ kind, payload, orgId?, runAt?, dedupeKey?, seesThis?, maxAttempts? }, tx?)` returns the job id. With `tx`, the job
   exists only if that transaction commits, and `orgId` defaults to the transaction's organisation. A second enqueue
   with the same `dedupeKey` adds nothing and returns the existing id. Kinds look like `area.action`. Payloads are JSON
   objects of at most 64 KiB, refused at enqueue naming the kind.
+- `seesThis` is for a key that stands for a time, such as once a minute: the job has to see what this transaction writes. One of
+  the key that has not begun is held until the commit, so it does. One that runs or is over read before, so another is queued
+  behind it, with `:2`, `:3`, … after the key. Without it, what is asked for while the job of that minute is at work is lost.
 - `claim` uses `select … for update skip locked`, so concurrent workers never take the same job. It sets
   `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
   the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when

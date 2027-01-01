@@ -367,7 +367,6 @@ describe('the database against the repository', () => {
     expect(await count(w.t.admin`select count(*)::int as n from jobs where kind = ${COMPARE_JOB} and status = 'queued' and payload->>'importId' = ${importId}`)).toBe(0)
     await push('refs/heads/main')
     await push('refs/heads/main')
-    stop()
     expect(await count(w.t.admin`select count(*)::int as n from jobs where kind = ${COMPARE_JOB} and status = 'queued' and payload->>'importId' = ${importId}`)).toBe(1)
     // the old lists stay until the new ones are there
     expect(CodeComparison.parse((await w.call(P.viewer, 'GET', `${org()}/code-imports/${importId}/comparison`)).body)).toMatchObject({ state: 'waiting', result: { different: { total: 1 } } })
@@ -375,7 +374,13 @@ describe('the database against the repository', () => {
     const second = (await compared(importId)).result!
     // the secret is hidden on both sides alike
     expect([second.same, second.different.total, second.onlyInDatabase.items.map((x) => x.name)]).toEqual([3, 0, ['no_weekend']])
+    // #2506: a push that is told while the comparison of its minute is at work, or right after it, is compared after it
     await pushFiles(IN_REPOSITORY)
+    await push('refs/heads/main')
+    stop()
+    sharedTrees.clear()
+    // (db/send.sql is still there)
+    expect(await compared(importId)).toMatchObject({ state: 'ready', result: { same: 2, different: { total: 1 } } })
   })
 
   // Found in #1121: three exports in a minute, and the first comparison wrote its lists over the place of the newest one
