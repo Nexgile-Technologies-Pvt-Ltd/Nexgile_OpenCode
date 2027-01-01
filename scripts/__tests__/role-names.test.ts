@@ -132,6 +132,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
+  'apps/web/src/studio/ontology/entry-changes.ts': { count: 1, why: OWNER_OF },
 }
 
 test('no code asks for the name of a role where it means a right', async () => {
