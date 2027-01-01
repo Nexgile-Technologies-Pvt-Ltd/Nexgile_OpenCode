@@ -353,6 +353,7 @@ What is refused, each time with a sentence that says what to write instead:
 | `bad_query` | The query does not fit the map, or the database cannot do it. The sentence says what to write |
 | `no_person` | Nobody is named for whom it is asked. An agent that starts by a clock has no rows to see, so a question needs a person |
 | `too_expensive` | It would read more than the connection allows |
+| `no_partner` | Of several sources: so many rows of one have [no partner](questions-across.md#in-a-runtime) in another that a number would be wrong. The sentence says how many, and what has an answer |
 | `timeout` | The database needed longer than it may |
 | `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
 

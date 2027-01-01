@@ -506,6 +506,7 @@ export class Gateway implements ActionGateway {
       question, tables, asker: whole.asker, limit: asks.limit, outputSchema: tool.output as unknown as JsonObject,
       // the rules of a database about rows hold for a person whom it knows, and it knows nobody who comes with the account of the connection
       others: (name) => ({ ...(asks.person && sourceOf(name).connection.access === 'person' && { person: asks.person }), ...(asks.behind && { behind: asks.behind }) }),
+      seesAll: (name) => sourceOf(name).connection.access !== 'person',
     }
     const isOfNumbers = isAcross(question) && overThings !== undefined
     const planned = isOfNumbers ? null : planOf(all)
@@ -515,7 +516,7 @@ export class Gateway implements ActionGateway {
       return this.writeTogether(p, told, entriesOf(asks, question, told.parts.flatMap((part) => part.tables)))
     }
     /** No source was asked, and the record says all the same that somebody wanted to know it. */
-    const noneAsked = (code: string): Promise<void> => together({ parts: [], rows: null, ms: 0, together: null, code })
+    const noneAsked = (code: string): Promise<void> => together({ parts: [], rows: null, ms: 0, together: null, code, partners: [] })
     if (planned?.ok === false) {
       const no = notPlanned(planned)
       const asked = new Set(everyTableOf(question).map(({ id }) => id))
@@ -1782,11 +1783,11 @@ export class Gateway implements ActionGateway {
   }
 
   /** How an answer over several sources was put together: what each of them gave, and no row, no value and no key. Each try of the same request has its own. */
-  private async writeTogether(p: Passage, { parts, rows, ms, together, code }: PutTogether, map: MapEntryUsed[]): Promise<void> {
+  private async writeTogether(p: Passage, { parts, rows, ms, together, code, partners }: PutTogether, map: MapEntryUsed[]): Promise<void> {
     const { scope, requestKey } = p.request
     const things = map.flatMap(({ entry }) => (entry.startsWith('thing/') ? [entry.slice('thing/'.length)] : []))
     const all = { type: 'database.put_together', requestKey, things, sources: parts, rows, ms, together, code } as const
-    const event: RunEvent = map.length === 0 ? { ...all, v: 1 } : { ...all, v: 2, map, partners: null }
+    const event: RunEvent = partners.length > 0 ? { ...all, v: 3, map, partners } : map.length > 0 ? { ...all, v: 2, map, partners: null } : { ...all, v: 1 }
     await this.parts.record.append({ scope, eventKey: `${requestKey}/together/${inputDigest(event as unknown as Json).slice(0, 16)}`, actor: { kind: 'system' }, event })
   }
 

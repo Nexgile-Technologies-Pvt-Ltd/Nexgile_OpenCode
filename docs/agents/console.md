@@ -117,7 +117,7 @@ When an agent asked [several sources](questions-across.md) for one question, a c
 | **Statement** | What the source was sent, with a press, for whoever sees the values of the run. For everybody else the page says why it is not there |
 | The picture | The same as boxes and lines: who was asked first, and whose keys went on to whom. A screen reader hears the sentence that the table says |
 | Marks | Whether everything found its partner, and whether the person may see only some rows of a source, and whose rows they are |
-| What found no partner | For each two things that belong together, how many of how many rows, and whether the number said so or was not given because of it |
+| What found no partner | For each two things that belong together, how many of how many rows, for how many different keys, and whether the number said so or was not given because of it. Where nobody counted them, why. A source that was asked only for this stands last in the table and is not in the picture |
 | The entries of the map | Each thing, object, link and number on which it rests, and since when the version counts that it had then. At the top right stands the day of the newest of them |
 | No answer | Why, in one sentence, and whether any source was asked before. A question that was tried several times has a line for each time before the last one |
 

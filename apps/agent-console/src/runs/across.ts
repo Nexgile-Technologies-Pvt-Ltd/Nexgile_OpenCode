@@ -25,6 +25,8 @@ export interface PartOfAnswer {
   ms: number | null
   /** Those of its tables of which the person may see only some rows. */
   partly: string[]
+  /** It was asked only to count which rows have no partner, and none of its rows is in the answer. */
+  isOnlyCounted: boolean
 }
 
 /** One time that the question was asked. A call that failed is done again. */
@@ -65,11 +67,13 @@ const maySee = (values: ValueState): boolean => values === 'shown'
 interface Open { asked: Array<RunEventView & { event: Asked }> }
 
 /** The part of it that is known from the question alone. */
-function partOf(id: string, views: Open['asked']): Pick<PartOfAnswer, 'statement' | 'values' | 'partly'> {
+function partOf(id: string, views: Open['asked']): Pick<PartOfAnswer, 'statement' | 'values' | 'partly' | 'isOnlyCounted'> {
   const last = views.findLast(({ event }) => event.part === id)
-  if (!last) return { statement: null, values: 'shown', partly: [] }
+  // `x2`
+  const isOnlyCounted = id.startsWith('x')
+  if (!last) return { statement: null, values: 'shown', partly: [], isOnlyCounted }
   const { event, values } = last
-  return { statement: maySee(values) ? { sql: event.sql, values: event.values } : null, values, partly: event.partly ?? [] }
+  return { statement: maySee(values) ? { sql: event.sql, values: event.values } : null, values, partly: event.partly ?? [], isOnlyCounted }
 }
 
 function goingOn({ asked }: Open, isGoing: boolean): TryOfAnswer {
@@ -80,7 +84,9 @@ function goingOn({ asked }: Open, isGoing: boolean): TryOfAnswer {
 
 function ended({ asked }: Open, { number, at }: RunEventView, event: EventOf<'database.put_together'>): TryOfAnswer {
   const { sources, rows, ms, together, code } = event
-  const { map, partners } = event.v === 2 ? event : { map: null, partners: null }
+  const map = event.v === 1 ? null : event.map
+  // version 2 was written before anybody counted them
+  const partners = event.v === 3 ? event.partners : null
   const parts = sources.map(({ id, connection, title, tables, rows: gave, readBytes, times, keys, ms: took }) => ({ id, connection, title, tables, ...partOf(id, asked), rows: gave, readBytes, times, keys, ms: took }))
   return { event: number, at, parts, person: asked.at(-1)?.event.person ?? null, rows, ms, together, end: code === null ? 'done' : 'no_answer', code, map, partners }
 }

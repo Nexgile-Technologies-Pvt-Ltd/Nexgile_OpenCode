@@ -3295,6 +3295,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       turn(area, false)
     }
   },
+  /** As it is a minute after many runs have come at once: the database knows how many it has, and what is worked out for each of them is there. */
+  async runsCounted() {
+    await installation.owner`analyze runs, run_events, cases`
+    // the clock of the programs itself asks now and then, so a few of the last fifty looks may find somebody
+    const looks: boolean[] = []
+    await until('nobody works on the runs any more', async () => {
+      const [found] = await installation.owner`select count(*)::int as active from pg_stat_activity where datname = current_database() and state = 'active' and pid <> pg_backend_pid()`
+      looks.push(found.active === 0)
+      const last = looks.slice(-50)
+      return last.length === 50 && last.filter((isQuiet) => !isQuiet).length <= 10
+    }, 60_000)
+  },
   /** The next test begins with the parts that the settings of the bench write. */
   async over() {
     asWritten.clear()
