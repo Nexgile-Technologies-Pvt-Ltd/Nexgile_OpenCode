@@ -348,6 +348,7 @@ export function SendChecksDialog({ areas, only = null, onRetry, onSend, onClose,
       description={<p>{t('specs.ruleChecks.send.intro')}</p>}
       wide="lg"
       scrollBody
+      steady
       busy={busy}
       onClose={onClose}
       onSubmit={() => void submit()}

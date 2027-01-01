@@ -57,11 +57,11 @@ test('the buttons at the end of a bar, and what stands in a line above a list, d
   const found: string[] = []
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const path of ['tests', 'tests/runs', 'topics', 'question-sets', 'automations', 'product', 'demands', 'scope', 'requirements', 'features', 'design', 'open-points', 'progress/requirements', 'progress/designs', 'features/saved-basket', `s/${shop.specs[0]!.slug}/requirements`, 'skills/draft-test-cases']) {
-    await test.step(path, async () => found.push(...(await moves(page, `${project}/${path}`, 7, 'main'))))
+    await test.step(path, async () => found.push(...(await moves(page, `${project}/${path}`, 7, { asideIn: 'main' }))))
   }
   // on a phone the time of the count goes into the menu, which comes with it
   await page.setViewportSize(PHONE)
-  await test.step('results', async () => found.push(...(await moves(page, `${project}/results`, 8, 'main'))))
+  await test.step('results', async () => found.push(...(await moves(page, `${project}/results`, 8, { asideIn: 'main' }))))
   expect(found).toEqual([])
 })
 
@@ -86,7 +86,32 @@ test('a part that has something to say only now and then does not push away what
   await page.setViewportSize(COMPUTER)
   // it comes before, between and after the others
   for (const [path, part] of [[project, '[data-offer="sort"]'], [`${project}/product`, '[data-goals-link]']] as const) {
-    for (const order of [7, 8, 9]) await test.step(`${path}, order ${order}`, async () => found.push(...(await moves(page, path, order, undefined, answers, part))))
+    for (const order of [7, 8, 9]) await test.step(`${path}, order ${order}`, async () => found.push(...(await moves(page, path, order, { madeUp: answers, part }))))
+  }
+  expect(found).toEqual([])
+})
+
+test('the title and the buttons of a dialog stay in their place while its answers come', async ({ browserName, bigProject }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const shop = await bigProject()
+  const { page } = shop.team.owner
+  const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  const found: string[] = []
+  await page.setViewportSize(COMPUTER)
+  const DIALOGS = [
+    ['oddities', 'Add an oddity', 'add-oddity'],
+    ['upgrades', 'New upgrade', 'platform-upgrade'],
+    ['tests/runs', 'New test run', 'new-test-run'],
+    ['settings/parts', 'Give access to a part', 'project-part'],
+    ['settings/members', /^Pass on what /, 'pass-on'],
+    ['open-points', 'Add open point', 'add-open-point'],
+  ] as const
+  for (const [path, name, dialog] of DIALOGS) {
+    await test.step(path, async () => found.push(...(await moves(page, `${project}/${path}`, 7, {
+      press: (other) => other.getByRole('button', { name }).first().click(),
+      part: `[data-settings-dialog="${dialog}"]`,
+    }))))
   }
   expect(found).toEqual([])
 })

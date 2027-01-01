@@ -266,8 +266,8 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
             </span>
           </label>
         )}
-        <NotRead choices={categoryList} />
-        <NotRead choices={featureList} />
+        <NotRead choices={categoryList} waits={categoryList.isReading} />
+        <NotRead choices={featureList} waits={featureList.isReading} />
         {errorOf('scope') && <p id={`${id}-scope-error`} className="text-label-sm text-destructive" role="alert">{errorOf('scope')}</p>}
       </fieldset>
       {values.scope === 'feature' && features !== null && (
@@ -294,7 +294,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
       )}
       {field('title', t('specs.designDocs.new.title'), null, { maxLength: TITLE_MAX })}
       {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
-      <NotRead choices={repositoryList} />
+      <NotRead choices={repositoryList} waits={repositoryList.isReading} />
       {repositories.length > 0 && (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.designDocs.new.repository')}</label>
