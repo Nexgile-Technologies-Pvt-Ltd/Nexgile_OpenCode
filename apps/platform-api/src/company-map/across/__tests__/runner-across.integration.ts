@@ -86,7 +86,7 @@ describe('what a session hears of the map', () => {
     const { away, text } = await read({ what: 'read', names: ['posting', 'complaint'] }, { workspace: theirs, person: a.admin })
     expect(text).toContain('## posting')
     expect(away).toEqual([{ tables: ['posting'], why: expect.stringContaining('cannot be asked') }])
-    expect((await answerTo('select count(*) as n from posting', { workspace: theirs, personId: a.admin.userId }))).toMatchObject({ state: 'refused', reason: 'not_possible', message: away[0]!.why })
+    expect((await answerTo('select count(*) as n from posting', { workspace: theirs, personId: a.admin.userId }))).toMatchObject({ state: 'refused', reason: 'part', message: away[0]!.why })
     // whoever may not ask it hears nothing of it
     expect((await read({ what: 'read', names: ['posting'] })).unknown).toEqual(['posting'])
   })

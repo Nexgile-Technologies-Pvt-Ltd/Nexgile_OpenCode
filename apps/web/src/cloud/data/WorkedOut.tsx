@@ -75,6 +75,17 @@ export function WorkedOut({ place: { client, orgId, slug, workspaceId }, session
   )
 }
 
+/** The same below an answer that stands in no chat of a workspace, such as on the page Ask. */
+export default function WorkedOutBelow({ place: { client, orgId, slug }, id }: { place: Omit<DataPlace, 'workspaceId'>; id: string }) {
+  const { t } = useTranslation()
+  const read = useAnswer(id, async (signal) => (await client.call('data.across.get', { params: { orgId, questionId: id } }, { signal })).question)
+  return (
+    <section className="flex min-w-0 flex-col" aria-label={t('web.data.plan.title')} data-worked-out={id}>
+      {read.value ? <Plan orgId={orgId} slug={slug} client={client} question={read.value} /> : read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} /> : <p role="status" className="text-label-sm text-secondary">{t('web.data.reading')}</p>}
+    </section>
+  )
+}
+
 function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; client: DataPlace['client']; question: DataAcross }) {
   const { t } = useTranslation()
   const { parts, state, reason, message, person, together, ms, rows, map } = question

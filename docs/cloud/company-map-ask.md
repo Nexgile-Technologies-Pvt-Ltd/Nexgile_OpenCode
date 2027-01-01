@@ -57,7 +57,7 @@ ERP and Support, and gets one number out of both.
 - **How many things fit** ("how many customers were sent more than 50,000 euros?") is how many rows such a question gives, one for each of them. The program counts them, and takes no more than
   1,000: when there are more, or when the question has a `LIMIT` or a `CASE`, there is no number, and the model has to ask in another way.
 - **A value that people call otherwise** stands on the card in their words ("web", not "10"), when the map has a word for each value of that column in the answer.
-- **The card names the sources** and has the question with the names of the map in place of the statement. Which parts were asked can be read under [Questions](questions-over-several-sources.md#how-it-was-worked-out).
+- **The card names the sources** and has the question with the names of the map in place of the statement. **How it was worked out**, at the card, opens below it what each source was asked, how long it took and what it read ([the plan](questions-over-several-sources.md#how-it-was-worked-out)).
 - **What the map does not know** is asked of one source with its own statement, as before. The card then says that it is not out of the company map.
 - **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
 

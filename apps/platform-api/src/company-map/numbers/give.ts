@@ -189,7 +189,7 @@ function noAnswer({ question: { reason, message, parts } }: AskedAcross): never 
     case 'rights': throw new NoValue('closed', text)
     case 'too_much': throw new NoValue('limit', text)
     case 'no_room': case 'lost': case 'stopped': throw new NoValue('away', text)
-    case 'part': { const why = whyNoAnswer(part?.reason ?? null); throw new NoValue(why === 'away' || why === 'limit' || why === 'closed' ? why : 'other', text) }
+    case 'part': { const why = part ? whyNoAnswer(part.reason) : 'other'; throw new NoValue(why === 'away' || why === 'limit' || why === 'closed' ? why : 'other', text) }
     default: throw new NoValue('other', text)
   }
 }

@@ -5,7 +5,7 @@
  *   bun run map:measure                                          the programs, with a scripted model that makes no mistake. Costs nothing, for every push
  *   bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   the agent, with a real model. `--key` is the name of the variable, never the key
  *
- *   --way tables|notes     what the agent knows beside the tables. Without it: both with a real model, `tables` with the scripted one
+ *   --way tables|notes|map what the agent knows beside the tables, and with `map` the right map of the company. Without it: all with a real model, `tables` with the scripted one
  *   --runs 3               how often. Every run is written down, never the best one alone
  *   --people all|one       also the two people who may not see everything (all, and with a real model one)
  *   --only a,b             these questions

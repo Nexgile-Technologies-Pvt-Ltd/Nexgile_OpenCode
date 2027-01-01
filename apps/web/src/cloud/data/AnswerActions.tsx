@@ -25,9 +25,11 @@ type Props = ComponentProps<HostDatabases['AnswerActions']> & {
   place: Omit<DataPlace, 'workspaceId'> & { workspaceId: string | null }
   /** Only to keep it, with these words on the button: its page has the clock, and is asked again when it is opened. */
   onlyKeep?: string
+  /** Where how it was worked out opens below the answer, and not beside it. */
+  isWorkedOutOpen?: boolean
 }
 
-export default function AnswerActions({ place, card, first, onCard, chat, onKept, onWorkedOut, onlyKeep }: Props) {
+export default function AnswerActions({ place, card, first, onCard, chat, onKept, onWorkedOut, onlyKeep, isWorkedOutOpen }: Props) {
   const { t } = useTranslation()
   const { client, orgId, slug, workspaceId } = place
   // beside Ask, the line to ask is the strong one
@@ -44,7 +46,7 @@ export default function AnswerActions({ place, card, first, onCard, chat, onKept
   if (asked === null) {
     const across = card.across?.id
     return across !== undefined && onWorkedOut
-      ? <button type="button" className={ANSWER_BUTTON} onClick={() => onWorkedOut(across)} data-worked-out-of={across}><ListOrdered aria-hidden="true" />{t('web.data.plan.title')}</button>
+      ? <button type="button" className={ANSWER_BUTTON} aria-expanded={isWorkedOutOpen} onClick={() => onWorkedOut(across)} data-worked-out-of={across}><ListOrdered aria-hidden="true" />{t('web.data.plan.title')}</button>
       : null
   }
   // one answer in a chat is one page of a person, also when it was asked again before it was kept

@@ -23,8 +23,8 @@ import { ASKERS } from '../../infra/dev/company/questions.ts'
 import { entriesOf } from '../../infra/dev/company/right-map.ts'
 import { makeCompany, type Company } from '../../infra/dev/company/truth.ts'
 
-/** With nothing but tables, and with notes at the tables and words, as people write them today. What the map adds comes with the questions over several sources (ACR-3, #2458). */
-export const WAYS = ['tables', 'notes'] as const
+/** With nothing but tables, with notes at the tables and words, as people write them today, and with the right map, over which one question goes to several sources (ACR-3, #2458). */
+export const WAYS = ['tables', 'notes', 'map'] as const
 export type Way = (typeof WAYS)[number]
 /** The names that the connections have, as people call these systems. */
 export const NAMES: Readonly<Record<SystemName, string>> = { crm: 'CRM', erp: 'ERP', support: 'Support', warehouse: 'Warehouse', salesforce: 'Salesforce' }
@@ -99,6 +99,22 @@ export function notesOf(system: SystemName): Array<{ about: { term: string } | {
   return [...tables, ...[...words, ...people].filter(({ about }) => !seen.has(about.term.toLowerCase()) && seen.add(about.term.toLowerCase()))]
 }
 
+/** The entries of the right map as somebody writes them into the product, in an order in which each one names only what is there. All systems lie in one PostgreSQL here, each in its schema. */
+export function mapEntries(): Array<{ kind: string; content: Record<string, unknown> }> {
+  const numbers = [...entriesOf('numbers')]
+  /** A number that is made of others comes after them. */
+  const isMade = ({ formula }: Record<string, any>): boolean => numbers.some(([id]) => (String(formula).match(/[a-z0-9_]+/g) ?? []).includes(id.replaceAll('-', '_')))
+  const all = { objects: [...entriesOf('objects')], things: [...entriesOf('things')], links: [...entriesOf('links')], numbers: numbers.toSorted(([, a], [, b]) => Number(isMade(a)) - Number(isMade(b))), words: [...entriesOf('words')] }
+  return Object.entries(all).flatMap(([folder, entries]) => entries.map(([id, { state: _state, ...entry }]) => ({
+    kind: folder.slice(0, -1),
+    content: {
+      id, ...entry, ...(folder === 'objects' && { table: `${SCHEMAS[entry.questions.connection as SystemName]}.${String(entry.table).split('.').at(-1)}` }),
+      // the data ends on the last evening of 2026, and somebody who asks on that evening has the map already
+      valid: { from: '2024-01-01', until: null },
+    },
+  })))
+}
+
 export async function openMeasuredWorld({ way, model, seed, size = 'small', say = () => undefined }: { way: Way; model: RealModel | null; seed?: number; size?: 'small' | 'full'; say?: (line: string) => void }): Promise<MeasuredWorld> {
   const adminUrl = process.env.TEST_DATABASE_URL
   if (!adminUrl) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL of this machine whose login may make databases, such as postgres://postgres@127.0.0.1:5433/postgres (docs/cloud/database.md)')
@@ -146,6 +162,22 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
         await x.change(id, { rows: { by: 'database', tables } })
       }
       if (way === 'notes') for (const { about, note } of notesOf(system)) await x.call(x.P.admin, 'POST', `${x.at(id)}/notes`, { about, note }, 201)
+    }
+    if (way === 'map') {
+      await takeInWhatIsNew(sourcesEnv(app.deps))
+      const at = (rest: string) => `/api/v1/orgs/${x.A}/company-map/entries${rest}`
+      const does = async (who: Person, method: string, rest: string, body?: unknown) => {
+        const answer = await app.call(who, method, at(rest), body)
+        if (answer.status >= 300) throw new Error(`The map did not take ${rest || JSON.stringify(body).slice(0, 200)}: ${answer.status} ${answer.text.slice(0, 600)}`)
+        return answer.body as { digest: string; revision: number }
+      }
+      // nobody approves what they wrote themselves
+      for (const { kind, content } of mapEntries()) {
+        await does(x.P.admin, 'POST', '', { kind, content })
+        const key = `/${kind}/${content.id as string}`
+        const { digest: seen, revision } = await does(x.P.owner, 'GET', key)
+        await does(x.P.owner, 'POST', key, { decision: 'approve', seen, revision })
+      }
     }
     const name = model?.id ?? 'deepseek-flash'
     const made = await app.call(x.P.admin, 'POST', `/api/v1/orgs/${x.A}/ai-connections`, {

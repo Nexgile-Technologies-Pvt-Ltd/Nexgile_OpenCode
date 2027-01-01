@@ -409,8 +409,9 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     if (plan.parts.length > DATA_ACROSS_LIMITS.parts) throw tooManyParts(plan.parts.length, DATA_ACROSS_LIMITS.parts)
     for (const { connection, tables } of plan.parts) {
       const { name, row, tables: known } = found.get(connection)!
-      if (row === null) throw new No('refused', 'not_possible', name)
-      for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'not_possible', `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
+      // no other question gets around these two, so they are about the source and not about what was asked
+      if (row === null) throw new No('refused', 'part', name)
+      for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
       places.set(connection, { row, tables: new Map([...known].flatMap(([id, table]) => (table ? [[id, table.described] as const] : []))) })
     }
     return plan

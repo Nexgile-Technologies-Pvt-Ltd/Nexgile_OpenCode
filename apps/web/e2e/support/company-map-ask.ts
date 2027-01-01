@@ -82,7 +82,7 @@ export async function ask(page: Page, question: string): Promise<Locator> {
   await expect(one).toBeVisible()
   return one
 }
-export const ended = (one: Locator, how: 'card' | 'none' | 'which' | 'failed' | 'stopped' | 'rule') => expect(one).toHaveAttribute('data-asked-state', how, { timeout: 30_000 })
+export const ended = (one: Locator, how: 'card' | 'none' | 'no' | 'which' | 'failed' | 'stopped' | 'rule') => expect(one).toHaveAttribute('data-asked-state', how, { timeout: 30_000 })
 
 /** What the model says, by the words of the question; for anything else, that it is no question for a source. In the chat of Cowork the same model hands a question for a number over. */
 export const answersWith = (answers: ReadonlyArray<readonly [string, FakeTurn]>): FakeResponder => (body) => {

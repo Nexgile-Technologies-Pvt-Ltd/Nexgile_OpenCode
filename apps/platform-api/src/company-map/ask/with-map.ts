@@ -87,7 +87,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
 }
 
 /** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */
-function noNumber({ question: { reason, message, parts } }: AskedAcross): MapAnswered {
+function noNumber({ question: { state, reason, message, parts } }: AskedAcross): MapAnswered {
   const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '' })
   // CMP-8: it was asked for by its right name, and gives no answer now. The person reads why, and no model looks for another way
   if (message?.endsWith(SAY_SO)) return { no: { why: 'stopped', message: message.slice(0, -SAY_SO.length) }, isForModel: false }
@@ -98,7 +98,8 @@ function noNumber({ question: { reason, message, parts } }: AskedAcross): MapAns
     case 'map_changed': return { no: no('changed'), isForModel: false, hasChanged: true }
     case 'part': {
       const own = parts.map((part) => part.reason).find((one): one is DataReason => DATA_REASONS.includes(one as DataReason)) ?? null
-      const why = own === null ? 'away' : own === 'no_column' || own === 'no_table' ? 'changed' : whyNoAnswer(own)
+      // no part was asked at all: a source does not show any more what the map says of it
+      const why = own === null ? (state === 'refused' ? 'changed' : 'away') : own === 'no_column' || own === 'no_table' ? 'changed' : whyNoAnswer(own)
       return { no: no(why), isForModel: false }
     }
     case 'failed': return { no: no('other'), isForModel: false }

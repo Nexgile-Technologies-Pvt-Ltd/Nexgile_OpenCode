@@ -21,6 +21,7 @@ import { exampleLabel, exampleQuestion, reasonWords, stepWords } from './ask-wor
 // with the parts of the app that it stands on, which nobody needs for a question that no rule stops
 const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/structured/MessageRuleRequest').then((module) => ({ default: module.MessageRuleBeforeSend })))
 const AnswerActions = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions')))
+const WorkedOutBelow = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/WorkedOut')))
 const WrongDialog = lazy(() => import('./WrongDialog'))
 
 export interface AskedPlace {
@@ -111,6 +112,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
 }) {
   const { t } = useTranslation()
   const [isWrong, setWrong] = useState(false)
+  const [isWorkedOut, setWorkedOut] = useState(false)
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
     const from = connection?.name ?? card.connection
@@ -122,12 +124,13 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
           said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
           actions={
             <>
-              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={null} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
+              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={() => setWorkedOut(!isWorkedOut)} isWorkedOutOpen={isWorkedOut} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
               {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>
           }
         />
+        {isWorkedOut && card.across && <Suspense fallback={null}><WorkedOutBelow place={{ client: platform, orgId: place.orgId, slug: place.slug }} id={card.across.id} /></Suspense>}
         {isWrong && connection && (
           <Suspense fallback={null}>
             <WrongDialog

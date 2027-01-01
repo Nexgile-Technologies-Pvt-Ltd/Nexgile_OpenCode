@@ -2,7 +2,7 @@
  * PRV-2 (#2477): Ask with the company map. Two real databases that know nothing of each other, a map that says what belongs together, and a model that is only made up and also tells lies. What
  * the map has is counted with its names, over both of them; the number on the card comes out of the rows, and everything that keeps a question to one source honest holds here too.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
 import { type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -347,13 +347,25 @@ describe('whose answer it is', () => {
 
   test('a source that is away: no number out of the other one, and the same question is counted once more without a model', async () => {
     await w.erpShop.admin.query('alter table sales.invoices rename to invoices_gone')
+    // the question waits until the service has read the source anew
+    const reads = setInterval(() => void w.x.work(), 250)
+    onTestFinished(() => clearInterval(reads))
     model.reset(first([withMap()], ['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as never))
     const { answer, id } = await ask()
     expect([answer!.result, answer!.card]).toEqual(['no', null])
     expect(answer!.no!.message).toContain('ERP')
+    // the tables were read anew since. No model can put that right, and none is asked again and again
+    model.reset(() => ({ calls: [withMap()] }))
+    const gone = await ask()
+    expect([gone.answer?.result, gone.answer?.no?.why, model.asked.length]).toEqual(['no', 'changed', 1])
+    expect(gone.answer!.no!.message).toContain('"ERP" shows no table "sales.invoices"')
+    model.reset(first([withMap()], ['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as never))
     await w.erpShop.admin.query('alter table sales.invoices_gone rename to invoices')
+    w.x.w.clock.now += 120_000
+    await w.x.call(w.admin, 'POST', `${w.x.at(w.erp.id)}/check`, undefined, 202)
+    await w.x.work()
     const again = await ask(undefined, { id })
-    expect([again.answer!.card?.value, model.asked.length]).toEqual([openTurnover(), 1])
+    expect([again.answer!.card?.value, model.asked.length]).toEqual([openTurnover(), 0])
   })
 
   test('the limit of a day at one source ends it with its words', async () => {
