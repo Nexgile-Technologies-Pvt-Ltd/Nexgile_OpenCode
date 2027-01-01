@@ -21,6 +21,8 @@ export const PackageNames = z.object({
   /** `notes`: what the package says about a row of the table. */
   rules: z.record(z.string(), z.object({ title: z.string(), notes: Titles, variants: Variants.optional() })),
   agents: Titles,
+  /** The systems that it works with, by the ids of its connections. One without a title is not here. */
+  connections: Titles.optional(),
   /** Of the other packages that a run uses, and of the one that has started it, by their names (docs/agents/other-packages.md). Left out: it has to do with none. */
   others: z.record(z.string(), z.object({ title: z.string(), workflows: Titles, agents: Titles })).optional(),
 })
@@ -68,6 +70,7 @@ export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNam
     undo: Object.entries(pack.actions).flatMap(([id, { undo }]) => (undo === null ? [] : [id])),
     rules: Object.fromEntries(Object.entries(pack.rules).map(([id, rule]) => [id, { title: rule.title, notes: notesOf(rule.table?.rows ?? []), ...(rule.table?.variants && { variants: variantsOf(rule, rule.table.variants) }) }])),
     agents: Object.fromEntries(titles(pack.agents)),
+    connections: Object.fromEntries(Object.entries(pack.connections?.connections ?? {}).flatMap(([id, { title }]) => (title === undefined ? [] : [[id, title]]))),
   }
 }
 

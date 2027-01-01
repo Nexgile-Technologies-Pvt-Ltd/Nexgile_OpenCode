@@ -1172,6 +1172,14 @@ export interface ApiRoutes {
         title: string
       } | null
       people: number
+      map: Array<{
+        id: string
+        title: string
+        kind: "thing" | "number" | "link" | "object"
+        package: string
+        others: Array<string>
+        goesOn: boolean
+      }>
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -28174,6 +28182,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -29479,6 +29488,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -29612,6 +29622,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -30149,6 +30160,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -30723,6 +30735,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31205,6 +31218,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -31685,6 +31699,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -32355,6 +32370,7 @@ export interface ApiRoutes {
           }
         }>
         agents: Record<string, string>
+        connections?: Record<string, string>
         others?: Record<string, {
           title: string
           workflows: Record<string, string>
@@ -32483,6 +32499,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>
@@ -32608,6 +32625,7 @@ export interface ApiRoutes {
             }
           }>
           agents: Record<string, string>
+          connections?: Record<string, string>
           others?: Record<string, {
             title: string
             workflows: Record<string, string>

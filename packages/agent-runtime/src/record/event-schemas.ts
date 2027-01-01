@@ -178,6 +178,17 @@ const databaseAsked = z.strictObject({
   brief: longText.optional(),
   way: personal(z.array(wayStep).max(1_000).optional()),
 })
+const databasePutTogether = z.strictObject({
+  type: z.literal('database.put_together'),
+  v: v1,
+  requestKey: name,
+  things: z.array(name).max(1_000),
+  sources: z.array(z.strictObject({ id: name, connection: name, title: name, tables: z.array(name).max(1_000), rows: count, bytes: count, readBytes: count.nullable(), times: count, keys: z.strictObject({ count, from: name }).nullable(), ms: count })).max(1_000),
+  rows: count.nullable(),
+  ms: count,
+  together: z.strictObject({ ms: count, memoryBytes: count }).nullable(),
+  code: name.nullable(),
+})
 const caseGivenOut = z.strictObject({
   type: z.literal('case.given_out'),
   v: v1,
@@ -989,16 +1000,14 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     2: databaseAsked.extend({ v: v2, part: name }),
   },
   'database.put_together': {
-    1: z.strictObject({
-      type: z.literal('database.put_together'),
-      v: v1,
-      requestKey: name,
-      things: z.array(name).max(1_000),
-      sources: z.array(z.strictObject({ id: name, connection: name, title: name, tables: z.array(name).max(1_000), rows: count, bytes: count, readBytes: count.nullable(), times: count, keys: z.strictObject({ count, from: name }).nullable(), ms: count })).max(1_000),
-      rows: count.nullable(),
-      ms: count,
-      together: z.strictObject({ ms: count, memoryBytes: count }).nullable(),
-      code: name.nullable(),
+    1: databasePutTogether,
+    2: databasePutTogether.extend({
+      v: v2,
+      map: z.array(z.strictObject({ entry: name, title: name, from: name.nullable() })).max(10_000),
+      partners: z.array(z.strictObject({
+        kind: z.enum(['lost', 'empty']), of: z.strictObject({ connection: name, object: name, title: name }), partner: z.strictObject({ connection: name, object: name, title: name }), link: name.nullable(),
+        rows: count.nullable(), without: count.nullable(), share: z.number().min(0).max(100).nullable(), level: z.enum(['none', 'below', 'beside', 'no_number', 'not_counted']),
+      })).max(1_000).nullable(),
     }),
   },
   'other_agent.told': {

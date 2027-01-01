@@ -111,6 +111,7 @@ export type RunEvent =
   | DatabaseAsked
   | DatabaseAskedInPart
   | DatabasePutTogether
+  | DatabasePutTogetherOverMap
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
@@ -1748,6 +1749,39 @@ interface DatabasePutTogether {
   /** Why there is no answer, as in `action.failed`. Null: there is one. */
   code: string | null
 }
+/** With what it rests on (#2471). Without any entry of the map, version 1 is written. */
+interface DatabasePutTogetherOverMap extends Omit<DatabasePutTogether, 'v'> {
+  v: 2
+  /** The entries of the map that it rests on, as the release has them. */
+  map: MapEntryUsed[]
+  /** Which rows of one source found no partner in another one. Null: nobody has counted it. */
+  partners: PartnersFound[] | null
+}
+/** What belongs together over two sources, and how many rows of the one have nothing in the other. Counts only, and no key. */
+export interface PartnersFound {
+  /** `lost`: a row without a partner is not in the answer. `empty`: it is, and what the partner would say of it is empty. */
+  kind: 'lost' | 'empty'
+  /** Whose rows were looked at, and where their partners are. */
+  of: { connection: string; object: string; title: string }
+  partner: { connection: string; object: string; title: string }
+  /** The link of the map that they go over. Null: none has a name. */
+  link: string | null
+  /** So many rows were looked at, and so many of them have no partner. Null: nobody may know it, or nobody counted. */
+  rows: number | null
+  without: number | null
+  /** `without` of `rows`, in percent. */
+  share: number | null
+  /** `beside`: so many that it has to stand beside the number. `no_number`: so many that there is none. `not_counted`: whoever asks may see only some rows of the partner, so nobody can say it. */
+  level: 'none' | 'below' | 'beside' | 'no_number' | 'not_counted'
+}
+/** One entry of the map that an answer rests on, and which of its versions. */
+export interface MapEntryUsed {
+  /** `thing/customer`, `number/turnover` */
+  entry: string
+  title: string
+  /** A copy from the company map: from this moment on its text counted there. Null: an entry of this package alone. */
+  from: string | null
+}
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
 interface OtherAgentTold {
@@ -2046,7 +2080,7 @@ export const RUN_EVENTS = {
   'outside.ended': [1],
   'content.checked': [1, 2],
   'database.asked': [1, 2],
-  'database.put_together': [1],
+  'database.put_together': [1, 2],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],

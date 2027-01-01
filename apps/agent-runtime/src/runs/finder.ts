@@ -113,7 +113,8 @@ export const FINDER = {
   /**
    * What one of the numbers above the runs is counted from: a time that is over, a first word, tokens, a cost, a conversation, a person who started it
    * or in whose name it works, the score of a judge, a wait for a person, a call of a tool, or something that a cache saved. Whoever has only a role
-   * that a package names sees no scores, so none of their runs has one. `file`: one came in with it, or was written in it. Of several, all have to
+   * that a package names sees no scores, so none of their runs has one. `file`: one came in with it, or was written in it. `sources`: a question
+   * over several sources, `sources_refused`: one that got no answer, `sources_unmatched`: an answer in which too much found no partner. Of several, all have to
    * hold, and `-` in front of one says that it has none: `file,-wait`.
    */
   has: several(Has).optional(),

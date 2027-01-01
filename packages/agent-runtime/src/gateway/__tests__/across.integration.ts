@@ -83,6 +83,51 @@ test('the record says what each system was asked and how it was put together, an
   expect((result as { notes?: string[] }).notes?.join(' ')).toContain('came as a file with the agent')
 })
 
+test('the record says on which entries of the map the answer rests, and from when each of them counted there (#2471)', async () => {
+  const before = w.package
+  const at = '2026-12-12T09:41:00.000Z'
+  w.package = { ...before, objects: { ...before.objects, customer: { ...before.objects['customer']!, company_map: at } as never }, numbers: { ...before.numbers, turnover: { ...before.numbers['turnover']!, company_map: at } as never } }
+  w.restart()
+  try {
+    const { result, scope } = await w.ask('olivia', BY_SEGMENT)
+    expect(result.kind).toBe('done')
+    const [told] = (await w.together(scope)).flatMap((one) => (one.v === 2 ? [one] : []))
+    expect(told!.map).toEqual(expect.arrayContaining([{ entry: 'object/order', title: 'Orders', from: null }, { entry: 'object/customer', title: 'Customers', from: at }, { entry: 'number/turnover', title: before.numbers['turnover']!.title, from: at }]))
+    // nothing of the map that the question did not use
+    expect(told!.map.filter(({ entry }) => entry.startsWith('object/')).map(({ entry }) => entry).sort()).toEqual(['object/customer', 'object/order'])
+  } finally {
+    w.package = before
+    w.restart()
+  }
+})
+
+test('a question that cannot be planned over several systems is refused, and the record says that somebody wanted to know it', async () => {
+  const before = w.package
+  const HEAD = { state: 'approved', source: { kind: 'person', ref: 'The head of sales' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } }
+  const { customer } = before.objects
+  const { customer_no, city } = customer!.fields
+  const account = { ...customer!, id: 'account', title: 'Accounts', questions: { ...customer!.questions!, connection: 'warehouse' }, fields: { customer_no: customer_no!, branch: city! } }
+  w.package = {
+    ...before, objects: { ...before.objects, account: account as never },
+    things: { client: { id: 'client', title: 'Client', ...HEAD, in: { crm: { object: 'customer', key: 'customer_no' }, warehouse: { object: 'account', key: 'customer_no' } } } } as never,
+    reads: { ...before.reads, 'ask-figures': { ...before.reads['ask-figures']!, call: { ...before.reads['ask-figures']!.call, things: ['client'] } as never } },
+  }
+  w.restart()
+  try {
+    const calls = spied()
+    const { result, scope } = await w.ask('olivia', "select o.order_no, c.segment from order o left join client c on c.customer_no = o.customer and (c.segment = 'trade' or c.branch = 'Kiel')")
+    expect(result).toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('A condition behind ON compares what two sources say about "Client"') })
+    expect([calls, await w.asked(scope)]).toEqual([[], []])
+    expect(await w.together(scope)).toMatchObject([{ sources: [], things: ['client'], rows: null, together: null, code: 'bad_query', map: [{ entry: 'thing/client', title: 'Client', from: null }, { entry: 'object/order' }, { entry: 'link/order-customer' }] }])
+    // one that nobody can read is no question over several of them
+    const wrong = await w.ask('olivia', 'select c.nothing from customer c')
+    expect([wrong.result.kind, await w.together(wrong.scope)]).toEqual(['refused', []])
+  } finally {
+    w.package = before
+    w.restart()
+  }
+})
+
 test('a part that only needs the rows of some keys gets them, and the record says how many and not which', async () => {
   const query = "select o.order_no, c.name from order o join customer c on o.customer = c.customer_no where o.order_no in ('O-000001', 'O-000002', 'O-000003') order by 1"
   const calls = spied()
@@ -174,7 +219,10 @@ describe('what holds a question back holds it back for each of its systems', () 
             const { result, scope } = await w.ask('olivia', LATE)
             const [kind, code] = { settings: [['refused', 'unavailable'], ['failed', 'no_connection']], class: [['refused', 'not_for_class'], ['failed', 'no_access']] }[why][isLate ? 1 : 0]!
             expect([connection, isLate, why, result]).toMatchObject([connection, isLate, why, { kind, code, message: expect.stringContaining(why === 'settings' ? `The connection "${connection}" is not set up in this area.` : 'Nothing of this class goes there.') }])
-            expect([calls, await w.asked(scope), await w.together(scope)]).toEqual([[], [], []])
+            expect([calls, await w.asked(scope)]).toEqual([[], []])
+            // who had begun with it says in the record that no source was asked
+            const told = await w.together(scope)
+            expect(told.map((one) => [one.code, one.rows, one.together, one.sources.filter(({ times }) => times > 0)])).toEqual(isLate ? [[code, null, null, []]] : [])
           }
         }
       }

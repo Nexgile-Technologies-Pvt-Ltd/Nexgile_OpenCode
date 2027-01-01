@@ -342,6 +342,8 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     time: ({ state, workedMs }) => FINAL.includes(state) && workedMs !== null, first_word: ({ firstWordMs }) => firstWordMs !== null, tokens: ({ tokens }) => tokens !== null && tokens.input + tokens.output > 0, cost: ({ cost }) => cost > 0,
     talk: ({ workflow }) => workflow === 'chat:clerk', person: (run) => personOf(run) !== null, score: ({ scores }) => scores.length > 0, wait: ({ personMs }) => (personMs ?? 0) > 0, tool: ({ toolCalls }) => (toolCalls ?? 0) > 0, cache: ({ savedUsd }) => savedUsd !== null && savedUsd !== 0,
     file: ({ file }) => file === 'ready',
+    // no run of these asks several sources: the test further down has those that do
+    sources: () => false, sources_refused: () => false, sources_unmatched: () => false,
   }
   /** Whether one thing that is asked holds, without its `not`. */
   function holds(ask: store.RunAsk, run: Known): boolean {
@@ -524,6 +526,30 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
       const ofTest = (ids: string[]) => ids.filter((id) => id.startsWith('r-'))
       expect({ by: ask.by, all: [...ofTest(those), ...ofTest(others)].sort() }).toEqual({ by: ask.by, all: every })
     }
+  })
+
+  test('with a question over several sources, one without an answer, and one in which too much found no partner (#2471)', async () => {
+    const at = '2026-12-20T09:00:00Z'
+    const of = { connection: 'erp', object: 'invoice', title: 'Invoice' }
+    const partners = (level: 'none' | 'below' | 'beside' | 'no_number' | 'not_counted') => [{ kind: 'lost' as const, of, partner: of, link: null, rows: 10, without: 1, share: 10, level }]
+    type Together = Extract<RunEvent, { type: 'database.put_together'; v: 2 }>
+    const told = (more: Partial<Together>): Together => ({ type: 'database.put_together', v: 2, requestKey: 'ask', things: [], sources: [], rows: 1, ms: 1, together: { ms: 1, memoryBytes: 1 }, code: null, map: [], partners: null, ...more })
+    // the record of a Runtime that did not yet say what it took from the map
+    const { map: _map, partners: _partners, ...known } = told({})
+    const older: RunEvent = { ...known, v: 1 }
+    const RUNS: Record<string, RunEvent[]> = {
+      'across-none': [asked('ask', 'get-invoice')], 'across-fine': [told({ partners: partners('below') })], 'across-older': [older], 'across-refused': [told({ rows: null, together: null, code: 'bad_query' })],
+      'across-again': [told({ rows: null, together: null, code: 'not_reachable' }), told({ partners: partners('none') })], 'across-beside': [told({ partners: [...partners('none'), ...partners('beside')] })], 'across-many': [told({ partners: partners('no_number') })], 'across-hidden': [told({ partners: partners('not_counted') })],
+    }
+    for (const [id, events] of Object.entries(RUNS)) {
+      await addRun({ id, at })
+      await tell(id, events.map((event, i) => ({ key: `${id} ${i}`, at, event })))
+    }
+    const found = async (has: store.RunHas, not = false) => (await inFinance((tx) => store.findRuns(tx, { asks: [{ by: 'has', any: [has], ...(not && { not }) }], from: new Date('2026-12-20T00:00:00Z'), to: new Date('2026-12-21T00:00:00Z'), limit: 500 }))).filter((id) => id.startsWith('across-')).sort()
+    expect(await found('sources')).toEqual(Object.keys(RUNS).filter((id) => id !== 'across-none').sort())
+    expect(await found('sources', true)).toEqual(['across-none'])
+    expect(await found('sources_refused')).toEqual(['across-again', 'across-refused'])
+    expect(await found('sources_unmatched')).toEqual(['across-beside', 'across-many'])
   })
 
   test('a time is given to a hundredth, and never as shorter than it was, so that no run of the half worked longer than this', () => {

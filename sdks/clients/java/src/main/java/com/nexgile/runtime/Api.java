@@ -1813,12 +1813,13 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     * @param connections can be null
      * @param others can be null
      */
-    public record RunInfoNames(Map<String, String> workflows, Map<String, RunInfoNamesSteps> steps, Map<String, String> tools, List<String> undo, Map<String, RunInfoNamesRules> rules, Map<String, String> agents, Map<String, RunInfoNamesOthers> others) {
+    public record RunInfoNames(Map<String, String> workflows, Map<String, RunInfoNamesSteps> steps, Map<String, String> tools, List<String> undo, Map<String, RunInfoNamesRules> rules, Map<String, String> agents, Map<String, String> connections, Map<String, RunInfoNamesOthers> others) {
         static RunInfoNames of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNames(As.read(it, "workflows", As.map(As::text)), As.read(it, "steps", As.map(RunInfoNamesSteps::of)), As.read(it, "tools", As.map(As::text)), As.read(it, "undo", As.list(As::text)), As.read(it, "rules", As.map(RunInfoNamesRules::of)), As.read(it, "agents", As.map(As::text)), As.read(it, "others", As.map(RunInfoNamesOthers::of)));
+            return new RunInfoNames(As.read(it, "workflows", As.map(As::text)), As.read(it, "steps", As.map(RunInfoNamesSteps::of)), As.read(it, "tools", As.map(As::text)), As.read(it, "undo", As.list(As::text)), As.read(it, "rules", As.map(RunInfoNamesRules::of)), As.read(it, "agents", As.map(As::text)), As.read(it, "connections", As.map(As::text)), As.read(it, "others", As.map(RunInfoNamesOthers::of)));
         }
     }
 

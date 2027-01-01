@@ -9532,6 +9532,50 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "map": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "thing",
+                              "number",
+                              "link",
+                              "object"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "others": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "goesOn": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "kind",
+                          "package",
+                          "others",
+                          "goesOn"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -9540,7 +9584,8 @@
                     "schedules",
                     "bases",
                     "index",
-                    "people"
+                    "people",
+                    "map"
                   ],
                   "additionalProperties": false
                 }
@@ -234514,6 +234559,15 @@
                             "type": "string"
                           }
                         },
+                        "connections": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "others": {
                           "type": "object",
                           "propertyNames": {
@@ -246139,6 +246193,15 @@
                             "type": "string"
                           }
                         },
+                        "connections": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "others": {
                           "type": "object",
                           "propertyNames": {
@@ -247031,6 +247094,15 @@
                               }
                             },
                             "agents": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "connections": {
                               "type": "object",
                               "propertyNames": {
                                 "type": "string"
@@ -250962,6 +251034,15 @@
                           }
                         },
                         "agents": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "connections": {
                           "type": "object",
                           "propertyNames": {
                             "type": "string"
@@ -255041,6 +255122,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -258418,6 +258508,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -261768,6 +261867,15 @@
                               }
                             },
                             "agents": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "connections": {
                               "type": "object",
                               "propertyNames": {
                                 "type": "string"
@@ -266845,6 +266953,15 @@
                             "type": "string"
                           }
                         },
+                        "connections": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
                         "others": {
                           "type": "object",
                           "propertyNames": {
@@ -267682,6 +267799,15 @@
                                 "type": "string"
                               }
                             },
+                            "connections": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
                             "others": {
                               "type": "object",
                               "propertyNames": {
@@ -268501,6 +268627,15 @@
                               }
                             },
                             "agents": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "connections": {
                               "type": "object",
                               "propertyNames": {
                                 "type": "string"

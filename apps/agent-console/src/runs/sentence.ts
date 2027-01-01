@@ -26,6 +26,7 @@ import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
 import { eachOnce } from './used.ts'
+import { whyNoAnswer } from './why-no-answer.ts'
 import { type Fact, placeOf, shortened, type Words } from './words.ts'
 
 export type Tone = 'plain' | 'good' | 'waiting' | 'bad'
@@ -173,7 +174,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const number = new Intl.NumberFormat(language)
       const gave = sources.map(({ id, connection, title, rows: count, times, ms: own }) => (times === 0 ? words.t('runs.value.sourceNotAsked', { part: id, connection, title }) : words.t('runs.value.sourceGave', { part: id, connection, title, count, rows: number.format(count), time: lengthIn(language, own) })))
       const values = { systems: words.list([...new Set(sources.map(({ connection }) => words.quoted(connection)))]), count: rows ?? 0, lines: number.format(rows ?? 0) }
-      return say(rows === null ? 'bad' : 'plain', sentence(rows === null ? 'runs.story.notPutTogether' : 'runs.story.putTogether', values), fact('runs.fact.sourcesGave', gave), fact('runs.fact.took', lengthIn(language, ms)))
+      const why = event.code === null ? null : fact('runs.fact.reason', whyNoAnswer(words, event.code))
+      // it was refused before a source was asked: nothing came from any of them
+      if (sources.every(({ times }) => times === 0)) return say('bad', sentence('runs.story.noSourceAsked'), why, fact('runs.fact.took', lengthIn(language, ms)))
+      return say(rows === null ? 'bad' : 'plain', sentence(rows === null ? 'runs.story.notPutTogether' : 'runs.story.putTogether', values), fact('runs.fact.sourcesGave', gave), why, fact('runs.fact.took', lengthIn(language, ms)))
     }
     case 'other_agent.told': {
       const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }

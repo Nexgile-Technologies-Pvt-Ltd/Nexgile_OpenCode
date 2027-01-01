@@ -24,7 +24,7 @@ import { afterOf, type Arranged, arrangedBy, arrangedOf, isSameLook, ROWS_BY, wo
 import { makePath } from '../../case-tests/sets/address.ts'
 import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
 import { besideTime } from '../cards.ts'
-import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
 import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
@@ -54,6 +54,12 @@ const FILES = { path: 'runs/files', load: async () => (await withLateTexts(impor
 /** Below the charts, after a press. */
 const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'inbox.problem', 'runs.find')).RunUses }
 const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+
+/** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
+const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
+  const asked = new Set(valuesOf(filter, 'has').map((one) => one.replace(/^-/, '')))
+  return HAS.filter((one) => asked.has(one) || (one === 'score' ? cardsFor(area).includes('scores') : !(OF_SOURCES as readonly string[]).includes(one) || isHere({ feature: 'across' }, area)))
+}
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const texts = useTexts()
@@ -147,7 +153,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
-        <RunFilter filter={filter} choices={choices} has={HAS.filter((one) => one !== 'score' || cardsFor(area).includes('scores'))} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
+        <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
         <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="inline-flex min-h-9 items-center text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>

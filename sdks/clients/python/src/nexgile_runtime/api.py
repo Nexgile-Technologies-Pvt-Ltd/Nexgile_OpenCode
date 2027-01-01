@@ -1524,6 +1524,7 @@ class RunInfoNamesOthers(TypedDict):
 
 
 class _RunInfoNames(TypedDict, total=False):
+    connections: dict[str, str]
     others: dict[str, RunInfoNamesOthers]
 
 

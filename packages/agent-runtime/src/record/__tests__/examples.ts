@@ -300,6 +300,14 @@ export const EXAMPLES: readonly RunEvent[] = [
       { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 640, bytes: 52_000, readBytes: null, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
     ],
   },
+  {
+    type: 'database.put_together', v: 2, requestKey: 'ask-sales', things: ['customer'], rows: 12, ms: 420, together: { ms: 38, memoryBytes: 41_000_000 }, code: null,
+    sources: [{ id: 'p0', connection: 'warehouse', title: 'Order', tables: ['order'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 }],
+    map: [{ entry: 'thing/customer', title: 'Customer', from: '2026-12-12T09:41:00.000Z' }, { entry: 'number/turnover', title: 'Turnover', from: null }],
+    partners: [{
+      kind: 'lost', of: { connection: 'warehouse', object: 'order', title: 'Order' }, partner: { connection: 'support', object: 'account', title: 'Customer' }, link: 'order-of', rows: 8_200, without: 190, share: 2.3, level: 'beside',
+    }],
+  },
   { type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn: 1, text: 'Where is the parcel of Ada Example?', data: { number: '88213' } },
   { type: 'other_agent.answered', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', talk: 'talk-1', turn: 1, state: 'completed', text: 'Ada Example has it.', data: [{ status: 'delivered' }], files: ['Ada Example.pdf'], marks: ['speaks_of_approval'] },
   { type: 'conversation.heard', v: 1, step: 'answer', turn: 24, from: 16, summary: { number: 3, digest: '5b2402ed'.repeat(8), upTo: 12, isCorrected: true, isNew: false }, leftOut: { from: 13, to: 15 }, noSummary: 'no_connection' },

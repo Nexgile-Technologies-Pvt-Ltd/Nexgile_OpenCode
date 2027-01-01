@@ -107,6 +107,24 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
+### How an answer over several sources was made
+
+When an agent asked [several sources](questions-across.md) for one question, a card of its own stands above **What happened** (`src/runs/pages/AcrossSources.tsx`), and on the page for paper. It says how the number came about, also months later. Code makes it out of the record of the run and out of nothing else, so a release that is gone, a connection that is not there any more and an entry of the map that says something else today change nothing of it.
+
+| Part | What it says |
+| --- | --- |
+| The table | A line for each source, in the order in which they were asked: what it was asked for in the words of the map, how many rows it gave, how much it had to read, how long it took, and by how many keys of another source it was asked. The last line is the putting together, with the things and links by which the rows belong together |
+| **Statement** | What the source was sent, with a press, for whoever sees the values of the run. For everybody else the page says why it is not there |
+| The picture | The same as boxes and lines: who was asked first, and whose keys went on to whom. A screen reader hears the sentence that the table says |
+| Marks | Whether everything found its partner, and whether the person may see only some rows of a source, and whose rows they are |
+| What found no partner | For each two things that belong together, how many of how many rows, and whether the number said so or was not given because of it |
+| The entries of the map | Each thing, object, link and number on which it rests, and since when the version counts that it had then. At the top right stands the day of the newest of them |
+| No answer | Why, in one sentence, and whether any source was asked before. A question that was tried several times has a line for each time before the last one |
+
+- The card holds no row of a source, because there is none in the record. A statement can hold a value that somebody asked for, so it follows the rule for values above.
+- Of a run with more than three such questions, the first three are there at once.
+- A run of a Runtime from before shows what its record has, and says that the entries of the map were not written down then.
+
 ### Where the time went
 
 In an area with the [part](runtime.md#new-parts-of-an-area) `models`, **Agents and costs** begins with the time of the run (`src/runs/pages/RunTimes.tsx`). The Runtime works it out of the record (`packages/agent-runtime/src/runs/times.ts`), with the runs that the steps of this one have started. Every moment from the beginning to the end belongs to one part, so the numbers at the top are the whole time together.
@@ -133,7 +151,7 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 
 | Part | What it does |
 | --- | --- |
-| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: tokens, first word later than, dearer than, more thinking than, score of a judge, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), mark of a person, tag, conversation, case, what a run has (a file, a first word, thinking, a score, a wait for a person), who, what kind of start, chat program, language, workflow, package, release, [cost centre](usage.md#cost-centres), [with which of several connections](connection-choices.md) it worked, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: tokens, first word later than, dearer than, more thinking than, score of a judge, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), mark of a person, tag, conversation, case, what a run has (a file, a first word, thinking, a score, a wait for a person, and where agents may ask [several sources](questions-across.md) a question over them, one that got no answer, or an answer in which too much found no partner), who, what kind of start, chat program, language, workflow, package, release, [cost centre](usage.md#cost-centres), [with which of several connections](connection-choices.md) it worked, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
 | Several values | **Several, or all but some …** at the end of a list opens it with ticks. The runs have one of the values that are ticked, or none of them with **All but these**. Tokens, times, costs and scores take a number from and a number to. **Runs with** takes what a run has to have and what it must not have. Different filters hold all at once |
 | Six numbers above it | [Each beside the time before](#six-numbers-above-the-runs) |
 | How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
@@ -570,6 +588,8 @@ The page **Connections** (`areas/<area>/connections`) is there when the area has
 With `connections`, administrators, operators, builders and auditors see [every connection of the area](connections.md#the-page), those of the settings file included, with its kind, its state and who uses it. `connections/all/<name>` is one of them. Administrators and operators test it. Administrators also give and replace its secret, change it, copy it to another area, take it over from the settings file and remove it, with the part `settings` too. **Add a connection** (`connections/new-connection`) has a form for each kind; `connections/new-http` and `connections/new-database` lead to two of them.
 
 With the switch `questions`, the page of a database leads to **Questions in plain language** (`connections/all/<name>/questions`): what its tables mean and who sees which rows, a place to ask an agent about them, and, for administrators, a first description of what is in the database ([questions.md](questions.md#in-the-console)).
+
+Where agents may ask [several sources](questions-across.md) (the part `across`), the page of a connection also says what **of the company map** stands on it, in the packages in use: first the things, numbers, links and objects about which no question has an answer any more without this connection, then the things that lie elsewhere too and would lack a part. Beside each one stands which other connections it needs. The question before a removal says it too.
 
 **Ready connections** (`connections?list=ready`) are the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), found by their name or by a task such as "send a mail". For each of them stands what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back.
 

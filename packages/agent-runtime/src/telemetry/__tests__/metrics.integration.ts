@@ -264,3 +264,21 @@ describe('the log', () => {
     expect(logs().at(-1)).toBe('stopped')
   })
 })
+
+test('questions over several sources are counted by how they ended, with their time and the reason of a refusal (#2471)', async () => {
+  const question = async (requestKey: string, code: string | null, ms: number) => {
+    await then(0, { type: 'database.put_together', v: 1, requestKey, things: [], sources: [{ id: 'p0', connection: 'erp', title: 'Invoices of Ada', tables: ['invoice'], rows: 3, bytes: 40, readBytes: null, times: 1, keys: null, ms: 5 }], rows: code === null ? 1 : null, ms, together: code === null ? { ms: 3, memoryBytes: 1 } : null, code })
+  }
+  await question('one', null, 1500)
+  await question('two', null, 500)
+  await question('three', 'too_expensive', 20)
+  await question('four', 'too_expensive', 20)
+  await question('five', 'not_reachable', 900)
+  await counter().sendAll()
+  await sender().sendOnce()
+  const ours = { area: 'finance', package: 'refunds' }
+  expect(values('nexgile.across.questions')).toEqual(expect.arrayContaining([[{ ...ours, result: 'done' }, 2], [{ ...ours, result: 'no_answer' }, 3]]))
+  expect(values('nexgile.across.duration')).toEqual([[ours, 2]])
+  expect(values('nexgile.across.refusals')).toEqual(expect.arrayContaining([[{ ...ours, code: 'too_expensive' }, 2], [{ ...ours, code: 'not_reachable' }, 1]]))
+  expect(JSON.stringify(receiver.got)).not.toMatch(/Ada|erp/)
+})

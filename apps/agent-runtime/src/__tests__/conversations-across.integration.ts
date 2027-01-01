@@ -106,6 +106,25 @@ describe('a question over several systems', () => {
     expect(JSON.stringify(theirs)).not.toMatch(/VBAK|North/)
   })
 
+  test('is there for whoever looks after the agents, each with what their role may read; what stands on a connection is for those who look after connections', async () => {
+    const { answer } = await askedBy(ina, ORDERS_WITH_CLAIMS)
+    const [auditor, builder, admin] = await Promise.all((['auditor', 'builder', 'administrator'] as const).map((role) => lampsAsker(() => program, `Her ${role}`, [role])))
+    for (const who of [olga, auditor!, builder!, admin!]) {
+      const { status, body } = await who.ask('GET', `/runs/${answer.run}/events`)
+      expect(status).toBe(200)
+      const events = body.events.map(({ event }: any) => event)
+      const together = events.find(({ type }: any) => type === 'database.put_together')
+      expect(together.sources.map(({ connection, rows }: any) => [connection, rows > 0]).sort()).toEqual([['crm', true], ['erp', true], ['support', true]])
+      // what the answer rests on, each with the day from which this version counted
+      expect(together.map.map(({ entry }: any) => entry)).toContain('thing/customer')
+      // the talk is Ina's: what the systems were asked can hold what she has said
+      expect(JSON.stringify(events.filter(({ type }: any) => type.startsWith('database.')))).not.toMatch(/VBAK|select /)
+    }
+    for (const who of [gast, ina]) expect([(await who.ask('GET', `/runs/${answer.run}/events`)).status, (await who.ask('GET', '/connections/crm/uses')).status]).toEqual([who === ina ? 200 : 404, 403])
+    const { map } = (await admin!.ask('GET', '/connections/crm/uses')).body
+    expect(map.find(({ id, kind }: any) => kind === 'thing' && id === 'customer')).toMatchObject({ others: expect.arrayContaining(['erp']), goesOn: true })
+  })
+
   test('that names what no map has is refused before a system is asked, and the model can put it right', async () => {
     const { answer, views } = await askedBy(ina, `${ORDERS_WITH_CLAIMS} Get it wrong first`)
     expect(textOf(answer)).toContain('North')

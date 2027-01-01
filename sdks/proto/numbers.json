@@ -180,7 +180,8 @@
       "undo": [4,"list string"],
       "rules": [5,"map .Names.Rule"],
       "agents": [6,"map string"],
-      "others": [7,"map .Names.Other"]
+      "others": [7,"map .Names.Other"],
+      "connections": [8,"map string"]
     },
     "Names.Step": {
       "title": [1,"string"],

@@ -1378,6 +1378,7 @@ export interface RunInfoNames {
   undo: Array<string>
   rules: Record<string, RunInfoNamesRules>
   agents: Record<string, string>
+  connections?: Record<string, string>
   others?: Record<string, RunInfoNamesOthers>
 }
 

@@ -10,6 +10,8 @@ export interface Connected extends Omit<Listed, 'ready'> {
   ready: Ready
 }
 export type PackageUse = Answer<'connections.uses'>['packages'][number]
+/** What of the company map stands on a connection. */
+export type OfMap = Answer<'connections.uses'>['map'][number]
 
 /** Those of the area that lead to a system of the catalogue. */
 export const connectedIn = (all: readonly Listed[]): Connected[] => all.filter((one): one is Connected => one.ready !== undefined)

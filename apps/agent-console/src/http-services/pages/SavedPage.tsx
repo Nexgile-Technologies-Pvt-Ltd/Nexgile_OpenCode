@@ -25,7 +25,7 @@ import { CARD } from '../../ui/card.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Losing } from './Losing.tsx'
+import { LOSING } from '../losing.ts'
 import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
 
@@ -90,7 +90,7 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
               // what the settings file says of it holds again, so nobody loses it
               data?.isInFile
                 ? { label: t('connect.giveBack'), title: t('connect.giveBack.title', { name: visible(name) }), confirm: t('connect.giveBack.now'), more: <p className="text-label">{t('connect.giveBack.more')}</p>, said: t('connect.gaveBack', { name: visible(name) }) }
-                : { label: t('connect.remove'), title: t('connect.remove.title', { name: visible(name) }), confirm: t('connect.remove.now'), more: <Losing area={area.id} name={name} kind={data?.kind} />, said: t('connect.removed', { name: visible(name) }) }
+                : { label: t('connect.remove'), title: t('connect.remove.title', { name: visible(name) }), confirm: t('connect.remove.now'), more: <OpenPage page={LOSING} area={area.id} name={name} kind={data?.kind} />, said: t('connect.removed', { name: visible(name) }) }
             }
             onDone={() => {
               void all.refresh()

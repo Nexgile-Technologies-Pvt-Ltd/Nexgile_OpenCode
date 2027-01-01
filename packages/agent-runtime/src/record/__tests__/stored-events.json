@@ -3558,6 +3558,83 @@
       },
       "private": "AAF1dc0msWUsGU50Brr0bgW6aS6SwG7YckyuYM02lGU7+I4jdPmhMBy/LSl83N4qktO8coP+fntWRnFmkIyXVkT5Fr32W0Qwtrky/yWOWSm1lHXM5bqtZeKVFNpslOjQePfAbxSHn4e/fr9c51uiHthWX3Ksn71/6gLKHrr0VOlCzgck9ZBomV5lpZb48ZJk1mJd2lDJrFSjhf6cs36my6zXXK5aJUhOP3Euzoe1tLyCVpP9IOlo",
       "digest": "ef42c634ff3d0a9fb6e3157229d26630e74c2d6cbaa5c8b4ea12a781c3c70a0a"
+    },
+    {
+      "number": 131,
+      "key": "example-131",
+      "at": "2026-12-04T10:02:11.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.put_together",
+      "v": 2,
+      "previousDigest": "ef42c634ff3d0a9fb6e3157229d26630e74c2d6cbaa5c8b4ea12a781c3c70a0a",
+      "details": {
+        "type": "database.put_together",
+        "v": 2,
+        "requestKey": "ask-sales",
+        "things": [
+          "customer"
+        ],
+        "rows": 12,
+        "ms": 420,
+        "together": {
+          "ms": 38,
+          "memoryBytes": 41000000
+        },
+        "code": null,
+        "sources": [
+          {
+            "id": "p0",
+            "connection": "warehouse",
+            "title": "Order",
+            "tables": [
+              "order"
+            ],
+            "rows": 8200,
+            "bytes": 310000,
+            "readBytes": 24000000,
+            "times": 1,
+            "keys": null,
+            "ms": 210
+          }
+        ],
+        "map": [
+          {
+            "entry": "thing/customer",
+            "title": "Customer",
+            "from": "2026-12-12T09:41:00.000Z"
+          },
+          {
+            "entry": "number/turnover",
+            "title": "Turnover",
+            "from": null
+          }
+        ],
+        "partners": [
+          {
+            "kind": "lost",
+            "of": {
+              "connection": "warehouse",
+              "object": "order",
+              "title": "Order"
+            },
+            "partner": {
+              "connection": "support",
+              "object": "account",
+              "title": "Customer"
+            },
+            "link": "order-of",
+            "rows": 8200,
+            "without": 190,
+            "share": 2.3,
+            "level": "beside"
+          }
+        ]
+      },
+      "private": null,
+      "digest": "8a7b4a8dd11faac41227f843deb96a93c7bb27bec2ccdd69875a2106c8062b81"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { StopsOnTheMap } from '../../systems/pages/OnTheMap.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 
@@ -21,6 +22,7 @@ export function Losing({ area, name, kind }: { area: string; name: string; kind:
       <div className="space-y-2 text-label wrap-anywhere">
         {index && <p className="font-medium">{t('connect.remove.index', { base: visible(index.title) })}</p>}
         <p>{first.filter(Boolean).join(' ')}</p>
+        <StopsOnTheMap entries={known.data?.map ?? []} />
         {people > 0 && <p>{t('connect.remove.people', { count: people })}</p>}
         {bases.length > 0 && <p>{t(kind === 'document_system' ? 'connect.remove.documents' : 'connect.remove.bases', { bases: listed(bases), count: bases.length })}</p>}
         {schedules.length > 0 && <p>{t('connect.remove.schedules', { schedules: listed(schedules), count: schedules.length })}</p>}

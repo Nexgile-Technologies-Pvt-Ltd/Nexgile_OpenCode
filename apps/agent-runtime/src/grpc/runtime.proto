@@ -386,6 +386,7 @@ message Names {
   map<string, Rule> rules = 5;
   map<string, string> agents = 6;
   map<string, Other> others = 7;
+  map<string, string> connections = 8;
 
   message Step {
     string title = 1;
