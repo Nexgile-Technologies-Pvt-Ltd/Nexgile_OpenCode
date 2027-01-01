@@ -118,6 +118,18 @@ describe('what ends it on the way', () => {
       await w.w.t.admin`delete from company_map_asked`
     }
   }, 30_000)
+  test('a new model that thinks until its answer is full gets more room once, and no more than that', async () => {
+    const thinks = { isCut: true, usage: { in: 100, out: 4_000 } } as const
+    w.model.reset((got, n) => (n === 1 ? thinks : first([count()])(got, n - 1)))
+    expect((await w.ask(QUESTION)).answer?.card?.value).toBe('200')
+    expect(w.model.asked.map(({ room }) => room)).toEqual([4_000, 16_000])
+    expect(w.model.asked[1]!.talk.at(-1)).toContain('Think briefly this time')
+    await w.w.t.admin`delete from company_map_asked`
+    w.model.reset(() => thinks)
+    expect((await w.ask(QUESTION)).error).toBe('provider')
+    expect(w.model.asked.map(({ room }) => room)).toEqual([4_000, 16_000])
+    await w.w.t.admin`delete from company_map_asked`
+  })
   test('nobody has a model: the page knows before, and a question says so', async () => {
     await w.w.t.admin`update org_ai_connections set preset_id = 'nowhere' where org_id = ${w.A}`
     try {

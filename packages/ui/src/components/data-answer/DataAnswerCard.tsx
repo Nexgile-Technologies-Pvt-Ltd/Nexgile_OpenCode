@@ -57,6 +57,9 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const beside = unitBeside(unit)
+  // rows without a name are numbers of nobody knows what: an approved one is called what the company calls it
+  const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
+  const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`
   const older = card.older && olderInWords(card.older, language)
   const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
   const [many, apart] = [card.missing?.filter(isBeside) ?? [], card.says?.filter(isBesideNote) ?? []]
@@ -75,7 +78,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
           <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
             {kind === 'number' && value !== null
               ? <div className="text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}>{numberInWords(value, unit, language)}{beside !== null && ` ${beside}`}</div>
-              : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (beside ?? t('dataAnswer.rows')) : card.question}</div>}
+              : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (ofRows ?? t('dataAnswer.rows')) : card.question}</div>}
             {(time !== '' || change !== null) && <div className="text-label text-secondary wrap-anywhere" data-answer-time="">{[time, change && t(change.key, change.values)].filter(Boolean).join(' · ')}</div>}
           </div>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">

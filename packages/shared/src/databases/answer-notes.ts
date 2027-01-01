@@ -32,6 +32,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
+  { key: 'dataAnswer.says.onlyOne', is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
   { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values]) => ({ of: of!, values: values! }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
   { key: 'dataAnswer.says.partOf', is: /^What "(.+)" says about (.+) stands here only for the rows that the person who asks may see there\. For the others it is empty\.$/, read: ([, part, of]) => ({ part: part!, of: of! }) },
@@ -49,6 +50,9 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.rowsWith', is: /^The person who asks may see only some rows of "(.+)": those with (.+)\. This answer is about those rows alone\. Say so in a few words, so that nobody takes it for all of ".+"\.$/, read: ([, of, rule]) => ({ of: of!, rule: rule! }) },
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
+
+/** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
+export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
 
 /** What only an agent has to hear. */
 const FOR_AGENTS = /(?<=\.) Say (?:so|this right beside the number)\.$/;

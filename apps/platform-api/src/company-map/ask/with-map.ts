@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
+import { onlyOne } from '@nexgile/shared/databases/answer-notes'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { RowsPart } from '../../data-connections/ask.ts'
@@ -97,8 +98,10 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const made = makeAnswer({ look: checked === null ? { ...named, checkColumn: null, checkedHow: null, because: named.because ?? '' } : named, asked: sourceOf(asked, asking, isCount), checked: checked && sourceOf(checked, asking, other?.isCount === true), notes, isAgain })
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: made.problem.slice(0, 2_000) }, isForModel: true }
   const part = partOf(asked)
+  const shownOne = made.card.look?.valueColumn ?? null
+  const others = isCount || shownOne === null ? [] : asked.answer.columns.filter(({ from, title, kind }) => !('key' in from) && (kind === 'number' || kind === 'whole') && title !== shownOne).map(({ title }) => title)
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
-  const card = { ...made.card, connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
+  const card = { ...made.card, ...(others.length > 0 && { says: [onlyOne(shownOne!, others), ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer), question: asked.question, isMore: asked.answer.notes.find((note) => note.startsWith(COUNTED_MORE)) ?? null }
 }
 

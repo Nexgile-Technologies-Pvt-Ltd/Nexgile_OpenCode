@@ -16,7 +16,7 @@
  */
 import type { Message } from '@earendil-works/pi-ai'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
-import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
+import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
 import { askForAnswer, noAnswerNow } from '../../data-connections/answers.ts'
 import { ask, type RowsPart } from '../../data-connections/ask.ts'
@@ -25,7 +25,7 @@ import type { KeptNote } from '../../data-connections/notes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
 import { usualModel } from '../quality/usual-model.ts'
-import { askOnce, ChatProblem, costOfChars, messagesOf, talkOf } from '../../modules/ai-settings/cowork-models.ts'
+import { askOnce, ChatProblem, costOfChars, messagesOf, MOST_TOKENS as ROOM_TO_THINK, talkOf } from '../../modules/ai-settings/cowork-models.ts'
 import { scriptedModel } from '../../modules/ai-settings/made-up-model.ts'
 import { ownTexts } from '../../modules/message-rules/own-texts.ts'
 import { ABOUT_SIGNS, lookAtChat } from '../../modules/message-rules/quick-chat.ts'
@@ -36,7 +36,7 @@ import type { ToldMap } from '../across/told.ts'
 import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
-import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
+import { exampleOf, inNamesOfMap, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
@@ -145,6 +145,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
     id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
   })
+  const closestOf = async (sources: readonly Source[], closest: MapAskExample[]): Promise<MapAskExample[]> => (closest.some(({ kind }) => kind === 'table') ? inOrg('closest', (tx) => inNamesOfMap(tx, asker, sources, closest, now())) : closest)
   /** The question stays in the list, to be asked once more. */
   async function fail(why: Failing): Promise<void> {
     if (isHeld) {
@@ -237,7 +238,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (current.state === 'none') {
           const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, current.question, now(), q.mapAt))
           const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, current.question))
-          q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: nearest(offers), isAgain: true }) })
+          q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: await closestOf(sources, nearest(offers)), isAgain: true }) })
           return null
         }
         const plan = current.plan
@@ -358,6 +359,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfMore = false
     let isToldOfMuch = false
     let isCut = false
+    let room = MOST_TOKENS
     for (let round = 1; round <= ROUNDS; round++) {
       if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
       const purse = await throughOutage(() => holdMoney(deps, { orgId, userId }, { ...costOfChars(model, chars), priced }, signal), { forMs: OUTAGE_MS })
@@ -371,9 +373,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const isLast = round >= ROUNDS - 1 || performance.now() > lookUntil
       let answer: Awaited<ReturnType<typeof askOnce>>
       try {
-        answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, talk, desk.tools(isLast)), chars, { apiKey, signal, maxTokens: MOST_TOKENS, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
+        answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, talk, desk.tools(isLast)), chars, { apiKey, signal, maxTokens: room, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
       } catch (cause) {
         await count(usageOf(cause instanceof ChatProblem ? cause : null))
+        if (cause instanceof ChatProblem && cause.isOnlyThought && room < ROOM_TO_THINK) {
+          room = ROOM_TO_THINK
+          const briefly = 'You thought for so long that there was no room left for your answer, and nothing of it was read. Think briefly this time: take the usual meaning of the question and call one tool. When two meanings give different numbers and nothing settles which one is meant, use ask_back.'
+          talk.push({ role: 'user', content: briefly, timestamp: Date.now() })
+          chars += briefly.length
+          continue
+        }
         throw cause
       }
       await count(answer.usage)
@@ -392,7 +401,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       chars += JSON.stringify(said.content).length
       if (wanted.length === 0) {
         // what it says beside its tools is read by nobody
-        if (isToldOfTools) return finish(row, isUnsure ? { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) } : { result: 'none', reasons: [{ why: 'other', of: null }] })
+        if (isToldOfTools) return finish(row, isUnsure ? { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: await closestOf(sources, nearest(offers)) } : { result: 'none', reasons: [{ why: 'other', of: null }] })
         isToldOfTools = true
         const again = `Nobody sees what you write here. End the question with one of the tools: ${endsInWords}.`
         talk.push({ role: 'user', content: again, timestamp: Date.now() })
@@ -433,7 +442,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         talk.push({ role: 'toolResult', toolCallId: call.id, toolName: call.name, content: [{ type: 'text', text: text + last }], isError, timestamp: Date.now() })
       })
     }
-    return isUnsure ? finish(row, { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) }) : fail({ error: 'steps' })
+    return isUnsure ? finish(row, { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: await closestOf(sources, nearest(offers)) }) : fail({ error: 'steps' })
 
     /** `isLast`: nothing that it is told now is heard. A number that was counted in one way alone is given then, and the card says so. */
     async function endOf(tool: string, args: Record<string, unknown>, isLast: boolean): Promise<{ ending: Ending } | { tell: string }> {
@@ -447,7 +456,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
         if (stopped) return { ending: endingOf(stopped) }
         const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
-        return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers) } }
+        return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : await closestOf(sources, named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers)) } }
       }
       if (tool === 'ask_back') {
         const may = [chain, ...noteTexts].join('\n')

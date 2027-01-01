@@ -137,6 +137,14 @@ describe('the card', () => {
       expect([checked, plain].map((text) => [text.includes('dataAnswer.checkedNumber'), text.includes('data-answer-check="none"')])).toEqual([[true, false], [false, true]])
       expect(html({ ...made(), checkedNumber: 'turnover' })).toContain('data-answer-check="same"')
     })
+    it('says above its rows which number they are, when the page has the question already', () => {
+      const title = (more: Partial<AnswerCard>) => /data-answer-title="">([^<]*)</.exec(renderToStaticMarkup(<DataAnswerCard card={{ ...ofMap(), kind: 'rows', value: null, unit: 'EUR', checkedNumber: 'turnover', ...more }} hasTitle />))![1]
+      expect(title({})).toBe('Turnover &lt;b&gt;net&lt;/b&gt;')
+      expect(title({ unit: 'invoices' })).toBe('Turnover &lt;b&gt;net&lt;/b&gt; (invoices)')
+      expect(title({ unit: 'turnover' })).toBe('Turnover &lt;b&gt;net&lt;/b&gt;')
+      const { checkedNumber: _, ...own } = ofMap()
+      expect([title({ ...own, kind: 'rows', value: null, checkedNumber: undefined as never, unit: 'parcels' }), title({ checkedNumber: undefined as never })]).toEqual(['parcels', 'dataAnswer.rows'])
+    })
     it('a card that the app did not write says so, and nothing about how it was counted', () => {
       const text = html({ ...made(), notOurs: true })
       expect(['data-answer-not-ours', 'dataAnswer.notOurs', 'data-answer-check='].map((part) => text.includes(part))).toEqual([true, true, false])

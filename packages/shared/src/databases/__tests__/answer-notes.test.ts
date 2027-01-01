@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { isKnownNote, noteInWords, notesForReaders } from '../answer-notes.ts';
+import { isKnownNote, noteInWords, notesForReaders, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { restsInWords } from '../missing.ts';
 
@@ -17,6 +17,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Average order" has no number, because nothing is there that counts. Say so, and do not write 0.', '“Average order” has no number, because nothing is there that counts.'],
   ['"Orders for each claim" has no number in 1 of these 3 lines, because it is divided by something that is 0 there. Say so, and do not write 0.', '“Orders for each claim” has no number in 1 of 3 rows, because it is divided by something that is 0 there.'],
   ['"Claims" has no number in 12 of these 1200 lines, because one of its sources has nothing of that time yet, and that is not 0. Say so, and do not write 0.', '“Claims” has no number in 12 of 1,200 rows, because one of its systems has nothing of that time yet. That is not 0.'],
+  [onlyOne('Turnover', ['Complaints']), 'Only “Turnover” stands here. Ask for this by itself: Complaints.'],
+  [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
   ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'In none of these rows is what belongs to no "Region": "Turnover" 120.50 EUR.'],
   ['The first row of "Claims" is of 2026-11-28. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.', '“Claims” begins on Nov 28, 2026. Nothing is known of it before that day, so a part of the time is missing in this number.'],
   ['"Order" stands here only for the rows of "Orders of the North" that the person who asks may see. Say so.', '“Order” stands here only for the rows of “Orders of the North” that you may see.'],

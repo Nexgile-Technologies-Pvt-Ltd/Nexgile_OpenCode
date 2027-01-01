@@ -28,7 +28,8 @@ const turnoverOf = (region: string): string => euros(INVOICES.filter(({ customer
 const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
-  w = await acrossWorld()
+  // two tables that the map left out: an old copy of one of its things, and something else
+  w = await acrossWorld(async ({ erpShop }) => { await erpShop.admin.query(`create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); grant select on sales.old_customers, sales.carriers to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = dataEnv(app.deps)
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -78,13 +79,35 @@ describe('a question over two systems', () => {
       expect((await app.call(w.admin, 'POST', at, { decision: 'stop', revision: (await entry()).revision, note: 'Made up' })).status).toBe(200)
       onTestFinished(async () => { const { digest: seen, revision } = await entry(); expect((await app.call(w.admin, 'POST', at, { decision: 'approve', seen, revision })).status).toBe(200) })
     }
-    expect(await offered()).toEqual(['term Turnover', 'table sales.accounts', 'table sales.complaints', 'table sales.debtors'])
+    // each by the name that the map has for it, and not by that of the source
+    expect(await offered()).toEqual(['term Turnover', 'table Account', 'table Complaint', 'table Debtor'])
     // a table that the map does not have may be an old copy, and comes last
     await stops('object/account')
-    expect(await offered()).toEqual(['term Turnover', 'table sales.complaints', 'table sales.debtors', 'table sales.invoices'])
+    expect(await offered()).toEqual(['term Turnover', 'table Complaint', 'table Debtor', 'table Invoice'])
     // whoever presses on a number that is stopped would hear that there is none
     await stops('number/turnover')
-    expect(await offered()).toEqual(['table sales.complaints', 'table sales.debtors', 'table sales.invoices', 'table sales.accounts'])
+    expect(await offered()).toEqual(['table Complaint', 'table Debtor', 'table Invoice', 'table sales.accounts'])
+  })
+  test('what comes closest to a question without an answer has the names of the map too, and nothing twice', async () => {
+    const closest = async (...numbers: number[]) => {
+      model.reset(first([['cannot_answer', { reasons: [{ why: 'future' }], closest: numbers }]]))
+      return (await ask('How many customers will leave us next year?')).answer!.closest.map(({ kind, text }) => `${kind} ${text}`)
+    }
+    const offers = /WHAT CAN BE ANSWERED[\s\S]*/.exec((await closest(1), model.asked[0]!.instructions))![0]
+    const at = (table: string) => Number(new RegExp(`(\\d+)\\. the table ${table.replace('.', '\\.')} `).exec(offers)![1])
+    expect(await closest(at('sales.debtors'), at('sales.complaints'))).toEqual(['table Debtor', 'table Complaint'])
+    expect(await closest(at('sales.debtors'), at('sales.debtors'))).toEqual(['table Debtor'])
+    // nobody asks for the old copy of a thing, and what the map has no word for stays what it is called
+    expect(await closest(at('sales.old_customers'), at('sales.carriers'))).toEqual(['table Customer', 'table sales.carriers'])
+  })
+  test('two numbers in one question: the card has one of them, and says which one and what is not on it', async () => {
+    const query = 'SELECT c.region, turnover, count(DISTINCT i.customer_no) AS buyers FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region'
+    model.reset(first([withMap({ query, row: 'all', value_column: 'turnover' })]))
+    const { card } = (await ask('How much did each region buy, and how many customers were it?')).answer!
+    expect(card).toMatchObject({ kind: 'rows', checkedNumber: 'turnover', says: ['Only "Turnover" stands here. Ask for this by itself: "buyers".'] })
+    // one number says nothing of it, and neither does a name beside it
+    model.reset(first([withMap({ query: query.replace(/, count.*AS buyers/, ''), row: 'all' })]))
+    expect((await ask('How much did each region buy?')).answer!.card!.says).toBeUndefined()
   })
   test('uses the number of the company as it is, asks both with the rights of the person, and the card says both', async () => {
     model.reset(first([withMap({ unit: 'euros and more', notes: [] })]))

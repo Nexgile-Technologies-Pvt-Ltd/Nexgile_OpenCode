@@ -55,6 +55,13 @@ describe('the agent ends early, and the programs write the rest', () => {
     expect((await w.entries()).find(({ key }) => key === 'object/account')!.content.title).toBe('Company')
   }, 60_000)
 
+  test('a new model that thinks until its answer is full gets more room, and the draft goes on', async () => {
+    const run = await ran((got, n) => (n === 1 ? { isCut: true } : steps([ACCOUNTS])(got, n - 1)))
+    expect(run).toMatchObject({ state: 'done', why: null })
+    expect(w.model.asked.slice(0, 2).map(({ room }) => room)).toEqual([12_000, 16_000])
+    expect((await w.entries()).find(({ key }) => key === 'object/account')!.content.title).toBe('Company')
+  }, 60_000)
+
   test('a model that only talks, and one whose answers are cut, are told so, and end after three times', async () => {
     const talks = await ran(() => ({ text: 'I would begin with the customers.' }))
     expect(talks).toMatchObject({ state: 'done', why: 'model', drafts: EVERYTHING, asked: { model: 3 } })
