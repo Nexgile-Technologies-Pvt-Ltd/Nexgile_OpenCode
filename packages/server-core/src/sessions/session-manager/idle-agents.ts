@@ -26,6 +26,7 @@
  *
  * Part of SessionManager: functions that take `this: SessionManager` are the bodies of SessionManager methods.
  */
+import { setTimeout as pause } from 'node:timers/promises'
 import { cgroupFreeMb } from '../../services/code-graph/limits.ts'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -119,7 +120,7 @@ export interface MakeRoomOptions {
  * taken yet, so each asks for its own. A message waits while others work and their memory leaves no room for it; not one that was
  * stopped meanwhile, and not where nobody else works: waiting would free nothing.
  */
-export async function makeRoomForAgent(this: SessionManager, managed: ManagedSession, { freeMb = cgroupFreeMb, now = Date.now, sleep = ms => Bun.sleep(ms) }: MakeRoomOptions = {}): Promise<void> {
+export async function makeRoomForAgent(this: SessionManager, managed: ManagedSession, { freeMb = cgroupFreeMb, now = Date.now, sleep = pause }: MakeRoomOptions = {}): Promise<void> {
   const begun = () => (starts.get(this) ?? []).filter(at => now() - at < BOOKED_MS)
   const say = (message: string) => this.sendEvent({ type: 'status', sessionId: managed.id, message, statusType: 'waiting_for_memory' }, managed.workspace.id)
   const others = () => [...this.sessions.values()].filter(other => other !== managed && other.agent)
@@ -183,7 +184,7 @@ const lines = new WeakMap<SessionManager, InLine[]>()
  * leaves the room of a person's message free. The chat where something happened last is the first one: whoever waits sits there. At once where
  * there is room, or no limit is known. Where there is none for two minutes, the next one begins all the same.
  */
-export function whenThereIsRoom(this: SessionManager, managed: ManagedSession, begins: () => void, { freeMb = cgroupFreeMb, now = Date.now, sleep = ms => Bun.sleep(ms) }: MakeRoomOptions = {}): void {
+export function whenThereIsRoom(this: SessionManager, managed: ManagedSession, begins: () => void, { freeMb = cgroupFreeMb, now = Date.now, sleep = pause }: MakeRoomOptions = {}): void {
   const isRoom = () => bookTurn.call(this, { isJob: true, settleMs: AGENT_SETTLE_WHEN_SHORT_MS }, freeMb, now())
   const before = lines.get(this)
   if (before) {
