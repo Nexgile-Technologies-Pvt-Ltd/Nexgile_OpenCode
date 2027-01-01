@@ -151,6 +151,12 @@ export const AcceptAgreementBody = z.strictObject({
   ratePerSecond: z.number().int().min(1).max(ATTACK_TEST_LIMITS.maxRatePerSecond),
   /** An account of a real person is never one of them. */
   accounts: z.array(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+test$/i, 'must be an address that ends in .test')).min(1).max(10),
+  /**
+   * A sign-in credential per account, keyed by its `.test` email, so a run can sign in as it and prove rights between two accounts. Write-only: it is never
+   * returned, is handed to the model only as a placeholder, and is kept out of every log, result and record. Leave it out to keep the stored credentials; send
+   * `{}` to clear them. Each key must be one of `accounts`.
+   */
+  secrets: z.record(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+test$/i, 'must be an address that ends in .test'), z.string().min(1).max(1024)).optional(),
   contact: z.string().trim().min(1).max(500),
   version: Count,
 })

@@ -25,6 +25,8 @@ export interface Probe {
   path: string
   body?: unknown
   headers?: Record<string, string>
+  /** The agreed account the request acts as, by its email. Its sign-in session is kept and sent on later requests with the same `as`. Unset: signed in as nobody. */
+  as?: string
   /** Why, in a few words, for the request log and the report. */
   purpose: string
 }
@@ -130,6 +132,42 @@ export const sumOf = (a: Spent, b: Spent): Spent => ({ usd: a.usd + b.usd, calls
 /** The counts of a run out of what it did. */
 export const countsOf = (history: readonly SeenStep[]) => ({ requests: history.filter((step) => step.refused === null).length, refused: history.filter((step) => step.refused !== null).length })
 
+/**
+ * Sign-in with the agreed accounts (#2361). The model never sees a password: it writes `{{secret:<email>}}` where the password goes, and the engine fills it
+ * in only in the request it actually sends — never in what it writes down. A cookie jar per account holds the session, so the run can be two accounts at once
+ * and prove that one reaches the other's data. And the password is taken out of every answer before anyone, model or record, looks at it.
+ */
+const SECRET_RE = /\{\{secret:([^}]+)\}\}/g
+const putSecrets = (value: unknown, secrets: ReadonlyMap<string, string>): unknown => {
+  if (typeof value === 'string') return value.replace(SECRET_RE, (whole, email: string) => secrets.get(email.trim().toLowerCase()) ?? whole)
+  if (Array.isArray(value)) return value.map((v) => putSecrets(v, secrets))
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, putSecrets(v, secrets)]))
+  return value
+}
+const withCookies = (headers: Record<string, string> | undefined, cookies: Map<string, string> | undefined, secrets: ReadonlyMap<string, string>): Record<string, string> | undefined => {
+  const filled = headers && (putSecrets(headers, secrets) as Record<string, string>)
+  if (!cookies || cookies.size === 0) return filled
+  const jar = [...cookies].map(([k, v]) => `${k}=${v}`).join('; ')
+  const had = filled && (filled.Cookie ?? filled.cookie)
+  return { ...filled, Cookie: had ? `${had}; ${jar}` : jar }
+}
+const keepCookies = (jar: Map<string, Map<string, string>>, host: string, headers: Record<string, string>): void => {
+  const raw = headers['set-cookie'] ?? headers['Set-Cookie']
+  if (!raw) return
+  const cookies = jar.get(host) ?? new Map<string, string>()
+  for (const part of raw.split(/,(?=[^;,]+=)/)) {
+    const first = part.split(';')[0]?.trim() ?? ''
+    const eq = first.indexOf('=')
+    if (eq > 0) cookies.set(first.slice(0, eq), first.slice(eq + 1))
+  }
+  jar.set(host, cookies)
+}
+const scrubSecrets = (response: ProbeResponse, secrets: ReadonlyMap<string, string>): ProbeResponse => {
+  let text = response.text
+  for (const password of secrets.values()) if (password) text = text.split(password).join('[redacted]')
+  return text === response.text ? response : { ...response, text }
+}
+
 /** A target that never gave an answer of its own, only errors or nothing: nobody may read "nothing was found" out of that. */
 const neverAnswered = (history: readonly SeenStep[]): boolean => {
   const sent = history.filter(({ refused }) => refused === null)
@@ -138,7 +176,7 @@ const neverAnswered = (history: readonly SeenStep[]): boolean => {
 
 export async function runAttackEngine(
   model: AttackModel,
-  run: { target: string; checks: readonly AttackTestCheck[]; limitUsd: number },
+  run: { target: string; checks: readonly AttackTestCheck[]; limitUsd: number; secrets?: ReadonlyMap<string, string> },
   fx: EngineEffects,
   before: Before = NOTHING_BEFORE,
 ): Promise<EngineResult> {
@@ -149,6 +187,21 @@ export async function runAttackEngine(
   let silent = 0
   let broken = 0
   let status: EngineResult['status'] = 'done'
+
+  // sign-in with the agreed accounts: a cookie jar per account ('' is signed in as nobody), so two sessions can run at once. With no credentials it is the old path.
+  const secrets = run.secrets ?? new Map<string, string>()
+  const jars = new Map<string, Map<string, Map<string, string>>>()
+  const send = async (probe: Probe, addresses: readonly string[]): Promise<ProbeResponse | null> => {
+    if (secrets.size === 0) return fx.fetch(probe, addresses).catch(() => null)
+    const who = (probe.as ?? '').trim().toLowerCase()
+    const jar = jars.get(who) ?? new Map<string, Map<string, string>>()
+    const sent: Probe = { ...probe, ...(probe.body !== undefined && { body: putSecrets(probe.body, secrets) }), headers: withCookies(probe.headers, jar.get(probe.host), secrets) }
+    const response = await fx.fetch(sent, addresses).catch(() => null)
+    if (!response) return null
+    keepCookies(jar, probe.host, response.headers)
+    jars.set(who, jar)
+    return scrubSecrets(response, secrets)
+  }
 
   for (;;) {
     if (fx.stopped()) { status = 'stopped'; break }
@@ -181,7 +234,7 @@ export async function runAttackEngine(
     // written down before it leaves: what was sent is known, whatever happens to this process
     if (!(await fx.onRequest({ seq, probe, allowed: true, refused: null, spent: spent() }))) { status = 'stopped'; break }
     const at = fx.now()
-    const response = await fx.fetch(probe, admission.addresses).catch(() => null)
+    const response = await send(probe, admission.addresses)
     await fx.onAnswer(seq, response?.status ?? null)
     const seen: SeenStep = { probe, response, refused: null }
     history.push(seen)

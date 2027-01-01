@@ -18,6 +18,9 @@ export const ATTACK_TESTS_FLAG = 'cloud.attack_tests' as const
 /** The label the proof token is encrypted under, bound to its target row. */
 export const PROOF_KEY_LABEL = 'attack-test-proof'
 
+/** The label the per-account sign-in credentials of an agreement are encrypted under, bound to the target row. Write-only: never read back to a person. */
+export const ACCOUNT_KEY_LABEL = 'attack-test-account'
+
 /** How a target's address is resolved and reached, so tests and the made-up shop can stand in for the network. */
 export interface TargetReach {
   /** The addresses a host resolves to (IPv4/IPv6). Throws when it does not resolve. */

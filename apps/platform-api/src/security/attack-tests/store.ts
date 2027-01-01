@@ -175,19 +175,28 @@ export async function upsertAgreement(
     ratePerSecond: number
     accounts: string[]
     contact: string
+    /** Org-key-wrapped credentials for the accounts (write-only). Null leaves none; it is resolved by the service, which keeps the old value when the accept carries no new one. */
+    accountSecrets: Uint8Array | null
     acceptedBy: string | null
     now: Date
   },
 ): Promise<AgreementRow> {
   const [out] = await tx.named('attack_test.agreement_upsert')<AgreementRow>`
-    insert into attack_test_agreements (org_id, target_id, addresses, window_days, window_from_hour, window_to_hour, window_time_zone, rate_per_second, accounts, contact, accepted_by, accepted_at, created_at, changed_at)
-    values (${tx.orgId}, ${row.targetId}, ${row.addresses}, ${row.windowDays}, ${row.windowFromHour}, ${row.windowToHour}, ${row.windowTimeZone}, ${row.ratePerSecond}, ${row.accounts}, ${row.contact}, ${row.acceptedBy}, ${row.now}, ${row.now}, ${row.now})
+    insert into attack_test_agreements (org_id, target_id, addresses, window_days, window_from_hour, window_to_hour, window_time_zone, rate_per_second, accounts, contact, account_secrets, accepted_by, accepted_at, created_at, changed_at)
+    values (${tx.orgId}, ${row.targetId}, ${row.addresses}, ${row.windowDays}, ${row.windowFromHour}, ${row.windowToHour}, ${row.windowTimeZone}, ${row.ratePerSecond}, ${row.accounts}, ${row.contact}, ${row.accountSecrets}, ${row.acceptedBy}, ${row.now}, ${row.now}, ${row.now})
     on conflict (org_id, target_id) do update set
       addresses = excluded.addresses, window_days = excluded.window_days, window_from_hour = excluded.window_from_hour, window_to_hour = excluded.window_to_hour,
       window_time_zone = excluded.window_time_zone, rate_per_second = excluded.rate_per_second, accounts = excluded.accounts, contact = excluded.contact,
-      accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, changed_at = excluded.changed_at, version = attack_test_agreements.version + 1
+      account_secrets = excluded.account_secrets, accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, changed_at = excluded.changed_at, version = attack_test_agreements.version + 1
     returning ${agreementCols(tx)}`
   return out!
+}
+
+/** The org-key-wrapped account credentials of an agreement, for the run to decrypt. Write-only: read only here and by the run, never surfaced to a person. */
+export async function agreementSecrets(tx: OrgTx, targetId: string): Promise<Uint8Array | null> {
+  const [row] = await tx.named('attack_test.agreement_secrets')<{ account_secrets: Uint8Array | null }>`
+    select account_secrets from attack_test_agreements where org_id = ${tx.orgId} and target_id = ${targetId}`
+  return row?.account_secrets ? new Uint8Array(row.account_secrets) : null
 }
 
 const runCols = (tx: OrgTx) => tx.fragment`

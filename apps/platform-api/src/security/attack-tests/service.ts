@@ -9,7 +9,7 @@ import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.t
 import { ApiError } from '../../http/errors.ts'
 import type { FindingActor } from '../findings/types.ts'
 import type { AttackTestEnv } from './env.ts'
-import { PROOF_KEY_LABEL } from './env.ts'
+import { ACCOUNT_KEY_LABEL, PROOF_KEY_LABEL } from './env.ts'
 import { makeProofToken, type ProofResult, proofPlace, proveOwnership } from './proof.ts'
 import {
   type AgreementRow,
@@ -33,6 +33,7 @@ import {
   targetsAt,
   tokenOf,
   upsertAgreement,
+  agreementSecrets,
 } from './store.ts'
 import { ATTACK_TEST_LIMITS, type AttackTestCheck, type AttackTestRefusal } from '@nexgile/platform-client'
 
@@ -159,6 +160,8 @@ export interface AgreementInput {
   window: { days: number[]; fromHour: number; toHour: number; timeZone: string }
   ratePerSecond: number
   accounts: string[]
+  /** A credential per account the run signs in with, by email. Write-only: never returned. Undefined keeps the stored credentials; an empty map clears them. */
+  secrets?: Record<string, string>
   contact: string
   version: number
 }
@@ -179,6 +182,19 @@ export async function acceptAgreement(env: AttackTestEnv, orgId: string, id: str
       const proven = new Set((others.length > 0 ? await targetsAt(tx, others) : []).filter((one) => one.ownership === 'proven').map((one) => one.address.toLowerCase()))
       const open = others.filter((address) => !proven.has(address))
       if (open.length > 0) throw new ApiError('validation_failed', 'Each address needs a proof that it is yours. Add it as a target and prove it first.', { details: open.map((address) => ({ path: 'body.addresses', message: `${address} is not proven` })) })
+      const accounts = input.accounts.map((a) => a.trim().toLowerCase())
+      // a credential may be given only for an account the agreement names; each is kept on the platform, encrypted under the org key, and never read back
+      let withSecret = 0
+      let accountSecrets: Uint8Array | null
+      if (input.secrets === undefined) accountSecrets = await agreementSecrets(tx, id)
+      else {
+        const known = new Set(accounts)
+        const pairs = Object.entries(input.secrets).map(([email, password]) => [email.trim().toLowerCase(), password] as const).filter(([, password]) => password.length > 0)
+        const stray = pairs.filter(([email]) => !known.has(email)).map(([email]) => email)
+        if (stray.length > 0) throw new ApiError('validation_failed', 'A sign-in credential was given for an account the agreement does not name.', { details: stray.map((email) => ({ path: 'body.secrets', message: `${email} is not one of the accounts` })) })
+        withSecret = pairs.length
+        accountSecrets = pairs.length === 0 ? null : packEncrypted(await env.keys.encryptForOrg(tx, { label: ACCOUNT_KEY_LABEL, id }, JSON.stringify(Object.fromEntries(pairs))))
+      }
       const saved = await upsertAgreement(tx, {
         targetId: id,
         addresses,
@@ -187,12 +203,13 @@ export async function acceptAgreement(env: AttackTestEnv, orgId: string, id: str
         windowToHour: input.window.toHour,
         windowTimeZone: input.window.timeZone,
         ratePerSecond: input.ratePerSecond,
-        accounts: input.accounts.map((a) => a.trim().toLowerCase()),
+        accounts,
         contact: input.contact,
+        accountSecrets,
         acceptedBy: actor.userId,
         now,
       })
-      await env.audit.record({ action: 'attack_test.agreed', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { addresses: addresses.length, rate_per_second: input.ratePerSecond } }, tx)
+      await env.audit.record({ action: 'attack_test.agreed', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { addresses: addresses.length, rate_per_second: input.ratePerSecond, ...(input.secrets !== undefined && { accounts_with_sign_in: withSecret }) } }, tx)
       return saved
     },
     { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.agree' },

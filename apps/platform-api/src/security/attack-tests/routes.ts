@@ -128,7 +128,7 @@ export function attackTestHandlers(deps: AppDeps): Handlers<typeof ATTACK_TEST_R
       async handle(ctx, { params: { orgId, targetId }, body }) {
         requireRecentAuth(ctx, ATTACK_TEST_LIMITS.acceptAuthAgeSeconds)
         await mustTarget(ctx, targetId)
-        const saved = await acceptAgreement(env, orgId, targetId, { addresses: body.addresses, window: body.window, ratePerSecond: body.ratePerSecond, accounts: body.accounts, contact: body.contact, version: body.version }, actorOf(ctx))
+        const saved = await acceptAgreement(env, orgId, targetId, { addresses: body.addresses, window: body.window, ratePerSecond: body.ratePerSecond, accounts: body.accounts, ...(body.secrets !== undefined && { secrets: body.secrets }), contact: body.contact, version: body.version }, actorOf(ctx))
         return agreementJson(saved)
       },
     },
