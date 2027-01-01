@@ -5,7 +5,7 @@ import { isNever, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
-import type { CommonKey } from './things.ts'
+import { type CommonKey, namesOfKey } from './things.ts'
 import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
@@ -94,10 +94,14 @@ export class Scope {
       })
     }))
     const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')
-    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length && way.pairs.every(([mine, theirs]) => pairs.some((pair) => {
-      const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
-      return a.used === own && a.name === mine && b.used === way.other && b.name === theirs
-    })))
+    // of a thing that several sources have, the number in any of them names it
+    const named = (used: UsedTable, names: readonly string[], isKey: boolean): Array<readonly string[]> =>
+      (isKey && used.table.thing && names.length === used.table.key.length && names.every((name, at) => name === used.table.key[at]) ? [names, ...namesOfKey(used.table).filter((other) => other.length === names.length)] : [names])
+    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length
+      && named(own, way.pairs.map(([mine]) => mine), way.keys !== undefined).some((mine) => named(way.other, way.pairs.map(([, theirs]) => theirs), way.keys !== undefined).some((theirs) => mine.every((name, at) => pairs.some((pair) => {
+        const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
+        return a.used === own && a.name === name && b.used === way.other && b.name === theirs[at]
+      })))))
     if (fitting.length === 1 || (fitting.length > 1 && pairs !== null)) {
       const way = fitting[0]!
       for (const [used, name] of way.pairs.flatMap(([mine, theirs]) => [[own, mine], [way.other, theirs]] as const)) {

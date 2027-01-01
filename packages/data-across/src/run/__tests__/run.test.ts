@@ -63,6 +63,23 @@ describe('the normal way', () => {
     expect(lines(result)).toEqual([['3', '2']])
     expect(result.ok && result.notes).toEqual(['1 row of "Debtor" has a key that another row there has too, and only one row of each key counts here. Say so.'])
   })
+  test('a contact names a record of the CRM, and the contacts of both records of one customer are those of this customer', async () => {
+    const sources = await sourcesWith({ ...COMPANY, account: [...COMPANY.account, { id: 'B1', number: 'C-1' }, { id: 'B2', number: 'C-02' }], contact: [...COMPANY.contact!, { id: 'P5', account_id: 'B1', surname: 'Moser' }] })
+    const ask = async (sql: string) => lines(await runPlan(plan(sql), sources.source(), { asker }))
+    const join = 'join contact k on k.account_id = c.id'
+    expect(await ask(`select c.kunnr, count(k.id) from customer c ${join} group by 1`)).toEqual([['0000000001', '2']])
+    // the second customer has two records and no contact, and is one line all the same
+    expect(await ask(`select c.kunnr, k.surname from customer c left ${join} order by 1, 2`)).toEqual([['0000000001', 'Kern'], ['0000000001', 'Moser'], ['0000000002', null], ['0000000003', null]])
+    expect(await ask(`select c.kunnr, k.surname from customer c left ${join} and k.surname = 'Moser' order by 1`)).toEqual([['0000000001', 'Moser'], ['0000000002', null], ['0000000003', null]])
+    expect(await ask(`select c.kunnr, k.surname from customer c left ${join} and k.surname <> c.country order by 1, 2`)).toEqual([['0000000001', 'Kern'], ['0000000001', 'Moser'], ['0000000002', null], ['0000000003', null]])
+    expect(await ask('select c.kunnr from customer c where exists (select 1 from contact k where k.account_id = c.id) order by 1')).toEqual([['0000000001']])
+    expect(await ask("select c.kunnr from customer c where c.id in (select account_id from contact where surname = 'Moser')")).toEqual([['0000000001']])
+    expect(await ask('select c.kunnr from customer c where not exists (select 1 from contact k where k.account_id = c.id) order by 1')).toEqual([['0000000002'], ['0000000003']])
+    // from the contact to the customer: also through the record that does not stand for both
+    expect(await ask('select k.surname, c.country from contact k join customer c on c.id = k.account_id order by 1')).toEqual([['Kern', 'DE'], ['Moser', 'DE']])
+    // what the customer itself is called is asked for beside it, and once
+    expect(await ask(`select c.kunnr, c.region, count(k.id) from customer c left ${join} group by 1, 2`)).toEqual([['0000000001', 'North', '2'], ['0000000002', 'South', '0'], ['0000000003', null, '0']])
+  })
   test('no key from the first part: nobody else is asked, and the answer is "none" and no mistake', async () => {
     const sources = await sourcesWith({ ...COMPANY, debtor: [] })
     const made = plan('select c.kunnr, c.region, c.language from customer c')
@@ -149,6 +166,9 @@ describe('keys for the next part', () => {
     const sql = 'select c.region, count(*) from customer c group by 1'
     const known = await runPlan(plan(sql, { limits: { keys: 20 }, rowsOf: (id) => (id === 'debtor' ? 10 : 100) }), sources.source(), { asker })
     expect([lines(known), known.parts.map(({ keys, rows: count }) => [keys, count])]).toEqual([[['North', '40']], [[null, 40], [null, 40]]])
+    // 40 keys for 100 rows: that is more work for a source than its 100 rows in one go. For 400 rows it is not
+    const some = async (rows: number) => (await runPlan(plan(sql, { rowsOf: (id) => (id === 'debtor' ? 10 : rows) }), sources.source(), { asker })).parts.map(({ keys }) => keys)
+    expect([await some(100), await some(400)]).toEqual([[null, null], [null, 40]])
     const unknown = await runPlan(plan(sql, { limits: { keys: 20 }, rowsOf: () => null }), sources.source(), { asker })
     expect(unknown).toMatchObject({ ok: false, why: 'too_many_keys', part: 'p1', message: '"Debtor" gives more than 20 keys, and "Account" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.' })
   })

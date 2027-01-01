@@ -264,6 +264,33 @@ describe('tables together', () => {
     expect(said('select count(distinct o.order_no), sum(l.pieces) from order_line l join order o on l.order_no = o.order_no')).toEqual([])
     expect(said('select c.segment, sum(o.net_amount) from order o join customer c on o.customer = c.customer_no group by c.segment')).toEqual([])
   })
+
+  test('a table of names in several languages brings one row, once one language is chosen', () => {
+    const { product } = FIGURES.objects
+    const approved = { state: 'approved', owner: product!.owner, source: product!.source, valid: product!.valid }
+    const key = { object: 'product-name', fields: ['product_no'] }
+    const world = (more: object = {}) => askableOf({
+      ...FIGURES,
+      objects: { ...FIGURES.objects, 'product-name': { ...approved, title: 'Names of products', description: 'One for each language.', table: 'product_names', key: ['product_no', 'language'], fields: {
+        product_no: { type: 'string', agents_may: ['show', 'join'] }, language: { type: 'string', enum: ['D', 'E'], agents_may: ['show', 'group'] }, name: { type: 'string', agents_may: ['show', 'group'] },
+      }, questions: product!.questions } },
+      links: { ...FIGURES.links, 'product-name-product': { ...approved, title: 'is the name of', from: key, to: { object: 'product', fields: ['product_no'] }, many: 'from', ...more } },
+    } as unknown as typeof FIGURES, [...TABLES, 'product-name'], TODAY)
+    const pieces = (join: string, where = '') => said(`select n.name, sum(l.pieces) from order_line l join product p on l.product = p.product_no ${join}${where} group by 1`, world())
+    const join = 'join product_name n on n.product_no = p.product_no'
+    for (const [on, where] of [[" and n.language = 'E'", ''], ['', " where n.language = 'E'"], [" and n.language = 'E'", " where l.pieces > 1"]]) expect(pieces(join + on, where)).toEqual([])
+    expect(pieces(`left ${join} and n.language = 'E'`)).toEqual([])
+    for (const on of ['', " and n.language <> 'E'", " and n.language in ('D', 'E')", " and (n.language = 'E' or n.name = 'Lamp')", " and n.name = 'Lamp'"]) expect(pieces(join + on)[0]).toMatch(/^counted_twice: One row of l .* n has a row for each language\. Take one of them with n\.language = 'D'\.$/)
+    // the condition of another LEFT JOIN says nothing about the names: its lines stay without a partner
+    expect(said(`select n.name, sum(l.pieces) from order_line l join product p on l.product = p.product_no ${join} left join order o on l.order_no = o.order_no and n.language = 'E' group by 1`, world())[0]).toStartWith('counted_twice:')
+    expect(said(`select n.name, sum(l.pieces) from order_line l join product p on l.product = p.product_no ${join} join order o on l.order_no = o.order_no and n.language = 'E' group by 1`, world())).toEqual([])
+  })
+
+  test('the days between an order and one of its lines belong to that line', () => {
+    expect(said('select avg(days_between(o.order_day, k.closed)) from complaint k join order o on k.about_no = o.order_no')).toEqual([])
+    expect(said('select avg(days_between(o.order_day, today())) from complaint k join order o on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
+    expect(said('select avg(days_between(o.order_day, k.closed) + o.net_amount) from complaint k join order o on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
+  })
 })
 
 describe('groups and order', () => {

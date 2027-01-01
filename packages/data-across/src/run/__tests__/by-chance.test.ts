@@ -9,7 +9,7 @@ import { MadeUpSources } from './made-up-sources.ts'
 
 const QUESTIONS = Number(process.env.QUESTIONS_BY_CHANCE ?? 300)
 /** As many answers fit into one of the closed process. */
-const AT_ONCE = 1_000
+const AT_ONCE = 300
 const asker = { id: 'u-1', email: 'mia@acme.test' }
 
 describe('a question over two and three sources', () => {
@@ -54,6 +54,6 @@ describe('a question over two and three sources', () => {
       for (const one of refused.slice(0, 5)) console.log(one)
       for (const one of wrong.slice(0, 12)) console.log(one)
       expect(wrong).toEqual([])
-    }, 300_000)
+    }, Math.max(300_000, QUESTIONS * 400))
   }
 })

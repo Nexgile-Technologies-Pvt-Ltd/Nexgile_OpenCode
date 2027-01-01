@@ -49,6 +49,14 @@ describe('who is asked for what', () => {
       'First erp: Debtor.', 'Then erp: Invoice, already added up, only what belongs to Debtor.', 'At the same time crm: Account, only what belongs to Debtor.', 'At the end the rows of erp and crm are put together, and nothing of them is kept.',
     ])
   })
+  test('a large part that is asked for a few keys gives few itself, so the next one is asked for its keys too', () => {
+    const made = plan("select t.minutes, i.amount, c.region from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no left join customer c on c.kunnr = i.kunnr where t.state = 'open'")
+    expect(short(made)).toEqual({ steps: ['p0', 'p1', 'p2', 'p3'], parts: [
+      'p0 support.ticket, rows, company invoice_no minutes, where state', 'p1 erp.invoice, rows, company no kunnr amount, for p0.company+invoice_no', 'p2 erp.debtor, rows, kunnr, for p1.kunnr', 'p3 crm.account, rows, number region, for p2.kunnr_key',
+    ] })
+    // looking for a quarter of its rows is more work for a source than giving all of them
+    expect(made.parts.map(({ keys }) => keys && [keys.atMost, keys.tooMany])).toEqual([null, [50_000, 'all'], [250, 'all'], [225, 'all']])
+  })
   test('tables of one source are put together there, as today', () => {
     expect(short(plan("select i.state, t.severity, l.value from invoice_line l join invoice i on i.company = l.company and i.no = l.no join ticket t on t.company = i.company and t.invoice_no = i.no")).parts[0]).toBe('p0 erp.invoice_line+invoice, rows, company no state value, for p1.company+invoice_no')
   })

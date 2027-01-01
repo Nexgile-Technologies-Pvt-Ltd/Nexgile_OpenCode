@@ -29,7 +29,7 @@ A question is one SELECT over the names of the map, as for one source. It can na
 | Counting different things | each of them once from the source, counted at the end |
 | Order and limit | at the end. Only the first lines of a list that no other source can make shorter are chosen in the source |
 
-**Who is asked first.** The part with the fewest rows, as far as anybody knows how many there are. Its keys choose the rows of the next part: 200 customers have 200 numbers, and the ERP is asked for the invoices of these. Parts that do not wait for each other are asked at the same time. Are there no keys, the next source is not asked at all, and the answer is "none".
+**Who is asked first.** The part with the fewest rows, as far as anybody knows how many there are. Its keys choose the rows of the next part: 200 customers have 200 numbers, and the ERP is asked for the invoices of these. Are there more keys than a quarter of the rows of the next part, it is asked for all of them in one go: that is less work for its database than looking for so many. Parts that do not wait for each other are asked at the same time. Are there no keys, the next source is not asked at all, and the answer is "none".
 
 **Rows that only say which ones are meant.** "What did customers with an open complaint buy?" asks for invoices, and the complaints only choose the customers. Brought together with JOIN, a customer with three complaints would have bought everything three times, so the check refuses it. A question over several sources has a form for it:
 
@@ -42,6 +42,8 @@ WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state 
 
 **A thing is there once.** The source that leads says which customers there are. What another one says about them comes along, and a customer that only the CRM knows is none. Has a source two rows for one customer, the one that says more counts, and the answer says so. So "how many customers do we have" goes through the closed process too, unless the key of the thing is that of its table without a rule, or somebody knows that no two rows have the same one.
 
+**Every number of a thing names it.** The customer is `C-004711` in the CRM, `0000004711` in the ERP and the client 318 in Support. A link of the map to any of them leads to the whole customer, and behind ON or in `IN` each of these numbers can stand: `i.customer = c.customer_no` and `i.customer = c.number` are the same. A complaint names a client of Support, and Support may have two clients for one customer: the complaints of both are those of this customer.
+
 **What is refused before anybody is asked**, always with what to ask in its place:
 
 | Limit | Value | What somebody reads |
@@ -51,6 +53,8 @@ WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state 
 | Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
 
 300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not. The same is tried with the parts asked in a real PostgreSQL, MySQL, MariaDB, SQL Server and Oracle.
+
+The [made-up company](../../infra/dev/company/asked.ts) has 100 questions with a known answer, over a CRM, an ERP, Support, a warehouse and Salesforce. Written over the names of its map, they are 111 queries, and all of them have the answer of one database. Half of the questions have the known answer with one query. For the others the file names what keeps them from it: customers of Support without a number (they are found by name, which is the work of a `match`, still to come here), a claim with several letters, or two numbers for one customer.
 
 ## What happens
 

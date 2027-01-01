@@ -41,7 +41,9 @@ export interface KeysFrom {
     /** How these columns become the key. Null: the column is compared as it is. */
     rule: KeyReading | null
   }>
-  /** With more keys than the limit: this part is asked for all of its rows, or nobody gets an answer. */
+  /** The most keys for which this part is asked. */
+  atMost: number
+  /** With more of them: this part is asked for all of its rows, or nobody gets an answer. */
   tooMany: 'all' | 'refuse'
 }
 

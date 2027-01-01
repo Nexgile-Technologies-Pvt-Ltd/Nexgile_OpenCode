@@ -42,7 +42,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
       return {
         id: group.id, connection: group.connection, title: titleOf(group), tables: tablesOf(group),
         asks: part.asks(question, limits.rows, first?.part === group.id ? { order: first.order(part), limit: question.limit + 1 } : undefined),
-        keys: given === null ? null : lookedFor(part, from!, given, size.rows !== null ? size.rows <= limits.rows : part.mode !== 'rows'),
+        keys: given === null ? null : lookedFor(part, from!, given, size.rows, limits),
         fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made,
         once: once.filter((path) => tableOf(path) === group.id).map(fieldOf)[0] ?? null, isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
       }
@@ -107,6 +107,8 @@ function firstLines(question: CheckedQuestion, { groups, groupOf, where }: Group
   return { part: lead.id, order: (part) => question.order.map(({ isDescending }, at) => ({ by: { key: part.keyAt(keys[at]!) }, isDescending })) }
 }
 
+/** So many orders a customer may have, where nobody knows it. */
+const ROWS_OF_A_KEY = 10
 /**
  * Who is asked first, and who waits for whose keys. The smallest part begins, and each one that hangs on it gets its keys: so a table with millions of rows is asked for those that belong to a
  * few. A part that only adds something to a line (LEFT JOIN) never takes rows away from the others, so its keys are not used. Who has too many keys gives none, and then both are asked at once.
@@ -121,8 +123,10 @@ function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, lim
   const start = isFirstLines ? groups[0]! : [...core].sort((a, b) => rows(a) - rows(b) || groups.indexOf(a) - groups.indexOf(b))[0]!
   const level = new Map<Group, number>([[start, 0]])
   const keys = new Map<string, string>()
+  /** Who is asked for a few keys gives a few rows. */
+  const expected = (group: Group): number => (keys.has(group.id) ? Math.min(rows(group), ROWS_OF_A_KEY * expected(byId.get(keys.get(group.id)!)!)) : rows(group))
   for (const from of level.keys()) {
-    const hasFew = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || rows(from) <= limits.keys
+    const hasFew = isFirstLines && from === start ? true : rows(from) === Number.POSITIVE_INFINITY || expected(from) <= limits.keys
     for (const to of groups) {
       if (level.has(to) || !mayGive(from, to)) continue
       if (hasFew) keys.set(to.id, from.id)
@@ -134,9 +138,12 @@ function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, lim
   return { keys, steps: steps.filter((step) => step !== undefined) }
 }
 
-function lookedFor(part: Part, from: string, pairs: ReadonlyArray<readonly [own: string, other: string]>, hasFew: boolean): KeysFrom {
+/** Looking for a quarter of all rows, one portion of keys after the other, is more work for a source than giving all of them at once. */
+const SHARE_OF_KEYS = 0.25
+function lookedFor(part: Part, from: string, pairs: ReadonlyArray<readonly [own: string, other: string]>, rows: number | null, limits: PlanLimits): KeysFrom {
+  const canBeAll = rows === null ? part.mode !== 'rows' : rows <= limits.rows
   return {
-    part: from, tooMany: hasFew ? 'all' : 'refuse',
+    part: from, atMost: canBeAll && rows !== null ? Math.min(limits.keys, Math.ceil(rows * SHARE_OF_KEYS)) : limits.keys, tooMany: canBeAll ? 'all' : 'refuse',
     pairs: pairs.map(([own, other]) => {
       const made = part.made.find(({ field }) => field === fieldOf(own))
       return { field: fieldOf(other), columns: (made?.of ?? [fieldOf(own)]).map((name) => part.pathOfField(name)), rule: made?.rule ?? null }

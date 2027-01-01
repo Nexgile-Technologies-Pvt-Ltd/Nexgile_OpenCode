@@ -153,6 +153,8 @@ class Check {
   private readonly numbers = new Set<AskableNumber>()
   private readonly notes = new Set<string>()
   private readonly multiplied = new Set<UsedTable>()
+  /** Tables with a row for each value of this column, such as names in each language, of which the query takes all. */
+  private readonly splitBy = new Map<UsedTable, { name: string; first: string }>()
   /** The tables that only choose among the rows, and how those of each choice belong to the others. */
   private readonly choosing: Scope[] = []
   private readonly choosingBy: JoinedBy[] = []
@@ -197,6 +199,7 @@ class Check {
     const where = both(parts.filter((part) => choiceIn(part) === null).map((part) => this.attempt(() => this.rows.condition(part))).filter((one) => one !== null))
     const chosen = parts.map((part) => choiceIn(part)).filter((one) => one !== null).map((one) => this.attempt(() => this.chosen(one))).filter((one) => one !== null)
     this.fixed = this.rows.fixed = new Map([...fixedOf(this.pushed), ...fixedOf(where)])
+    this.countSeveral(tables, where)
     const isGrouped = query.isDistinct || query.groupBy.length > 0 || query.having !== null || [...query.items, ...query.orderBy].some(({ expr }) => this.isOverRows(expr))
     if (query.groupBy.length > 0) this.attempt(() => this.groupsOf(query.groupBy))
     const isOpen = query.groupBy.length === 0
@@ -255,7 +258,6 @@ class Check {
     const { table } = this.scope.add(query.from)
     const all: CheckedTable[] = [{ as: 't0', id: table.id, isOptional: false, on: null }]
     for (const join of query.joins) all.push(this.joined(join, this.scope, this.rows))
-    this.countSeveral()
     return all
   }
   private joined(join: AskedJoin, scope: Scope, rows: Rows): CheckedTable {
@@ -329,12 +331,21 @@ class Check {
   }
 
   /** The tables of which one row stands in several lines when all are brought together. */
-  private countSeveral(): void {
+  private countSeveral(tables: readonly CheckedTable[], where: Expr | null): void {
     const { used, joins } = this.scope
-    const next = (from: UsedTable): Array<{ to: UsedTable; isMany: boolean }> => [
-      ...(joins.has(from) ? [{ to: joins.get(from)!.other, isMany: joins.get(from)!.isManyOther }] : []),
-      ...[...joins].flatMap(([own, by]) => (by.other === from ? [{ to: own, isMany: by.isManyOwn }] : [])),
-    ]
+    const always = new Set([where, this.pushed, ...tables.map(({ on, isOptional }) => (on && !isOptional ? on.only : null))].flatMap(onlyOneIn))
+    // `product_name` has a row for each language. With `language = 'E'` a product has one name
+    const isMany = (to: UsedTable, own: UsedTable, by: JoinedBy): boolean => {
+      const names = new Set([...(by.keys ? [] : by.pairs.map(([mine, theirs]) => (to === own ? mine : theirs))), ...[...always, ...onlyOneIn(tables.find(({ as }) => as === own.as)?.on?.only ?? null)].filter((path) => path.startsWith(`${to.as}.`)).map((path) => path.slice(to.as.length + 1))])
+      const open = to.table.key.filter((name) => !names.has(name))
+      const field = to.table.fields[open[0]!]
+      if (open.length === 1 && to.table.key.length > 1 && field && 'enum' in field && field.enum) this.splitBy.set(to, { name: open[0]!, first: field.type === 'string' ? `'${String(field.enum[0])}'` : String(field.enum[0]) })
+      return to.table.key.length === 0 || open.length > 0
+    }
+    const next = (from: UsedTable): Array<{ to: UsedTable; isMany: boolean }> => [...joins].flatMap(([own, by]) => [
+      ...(own === from ? [{ to: by.other, isMany: by.isManyOther && isMany(by.other, own, by) }] : []),
+      ...(by.other === from ? [{ to: own, isMany: by.isManyOwn && isMany(own, own, by) }] : []),
+    ])
     const hasMany = (from: UsedTable, before: UsedTable | null): boolean => next(from).some(({ to, isMany }) => to !== before && (isMany || hasMany(to, from)))
     for (const one of used) if (hasMany(one, null)) this.multiplied.add(one)
   }
@@ -653,14 +664,20 @@ class Check {
       const isOfLine = (side: Expr) => columnsIn(side).some((path) => !this.multiplied.has(this.columnAt(path).used))
       return [...(isOfLine(value.right) ? [] : left), ...(isOfLine(value.left) ? [] : right)]
     }
+    // the days from an order to one of its parcels belong to that parcel, also when the order has several
+    if (value.kind === 'call' && value.name === 'days_between' && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
     return columnsIn(value)
   }
   private once(used: UsedTable, how: string, spot: Spot): void {
     if (!this.multiplied.has(used)) return
     const many = this.scope.used.filter((one) => one !== used && !this.multiplied.has(one)).map((one) => one.called)
-    this.fail('counted_twice', `One row of ${used.called} stands here in several lines, because it is joined with ${many.length > 0 ? many.join(' and ') : 'tables that have several rows for it'}. ${how === 'count' ? `Write count(DISTINCT ${used.called}.${used.table.key[0] ?? 'column'}).` : 'Its amounts would count several times. Ask about them in a query of their own.'}${this.choosesHelp(used, many[0])}`, spot)
+    this.fail('counted_twice', `One row of ${used.called} stands here in several lines, because it is joined with ${many.length > 0 ? many.join(' and ') : 'tables that have several rows for it'}. ${how === 'count' ? `Write count(DISTINCT ${used.called}.${used.table.key[0] ?? 'column'}).` : 'Its amounts would count several times. Ask about them in a query of their own.'}${this.splitHelp() || this.choosesHelp(used, many[0])}`, spot)
   }
 
+  /** A join with the names of the products in all languages counts each product once for each of them. */
+  private splitHelp(): string {
+    return [...this.splitBy].map(([{ called }, { name, first }]) => ` ${called} has a row for each ${name}. Take one of them with ${called}.${name} = ${first}.`).join('')
+  }
   /** "What did customers with an open complaint buy": the complaints only say which customers are meant. */
   private choosesHelp(used: UsedTable, many: string | undefined): string {
     const by = many === undefined || this.scope.askable.isAcross !== true ? undefined : this.scope.joins.get(this.scope.used.find((one) => one.called === many)!)
@@ -787,6 +804,9 @@ function fixedOf(expr: Expr | null): Map<string, string> {
   }
   return fixed
 }
+
+/** The columns that have one and the same value in every row for which this holds, of whatever type. */
+const onlyOneIn = (expr: Expr | null): string[] => (expr ? allOf(expr) : []).flatMap((part) => (part.kind === 'compare' && part.op === '==' && part.left.kind === 'reference' && part.left.reference.root === 'row' && part.right.kind === 'literal' ? [part.left.reference.path[0]!] : []))
 
 /** The same tree with other names for its columns. */
 export function withNames(expr: Expr, name: (own: string) => string): Expr {

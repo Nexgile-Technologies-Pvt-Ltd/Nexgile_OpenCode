@@ -272,7 +272,9 @@ What is refused, each time with a sentence that says what to write instead:
 - everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
 - a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
-  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out;
+  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out, and so do the days between the two,
+  `avg(days_between(order.day, parcel.arrived))`. A table with a row for each language, whose key is the number and the language, brings one row
+  once the query takes one of them: `name.language = 'E'`;
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row.
 

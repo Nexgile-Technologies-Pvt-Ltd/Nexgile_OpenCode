@@ -128,7 +128,8 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
     isObjectLink(link) && has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
       ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null }]
       : [])
-  const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse)]
+  const ofMap = Object.fromEntries([...new Set(across?.things)].flatMap((id) => { const thing = isIn(entries.things ?? {}, id); return thing && isInUse('things', id) ? [[id, thing]] : [] }))
+  const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse, ofMap, plain)]
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
     // one over a thing takes more than one source, and is no number of a single database (#2462)
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
@@ -144,12 +145,13 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
 }
 
 /** A link that somebody made for a thing comes before one that goes to its part in one source. */
-function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, AskableTable>, isInUse: InUse): AskableLink[] {
+function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, AskableTable>, isInUse: InUse, things: Readonly<Record<string, MapThing>>, plain: readonly AskableLink[]): AskableLink[] {
   const used = Object.entries(links).filter(([id]) => isInUse('links', id)).map(([, link]) => link)
-  const own = used.filter((link) => !isObjectLink(link)).flatMap((link) => thingLinks(link, tables))
   const between = ({ from, to }: AskableLink): string => [from.table, to.table].sort().join('\n')
+  const inOne = new Set(plain.map(between))
+  const own = used.filter((link) => !isObjectLink(link)).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !inOne.has(between(link)))
   const known = new Set(own.map(between))
-  return [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables)).filter((link) => !known.has(between(link)))]
+  return [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !known.has(between(link)))]
 }
 
 /** What a person sees of a table. `where: null`: every row. Null: no row at all, because none of their roles is named there. */

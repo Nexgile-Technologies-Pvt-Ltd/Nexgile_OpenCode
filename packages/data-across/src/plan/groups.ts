@@ -51,10 +51,12 @@ export function groupsOf(tables: readonly UsedTable[], question: CheckedQuestion
     const isRoot = table.choice !== null && before !== undefined && before.choice !== table.choice
     const isInside = (expr: Expr): boolean => columnsIn(expr).every((path) => [table, ...(before?.tables ?? [])].some((one) => one.as === tableOf(path)))
     // with LEFT JOIN what stands behind ON decides about the partner, so its source has to know all of it
-    const isTogether = before !== undefined && !isRoot && on!.keys === null && ![table, ...before.tables].some(isAlone) && before.connection === table.table.connection && (!isOptional || on!.only.every(isInside))
+    const isTogether = before !== undefined && !isRoot && on!.keys === null && ![table, ...before.tables].some(isAlone) && before.connection === table.table.connection && (!isOptional || table.isWith || on!.only.every(isInside))
     if (isTogether) {
-      between.push(...on!.only.filter((expr) => !isInside(expr)).map((expr) => ({ expr, choice: table.choice })))
-      before.tables.push({ ...table, on: { ...on!, only: on!.only.filter(isInside) } })
+      const [inside, outside] = [on!.only.filter(isInside), on!.only.filter((expr) => !isInside(expr))]
+      if (table.isWith && isOptional) before.only.push(...outside)
+      else between.push(...outside.map((expr) => ({ expr, choice: table.choice })))
+      before.tables.push({ ...table, ...(table.isWith && { isOptional: false }), on: { ...on!, only: inside } })
       groupOf.set(as, before)
       continue
     }

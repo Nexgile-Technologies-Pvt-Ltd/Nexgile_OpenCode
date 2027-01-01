@@ -32,6 +32,8 @@ export interface UsedTable {
   once: CommonKey | null
   /** A row counts only when each of these tables has one with the same key. */
   needs: Array<{ as: string; own: CommonKey; other: CommonKey }>
+  /** It is there together with the table of `on`, or neither of them is. That one is in the question for this alone. */
+  isWith?: true
 }
 /** Something happens to its rows before they are put together, so no other table can be put to it in its source. */
 export const isAlone = ({ once, needs }: UsedTable): boolean => once !== null || needs.length > 0
@@ -108,6 +110,15 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
     if (on === null) return [{ ...lead, isOptional: false }]
     const only = everyOf(on.only).map((one) => renamed(one, pathOf))
     const other = tableOf(on.pairs[0]![1])
+    const record = table.thing || on.keys ? null : recordOf(used.get(other)!, on.pairs.map(([, one]) => fieldOf(one)), table.connection)
+    if (record) {
+      const name = `t${free++}`
+      if (record.part.table.seen?.where) notes.add(`"${table.title}" stands here only for the rows of "${record.part.table.title}" that the person who asks may see. Say so.`)
+      return [
+        { ...plain, needs: [], own: [], as: name, table: sourceTable(record.part.table), isOptional, on: { other, pairs: [], keys: { own: record.part.key, other: leads.get(other)! }, only: [] } },
+        { ...lead, on: { other: name, pairs: on.pairs.map(([own], at) => [own, `${name}.${record.fields[at]!}`] as const), keys: null, only }, isWith: true },
+      ]
+    }
     const link = ((): { of: string; on: NonNullable<UsedTable['on']>; fields: readonly string[] } => {
       if (on.keys) {
         const [mine, theirs] = [keyIn(as, on.keys.own), keyIn(other, on.keys.other)]
@@ -147,6 +158,19 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   return { tables: sure, question: made, notes: [...notes] }
 }
 
+/**
+ * A ticket names a record of Support, and Support may have two records of one customer. The tickets of both are those of this customer, so the record is looked for beside the ticket, and not
+ * beside the customer, where one of the two stands for both. Null: the link names the customer in another way.
+ */
+function recordOf({ thing }: AskableTable, fields: readonly string[], connection: string): { part: AskablePart; fields: string[] } | null {
+  if (!thing) return null
+  const from = fields.map((field) => thing.from[field])
+  const part = thing.parts.slice(1).find(({ name }) => name === from[0]?.part)
+  if (!part || part.table.connection !== connection || from.some((one) => one?.part !== part.name)) return null
+  const names = from.map((one) => one!.field)
+  return part.table.key.length > 0 && part.table.key.every((name) => names.includes(name)) ? { part, fields: names } : null
+}
+
 function sourceTable({ id, title, place, key, fields, zone, seen, connection }: AskableTable): UsedTable['table'] {
   if (seen === undefined) throw new NoPlan('no_rights', `Nobody knows which rows of "${title}" the one who asks may see, so the question has no answer. Ask whoever looks after the map to check this source.`)
   // the check lets no question through to a table of which this person sees nothing
@@ -174,9 +198,11 @@ function inner(tables: readonly UsedTable[], { where, chosen = [] }: CheckedQues
   }
   // the one that leads and the one by which it is found are there together
   for (const { as, found } of things.values()) if (isNeeded.has(found)) isNeeded.add(as)
+  const together = tables.filter(({ isWith }) => isWith)
   // who is there needs the one by which it was found
   for (const one of [...tables].reverse()) if (one.on && (isNeeded.has(one.as) || !one.isOptional) && needsOther(one)) isNeeded.add(one.on.other)
   for (const { as, found } of things.values()) if (isNeeded.has(found)) isNeeded.add(as)
+  for (const { as, on } of together) if (isNeeded.has(on!.other)) isNeeded.add(as)
   return tables.map((one) => (one.on !== null && one.isOptional && isNeeded.has(one.as) ? { ...one, isOptional: false } : one))
 }
 

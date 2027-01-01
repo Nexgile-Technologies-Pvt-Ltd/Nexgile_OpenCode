@@ -76,12 +76,40 @@ describe('what a model is told', () => {
 describe('the links of a thing', () => {
   const linkTo = (askable: ReturnType<typeof world>, id: string) => askable.links.filter((link) => link.id === id)
   test('a link to it goes by the common key, with the rule of each side', () => {
-    expect(linkTo(world(), 'invoice-customer')).toEqual([{
+    expect(linkTo(world(), 'invoice-customer').filter(({ to }) => to.table === 'customer')).toEqual([{
       id: 'invoice-customer', from: { table: 'invoice', fields: ['customer_no'] }, to: { table: 'customer', fields: ['account_no'] }, many: 'from', when: null,
       keys: { from: { fields: ['customer_no'], rule: {} }, to: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } } },
     }])
     // two fields here, and two there
     expect(linkTo(world(), 'invoice-order-line')[0]).toMatchObject({ from: { fields: ['order_ref', 'line_ref'] }, to: { table: 'order-line', fields: ['order_no', 'line_no'] }, keys: { from: { rule: { join: '-' } }, to: { rule: { join: '-' } } } })
+  })
+  test('it goes to each object that is a part of the thing too, also where only that object has the name', () => {
+    const askable = world()
+    const parts = askable.tables.find(({ id }) => id === 'customer')!.thing!.parts
+    expect(linkTo(askable, 'invoice-customer').map(({ to, keys }) => [to.table, keys!.to])).toEqual([['customer', parts[0]!.key], ...parts.map(({ table, key }) => [table.id, key] as [string, typeof key]).sort(([a], [b]) => Object.values(COMPANY.things!.customer!.in).findIndex(({ object }) => object === a) - Object.values(COMPANY.things!.customer!.in).findIndex(({ object }) => object === b))])
+    // the thing is not to be named here at all, so neither are its parts by it
+    expect(linkTo(world({}, { ...ACROSS, things: [] }), 'invoice-customer')).toEqual([])
+    // the names of things and objects can be the same, and a question then means the object
+    const named = world({}, { ...ACROSS, things: ['customer', 'order-line'] }, [...ALL, 'order-line'])
+    expect(named.tables.find(({ id }) => id === 'order-line')!.thing).toBeUndefined()
+    expect(linkTo(named, 'invoice-order-line').map(({ to }) => to.table)).toContain('order-line')
+    // several rows of an object can be one of the thing, when its own key is another one
+    const client = { ...COMPANY.objects.client!, key: ['name'] }
+    expect(linkTo(world({ objects: { ...COMPANY.objects, client } as MapEntries['objects'] }), 'invoice-customer').map(({ to, many }) => [to.table, many]).filter(([table]) => table === 'client' || table === 'customer')).toEqual([['customer', 'from'], ['client', 'both']])
+  })
+  test('what links a part of a thing with another thing links the whole with it', () => {
+    const from = (field: string) => linkTo(world(object('account-plant', { object: 'account', fields: [field] }, { thing: 'plant' })), 'account-plant').filter(({ to }) => to.table === 'plant').map((link) => link.from)
+    expect(from('account_name')).toEqual([{ table: 'account', fields: ['account_name'] }, { table: 'customer', fields: ['name'] }])
+    // the customer has the country of another source, and that is not what the link speaks of
+    expect(from('country')).toEqual([{ table: 'account', fields: ['country'] }])
+  })
+  test('any number of a customer names the customer, whichever source it is from', () => {
+    const askable = world()
+    const ask = (on: string) => asks(`select c.name from invoice i join customer c on ${on}`, askable)
+    const first = ask('c.account_no = i.customer_no')
+    expect(first.ok).toBe(true)
+    for (const name of ['kunnr', 'ref']) { const other = ask(`i.customer_no = c.${name}`); expect([name, other.ok && { ...other.question, notes: [] }]).toEqual([name, first.ok && { ...first.question, notes: [] }]) }
+    expect(ask('c.name = i.customer_no')).toMatchObject({ ok: false, problems: [{ code: 'unknown_link' }] })
   })
   const object = (id: string, from: object, to: object, more: object = {}): Partial<MapEntries> => ({ links: { ...COMPANY.links, [id]: { ...COMPANY.links['customer-plant']!, id, from, to, many: 'from', ...more } } }) as unknown as Partial<MapEntries>
   const customers = (change: Partial<MapEntries>) => world(change, { ...ACROSS, things: ['customer'] })
