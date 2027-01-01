@@ -1,7 +1,7 @@
 id: opportunity-sellers-account
 title: is one with
 from: { object: opportunity, fields: [account_id] }
-to: { object: sellers-account, fields: [id] }
+to: { object: sellers-account, fields: [account_id] }
 many: from
 state: approved
 source: { kind: database, ref: salesforce, place: Opportunity.AccountId }
