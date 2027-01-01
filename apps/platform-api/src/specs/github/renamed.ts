@@ -18,6 +18,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { RENAMED_JOB, renamedOf, type EarlierName } from '../../modules/git/renamed.ts'
 import { renameWatches } from '../../modules/runners/watches.ts'
 import { codeIdentity } from '../rule-evidence/rows.ts'
+import { uuidArray } from '../work-items/rules.ts'
 
 /** The lines of code of one transaction. */
 const LINES_AT_ONCE = 500
@@ -113,13 +114,17 @@ interface CodeRow {
 
 /** The next `LINES_AT_ONCE` sources of code with the earlier name; how many there were. */
 async function followCode(tx: OrgTx, renamed: readonly Renamed[]): Promise<number> {
-  const rows = await tx.named('specs.renamed.code')<CodeRow>`
-    select s.source_id as "sourceId", x.name, s.path, s.line_from as "lineFrom", s.line_to as "lineTo", s.lines
-    from ${relationOf(tx, renamed)}
+  const named = tx.fragment`${relationOf(tx, renamed)}
     join spec_project_repositories c on c.org_id = ${tx.orgId} and c.git_repository_id = x.id
-    join requirement_source_code s on s.org_id = c.org_id and s.repository_id = c.id and lower(s.repository) = lower(x.was) and s.repository <> x.name
-    order by s.source_id limit ${LINES_AT_ONCE} for update of s`
-  if (rows.length === 0) return 0
+    join requirement_source_code s on s.org_id = c.org_id and s.repository_id = c.id and lower(s.repository) = lower(x.was) and s.repository <> x.name`
+  const found = await tx.named('specs.renamed.code')<{ id: string }>`select s.source_id as id from ${named} order by s.source_id limit ${LINES_AT_ONCE}`
+  if (found.length === 0) return 0
+  const ids = uuidArray(found.map((f) => f.id))
+  // the sources before their lines, as a push to the repository and "Still right" have them
+  await tx.named('specs.renamed.hold_sources')`select 1 from requirement_sources where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) order by id for no key update`
+  const rows = await tx.named('specs.renamed.code_lines')<CodeRow>`
+    select s.source_id as "sourceId", x.name, s.path, s.line_from as "lineFrom", s.line_to as "lineTo", s.lines
+    from ${named} where s.source_id = any(${ids}::uuid[]) order by s.source_id for no key update of s`
   const now = rows.map((r) => ({
     id: r.sourceId,
     name: r.name,
@@ -131,7 +136,7 @@ async function followCode(tx: OrgTx, renamed: readonly Renamed[]): Promise<numbe
   await tx.named('specs.renamed.code_identity')`
     update requirement_sources s set quote_sha256 = x.sha from jsonb_to_recordset((${{ now }}::jsonb) -> 'now') as x(id uuid, sha text)
     where s.org_id = ${tx.orgId} and s.id = x.id and s.kind = 'code' and s.quote_sha256 is not null`
-  return rows.length
+  return found.length
 }
 
 /** Does all of it for one organisation. `read` queues the read of an open pull request, in the transaction that gave its links the name. */

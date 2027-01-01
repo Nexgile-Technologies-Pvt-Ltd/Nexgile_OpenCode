@@ -113,6 +113,7 @@ import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
+import { requireProject } from '../store.ts'
 import { createSuggestion, suggestNewLines, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
@@ -1764,6 +1765,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const isScopeOn = env.flagEnabled(SCOPE_FLAG, { orgId: tx.orgId, userId: person.userId })
           // the criteria that the items are for, as the spec has them by now
           const ofPage = featureId !== null && proposal.items.some((item) => item.criteria?.length)
+          // its rules are read below: the project before the page, as for whoever moves or deletes the page (each item counts on in the project)
+          if (ofPage) await requireProject(tx, chat.projectId, { forUpdate: true })
           const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : ofPage ? await featureCriteriaNow(tx, featureId!, new Date(env.now())) : new Map<string, string>()
           refuseGoneCriteria(criteria, proposal)
           const usedCriteria = new Set<string>()

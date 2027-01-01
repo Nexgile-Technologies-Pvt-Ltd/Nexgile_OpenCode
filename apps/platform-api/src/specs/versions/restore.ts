@@ -66,7 +66,7 @@ async function readDocument(tx: OrgTx, documentId: string, lock = false): Promis
     select d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.name, d.revision::text as revision, d.lock, d.markdown, d.markdown_sha256 as sha
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and s.deleted_at is null
-    ${lock ? tx.fragment`for update of d` : tx.fragment``}`
+    ${lock ? tx.fragment`for no key update of d` : tx.fragment``}`
   const row = rows[0]
   return row ? { ...row, revision: Number(row.revision) } : null
 }
