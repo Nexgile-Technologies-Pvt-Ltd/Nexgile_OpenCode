@@ -2,6 +2,7 @@
 import { type ReactNode, useId } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -86,6 +87,7 @@ export function GuardCalls({ area }: { area: AreaOfMe }) {
             back={asked.before ? { text: t('agents.releases.newest'), go: () => go({ ...asked, before: '' }) } : null}
             on={data?.next ? { text: t('agents.releases.older'), go: () => go({ ...asked, before: data.next! }) } : null}
           />
+          {data && data.calls.length > 0 && <AreaClock timeZone={use?.timeZone} />}
         </section>
       </div>
     </Page>

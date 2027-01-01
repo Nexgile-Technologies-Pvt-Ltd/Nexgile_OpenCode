@@ -177,16 +177,16 @@ function Problems({ area, agent }: { area: AreaOfMe; agent: Agent }) {
       <ul className="space-y-2">
         {agent.problems.map((problem) => (
           <li key={problem}>
-            <Notice kind="bad" title={t(`agents.problem.${problem}`)}>
+            <Notice kind="bad" titleId={`problem-${problem}`} title={t(`agents.problem.${problem}`)}>
               <p>{t(`agents.problem.${problem}.more`)}</p>
               {problem === 'base_closed' && <ClosedBases area={area} bases={agent.closedBases ?? []} />}
               {problem === 'unknown_results' && (
-                <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+                <Link to={areaPath(area.id, 'inbox', 'unknown')} aria-describedby={`problem-${problem}`} className="font-medium underline underline-offset-2">
                   {t('agents.problem.unknown_results.go')}
                 </Link>
               )}
               {OF_ACCESS.includes(problem) && mayGiveAccess(area.roles) && (
-                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} className="font-medium underline underline-offset-2">
+                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} aria-describedby={`problem-${problem}`} className="font-medium underline underline-offset-2">
                   {t('agents.problem.goAccess')}
                 </Link>
               )}

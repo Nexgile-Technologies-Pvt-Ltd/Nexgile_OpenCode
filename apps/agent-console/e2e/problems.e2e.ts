@@ -56,6 +56,8 @@ test('a run that hangs, a connection that fails and an agent without a person: e
   // the workflow and the agent have the same account, which is one more
   for (const title of ['The key of a model connection is refused', 'Several agents use one account']) {
     const entry = noticed.getByRole('listitem').filter({ hasText: title })
+    // both say "I have seen it": whoever hears the page also hears of what
+    await expect(entry.getByRole('button', { name: 'I have seen it' })).toHaveAccessibleDescription(new RegExp(`^${title}`))
     await entry.getByRole('button', { name: 'I have seen it' }).click()
     await expect(h1(page)).toBeFocused()
     await expect(entry).toHaveCount(0)

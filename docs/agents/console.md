@@ -701,7 +701,7 @@ The Console has one voice: a box with `role="status"` that stands in it from the
 | What went wrong | A box with `role="alert"`, which is read out at once. Each refusal of the Runtime has a number of its own, so a page that asks again by itself keeps the first of the same refusals (`newsIn`): otherwise the box would be read out every few seconds, and nobody could note the number down. A dialog is opened with `openDialog`: otherwise Chromium has each box behind it read out again when the dialog closes |
 | Something is on its way, such as a file that is being checked | A `<Said isAside>` of its own, and not the one of the result. It is taken back when the result is there, and is not read out after it |
 | A list shows something else, after a search, on its next page, or after "back" | `found` of `ListForm`: "The list shows 3 entries." It does not compile without it |
-| A link with the same name as others, such as three requests for the same tool | `aria-describedby` with the line that tells them apart |
+| A link or a button with the same name as others, such as three requests for the same tool, or "Delete" in each entry of a list | `aria-describedby` with the line that tells them apart, or `of` with its id for a `ReasonDialog`. `src/ui/__tests__/which-of-them.test.ts` finds one in a list that does not say it. In a table the first cell of the row is read out anyway |
 
 `role="status"` and `aria-live` stand nowhere else: `src/__tests__/borders.test.ts` holds this.
 

@@ -74,6 +74,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           {!isMine && (
             <ReasonDialog
               label={t('changes.agree')}
+              of={`wait-${id}`}
               look="main"
               title={t('changes.agree.title', { name: nameInQuotes(texts, name) })}
               confirm={t('changes.agree.now')}
@@ -89,6 +90,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           )}
           <ReasonDialog
             label={t(isMine ? 'changes.withdraw' : 'changes.refuse')}
+            of={`wait-${id}`}
             title={t(isMine ? 'changes.withdraw.title' : 'changes.refuse.title', { name: nameInQuotes(texts, name) })}
             confirm={t(isMine ? 'changes.withdraw.now' : 'changes.refuse.now')}
             confirmLook="main"

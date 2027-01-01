@@ -2,7 +2,7 @@
 import { type Chosen, openedByFirst, openIn, rightsNeeded, rightsThere } from '@nexgile/agent-connectors/rights'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { agreePage, isInstalled, isKeyMadeThere, type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -211,14 +211,15 @@ function Installed({ as, app, own, chosen }: PropsOfWay) {
 function ServiceAccount({ as, app, own, chosen }: PropsOfWay) {
   const { t, language } = useTexts()
   const { title, from } = app.sign_in.service_account!
+  const id = useId()
   return (
     <>
       <Step as={as}>
-        {t('connections.setUp.service_account.make', { system: app.name, key: title[language] })} <PageOf app={app} page={pageThere(app, from, own)} />
+        <span id={`${id}-make`}>{t('connections.setUp.service_account.make', { system: app.name, key: title[language] })}</span> <PageOf app={app} of={`${id}-make`} page={pageThere(app, from, own)} />
       </Step>
       <Step as={as}>
         <p>
-          {t('connections.setUp.service_account.allow', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'service_account', own)} />
+          <span id={`${id}-allow`}>{t('connections.setUp.service_account.allow', { system: app.name })}</span> <PageOf app={app} of={`${id}-allow`} page={setUpPage(app, 'service_account', own)} />
         </p>
         <CopyText text={rightsNeeded(app, chosen).join(',\n')} name={t('connections.setUp.service_account.allow', { system: app.name })} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
         <Notice title={t('connections.setUp.service_account.far.title')}>{t('connections.setUp.service_account.far', { system: app.name })}</Notice>
@@ -246,12 +247,12 @@ function OfBot({ as, app, own, chosen }: PropsOfWay) {
   )
 }
 
-/** At some systems the page is one of the company's own: before anybody has said the name of the site, its address can only be shown with an example. */
-function PageOf({ app, page: { address, isExample } }: { app: AppDescription; page: PageThere }) {
+/** At some systems the page is one of the company's own: before anybody has said the name of the site, its address can only be shown with an example. `of`: the sentence that tells it apart. */
+function PageOf({ app, of, page: { address, isExample } }: { app: AppDescription; of?: string; page: PageThere }) {
   const { t } = useTexts()
   if (isExample || !address.startsWith('https://') || !URL.canParse(address)) return <>{t('connections.setUp.ownPage', { system: app.name, address })}</>
   return (
-    <a href={address} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+    <a href={address} target="_blank" rel="noreferrer" aria-describedby={of} className="underline underline-offset-2">
       {t('connections.setUp.page', { system: app.name })}
     </a>
   )

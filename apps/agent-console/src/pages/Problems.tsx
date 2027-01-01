@@ -3,7 +3,7 @@
  * person, what the Runtime has noticed, such as a connection that fails, and entries that are not as they were approved (docs/agents/console.md).
  * `problems/failed`: the runs that failed, to let many of them go on at once. `problems/rules`: what the rules for texts have found.
  */
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { pageOf, titleOf, type Trouble } from '../agents/troubles.ts'
 import { StopButton } from '../agents/pages/StopButton.tsx'
 import { maySetStops, useStops } from '../agents/pages/StopsThatHold.tsx'
@@ -189,8 +189,9 @@ function Part({ title, known: { error, refresh }, count = 0, more, children }: {
 
 const List = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-subtle rounded-lg border bg-paper">{children}</ul>
 
-const Go = ({ to, children }: { to: string; children: ReactNode }) => (
-  <Link to={to} className="font-medium underline underline-offset-2">
+/** `of`: the lines that tell it apart from others with the same words, for whoever hears the page. */
+const Go = ({ to, of, children }: { to: string; of?: string; children: ReactNode }) => (
+  <Link to={to} aria-describedby={of} className="font-medium underline underline-offset-2">
     {children}
   </Link>
 )
@@ -265,6 +266,8 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
   const { id, code, message, firstAt, lastAt, times: count, notedAt, about, severity } = trouble
   const times = useTimes(firstAt, lastAt)
+  const own = useId()
+  const of = `${own}-what ${own}-more`
   const page = pageOf(trouble)
   const isTheirs = PAGES.some((one) => one.path === page?.parts[0] && mayOpen(one, area)) && (page?.feature === undefined || isHere({ feature: page.feature }, area))
   const note = async (): Promise<void> => {
@@ -282,20 +285,20 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   }
   return (
     <li className="px-4 py-3">
-      <h3 className="font-medium break-words">
+      <h3 id={`${own}-what`} className="font-medium break-words">
         {code === 'content.rule' && about.what && about.rule ? nameOfRule(texts, { what: about.what, rule: about.rule }) : t(titleOf(code), { code })} {severity && <SeverityMark severity={severity} />}
       </h3>
       {/* the Runtime writes them in English */}
-      <p lang="en" className="my-1 text-label break-words">
+      <p id={`${own}-more`} lang="en" className="my-1 text-label break-words">
         {visible(message)}
       </p>
       <p className="text-label text-secondary">
         {t('problems.times', { count, at: times.moment(lastAt) })} {count > 1 && t('problems.first', { at: times.moment(firstAt) })} {notedAt !== null && t('problems.seenAt', { at: times.moment(notedAt) })}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label">
-        {page && isTheirs && <Go to={areaPath(area.id, ...page.parts) + (page.query !== undefined ? `?${page.query}` : page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
+        {page && isTheirs && <Go of={of} to={areaPath(area.id, ...page.parts) + (page.query !== undefined ? `?${page.query}` : page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
         {notedAt === null && mayNote(area.roles) && (
-          <Button disabled={state === 'sends'} onClick={() => void note()}>
+          <Button disabled={state === 'sends'} aria-describedby={of} onClick={() => void note()}>
             {t('problems.note')}
           </Button>
         )}

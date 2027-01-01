@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { type Setting } from '../../settings/words.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -35,6 +36,7 @@ export function OneOfCatalogue({ area, known, list, settings }: PartOfCatalogue)
           <Facts one={one} settings={settings} data={data} />
           <Results one={one} data={data} />
           {one.writes === 'writes' && <TryModels area={area} models={[one]} catalogue={data} />}
+          <AreaClock timeZone={data.timeZone} />
         </div>
       )}
     </Page>

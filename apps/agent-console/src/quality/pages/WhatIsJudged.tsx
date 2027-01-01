@@ -1,4 +1,5 @@
 /** `areas/<area>/quality/judged`: whose work is judged, by whom, how much of it and for how much money. An administrator with the part `settings` changes it. */
+import { useId } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -99,6 +100,7 @@ interface EntryProps {
 function Entry({ area, one, name, settings, choices }: EntryProps) {
   const texts = useTexts()
   const { t, language } = texts
+  const head = useId()
   const { id, money, locked, agentTitle, spentToday, fitting } = one
   const ofSettings = settings?.settings.find((other) => other.name === settingOf(id))
   const waits = settings?.proposals.some((other) => other.name === settingOf(id)) ?? false
@@ -106,7 +108,7 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
   const missing = choices.data?.agents.find((other) => keyOf(other) === keyOf(one))?.judges.filter((judge) => fitting.some((other) => other.id === judge.id)) ?? []
   return (
     <li data-entry={id} className="rounded-lg border bg-paper px-4 py-3.5">
-      <h2 className="text-label-lg font-semibold wrap-anywhere">{name}</h2>
+      <h2 id={head} className="text-label-lg font-semibold wrap-anywhere">{name}</h2>
       {agentTitle === null && <p className="text-label text-secondary">{t('quality.entry.gone')}</p>}
       <Samples one={one} />
       <p className="mt-2 text-label">{t('quality.entry.money.of', { money: dollarsIn(language, money ?? '0'), today: dollarsIn(language, spentToday) })}</p>
@@ -115,7 +117,7 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
       {waits && settings && (
         <p id={waitsId(settingOf(id))} className="mt-3 text-label">
           {t('changes.waits')}{' '}
-          <Link to={areaPath(area, 'changes')} className="underline underline-offset-2">
+          <Link to={areaPath(area, 'changes')} aria-describedby={head} className="underline underline-offset-2">
             {t('quality.toChanges')}
           </Link>
         </p>
@@ -125,15 +127,15 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
           <p>{t('quality.fitting', { count: fitting.length, names: new Intl.ListFormat(language).format(fitting.map(({ title }) => t('runs.quoted', { text: visible(title) }))) })}</p>
           {settings && ofSettings && !locked && missing.length > 0 && (
             <div className="mt-2">
-              <ChangeEntry one={one} name={name} setting={ofSettings} rest={settings} choices={choices} adding={missing} />
+              <ChangeEntry of={head} one={one} name={name} setting={ofSettings} rest={settings} choices={choices} adding={missing} />
             </div>
           )}
         </div>
       )}
       {settings && ofSettings && !locked && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <ChangeEntry one={one} name={name} setting={ofSettings} rest={settings} choices={choices} />
-          {ofSettings.from === 'console' && <TakeAway one={one} name={name} setting={ofSettings} rest={settings} />}
+          <ChangeEntry of={head} one={one} name={name} setting={ofSettings} rest={settings} choices={choices} />
+          {ofSettings.from === 'console' && <TakeAway of={head} one={one} name={name} setting={ofSettings} rest={settings} />}
         </div>
       )}
     </li>

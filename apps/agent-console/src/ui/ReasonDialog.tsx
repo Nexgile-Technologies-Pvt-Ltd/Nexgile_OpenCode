@@ -23,6 +23,8 @@ export interface ReasonDialogProps {
   label: string
   /** Its name for whoever hears the page, where several such buttons stand below each other. It begins with what stands on it. */
   named?: string
+  /** Instead of that, where the line beside it tells it apart: the id of this line, or of several. */
+  of?: string
   look?: Look
   /** The button does nothing for now: the id of the text that says why. It stays, and so do the focus on it and a dialog that is open. */
   offBecause?: string | null
@@ -66,23 +68,32 @@ export interface ReasonDialogProps {
   goesAway?: boolean | (() => HTMLElement | null)
 }
 
-export function ReasonDialog({ label, named, look, offBecause = null, confirmLook = look, isAsked = false, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
-  const [isOpen, setOpen] = useState(isAsked)
+export function ReasonDialog({ label, named, of, look, offBecause = null, confirmLook = look, isAsked = false, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
+  /** Which one is open, counted from 1. 0: none. */
+  const [opened, setOpened] = useState(isAsked ? 1 : 0)
+  /** A dialog is gone from the screen before the browser tells the page so. Whoever presses the button in between, such as with Escape and Enter at once, gets the next one. */
+  const isNext = useRef(false)
+  const show = (number: number): void => {
+    onOpen?.()
+    setOpened(number)
+  }
   const close = (): void => {
-    setOpen(false)
     onClose?.()
+    if (!isNext.current) return setOpened(0)
+    isNext.current = false
+    show(opened + 1)
   }
   const open = (): void => {
     if (mayOpen?.() === false) return
-    onOpen?.()
-    setOpen(true)
+    if (opened === 0) show(1)
+    else isNext.current = true
   }
   return (
     <>
-      <Button look={look} aria-label={named} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
+      <Button look={look} aria-label={named} aria-describedby={of} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
         {label}
       </Button>
-      {isOpen && <Asking look={confirmLook} close={close} {...rest} />}
+      {opened > 0 && <Asking key={opened} look={confirmLook} close={close} {...rest} />}
     </>
   )
 }

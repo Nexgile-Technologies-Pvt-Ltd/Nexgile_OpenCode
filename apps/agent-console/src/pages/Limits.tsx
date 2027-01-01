@@ -15,6 +15,7 @@ import { amountIn, onlyNow, partsOf, stoppedParts, subjectName, waitingIn, whenG
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -157,6 +158,7 @@ function All({ area, me, known, settings, waits = false }: Props & { known: Know
           </div>
         </div>
       )}
+      {budgets.length > 0 && <AreaClock timeZone={data?.timeZone} />}
     </Page>
   )
 }

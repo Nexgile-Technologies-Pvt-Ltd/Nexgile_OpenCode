@@ -24,6 +24,7 @@ import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } fr
 import type { OneSchedule } from '../form.ts'
 import { SCHEDULE_FORM } from '../form-page.ts'
 import { dayTime } from '../clock.ts'
+import { cityOf } from '../when.ts'
 import { nameOf, wrongWords } from '../words.ts'
 import { History } from './History.tsx'
 import { LastCalls } from './LastCalls.tsx'
@@ -163,7 +164,7 @@ function DoneNotice({ area, said: { text, done } }: { area: string; said: Said }
   return (
     <Notice kind={(run && !run.isNew) || text === 'schedules.said.gone' ? 'info' : 'good'}>
       {t(text, { title })}
-      {next && ` ${t('schedules.said.next', { at: momentIn(language, Date.parse(next)) })}`}
+      {next && ` ${t('schedules.said.next', { at: `${momentIn(language, Date.parse(next.at), next.timeZone)}, ${cityOf(next.timeZone)}` })}`}
       {run && text === 'schedules.said.wentOn' && ` ${t('schedules.said.alsoRun')}`}
       {run?.waitsFor && ` ${toldSentence(texts, run.waitsFor, { does: 'waits', isTheirs: false, moment: (at) => dayTime(texts, at, now, Intl.DateTimeFormat().resolvedOptions().timeZone) })}`}
       {run && (

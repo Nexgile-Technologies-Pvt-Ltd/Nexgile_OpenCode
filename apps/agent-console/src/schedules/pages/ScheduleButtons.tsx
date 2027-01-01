@@ -16,8 +16,8 @@ import { NotDone } from './Refused.tsx'
 export interface DoneWith {
   text: TextKey
   title: string
-  /** When it starts next, after it goes on. */
-  next?: string | null
+  /** When it starts next, after it goes on, and by whose clock: the one of the schedule, as in the list. */
+  next?: { at: string; timeZone: string } | null
   run?: Pick<Answer<'schedules.start'>, 'runId' | 'isNew' | 'waitsFor'> | null
 }
 
@@ -131,7 +131,7 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
           send={async () => {
             done.current = { text: 'schedules.said.wentOn', title }
             const { schedule: after, run } = await client('schedules.go_on', { params, body: { ...(alsoMissed && { catchUp: true }) } })
-            done.current = { ...done.current, next: after.nextAt, run }
+            done.current = { ...done.current, next: after.nextAt === null ? null : { at: after.nextAt, timeZone: after.timeZone }, run }
           }}
           hasArrived={() => !isPaused}
           failed={(failure) => <NotDone failure={failure} unsure="schedules.goOn.unsure" />}

@@ -9,9 +9,10 @@ export function isSameClock(at: number, one: string, other?: string): boolean {
   return [at, at - HALF_A_YEAR].every((moment) => shown(moment, one) === shown(moment, other))
 }
 
-export function AreaClock({ timeZone }: { timeZone: string | undefined }) {
+/** `here`: it stands in a notice, whose times are those of the area, over a page that can have others. */
+export function AreaClock({ timeZone, of = 'page' }: { timeZone: string | undefined; of?: 'page' | 'here' }) {
   const { t } = useTexts()
   const now = useNow(60_000)
   if (timeZone === undefined || isSameClock(now, timeZone)) return null
-  return <p className="mt-4 text-label text-secondary">{t('shell.areaClock', { zone: timeZone })}</p>
+  return <p className={of === 'here' ? 'mt-2 max-w-prose' : 'mt-4 text-label text-secondary'}>{t(of === 'here' ? 'shell.areaClock.here' : 'shell.areaClock', { zone: timeZone })}</p>
 }

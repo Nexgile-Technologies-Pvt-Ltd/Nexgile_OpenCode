@@ -18816,6 +18816,7 @@
   "shell.allPages": "All pages",
   "shell.area": "Area",
   "shell.areaClock": "Days and times on this page are those of {{zone}}, the time zone of this area.",
+  "shell.areaClock.here": "Days and times here are those of {{zone}}, the time zone of this area.",
   "shell.asOf": "This is from {{time}} ({{ago}}).",
   "shell.away": "The Runtime has not answered since {{time}}",
   "shell.away.more": "What you see stays, and may be old. The page asks again by itself and goes on when the Runtime is back.",

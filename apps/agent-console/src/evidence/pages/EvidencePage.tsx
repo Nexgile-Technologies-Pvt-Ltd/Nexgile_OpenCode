@@ -171,7 +171,7 @@ function Exceptions({ area, asked, time, timeZone }: ListProps) {
     <section aria-labelledby={EXCEPTIONS_ID}>
       <h2 id={EXCEPTIONS_ID} tabIndex={-1} className="mb-1 text-title">{t('evidence.exceptions.title')}</h2>
       <p className="mb-3 max-w-3xl text-label text-secondary">{t('evidence.exceptions.more')}</p>
-      <ListForm values={{ kind }} from={before} found={known.data ? { count: list.length, hasMore: known.data.next !== null, nothing } : null} send={t('runs.list.find')} onSend={(to) => go({ kind: to.kind as ExceptionKind | '', before: '' })}>
+      <ListForm of={EXCEPTIONS_ID} values={{ kind }} from={before} found={known.data ? { count: list.length, hasMore: known.data.next !== null, nothing } : null} send={t('runs.list.find')} onSend={(to) => go({ kind: to.kind as ExceptionKind | '', before: '' })}>
         <ListField label={t('evidence.kind')} className="min-w-0 basis-72 max-sm:basis-full">
           <select name="kind" className={FIELD}>
             <option value="">{t('evidence.all')}</option>

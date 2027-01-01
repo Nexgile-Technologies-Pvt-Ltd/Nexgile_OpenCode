@@ -249,6 +249,7 @@ function proofLine(t: TFunction, kind: string, what: string, count: number, exce
 function RuleRow({ rule }: { rule: StudioPeriodRule }) {
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
+  const own = useId()
   const { id, points, place, url, title, verdict, why, wanted, is_own: isOwn, question, answer, proof, areas, more_areas: more } = rule
   const wrong = areas.filter((area) => area.wrong + area.missing > 0 || area.proof.some(({ exceptions }) => (exceptions ?? 0) > 0))
   const shown = showsAll ? wrong : wrong.slice(0, AREAS_SHOWN)
@@ -271,13 +272,13 @@ function RuleRow({ rule }: { rule: StudioPeriodRule }) {
         ))}
         {shown.length > 0 && (
           <ul role="list" className="mt-1.5 flex min-w-0 flex-col gap-1.5">
-            {shown.map((area) => (
+            {shown.map((area, at) => (
               <li key={`${area.runtime} ${area.area}`} dir="auto" className="border-s-2 border-border ps-2 wrap-anywhere" data-time-area={area.area}>
-                <span className="font-medium">{t('studio.contentRules.where.runtimeArea', { name: area.runtime, area: area.area })}</span>
+                <span id={`${own}-${at}`} className="font-medium">{t('studio.contentRules.where.runtimeArea', { name: area.runtime, area: area.area })}</span>
                 {area.wrong > 0 && <span className="block">{t('studio.contentRules.sets.time.wrongDay', { dates: formatList([...area.wrong_days.slice(0, DAYS_SHOWN).map(day), ...(area.wrong > DAYS_SHOWN ? [t('studio.contentRules.sets.laws.more', { count: area.wrong - DAYS_SHOWN, number: formatNumber(area.wrong - DAYS_SHOWN) })] : [])]) })}{area.words !== null && ` ${t('studio.contentRules.sets.period.itWas', { what: area.words })}.`}</span>}
                 {area.missing > 0 && <span className="block">{t('studio.contentRules.sets.time.nobodyTold', { count: area.missing, number: formatNumber(area.missing) })}</span>}
                 {area.changed && <span className="block text-secondary">{t(area.changed.by === null ? 'studio.contentRules.sets.period.changed' : 'studio.contentRules.sets.period.changedBy', { date: formatDateTime(area.changed.at), name: area.changed.by ?? '', how: t(`studio.contentRules.sets.period.how.${area.changed.how}`) })}</span>}
-                {area.evidence !== null && <a href={area.evidence} target="_blank" rel="noopener noreferrer" className={LINK} data-time-evidence="">{t('studio.contentRules.sets.period.evidence')}</a>}
+                {area.evidence !== null && <a href={area.evidence} target="_blank" rel="noopener noreferrer" aria-describedby={`${own}-${at}`} className={LINK} data-time-evidence="">{t('studio.contentRules.sets.period.evidence')}</a>}
               </li>
             ))}
           </ul>

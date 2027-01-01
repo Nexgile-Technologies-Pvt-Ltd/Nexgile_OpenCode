@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
@@ -70,6 +71,7 @@ export function OneSecret({ area, name, back, isAlone, changed }: OneSecretProps
       }
     >
       {cards}
+      <AreaClock timeZone={one?.timeZone} />
     </Page>
   )
 }

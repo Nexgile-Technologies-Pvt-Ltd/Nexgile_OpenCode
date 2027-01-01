@@ -26,6 +26,8 @@ interface SecretTimesProps {
   mayChange: boolean
   /** When the page heard last what holds. */
   at: number | null
+  /** The id of the line that names the secret, where several stand below each other. */
+  of?: string
   refresh(): Promise<void>
 }
 /** What the person has asked for, to see after a lost answer whether it was done. */
@@ -34,7 +36,7 @@ interface Wish {
   isDone(times: SecretTimesProps['times']): boolean
 }
 
-export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, timeZone, mayChange, at, refresh }: SecretTimesProps) {
+export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, timeZone, mayChange, at, of, refresh }: SecretTimesProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const now = useNow(60_000)
@@ -94,6 +96,7 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
           {mayChange && (
             <Button
               disabled={state === 'sends'}
+              aria-describedby={of}
               onClick={() => {
                 setDraft(end === null ? '' : dayOf(end, timeZone))
                 setWas(endsAt)

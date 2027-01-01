@@ -227,8 +227,8 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           <ul className="ms-4 list-disc break-words">
             {takesNothing.map(({ base }) => (
               <li key={base}>
-                {t('agents.release.bases.takesNothing.one', { base: visible(base) })}{' '}
-                <Link to={basePath(area.id, base, 'who')} className="font-medium underline underline-offset-2">
+                <span id={`takes-nothing-${base}`}>{t('agents.release.bases.takesNothing.one', { base: visible(base) })}</span>{' '}
+                <Link to={basePath(area.id, base, 'who')} aria-describedby={`takes-nothing-${base}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.bases.takesNothing.open')}
                 </Link>
               </li>
@@ -308,9 +308,9 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           madeFor !== undefined && <li key={`${connection} other`}>{t('agents.release.accounts.other', { connection: visible(connection), system, madeFor: visible(madeFor) })}</li>,
           state !== 'ready' && (
             <li key={connection}>
-              {t(ACCOUNT_IS[state], { connection: visible(connection), system })}{' '}
+              <span id={`account-${connection}`}>{t(ACCOUNT_IS[state], { connection: visible(connection), system })}</span>{' '}
               {isHere({ feature: 'connections' }, area) && (
-                <Link to={onePath(area.id, connection, '', `releases/${release.id}`)} className="font-medium underline underline-offset-2">
+                <Link to={onePath(area.id, connection, '', `releases/${release.id}`)} aria-describedby={`account-${connection}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.accounts.open')}
                 </Link>
               )}
@@ -326,9 +326,9 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           ),
           notAllowed.length > 0 && (
             <li key={`${connection} settings`}>
-              {t('agents.release.accounts.notAllowed', { connection: visible(connection), actions: list.format(notAllowed.map(({ title }) => title[language])) })}{' '}
+              <span id={`not-allowed-${connection}`}>{t('agents.release.accounts.notAllowed', { connection: visible(connection), actions: list.format(notAllowed.map(({ title }) => title[language])) })}</span>{' '}
               {isHere({ feature: 'connections' }, area) && (
-                <Link to={onePath(area.id, connection)} className="font-medium underline underline-offset-2">
+                <Link to={onePath(area.id, connection)} aria-describedby={`not-allowed-${connection}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.accounts.open')}
                 </Link>
               )}

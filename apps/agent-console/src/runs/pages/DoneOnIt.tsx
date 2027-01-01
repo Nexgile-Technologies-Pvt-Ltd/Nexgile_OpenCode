@@ -71,7 +71,7 @@ function Act({ act: { number, act, at, by, does, on, end, code, says: said, outp
         <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-label hover:bg-fill-hover">
           <Dot tone={TONES[end]} />
           <span className="text-secondary tabular-nums">{act}</span>
-          <span className="line-clamp-2 min-w-0 flex-1 basis-48 wrap-anywhere">
+          <span id={`act-${number}`} className="line-clamp-2 min-w-0 flex-1 basis-48 wrap-anywhere">
             {isCommand ? <code className="font-mono text-mono-ui">{visible(on ?? '')}</code> : t(`workbenches.act.${does}`, { on: visible(on ?? '') })}
           </span>
           {by !== null && <span>{t('workbenches.by', { who: visible(by.name ?? t('inbox.somebody')) })}</span>}
@@ -89,8 +89,8 @@ function Act({ act: { number, act, at, by, does, on, end, code, says: said, outp
             {output && <div className="[&_pre]:bg-paper"><p className="text-secondary">{t('workbenches.output')}</p><Written title={t('workbenches.output')} text={output} role="group" /></div>}
             <p className="flex flex-wrap gap-x-4 text-secondary">
               <span>{t('workbenches.took', { time: lengthIn(language, ms) })}</span>
-              {approval !== null && <Link to={areaPath(area, 'inbox', approval)} className="underline underline-offset-2">{t('workbenches.asks.look')}</Link>}
-              {(output !== null || isLeftOut) && <Link to={runLinePath(area, run, number, 'events')} className="underline underline-offset-2">{t('workbenches.output.record')}</Link>}
+              {approval !== null && <Link to={areaPath(area, 'inbox', approval)} aria-describedby={`act-${number}`} className="underline underline-offset-2">{t('workbenches.asks.look')}</Link>}
+              {(output !== null || isLeftOut) && <Link to={runLinePath(area, run, number, 'events')} aria-describedby={`act-${number}`} className="underline underline-offset-2">{t('workbenches.output.record')}</Link>}
             </p>
           </div>
         )}

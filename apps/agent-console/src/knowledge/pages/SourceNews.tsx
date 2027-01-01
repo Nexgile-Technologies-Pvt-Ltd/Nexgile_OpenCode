@@ -208,7 +208,7 @@ function CameInList({ area, base, source, limit, level: Heading }: OfNews & { li
   useAskAgain(source.last?.number ?? 0, known.refresh)
   const { news = [] } = known.data ?? {}
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={Heading === 'h5' ? `${id} news-${source.id}` : id}>
       <Heading id={id} className="mt-1 mb-2 font-semibold">
         {t('bases.sources.news.came')}
       </Heading>

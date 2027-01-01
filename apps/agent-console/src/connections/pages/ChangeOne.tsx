@@ -1,5 +1,5 @@
 /** The form of a connection that a page has saved. Which form it is, the kind says, and of a database or a document system its system. */
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
 import { formOf, type Kind, systemIn } from '../../http-services/form.ts'
 import type { SavedPageProps } from '../../http-services/pages/SavedPage.tsx'
 import { CertificateLine } from '../../http-services/pages/Secret.tsx'
@@ -60,6 +60,7 @@ interface EachProps extends Pick<ChangeOneProps, 'at' | 'refresh'> {
 function EachByItself({ area, name, listed: { kind, secret, functionSecrets }, timeZone, at, refresh }: EachProps) {
   const { t } = useTexts()
   const { part: words } = wordsOfKind(kind)
+  const id = useId()
   // the key of a search has no name of its own
   const all = [...(secret ? [{ ...secret, name: null }] : []), ...functionSecrets]
   const kept = all.filter((one) => one.source === 'stored' && one.kept !== null)
@@ -67,8 +68,8 @@ function EachByItself({ area, name, listed: { kind, secret, functionSecrets }, t
     <ul className="space-y-2">
       {kept.map((one) => (
         <li key={one.name ?? ''}>
-          <p className="text-label font-medium wrap-anywhere">{labelIn(t, words({ name: one.name ?? 'key', isLong: kind === 'worker' }), one.name ?? 'key')}</p>
-          <SecretTimes area={area} name={name} times={one.kept!} part={one.name} timeZone={timeZone} mayChange at={at} refresh={refresh} />
+          <p id={`${id}-${one.name ?? ''}`} className="text-label font-medium wrap-anywhere">{labelIn(t, words({ name: one.name ?? 'key', isLong: kind === 'worker' }), one.name ?? 'key')}</p>
+          <SecretTimes area={area} name={name} times={one.kept!} part={one.name} timeZone={timeZone} mayChange at={at} of={`${id}-${one.name ?? ''}`} refresh={refresh} />
         </li>
       ))}
     </ul>
