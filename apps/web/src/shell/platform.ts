@@ -135,9 +135,14 @@ const notificationRoutes = async () => (await import('@nexgile/platform-client/s
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
 const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'me.notification': notificationRoutes }
 
-/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+/**
+ * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the
+ * whole table. They stand before what is there: the client takes the first beginning that fits, and `studio.` fits every route of Studio.
+ */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
-  Object.assign(ROUTES_OF, parts)
+  const before = { ...ROUTES_OF }
+  for (const start of Object.keys(before)) delete ROUTES_OF[start]
+  Object.assign(ROUTES_OF, parts, { ...before, ...parts })
 }
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */

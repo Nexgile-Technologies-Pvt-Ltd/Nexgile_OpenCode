@@ -1,10 +1,11 @@
 /**
- * Which file of schemas has a route of the Specs area (PRF, #2286).
+ * Which file of schemas has a route of the Specs area or of Studio (PRF, #2286).
  *
  * The web app's client loads the route table at the first call that needs a route the shell does not have. The whole table is 2,700
  * routes in 370 files, and making their schemas takes the browser a third of a second, which stood before the first row of every list.
- * A page calls about a dozen of them. So the build writes down where each route of the area is (`src/specs/route-parts.ts` is empty
- * in the sources), and the client loads the file of the route it calls. Whatever is not found loads the whole table, as before.
+ * A page calls about a dozen of them. So the build writes down where each route of an area is (`src/specs/route-parts.ts` and
+ * `src/studio/route-parts.ts` are empty in the sources), and the client loads the file of the route it calls. Whatever is not found loads
+ * the whole table, as before; for Studio, whose 116 files take a sixth of a second, its own table (`studio-routes.ts`).
  *
  * It is read from the schema files themselves (`export const SPECS_…_ROUTES = { 'specs.…': …`), so a new route needs nothing here.
  */
@@ -13,10 +14,17 @@ import { join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
 export const SCHEMAS_DIR = resolve(__dirname, '../../../packages/platform-client/src/schemas')
-/** The module that the build fills. */
-export const ROUTE_PARTS_MODULE = '/apps/web/src/specs/route-parts.ts'
-/** The area's own routes, and those of others that its pages call too. */
-export const AREA_STARTS = ['specs.', 'handover.', 'orgs.members.', 'ai.policy.', 'repositories.', 'ticketStarts.', 'objects.'] as const
+export interface RoutePartsArea {
+  /** The module that the build fills, and what it exports. */
+  module: string
+  name: string
+  /** The area's own routes, and those of others that its pages call too. */
+  starts: readonly string[]
+}
+export const ROUTE_PARTS_AREAS: readonly RoutePartsArea[] = [
+  { module: '/apps/web/src/specs/route-parts.ts', name: 'SPECS_ROUTE_PARTS', starts: ['specs.', 'handover.', 'orgs.members.', 'ai.policy.', 'repositories.', 'ticketStarts.', 'objects.'] },
+  { module: '/apps/web/src/studio/route-parts.ts', name: 'STUDIO_ROUTE_PARTS', starts: ['studio.', 'studioLink.', 'me.given.', 'me.hosted.', 'me.trials.', 'me.tryPlace.', 'orgs.members.', 'orgs.timeZone.', 'repositories.'] },
+]
 
 /** Where a route is: its file without the ending, and the name of the table in it. */
 export interface RoutePlace {
@@ -25,7 +33,7 @@ export interface RoutePlace {
 }
 
 /** The routes whose ids begin with one of `starts`, each with its place. A route that stands in two tables counts for the one with fewer routes. */
-export function routePlaces(files: ReadonlyMap<string, string>, starts: readonly string[] = AREA_STARTS): Map<string, RoutePlace> {
+export function routePlaces(files: ReadonlyMap<string, string>, starts: readonly string[]): Map<string, RoutePlace> {
   const found = new Map<string, RoutePlace & { size: number }>()
   for (const [file, code] of files) {
     for (const [, table, body] of code.matchAll(/^export const (\w+_ROUTES) = \{\n([\s\S]*?)^\}(?: as const)?(?: satisfies .+)?$/gm)) {
@@ -56,12 +64,12 @@ export function routeStarts(places: ReadonlyMap<string, RoutePlace>): Array<[sta
   return [...starts].sort(([a], [b]) => b.length - a.length || (a < b ? -1 : 1))
 }
 
-export function routePartsCode(starts: ReadonlyArray<[string, RoutePlace]>): string {
+export function routePartsCode(name: string, starts: ReadonlyArray<[string, RoutePlace]>): string {
   const tables = [...new Map(starts.map(([, place]) => [`${place.file}#${place.table}`, place])).entries()]
   const names = new Map(tables.map(([key], at) => [key, `p${at}`]))
   return [
     ...tables.map(([key, { file, table }]) => `const ${names.get(key)} = async () => (await import('@nexgile/platform-client/schemas/${file}')).${table}`),
-    'export const SPECS_ROUTE_PARTS = {',
+    `export const ${name} = {`,
     ...starts.map(([start, { file, table }]) => `  ${JSON.stringify(start)}: ${names.get(`${file}#${table}`)},`),
     '}',
     '',
@@ -70,14 +78,16 @@ export function routePartsCode(starts: ReadonlyArray<[string, RoutePlace]>): str
 
 export const schemaFiles = (): Map<string, string> => new Map(readdirSync(SCHEMAS_DIR).filter((name) => name.endsWith('.ts')).map((name) => [name, readFileSync(join(SCHEMAS_DIR, name), 'utf8')]))
 
-/** Fills `src/specs/route-parts.ts`. */
+/** Fills the modules of the areas. */
 export const webRouteParts = (): Plugin => ({
   name: 'nexgile-web-route-parts',
   enforce: 'pre',
   transform(_code, id) {
-    if (!id.replaceAll('\\', '/').split('?')[0]!.endsWith(ROUTE_PARTS_MODULE)) return null
+    const file = id.replaceAll('\\', '/').split('?')[0]!
+    const area = ROUTE_PARTS_AREAS.find(({ module }) => file.endsWith(module))
+    if (!area) return null
     const files = schemaFiles()
     for (const name of files.keys()) this.addWatchFile(join(SCHEMAS_DIR, name))
-    return { code: routePartsCode(routeStarts(routePlaces(files))), map: null }
+    return { code: routePartsCode(area.name, routeStarts(routePlaces(files, area.starts))), map: null }
   },
 })

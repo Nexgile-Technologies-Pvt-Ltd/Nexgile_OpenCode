@@ -15,17 +15,22 @@ import { useFlagOffByDefault } from '../shell/flags'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { addRouteParts } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
 import { useGap } from './gaps'
 import { useKeptPlaces } from './kept-place'
 import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath, type StudioRoute } from './paths'
+import { STUDIO_ROUTE_PARTS } from './route-parts'
 import StudioHomePage from './StudioHomePage'
 
 /** They stand at addresses of their own and need the strings of this area. */
 export { ImproveLinkPage } from './improve/ImproveLinkPage'
 export { TryLinkPage } from './try/TryLinkPage'
+
+// before the first call of one
+addRouteParts(STUDIO_ROUTE_PARTS)
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const StudioStartPage = lazy(() => import('./start/StudioStartPage'))

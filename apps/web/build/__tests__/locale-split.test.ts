@@ -163,7 +163,7 @@ describe('shellModules', () => {
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
     expect(SPECS_BOUNDARIES).toContain('/apps/web/src/specs/routes.tsx')
-    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/parts/PartsPage.tsx', '/apps/web/src/studio/mail-designs/DesignsPage.tsx'])
+    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/project/ProjectPage.tsx', '/apps/web/src/studio/parts/PartsPage.tsx', '/apps/web/src/studio/mail-designs/DesignsPage.tsx'])
     const withStudio = new Map<string, GraphModule>([
       ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
       ['/repo/apps/web/src/studio/routes.tsx', { importedIds: ['/repo/apps/web/src/studio/home.tsx'], dynamicallyImportedIds: [] }],
@@ -194,9 +194,11 @@ describe('shellModules', () => {
     expect(without).toEqual([])
   })
 
-  test('the pages of Studio among the settings are boundaries and are loaded with the strings of Studio', () => {
-    const [routes, ...pages] = STUDIO_BOUNDARIES
+  test('the page of a project and the pages of Studio among the settings are boundaries and are loaded with the strings of Studio', () => {
+    const [routes, project, ...pages] = STUDIO_BOUNDARIES
     expect(routes).toBe('/apps/web/src/studio/routes.tsx')
+    expect(project).toBe('/apps/web/src/studio/project/ProjectPage.tsx')
+    expect(readFileSync(resolve(import.meta.dir, '../../src/shell/routes.tsx'), 'utf8')).toContain("withStudioStrings(i18n, () => import('../studio/project/ProjectPage'))")
     const settings = readFileSync(resolve(import.meta.dir, '../../src/settings/pages/index.ts'), 'utf8')
     const loads = [...settings.matchAll(/withStudioStrings\(i18n, \(\) => import\('\.\.\/\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual(pages)

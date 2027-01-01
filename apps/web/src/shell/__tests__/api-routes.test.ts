@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SPECS_MENU_ROUTES } from '@nexgile/platform-client'
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
+import { STUDIO_PROGRESS_ROUTES } from '@nexgile/platform-client/schemas/studio-progress'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
 import { SHELL_API_ROUTES } from '../api-routes'
 import { addRouteParts, createWebPlatformClient } from '../platform'
@@ -121,6 +122,15 @@ describe('the routes the shell starts with', () => {
     // neither was in it, so the whole table came; it holds what the part brought
     expect(Object.keys(client.routes)).toHaveLength(Object.keys(ROUTES).length)
     expect(client.routes['specs.projects.menuCounts']).toBe(SPECS_MENU_ROUTES['specs.projects.menuCounts'])
+  })
+
+  test('a part whose beginning is longer stands before one that was there: a page of Studio loads one file and not all of Studio', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    addRouteParts({ 'studio.progress.': async () => STUDIO_PROGRESS_ROUTES })
+    const [id] = Object.keys(STUDIO_PROGRESS_ROUTES).filter((one) => one.startsWith('studio.progress.'))
+    await client.call(id as 'me.get', {} as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(STUDIO_PROGRESS_ROUTES)])].toSorted())
   })
 
   test('the questions of the bell load their routes alone', async () => {

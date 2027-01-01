@@ -81,9 +81,10 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
   '/apps/web/src/dev/PiecesPage.tsx',
 ]
-/** The Studio area (STU-1), and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
+/** The Studio area (STU-1), the page of a project, which comes with it, and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
 export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/routes.tsx',
+  '/apps/web/src/studio/project/ProjectPage.tsx',
   '/apps/web/src/studio/parts/PartsPage.tsx',
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]

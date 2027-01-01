@@ -30,7 +30,7 @@ import { installCspReporter } from './security/csp-reporter'
 import { matchShellRoute } from './shell/router'
 import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
-import { startSpecsCode } from './shell/routes'
+import { startAreaCode } from './shell/routes'
 import { installFocusClear } from '@nexgile/ui/focus-clear'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
@@ -118,7 +118,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSeldomStyles)
 
-if (!showsUnsupportedPage(missing, continuedAnyway())) startSpecsCode(window.location.pathname)
+if (!showsUnsupportedPage(missing, continuedAnyway())) startAreaCode(window.location.pathname)
 else webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))
 
