@@ -25,6 +25,8 @@ interface Entry extends Known<unknown> {
   open: number
   /** When the last one was asked, in the time of the browser, as long as it has no answer. */
   askedAt: number
+  /** How long the last one waits for its answer, for one that takes longer than others. */
+  timeoutMs: number | undefined
   /** Ends when the last question has its answer, or none comes. */
   last: Promise<void>
   /** Asks the same once more. */
@@ -87,11 +89,11 @@ export class Answers {
 
   /**
    * The answer is on its way, and nothing was changed here since somebody asked: another part of the same page waits for that one and does not ask again. `withinMs`: asked no longer
-   * ago than that.
+   * ago than that. `timeoutMs`: of an answer that takes longer than others. One that gives up sooner does not do for it.
    */
-  isComing(key: string, withinMs = Infinity): boolean {
-    const askedAt = this.entries.get(key)?.askedAt ?? -Infinity
-    return askedAt > this.changedAt && this.now() - askedAt <= withinMs
+  isComing(key: string, withinMs = Infinity, timeoutMs = 0): boolean {
+    const { askedAt = -Infinity, timeoutMs: waits = 0 } = this.entries.get(key) ?? {}
+    return askedAt > this.changedAt && this.now() - askedAt <= withinMs && waits >= timeoutMs
   }
 
   /**
@@ -145,6 +147,7 @@ export class Answers {
     const question = ++entry.question
     entry.open++
     entry.askedAt = this.now()
+    entry.timeoutMs = timeoutMs
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
@@ -168,7 +171,7 @@ export class Answers {
       if (this.entries.size < KEPT) break
       if (listeners.size === 0) this.entries.delete(old)
     }
-    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, last: Promise.resolve(), again: () => Promise.resolve(), shown: NOTHING }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, timeoutMs: undefined, last: Promise.resolve(), again: () => Promise.resolve(), shown: NOTHING }
     this.entries.set(key, entry)
     return entry
   }

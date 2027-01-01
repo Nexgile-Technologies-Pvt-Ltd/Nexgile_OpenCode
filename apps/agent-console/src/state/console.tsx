@@ -183,8 +183,8 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   const every = (known.error?.status ?? 0) < 500 ? usual : Math.min(usual, EVERY_MS)
   useEffect(() => {
     if (waits) return
-    // several parts of a page may show the same answer, and one question is enough for them. One that takes longer than others has its own time
-    if (!answers.isFresh(key, FRESH_MS) && (timeoutMs !== undefined || !answers.isComing(key))) void ask()
+    // several parts of a page may show the same answer, and one question is enough for them
+    if (!answers.isFresh(key, FRESH_MS) && !answers.isComing(key, Infinity, timeoutMs)) void ask()
     const askForAll = () => void (answers.isComing(key, SAME_MOMENT_MS) || ask())
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()

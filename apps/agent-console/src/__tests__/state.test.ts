@@ -394,6 +394,18 @@ describe('what the Runtime answered last', () => {
     await third
     expect(answers.isComing(key)).toBe(false)
   })
+  test('a part that waits longer than others takes the answer that is on its way when that one waits as long', async () => {
+    const { answers, open, key } = asked()
+    const short = answers.ask('me.get', undefined)
+    expect([answers.isComing(key), answers.isComing(key, Infinity, 90_000)]).toEqual([true, false])
+    const long = answers.ask('me.get', undefined, 90_000)
+    expect([answers.isComing(key), answers.isComing(key, Infinity, 90_000), answers.isComing(key, Infinity, 90_001)]).toEqual([true, true, false])
+    open[1]!.answer('new')
+    await long
+    open[0]!.answer('old')
+    await short
+    expect(answers.get(key).data as unknown).toBe('new')
+  })
   test('without an answer, and after the session ended, what was there stays with its age; after a refusal it is gone', async () => {
     const { answers, open, key } = asked()
     const ask = async (how: (one: (typeof open)[number]) => void) => {

@@ -30,7 +30,7 @@ import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, 
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
-import { compareArchives, type Comparison } from './compare.ts'
+import { compareReleases, type Comparison } from './compare.ts'
 import { agentsWithTools, asksOf, basesOf, codeOf, connectionsOf, decidingOf, featuresOf, labelsMissing, modelsOf, onWith, sortsTopics } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
@@ -570,7 +570,9 @@ export class StoredReleases implements Releases {
   async changes(areaId: string, before: string, after: string, signal?: AbortSignal): Promise<Comparison> {
     try {
       const [was, is] = [await this.fileOf(areaId, before), await this.fileOf(areaId, after)]
-      return await compareArchives({ archive: was.archive, isDraft: was.release.isDraft }, { archive: is.archive, isDraft: is.release.isDraft }, signal)
+      // the digest names all files of a release, and a draft of them is read in another way
+      const key = [before, was.release.isDraft, after, is.release.isDraft].join(' ')
+      return await compareReleases(key, { archive: was.archive, isDraft: was.release.isDraft }, { archive: is.archive, isDraft: is.release.isDraft }, signal)
     } catch (error) {
       if (error instanceof CannotRun) return 'unreadable'
       throw error
