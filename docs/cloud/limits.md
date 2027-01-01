@@ -44,6 +44,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `attackTests.get` (GET /api/v1/orgs/:orgId/attack-tests/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.holes` (GET /api/v1/orgs/:orgId/attack-tests/:runId/holes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.list` (GET /api/v1/orgs/:orgId/attack-tests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
+| `attackTests.recheck` (POST /api/v1/orgs/:orgId/attack-tests/recheck) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.requests` (GET /api/v1/orgs/:orgId/attack-tests/:runId/requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.start` (POST /api/v1/orgs/:orgId/attack-tests) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.stop` (POST /api/v1/orgs/:orgId/attack-tests/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
