@@ -62,7 +62,7 @@ A reading is a job in the background. It goes on when you close the page and whe
 | --- | --- |
 | The amount is spent | It waits. Give it more and it goes on, or end it. It never spends more than the amount |
 | The model is away or refuses because of too many calls | It tries again by itself, later each time, and says so |
-| The model answers something that cannot be read | It asks once more. After that it notes that this part was not read, and goes on |
+| The model answers something that cannot be read, or nothing at all | It asks once more. After that it notes that this part was not read, and goes on |
 | Somebody presses **Pause** or **End it** | What was found stays |
 | Somebody stops the area | It waits until the area goes on |
 | Something in a document breaks the [content rules](content-checks.md) of the area | The model does not get this part. The page says how many there were |

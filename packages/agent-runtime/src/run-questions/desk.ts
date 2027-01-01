@@ -11,6 +11,7 @@
 import { asksPerson, type HiddenValues, heldHarms, MemoryHiddenValues } from '../content-checks/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelRequest, Stops } from '../contracts/index.ts'
+import { oddSigns } from '../agent-step/answer.ts'
 import { markAsData } from '../agent-step/data-text.ts'
 import { dayAfter, dayOf } from '../ledger/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -339,7 +340,9 @@ export class RunQuestionDesk {
       let found: CheckedSentences & Pick<SaidByModel, 'language' | 'cannot'> | null = null
       for (const [index, { callId, name, input, inputProblem }] of message.toolCalls.entries()) {
         const back = (text: string, isError: boolean): void => void step.results.push({ role: 'tool', callId, name, text, isError })
+        const odd = oddSigns(input)
         if (inputProblem !== undefined) back(`This call could not be read: ${inputProblem}. Call it again.`, true)
+        else if (odd.length > 0) back(`The input does not fit:\n- ${odd.join('\n- ')}`, true)
         else if (index >= MOST_LOOKS_AT_ONCE) back(`More than ${MOST_LOOKS_AT_ONCE} calls at once are not made. Call it again if you still need it.`, true)
         else if (name === ANSWER) {
           // together with a look, it was written before the look had an answer

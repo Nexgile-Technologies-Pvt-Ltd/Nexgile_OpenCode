@@ -93,7 +93,7 @@ When you see `in_circles` in the record, let the model [think](models.md#how-muc
 
 ## The answer
 
-The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
+The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. That is also so for a text with the character 0 or half of a character in it, which a model writes when it gets the escape of a letter wrong: neither the database nor a business system takes it. The input of a tool with such a text is refused in the same way, before the tool begins. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
 
 With `lists`, the answer can stand in [the short form for long lists](short-lists.md#the-answer-of-the-agent). It is read back and checked in the same way.
 

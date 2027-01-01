@@ -36,6 +36,15 @@ const ASK_WITHIN_MS = 60_000
 /** The model did not answer: so long the work rests, four times as long each time, and after so many times in a row it waits for a person. */
 const REST_MS = 60_000
 const MOST_RESTS = 4
+/** Twenty texts are cut in two five times before one of them stands alone. A model of which nothing can be read for longer does not work. */
+const MOST_UNREAD = 7
+/** What was heard about the texts of one question, in all its parts. */
+interface Heard {
+  /** An answer could be read, or it was said that this one text is not for the model. */
+  something: boolean
+  /** Answers in a row of which nothing could be read. */
+  unread: number
+}
 /** Nobody types more by mistake. */
 export const MOST_KINDS_USD = 1_000
 
@@ -315,7 +324,7 @@ export class KindSorter {
       if (some.length === 0) break
       const parts = Array.from({ length: Math.ceil(some.length / ENTRIES_ASKED) }, (_, at) => some.slice(at * ENTRIES_ASKED, (at + 1) * ENTRIES_ASKED))
       const said = await Promise.all(parts.map(async (entries) => {
-        const answer = await this.ask(areaId, job, rules, entries, signal)
+        const answer = await this.askAbout(areaId, job, rules, entries, signal)
         // what is answered is paid, so it is written down also when the others get none
         if (Array.isArray(answer)) await store.inArea(areaId, (tx) => this.note(tx, job, entries, answer, { step: 'ask' }), 'memory.kinds_by_model')
         return Array.isArray(answer) ? null : answer
@@ -344,24 +353,34 @@ export class KindSorter {
     return 'done'
   }
 
-  /** What the model says about these entries, or why it was not asked. */
-  private async ask(areaId: string, job: KindJob, rules: MemoryRules, entries: readonly EntryWithoutKind[], signal: AbortSignal, isAgain = false): Promise<KindFound[] | KindPause> {
+  /** What the model says about these entries, or why it was not asked. A model of which nothing at all can be read says nothing about them: it does not work. */
+  private async askAbout(areaId: string, job: KindJob, rules: MemoryRules, entries: readonly EntryWithoutKind[], signal: AbortSignal): Promise<KindFound[] | KindPause> {
+    const heard: Heard = { something: false, unread: 0 }
+    const said = await this.ask(areaId, job, rules, entries, signal, heard)
+    return Array.isArray(said) && entries.length > 1 && !heard.something ? 'away' : said
+  }
+
+  private async ask(areaId: string, job: KindJob, rules: MemoryRules, entries: readonly EntryWithoutKind[], signal: AbortSignal, heard: Heard, isAgain = false): Promise<KindFound[] | KindPause> {
     const { store, drafts, clock } = this.parts
+    if (heard.unread > MOST_UNREAD) return 'away'
     const got = await drafts.ask({ areaId }, { instructions: kindInstructions(rules), text: kindsText(entries), maxOutputTokens: MOST_TOKENS, withinMs: ASK_WITHIN_MS, signal }, {
       hold: (usd) => store.inArea(areaId, (tx) => holdKindMoney(tx, job, this.holder, usd), 'memory.kinds_hold_money'),
       settle: (cost) => store.inArea(areaId, (tx) => settleKindMoney(tx, job, cost), 'memory.kinds_settle_money'),
     })
     signal.throwIfAborted()
     const found = ({ memory, number, version }: EntryWithoutKind, kind: string | null): KindFound => ({ memory, number, version, kind, by: 'model' })
+    const inTwo = async (): Promise<KindFound[] | KindPause> => {
+      const half = Math.ceil(entries.length / 2)
+      const first = await this.ask(areaId, job, rules, entries.slice(0, half), signal, heard, isAgain)
+      if (!Array.isArray(first)) return first
+      const second = await this.ask(areaId, job, rules, entries.slice(half), signal, heard, isAgain)
+      return Array.isArray(second) ? [...first, ...second] : first.length > 0 ? first : second
+    }
     if (got instanceof NoDraft) {
-      // a rule of the area, or the vendor, does not take this text: it is one of these, and the others can be asked without it
-      const isOfText = got.why === 'kept' || (got.failure !== null && ['filtered', 'too_long', 'bad_request'].includes(got.failure))
-      if (isOfText) {
-        if (entries.length === 1) return [found(entries[0]!, null)]
-        const half = Math.ceil(entries.length / 2)
-        const first = await this.ask(areaId, job, rules, entries.slice(0, half), signal)
-        const second = await this.ask(areaId, job, rules, entries.slice(half), signal)
-        return Array.isArray(first) ? (Array.isArray(second) ? [...first, ...second] : first.length > 0 ? first : second) : first
+      // it is one of these, and the others can be asked without it
+      if (got.isOfText) {
+        heard.something = true
+        return entries.length === 1 ? [found(entries[0]!, null)] : inTwo()
       }
       if (got.why === 'no_money') {
         // there is money, and another program has the work by now, or a person has ended it
@@ -372,8 +391,12 @@ export class KindSorter {
     }
     const said = readKinds(got.text, entries.length, kindsOfArea(rules))
     const open = entries.filter((_, at) => said[at] === undefined)
+    if (open.length < entries.length) Object.assign(heard, { something: true, unread: 0 })
+    else heard.unread++
+    // nothing at all, also not when it was asked again: it can be one text that the model refuses, and the others have their kind without it
+    if (isAgain && entries.length > 1 && open.length === entries.length) return inTwo()
     // a model does not write the same thing twice, so the second answer is often one that can be read
-    const later = open.length === 0 ? [] : isAgain ? open.map((entry) => found(entry, null)) : await this.ask(areaId, job, rules, open, signal, true)
+    const later = open.length === 0 ? [] : isAgain ? open.map((entry) => found(entry, null)) : await this.ask(areaId, job, rules, open, signal, heard, true)
     const first = entries.flatMap((entry, at) => (said[at] === undefined ? [] : [found(entry, said[at])]))
     // what was answered is written down, and the others are asked the next time
     return Array.isArray(later) ? [...first, ...later] : first.length > 0 ? first : later
