@@ -116,6 +116,10 @@ describe('around it', () => {
     for (const said of ['Olivia Owner was faster, and said that “Nordwerk GmbH” and “Nordwerk Handels GmbH” are two things.', 'Leave it', 'No, the same']) expect(wordsOf(markup)).toContain(said)
     // whoever only put it off has nothing to say against it
     expect(shown({ others: [{ ...other, said: 'later' }] })).not.toContain('data-match-instead')
+    // a match was made meanwhile: nobody can say it otherwise, but they hear that it does not hold
+    const lost = shown({ others: [{ ...other, theirs: 'gone', by: null }] })
+    expect(wordsOf(lost)).toContain('“Nordwerk GmbH” and “Nordwerk Handels GmbH” are not put together: the match was made again since you saw them, and they are no pair any more. Leave it')
+    expect(lost).not.toContain('data-match-instead')
   })
 
   test('while the sources are asked, when one is away, when something went wrong, and when all are looked at', () => {

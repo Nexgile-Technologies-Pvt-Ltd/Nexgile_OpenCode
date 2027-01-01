@@ -7107,6 +7107,7 @@
   "companyMap.match.beside.count_other": "{{number}}쌍",
   "companyMap.match.beside.differs": "다름",
   "companyMap.match.beside.done": "모두 확인했습니다.",
+  "companyMap.match.beside.first.gone": "“{{from}}”과(와) “{{to}}”은(는) 합쳐지지 않습니다. 표시된 이후 매칭이 다시 이루어져 더 이상 한 쌍이 아닙니다.",
   "companyMap.match.beside.first.other": "{{name}}이(가) 더 빨랐으며, “{{from}}”과 “{{to}}”는 다른 것이라고 말했습니다.",
   "companyMap.match.beside.first.same": "{{name}}이(가) 더 빨랐고, “{{from}}”과(와) “{{to}}”가 같다고 했습니다.",
   "companyMap.match.beside.gone.both": "두 레코드 모두 목록에서 사라졌습니다. 결정할 것이 없습니다.",

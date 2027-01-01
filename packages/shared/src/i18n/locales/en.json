@@ -7505,6 +7505,7 @@
   "companyMap.match.beside.count_other": "{{number}} pairs",
   "companyMap.match.beside.differs": "differs",
   "companyMap.match.beside.done": "You have looked at all of them.",
+  "companyMap.match.beside.first.gone": "“{{from}}” and “{{to}}” are not put together: the match was made again since you saw them, and they are no pair any more.",
   "companyMap.match.beside.first.other": "{{name}} was faster, and said that “{{from}}” and “{{to}}” are two things.",
   "companyMap.match.beside.first.same": "{{name}} was faster, and said that “{{from}}” and “{{to}}” are the same.",
   "companyMap.match.beside.gone.both": "Both records are gone from their lists. There is nothing to decide.",

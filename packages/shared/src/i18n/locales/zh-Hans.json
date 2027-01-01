@@ -7107,6 +7107,7 @@
   "companyMap.match.beside.count_other": "{{number}} 对",
   "companyMap.match.beside.differs": "不同",
   "companyMap.match.beside.done": "你已全部查看完毕。",
+  "companyMap.match.beside.first.gone": "“{{from}}”和“{{to}}”不会合并：你看到它们之后重新进行了匹配，它们不再是一对。",
   "companyMap.match.beside.first.other": "{{name}} 更快，并表示“{{from}}”和“{{to}}”是两个不同的事物。",
   "companyMap.match.beside.first.same": "{{name}} 更快，并说“{{from}}”和“{{to}}”是同一个。",
   "companyMap.match.beside.gone.both": "两条记录都已从各自的列表中消失。无需决定。",

@@ -7107,6 +7107,7 @@
   "companyMap.match.beside.count_other": "{{number}}組",
   "companyMap.match.beside.differs": "不一致",
   "companyMap.match.beside.done": "すべて確認しました。",
+  "companyMap.match.beside.first.gone": "「{{from}}」と「{{to}}」はまとめられません。表示後にマッチがやり直され、もうペアではありません。",
   "companyMap.match.beside.first.other": "{{name}} のほうが速く、「{{from}}」と「{{to}}」は別物だと述べました。",
   "companyMap.match.beside.first.same": "{{name}} のほうが速く、「{{from}}」と「{{to}}」は同じだと述べました。",
   "companyMap.match.beside.gone.both": "両方のレコードがリストから消えています。判断することはありません。",

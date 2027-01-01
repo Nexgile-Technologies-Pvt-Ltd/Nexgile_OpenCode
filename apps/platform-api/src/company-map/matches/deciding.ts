@@ -36,10 +36,12 @@ export interface Decision {
   answer: 'same' | 'other' | 'later'
   /** The answer that this person has seen beside the pair and wants to replace. Without it nobody overwrites what somebody else said. */
   instead: string | null
+  /** What this person has before them, or has decided and not sent yet: no lesson takes it away from under their answer. */
+  waits: ReadonlyArray<{ left: string; right: string }>
 }
 
 /** Under the lock of the match, which the caller holds. */
-export async function decidePair(env: MatchEnv, tx: OrgTx, kept: Kept, personId: string, { left, right, answer, instead }: Decision, audit: Audit): Promise<MapMatchAnswered> {
+export async function decidePair(env: MatchEnv, tx: OrgTx, kept: Kept, personId: string, { left, right, answer, instead, waits }: Decision, audit: Audit): Promise<MapMatchAnswered> {
   const { entryId, match, lists } = kept
   const place = await pairOf(env, tx, entryId, left)
   const here = place?.pair.right === right ? place : null
@@ -66,7 +68,7 @@ export async function decidePair(env: MatchEnv, tx: OrgTx, kept: Kept, personId:
     if (place) await change(env, tx, kept, place, one)
     else await add(env, tx, kept, one)
   }
-  const taught = await afterAnswer(env, tx, kept, { readsAll: answer === 'other' })
+  const taught = await afterAnswer(env, tx, kept, { readsAll: answer === 'other', waits })
   await env.audit.record({
     action: 'company_map.match_answered', orgId: tx.orgId, actor: { type: 'user', id: personId }, target: { type: 'company_map_entry', id: entryId }, outcome: 'success',
     details: { answer, id, ...(before && { instead: before.id }), ...(taught && { taught: kept.keep.lessons!.sure }) }, ...audit,
@@ -91,7 +93,7 @@ export async function takeBack(env: MatchEnv, tx: OrgTx, kept: Kept, personId: s
     const now = answer.asks ?? answer
     await add(env, tx, kept, open({ left: answer.left, right: answer.right, sure: taughtSure(now.sure, now.pattern, lessons), pattern: now.pattern, others: 0, result: 'look', answer: null, later: false }))
   }
-  await afterAnswer(env, tx, kept, { readsAll: true })
+  await afterAnswer(env, tx, kept, { readsAll: true, waits: [] })
   await env.audit.record({
     action: 'company_map.match_answer_back', orgId: tx.orgId, actor: { type: 'user', id: personId }, target: { type: 'company_map_entry', id: entryId }, outcome: 'success',
     details: { answer: answer.said, id, person: answer.person.id }, ...audit,
@@ -114,8 +116,9 @@ async function add(env: MatchEnv, tx: OrgTx, { entryId, keep }: Kept, pair: Kept
   keep.numbers = { ...keep.numbers, [pair.result]: keep.numbers[pair.result] + 1, none: Math.max(0, keep.numbers.none - 1) }
 }
 
+const placeOf = ({ left, right }: { left: string; right: string }): string => JSON.stringify([left, right])
 /** Writes the numbers, and after enough answers works out what they teach. True: it did. */
-async function afterAnswer(env: MatchEnv, tx: OrgTx, kept: Kept, { readsAll }: { readsAll: boolean }): Promise<boolean> {
+async function afterAnswer(env: MatchEnv, tx: OrgTx, kept: Kept, { readsAll, waits }: { readsAll: boolean } & Pick<Decision, 'waits'>): Promise<boolean> {
   const { entryId, keep, match, lists } = kept
   const at = new Date(env.now())
   const answersSince = keep.answersSince + 1
@@ -129,7 +132,9 @@ async function afterAnswer(env: MatchEnv, tx: OrgTx, kept: Kept, { readsAll }: {
   const open = pairs.flatMap((pair) => (pair.answer === null ? [{ ...pair, sure: untaught(pair.sure, pair.pattern, keep.lessons) }] : []))
   const lessons = teach(await taughtBy(tx, entryId, lists), open, learned)
   const sorted = resorted(open, learned, lessons, bordersNow(match.borders, lessons, { isWritten: match.isSureWritten })).map((pair) => ({ ...pair, later: pair.later && pair.result === 'look' }))
-  const next = [...pairs.filter(({ answer }) => answer !== null), ...sorted]
+  const [there, waiting] = [new Set(sorted.map(placeOf)), new Set(waits.map(placeOf))]
+  const stay = open.filter((pair) => waiting.has(placeOf(pair)) && !there.has(placeOf(pair))).map((pair): KeptPair => ({ ...pair, sure: taughtSure(pair.sure, pair.pattern, lessons), result: 'look' }))
+  const next = [...pairs.filter(({ answer }) => answer !== null), ...sorted, ...stay]
   if (next.length > 0) await putPairs(env, tx, entryId, next)
   else await dropPairs(tx, entryId)
   const same = next.filter(({ result }) => result === 'same').length
@@ -167,8 +172,8 @@ export interface NextPair { left: string; right: string; result: 'same' | 'look'
  */
 export async function nextPairs(env: MatchEnv, tx: OrgTx, kept: Kept, { has, withLater }: { has: ReadonlyArray<{ left: string; right: string }>; withLater: boolean }, most = L.looks): Promise<{ pairs: NextPair[]; left: number; later: number }> {
   const { entryId, lists, keep } = kept
-  const places = new Set(has.map(({ left, right }) => JSON.stringify([left, right])))
-  const isNew = ({ left, right }: { left: string; right: string }): boolean => !places.has(JSON.stringify([left, right]))
+  const places = new Set(has.map(placeOf))
+  const isNew = (pair: { left: string; right: string }): boolean => !places.has(placeOf(pair))
   const again = await answersOf(env, tx, entryId, lists, { asks: true })
   const open = (await keptPairs(env, tx, entryId)).filter((pair) => pair.answer === null)
   const first = again.filter(isNew).slice(0, most).map((answer: AnswerOfPair): NextPair => {

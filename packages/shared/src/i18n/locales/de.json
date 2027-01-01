@@ -7466,6 +7466,7 @@
   "companyMap.match.beside.count_other": "{{number}} Paare",
   "companyMap.match.beside.differs": "weicht ab",
   "companyMap.match.beside.done": "Du hast dir alle angesehen.",
+  "companyMap.match.beside.first.gone": "„{{from}}“ und „{{to}}“ werden nicht zusammengeführt: Der Abgleich wurde neu gemacht, seit du sie gesehen hast, und sie sind kein Paar mehr.",
   "companyMap.match.beside.first.other": "{{name}} war schneller und hat gesagt, dass „{{from}}“ und „{{to}}“ zwei Dinge sind.",
   "companyMap.match.beside.first.same": "{{name}} war schneller und sagte, dass „{{from}}“ und „{{to}}“ dasselbe sind.",
   "companyMap.match.beside.gone.both": "Beide Einträge sind nicht mehr in ihren Listen. Es gibt nichts zu entscheiden.",

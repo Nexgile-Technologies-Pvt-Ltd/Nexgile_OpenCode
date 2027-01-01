@@ -7825,6 +7825,7 @@
   "companyMap.match.beside.count_other": "{{number}} pares",
   "companyMap.match.beside.differs": "difiere",
   "companyMap.match.beside.done": "Los has revisado todos.",
+  "companyMap.match.beside.first.gone": "«{{from}}» y «{{to}}» no se unen: la coincidencia se ha buscado de nuevo desde que los viste y ya no son un par.",
   "companyMap.match.beside.first.other": "{{name}} fue más rápido y dijo que «{{from}}» y «{{to}}» son dos cosas.",
   "companyMap.match.beside.first.same": "{{name}} fue más rápido y dijo que «{{from}}» y «{{to}}» son lo mismo.",
   "companyMap.match.beside.gone.both": "Los dos registros ya no están en sus listas. No hay nada que decidir.",

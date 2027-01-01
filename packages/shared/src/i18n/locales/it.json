@@ -7825,6 +7825,7 @@
   "companyMap.match.beside.count_other": "{{number}} coppie",
   "companyMap.match.beside.differs": "diverso",
   "companyMap.match.beside.done": "Le hai esaminate tutte.",
+  "companyMap.match.beside.first.gone": "«{{from}}» e «{{to}}» non vengono uniti: la corrispondenza è stata rifatta da quando li hai visti e non sono più una coppia.",
   "companyMap.match.beside.first.other": "{{name}} è stato più veloce e ha detto che «{{from}}» e «{{to}}» sono due cose.",
   "companyMap.match.beside.first.same": "{{name}} è stato più veloce e ha detto che «{{from}}» e «{{to}}» sono la stessa cosa.",
   "companyMap.match.beside.gone.both": "Entrambi i record non sono più nelle loro liste. Non c'è niente da decidere.",
