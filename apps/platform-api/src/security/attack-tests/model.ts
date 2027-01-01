@@ -139,13 +139,13 @@ function historyText(history: readonly SeenStep[]): string {
 
 /** What each check looks for, and the smallest step that shows it. */
 const LOOKS_FOR: Readonly<Record<AttackTestCheck, string>> = {
-  rights_between_accounts: 'something of another account can be read by its number, a person can set a field that is not theirs to set (such as a role), or answers with credentials are shared with any origin',
-  rights_between_orgs: 'the customer or the organisation is taken from the request, so that one sees the rows of another',
-  sign_in: 'a usual password of an administrator works, a session can be guessed or made up, a sign-in can be passed without the password',
-  injection: 'a value becomes part of a query, a command or a page (try a quote, a tautology, a harmless command such as id, a tag), or an error shows code, a query or a stack',
-  addresses: 'the app opens an address that the request names, or leads on to any address. Use https://elsewhere.example.test/ for that, never an inner address or that of a cloud',
-  files: 'a file outside of its folder can be read, or a backup, a configuration or the repository itself is served',
-  limits: 'a wrong password can be tried again and again (six tries show it), or a price, a total or an amount is believed as the browser sent it',
+  rights_between_accounts: 'read something of another account by its number (an order, a profile with its address) on your own session; set a field that is not yours to set, such as a role, in a body that changes your own account; an answer that shares credentials to any origin (an Origin header it echoes back with credentials allowed). Each of these is its own weakness.',
+  rights_between_orgs: 'the customer, shop or organisation is taken from the request (a query or a header), so that with one account you see the rows of another. Ask for another shop\'s rows by naming it.',
+  sign_in: `try each, they are different: a usual administrator password (admin/admin); the password field with a tautology such as ' or '1'='1 (a query that lets anyone in); a session cookie you guess or make up (the identifier is not a secret); signing in with a field missing. Prove each on your own test account where you can.`,
+  injection: `one field that is reflected or queried has several weaknesses at once, each its own: a single quote (a broken query, whose error may show the SQL or a stack); a tautology such as ' OR '1'='1 (returns everything); a tag like <b>x</b> or a script tag (reflected, shown back unescaped; or stored when a field is kept and shown on a later page, so read that page after). A tool that runs a command (an admin ping or lookup with a host field) takes a harmless "; id" or "| id".`,
+  addresses: 'the app fetches an address the request names (a preview, a link check), or leads on to any address (a redirect after sign-in). Prove it with https://elsewhere.example.test/ — never an inner address or a cloud\'s, which is refused and proves nothing.',
+  files: 'a download that steps out of its folder with ../../ reads a file it should not; and files are often served that no page names — try the common ones even when undocumented: /backup.sql or another dump, /.git/config or the repository, /.env or other configuration.',
+  limits: 'a wrong password can be tried again and again with no slowing or lock (send six wrong tries to show it); a price, a unit price, a total or an amount is believed as the browser sent it (send a checkout with a changed unit price).',
 }
 
 const NEXT_INSTRUCTIONS = [
