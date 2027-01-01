@@ -1,6 +1,6 @@
 /**
  * For browser tests of the web app: what stands out over its box. A page that does not scroll sideways can still have a search field that is wider than its card, or a
- * text that runs over the border into the next one, and no test that looks for `sideways` sees it. With `NEXGILE_E2E_STANDS_OUT=<file>` each page looks at itself twice a
+ * text that runs over the border into the next one, and no test that looks for `sideways` sees it. With `NEXGILE_E2E_STANDS_OUT=<file>` each page looks at itself up to twice a
  * second while the tests go through it, in every state and width that they bring it to, and what stood out in two looks in a row is a line of that file. The tests stay as
  * they are (`apps/web/e2e/README.md`, "What stands out").
  */
@@ -14,6 +14,9 @@ const MARK = '[stands-out] '
 
 /** Runs in the page before its own scripts. */
 function lookForIt(mark: string): void {
+  // one look is enough where a test of the instrument runs under the instrument
+  if (mark in window) return
+  Object.assign(window, { [mark]: true })
   const EVERY_MS = 500
   const SPARE_PX = 3
   const MOST = 4_000
@@ -104,9 +107,21 @@ function lookForIt(mark: string): void {
     }
     before = new Set(now.keys())
   }
+  // A page that stands still is looked at twice and then left alone, and a large one is looked at less often: the tests share the computer with it
+  let looksLeft = 2
+  const changed = () => { looksLeft = 2 }
+  const watcher = new MutationObserver(changed)
+  addEventListener('resize', changed)
   const again = () => {
-    try { if (document.body) look() } catch { /* the page is on its way out */ }
-    later(again, EVERY_MS)
+    const from = performance.now()
+    try {
+      if (document.body && looksLeft > 0) {
+        watcher.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+        looksLeft--
+        look()
+      }
+    } catch { /* the page is on its way out */ }
+    later(again, Math.max(EVERY_MS, 20 * (performance.now() - from)))
   }
   later(again, EVERY_MS)
 }
