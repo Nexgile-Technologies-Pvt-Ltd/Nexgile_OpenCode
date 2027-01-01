@@ -66,9 +66,10 @@ const orderLine = object('order-line', {
   title: 'Lines of the orders', description: 'One row for each line of an order in the ERP.', table: 'dbo.VBAP', key: ['order_no', 'line_no'],
   fields: {
     order_no: text({ title: 'Order number' }), line_no: text({ title: 'Number of the line', description: 'Six digits, such as 000010.' }), country, plant: text({ title: 'Plant' }),
+    customs_duty: decimal({ currencyField: 'parcel.currency', title: 'Customs duty', description: 'In the currency in which its parcel is paid.' }),
   },
-  columns: { order_no: 'VBELN', line_no: 'POSNR', country: 'LAND1', plant: 'WERKS' },
-  questions: { connection: 'erp', rows: ROWS, columns: { order_no: { agentsMay: join_ }, line_no: { agentsMay: join_ }, country: { agentsMay: group }, plant: { agentsMay: group } } },
+  columns: { order_no: 'VBELN', line_no: 'POSNR', country: 'LAND1', plant: 'WERKS', customs_duty: 'ZOLLB' },
+  questions: { connection: 'erp', rows: ROWS, columns: { order_no: { agentsMay: join_ }, line_no: { agentsMay: join_ }, country: { agentsMay: group }, plant: { agentsMay: group }, customs_duty: { agentsMay: addUp } } },
   ...from('erp', 'dbo.VBAP'),
 })
 const parcel = object('parcel', {

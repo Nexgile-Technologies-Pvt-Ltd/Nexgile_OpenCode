@@ -104,19 +104,20 @@ export class ByHand {
       if (!seen.has(one)) { seen.add(one); to(keys, 1n) }
     }, undefined, put))
   }
-  /** The lines of the orders that count: how many pieces, or what they cost us. */
-  lines(splits: readonly string[], value: (pieces: number, product: number) => bigint = (pieces) => BigInt(pieces)): Map<string, bigint> {
+  /** The lines of the orders that count: how many pieces, what they cost us, or what the customer pays for them. */
+  lines(splits: readonly string[], value: (pieces: number, product: number, line: number, order: number) => bigint = (pieces) => BigInt(pieces)): Map<string, bigint> {
     const { orders, lines, products } = this.company
     return this.sums((put) => {
       for (let n = 0; n < orders.length; n++) {
         if (this.isTest(n) || !ByHand.counts(orders.state[n]!)) continue
         for (let line = orders.firstLine[n]!; line < orders.firstLine[n + 1]!; line++) {
           const product = lines.product[line]!
-          put(this.keys(splits, { day: this.dayOfOrder(n), fields: (name) => (name === 'product.group' ? GROUP_CODES[GROUPS.indexOf(products[product]!.group)]! : this.order(n, name)) }), value(lines.pieces[line]!, product))
+          put(this.keys(splits, { day: this.dayOfOrder(n), fields: (name) => (name === 'product.group' ? GROUP_CODES[GROUPS.indexOf(products[product]!.group)]! : this.order(n, name)) }), value(lines.pieces[line]!, product, line, n))
         }
       }
     })
   }
+  sold(splits: readonly string[]): Map<string, bigint> { return this.lines(splits, (_pieces, _product, line, order) => this.euros(order, this.company.lines.cents[line]!)) }
   cost(splits: readonly string[]): Map<string, bigint> { return this.lines(splits, (pieces, product) => BigInt(pieces * this.company.products[product]!.cost) * ONE) }
 
   private invoices(splits: readonly string[], day: (at: number) => number | null, value: (at: number, order: number) => bigint | null): Map<string, bigint> {
@@ -166,6 +167,14 @@ export class ByHand {
       for (const { order, arrived, paidBack } of this.company.returns) {
         const day = dayInBerlin(arrived)
         put(this.keys(splits, { day, fields: (name) => this.parcel(order, name) }), counts(paidBack === null ? null : paidBack - day) ? 1n : 0n)
+      }
+    })
+  }
+  /** The money that went back for the goods that arrived, in the currency of the order and with the rate of its month. */
+  paidBack(splits: readonly string[]): Map<string, bigint> {
+    return this.sums((put) => {
+      for (const { order, arrived, paidBack, cents } of this.company.returns) {
+        if (paidBack !== null) put(this.keys(splits, { day: dayInBerlin(arrived), fields: (name) => this.parcel(order, name) }), this.euros(order, cents))
       }
     })
   }

@@ -396,6 +396,15 @@ describe('conditions over rows and formulas', () => {
     expect(ask(customers, FREIGHT, 'day: sent_on', 'day: §').labels).toContain('sent_on')
     expect(ask(customers, RATE, 'currency: currency', 'currency: §').labels).toContain('valid_from')
   })
+  test('the currency of an amount can stand in a table to which a link leads', () => {
+    const customers = good('one-customer')
+    const inside = ask(customers, 'ontology/objects/invoice.yaml', 'currency: EUR', 'currency_field: §')
+    expect(inside.labels).toEqual(expect.arrayContaining(['state', 'customer.name', 'customer.account_no']))
+    for (const other of ['net_amount', 'customer.credit_limit', 'parcel.currency']) expect(inside.labels).not.toContain(other)
+    // the other part of the same thing
+    expect(ask(customers, 'ontology/objects/order-line.yaml', 'currency_field: parcel.currency', 'currency_field: §').labels.toSorted()).toEqual(['country', 'line_no', 'order_no', 'parcel.country', 'parcel.currency', 'parcel.depot', 'parcel.ref', 'plant'])
+    expect(ask(refund, BOOK, /format: decimal.*/, 'format: decimal, currency_field: § }').labels).toEqual(['invoiceId'])
+  })
   test('a column with the name of a word of the language', () => {
     const files = new Map(sales).set(ORDER, bytes(text(sales.get(ORDER)).replace('  pieces: {', '  not: { type: boolean, agents_may: [show] }\n  pieces: {')))
     expect(ask(files, TURNOVER, 'state != "cancelled"', 'n§').pick('not').insert).toBe('${row.not}')

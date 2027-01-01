@@ -18,8 +18,8 @@ export function withIds({ kind, content }: { kind: MapKind; content: Content }, 
     const query = textOf(content.query).replace(WORD_OF_QUERY, (word) => names.get(word) ?? word)
     return query === textOf(content.query) ? content : { ...content, query }
   }
-  // its formula can name other numbers and tables too
-  if (kind === 'number') return withNewNames('numbers', content as Json, (part, id) => ids.get(`${part.slice(0, -1)}/${id}`)) as Content
+  // its formula can name other numbers and tables too, and an amount the table that says its currency
+  if (kind === 'number' || kind === 'object') return withNewNames(`${kind}s`, content as Json, (part, id) => ids.get(`${part.slice(0, -1)}/${id}`)) as Content
   const followed = followIds(kind as EntryKind, content as Omit<EntryContent, 'id'>, idOf)
   if (kind !== 'read') return followed
   const call = groupOf(followed.call)

@@ -64,6 +64,9 @@ const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined 
 /** No way of a question that somebody means is longer, and a map can have thousands of links. */
 const LONGEST_WAY = 6
 
+const linksOn = (way: readonly Step[]): number => way.filter(({ link }) => link !== null).length
+const oneOf = (way: readonly Step[] | Unclear): readonly Step[] => ('ways' in way ? way.ways[0] : way)
+
 export class Reach {
   private readonly map: MapForReach
   private readonly edges = new Map<Place, Edge[]>()
@@ -138,7 +141,10 @@ export class Reach {
     this.add(to, from, link.id, link.many === 'from' || link.many === 'both')
   }
 
-  /** All places to which each row of `base` leads, with the shortest way, or two that are equally short. Itself has an empty way. */
+  /**
+   * All places to which each row of `base` leads, with the shortest way, or two that are equally short. Itself has an empty way. Of two that are equally short the one
+   * with fewer links is meant: the parts of a thing are the same thing, and a link leads to another one. The customer of a return is the one of the return, and not that of its order.
+   */
   from(base: Place): ReadonlyMap<Place, readonly Step[] | Unclear> {
     const before = this.known.get(base)
     if (before) return before
@@ -151,10 +157,10 @@ export class Reach {
         for (const { isMany, ...step } of this.edges.get(place) ?? []) {
           if (isMany || found.has(step.to)) continue
           const other = next.get(step.to)
-          const ways = 'ways' in way ? way : null
-          const mine = ways ? null : [...(way as readonly Step[]), step]
-          if (other === undefined) next.set(step.to, mine ?? { ways: [[...ways!.ways[0], step], [...ways!.ways[1], step]] })
-          else if (!('ways' in other)) next.set(step.to, { ways: [other, mine ?? [...ways!.ways[0], step]] })
+          const mine = 'ways' in way ? { ways: [[...way.ways[0], step], [...way.ways[1], step]] as const } : [...way, step]
+          const [links, before] = [linksOn(oneOf(mine)), other === undefined ? Number.POSITIVE_INFINITY : linksOn(oneOf(other))]
+          if (links < before) next.set(step.to, mine)
+          else if (links === before && isWay(other)) next.set(step.to, { ways: [other, oneOf(mine)] })
         }
       }
       for (const [place, way] of next) found.set(place, way)

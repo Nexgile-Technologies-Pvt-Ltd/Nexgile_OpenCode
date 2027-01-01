@@ -10,7 +10,7 @@ import { dayIn, unitIn } from './days.ts'
 import type { AskedExpr, CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { PERIOD_HELP, periodOf, unitAround, type Days, type PeriodUnit } from './periods.ts'
-import { listOf, refTo, type Scope, type UsedColumn } from './scope.ts'
+import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
 
 /** `holder`: the column with the currency of each row, when the amounts have several. */
 export interface Money {
@@ -42,13 +42,30 @@ export const not = (of: Expr): Expr => ({ kind: 'not', of, from: of.from, to: of
 export const compare = (op: CompareOp, left: Expr, right: Expr, { from, to }: Spot): Expr => ({ kind: 'compare', op, left, right, from, to })
 const either = (parts: readonly Expr[]): Expr => parts.reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }))
 
-export const typeOf = (field: ObjectField, used: { as: string }): RowType | null => {
+type ForMoney = Pick<Scope, 'used' | 'joins' | 'askable'>
+/**
+ * Where the currency of each row stands. One of another table, `order.currency`, is known only where that table stands in the query,
+ * joined to this one, and where a row leads to one of it in one way: otherwise it means no column, and nothing is added up.
+ */
+function holderOf(holder: string, used: UsedTable, { used: all, joins, askable }: ForMoney): string {
+  const [name, field] = holder.split('.') as [string, string?]
+  if (field === undefined) return `${used.as}.${holder}`
+  const isOfRow = (one: UsedTable): boolean => {
+    const [mine, theirs] = [joins.get(used), joins.get(one)]
+    return (mine?.other === one && !mine.isManyOther) || (theirs?.other === used && !theirs.isManyOwn)
+  }
+  const there = all.filter(({ table }) => table.id.replaceAll('-', '_') === name && Object.hasOwn(table.fields, field))
+  const ways = askable.links.filter(({ from, to }) => there.some(({ table: { id } }) => (from.table === used.table.id && to.table === id) || (to.table === used.table.id && from.table === id)))
+  return there.length === 1 && ways.length === 1 && isOfRow(there[0]!) ? `${there[0]!.as}.${field}` : `${used.as}.${holder}`
+}
+
+export const typeOf = (field: ObjectField, used: UsedTable, scope: ForMoney): RowType | null => {
   if (field.type === 'integer') return { is: 'number', isWhole: true, money: null }
   if (field.type === 'boolean') return { is: 'flag' }
   if (field.type !== 'string') return null
   if (field.format === 'date' || field.format === 'date-time') return { is: 'day' }
   if (field.format !== 'decimal') return { is: 'text' }
-  const money = field.currency !== undefined ? { currency: field.currency, holder: null } : field.currency_field !== undefined ? { currency: null, holder: `${used.as}.${field.currency_field}` } : null
+  const money = field.currency !== undefined ? { currency: field.currency, holder: null } : field.currency_field !== undefined ? { currency: null, holder: holderOf(field.currency_field, used, scope) } : null
   return { is: 'number', isWhole: false, money }
 }
 
@@ -142,7 +159,7 @@ export class Rows {
     const of = expr.kind === 'call' && expr.name === 'date' && expr.args.length === 1 ? expr.args[0]! : expr
     if (of.kind !== 'name') return this.fail('wrong_arguments', 'The name of a column with a day has to stand here.', of)
     const column = this.scope.column(of.table, of.name, of)
-    if (typeOf(column.field, column.used)?.is !== 'day') this.fail('wrong_type', `"${column.name}" holds no day.`, of)
+    if (typeOf(column.field, column.used, this.scope)?.is !== 'day') this.fail('wrong_type', `"${column.name}" holds no day.`, of)
     return column
   }
 
@@ -315,7 +332,7 @@ export class Rows {
       case 'number': return plain(number(expr.value, expr), { is: 'number', isWhole: !expr.value.includes('.'), money: null })
       case 'name': {
         const column = this.scope.column(expr.table, expr.name, expr)
-        const type = typeOf(column.field, column.used) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a question compares one.`, expr)
+        const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a question compares one.`, expr)
         return { type, expr: refTo(column, expr), column }
       }
       case 'minus': {
@@ -363,7 +380,7 @@ export class Rows {
     if (expr.kind !== 'name' && !(expr.kind === 'call' && expr.name === 'date')) return null
     if (expr.kind === 'call') return refTo(this.dayColumn(expr), expr)
     const column = this.scope.column(expr.table, expr.name, expr)
-    return typeOf(column.field, column.used)?.is === 'day' ? refTo(column, expr) : null
+    return typeOf(column.field, column.used, this.scope)?.is === 'day' ? refTo(column, expr) : null
   }
 
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): RowValue {

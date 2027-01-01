@@ -83,6 +83,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
   objects(object: Model['objects'][string], add) {
     add('connections', object.questions?.connection, ['questions', 'connection'])
+    for (const { path, text } of textsOfObject(object)) for (const part of ['things', 'objects'] as const) add(part, tableIn(text), path)
   },
   links(link: Model['links'][string], add) {
     for (const side of ['from', 'to'] as const) {
@@ -201,6 +202,11 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
 /** `invoice.net_amount` is a field of the table `invoice`. Null: a field without a table. */
 const tableIn = (name: string): string | null => (name.includes('.') ? idOfName(name.slice(0, name.indexOf('.'))) : null)
 interface TextOfNumber { path: string[]; text: string; names: { name: string; from: number; to: number; isNumber: boolean }[] }
+/** An amount whose currency stands in another table: `order.currency` for the lines of an order. */
+const textsOfObject = (object: Model['objects'][string]): TextOfNumber[] => Object.entries(object.fields ?? {}).flatMap(([name, field]) => {
+  const holder = 'currency_field' in field ? field.currency_field : undefined
+  return typeof holder === 'string' && holder.includes('.') ? [{ path: ['fields', name, 'currency_field'], text: holder, names: [{ name: holder, from: 0, to: holder.length, isNumber: false }] }] : []
+})
 /** The places of a number over a thing in which other numbers and tables have names of their own: `1000 * claims / orders`, `customer.is_test != true`. */
 function textsOfNumber(number: Model['numbers'][string]): TextOfNumber[] {
   if (number.thing === undefined) return []
@@ -247,10 +253,10 @@ export function withNewNames(part: PartName, value: Json, newId: NewId, later?: 
     const next = newId(named, id, field)
     return next === undefined || has.has(`${named}/${id}`) || had.has(`${named}/${next}`) ? undefined : next
   }
-  const texts = part === 'numbers' ? textsOfNumber(value as never) : []
+  const texts = part === 'numbers' ? textsOfNumber(value as never) : part === 'objects' ? textsOfObject(value as never) : []
   const inText = new Set(texts.map(({ path }) => path.join('.')))
   const changes = references.flatMap(({ part: named, id, path }) => {
-    const next = path.length === 0 || (part === 'numbers' && inText.has(path.join('.'))) ? undefined : nextOf(named, id)
+    const next = path.length === 0 || inText.has(path.join('.')) ? undefined : nextOf(named, id)
     return next === undefined ? [] : [{ id, next, path }]
   })
   for (const { path, text, names } of texts) {
@@ -269,7 +275,7 @@ export function withNewNames(part: PartName, value: Json, newId: NewId, later?: 
     for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
     const last = path.at(-1)!
     // "rule:limit" and "customer.country" hold more than the id
-    if (part === 'numbers' && inText.has(path.join('.'))) place[last] = next
+    if (inText.has(path.join('.'))) place[last] = next
     else if (!isKey(part, path)) place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
     else {
       // It keeps its place among the others

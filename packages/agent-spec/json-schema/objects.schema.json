@@ -207,9 +207,9 @@
             },
             "currency_field": {
               "type": "string",
-              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-              "maxLength": 64,
-              "description": "The field beside this one that names the currency."
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+              "maxLength": 129,
+              "description": "The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order."
             },
             "sent_as": {
               "type": "string",

@@ -501,7 +501,8 @@ Each of them may have `title`, `description` and `nullable`.
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
 - A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
   out of an output.
-- `currency_field: currency` says that the field `currency` beside this one holds the currency.
+- `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
+  table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
 
 ### What the text holds
 

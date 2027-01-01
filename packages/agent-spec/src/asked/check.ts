@@ -362,7 +362,7 @@ class Check {
     if (expr.kind === 'name') {
       const column = this.scope.column(expr.table, expr.name, expr)
       const { name, field, path, used } = this.mayStand(column, isGroup, expr)
-      const type = typeOf(field, used) ?? this.fail('not_allowed', `"${name}" holds several values in one row, and a line of an answer has one.`, expr)
+      const type = typeOf(field, used, this.scope) ?? this.fail('not_allowed', `"${name}" holds several values in one row, and a line of an answer has one.`, expr)
       const kind = type.is === 'day' ? (field.type === 'string' && field.format === 'date-time' && !isGroup ? 'time' : 'day') : type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is
       const unit = type.is === 'number' ? (type.money?.currency ?? (type.money?.holder != null ? (this.fixed.get(type.money.holder) ?? null) : null)) : null
       return { key: kind === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path }, title: field.title ?? name, kind, unit, isPersonal: field.personal === true, ...wordsFor(field) }
@@ -514,6 +514,10 @@ class Check {
       const currency = holder === null ? undefined : (this.fixed.get(holder) ?? fixedOf(both(conditions)).get(holder))
       const isKey = this.keys.some((key) => key.kind === 'field' && key.field === holder)
       if (currency === undefined && !isKey) {
+        // the currency can stand in another table than the amount, and that one does not have to be in the query
+        const dot = holder!.indexOf('.')
+        const away = holder!.slice(dot + 1)
+        if (away.includes('.')) this.fail('wrong_currency', `These amounts are in the currency that "${away}" names, and "${away.slice(0, away.indexOf('.'))}" does not stand in this query. Take a number of the company that changes them, or join this table and write WHERE ${away} = 'EUR', or GROUP BY ${away}.`, of)
         // another table of the query can have a column with this name too
         const { used, name } = this.columnAt(holder!)
         const written = this.scope.used.length > 1 ? `${used.called}.${name}` : name

@@ -160,6 +160,9 @@ and to the region of this customer. It does not lead to a product, because it ca
 product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
 A number that is made of several can be split by what all of them lead to.
 
+The shortest way counts. Of two that are equally short the one with fewer links is meant, because the parts of a thing are the same thing: money that was paid back for a return belongs to the
+customer of the return, and not to the one of its order. When that says nothing either, the number has no such split, and the reason names both ways. A link that leads there directly decides it.
+
 In the [company map](../cloud/company-map.md) the page of an approved number lists these fields under **Can be split by**, for whoever may ask its sources.
 
 ### In a question
@@ -201,6 +204,18 @@ A rate holds from its day until the next one of the same currency. A table that 
 may leave out ten days: otherwise a rate that somebody forgot to write would give a number that is nearly right. `rates: { object: rate, day: sent_on }` in the number takes another day than the one by which
 it counts. An amount for whose day there is no rate gives no number, and the answer says which rate is missing. The check also finds an amount without a currency in the map,
 when a field beside it holds EUR in one row and USD in the next.
+
+The currency often stands in another table: a line of an order is in the currency of its order, and so is the money that goes back for a claim. Then its field says so, with the name
+of a thing or an object in front, and `_` in place of `-`:
+
+```yaml
+id: order-line
+fields:
+  net_amount: { type: string, format: decimal, currency_field: order.currency, agents_may: [show, add_up] }
+```
+
+A number over a thing finds the order through the links of the map, and changes each line with the rate of its day. Each row has to lead to one order, and in one way. A question that adds these amounts up
+itself has to join that table and take one currency, or group by it. Without this word nobody knows that the amounts are in two currencies, and they would be added up as they are.
 
 ## A condition over rows
 

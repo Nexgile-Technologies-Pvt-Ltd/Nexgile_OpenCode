@@ -4,7 +4,7 @@ import { dataSchemaWith } from './data.ts'
 import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
-import { FieldNameSchema, text } from './text.ts'
+import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
 import { CurrencySchema, ExpressionSchema } from './values.ts'
 
 export const ObjectFieldSchema = dataSchemaWith({
@@ -12,7 +12,7 @@ export const ObjectFieldSchema = dataSchemaWith({
   personal: z.boolean().describe('It says something about a person, such as a name or an address.').optional(),
   ignore_changes: z.boolean().describe('It changes all the time and decides nothing, such as the time of the last look.').optional(),
   ...columnMeaning,
-}, { string: TEXT_MEANING, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
+}, { string: { ...TEXT_MEANING, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional() }, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
 
 /** One currency is worth so much of another one, from a day on. */

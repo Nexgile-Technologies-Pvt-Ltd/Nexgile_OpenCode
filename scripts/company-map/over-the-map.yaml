@@ -46,7 +46,7 @@
 - id: margin-third-quarter
   query: select margin from order where during('2026-Q3')
 - id: turnover-by-product-group
-  query: select product_group.name, turnover from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
+  query: select product_group.name, turnover_of_products from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
   label: name
 - id: pieces-of-lamp-20
   query: select pieces_sold from product where product_no = '000000000000000020' and during('2026')
@@ -213,7 +213,7 @@
 - id: new-customers-with-claim
   query: select count(*) from customer c where not c.is_test and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on < '2026-01-01') and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026'))
 - id: paid-back-third-quarter-by-branch
-  query: select c.branch, sum(r.amount) from "return" r join customer c on c.account_no = r.customer_key where r.paid_back_on is not null and during(r.arrived_at, '2026-Q3') group by c.branch
+  query: select branch, paid_back from customer where during('2026-Q3') group by branch
   label: branch
 - id: service-contract-claim-and-no-order
   query: select count(distinct c.account_no) from customer c where exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31')) and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-07-05 to 2026-12-31'))

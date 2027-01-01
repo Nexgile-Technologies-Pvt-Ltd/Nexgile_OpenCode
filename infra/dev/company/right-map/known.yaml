@@ -22,6 +22,7 @@
 - { number: orders-on-time, question: orders-on-time-december }
 - { number: overdue }
 - { number: paid-late, question: invoices-paid-late-fourth-quarter }
+- { number: paid-back, question: paid-back-third-quarter-by-branch, group: Hotels }
 - { number: parcels, question: parcels-from-hamburg-december }
 - { number: pieces-sold, question: pieces-of-lamp-20 }
 - { number: products-on-sale }
@@ -33,4 +34,5 @@
 - { number: target }
 - { number: target-reached, question: turnover-against-target-by-region, group: North, needs: [numbers] }
 - { number: turnover, question: turnover-november }
+- { number: turnover-of-products, question: turnover-by-product-group, group: Table lamps }
 - { number: won-opportunities }

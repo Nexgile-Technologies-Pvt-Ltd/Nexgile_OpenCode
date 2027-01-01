@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { LinkEnd } from '../../../schema/index.ts'
 import { checkAcross, fieldOfThing, isWay, objectPlace, Reach, splitsOf, whyIn, whyNotSplit } from '../index.ts'
-import { company, link, number, object } from './company.ts'
+import { company, link, number, object, thing } from './company.ts'
 
 const namesBy = (id: string, map = company()): string[] => splitsOf(map, checkAcross(id, map).number!).fields.map(({ name }) => name)
 const whyNot = (id: string, object: string, field: string, map = company()): string | null => whyNotSplit(map, checkAcross(id, map).number!, { object, field })
@@ -114,6 +114,21 @@ describe('what a row leads to', () => {
     expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('The rows of "Buyers" find their partners by the match "same-customer", and no number goes over a match.')
     // where nothing hangs together anyway, no column is blamed
     expect(whyIn(map, new Reach(map), 'target', 'buyer')).toBe('No link of the map leads from "Targets" to "Buyers". Draw one.')
+  })
+  test('goes through the thing itself before it goes over a link more: the customer of a return, and not the one of its order', () => {
+    const map = company()
+    const ref = { type: 'string', agents_may: ['show', 'group', 'join'] }
+    map.objects.goods = object('goods', 'warehouse', ['return_no'], { return_no: ref, client_ref: ref })
+    map.objects.refund = object('refund', 'erp', ['return_no'], { return_no: ref, order_no: ref })
+    map.things.return = thing('return', { warehouse: { object: 'goods', key: 'return_no' }, erp: { object: 'refund', key: 'return_no' } })
+    map.links['refund-order'] = link('refund-order', 'refund', 'order_no', 'order', 'order_no')
+    expect(way(map, 'refund', 'account')).toEqual(['object/order', 'object/buyer', 'thing/customer', 'object/account'])
+    map.links['goods-customer'] = link('goods-customer', 'goods', 'client_ref', { thing: 'customer' })
+    for (const end of ['account', 'buyer']) expect(way(map, 'refund', end)).toEqual(['thing/return', 'object/goods', 'thing/customer', `object/${end}`])
+    // the order of a refund is still its own
+    expect(way(map, 'refund', 'order')).toEqual(['object/order'])
+    map.links['goods-buyer'] = link('goods-buyer', 'goods', 'buyer_ref', { thing: 'customer' })
+    expect(way(map, 'refund', 'account')).toBe('two ways')
   })
   test('is unclear over two ways of the same length, and clear when one is shorter', () => {
     const map = company()

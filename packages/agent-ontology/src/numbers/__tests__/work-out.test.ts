@@ -36,6 +36,17 @@ describe('a number over several sources', () => {
     expect((await of('turnover', { by: ['customer.region'] })).values).toEqual({ North: '330.10', South: '160.00', '': '7.77' })
     expect((await of('turnover', { by: ['customer.region', 'order.channel'], day: 'month' })).values).toEqual({ 'North|web|2026-10': '100.10', 'North|shop|2026-10': '180.00', 'South|web|2026-11': '160.00', 'North|web|2026-11': '50.00', '|shop|2026-12': '7.77' })
   })
+  test('adds the lines of orders up in one currency, which only the order of each line names', async () => {
+    const map = withNumber('sold', { title: 'Sold', thing: 'product', formula: 'sum(order_line.net_amount)', where: 'order.state != "cancelled"', unit: 'EUR', day: 'order.ordered_on', rates: { object: 'rate' } })
+    // desk: 80.10 + 200 * 0.90 + 50, floor: 20 + 200 * 0.80
+    const { values, changed } = await of('sold', { map, by: ['product.group'] })
+    expect([values, changed]).toEqual([{ desk: '310.10', floor: '180.00' }, [{ number: 'sold', from: ['USD'], into: 'EUR', with: 'rate' }]])
+    expect((await of('sold', { map })).values).toEqual({ '': '490.10' })
+    // the order of a line is gone: nobody knows its currency
+    const own = rows()
+    own.order = own.order!.filter(({ order_no }) => order_no !== '101')
+    expect(await fails('sold', { map: withNumber('sold', { title: 'Sold', thing: 'product', formula: 'sum(order_line.net_amount)', unit: 'EUR', day: 'order.ordered_on', rates: { object: 'rate' } }), rows: own })).toContain('have no currency')
+  })
   test('has the days that somebody asks for, and every span of them', async () => {
     expect((await of('turnover', { days: ['2026-10-31', '2026-11-01'] })).values).toEqual({ '': '340.00' })
     expect((await of('turnover', { days: ['2030-01-01', '2030-12-31'] })).values).toEqual({ '': '0.00' })

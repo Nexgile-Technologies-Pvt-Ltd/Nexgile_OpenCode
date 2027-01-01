@@ -149,6 +149,8 @@ class Formula {
     if (type.kind !== 'money' || type.currency !== null) return type
     const amount = columnsIn(value).find((name) => currencyOf(fields, name) !== undefined)
     const holder = amount === undefined ? undefined : currencyOf(fields, amount)
+    // a formula over one table can neither choose by another one nor change these amounts
+    if (this.numbers === undefined && holder?.includes('.')) return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names, and that stands in another table. Make a number over a thing of it, with "thing" in place of "object", and name a table of rates with "rates".`, value)
     return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. Let only one count: ${holder} == "EUR" in "where"${this.numbers === undefined ? '' : ', or name a table of rates with "rates", and each amount is changed before'}.`, value)
   }
 }
