@@ -143,6 +143,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `limits` | How many processors and how much memory all workspaces together get, for a machine that also does something else. Without it the whole machine. |
 | `network.only` | Of the hosts that your organisation allows, workspaces here reach these only: `host`, `*.domain`, `host:port`. |
 | `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
+| `network.windows` | Only for [a computer with Windows](own-machines-windows-macos.md#the-settings-of-both). |
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
 | `graphics` | Which [graphics cards](#graphics-cards) workspaces get, and an image with more libraries for them. |
 | `phones` | `true`: workspaces from the size `large` on may use the processor's virtualisation, without which no [phone](phone-apps.md#a-machine-for-it) starts in them. Off by default. |

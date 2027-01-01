@@ -28,6 +28,8 @@ a yes before it shows the commands.
 - **An account of its own**, `nexgile-agent` on Windows and `nexgile` on a Mac. The program makes it when it is paired. It is no administrator, and the program refuses to work when somebody made it one. So the agent cannot read
   the files of the people of the machine, install anything for the whole machine, or read the key and the certificates of the program.
 - **The firewall of the system.** That account reaches nothing outside of the machine by itself. Each workspace has a small gateway, which lets through what your organisation allows for it, as on Linux.
+  Some connections Windows makes itself, for every program that asks: to the folders and the printers that other computers share. The firewall cannot tell for whom, so while the program is installed **nobody on
+  that computer reaches shared folders and printers of other computers**, but for the addresses that `network.windows` names ([settings](#the-settings-of-both)). On a Mac nobody can `ping` another computer, for the same reason.
 - **Every copy of a workspace is made by that account too**: a snapshot, and the files that come back from one. So no link and no second name of a file leads the program, which may do everything, to a file of somebody
   else. What the account may not read is not in the snapshot, and the log of the program says how many files that were (`snapshot.files_left_out`).
 - **On a Mac the sandbox of the system besides**, which our desktop app uses too: a command of the agent writes only to the folders of its workspace. Windows has none that programs such as MSBuild work in, so there the
@@ -38,7 +40,9 @@ a yes before it shows the commands.
 - **Workspaces from each other.** All workspaces of the machine work as the same account. A program in one can read the files of another.
 - **The machine's strength.** A build can take all processors, all memory and the whole disk.
 - **Names.** Both systems ask for the address of a name through a service of their own. A program in a workspace can ask for a name that it made up, and whoever answers for that name learns it.
-- **Pings of a Mac.** Its firewall knows whose a connection is for TCP and UDP alone. A ping leaves the machine for every program, and has room for some letters.
+- **Services of the system that fetch something for whoever asks.** Windows and macOS have many, and new versions bring more: one that downloads in the background, for example, works for every program of a person who
+  is signed in. The ways that are known to take much out are closed, and tests on a real Windows and a real Mac look for packets that leave. That is less than the wall of a container. Where it matters, put a wall outside of
+  the machine, too: let the firewall of your network give this machine nothing but the address of Nexgile, what your organisation allows for workspaces, and the updates of the system.
 
 So use a machine that does nothing else, and give it only to people whom you trust. The platform holds to that: on such a machine **only the people whom an Admin names, and the Owners and Admins, get workspaces**, and this
 cannot be switched off.
@@ -85,11 +89,15 @@ It puts the program to `/usr/local/bin` and starts it as a background program of
 
 A Mac that sleeps takes its workspaces along: System Settings, Energy, *Prevent automatic sleeping when the display is off*.
 
-**The settings** of both are [those of Linux](own-machines.md#the-settings), on Windows in `C:\ProgramData\Nexgile\settings.json`, with these differences:
+### The settings of both
+
+They are [those of Linux](own-machines.md#the-settings), on Windows in `C:\ProgramData\Nexgile\settings.json`, with these differences:
 
 - `isolation`, `runtime`, `graphics` and `phones` are only for Linux, and the program refuses a file with one of them.
 - `"folder": "D:\\Nexgile"` (on a Mac `"/Volumes/Work/nexgile"`) puts everything, the workspaces too, on **another disk**. Write the file before you pair: `{ "server": "https://app.nexgileaidynamics.com", "folder": "D:\\Nexgile" }`. The
   folder must be new or empty, its path has at most 45 letters and no spaces, and the disk has to keep the rights of files (NTFS or ReFS; on a Mac not one that ignores ownership).
+- `"network": { "windows": ["10.20.0.5/32"] }` is for Windows alone: the private addresses that Windows itself may still reach, for a shared folder, a printer, a disk in the network (iSCSI), a VPN that is a driver of
+  Windows, the file that says which proxy to take (PAC), or the domain controllers, when the computer is in a domain and should get its rules. A workspace can ask Windows for the same addresses, so name single ones, and nothing that everybody may write to.
 - A change counts after the service started again: on Windows `Restart-Service NexgileMachine`, on a Mac `sudo launchctl kickstart -k system/com.nexgileaidynamics.machine`.
 
 ## Workspaces there
@@ -169,6 +177,7 @@ The app shows each of these in grey, with the reason.
 | *Git for Windows is not installed* | Install it for all people of the computer, then start the service again. |
 | *… has other files in it* | The folder that the settings name is not new or empty. `remove` would take those files away too, so the program wants one of its own. |
 | *The firewall of this Windows is switched off* | Switch it on. Without it a workspace could reach every address of your network, so none starts. |
+| A shared folder, a printer or the rules of the domain do not reach this Windows any more | The program closes that way, because Windows opens it for workspaces too. Name the address in [`network.windows`](#the-settings-of-both) and start the service again. |
 | *The account … is one of its administrators* | Take it out of that group. |
 | *Nobody is signed in as …* | Only the Screen panel and programs with a window need it. [See above](#the-screen-panel). |
 | *This Mac has no Xcode with a simulator* | Install Xcode, open it once, and take *iOS* under Settings, Components. |
