@@ -154,4 +154,24 @@ describe('the shares of one workspace', () => {
     w.sight()
     expect(asks.length).toBe(3)
   })
+
+  test('what it shows is never older than fifteen seconds, also when it was read between two looks', async () => {
+    jest.useFakeTimers()
+    const { store, asks, last, w } = world()
+    const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve() }
+    const pass = async (ms: number) => { w.now += ms; jest.advanceTimersByTime(ms); await settle() }
+    const offs = [store.watch('c'), store.watch('c')]
+    last().answer({ share: shared(), most: 'write' })
+    await settle()
+    await pass(6_000)
+    w.sight()
+    expect(asks.length).toBe(2)
+    last().answer({ share: shared(), most: 'write' })
+    await settle()
+    await pass(READ_MS - 1_000)
+    expect(asks.length).toBe(2)
+    await pass(1_000)
+    expect(asks.length).toBe(3)
+    for (const off of offs) off()
+  })
 })
