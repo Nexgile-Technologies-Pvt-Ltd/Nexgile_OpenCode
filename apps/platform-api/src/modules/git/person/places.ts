@@ -20,7 +20,7 @@ export const linkEndLocation = (end: LinkEnd): string => `${GIT_ACCOUNTS_PATH}?$
 export async function isMember(db: Db, who: Who): Promise<boolean> {
   const rows = await db.withUser(
     who.userId,
-    (tx) => tx.named('git.person.is_member')`select 1 from memberships m join organizations o on o.id = m.org_id where m.org_id = ${who.orgId} and m.user_id = ${who.userId} and o.deleted_at is null and o.suspended_at is null`,
+    (tx) => tx.named('git.person.is_member')`select 1 from memberships m join organizations o on o.id = m.org_id where m.org_id = ${who.orgId} and m.user_id = ${who.userId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
     { name: 'git.person.is_member' },
   )
   return rows.length > 0
@@ -55,7 +55,7 @@ export async function gitOrganisationsOf(db: Db, people: PersonGit, signing: Com
   const orgs = await db.withUser(
     userId,
     (tx) => tx.named('git.person.organisations')<{ id: string; slug: string; name: string; personal: boolean }>`
-      select o.id, o.slug, o.name, o.personal from memberships m join organizations o on o.id = m.org_id where m.user_id = ${userId} and o.deleted_at is null and o.suspended_at is null order by o.name, o.id limit 1000`,
+      select o.id, o.slug, o.name, o.personal from memberships m join organizations o on o.id = m.org_id where m.user_id = ${userId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by o.name, o.id limit 1000`,
     { name: 'git.person.organisations' },
   )
   const out: PersonGitOrganisation[] = []

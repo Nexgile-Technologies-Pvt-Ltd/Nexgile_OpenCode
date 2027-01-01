@@ -7,9 +7,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { WorkstreamAnswer, WorkstreamCall } from '@nexgile/shared/threads/outside-workstream'
+import { orgSuspended } from '../../../authz/halted.ts'
 import { memberAllows } from '../../../authz/policy.ts'
 import { isApiError } from '../../../http/errors.ts'
-import { orgSuspended } from '../../../modules/runners/store.ts'
 import { requireBudget } from '../../../modules/usage/budget-gate.ts'
 import { isUnreachableForGood } from '../../../specs/agent-jobs/runner-workspace.ts'
 import { type WhyRefused, whyRefused } from '../../threads/refused.ts'

@@ -11,7 +11,8 @@
  *   Whoever deletes what an object belongs to at the same moment goes first (`givingWay`).
  * - `recountUsage` (daily `storage.usage`): recomputes each organisation's counted bytes from `objects`, corrects
  *   `storage_usage` under the organisation's lock and logs `storage_usage_drift` for a difference, sets the
- *   `storage_objects` and `storage_bytes` gauges, and calls every registered `StorageUsageSink` (PLT-11's meter).
+ *   `storage_objects` and `storage_bytes` gauges, and calls every registered `StorageUsageSink` (PLT-11's meter). It also takes out the keys of files that
+ *   never came (CTL-9).
  */
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -189,7 +190,10 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
     if (done.length > 0) {
       const removed = await deps.db.system(
         'storage.sweep',
-        (tx) => tx.sql`delete from objects where id = any(${uuidArray(done)}::uuid[]) and state in ('deleting', 'rejected') returning id`,
+        (tx) => tx.sql`
+          with gone as (delete from objects where id = any(${uuidArray(done)}::uuid[]) and state in ('deleting', 'rejected') returning id, org_id),
+            seals as (delete from object_seals s using gone where s.org_id = gone.org_id and s.object_id = gone.id)
+          select id from gone`,
         { name: 'storage.sweep.remove' },
       )
       result.deleted += (removed as unknown[]).length
@@ -239,6 +243,12 @@ export interface UsageResult {
 export async function recountUsage(deps: LifecycleDeps): Promise<UsageResult> {
   const counting = new Set(countingClasses(deps.classes))
   const counted = new Set<string>(COUNTED_STATES)
+  // The key of a file (CTL-9) goes with its row; what is left is of uploads whose row never came
+  await deps.db.system(
+    'storage.usage',
+    (tx) => tx.sql`delete from object_seals s where s.created_at < now() - interval '7 days' and not exists (select 1 from objects o where o.id = s.object_id)`,
+    { name: 'storage.usage.seals' },
+  )
   const groups = (await deps.db.system(
     'storage.usage',
     (tx) => tx.sql`

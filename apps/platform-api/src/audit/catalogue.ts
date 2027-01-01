@@ -177,7 +177,7 @@ import {
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
   CLOSABLE_THREAD_DOORS,
-  CLOUD_CHECKS, CLOUDS, STARTED_BY, RULE_PLACES,
+  CLOUD_CHECKS, CLOUDS, KEY_CHECK_FAULTS, KEY_CHECK_STEPS, KEY_CLOUDS, STARTED_BY, RULE_PLACES,
   MESSAGE_RULE_ACTIONS,
   MESSAGE_RULE_KINDS,
   MESSAGE_RULE_LIMITS,
@@ -694,10 +694,13 @@ const BrowserEnvironmentAddress = z.string().max(200)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse', 'thread_over', 'machine_emptied', 'only_on_machines'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse', 'thread_over', 'machine_emptied', 'only_on_machines', 'own_key'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
+
+/** CTL-9: the name of a key in a cloud account of the organisation, which is no secret; of a very long one the end. */
+const KeyName = z.string().max(200)
 
 /** What every audit row from a runner event keeps: which event (its id is the idempotency key) and which runner. */
 const RunnerEventDetails = z.strictObject({
@@ -8690,6 +8693,61 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS), workspace_id: z.uuid(), thread: z.string().max(200).optional(), subject: z.string().max(127), audience: z.string().max(200), started_by: z.enum(STARTED_BY), people: z.array(z.uuid()).max(200), minutes: z.number().int() }),
     description: 'A chat or thread got its first token of a sign-in to a cloud account, or one with another subject; not each time that it is renewed. Which one, as whom the cloud knows it (`subject`), who or what asked for the work (`started_by`, `people`). The token is nowhere.',
     sample: { sign_in: 'aws-readonly', cloud: 'aws', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c92', thread: 'th_1', subject: 'org:acme-dev:repo:acme/shop-demo:branch:main', audience: 'sts.amazonaws.com', started_by: 'person', people: ['01a2273d-97a2-7000-9e62-918f72541c95'], minutes: 15 },
+  },
+  // CTL-9: the organisation's own key for its data (docs/cloud/customer-keys.md)
+  'customer_key.named': {
+    targetType: 'organization',
+    details: z.strictObject({ cloud: z.enum(KEY_CLOUDS), resource: KeyName }),
+    description: 'An owner named a [key in the own cloud account](customer-keys.md) of the organisation, or another one while none was in use. Nothing lies under it yet.',
+    sample: { cloud: 'aws', resource: 'arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab' },
+  },
+  'customer_key.changed': {
+    targetType: 'organization',
+    details: z.strictObject({ cloud: z.enum(KEY_CLOUDS), resource: KeyName, resource_before: KeyName }),
+    description: "An owner named another key while the organisation's data lay under its own: the new one was checked, and the data keys went from the old one to it.",
+    sample: { cloud: 'aws', resource: 'arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab', resource_before: 'arn:aws:kms:eu-central-1:123456789012:key/0987dcba-12ab-34cd-56ef-1234567890ab' },
+  },
+  'customer_key.removed': {
+    targetType: 'organization',
+    details: z.strictObject({ cloud: z.enum(KEY_CLOUDS), resource: KeyName }),
+    description: 'An owner removed the name of the own key. Nothing lay under it.',
+    sample: { cloud: 'aws', resource: 'arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab' },
+  },
+  'customer_key.checked': {
+    targetType: 'organization',
+    details: z.strictObject({ cloud: z.enum(KEY_CLOUDS), result: z.enum(['works', ...KEY_CHECK_FAULTS]), step: z.enum(KEY_CHECK_STEPS).nullable() }),
+    description: 'Somebody pressed **Check**: the platform signed in to the cloud, wrapped a key that was made for this and unwrapped it. `result`: `works`, or what was wrong, at which step.',
+    sample: { cloud: 'aws', result: 'works', step: null },
+  },
+  'customer_key.used': {
+    targetType: 'organization',
+    details: z.strictObject({ cloud: z.enum(KEY_CLOUDS), resource: KeyName }),
+    description: "An owner put the organisation's data under its own key. From here on everything new lies under it, and the change-over of what is there began.",
+    sample: { cloud: 'aws', resource: 'arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab' },
+  },
+  'customer_key.returned': {
+    targetType: 'organization',
+    details: z.strictObject({ cloud: z.enum(KEY_CLOUDS), resource: KeyName }),
+    description: "An owner began to take the organisation's data away from its own key, back to the key of the platform.",
+    sample: { cloud: 'aws', resource: 'arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab' },
+  },
+  'customer_key.moved': {
+    targetType: 'organization',
+    details: z.strictObject({ way: z.enum(['in', 'out']), values: Count, files: Count }),
+    description: 'The change-over is through: how many values of the database and how many files were encrypted again, under the own key (`in`) or away from it (`out`).',
+    sample: { way: 'in', values: 1204, files: 318 },
+  },
+  'customer_key.locked': {
+    targetType: 'organization',
+    details: z.strictObject({ reason: z.enum(['refused', 'no_answer']), machines: Count }),
+    description: 'The own key did not open the data any more (`refused`), or its cloud did not answer for ten minutes (`no_answer`). Nobody is let into the organisation, and so many workspaces were stopped.',
+    sample: { reason: 'refused', machines: 3 },
+  },
+  'customer_key.unlocked': {
+    targetType: 'organization',
+    details: z.strictObject({ machines: Count }),
+    description: 'The own key works again: everybody is let in as before, and so many workspaces start again.',
+    sample: { machines: 3 },
   },
   // CTL-13: the rules for messages (docs/cloud/message-rules.md): the name and the kind of a rule, never a word, a pattern, a subject, a file or an address that it says
   'message_rule.created': {

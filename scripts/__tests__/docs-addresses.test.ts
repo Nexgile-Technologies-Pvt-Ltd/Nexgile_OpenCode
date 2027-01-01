@@ -45,6 +45,7 @@ const NOT_IN_THE_LISTS: Array<[RegExp, string]> = [
   [/^dev\/objects\//, 'the object store of a developer, which is a folder'],
   [/^computers\/line$/, 'the line of a person\'s own computer: a WebSocket, which the desktop app opens (modules/computers/line.ts)'],
   [/^tunnels\/line$/, 'the line of SSH into a workspace: a WebSocket, which the nexgile program opens (modules/tunnels/line.ts)'],
+  [/^sealed-files(?:\/(?:…|<token>|:token))?$/, 'a file under an organisation\'s own key, by a link as the storage gives one: no client builds it (modules/storage/sealed-files-route.ts)'],
   [/^does-not-exist$/, 'an example of an address that there is not'],
   [/^orgs\/:orgId\/things$/, 'an example of how to write a route'],
 ]

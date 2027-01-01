@@ -158,6 +158,18 @@ until its expiry) changes nothing that is served. In a bucket without versioning
 compared first, and a changed object answers 409 with `object_changed`. A download link of an export is audited
 (`object.download_url_issued`); other downloads are not, so ordinary reads do not flood the log.
 
+## Files of an organisation with its own key
+
+Where the data of an organisation lies under its own key ([customer-keys.md](customer-keys.md), CTL-9), each of its files is encrypted before it gets to the
+storage, with a key of its own that lies in `object_seals`. What changes for whoever uses this module: nothing. `read`, `putFromServer`, uploads in parts and links work as
+described here, sizes and checksums are those of the file, and a range is a range of the file. What is different underneath:
+
+- A link leads to the platform, `/api/v1/sealed-files/<token>`, because the storage could only give out what it cannot read. The token is signed, for one file, one
+  method and as long as a link of the storage would be. The route takes ranges, sends the same headers, and answers 404 for a link that is over.
+- In the bucket a file is a little longer: 28 bytes for each 64 KiB. Its type there is `application/octet-stream`.
+- `personal_export` is never encrypted this way: it belongs to a person, not to an organisation.
+- A consumer that reads the bucket itself, past `objects`, gets bytes that nobody can read. None does.
+
 ## Limits and quota
 
 - Each class's size and types; 480 MiB for a browser upload in one signed PUT. `workspace_upload` takes 1 GiB in parts, and goes

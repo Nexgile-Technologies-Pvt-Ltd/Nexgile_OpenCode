@@ -416,7 +416,7 @@ export async function lookForDue(deps: Pick<LookDeps, 'db' | 'connections'>): Pr
     'knowledge.sync',
     (tx) => tx.named('knowledge.meetings.due_looks')<Who>`
       select p.org_id as "orgId", p.connection_id as "connectionId", p.user_id as "userId" from connected_system_people p join organizations o on o.id = p.org_id
-      where p.next_look_at <= ${now} and o.deleted_at is null and o.suspended_at is null order by p.next_look_at limit ${BATCH}`,
+      where p.next_look_at <= ${now} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by p.next_look_at limit ${BATCH}`,
     { name: 'knowledge.meetings.due' },
   )
   let queued = 0

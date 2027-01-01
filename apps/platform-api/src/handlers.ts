@@ -82,6 +82,7 @@ import { orgPluginRunnerHandlers } from './modules/org-plugins/runner.ts'
 import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { cloudSignInHandlers } from './modules/cloud-sign-ins/handlers.ts'
+import { customerKeyHandlers } from './modules/customer-keys/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { networkHandlers } from './relay/systems/routes.ts'
@@ -263,6 +264,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ownMachineHandlers(deps),
     ...ownRoleHandlers(deps),
     ...cloudSignInHandlers(deps),
+    ...customerKeyHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
     ...orgPluginHandlers(deps),

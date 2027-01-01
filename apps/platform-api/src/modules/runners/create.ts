@@ -6,6 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ResourceClassName } from '@nexgile/platform-client'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import type { AuditActorType } from '../../audit/sink.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -17,7 +18,7 @@ import { checkCapacity } from './capacity.ts'
 import { noCardInCloud, tokenCreatorLeftConflict } from './errors.ts'
 import { plainRequest } from './line/line.ts'
 import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
-import { getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, orgSuspended, PERSONAL_CREATED, personalWorkspaceId, repositoriesOf, type WorkspaceRow } from './store.ts'
+import { getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, PERSONAL_CREATED, personalWorkspaceId, repositoriesOf, type WorkspaceRow } from './store.ts'
 import { mayHaveSize } from '../rule-sets/hold.ts'
 
 /**
@@ -105,7 +106,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   const isInCloud = runners.provider !== null && (input.resourceClass !== 'gpu' || (await deps.ownMachines.cloudFor(tx))?.card != null)
   const to = personal ? ({ kind: 'cloud' } as const) : await placement.destination(tx, work, input, isInCloud)
   // A suspension that committed since the route's authorization (it takes this lock first, OPS-13).
-  if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+  await mustNotBeHalted(tx)
   if (personal) {
     const existing = await personalWorkspaceId(tx, asker.userId)
     if (existing) return { id: existing, isNew: false }

@@ -1383,6 +1383,8 @@ curl -H "$J" -d '{"aws":{"account":"111122223333","buckets":["shop-demo"],
 AWS_ENDPOINT_URL_STS=$D/sts.us-east-1.amazonaws.com aws sts get-caller-identity
 # a cloud whose clock goes ten minutes ahead
 curl -H "$J" -d '{"ahead":600}' $D/_dev/clock
+# the key of an organisation in its own account (customer-keys.md): its owner switches it off, plans its deletion, turns it, makes it slow or lets it fail
+curl -H "$J" -d '{"name":"arn:aws:kms:eu-central-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab","standing":"off"}' $D/_dev/key
 ```
 
 What was set is gone when the server stops.

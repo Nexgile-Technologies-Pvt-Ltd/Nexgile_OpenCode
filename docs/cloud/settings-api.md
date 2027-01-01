@@ -316,6 +316,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | --- | --- |
 | Single sign-on, the domains of the organisation and the link to its directory | It could lock everybody out: an owner who has just signed in does it and tries it before it holds. |
 | Closing, restoring and handing over the organisation | An owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program. |
+| The organisation’s own key for its data | With the key its data is lost: an owner who has just signed in puts the data under it and takes it away again, and tries it first. |
 | Making an owner | Only an owner does it, on the page. A token can give every other role that its person may give. |
 | API tokens | A token that makes tokens would give itself more time and more rights: a person who has just signed in makes them. |
 | Hosts that are called when a thread from outside ends | Its key is shown once, to the person who gives it to the other side. |

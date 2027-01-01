@@ -57,6 +57,8 @@ export interface OrgSettingsPageDef {
   flagOr?: readonly FlagKey[]
   /** With `flag`: an installation for one organisation has it in any case, for the parts that only such an installation has (CTL-10). */
   ofOwnInstallation?: boolean
+  /** The page says itself what it shows while its switches are off: a part of it that is in use goes on without them. */
+  ownGate?: boolean
   /** The page in the navigation that it belongs to, and is opened from: it does not stand there itself, and that one is marked while it is open. */
   under?: string
   load: () => Promise<{ default: ComponentType }>

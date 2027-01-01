@@ -56,7 +56,7 @@
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
 import { ownRolesOn, sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
-import { type AddressRefusedDetails, isOwner, type OrgRole, PERSONAL_SPACE_BLOCKED_ACTIONS, type SetupHandoverStepName, studioRightAllows } from '@nexgile/platform-client'
+import { type AddressRefusedDetails, isOwner, type OrgRole, type OwnKeyRefusedDetails, PERSONAL_SPACE_BLOCKED_ACTIONS, type SetupHandoverStepName, studioRightAllows } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { AddressLists } from '../modules/address-lists/address-lists.ts'
@@ -68,7 +68,7 @@ import { memberAllows, POLICY, type Standing } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 import { NO_PROJECT_RIGHT, STUDIO_PROJECT, studioProjectGrant, type StudioProjectGrant } from './studio-project.ts'
 
-export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'address_refused' | 'personal_space' | 'project_right'
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'own_key' | 'sso_required' | 'address_refused' | 'personal_space' | 'project_right'
 
 export type Decision = Allowed | Denied
 
@@ -92,6 +92,8 @@ export interface Denied {
   status: 403 | 404
   /** `sso_required`: where the person signs in through the organisation's provider (a path of this service). */
   signInUrl?: string
+  /** `own_key`: what the caller is told. */
+  ownKey?: OwnKeyRefusedDetails
   /** `address_refused`: what the caller is told. */
   address?: AddressRefusedDetails
   /** The audit log has the same refusal from less than an hour ago. */
@@ -224,7 +226,8 @@ const PERSONAL_SPACE: Denied = Object.freeze({ allow: false, reason: 'personal_s
 const PERSONAL_SPACE_BLOCKED: ReadonlySet<string> = new Set(PERSONAL_SPACE_BLOCKED_ACTIONS)
 
 /**
- * The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), 403
+ * The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), 403 `own_key_refused` with `OwnKeyRefusedDetails` for one
+ * whose own key does not open its data any more (CTL-9), 403
  * `sso_required` with `details.signInUrl` (PLT-18), 403 `address_refused` with `AddressRefusedDetails` (CTL-4), 403 `forbidden` with `details.reason: 'personal_space'` for what
  * a personal space cannot do (ADR 0014), 403 with `project_right` for what the person's right on a project of Studio does not
  * allow (ORG-1), else 403.
@@ -232,6 +235,7 @@ const PERSONAL_SPACE_BLOCKED: ReadonlySet<string> = new Set(PERSONAL_SPACE_BLOCK
 export function deniedError(decision: Denied, forbiddenMessage?: string): ApiError {
   if (decision.status === 404) return new ApiError('not_found')
   if (decision.reason === 'suspended') return new ApiError('org_suspended')
+  if (decision.reason === 'own_key') return new ApiError('own_key_refused', undefined, { details: { ...decision.ownKey } })
   if (decision.reason === 'sso_required') return new ApiError('sso_required', undefined, { details: { signInUrl: decision.signInUrl ?? '/sign-in' } })
   if (decision.reason === 'address_refused') return new ApiError('address_refused', undefined, { details: { ...decision.address } })
   if (decision.reason === 'personal_space') return new ApiError('forbidden', 'A personal space is yours alone: it has no other members, and it stays with your account.', { details: { reason: 'personal_space' } })
@@ -300,6 +304,18 @@ async function refusedAddress(tx: OrgTx, principal: Principal, { addresses }: De
   return { allow: false, reason: 'address_refused', status: 403, address: { ...refusal, wayBack: principal.kind === 'user' && role !== undefined && isOwner(role) }, ...(isRepeat && { isRepeat }) }
 }
 
+/** CTL-9: what is done with an organisation whose own key was taken away: looking at the key, checking it, and deleting the organisation. */
+const DESPITE_A_LOCK: ReadonlySet<Action> = new Set<Action>(['org.customer_key.read', 'org.customer_key.manage', 'org.delete', 'org.restore'])
+
+async function ownKeyRefused(tx: OrgTx, maySee: boolean): Promise<Denied> {
+  const [row] = await tx.named('authz.own_key')<{ name: string; locked_at: Date; trouble: 'refused' | 'no_answer' | null; since: Date | null }>`
+    select o.name, o.key_locked_at as locked_at, k.trouble, k.trouble_since as since from organizations o left join org_customer_keys k on k.org_id = o.id where o.id = ${tx.orgId}`
+  return {
+    allow: false, reason: 'own_key', status: 403,
+    ownKey: { organisation: row?.name ?? '', reason: row?.trouble ?? 'refused', since: (row?.since ?? row?.locked_at ?? new Date()).toISOString(), maySee },
+  }
+}
+
 /** The decision for `action` on `target`, read in `tx` (a transaction of `target.orgId`). */
 export async function decide(
   tx: OrgTx,
@@ -314,6 +330,7 @@ export async function decide(
   if (!userId || tokenOrgMismatch(principal, target.orgId)) return NOT_MEMBER
   let role: OrgRole | undefined
   let suspended = false
+  let locked = false
   let personal = false
   let studioApprover = false
   let auditor = false
@@ -325,10 +342,11 @@ export async function decide(
   let breakGlass: BreakGlass | undefined
   if (isServiceToken(principal)) {
     // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
-    const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean; personal: boolean }>`
-      select id, suspended_at is not null as suspended, personal from organizations where id = ${target.orgId} and (deleted_at is null or ${deletedToo})`
+    const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean; locked: boolean; personal: boolean }>`
+      select id, suspended_at is not null as suspended, key_locked_at is not null as locked, personal from organizations where id = ${target.orgId} and (deleted_at is null or ${deletedToo})`
     role = org[0] && principal.kind === 'api_token' && principal.serviceRole ? principal.serviceRole : undefined
     suspended = org[0]?.suspended === true
+    locked = org[0]?.locked === true
     personal = org[0]?.personal === true
     if (principal.kind === 'api_token' && principal.serviceRights?.length) rights = principal.serviceRights
     const elsewhere = role && !suspended ? await refusedAddress(tx, principal, options) : null
@@ -336,13 +354,14 @@ export async function decide(
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; rights: string[] | null; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
-      select m.role, m.studio_approver, m.auditor, case when ${ownRolesOn(target.orgId)}::boolean then own_rights(m.org_id, m.user_id) end as rights, o.suspended_at is not null as suspended, o.personal, o.slug,
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; rights: string[] | null; suspended: boolean; locked: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, m.studio_approver, m.auditor, case when ${ownRolesOn(target.orgId)}::boolean then own_rights(m.org_id, m.user_id) end as rights, o.suspended_at is not null as suspended, o.key_locked_at is not null as locked, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and (o.deleted_at is null or ${deletedToo})`
     role = rows[0]?.role
     suspended = rows[0]?.suspended === true
+    locked = rows[0]?.locked === true
     personal = rows[0]?.personal === true
     studioApprover = rows[0]?.studio_approver === true
     auditor = rows[0]?.auditor === true
@@ -361,9 +380,11 @@ export async function decide(
   if (!role) return NOT_MEMBER
   // OPS-13: every member and token of a suspended organisation is refused (403 org_suspended).
   if (suspended) return SUSPENDED
+  const standing: Standing = { role, ...(studioApprover && { studioApprover }), ...(auditor && { auditor }), ...(rights && { rights }) }
+  // CTL-9: its own key does not open its data any more. Who may look after the key still can, and the organisation can be deleted
+  if (locked && !DESPITE_A_LOCK.has(action)) return ownKeyRefused(tx, memberAllows(standing, 'org.customer_key.read'))
   // ADR 0014: a personal space has one member and goes with their account, so these are refused to its owner too.
   if (personal && PERSONAL_SPACE_BLOCKED.has(action)) return PERSONAL_SPACE
-  const standing: Standing = { role, ...(studioApprover && { studioApprover }), ...(auditor && { auditor }), ...(rights && { rights }) }
   const allowed: Allowed = { allow: true, standing, ...(breakGlass && { breakGlass }) }
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
@@ -535,7 +556,7 @@ export async function decideHandover(tx: OrgTx, principal: Principal, steps: rea
 }
 
 /** What somebody hears who holds a step of the setup and is refused. */
-const saysWhy = (decision: Decision): boolean => !decision.allow && (decision.reason === 'sso_required' || decision.reason === 'address_refused')
+const saysWhy = (decision: Decision): boolean => !decision.allow && (decision.reason === 'sso_required' || decision.reason === 'address_refused' || decision.reason === 'own_key')
 
 /** Whether a step of the setup is asked about after this refusal. */
 const mayHoldStep = (decision: Denied): boolean => decision.reason === 'not_member' || decision.reason === 'role'

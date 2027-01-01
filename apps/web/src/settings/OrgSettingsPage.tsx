@@ -112,7 +112,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag && !(isOwnInstallation && def.ofOwnInstallation) ? <FlagGate flag={def.flag} or={def.flagOr} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
+    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag && !def.ownGate && !(isOwnInstallation && def.ofOwnInstallation) ? <FlagGate flag={def.flag} or={def.flagOr} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {

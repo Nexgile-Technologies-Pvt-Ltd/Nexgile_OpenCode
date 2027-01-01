@@ -25,6 +25,7 @@ async function restored(db: Db, orgId: string): Promise<boolean> {
 export function registerOrgJobs(registry: JobRegistry): void {
   if (!registry.has(ORG_ON_DELETED)) {
     registry.register(ORG_ON_DELETED, {
+      evenLocked: true,
       samplePayload: { org_id: '01934f5e-7a1b-7c3d-8e9f-00000000000a' },
       maxAttempts: 8,
       async handler(payload, ctx) {

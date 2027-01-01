@@ -3,6 +3,7 @@
  * with each request is decided in address-lists.ts.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import {
   ADDRESS_LIST_LIMITS, type Address, type AddressList, type AddressListConflict, type AddressListMode, type AddressRefusal, AddressSet, CALLER_GROUPS, type CallerGroup, isOwner, type OrgRole, type Range, readRange,
   type AppLanguageCode, type SetAddressListBody, writeAddress,
@@ -176,11 +177,11 @@ const SAME_LINK_MS = 60_000
  */
 export async function beginWayBack(tx: OrgTx, audit: AuditSink, now: Date, actor: Actor, hash: Uint8Array): Promise<{ id: string; to: string; organisation: string; isPersonal: boolean; languages: StoredLanguages; standard: AppLanguageCode | null; expiresAt: Date; isSent: boolean }> {
   // the row of the membership is held: the same request a second time waits for the first
-  const [me] = await tx.named('address_lists.owner')<{ role: OrgRole; email: string | null; name: string; personal: boolean; suspended: boolean; standard: string | null } & StoredLanguages>`
-    select m.role, u.primary_email::text as email, u.language, u.browser_language, o.settings->>'language' as standard, o.name, o.personal, o.suspended_at is not null as suspended from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
+  const [me] = await tx.named('address_lists.owner')<{ role: OrgRole; email: string | null; name: string; personal: boolean; standard: string | null } & StoredLanguages>`
+    select m.role, u.primary_email::text as email, u.language, u.browser_language, o.settings->>'language' as standard, o.name, o.personal from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id
     where m.org_id = ${tx.orgId} and m.user_id = ${actor.userId} and (m.ends_at is null or m.ends_at > now()) and o.deleted_at is null for update of m`
   if (!me) throw new ApiError('not_found')
-  if (me.suspended) throw new ApiError('org_suspended')
+  await mustNotBeHalted(tx)
   if (!isOwner(me.role)) throw new ApiError('forbidden', 'Only an owner of the organisation has a way back by email. Ask one of them.')
   if (!me.email) throw new ApiError('conflict', 'Your account has no email address to which the link could go.', { details: { reason: 'no_email' } })
   if (isClosed('mail')) throw new ApiError('conflict', 'This installation sends no email, so there is no way back by email. Ask another owner to add your address to the list.', { details: { reason: 'no_email' } })

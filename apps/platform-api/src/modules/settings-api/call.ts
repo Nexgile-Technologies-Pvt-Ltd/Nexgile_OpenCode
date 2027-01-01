@@ -91,7 +91,7 @@ export class PageRoutes {
   private refused(id: RouteId, action: Action, decision: Denied, ctx: RequestContext): ApiError {
     if (decision.reason === 'scope') return insufficientScope(ctx.route.scopes ?? [])
     if (decision.reason === 'sso_required') this.deps.sso.metrics.enforcementRefusals.inc()
-    if (decision.status === 404 || decision.reason === 'suspended' || decision.reason === 'address_refused' || decision.reason === 'sso_required') return deniedError(decision)
+    if (decision.status === 404 || decision.reason === 'suspended' || decision.reason === 'own_key' || decision.reason === 'address_refused' || decision.reason === 'sso_required') return deniedError(decision)
     const { message, details } = deniedError(decision)
     // the binder of the outer route writes `authz.denied` for it, with the right that was missing
     return new AuthzRefusal(action, decision.reason, 'forbidden', { message, details: { ...(details as object | undefined), right: action, of: id } })

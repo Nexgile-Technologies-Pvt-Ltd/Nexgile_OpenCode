@@ -107,6 +107,18 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Tried:** nobody yet
 - **Open:** nothing
 
+### An organisation's own key
+
+- **Addresses:** `/api/v1/orgs/:orgId/customer-key/*`, `addSealedFiles`, `apps/platform-api/src/modules/customer-keys/cloud.ts`
+- **Switch:** `cloud.customer_keys`
+- **Who may come:** an owner names the key and puts the data under it, after a fresh sign-in; an admin sees it; no token does either. Whoever has a link to a file, for as long as the link lives.
+- **What is behind it:** everything that the platform keeps encrypted for the organisation: its secrets, its tokens for other services, its files.
+- **The worst:** somebody reads on after the customer took the right away; a customer names the key of another one and gets what lies under it; a link opens a file of somebody else; a wrong key locks an organisation out of its data.
+- **What holds it:** the lock is asked where a call gets its place in an organisation, as the addresses above, so each new route has it, and the jobs and the machines wait. What a copy of the service holds in memory ends after five minutes, also when it heard nothing. **Check** tries the same in the name of nobody and fails when the customer's cloud lets that in. Each wrapping names the organisation and the version of the data key, each piece of a file its organisation, file and place. A link is signed, for one file and one method. No data goes under a key that did not pass the check a moment ago, and the way back is open until the last step.
+- **Tests:** [`taken-away.integration.ts`](../../apps/platform-api/src/modules/customer-keys/__tests__/taken-away.integration.ts), [`routes.integration.ts`](../../apps/platform-api/src/modules/customer-keys/__tests__/routes.integration.ts), [`moving.integration.ts`](../../apps/platform-api/src/modules/customer-keys/__tests__/moving.integration.ts), [`files.integration.ts`](../../apps/platform-api/src/modules/customer-keys/__tests__/files.integration.ts), [`fake-clouds-keys.test.ts`](../../infra/dev/__tests__/fake-clouds-keys.test.ts)
+- **Tried:** nobody yet
+- **Open:** nothing
+
 ### The line to a workspace
 
 - **Addresses:** `gw.route`
@@ -437,7 +449,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### Sign-in to a customer's cloud account
 
-- **Addresses:** `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`, `/api/v1/orgs/:orgId/cloud-sign-ins/*`, `POST /internal/v1/runner/identity-tokens`, `apps/platform-api/src/modules/cloud-sign-ins/check.ts`
+- **Addresses:** `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`, `/api/v1/orgs/:orgId/cloud-sign-ins/*`, `POST /internal/v1/runner/identity-tokens`, `apps/platform-api/src/modules/cloud-sign-ins/exchange.ts`
 - **Switch:** `cloud.identity_tokens`
 - **Who may come:** everybody reads the two documents with the public keys. Whoever manages the secrets of an organisation says which work may sign in where. The runner of a workspace asks for a token for a piece of its work.
 - **What is behind it:** what the customer's own cloud gives to the subject of a token: a role, for minutes.

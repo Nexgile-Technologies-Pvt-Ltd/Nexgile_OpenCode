@@ -235,6 +235,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `computers.saveRules` (PUT /api/v1/orgs/:orgId/computer-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `computers.share` (POST /api/v1/orgs/:orgId/computers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `computers.stop` (DELETE /api/v1/orgs/:orgId/computers/:computerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `customerKey.check` (POST /api/v1/orgs/:orgId/customer-key/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
+| `customerKey.get` (GET /api/v1/orgs/:orgId/customer-key) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
+| `customerKey.remove` (DELETE /api/v1/orgs/:orgId/customer-key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
+| `customerKey.return` (POST /api/v1/orgs/:orgId/customer-key/return) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
+| `customerKey.set` (PUT /api/v1/orgs/:orgId/customer-key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
+| `customerKey.use` (POST /api/v1/orgs/:orgId/customer-key/use) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
 | `data.addNote` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.addSchedule` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.ask` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

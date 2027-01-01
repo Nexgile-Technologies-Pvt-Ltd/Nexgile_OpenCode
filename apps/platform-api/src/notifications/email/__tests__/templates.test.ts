@@ -58,6 +58,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 1, 12]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], what, more }, ctx)
   for (const actorName of [null, 'Olivia Owner']) for (const more of [0, 1, 12]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], actorName, more }, ctx)
   for (const type of ['company_map.source_changed', 'company_map.source_repaired'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // CTL-9: a key that was taken away, and one that does not answer
+  one('customer_key.locked', { ...SAMPLE_PAYLOADS['customer_key.locked'], reason: 'no_answer' }, ctx)
   // MCH-10: one machine and several
   for (const type of ['machine.away', 'machine.disk_full', 'machine.outdated'] as const) for (const more of [undefined, 1, 3]) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
   one('environment.proposal_ended', { ...SAMPLE_PAYLOADS['environment.proposal_ended'], pullRequest: null }, ctx)

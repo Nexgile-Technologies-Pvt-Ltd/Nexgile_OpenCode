@@ -87,7 +87,7 @@ export interface DueSend {
 /** Across organisations, the one that waits longest first. */
 export const dueSends = (tx: Tx, now: Date, limit: number): Promise<DueSend[]> =>
   tx.named('studio.findings.sends_due')<DueSend>`
-    select s.org_id as "orgId", s.id from studio_finding_sends s join organizations o on o.id = s.org_id and o.deleted_at is null and o.suspended_at is null where s.next_at <= ${now} order by s.next_at, s.id limit ${limit}`
+    select s.org_id as "orgId", s.id from studio_finding_sends s join organizations o on o.id = s.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null where s.next_at <= ${now} order by s.next_at, s.id limit ${limit}`
 
 export interface HeldSend {
   id: string

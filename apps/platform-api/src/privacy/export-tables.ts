@@ -78,6 +78,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from org_domains where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // CTL-9: which key of its own the organisation named, and how it went; the keys of its files are in no export
+  org_customer_keys: {
+    columns: ['org_id', 'id', 'settings', 'state', 'version', 'used_since', 'checked_at', 'answered_at', 'trouble', 'trouble_since', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_customer_keys')<Row>`
+        select org_id, id, settings, state, version, used_since, checked_at, answered_at, trouble, trouble_since, created_by, created_at, updated_by, updated_at from org_customer_keys where org_id = ${tx.orgId}`,
+  },
   org_address_lists: {
     columns: ['org_id', 'mode', 'anywhere', 'ask', 'version', 'since', 'changed_by', 'changed_at'],
     page: async (tx, after) =>

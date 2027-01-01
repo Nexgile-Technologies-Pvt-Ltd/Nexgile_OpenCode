@@ -166,6 +166,8 @@ registerNotificationLink('environment.', (item, org) => {
   if (proposal) return orgPath(org, `/settings/environments?proposal=${enc(proposal)}`)
   return orgPath(org, `/settings/environments${environment ? `?environment=${enc(environment)}${typeof number === 'number' ? `&version=${number}` : ''}` : ''}`)
 })
+// CTL-9: to the card of the key, or to the page that says that the key does not open the data
+registerNotificationLink('customer_key.', (_item, org) => orgPath(org, '/settings/sign-in-data'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
 // OPS-07: the breach notice opens the organisation; the details follow from support by email
 registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))

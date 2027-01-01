@@ -525,6 +525,18 @@ export const FLAGS = [
     enforcedIn: 'relay/systems/service.ts (requireOn, forRunner), relay/systems/tunnels.ts (each connection when it is opened, and every 20 seconds) and relay/systems/sockets.ts, per organisation',
   },
   {
+    key: 'cloud.customer_keys',
+    description:
+      "An organisation's own key for its data (CTL-9, docs/cloud/customer-keys.md): while on for an organisation, its Owners name a key in their own account at Amazon, Google Cloud or Azure under Settings, Sign-in and data, and put the keys with which the platform encrypts the organisation's data under it. Off by default, because whoever names a key that is lost later loses their data with it: it is turned on for one organisation at a time, after its steps on #2294. Off: no organisation can name a key or begin to use it (403 feature_disabled). An organisation whose data lies under its own key already keeps it, and it goes on working as ever, with its card: otherwise switching this off would lock it out, or lift what it relies on.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2027-01-01',
+    expires: '2027-06-29',
+    gates: { routes: ['customerKey.set', 'customerKey.use'] },
+    enforcedIn: 'the binder (customerKey.set, customerKey.use) and modules/cloud-sign-ins/handlers.ts (the two public documents), per organisation; customerKey.get says whether it is on; one that has named a key can look at it, check it, take its data away from it and remove it whatever the switch says',
+  },
+  {
     key: 'cloud.ip_list',
     description:
       "The addresses from which an organisation is reached (CTL-4, docs/cloud/allowed-addresses.md): while on for an organisation, its Owners and Admins say under Settings, Sign-in and data from which addresses people, their tokens and the tokens of the organisation come, only watch who would be refused, and turn the list on. Off by default, because a wrong list keeps a whole company out: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for the page, no list counts, and everybody comes in from anywhere within 10 seconds, as ever; what was set stays. An organisation that turned the part off itself keeps its list: otherwise that would be the way around it.",

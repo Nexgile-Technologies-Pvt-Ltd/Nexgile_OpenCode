@@ -569,6 +569,20 @@ organisation, a token with the scopes of the settings reads and writes what Owne
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
 
+### cloud.customer_keys
+
+Not a kill switch: the rollout of an organisation's own key for its data (CTL-9, [customer-keys.md](../cloud/customer-keys.md)), off by default. While it is on for
+an organisation, its Owners name a key of their own account at Amazon, Google or Microsoft under Settings, Sign-in and data, and put the organisation's data under it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.customer_keys --allow-org <slug> …`. The platform's identity address
+  (`PLATFORM_IDENTITY_ISSUER`) must be reached from the internet, because the customer's cloud reads our public keys there.
+- **When to take it away**: a change-over does harm, or the watch locks organisations whose key works. `bun run admin flags kill cloud.customer_keys …`, or
+  `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds).
+- **What it does not do**: it gives nobody's data back to the platform's key. Whoever has a key in use keeps it, with the lock, the watch, **Check** and **Change back to the
+  key of Nexgile**, and our public keys stay readable for their cloud. Otherwise turning the switch off would lock them out of their own data.
+- **What people see**: the card is not there for whoever has no key. Whoever has one sees it without the way to name another one.
+- **If organisations are locked that should not be**: [customer-keys.md](customer-keys.md), "Many at once".
+
 ### cloud.identity_tokens
 
 Not a kill switch: the rollout of the sign-in to a cloud account without a saved key (MCH-13, [the guide](../cloud/cloud-sign-in.md)), off by default.

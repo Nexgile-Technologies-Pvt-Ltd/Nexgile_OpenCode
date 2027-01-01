@@ -179,6 +179,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
   }
   if (!registry.has(RECONCILE_JOB)) {
     registry.register(RECONCILE_JOB, {
+      evenLocked: true,
       samplePayload: { workspace_id: SAMPLE_ID },
       maxAttempts: 3,
       async handler(payload, ctx) {
@@ -251,6 +252,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
   }
   if (!registry.has(VOLUME_DELETE_JOB)) {
     registry.register(VOLUME_DELETE_JOB, {
+      evenLocked: true,
       samplePayload: { workspace_id: SAMPLE_ID, deleted_at: '2026-01-01T00:00:00.000Z' },
       maxAttempts: 8,
       async handler(payload, ctx) {

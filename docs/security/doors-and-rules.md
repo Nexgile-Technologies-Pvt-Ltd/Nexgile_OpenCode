@@ -93,6 +93,7 @@ Ways in without a column, because nothing that a company forbids can be had ther
 - [Single sign-on](doors-of-cowork.md#single-sign-on): The row about the sign-in of the company tries it from every door.
 - [Pages of a signed-in person](doors-of-cowork.md#pages-of-a-signed-in-person): What belongs to a person alone: the profile, tokens, linked accounts. No work of an organisation begins there.
 - [Allowed addresses of an organisation](doors-of-cowork.md#allowed-addresses-of-an-organisation): The row about foreign addresses tries them from every door.
+- [An organisation's own key](doors-of-cowork.md#an-organisations-own-key): It says under which key the data lies, and starts no work. `taken-away.integration.ts` calls every address of an organisation whose key is gone.
 - [Writing together in a document](doors-of-cowork.md#writing-together-in-a-document): A document of Specs, which starts no work. `collab.integration.ts` tries roles, addresses and the sign-in there.
 - [Changes in Slack, Teams and the mailbox](doors-of-cowork.md#changes-in-slack-teams-and-the-mailbox): Texts for the knowledge of a project come in. Nobody asks for work with them, and none begins.
 - [Payments, the waiting list and lists of emails](doors-of-cowork.md#payments-the-waiting-list-and-lists-of-emails): Nothing of an organisation can be read or started there.

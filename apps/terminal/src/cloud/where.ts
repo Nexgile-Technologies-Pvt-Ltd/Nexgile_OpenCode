@@ -14,6 +14,7 @@ const REFUSED: Record<NonNullable<CoworkThreadPlace['refused']>, string> = {
   rights: 'you may not start threads there, or no workspace was named for the token',
   closed: 'an administrator has closed this way in. What is there can still be read and stopped',
   suspended: 'it is suspended',
+  own_key: 'its own key, under which its data lies, cannot be used at the moment',
   sso_required: 'it wants the sign-in of the company: open it in the browser once',
   address_refused: 'it does not let anybody in from the network address of this computer',
 }

@@ -18,6 +18,9 @@
  * more than a part: `beginServerUpload`, `putServerPart` for each part, then `finishServerUpload`, which joins them
  * and adds the `ready` row (or `abortServerUpload`). `read` takes a byte range, for the same reason.
  *
+ * Files of an organisation whose data lies under its own key (CTL-9) are encrypted on their way into the storage and opened on their way out (sealed.ts), whatever
+ * brings or reads them. Nobody but this service can read them there, so their links lead here (`sealedLink`, `/api/v1/sealed-files/:token`) instead of to the storage.
+ *
  * The service never returns a bucket name, an endpoint other than the signed URL's, or a credential.
  */
 import { type Db, type FileReader, type JobQueue, type OrgTx, sqlState, type Tx } from '@nexgile/db'
@@ -46,6 +49,7 @@ import { bodyBytesMoved } from './body-gc.ts'
 import { objectKey } from './keys.ts'
 import { type ByteRange, MultipartIncompleteError, type ObjectStore, PartLengthError, type PutResult, sanitizeFileName } from './object-store.ts'
 import type { StorageMetrics } from './metrics.ts'
+import { type FileLinks, type FileSeal, type FileSeals, opening, sealedLength, SealedFileError, sealing } from './sealed.ts'
 import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type StorageQuotaPolicy } from './quota.ts'
 
 /** A signed upload URL lives 15 minutes; a `pending` row an hour (then `storage.sweep` removes it). */
@@ -199,6 +203,16 @@ export interface ObjectsService {
   signDownload(object: ObjectRow, opts?: { expiresInSeconds?: number }): Promise<{ url: string; expiresAt: string }>
   /** `downloadUrl(orgId, id)`, or `downloadUrl(null, id, { asUser })` for a person's `personal_export`. */
   downloadUrl(orgId: string | null, objectId: string, opts?: { expiresInSeconds?: number; asUser?: string }): Promise<{ url: string; expiresAt: string }>
+  /** What a link to a file that only this service can open asks for (CTL-9); null: it is no such link, or its time is over. */
+  sealedLink(token: string, method: 'GET' | 'PUT'): Promise<ObjectRow | null>
+  /** The bytes that somebody sends to such a link, in place of a signed PUT of the storage. Only once, and only while the object waits for them. */
+  putSealed(object: ObjectRow, body: ReadableStream<Uint8Array>): Promise<void>
+  /**
+   * Encrypts a `ready` file that is not, or writes one in the clear again (CTL-9): under a new key in the storage, and the old one is deleted `OLD_COPY_MS` later,
+   * because somebody may be reading it. `later`: it is on its way in. `lost`: what lies in the storage is missing or not what was checked once, so it stays as it is.
+   * Safe to run twice.
+   */
+  reseal(orgId: string, objectId: string, sealed: boolean): Promise<'done' | 'later' | 'lost'>
   /** Marks the object `deleting` in `tx` (its bytes freed at once) and queues `storage.delete`, which removes every version and the row. */
   delete(tx: OrgTx, orgId: string, objectId: string): Promise<void>
   /** `storage.delete`: removes every version of a `deleting` object, then its row. Safe to run twice. */
@@ -221,6 +235,8 @@ export interface ObjectsServiceOptions {
   /** The most seconds that a link to a file of this organisation works, whatever its class says; null: as long as that (CTL-4). */
   mostLinkSeconds?(orgId: string): number | null
   auditSink?: AuditSink
+  /** The keys of files that are encrypted here, and where their links lead (CTL-9). Without them no file is. */
+  seals?: { files: FileSeals; links: FileLinks }
   /** Every class by default (tests add their own); development-only classes are dropped outside development and test. */
   classes?: ObjectClassRegistry
   now?: () => number
@@ -243,7 +259,7 @@ export interface ObjectScanner {
 /** The columns of an `ObjectRow`, as a fragment of the transaction's query. */
 const columns = (tx: Tx) => tx.fragment`id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name,
   content_type, size_bytes::text as size_bytes, encode(sha256, 'hex') as sha256, version_id, etag, upload_id, state, reject_reason,
-  created_by, created_at, ready_at, expires_at`
+  created_by, created_at, ready_at, expires_at, exists (select 1 from object_seals s where s.org_id = objects.org_id and s.object_id = objects.id) as sealed`
 
 type RawRow = Record<string, unknown>
 
@@ -272,6 +288,7 @@ export function objectFromRow(r: RawRow): ObjectRow {
     createdAt: date(r.created_at) as Date,
     readyAt: date(r.ready_at),
     expiresAt: date(r.expires_at),
+    ...(r.sealed === true && { isSealed: true }),
   }
 }
 
@@ -310,6 +327,29 @@ function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: num
     }),
   )
 }
+
+/** An object under its old key in the storage stays for so long after it was written under a new one. */
+export const OLD_COPY_MS = 3_600_000
+export const DROP_COPY_JOB = 'storage.drop_copy'
+/** One file that was sent while its organisation changed over. */
+export const RESEAL_JOB = 'storage.reseal'
+
+/** Counts what passes, and its SHA-256: what the storage counts of an encrypted file is not the file. */
+function counting(): { stream: TransformStream<Uint8Array, Uint8Array>; result(): { sizeBytes: number; sha256: string } } {
+  const hash = createHash('sha256')
+  let sizeBytes = 0
+  return {
+    stream: new TransformStream({
+      transform(chunk, controller) {
+        sizeBytes += chunk.byteLength
+        hash.update(chunk)
+        controller.enqueue(chunk)
+      },
+    }),
+    result: () => ({ sizeBytes, sha256: hash.digest('hex') }),
+  }
+}
+const streamOf = (body: ReadableStream<Uint8Array> | Uint8Array): ReadableStream<Uint8Array> => (body instanceof Uint8Array ? new Response(body).body! : body)
 
 const GIVE_WAY_MS = 300
 const GIVE_WAY_TIMES = 5
@@ -351,6 +391,31 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
   const notFound = () => new ApiError('not_found')
   const notReady = () => new ApiError('conflict', 'The object is not ready.', { details: { reason: 'object_not_ready' } })
+
+  const seals = options.seals
+  /** What only this service can read is of no type for the storage. */
+  const SEALED_TYPE = 'application/octet-stream'
+  const sealOf = async (tx: OrgTx, object: Pick<ObjectRow, 'id' | 'isSealed'>): Promise<FileSeal | null> => {
+    if (!object.isSealed) return null
+    const seal = await seals?.files.find(tx, object.id)
+    if (!seal) throw new Error('objects: the key of an encrypted file is not there')
+    return seal
+  }
+  /** Of an upload by the server, which has no row yet. */
+  const sealOfUpload = (ref: Pick<ServerUploadRef, 'orgId' | 'objectId'>): Promise<FileSeal | null> =>
+    seals ? db.withOrg(ref.orgId, (tx) => seals.files.find(tx, ref.objectId), { name: 'storage.seal_find' }) : Promise.resolve(null)
+  const wantsSeal = async (tx: OrgTx): Promise<boolean> => (await seals?.files.wanted(tx)) === true
+  /** The stored bytes of an object, opened when they are encrypted: all, or a range of them. */
+  const stored = async (object: ObjectRow, seal: FileSeal | null, opts: { versionId?: string; range?: ByteRange }): Promise<ReadableStream<Uint8Array> | null> => {
+    if (!seal) return store.get(object.bucket, object.key, opts)
+    const part = opening(seal, object.sizeBytes, opts.range)
+    if (!part) return new Response(new Uint8Array(0)).body
+    return (await store.get(object.bucket, object.key, { ...opts, range: part.range }))?.pipeThrough(part.stream) ?? null
+  }
+  const putLink = async (object: Pick<ObjectRow, 'id' | 'bucket' | 'key' | 'contentType' | 'sizeBytes' | 'isSealed'>, orgId: string): Promise<{ url: string; headers: Record<string, string> }> =>
+    object.isSealed
+      ? { url: await seals!.links.url({ method: 'PUT', orgId, objectId: object.id }, UPLOAD_URL_SECONDS), headers: { 'Content-Type': object.contentType } }
+      : store.presignPut(object.bucket, object.key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: object.contentType, sizeBytes: object.sizeBytes })
 
   const audit = async (tx: Tx, event: Parameters<AuditSink['record']>[0]) => {
     if (options.auditSink) await options.auditSink.record(event, tx)
@@ -399,6 +464,10 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     return row
   }
 
+  const dropSeal = async (ref: Pick<ServerUploadRef, 'orgId' | 'objectId'>): Promise<void> => {
+    if (seals) await db.withOrg(ref.orgId, (tx) => seals.files.drop(tx, ref.objectId), { name: 'storage.seal_drop' })
+  }
+
   /** One transaction that adds the rows of all of these (their quota checked and counted) and runs `onInsert`. */
   const insertTogether = <T>(as: RowsAs & { orgId: string }, inputs: readonly StoredInput[], onInsert: (tx: OrgTx, rows: ObjectRow[]) => Promise<T>): Promise<T> => {
     const { orgId } = as
@@ -414,6 +483,11 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         }
         const rows: ObjectRow[] = []
         for (const input of inputs) rows.push(await insertRow(tx, input))
+        // the organisation changed over while this was sent: the work that goes through its files looks once more
+        if (seals && rows.length > 0) {
+          const wanted = await wantsSeal(tx)
+          for (const { id } of rows.filter((row) => (row.isSealed === true) !== wanted)) await queue.enqueue({ kind: RESEAL_JOB, payload: { object_id: id, sealed: wanted }, dedupeKey: `${RESEAL_JOB}:${id}:${wanted}` }, tx)
+        }
         if (inQuota.length > 0) await adjustUsage(tx, orgId, bytes)
         return onInsert(tx, rows)
       },
@@ -435,10 +509,11 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     const maxBytes = limitOf(spec, input.orgId, mediaType)
     if (input.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
     const key = serverKey(input)
+    const seal = await sealOfUpload(input)
     const joined = await store.completeMultipart(spec.bucket, key, input.uploadId, input.partCount)
-    if (joined.sizeBytes !== input.sizeBytes) {
+    if (joined.sizeBytes !== (seal ? sealedLength(seal, input.sizeBytes) : input.sizeBytes)) {
       await store.deleteObject(spec.bucket, key).catch(() => {})
-      throw new Error(`objects: the joined parts have ${joined.sizeBytes} bytes, not ${input.sizeBytes}`)
+      throw new Error(`objects: the joined parts have ${joined.sizeBytes} bytes, not those of a file of ${input.sizeBytes}`)
     }
     return { ...input, id: input.objectId, key, mediaType, personal: false, put: { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) } }
   }
@@ -451,6 +526,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const orgId = input.orgId!
       if (await db.withOrg(orgId, (tx) => selectObject(tx, { id: input.id, orgId }), { name: 'storage.joined_twice' })) return
       await store.deleteObject(specOf(input.class).bucket, input.key)
+      await dropSeal({ orgId, objectId: input.id })
     } catch {
       options.log?.warn('An object that was joined and has no row may have stayed in the storage', { event: 'storage_joined_left', class: input.class, object_id: input.id })
     }
@@ -469,6 +545,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     await stillChecked(object)
     const expiresInSeconds = Math.min(opts.expiresInSeconds ?? spec.downloadLinkSeconds ?? DEFAULT_DOWNLOAD_LINK_SECONDS, (object.orgId && options.mostLinkSeconds?.(object.orgId)) || Infinity)
     options.metrics?.signedUrls.inc({ class: object.class, method: 'GET' })
+    if (object.isSealed) return { url: await seals!.links.url({ method: 'GET', orgId: object.orgId!, objectId: object.id }, expiresInSeconds), expiresAt: new Date(now() + expiresInSeconds * 1000).toISOString() }
     const signed = await store.presignGet(object.bucket, object.key, {
       expiresInSeconds,
       downloadName: object.fileName,
@@ -501,7 +578,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
   /** The upload in parts of an object, begun with its first part: of two that begin it at once, one upload is kept. */
   const uploadOf = async (orgId: string, object: ObjectRow, userId: string): Promise<string> => {
     if (object.uploadId) return object.uploadId
-    const { uploadId } = await store.createMultipart(object.bucket, object.key, { contentType: object.contentType })
+    const { uploadId } = await store.createMultipart(object.bucket, object.key, { contentType: object.isSealed ? SEALED_TYPE : object.contentType })
     const kept = await db.withOrg(
       orgId,
       async (tx) => {
@@ -547,6 +624,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const cls = input.class as ObjectClass
       const key = objectKey({ class: cls, orgId: input.orgId, id })
       const created = new Date(now())
+      if (await wantsSeal(tx)) await seals!.files.make(tx, id, created)
       const rows = await tx.sql`
         insert into objects (id, org_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type, size_bytes, sha256,
           state, created_by, created_at, expires_at)
@@ -555,10 +633,11 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
           ${input.createdBy}, ${created}, ${pendingUntil(spec, created, created.getTime())})
         returning ${columns(tx)}`
       if (spec.countsTowardQuota) await adjustUsage(tx, input.orgId, input.sizeBytes)
-      const signed = await store.presignPut(spec.bucket, key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: mediaType, sizeBytes: input.sizeBytes })
+      const object = objectFromRow((rows as RawRow[])[0]!)
+      const signed = await putLink(object, input.orgId)
       options.metrics?.signedUrls.inc({ class: cls, method: 'PUT' })
       return {
-        object: objectFromRow((rows as RawRow[])[0]!),
+        object,
         upload: { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(created.getTime() + UPLOAD_URL_SECONDS * 1000).toISOString() },
       }
     },
@@ -568,7 +647,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       if (!object || object.state !== 'pending' || classes[object.class]?.uploadedBy === 'server') return null
       const from = now()
       await tx.sql`update objects set expires_at = ${pendingUntil(classes[object.class], object.createdAt, from)} where id = ${objectId} and org_id = ${tx.orgId} and state = 'pending'`
-      const signed = await store.presignPut(object.bucket, object.key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: object.contentType, sizeBytes: object.sizeBytes })
+      const signed = await putLink(object, tx.orgId)
       options.metrics?.signedUrls.inc({ class: object.class, method: 'PUT' })
       return { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(from + UPLOAD_URL_SECONDS * 1000).toISOString() }
     },
@@ -593,7 +672,10 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     },
 
     async putPart(orgId, objectId, userId, p) {
-      const object = await db.withOrg(orgId, (tx) => awaited(tx, objectId, userId), { name: 'storage.part_read' })
+      const { object, seal } = await db.withOrg(orgId, async (tx) => {
+        const object = await awaited(tx, objectId, userId)
+        return { object, seal: await sealOf(tx, object) }
+      }, { name: 'storage.part_read' })
       const parts = partsOfObject(object.sizeBytes)
       if (p.part > parts) throw new ApiError('bad_request', `This file has ${parts} parts.`, { details: { reason: 'part_number', parts } })
       const expected = p.part < parts ? OBJECT_PART_BYTES : object.sizeBytes - (parts - 1) * OBJECT_PART_BYTES
@@ -610,7 +692,8 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         }),
       )
       try {
-        await store.uploadPart(object.bucket, object.key, uploadId, p.part, hashed, expected)
+        if (seal) await store.uploadPart(object.bucket, object.key, uploadId, p.part, hashed.pipeThrough(sealing(seal, p.part)), sealedLength({ parts: null }, expected)!)
+        else await store.uploadPart(object.bucket, object.key, uploadId, p.part, hashed, expected)
       } catch (error) {
         if (error instanceof PartLengthError) throw wrongSize()
         if (!(error instanceof MultipartIncompleteError)) throw error
@@ -627,6 +710,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
             update objects set expires_at = ${pendingUntil(classes[object.class], object.createdAt, now())},
               parts = (select coalesce(array_agg(n order by n), '{}') from (select unnest(parts) as n except select ${p.part}::int union select ${p.part}::int where ${isAsSent}) x)
             where id = ${objectId} and org_id = ${orgId} and state = 'pending' and upload_id = ${uploadId} returning id`
+          if (kept && seal) await seals!.files.came(tx, objectId, p.part, expected)
           if (kept) return
           await awaited(tx, objectId, userId)
           throw uploadGone()
@@ -638,7 +722,10 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     },
 
     async verify(orgId, objectId) {
-      const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.verify.read' })
+      const { object, seal } = await db.withOrg(orgId, async (tx) => {
+        const object = await selectObject(tx, { id: objectId, orgId })
+        return { object, seal: object?.state === 'verifying' ? await sealOf(tx, object) : null }
+      }, { name: 'storage.verify.read' })
       if (!object) return { state: null }
       if (object.state === 'rejected') {
         // A run that marked it rejected and stopped before the delete: delete again (storage.sweep also would).
@@ -656,25 +743,32 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       }
       const head = await store.head(object.bucket, object.key)
       if (!head) reason = 'missing'
-      else if (head.sizeBytes !== object.sizeBytes) reason = 'size_mismatch'
-      else if (mediaTypeOf(head.contentType) !== mediaTypeOf(object.contentType)) reason = 'type_mismatch'
+      else if (head.sizeBytes !== (seal ? sealedLength(seal, object.sizeBytes) : object.sizeBytes)) reason = 'size_mismatch'
+      else if (!seal && mediaTypeOf(head.contentType) !== mediaTypeOf(object.contentType)) reason = 'type_mismatch'
       else {
-        const body = await store.get(object.bucket, object.key, head.versionId ? { versionId: head.versionId } : {})
+        const body = await stored(object, seal, head.versionId ? { versionId: head.versionId } : {})
         if (!body) reason = 'missing'
         else {
           const hash = createHash('sha256')
           let seen = 0
-          for await (const chunk of body) {
-            seen += chunk.byteLength
-            hash.update(chunk)
-            bodyBytesMoved(chunk.byteLength)
+          try {
+            for await (const chunk of body) {
+              seen += chunk.byteLength
+              hash.update(chunk)
+              bodyBytesMoved(chunk.byteLength)
+            }
+          } catch (error) {
+            // what lies there is not what this service wrote
+            if (!(error instanceof SealedFileError)) throw error
+            reason = 'checksum_mismatch'
           }
-          if (seen !== object.sizeBytes) reason = 'size_mismatch'
+          if (reason !== null) { /* said already */ }
+          else if (seen !== object.sizeBytes) reason = 'size_mismatch'
           else if (hash.digest('hex') !== object.sha256) reason = 'checksum_mismatch'
         }
       }
       if (reason === null && options.scanner) {
-        const again = await store.get(object.bucket, object.key, head?.versionId ? { versionId: head.versionId } : {})
+        const again = await stored(object, seal, head?.versionId ? { versionId: head.versionId } : {})
         const verdict = again ? await options.scanner.scan(object, again) : 'unknown'
         if (verdict === 'infected') reason = 'infected'
         else if (verdict !== 'clean') throw new Error('storage.verify: the scanner could not decide; the job runs again')
@@ -747,12 +841,21 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const id = Bun.randomUUIDv7()
       const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: input.ownerUserId ?? null, id })
       let tooLong: ApiError | null = null
+      const body = limitBytes(input.body, limitOf(spec, input.orgId, mediaType), (why) => (tooLong = why))
+      const orgId = input.orgId
+      const seal = seals && orgId ? await db.withOrg(orgId, async (tx) => ((await wantsSeal(tx)) ? seals.files.make(tx, id, new Date(now())) : null), { name: 'storage.seal_make' }) : null
       try {
-        const put = await store.put(spec.bucket, key, limitBytes(input.body, limitOf(spec, input.orgId, mediaType), (why) => (tooLong = why)), { contentType: mediaType })
+        let put: StoredInput['put']
+        if (seal) {
+          const plain = counting()
+          const { versionId } = await store.put(spec.bucket, key, streamOf(body).pipeThrough(plain.stream).pipeThrough(sealing(seal)), { contentType: SEALED_TYPE })
+          put = { ...plain.result(), ...(versionId ? { versionId } : {}) }
+        } else put = await store.put(spec.bucket, key, body, { contentType: mediaType })
         return await insertStored({ ...input, id, key, mediaType, personal, put }, onInsert)
       } catch (err) {
         // No row (or a write that stopped part-way): the stored bytes go too.
         await store.deleteObject(spec.bucket, key).catch(() => {})
+        if (seal) await dropSeal({ orgId: orgId!, objectId: id }).catch(() => {})
         throw tooLong ?? err
       }
     },
@@ -761,13 +864,17 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const { spec, mediaType } = serverClass({ ...input, orgId: input.orgId })
       const objectId = Bun.randomUUIDv7()
       const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: null, id: objectId })
-      const { uploadId } = await store.createMultipart(spec.bucket, key, { contentType: mediaType })
+      const isSealed = seals !== undefined && (await db.withOrg(input.orgId, async (tx) => (await wantsSeal(tx)) && (await seals.files.make(tx, objectId, new Date(now()))) !== null, { name: 'storage.seal_make' }))
+      const { uploadId } = await store.createMultipart(spec.bucket, key, { contentType: isSealed ? SEALED_TYPE : mediaType })
       return { orgId: input.orgId, class: input.class, objectId, uploadId }
     },
 
     async putServerPart(ref, partNumber, body, sizeBytes) {
       const spec = specOf(ref.class)
-      await store.uploadPart(spec.bucket, serverKey(ref), ref.uploadId, partNumber, body, sizeBytes)
+      const seal = await sealOfUpload(ref)
+      if (!seal) return store.uploadPart(spec.bucket, serverKey(ref), ref.uploadId, partNumber, body, sizeBytes)
+      await store.uploadPart(spec.bucket, serverKey(ref), ref.uploadId, partNumber, streamOf(body).pipeThrough(sealing(seal, partNumber)), sealedLength({ parts: null }, sizeBytes)!)
+      await db.withOrg(ref.orgId, (tx) => seals!.files.came(tx, ref.objectId, partNumber, sizeBytes), { name: 'storage.seal_part' })
     },
 
     async finishServerUpload(input, onInsert) {
@@ -809,6 +916,8 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     async abortServerUpload(ref) {
       const spec = specOf(ref.class)
       await store.abortMultipart(spec.bucket, serverKey(ref), ref.uploadId)
+      // its key goes only if it did not become a file: of two calls that finish one upload, one may stop this late
+      if (seals) await db.withOrg(ref.orgId, async (tx) => { if (!(await selectObject(tx, { id: ref.objectId, orgId: ref.orgId }))) await seals.files.drop(tx, ref.objectId) }, { name: 'storage.seal_drop' })
     },
 
     async dropServerUpload(ref) {
@@ -818,11 +927,14 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     },
 
     async read(orgId, objectId, opts = {}) {
-      const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.read' })
+      const { object, seal } = await db.withOrg(orgId, async (tx) => {
+        const object = await selectObject(tx, { id: objectId, orgId })
+        return { object, seal: object?.state === 'ready' ? await sealOf(tx, object) : null }
+      }, { name: 'storage.read' })
       if (!object) throw notFound()
       if (object.state !== 'ready') throw notReady()
       await stillChecked(object)
-      const body = await store.get(object.bucket, object.key, { ...(object.versionId ? { versionId: object.versionId } : {}), ...(opts.range ? { range: opts.range } : {}) })
+      const body = await stored(object, seal, { ...(object.versionId ? { versionId: object.versionId } : {}), ...(opts.range ? { range: opts.range } : {}) })
       if (!body) throw notFound()
       return body
     },
@@ -886,8 +998,67 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.purge.read' })
       if (!object || object.state !== 'deleting') return { deletedVersions: 0 }
       const r = await dropStored(object)
-      await db.withOrg(orgId, (tx) => tx.sql`delete from objects where id = ${objectId} and org_id = ${orgId} and state = 'deleting'`, { name: 'storage.purge.row' })
+      await db.withOrg(orgId, async (tx) => {
+        await tx.sql`delete from objects where id = ${objectId} and org_id = ${orgId} and state = 'deleting'`
+        await seals?.files.drop(tx, objectId)
+      }, { name: 'storage.purge.row' })
       return r
+    },
+
+    async sealedLink(token, method) {
+      const grant = await seals?.links.read(token, method)
+      if (!grant) return null
+      const object = await db.withOrg(grant.orgId, (tx) => selectObject(tx, { id: grant.objectId, orgId: grant.orgId }), { name: 'storage.sealed_link' })
+      return object?.isSealed && object.state === (method === 'GET' ? 'ready' : 'pending') ? object : null
+    },
+
+    async putSealed(object, body) {
+      const seal = await db.withOrg(object.orgId!, (tx) => sealOf(tx, object), { name: 'storage.sealed_put' })
+      const plain = counting()
+      const wrongSize = () => new ApiError('bad_request', `This file is ${object.sizeBytes} bytes long.`, { details: { reason: 'size', expectedBytes: object.sizeBytes } })
+      await store.put(object.bucket, object.key, body.pipeThrough(plain.stream).pipeThrough(sealing(seal!)), { contentType: SEALED_TYPE })
+      // a file of another length would be refused when it is checked; whoever sends it hears it now
+      if (plain.result().sizeBytes !== object.sizeBytes) throw wrongSize()
+    },
+
+    async reseal(orgId, objectId, sealed) {
+      const { object, seal } = await db.withOrg(orgId, async (tx) => {
+        const object = await selectObject(tx, { id: objectId, orgId })
+        return { object, seal: object?.state === 'ready' ? await sealOf(tx, object) : null }
+      }, { name: 'storage.reseal_read' })
+      // one that is on its way in or out is looked at again when it is there
+      if (!object || object.state === 'deleting' || object.state === 'rejected' || (object.isSealed === true) === sealed) return 'done'
+      if (object.state !== 'ready' || !seals) return 'later'
+      await stillChecked(object)
+      const body = await stored(object, seal, object.versionId ? { versionId: object.versionId } : {})
+      if (!body) return 'lost'
+      const key = objectKey({ class: object.class, orgId, id: Bun.randomUUIDv7() })
+      const plain = counting()
+      const counted = body.pipeThrough(plain.stream)
+      const next: FileSeal | null = sealed ? { orgId, objectId, key: seals.files.newKey(), parts: null } : null
+      try {
+        const { versionId } = next
+          ? await store.put(object.bucket, key, counted.pipeThrough(sealing(next)), { contentType: SEALED_TYPE })
+          : await store.put(object.bucket, key, counted, { contentType: object.contentType })
+        const { sizeBytes, sha256 } = plain.result()
+        if (sizeBytes !== object.sizeBytes || (object.sha256 !== null && object.sha256 !== sha256)) throw new SealedFileError('changed')
+        const etag = versionId ? null : ((await store.head(object.bucket, key))?.etag ?? null)
+        const isMine = await db.withOrg(orgId, async (tx) => {
+          const now_ = await selectObject(tx, { id: objectId, orgId, forUpdate: true })
+          if (!now_ || now_.state !== 'ready' || now_.key !== object.key) return false
+          await seals.files.drop(tx, objectId)
+          if (next) await seals.files.keep(tx, next, new Date(now()))
+          await tx.sql`update objects set key = ${key}, version_id = ${versionId ?? null}, etag = ${etag} where id = ${objectId} and org_id = ${orgId}`
+          await queue.enqueue({ kind: DROP_COPY_JOB, payload: { bucket: object.bucket, key: object.key }, runAt: new Date(now() + OLD_COPY_MS), dedupeKey: `${DROP_COPY_JOB}:${object.key}` }, tx)
+          return true
+        }, { name: 'storage.reseal' })
+        if (!isMine) await store.deleteObject(object.bucket, key)
+        return isMine ? 'done' : 'later'
+      } catch (error) {
+        await store.deleteObject(object.bucket, key).catch(() => {})
+        if (error instanceof SealedFileError) return 'lost'
+        throw error
+      }
     },
   }
   return service

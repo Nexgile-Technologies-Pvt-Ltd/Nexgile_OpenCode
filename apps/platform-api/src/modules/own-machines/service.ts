@@ -379,7 +379,7 @@ export class OwnMachines {
     const [key] = await db.system(
       'own_machines',
       (tx) => tx.named('machines.key_by_hash')<{ id: string; orgId: string; organisation: string; gone: boolean }>`
-        select k.id, k.org_id as "orgId", o.name as organisation, (o.deleted_at is not null or o.suspended_at is not null) as gone
+        select k.id, k.org_id as "orgId", o.name as organisation, (o.deleted_at is not null or o.suspended_at is not null or o.key_locked_at is not null) as gone
         from own_machine_keys k join organizations o on o.id = k.org_id where k.key_hash = ${hash}`,
       { name: 'machines.pair_find' },
     )

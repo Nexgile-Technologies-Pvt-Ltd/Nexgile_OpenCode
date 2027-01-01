@@ -336,6 +336,10 @@ Behind the switch `cloud.ip_list`. **Only from these addresses** lets an organis
 whom each is, the three states Off, Only watch and On, and who was or would have been refused. The page says from where you came, and does not save a list that
 would refuse you. How it works, what is refused and how an Owner comes back in: [allowed-addresses.md](allowed-addresses.md).
 
+Behind the switch `cloud.customer_keys`, in the same page: **Your own key** puts the organisation's data under a key in its own account at Amazon, Google or Microsoft.
+Owners name it, check it, put the data under it and change back; Admins see it. The card says for each kind of data whether it lies under the key and why not, shows
+the change-over, and what to do to take the right away and to give it back. All of it: [customer-keys.md](customer-keys.md).
+
 ## API tokens
 
 API tokens let scripts and services call the Nexgile REST API ([api-tokens.md](api-tokens.md)). Owners and admins

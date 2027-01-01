@@ -22,6 +22,7 @@ import { crashRouteOf } from '../host/crash'
 import { AppLanguage } from '../languages/AppLanguage'
 import { NotificationsRuntime } from '../notifications/shell-parts'
 import { AddressGate } from './AddressGate'
+import { KeyGate } from './KeyGate'
 import { AskHost, AsksFirst } from './AskHost'
 import { ShellErrorBoundary } from './CrashFallback'
 import { FlagGate } from './FlagGate'
@@ -58,8 +59,8 @@ export function guardPage(definition: ShellRouteDefinition, params: Record<strin
   if (definition.flag) content = <FlagGate flag={definition.flag} offByDefault={definition.flagOffByDefault ?? false} or={definition.flagOr}>{content}</FlagGate>
   // WEB-12: the route's title, inside OrgRoute for the organisation's name; a page's own title wins (titles.ts)
   content = <><ShellTitle titleKey={visible ? ROUTE_TITLE_KEYS[definition.name] : null} />{content}</>
-  // CTL-4: also the pages of a guest and the questions of a colleague, which name the organisation in their address
-  if (params.orgSlug !== undefined) content = <AddressGate slug={params.orgSlug}>{content}</AddressGate>
+  // CTL-4, CTL-9: also the pages of a guest and the questions of a colleague, which name the organisation in their address
+  if (params.orgSlug !== undefined) content = <AddressGate slug={params.orgSlug}><KeyGate slug={params.orgSlug}>{content}</KeyGate></AddressGate>
   const orgPage = definition.pattern === ORG_PATTERN_PREFIX || definition.pattern.startsWith(`${ORG_PATTERN_PREFIX}/`)
   if (orgPage) content = <OrgRoute slug={params.orgSlug ?? ''}>{content}</OrgRoute>
   if (definition.signIn || orgPage) content = <SignedInRoute>{content}</SignedInRoute>

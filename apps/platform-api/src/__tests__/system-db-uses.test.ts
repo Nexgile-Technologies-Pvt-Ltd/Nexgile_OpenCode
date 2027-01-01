@@ -50,6 +50,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'connection_tries',
       'cowork.waiting',
       'cowork_chat.due',
+      'customer_keys.watch',
       'data.due',
       'db.server_stats',
       'drift.differences',

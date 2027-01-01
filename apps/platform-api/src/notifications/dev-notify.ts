@@ -107,6 +107,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { requestId: crypto.randomUUID(), scope: 'person', group: null, work: 'all', period: 'day', until: at(day), timeZone: 'UTC', answer: 'less', askedUsd: 20, grantedUsd: 10 }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
+    case 'customer_key.locked':
+      return { reason: 'refused', since: at(-5 * 60_000), lockedAt: ctx.now.toISOString() }
     case 'org.suspended':
       return { suspendedAt: ctx.now.toISOString() }
     case 'billing.payment_failed':

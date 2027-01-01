@@ -1,14 +1,17 @@
 /**
- * Made-up Amazon (MCH-13): the sign-in with somebody else's token, who one is, and a bucket.
+ * Made-up Amazon (MCH-13): the sign-in with somebody else's token, who one is, and a bucket; and keys (CTL-9).
  *
  *   https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithWebIdentity.html
  *   https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html
  *   https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html#Conditions_String
  *   https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html, read from the side that checks
  *   https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming-trailers.html
+ *   https://docs.aws.amazon.com/kms/latest/APIReference/API_Encrypt.html, API_Decrypt.html and API_DescribeKey.html
+ *   https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html#conditions-kms-encryption-context
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { type CloudAnswer, type CloudCall, type Files, formOf, type Issuers, like, random, type TokenFault, TokenRefused } from './core.ts'
+import { type CloudAnswer, type CloudCall, type Files, formOf, type Issuers, jsonOf, like, random, type TokenFault, TokenRefused } from './core.ts'
+import { type FakeKey, type Keys, keysNamed } from './keys.ts'
 
 export interface AwsAccount {
   account: string
@@ -18,11 +21,13 @@ export interface AwsAccount {
     name: string
     /** The trust policy, as the console holds it. */
     trust: { Statement: Array<{ Effect: string; Principal: { Federated: string }; Action: string; Condition?: Record<string, Record<string, string | string[]>> }> }
-    /** `s3:PutObject` on `arn:aws:s3:::bucket/*`. */
-    allow: Array<{ action: string; resource: string }>
+    /** `s3:PutObject` on `arn:aws:s3:::bucket/*`; `kms:Encrypt` on the name of a key, `context`: only with this beside it (`kms:EncryptionContext:<name>`, `StringLike`). */
+    allow: Array<{ action: string; resource: string; context?: Record<string, string> }>
     mostSeconds?: number
   }>
   buckets: string[]
+  /** The names of the keys, `arn:aws:kms:<region>:<account>:key/<id>`. Each says that the account's own policies decide who uses it. */
+  keys?: string[]
 }
 
 interface Session {
@@ -47,10 +52,14 @@ const encode = (value: string): string => encodeURIComponent(value).replace(/[!'
 export class FakeAws {
   private readonly sessions: Session[] = []
   readonly files: Files = new Map()
+  readonly keys: Keys
   /** The calls that a policy of a role let through or not, for tests. */
-  constructor(readonly account: AwsAccount, private readonly issuers: Issuers) {}
+  constructor(readonly account: AwsAccount, private readonly issuers: Issuers) {
+    this.keys = keysNamed(account.keys ?? [], 'aes')
+  }
 
-  handles(host: string): 'sts' | 's3' | null {
+  handles(host: string): 'sts' | 's3' | 'kms' | null {
+    if (/^kms\.[a-z0-9-]+\.amazonaws\.com$/.test(host)) return 'kms'
     if (/^sts(\.[a-z0-9-]+)?\.amazonaws\.com$/.test(host)) return 'sts'
     if (/^([a-z0-9.-]+\.)?s3[.-]?([a-z0-9-]+)?\.amazonaws\.com$/.test(host)) return 's3'
     return null
@@ -62,6 +71,7 @@ export class FakeAws {
 
   async handle(call: CloudCall): Promise<CloudAnswer> {
     if (this.handles(call.host) === 's3') return this.s3(call)
+    if (this.handles(call.host) === 'kms') return this.kms(call)
     const form = call.method === 'POST' ? formOf(call) : Object.fromEntries(call.query)
     if (form.Version !== '2011-06-15') return stsError(400, 'InvalidAction', `Could not find operation ${form.Action} for version ${form.Version}`)
     if (form.Action === 'AssumeRoleWithWebIdentity') return this.assume(call, form)
@@ -125,7 +135,7 @@ export class FakeAws {
     })
   }
 
-  private signedBy(call: CloudCall, service: 'sts' | 's3'): Session | { status: number; code: string; message: string } {
+  private signedBy(call: CloudCall, service: 'sts' | 's3' | 'kms'): Session | { status: number; code: string; message: string } {
     const { headers } = call
     const no = (code: string, message: string, status = 403) => ({ status, code, message })
     const said = /^AWS4-HMAC-SHA256 Credential=(\w+)\/(\d{8})\/([a-z0-9-]+)\/([a-z0-9-]+)\/aws4_request, ?SignedHeaders=([a-z0-9;-]+), ?Signature=([0-9a-f]{64})$/.exec(headers.authorization ?? '')
@@ -150,6 +160,40 @@ export class FakeAws {
     const wanted = createHmac('sha256', own).update(['AWS4-HMAC-SHA256', time, `${day}/${region}/${service}/aws4_request`, hex(canonical)].join('\n')).digest()
     if (!timingSafeEqual(wanted, Buffer.from(signature!, 'hex'))) return no('SignatureDoesNotMatch', 'The request signature we calculated does not match the signature you provided.')
     return session
+  }
+
+  /** The three calls of the key service that somebody else's program needs. The same answer, whether a key is not there or may not be used, as far as the real one gives it. */
+  private async kms(call: CloudCall): Promise<CloudAnswer> {
+    const use = { 'TrentService.Encrypt': 'wrap', 'TrentService.Decrypt': 'unwrap', 'TrentService.DescribeKey': 'describe' }[call.headers['x-amz-target'] ?? ''] as 'wrap' | 'unwrap' | 'describe' | undefined
+    if (call.method !== 'POST' || !use) return kmsError(400, 'UnknownOperationException')
+    const signed = this.signedBy(call, 'kms')
+    if ('status' in signed) return kmsError(400, SIGNING[signed.code] ?? signed.code, signed.message)
+    const body = jsonOf(call)
+    const name = String(body.KeyId ?? '')
+    const context = (body.EncryptionContext ?? {}) as Record<string, string>
+    const action = { wrap: 'kms:Encrypt', unwrap: 'kms:Decrypt', describe: 'kms:DescribeKey' }[use]
+    const who = `arn:aws:sts::${this.account.account}:assumed-role/${signed.role.name}/${signed.name}`
+    const key: FakeKey | undefined = this.keys.get(name)
+    const beside = JSON.stringify(Object.entries(context).sort(([a], [b]) => (a < b ? -1 : 1)))
+    const no = (type: string, message?: string) => {
+      key?.write(use, who, use === 'describe' ? null : beside, type, call.now)
+      return kmsError(400, type, message)
+    }
+    if (key?.name.split(':')[3] !== undefined && key.name.split(':')[3] !== call.host.split('.')[1]) return no('NotFoundException', 'Invalid arn ' + call.host.split('.')[1])
+    const may = signed.role.allow.some((one) => like(one.action, action) && like(one.resource, name) && Object.entries(one.context ?? {}).every(([at, wanted]) => context[at] !== undefined && like(wanted, context[at])))
+    if (!may) return no('AccessDeniedException', `User: ${who} is not authorized to perform: ${action} on resource: ${name} because no identity-based policy allows the ${action} action`)
+    if (!key || key.standing === 'gone') return no('NotFoundException', `Key '${name}' does not exist`)
+    const failing = await key.trouble()
+    if (failing) return failing === 429 ? no('ThrottlingException', 'Rate exceeded') : kmsError(failing, 'KMSInternalException', 'The service is not available')
+    if (use === 'describe') return key.write(use, who, null, null, call.now), { status: 200, body: { KeyMetadata: { KeyId: name.split('/')[1], Arn: name, Enabled: key.standing === 'on', KeyState: { on: 'Enabled', off: 'Disabled', leaving: 'PendingDeletion' }[key.standing] } } }
+    if (key.standing === 'off') return no('DisabledException', `${name} is disabled.`)
+    if (key.standing === 'leaving') return no('KMSInvalidStateException', `${name} is pending deletion.`)
+    const given = new Uint8Array(Buffer.from(String((use === 'wrap' ? body.Plaintext : body.CiphertextBlob) ?? ''), 'base64'))
+    if (given.length === 0 || given.length > (use === 'wrap' ? 4_096 : 6_144)) return no('ValidationException', '1 validation error detected')
+    const answer = use === 'wrap' ? key.close(given, beside) : key.open(given, beside)?.plain
+    if (!answer) return no('InvalidCiphertextException')
+    key.write(use, who, beside, null, call.now)
+    return { status: 200, headers: { 'content-type': 'application/x-amz-json-1.1' }, body: { KeyId: name, EncryptionAlgorithm: 'SYMMETRIC_DEFAULT', [use === 'wrap' ? 'CiphertextBlob' : 'Plaintext']: Buffer.from(answer).toString('base64') } }
   }
 
   private s3(call: CloudCall): CloudAnswer {
@@ -182,6 +226,10 @@ export class FakeAws {
     return { status: 200, body: file, headers: { 'content-type': 'binary/octet-stream', etag: `"${createHash('md5').update(file).digest('hex')}"`, 'last-modified': 'Thu, 31 Dec 2026 12:00:00 GMT', 'accept-ranges': 'bytes' } }
   }
 }
+
+const kmsError = (status: number, type: string, message?: string): CloudAnswer => ({ status, body: { __type: type, ...(message && { message }) }, headers: { 'content-type': 'application/x-amz-json-1.1' } })
+/** What the service calls the faults of a signature. */
+const SIGNING: Record<string, string> = { InvalidClientTokenId: 'UnrecognizedClientException', ExpiredToken: 'ExpiredTokenException', SignatureDoesNotMatch: 'InvalidSignatureException', MissingAuthenticationToken: 'MissingAuthenticationTokenException' }
 
 /** `<hex size>[;…]\r\n<data>\r\n`, until a size of 0; what comes after it is the checksum. */
 function unchunked(body: Uint8Array): Uint8Array {

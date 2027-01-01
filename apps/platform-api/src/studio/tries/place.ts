@@ -26,7 +26,7 @@ interface Mine {
 /** The organisations of this person. */
 const mine = (tx: Pick<Tx, 'named'>, userId: string) => tx.named('studio.try_place.organisations')<Mine>`
   select o.id, o.slug from memberships m join organizations o on o.id = m.org_id
-  where m.user_id = ${userId} and o.deleted_at is null and o.suspended_at is null order by o.id`
+  where m.user_id = ${userId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by o.id`
 
 export function studioTryPlaceHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRY_PLACE_ROUTES> {
   return {

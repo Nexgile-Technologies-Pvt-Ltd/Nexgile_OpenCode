@@ -267,7 +267,7 @@ export const AnsweredCoworkThread = CoworkThread.extend({ answered: z.enum(COWOR
 export type AnsweredCoworkThread = z.infer<typeof AnsweredCoworkThread>
 
 /** Why nobody starts a thread there now. `rights`: the person's role, or no workspace was named for the token. `closed`: an administrator closed this way in. */
-export const COWORK_THREAD_PLACE_REFUSALS = ['off', 'rights', 'closed', 'suspended', 'sso_required', 'address_refused'] as const
+export const COWORK_THREAD_PLACE_REFUSALS = ['off', 'rights', 'closed', 'suspended', 'own_key', 'sso_required', 'address_refused'] as const
 /** An organisation of the caller, and the repository there that one of the addresses names (CLI-2). */
 export const CoworkThreadPlace = z.strictObject({
   organisation: z.strictObject({ id: Id, slug: z.string(), name: z.string() }),

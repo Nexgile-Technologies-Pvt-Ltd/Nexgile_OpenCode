@@ -73,6 +73,7 @@ export const NO_COLUMN: Readonly<Record<string, string>> = {
   'Single sign-on': 'The row about the sign-in of the company tries it from every door.',
   'Pages of a signed-in person': 'What belongs to a person alone: the profile, tokens, linked accounts. No work of an organisation begins there.',
   'Allowed addresses of an organisation': 'The row about foreign addresses tries them from every door.',
+  "An organisation's own key": 'It says under which key the data lies, and starts no work. `taken-away.integration.ts` calls every address of an organisation whose key is gone.',
   'Writing together in a document': 'A document of Specs, which starts no work. `collab.integration.ts` tries roles, addresses and the sign-in there.',
   'Changes in Slack, Teams and the mailbox': 'Texts for the knowledge of a project come in. Nobody asks for work with them, and none begins.',
   'Payments, the waiting list and lists of emails': 'Nothing of an organisation can be read or started there.',

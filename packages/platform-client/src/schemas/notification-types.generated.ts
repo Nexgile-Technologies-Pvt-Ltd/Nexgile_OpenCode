@@ -63,6 +63,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('budget.request_answered', 'billing', true, true, false, 'finished'),
   entry('api_token.expiring', 'security', true, true, true),
   entry('org.suspended', 'security', true, true, true),
+  entry('customer_key.locked', 'security', true, true, true),
   entry('billing.payment_failed', 'billing', true, true, true),
   entry('git.token_expiring', 'security', true, true, false),
   entry('git.token_invalid', 'security', true, true, false),

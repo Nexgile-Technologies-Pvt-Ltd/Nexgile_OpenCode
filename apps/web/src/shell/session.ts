@@ -43,7 +43,8 @@ import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
 import { noteRefusal } from './address-refusals'
-import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { noteKeyRefusal } from './key-refusals'
+import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setOwnKeyRefusedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
@@ -462,6 +463,8 @@ setOrgSuspendedHandler(() => void sessionStore.refresh())
 setLegalNotAcceptedHandler(sessionStore.legalNotAccepted)
 // CTL-4: a 403 address_refused puts the page that says so in the place of the organisation's
 setAddressRefusedHandler((details, url) => noteRefusal(details, url, sessionStore.snapshot().session?.memberships ?? [], window.location.pathname))
+// CTL-9: a 403 own_key_refused puts the page that says so there
+setOwnKeyRefusedHandler((details, url) => noteKeyRefusal(details, url, sessionStore.snapshot().session?.memberships ?? [], window.location.pathname))
 // A fresh CSRF token of somebody else: what this page was asked to do is not theirs
 setSamePersonHandler(sessionStore.isSamePerson)
 if (typeof document !== 'undefined') {

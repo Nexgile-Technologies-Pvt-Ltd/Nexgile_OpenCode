@@ -420,7 +420,7 @@ export async function startDueSyncs(deps: Pick<SyncDeps, 'connectors' | 'enabled
           ? []
           : await tx.named('knowledge.sync.due')<{ orgId: string; id: string }>`
               select s.org_id as "orgId", s.id from knowledge_sources s join organizations o on o.id = s.org_id
-              where s.next_sync_at <= ${now} and s.state = 'active' and o.deleted_at is null and o.suspended_at is null
+              where s.next_sync_at <= ${now} and s.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
                 and s.kind in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))
               order by s.next_sync_at limit ${SYNC_DUE_BATCH}`
       const old = await tx.named('knowledge.sync.old_previews')<{ orgId: string; id: string }>`
@@ -503,7 +503,7 @@ async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, 
   if (!run) return null
   const [source] = await tx.named('knowledge.sync.step_source')<Step['source']>`
     select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, originals, ${asksSource(tx)} as "asksReaders",
-      exists (select 1 from organizations o where o.id = s.org_id and (o.deleted_at is not null or o.suspended_at is not null)) as "isOrgClosed"
+      exists (select 1 from organizations o where o.id = s.org_id and (o.deleted_at is not null or o.suspended_at is not null or o.key_locked_at is not null)) as "isOrgClosed"
     from knowledge_sources s where id = ${run.sourceId} and org_id = ${tx.orgId}`
   if (!source) return null
   const { kind, state, placing, counting, confirmed, marker, progressedAt } = run

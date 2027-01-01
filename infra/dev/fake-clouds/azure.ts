@@ -1,12 +1,18 @@
 /**
- * Made-up Azure (MCH-13): the sign-in of an application with somebody else's token, and a storage account.
+ * Made-up Azure (MCH-13): the sign-in of an application with somebody else's token, and a storage account; and a key vault (CTL-9).
  *
  *   https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-considerations
  *   https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#third-case-access-token-request-with-a-federated-credential
  *   https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes
  *   https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob
+ *   https://learn.microsoft.com/en-us/rest/api/keyvault/keys/wrap-key/wrap-key, …/unwrap-key and …/get-key
+ *   https://learn.microsoft.com/en-us/azure/key-vault/general/rest-error-codes
  */
-import { type CloudAnswer, type CloudCall, type Files, formOf, type Issuers, random, TokenRefused } from './core.ts'
+import { type CloudAnswer, type CloudCall, type Files, formOf, type Issuers, jsonOf, random, TokenRefused } from './core.ts'
+import { type Keys, keysNamed } from './keys.ts'
+
+/** A vault, and a Managed HSM, whose keys are asked in the same words. */
+const VAULTS = /\.(vault\.azure\.net|managedhsm\.azure\.net)$/
 
 export interface AzureTenant {
   id: string
@@ -17,6 +23,8 @@ export interface AzureTenant {
   }>
   /** The application's rights on the files of an account. */
   storage: Array<{ account: string; containers: string[]; clients: string[] }>
+  /** The application's right to wrap and unwrap with the keys of a vault (the role Key Vault Crypto Service Encryption User); `name`: `https://<vault>.vault.azure.net/keys/<key>`. */
+  keys?: Array<{ name: string; clients: string[] }>
 }
 
 const json = (status: number, body: object): CloudAnswer => ({ status, body })
@@ -25,13 +33,17 @@ const blobError = (status: number, code: string, message: string): CloudAnswer =
 export class FakeAzure {
   private readonly tokens = new Map<string, { client: string; scope: string; until: number }>()
   readonly files: Files = new Map()
-  constructor(readonly tenant: AzureTenant, private readonly issuers: Issuers) {}
+  readonly keys: Keys
+  constructor(readonly tenant: AzureTenant, private readonly issuers: Issuers) {
+    this.keys = keysNamed((tenant.keys ?? []).map(({ name }) => name), 'rsa')
+  }
 
-  handles = (host: string): boolean => host === 'login.microsoftonline.com' || host.endsWith('.blob.core.windows.net')
+  handles = (host: string): boolean => host === 'login.microsoftonline.com' || host.endsWith('.blob.core.windows.net') || VAULTS.test(host)
 
-  isFor = (call: CloudCall): boolean => call.path.startsWith(`/${this.tenant.id}/`) || this.tenant.storage.some(({ account }) => account === call.host.split('.')[0])
+  isFor = (call: CloudCall): boolean => call.path.startsWith(`/${this.tenant.id}/`) || this.tenant.storage.some(({ account }) => call.host === `${account}.blob.core.windows.net`) || (this.tenant.keys ?? []).some(({ name }) => name.startsWith(`https://${call.host}/`))
 
   async handle(call: CloudCall): Promise<CloudAnswer> {
+    if (VAULTS.test(call.host)) return this.vault(call)
     if (call.host !== 'login.microsoftonline.com') return this.blob(call)
     const metadata = /^\/([^/]+)\/v2\.0\/\.well-known\/openid-configuration$/.exec(call.path)?.[1]
     if (call.method === 'GET' && metadata) {
@@ -72,6 +84,45 @@ export class FakeAzure {
     const token = `eyJ.${random(60)}`
     this.tokens.set(token, { client: app.client, scope: form.scope!.replace(/\/\.default$/, ''), until: call.now + 3_599_000 })
     return json(200, { token_type: 'Bearer', expires_in: 3599, ext_expires_in: 3599, access_token: token })
+  }
+
+  private async vault(call: CloudCall): Promise<CloudAnswer> {
+    const [, path = '', id, verb] = /^(\/keys\/[A-Za-z0-9-]+)(?:\/([a-z0-9]{32}))?(?:\/(wrapkey|unwrapkey))?$/.exec(call.path) ?? []
+    const use = verb === 'wrapkey' ? 'wrap' : verb === 'unwrapkey' ? 'unwrap' : 'describe'
+    const name = `https://${call.host}${path}`
+    const key = this.keys.get(name)
+    const token = this.tokens.get(/^Bearer (.+)$/.exec(call.headers.authorization ?? '')?.[1] ?? '')
+    const error = (status: number, code: string, message: string, inner?: string): CloudAnswer => {
+      if (token) key?.write(use, token.client, null, inner ?? code, call.now)
+      return json(status, { error: { code, message, ...(inner && { innererror: { code: inner } }) } })
+    }
+    if (!path || (verb && call.method !== 'POST') || (!verb && call.method !== 'GET')) return error(404, 'NotFound', 'Not found')
+    if (!token || token.until <= call.now) return error(401, 'Unauthorized', 'AKV10000: Request is missing a Bearer or PoP token.')
+    const meant = `https://${VAULTS.exec(call.host)![1]}`
+    if (token.scope !== meant) return error(401, 'Unauthorized', `AKV10022: Invalid audience. Expected ${meant}.`)
+    if (!/^(7\.\d|2025-07-01)$/.test(call.query.get('api-version') ?? '')) return error(400, 'BadParameter', 'The specified version is not recognized.')
+    if (!this.tenant.keys?.find((one) => one.name === name)?.clients.includes(token.client)) return error(403, 'Forbidden', "Caller is not authorized to perform action on resource. If role assignments, deny assignments or role definitions were changed recently, please observe propagation time.", 'ForbiddenByRbac')
+    const missing = () => error(404, 'KeyNotFound', `A key with (name/id) ${path.slice('/keys/'.length)}${id ? `/${id}` : ''} was not found in this key vault. If you recently deleted this key you may be able to recover it using the correct recovery command.`)
+    // a key that was deleted is kept for some weeks, and until somebody brings it back it is as good as gone
+    if (!key || key.standing === 'gone' || key.standing === 'leaving') return missing()
+    const failing = await key.trouble()
+    if (failing) return error(failing, failing === 429 ? 'Throttled' : 'ServiceUnavailable', failing === 429 ? 'Request was not processed because too many requests were received.' : 'The service is unavailable.')
+    const version = id ? key.version(id) : key.now
+    if (!version) return missing()
+    const isOn = key.standing === 'on' && version.isOn
+    if (use === 'describe') {
+      const { n, e } = version.pair!.publicKey.export({ format: 'jwk' }) as { n: string; e: string }
+      key.write(use, token.client, null, null, call.now)
+      return json(200, { key: { kid: `${name}/${version.id}`, kty: 'RSA', key_ops: ['wrapKey', 'unwrapKey'], n, e }, attributes: { enabled: isOn, recoveryLevel: 'Recoverable+Purgeable' } })
+    }
+    if (!isOn) return error(403, 'Forbidden', `Operation ${use === 'wrap' ? 'wrapKey' : 'unwrapKey'} is not allowed on a disabled key.`, 'KeyDisabled')
+    const body = jsonOf(call)
+    if (!id || body.alg !== 'RSA-OAEP-256') return error(400, 'BadParameter', `Property alg has invalid value ${String(body.alg)}`)
+    const given = new Uint8Array(Buffer.from(String(body.value ?? ''), 'base64url'))
+    const answer = use === 'wrap' ? key.closeFor(version, given) : key.openFor(version, given)
+    if (!answer) return error(400, 'BadParameter', 'The parameter is incorrect.')
+    key.write(use, token.client, null, null, call.now)
+    return json(200, { kid: `${name}/${version.id}`, value: Buffer.from(answer).toString('base64url') })
   }
 
   private blob(call: CloudCall): CloudAnswer {

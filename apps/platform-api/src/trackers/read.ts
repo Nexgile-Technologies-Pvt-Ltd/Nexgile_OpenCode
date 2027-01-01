@@ -370,7 +370,7 @@ export async function startDueReads(deps: Pick<TrackerReadDeps, 'enabled' | 'com
         select org_id as "orgId", id from tracker_runs where finished_at is null and next_step_at < ${lostBefore} order by next_step_at limit ${DUE_BATCH}`,
       due: await tx.named('trackers.due')<{ orgId: string; id: string }>`
         select p.org_id as "orgId", p.id from tracker_projects p join organizations o on o.id = p.org_id join spec_projects s on s.org_id = p.org_id and s.id = p.project_id
-        where p.next_read_at <= ${now} and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and s.archived_at is null and not ${readOnlyRow(tx, tx.fragment`s`)}
+        where p.next_read_at <= ${now} and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and s.archived_at is null and not ${readOnlyRow(tx, tx.fragment`s`)}
         order by p.next_read_at limit ${DUE_BATCH}`,
     }),
     { name: 'trackers.due' },

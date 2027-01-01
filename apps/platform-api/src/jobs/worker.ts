@@ -22,6 +22,7 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
+import { isOwnKeyAway } from '../modules/keys/provider.ts'
 import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
@@ -63,9 +64,13 @@ export function createRanJobs(now: () => number = Date.now) {
 /** So long a job waits that found no room on the disk of the database. */
 export const DISK_FULL_AGAIN_MS = 60_000
 
+/** CTL-9: so long a job waits that needed an organisation's own key, and found it refused or away. Once the organisation is locked for it, its jobs are not taken at all. */
+export const OWN_KEY_AGAIN_MS = 5 * 60_000
+
 /** How a job goes on that has thrown. A full disk is not its fault, so the attempt does not count: mails and documents of that hour come when somebody has made room. */
 function retryOf(err: unknown): { retryAt: Date; isNotCounted?: boolean } | undefined {
   if (err instanceof RetryJobAt) return { retryAt: err.retryAt, ...(err.isNotCounted ? { isNotCounted: true } : {}) }
+  if (isOwnKeyAway(err)) return { retryAt: new Date(Date.now() + OWN_KEY_AGAIN_MS), isNotCounted: true }
   return isDbUnavailable(err) && err.reason === 'disk_full' ? { retryAt: new Date(Date.now() + DISK_FULL_AGAIN_MS), isNotCounted: true } : undefined
 }
 
@@ -207,7 +212,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
-          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all(), kinds.filter((kind) => registry.get(kind)?.evenLocked))
           for (const job of jobs) startJob(job)
           if (jobs.length > 0) gotLast.set(of, ++claims)
           if (jobs.length < ask) return

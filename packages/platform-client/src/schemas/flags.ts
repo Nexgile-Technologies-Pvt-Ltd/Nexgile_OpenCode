@@ -126,6 +126,8 @@ export const FLAG_KEYS = [
   'cloud.look_back',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
+  // CTL-9: the data of an organisation under a key in its own cloud account
+  'cloud.customer_keys',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

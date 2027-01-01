@@ -120,7 +120,7 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
     (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; externalId: string; address: string; key: string; secret: Uint8Array; on: boolean }>`
       select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, p.external_id as "externalId", p.address, p.key, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
-      where s.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null`,
+      where s.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
     { name: 'trackers.webhook' },
   )
   const sender = WEBHOOK_SENDERS[message.from]

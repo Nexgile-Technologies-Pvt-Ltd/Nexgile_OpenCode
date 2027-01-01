@@ -63,6 +63,8 @@ describe('the registry', () => {
       ['cloud.signed_commits', false, '2027-06-28'],
       ['cloud.private_network', false, '2027-06-27'],
       // CTL-4: it can keep a whole organisation out, so it is turned on for one after the other
+      // CTL-9: off until the owner has tried it with a real key at each cloud
+      ['cloud.customer_keys', false, '2027-06-29'],
       ['cloud.ip_list', false, '2027-06-28'],
       // CTL-7: it changes with whose rights an agent reads and writes elsewhere, so it is turned on for one organisation at a time
       ['cloud.personal_sign_ins', false, '2027-06-28'],
@@ -247,6 +249,8 @@ describe('the registry', () => {
       'network.systems.setAccess': 'cloud.private_network',
       'network.systems.uses': 'cloud.private_network',
       // CTL-4: the addresses from which an organisation is reached
+      'customerKey.set': 'cloud.customer_keys',
+      'customerKey.use': 'cloud.customer_keys',
       'addressList.get': 'cloud.ip_list',
       'addressList.set': 'cloud.ip_list',
       'addressList.refusals': 'cloud.ip_list',
@@ -1272,6 +1276,8 @@ describe('the registry', () => {
       'computers.rules',
       'computers.saveRules',
       'computers.share',
+      'customerKey.set',
+      'customerKey.use',
       'data.addNote',
       'data.addSchedule',
       'data.ask',

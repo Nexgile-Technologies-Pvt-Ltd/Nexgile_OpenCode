@@ -563,6 +563,21 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'customer_key.locked': (data, ctx) => {
+    const params = { orgName: ctx.orgName, time: longTime(data.since) }
+    const subject: Msg = { key: `${P}.customer_key.locked.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: data.reason === 'refused' ? `${P}.customer_key.locked.refused` : `${P}.customer_key.locked.no_answer`, params },
+        { key: `${P}.customer_key.locked.what` },
+        { key: `${P}.customer_key.locked.again` },
+      ],
+      action: { label: { key: `${P}.customer_key.locked.action` }, href: `${orgPath(ctx)}/settings/sign-in-data` },
+      reason: reason(ctx),
+    }
+  },
   'org.suspended': (data, ctx) => {
     const subject: Msg = { key: `${P}.org.suspended.subject`, params: { orgName: ctx.orgName } }
     return {

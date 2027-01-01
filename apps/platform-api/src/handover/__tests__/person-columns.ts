@@ -251,6 +251,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_ai_policies.updated_by',
     'org_directory_people.user_id',
     'org_address_lists.changed_by',
+    'org_customer_keys.created_by',
+    'org_customer_keys.updated_by',
     'org_domains.created_by',
     'org_git_settings.updated_by',
     'git_person_apps.created_by',

@@ -28,6 +28,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asPlatform, createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { GraphicsCardKind, WorkspaceFailureReason } from '@nexgile/platform-client'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig, RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -60,15 +61,15 @@ import { defaultReadinessChecks, readinessChecksThrough, type ReadinessChecks } 
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
 import { askToStop, makingRoom, stopOldNetwork, stopRestingAgent } from './resting-agents.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
-import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
+import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 import { threadMachine } from './threads/store.ts'
 
 /** MCH-10: the size with a graphics card in our own cloud. The plan of the organisation has to name it, too. */
 export const GPU_SIZE_FLAG = 'cloud.gpu_size'
 
-export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'azure_devops_event' | 'bitbucket_event' | 'platform_call'
-export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse' | 'thread_over'
+export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'azure_devops_event' | 'bitbucket_event' | 'platform_call' | 'own_key'
+export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse' | 'thread_over' | 'own_key'
 /** Who asked a workspace to run, for its `workspace.started` row. */
 export type StartActor = { type: AuditActorType; id: string | null }
 /** A running runner as `ensureRunning` answers it. */
@@ -425,7 +426,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     if (err.code === 'quota_exceeded') return new WorkspaceUnavailableError('quota', err.message, { cause: err })
     if (err.code === 'capacity_full') return new WorkspaceUnavailableError('capacity', err.message, { cause: err })
     if (err.code === 'feature_disabled') return new WorkspaceUnavailableError('feature_disabled', err.message, { cause: err })
-    if (err.code === 'workspace_suspended' || err.code === 'org_suspended') return new WorkspaceUnavailableError('suspended', err.message, { cause: err })
+    if (err.code === 'workspace_suspended' || err.code === 'org_suspended' || err.code === 'own_key_refused') return new WorkspaceUnavailableError('suspended', err.message, { cause: err })
     if (err.code === 'conflict') return new WorkspaceUnavailableError((err.details as { reason?: unknown } | undefined)?.reason === 'machine_away' ? 'machine_away' : 'machine', err.message, { cause: err })
     return err
   }
@@ -503,7 +504,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     await lockOrgLimits(tx)
     // Read under the organisation's limit lock, which a suspension takes first (admin/suspension.ts): a wake either
     // sees the suspension, or commits before it and is stopped by it.
-    if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+    await mustNotBeHalted(tx)
     // MCH-9: its machine is there, and has room for one more. MCH-10: no rule of a pool keeps it out of our cloud.
     if (!machines && (ws.ownMachineId || ws.ownMachinePoolId)) throw runnerProviderNotConfigured()
     const isElsewhere = machines ? await machines.mayRun(tx, ws, { canWait }) : false

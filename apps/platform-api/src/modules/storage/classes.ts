@@ -119,6 +119,8 @@ export interface ObjectRow {
   createdAt: Date
   readyAt: Date | null
   expiresAt: Date | null
+  /** The platform encrypted it itself (CTL-9, sealed.ts). */
+  isSealed?: boolean
 }
 
 export interface ObjectClassSpec {

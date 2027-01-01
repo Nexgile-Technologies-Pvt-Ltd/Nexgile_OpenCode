@@ -775,6 +775,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     mandatory: true,
   },
+  // CTL-9: the organisation's own key does not open its data any more, so nobody is let in (to its owners). This is the one mail that still goes out then.
+  'customer_key.locked': {
+    category: 'security',
+    owner: 'CTL-9',
+    payload: z.strictObject({ reason: z.enum(['refused', 'no_answer']), since: z.iso.datetime({ offset: true }), lockedAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
   // PLT-16: a subscription's payment failed (to the owners, at once and 2 days before the grace ends). Mandatory: the
   // plan is downgraded when the grace ends.
   'billing.payment_failed': {

@@ -1078,6 +1078,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['messageRules.*', 'CTL-13'],
   ['orgPlugins.*', 'CTL-14'],
   ['cloudSignIns.*', 'MCH-13'],
+  ['customerKey.*', 'CTL-9'],
   ['personalSecrets.*', 'CTL-8'],
   ['me.secrets.*', 'CTL-8'],
   ['runner.personalSecrets', 'CTL-8'],

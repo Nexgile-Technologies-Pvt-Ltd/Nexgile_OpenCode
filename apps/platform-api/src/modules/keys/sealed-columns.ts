@@ -57,6 +57,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update attack_test_targets set token = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and token = ${r.value}`,
   },
   {
+    // CTL-9: the key of a file that the platform encrypted itself
+    name: 'object_seals.key_encrypted',
+    label: 'object-file',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_files_read')<SealedRow>`
+      select object_id::text as id, key_encrypted as value from object_seals
+      where org_id = ${tx.orgId} and object_id::text > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_files_write')`
+      update object_seals set key_encrypted = ${next} where org_id = ${tx.orgId} and object_id = ${r.id}::uuid and key_encrypted = ${r.value}`,
+  },
+  {
     // CTL-8: a person's own secret
     name: 'personal_secrets.value_encrypted',
     label: 'personal-secret',

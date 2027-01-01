@@ -361484,6 +361484,7 @@
                                   "rights",
                                   "closed",
                                   "suspended",
+                                  "own_key",
                                   "sso_required",
                                   "address_refused"
                                 ]

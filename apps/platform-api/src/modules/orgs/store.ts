@@ -1369,7 +1369,7 @@ export class OrgStore {
         const role = await this.domainJoinRole(tx)
         const confirmed = await tx.named('orgs.join_domain')`
           select 1 from org_domains d join organizations o on o.id = d.org_id
-          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and not o.personal`
+          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and o.key_locked_at is null and not o.personal`
         if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId)) || (await isSwitchedOff(tx, { userId: actor.userId, email }))) throw new ApiError('not_found')
         await this.checkSeats(tx, {})
         await tx.named('orgs.join_insert')`insert into memberships (org_id, user_id, role) values (${tx.orgId}, ${actor.userId}, ${role})`

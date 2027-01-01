@@ -38,7 +38,7 @@ export function problemOf(error: unknown): IncidentProblem | null {
   const [first] = Array.isArray(error.details) ? (error.details as Array<{ path?: unknown }>) : []
   switch (error.code) {
     case 'feature_disabled': return 'switched_off'
-    case 'org_suspended': return 'suspended'
+    case 'org_suspended': case 'own_key_refused': return 'suspended'
     case 'quota_exceeded': return limitKey === 'cowork_threads.waiting' ? 'too_many' : 'budget'
     case 'rate_limited': return 'too_many'
     case 'forbidden': return 'no_right'

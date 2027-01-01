@@ -332,9 +332,9 @@ export class Reconciler {
       } catch (err) {
         const code = err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'error'
         // The organisation's running limit, the environment's (OPS-13), OPS-16's `cloud.runner.wake` switched off, or
-        // the workspace or its organisation suspended (OPS-13): tried again 5 minutes later.
+        // the workspace or its organisation suspended (OPS-13) or without its key (CTL-9): tried again 5 minutes later.
         // MCH-9: or its machine is away, or has no room (409).
-        const deferred = code === 'quota_exceeded' || (code === 'conflict' && isMachineProblem(err)) || code === 'capacity_full' || code === 'feature_disabled' || code === 'workspace_suspended' || code === 'org_suspended'
+        const deferred = code === 'quota_exceeded' || (code === 'conflict' && isMachineProblem(err)) || code === 'capacity_full' || code === 'feature_disabled' || code === 'workspace_suspended' || code === 'org_suspended' || code === 'own_key_refused'
         if (deferred) this.wakeDeferred.set(w.id, at.getTime() + WAKE_DEFER_MS)
         this.o.logger.warn('A scheduled wake was not done', {
           event: 'workspace_scheduled_wake_refused',

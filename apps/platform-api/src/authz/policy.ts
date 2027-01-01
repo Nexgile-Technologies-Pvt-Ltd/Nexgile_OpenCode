@@ -54,6 +54,9 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'org.addresses.manage': ADMINS,
   // CTL-10: what an installation for one organisation lets out, and its versions
   'org.installation.manage': ADMINS,
+  // CTL-9: the key in its own cloud account under which its data lies
+  'org.customer_key.read': ADMINS,
+  'org.customer_key.manage': OWNER,
   'test_data.real': OWNER,
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,

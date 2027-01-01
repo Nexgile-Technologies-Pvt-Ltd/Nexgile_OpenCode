@@ -170,7 +170,7 @@ export class StudioLinkService {
       async (tx) => {
         const [found] = await tx.named('studio.link.by_code')<{ orgId: string; id: string; name: string; organization: string; again: boolean }>`
           select r.org_id as "orgId", r.id, r.name, o.name as organization, r.public_key is not null as again from studio_runtimes r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
@@ -222,7 +222,7 @@ export class StudioLinkService {
       'studio.runtimes',
       (tx) => tx.named('studio.link.by_id')<{ orgId: string; publicKey: string | null; isOurs: boolean }>`
         select r.org_id as "orgId", r.public_key as "publicKey", r.is_ours as "isOurs" from studio_runtimes r join organizations o on o.id = r.org_id
-        where r.id = ${signed.id} and o.deleted_at is null and o.suspended_at is null`,
+        where r.id = ${signed.id} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
       { name: 'studio.link.by_id' },
     )
     // a key that was taken back, a row that was deleted and an organisation that is gone sound the same as a Runtime that never was
@@ -305,7 +305,7 @@ export class StudioLinkService {
   private async requireKey(tx: OrgTx, me: SignedIn): Promise<boolean> {
     const [row] = await tx.named('studio.link.key')<{ isOurs: boolean }>`
       select r.is_ours as "isOurs" from studio_runtimes r join organizations o on o.id = r.org_id
-      where r.org_id = ${tx.orgId} and r.id = ${me.runtimeId} and r.public_key = ${me.publicKey} and o.deleted_at is null and o.suspended_at is null`
+      where r.org_id = ${tx.orgId} and r.id = ${me.runtimeId} and r.public_key = ${me.publicKey} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`
     if (!row) throw this.refuse('runtime_unknown', 'Studio does not know this Runtime any more. Its key was taken back, or it was removed. Pair it again.')
     return row.isOurs
   }

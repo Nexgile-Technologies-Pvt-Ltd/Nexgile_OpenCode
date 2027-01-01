@@ -68,7 +68,7 @@ export async function placesOf(deps: AppDeps, ctx: RequestContext, remotes: read
         const at = { organisation: { id: orgId, slug, name }, repository: null }
         const decision = await decide(tx, principal, 'workspace.list', { orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.config.sso.enforcementOff, addresses: deps.addressLists })
         if (!decision.allow) {
-          if (decision.reason === 'suspended' || decision.reason === 'sso_required' || decision.reason === 'address_refused') return { ...at, refused: decision.reason }
+          if (decision.reason === 'suspended' || decision.reason === 'own_key' || decision.reason === 'sso_required' || decision.reason === 'address_refused') return { ...at, refused: decision.reason }
           return null
         }
         if (isOff || !deps.flags.isEnabled(START_OUTSIDE_FLAG, { orgId, ...(caller ? { userId: caller.userId } : {}) })) return { ...at, refused: 'off' }

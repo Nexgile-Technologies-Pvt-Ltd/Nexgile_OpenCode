@@ -123,7 +123,7 @@ const reasonOf = (err: ApiError): string | null => {
 function refusalOf(err: unknown): Refusal | 'off' | null {
   if (!(err instanceof ApiError) || err.code === 'internal' || err.code === 'unavailable') return null
   if (needsNewWorkspace(err)) return 'no_workspace'
-  if (err.code === 'feature_disabled' || err.code === 'org_suspended') return 'off'
+  if (err.code === 'feature_disabled' || err.code === 'org_suspended' || err.code === 'own_key_refused') return 'off'
   if (reasonOf(err) === 'repository_archived') return 'repository_archived'
   if (reasonOf(err) === 'too_many_waiting') return 'too_many_waiting'
   if (isOwnBudget(err)) return 'budget'

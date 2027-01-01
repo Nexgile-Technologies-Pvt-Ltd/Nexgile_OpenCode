@@ -871,6 +871,12 @@
   "cloud_sign_ins": {
     "optional": true
   },
+  "object_seals": {
+    "optional": true
+  },
+  "org_customer_keys": {
+    "optional": true
+  },
   "identity_keys": {
     "optional": true
   },

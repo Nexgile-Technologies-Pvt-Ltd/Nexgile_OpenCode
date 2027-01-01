@@ -63,6 +63,7 @@ import { registerModelHosts } from './modules/installation/workspaces.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
 import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
+import { registerCustomerKeyJobs } from './modules/customer-keys/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
 import { orgPluginsEnv } from './modules/org-plugins/handlers.ts'
@@ -1526,6 +1527,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAddressListJobs(registry)
     registerInstallationJobs(registry, deps.installation, config.installation.updatesUrl !== null)
     registerCloudSignInJobs(registry)
+    registerCustomerKeyJobs(registry, () => deps.customerKeys)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))

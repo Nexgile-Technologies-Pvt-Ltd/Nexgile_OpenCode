@@ -26,6 +26,7 @@ import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
 import { feedbackSenderGate } from '../feedback/sender-gate.ts'
 import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
+import { addSealedFiles, SEALED_FILES_ROUTES } from '../modules/storage/sealed-files-route.ts'
 import { addPersonGit } from '../modules/git/person/proxy.ts'
 import { addPersonSourceCalls } from '../modules/person-sources/call.ts'
 import { addWorkspaceGit } from '../relay/workspace-git.ts'
@@ -129,7 +130,10 @@ function onError(deps: AppDeps) {
         ...(err.code ? { code: err.code } : {}),
       })
       apiError =
-        err.reason === 'provider_unavailable'
+        // CTL-9: nothing is wrong with the platform; the organisation itself can change it
+        err.reason === 'own_key_refused' || err.reason === 'own_key_no_answer'
+          ? new ApiError('own_key_refused')
+        : err.reason === 'provider_unavailable'
           ? new ApiError('unavailable', 'The key service is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
           : new ApiError('unavailable')
     } else if (err instanceof ObjectStoreUnavailableError) {
@@ -256,7 +260,9 @@ export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Rec
   addWorkspaceGit(app, deps)
   // PRQ-6: where the same runners push in the name of the person who works there
   addPersonGit(app, deps)
-  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
+  // CTL-9: links to the files that only the platform can open
+  addSealedFiles(app, deps)
+  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects, ...SEALED_FILES_ROUTES]
   app.options('*', preflight(deps, bound))
   app.notFound(notFound(bound))
   return { app, listener: 'public', bound }

@@ -20,11 +20,12 @@
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import { environmentName, type EnvironmentBuildFailure } from '@nexgile/platform-client'
+import { orgSuspended } from '../authz/halted.ts'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { peopleWho } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
-import { getWorkspace, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from '../modules/runners/store.ts'
+import { getWorkspace, lockWorkspace, setDesiredState, type WorkspaceRow } from '../modules/runners/store.ts'
 import { newCopyRef } from '../modules/runners/volume-copies.ts'
 import { readAnswer, type BuildAnswer } from './answer.ts'
 import { ENVIRONMENTS_ACTOR, ENVIRONMENTS_SERVICE, type EnvironmentsEnv } from './env.ts'

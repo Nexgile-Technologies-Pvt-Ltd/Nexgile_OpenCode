@@ -28,6 +28,7 @@
  */
 import { hostname } from 'node:os'
 import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace, writeAddress } from '@nexgile/platform-client'
+import { orgHalted } from '../../authz/halted.ts'
 import { recordActivity } from '../../audit/activity.ts'
 import type { OAuthPrincipal, Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -833,20 +834,19 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
   const recheckRole = async (conn: GatewayConnection): Promise<void> => {
     const d = conn.data
-    const { place, suspended, hasToSignIn } = await db.withOrg(
+    const { place, halted, hasToSignIn } = await db.withOrg(
       d.orgId,
       async (tx) => {
-        const org = await tx.named('gateway.org_check')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${d.orgId}`
         return {
           place: await placeFor(tx, d.workspaceId, d.userId),
-          suspended: org[0]?.suspended === true,
+          halted: await orgHalted(tx),
           hasToSignIn: d.caller !== null && (await hasToSignInThere(tx, d.caller, { ssoEnforcementOff: config.sso.enforcementOff })),
         }
       },
       { userId: d.userId, name: 'gateway.role_check' },
     )
-    // OPS-13: an organisation an operator suspended (its notification may have been missed).
-    if (suspended) conn.close(CLOSE.sessionEnded, 'org_suspended')
+    // OPS-13, CTL-9: an organisation an operator suspended, or whose own key was taken away (its notification may have been missed).
+    if (halted) conn.close(CLOSE.sessionEnded, halted)
     else if (!samePlace(place, d.place)) conn.close(CLOSE.sessionEnded, place ? 'role_changed' : 'access_removed')
     // LST-3: the organisation turned its own sign-in on meanwhile. The page asks again, and hears where to sign in
     else if (hasToSignIn) conn.close(CLOSE.sessionEnded, 'sso_required')
@@ -985,8 +985,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const p = parse(payload)
     if (typeof p?.org_id !== 'string') return
     if (p.user_id === null || p.user_id === undefined) {
-      // The organisation was deleted, or suspended by an operator (OPS-13: `reason: 'org_suspended'`).
-      closeWhere((c) => c.data.orgId === p.org_id, CLOSE.sessionEnded, p.reason === 'org_suspended' ? 'org_suspended' : 'org_deleted')
+      // The organisation was deleted, suspended by an operator (OPS-13), or its own key does not open its data any more (CTL-9).
+      closeWhere((c) => c.data.orgId === p.org_id, CLOSE.sessionEnded, p.reason === 'org_suspended' || p.reason === 'own_key_refused' ? p.reason : 'org_deleted')
       return
     }
     const affected = [...conns.values()].filter((c) => c.data.orgId === p.org_id && c.data.userId === p.user_id)
