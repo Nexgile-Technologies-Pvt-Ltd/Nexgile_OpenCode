@@ -17,7 +17,7 @@ import { inOrder, placesIn, Uses } from '../Uses'
 import { isUnknown, Period } from '../Values'
 import { VersionList } from '../VersionList'
 import { isChangeOfNumber } from '../WhatItChanges'
-import { WorkedOutWith } from '../WorkedOutWith'
+import WorkedOutWith from '../WorkedOutWith'
 import { changeOfValues, pairName, periodName, versionSays } from '../words'
 
 setupI18n()

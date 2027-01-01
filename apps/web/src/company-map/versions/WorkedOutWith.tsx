@@ -8,7 +8,7 @@ import { THUMB, versionsQuery } from './place'
 import { versionInText } from './words'
 
 /** `isShort`: one of a list, where the version alone says enough. */
-export function WorkedOutWith({ slug, version, isShort = false }: { slug: string; version: CompanyMapVersionMark | undefined; isShort?: boolean }) {
+export default function WorkedOutWith({ slug, version, isShort = false }: { slug: string; version: CompanyMapVersionMark | undefined; isShort?: boolean }) {
   const { t } = useTranslation()
   if (!version) return null
   const name = versionInText(t, version)

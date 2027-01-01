@@ -94,6 +94,7 @@ export const MAP_BOUNDARIES: readonly string[] = [
   '/apps/web/src/company-map/MapPage.tsx',
   '/apps/web/src/dev/MapPage.tsx',
   '/apps/web/src/company-map/ask/AskedInChat.tsx',
+  '/apps/web/src/company-map/versions/WorkedOutWith.tsx',
 ]
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of

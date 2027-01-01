@@ -2,17 +2,19 @@
  * An answer that somebody kept as a page (WIS-5, docs/cloud/data-questions.md). It asks its database when it is opened, with the rights of whoever opens it, or shows the
  * numbers of then with their date. In a creation the same page stands without its settings.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, RotateCw } from 'lucide-react'
 import type { DataAnswerCard as Card, DataPage, DataSchedule } from '@nexgile/platform-client'
 import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG, DataAnswerCard } from '@nexgile/ui/data-answer'
+import { i18n } from '@nexgile/shared/i18n'
+import { withMapStrings } from '../../app-strings'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDateTime, formatNumber } from '../../format'
 import { chatPath } from '../../home/waiting-words'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { WorkedOutWith } from '../../company-map/versions/WorkedOutWith'
 import { PAGE_TITLE } from '../../pages/page-headings'
 import { nameProps, shortName } from '../../shell/display'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -26,6 +28,10 @@ import { Ask, Refusal, WhyNot } from './kept-parts'
 import { NotRead, Pill } from './parts'
 import { ScheduleDialog } from './ScheduleDialog'
 import { dataProblem } from './words'
+
+/** The version of the company map that an answer rests on (CMP-7). It is loaded with the texts of the map, and only for an answer that rests on it. */
+const OfVersion = lazyPart(withMapStrings(i18n, () => import('../../company-map/versions/WorkedOutWith')), { isQuiet: true })
+const WorkedOutWith = (props: ComponentProps<typeof OfVersion>) => (props.version ? <Suspense fallback={null}><OfVersion {...props} /></Suspense> : null)
 
 const REREAD_MS = 30_000
 const ASKING_MS = 2_500
