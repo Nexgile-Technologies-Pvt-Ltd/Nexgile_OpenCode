@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- 0271_rows_of_a_run_indexes: what belongs to a run is found without reading all that its area has (END-5, #2215). Each of these tables gets rows
+-- 0272_rows_of_a_run_indexes: what belongs to a run is found without reading all that its area has (END-5, #2215). Each of these tables gets rows
 -- for as long as an area works, and was read from its beginning to its end for one run: when the data of a case is deleted, when a run is shown or
 -- exported, and before a call back of a task is sent.
 drop index concurrently if exists trigger_events_run_idx;
