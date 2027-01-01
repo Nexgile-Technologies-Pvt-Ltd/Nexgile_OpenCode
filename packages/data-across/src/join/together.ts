@@ -38,6 +38,8 @@ export interface Part {
   /** Its rows, with the fields in the order of `fields` and without those of `keys`. */
   rows: ClosedTable['rows']
   keys?: readonly MadeKey[]
+  /** Its texts in which big and small letters are the same, because they are so where it comes from. The others follow `letters`. */
+  anyCapitals?: ReadonlySet<string>
   /** Of the rows with the same value in this field only one counts: the one with the fewest empty fields, and always the same one. Those without a value all count. For a thing that its source has twice. */
   once?: string
 }
@@ -101,7 +103,7 @@ function typeOf(part: Part, field: string, { capitals }: Letters): { type: Colum
       case 'decimal': return { kind: 'decimal', type: 'number' }
       case 'date': return { kind: 'date', type: 'date' }
       case 'date-time': return { kind: 'moment', type: (part.timesBy ?? part.zone) === 'UTC' ? 'instant' : 'timestamp' }
-      default: return { kind: 'text', type: capitals === 'same' ? 'varchar collate nocase' : 'varchar' }
+      default: return { kind: 'text', type: capitals === 'same' || part.anyCapitals?.has(field) ? 'varchar collate nocase' : 'varchar' }
     }
   })()
   return { type: sort.type, column: { name: '', kind: sort.kind, type: sort.type, nullable: true } }

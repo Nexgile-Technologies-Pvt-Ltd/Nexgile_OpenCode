@@ -61,8 +61,9 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const joined = (table: CheckedTable): string => `${table.isOptional ? 'left join' : 'join'} ${rows.from(table.as)} on ${onOf(table).join(' and ')}`
   const from = question.tables.map((table) => (table.on === null ? `from ${rows.from(table.as)}` : joined(table)))
   // rows of other tables only say which rows count, so they never make two of one
-  const choices = chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...others.map(joined)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
-  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices, ...(asking.among ? [rows.among(asking.among)] : [])]
+  const choices = (): string[] => chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...others.map(joined)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
+  // each part is written when it stands there, because some systems count the places of the values from the left
+  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices(), ...(asking.among ? [rows.among(asking.among)] : [])]
 
   // each column of the answer, and those of a formula that is worked out here
   const outer: string[] = []

@@ -81,6 +81,33 @@ describe('the normal way', () => {
       ['1', '0000000001', 'North'], ['2', '0000000001', 'North'], ['3', '0000000001', 'North'], ['4', null, null], ['5', null, null],
     ])
   })
+  test('behind ON a customer is meant whole: one that does not fit in one source is not there with the half that another one knows', async () => {
+    const sources = await sourcesWith(COMPANY)
+    for (const isOnce of [() => true, () => false]) {
+      const ask = async (language: string) => lines(await runPlan(plan(`select p.surname, c.region from contact p left join customer c on c.id = p.account_id and c.language = '${language}' where p.id = 'P1'`, { isOnce }), sources.source(), { asker }))
+      expect(await ask('de')).toEqual([['Kern', 'North']])
+      expect(await ask('en')).toEqual([['Kern', null]])
+    }
+  })
+  test('a case is chosen for a line without a partner too: what is empty fits "<>", and its source never saw that line', async () => {
+    const sources = await sourcesWith(COMPANY)
+    const ask = async (cases: string) => lines(await runPlan(plan(`select case ${cases} else 'short' end, count(distinct c.kunnr) from customer c left join ticket t on t.client_no = c.kunnr group by 1 order by 1`), sources.source(), { asker }))
+    expect(await ask("when t.minutes > 15 then 'long' when t.state <> 'open' then 'other'")).toEqual([['long', '1'], ['other', '2'], ['short', '1']])
+    expect(await ask("when t.minutes > 15 then 'long' when t.state = 'closed' then 'other'")).toEqual([['long', '1'], ['other', '1'], ['short', '2']])
+    expect(await ask("when t.minutes is null then 'none' when t.state <> 'open' then 'other'")).toEqual([['none', '1'], ['other', '1'], ['short', '1']])
+  })
+  test('where big and small letters are the same for a source, they are so in the last step too, and never in a key', async () => {
+    const sources = await sourcesWith({ ...COMPANY, contact: [{ id: 'P1', account_id: 'A1', surname: 'kern' }], ticket: [{ id: '1', client_no: '1', state: 'Open', minutes: '1', surname: 'Kern' }, { id: '2', client_no: '2', state: 'open', minutes: '2', surname: 'kern' }] })
+    // no source can look at this condition alone
+    const ask = async (sql: string, any: readonly string[]) => lines(await runPlan(plan(sql), { ...sources.source(), anyCapitals: (connection) => any.includes(connection) }, { asker }))
+    const either = "select t.id from ticket t join customer c on c.kunnr = t.client_no where t.state = 'OPEN' or c.region = 'north' order by 1"
+    expect(await ask(either, [])).toEqual([])
+    expect(await ask(either, ['crm'])).toEqual([['1']])
+    expect(await ask(either, ['support'])).toEqual([['1'], ['2']])
+    const byState = 'select count(distinct t.state), count(distinct c.region) from ticket t join customer c on c.kunnr = t.client_no'
+    expect([await ask(byState, []), await ask(byState, ['support'])]).toEqual([[['2', '2']], [['1', '2']]])
+    expect(await ask('select t.id from ticket t join contact p on p.surname = t.surname', ['crm', 'support'])).toEqual([['2']])
+  })
   test('a customer that its source has twice is there once, and the answer says so', async () => {
     const sources = await sourcesWith({ ...COMPANY, account: [...COMPANY.account, { id: 'A1b', number: '1', region: 'South' }, { id: 'A1c', number: '0001' }] })
     for (let time = 0; time < 3; time++) {

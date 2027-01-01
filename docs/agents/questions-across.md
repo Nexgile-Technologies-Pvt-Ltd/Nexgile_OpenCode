@@ -50,7 +50,7 @@ WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state 
 | Rows that are put together | 5 million | "… has about 6.2 million rows, and nothing in this question chooses among them. … Ask for a part of "Invoice", such as the last month by "booked", or for totals." |
 | Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
 
-300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not.
+300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not. The same is tried with the parts asked in a real PostgreSQL, MySQL, MariaDB, SQL Server and Oracle.
 
 ## What happens
 
@@ -75,6 +75,8 @@ Who asks, and which rows of each source this person may see, comes with every qu
 | Days and times | From the year 1 to 9999. A day begins at midnight of the zone that the map names, also when the clock changes. Of a [system that is no database](app-sources.md), it is the zone of the connection |
 | Texts | Any sign. Without a word in the map, each letter counts as it is and the order is that of the signs. A question can name a language for the order (`de`), and say that capitals do not count: then `ac100` and `AC100` are one key |
 | Keys written in two ways | A [key rule](package-format.md#key-rules) of the map makes the common key here when the source cannot do it, the same one sign by sign as where the map is checked and as in each database. A text of more than 200 characters is no key |
+
+**Capital letters.** Whether `Open` and `open` are one state is a matter of each source: for most databases on MySQL, MariaDB and SQL Server they are, and for the others they are not. A condition has the same answer wherever it is looked at, in the source or in the last step. What links two sources is a key, and there each letter counts, unless the [key rule](package-format.md#key-rules) says `capitals`.
 
 200 questions put together by chance have the same answer here and in PostgreSQL, line by line, over rows with empty keys, blanks, 34 digits, the years 1900 and 9999 and the days on which a clock changes.
 
@@ -139,6 +141,7 @@ if (made.plan.last === null) …                     // one source: it is asked 
 ```ts
 const answer = await runPlan(made.plan, {
   mostKeys: (connection) => 1_000,                 // in one statement. With more keys it is asked several times
+  anyCapitals: (connection) => isMySql,            // `Open` and `open` are one text there, so they are in the last step
   async *ask(part, among, signal) { … },           // part.asks is a question to one source: writeQuestion(sql, part.asks, tables, { …, among })
 }, { asker, signal })
 ```

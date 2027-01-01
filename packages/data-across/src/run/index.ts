@@ -5,6 +5,7 @@
  * The rows go straight on into the closed process, piece by piece. What stays here while the question lasts are the keys of one part that the next one needs.
  */
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
+import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherAnswer, type TogetherWhy } from '../join/index.ts'
 import type { Plan, PlanPart } from '../plan/types.ts'
@@ -23,6 +24,11 @@ export interface Source {
   ask(part: PlanPart, among: AmongKeys | null, signal: AbortSignal): AsyncIterable<readonly Row[]>
   /** The most keys that go into one question to this connection. With more of them it is asked several times, one after the other. */
   mostKeys(connection: string): number
+  /**
+   * Whether big and small letters are the same for the database behind this connection, as they are for most that run on MySQL or SQL Server. Then they are so in the last step too: `Open` and
+   * `open` are one state wherever a condition is looked at. What goes from one source to another is a key, and for that the key rules of the map count. Not there: each letter counts.
+   */
+  anyCapitals?(connection: string): boolean
 }
 export interface RunOptions {
   asker: { id: string; email: string | null }
@@ -141,11 +147,16 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     }
   }
 
+  const compared = new Set([...everyTableOf(last).flatMap(({ on }) => on?.pairs.flat() ?? []), ...plan.needs.flatMap(({ part, field, other }) => [`${part}.${field}`, `${other.part}.${other.field}`])])
+  /** A text that the parts are put together by is the same for both of them, sign by sign. */
+  const anyCapitals = ({ id, connection, fields, made, once }: PlanPart): { anyCapitals?: ReadonlySet<string> } =>
+    source.anyCapitals?.(connection) ? { anyCapitals: new Set(Object.keys(fields).filter((field) => field !== once && !made.some((one) => one.field === field) && !compared.has(`${id}.${field}`))) } : {}
+
   const say = (): PartUse[] => parts.map(({ id }) => uses.get(id)!)
   try {
     const answer = await putTogether({
       // which rows of a part the one who asks may see, its source has looked at already
-      parts: parts.map((part) => ({ id: part.id, name: `"${part.title}"`, fields: part.fields, zone: 'UTC', seen: null, rows: rowsOf(part), keys: part.made, ...(part.once !== null && { once: part.once }) })),
+      parts: parts.map((part) => ({ id: part.id, name: `"${part.title}"`, fields: part.fields, zone: 'UTC', seen: null, rows: rowsOf(part), keys: part.made, ...anyCapitals(part), ...(part.once !== null && { once: part.once }) })),
       needs: plan.needs, asks: [last], asker, ...(letters && { letters }),
     }, { signal, ...(closed && { ask: closed }) })
     if (!answer.ok) return { ok: false, why: answer.why, message: answer.message, ...(answer.part !== undefined && { part: answer.part }), parts: say() }

@@ -5,9 +5,11 @@ import { keySqlTests } from './key-sql-tests.ts'
 import { placeOnSqlServer } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 import { storedReaderTests } from './stored-reader-tests.ts'
+import { partsTests } from './parts-tests.ts'
 
 meaningTests('sqlserver', placeOnSqlServer)
 askedTests('sqlserver', placeOnSqlServer)
 keyRuleTests('sqlserver', placeOnSqlServer)
 keySqlTests('sqlserver', placeOnSqlServer)
 storedReaderTests('sqlserver', placeOnSqlServer)
+partsTests('sqlserver', placeOnSqlServer)

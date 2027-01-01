@@ -165,6 +165,11 @@ describe('a part of a question over several sources', () => {
     expect(written.values).toEqual(['x', "a'; --"])
     for (const engine of SQL_ENGINES) expect([engine, textOf(made(sql, engine)).split('exists (select 1 from ').length]).toEqual([engine, 2])
     expect(textOf(made(sql.replace('and exists', 'and not exists')))).toContain('and not exists (select 1 from ')
+    // some systems count the places of the values from the left, and the rights of the first table stand before all others
+    for (const engine of SQL_ENGINES) {
+      const places = made(sql.replace('o.net_amount > 5', "o.region = 'DE'"), engine).parts.filter((part) => typeof part === 'number')
+      expect([engine, places]).toEqual([engine, places.map((_, at) => at)])
+    }
   })
   test('a key is a number, a day or a text, and never a piece of SQL', () => {
     const among = (column: string, ...keys: string[]) => part('select order_no from order', { among: { columns: [`t0.${column}`], rule: null, keys } })

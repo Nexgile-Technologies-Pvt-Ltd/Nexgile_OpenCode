@@ -5,6 +5,7 @@ import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
 import { storedReaderTests } from './stored-reader-tests.ts'
+import { partsTests } from './parts-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
   const fake = await startWarehouse.bigquery()
@@ -21,3 +22,4 @@ askedTests('bigquery', place)
 keyRuleTests('bigquery', place, null)
 keySqlTests('bigquery', place, 500)
 storedReaderTests('bigquery', place)
+partsTests('bigquery', place, 50)

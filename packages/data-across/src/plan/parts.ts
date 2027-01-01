@@ -14,7 +14,7 @@ import { columnsIn, type Columns } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { isAlone, type UsedTable } from './expand.ts'
 import type { Group, Grouped } from './groups.ts'
-import { call, fieldOf, fitsWithout, formulasOf, functionsIn, math, type OverRows, pathsOfKey, ref, renamed, tableOf, takes, together, withFunctions } from './trees.ts'
+import { call, fieldOf, fitsWithout, formulasOf, functionsIn, type Gone, math, type OverRows, pathsOfKey, ref, renamed, tableOf, takes, together, withFunctions } from './trees.ts'
 import type { PlanKey } from './types.ts'
 
 type Field = Columns[string]
@@ -83,9 +83,9 @@ export class Part {
     const isText = AS_TEXT.has(part)
     return { path: this.path(this.add(['part', part, path], `${fieldOf(path)}_${part}`, isText ? TEXT : WHOLE, () => ({ from: this.key({ kind: 'part', part, field: path }), kind: part }))), isText }
   }
-  /** The number of the case, so that the order of the cases stays. */
+  /** The number of the case, so that the order of the cases stays. Each row has one, also when it fits no case: what is empty in the last step is a line without a row of this part. */
   choice({ cases }: Extract<CheckedKey, { kind: 'choice' }>): string {
-    const numbered: CheckedKey = { kind: 'choice', cases: cases.map(({ when }, at) => ({ when, then: String(at) })), otherwise: null }
+    const numbered: CheckedKey = { kind: 'choice', cases: cases.map(({ when }, at) => ({ when, then: String(at) })), otherwise: String(cases.length) }
     return this.path(this.add(['choice', cases.map(({ when }) => when)], 'choice', TEXT, () => ({ from: this.key(numbered), kind: 'text' })))
   }
   /** A function over the rows of each group. */
@@ -188,9 +188,11 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
       columns.forEach((one, index) => { if ('key' in one.from && one.from.key === at) columns[index] = { ...one, kind: isText ? 'text' : 'whole' } })
       return { kind: 'field', field: path }
     }
-    if (whole && key.kind === 'choice') {
+    const empty = whole?.group.isOptional && key.kind === 'choice' ? ofNothing(key, whole) : null
+    if (whole && key.kind === 'choice' && empty !== 'nobody knows') {
       const path = whole.choice(key)
-      return { kind: 'choice', cases: key.cases.map(({ then }, index) => ({ when: textIs(path, String(index)), then })), otherwise: key.otherwise }
+      const cases = key.cases.map(({ then }, index) => ({ when: index === empty ? either(textIs(path, String(index)), call('is_missing', [ref(path)])) : textIs(path, String(index)), then }))
+      return { kind: 'choice', cases, otherwise: key.otherwise }
     }
     switch (key.kind) {
       case 'choice': return { ...key, cases: key.cases.map(({ when, then }) => ({ when: inLast(when), then })) }
@@ -201,7 +203,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
 
   const formula = (expr: Expr): Expr => withFunctions(expr, (one) => (sums === null ? { ...one, args: one.args.map(inLast) } : ofSums(one, parts.get(sums.id)!, inLast)))
   return {
-    parts: [...parts.values()], once, needs: needs.sort((a, b) => Number(once.includes(b.own)) - Number(once.includes(a.own))),
+    parts: [...parts.values()], once, needs: fromTheEnd(needs),
     last: {
       tables: ofLines, where: together(where.map(inLast)), ...(chosen.length > 0 && { chosen }), keys, isGrouped: question.isGrouped,
       columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) } } : one)),
@@ -214,11 +216,21 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
 
 const sortOf = (field: Field): string => (field.type === 'string' ? (field.format === 'decimal' ? 'number' : field.format === 'date' || field.format === 'date-time' ? 'day' : 'text') : field.type === 'integer' ? 'number' : field.type)
 
+const goneOf = (part: Part): Gone => ({ isGone: (path) => part.has(path), isFlag: (path) => path !== '' && part.has(path) && part.fieldAt(path).type === 'boolean' })
+
+/** Which case a line has for which the part has no row: what is empty fits `<>`, for example, and its source never sees that line. Null: none of them. */
+function ofNothing({ cases }: Extract<CheckedKey, { kind: 'choice' }>, part: Part): number | 'nobody knows' | null {
+  const gone = goneOf(part)
+  for (const [at, { when }] of cases.entries()) if (fitsWithout(when, gone)) return fitsWithout(when, gone, false) ? 'nobody knows' : at
+  return null
+}
+const either = (left: Expr, right: Expr): Expr => ({ kind: 'logic', op: 'or', left, right, from: 0, to: 0 })
+
 /** A function over all rows, made of what one part has added up already. `n` is how many rows of it stand behind a line. */
 function ofSums(one: OverRows, part: Part, inLast: (expr: Expr) => Expr): Expr {
   const { value, when } = takes(one)
   const { isOptional } = part.group
-  const gone = { isGone: (path: string) => part.has(path), isFlag: (path: string) => path !== '' && part.has(path) && part.fieldAt(path).type === 'boolean' }
+  const gone = goneOf(part)
   const isOwn = [...(value ? columnsIn(value) : []), ...(when ? columnsIn(when) : [])].every((path) => part.has(path))
   // a line without a row of this part counts too when nothing keeps it away, and the part itself knows nothing of it
   const isSeen = !isOptional || (value !== null ? columnsIn(value).length > 0 : when !== null && !fitsWithout(when, gone))
@@ -256,4 +268,10 @@ function ofSums(one: OverRows, part: Part, inLast: (expr: Expr) => Expr): Expr {
 function present(value: Expr): Expr[] | null {
   const divides = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || divides(expr.left) || divides(expr.right) : expr.kind === 'minus' ? divides(expr.of) : false
   return divides(value) ? null : columnsIn(value).map((path) => ({ kind: 'not', of: call('is_missing', [ref(path)]), from: 0, to: 0 }))
+}
+
+/** Whoever needs a part that needs another one itself comes after it: a row that is taken out there counts for nobody here. */
+function fromTheEnd(needs: ReadonlyArray<{ own: string; other: string }>): Array<{ own: string; other: string }> {
+  const behind = (part: string): number => Math.max(0, ...needs.filter(({ own }) => tableOf(own) === part).map(({ other }) => 1 + behind(tableOf(other))))
+  return [...needs].sort((a, b) => behind(tableOf(a.other)) - behind(tableOf(b.other)))
 }

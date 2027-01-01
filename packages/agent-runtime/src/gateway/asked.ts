@@ -49,7 +49,7 @@ export interface Asker {
   email: string | null
   roles: readonly string[]
 }
-const KIND = { objects: 'object', links: 'link', numbers: 'number' } as const
+const KIND = { objects: 'object', links: 'link', numbers: 'number', things: 'thing' } as const
 
 /** What this person may ask about on this day. `isOff`: the entries that nobody may use today, such as `number/turnover`. */
 export function askableFor({ map, ids }: Pick<Asks, 'map' | 'ids'>, isOff: ReadonlySet<string>, roles: readonly string[], day: string): Askable {
