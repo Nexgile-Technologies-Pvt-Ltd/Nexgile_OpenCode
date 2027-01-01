@@ -13,11 +13,13 @@
  * At the end the statement is read once more, and has to be exactly that (`proven`). The account that can only read is the second thing that
  * holds: this one is the first.
  */
+import { createHash } from 'node:crypto'
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { isAlike } from './alike.ts'
 import { givesRows, isCall, mayCall } from './functions.ts'
+import { PLACES, type Run, signOf, withoutLists } from './lists.ts'
 import { conditionToCopy, copiesOf, listOfRows, type OnlyRows, ROWS, withoutCopies } from './rows.ts'
 import { wide, WRITING, type SystemKind, type Writing } from './systems.ts'
 import { UNSEEN_SIGN } from './values.ts'
@@ -88,22 +90,91 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
   const writing = WRITING[shows.system]
   if (text.length > MOST_LETTERS) refuse('too_long', `The statement has more than ${MOST_LETTERS.toLocaleString('en-US')} letters.`)
   if (!text.isWellFormed() || UNSEEN_SIGN.test(text.replace(/[\n\r\t]/g, ''))) refuse('not_read', 'The statement has a sign in it that nobody sees. Write it without such signs.')
+  // a long list is no part of what has to be read, and the same question with other keys is the same one
+  const { text: short, runs } = withoutLists(text, { isWide: writing.dialect === 'mssql', naming: 'by_place' })
+  let made: Made
+  let lists: ReadonlyMap<string, Run> = runs
+  try {
+    made = makeOnce(short, shows, writing)
+  } catch (error) {
+    if (runs.size === 0 || !(error instanceof StatementRefused)) throw error
+    // what is said about a place in it has to be right for the text that came
+    made = make(text, shows, writing)
+    lists = new Map()
+  }
+  const sql = withLists(made.sql, lists, shows, writing)
+  if (sql.length > MOST_TO_WAREHOUSE) refuse('too_long', 'With the rows that you may see, this statement is too long for a warehouse. Ask about fewer tables at once.')
+  return { sql, tables: made.used.map((at) => shows.tables[at]!), notes: made.notes }
+}
+
+/** What becomes of a statement without its long lists. In the place of each one stands its sign. */
+interface Made {
+  sql: string
+  /** Which of the tables that are shown it reads. */
+  used: readonly number[]
+  notes: string[]
+}
+/** Throws a `StatementRefused`. */
+function make(text: string, shows: Shows, writing: Writing): Made {
   // one that takes the reader's memory ends the questions of everybody
   if (isTangled(text)) refuse('too_long', TANGLED)
   // the texts are taken out first, so that nothing that follows has to know how one is written
   const texts: Texts[] = []
-  const first = onlyOne(text, writing)
-  const withoutTexts = edited(text, textsIn(first).map(({ span, value }) => ({ span, by: `'${markOf(texts.push(value) - 1)}'` })))
+  const withoutTexts = edited(text, textsIn(onlyOne(text, writing)).map(({ span, value }) => ({ span, by: `'${markOf(texts.push(value) - 1)}'` })))
   const plain = Parser.format(withoutTexts, writing.dialect)
   const made = new Rewriting(shows, writing, texts)
   const query = onlyOne(plain, writing)
   if (!isAlike(query, onlyOne(withoutTexts, writing))) refuse('unknown_part', 'Nexgile cannot write this statement again in the same words. Write it in a simpler way.')
   made.query(query, OUTSIDE)
   const sql = withTexts(edited(plain, made.edits), texts, writing)
-  if (sql.length > MOST_TO_WAREHOUSE) refuse('too_long', 'With the rows that you may see, this statement is too long for a warehouse. Ask about fewer tables at once.')
   proven(sql, shows, writing)
-  return { sql, tables: [...made.used], notes: made.notes() }
+  return { sql, used: [...made.used].map((table) => shows.tables.indexOf(table)), notes: made.notes() }
 }
+
+/**
+ * A question over several sources is looked at before it is asked, asked in portions, and looked at once more before its answer is given: the same statement ten times, with other keys. What becomes
+ * of it depends on nothing but its text and what is shown to whoever asks, so for a minute it is not made again.
+ */
+const MADE_MS = 60_000
+/** Together so many letters. */
+const MOST_MADE = 5_000_000
+const madeBefore = new Map<string, Made>()
+let letters = 0
+let forget: ReturnType<typeof setTimeout> | null = null
+function makeOnce(text: string, shows: Shows, writing: Writing): Made {
+  const key = createHash('sha256').update(JSON.stringify([text, shows], (_, value: unknown) => (value instanceof Map ? [...value] : value))).digest('base64')
+  const before = madeBefore.get(key)
+  if (before) return before
+  const made = make(text, shows, writing)
+  letters += made.sql.length
+  if (letters > MOST_MADE) forgetMade()
+  madeBefore.set(key, made)
+  forget ??= setTimeout(forgetMade, MADE_MS)
+  forget.unref()
+  return made
+}
+function forgetMade(): void {
+  if (forget) clearTimeout(forget)
+  forget = null
+  letters = 0
+  madeBefore.clear()
+}
+
+/** The long lists come back to their places, and nothing else changes in what was proven. */
+function withLists(made: string, runs: ReadonlyMap<string, Run>, shows: Shows, writing: Writing): string {
+  if (runs.size === 0) return made
+  const runAt = (found: string, text: string | undefined): Run => runs.get(text ?? found)!
+  const sql = made.replace(PLACES, (found, isWide: string | undefined, text: string | undefined) => {
+    const { values, between, isNumbers } = runAt(found, text)
+    return values.map((value) => (isNumbers ? value : (isWide ? wide : String)(writing.text(value)))).join(between)
+  })
+  const isWide = writing.dialect === 'mssql'
+  const [asked, proved] = [withoutLists(sql, { isWide }), withoutLists(made, { isWide })]
+  if (!asked.isClear || !proved.isClear) proven(sql, shows, writing)
+  else if (asked.text !== proved.text.replace(PLACES, (found, _, text: string | undefined) => { const sign = signOf(runAt(found, text), 'by_content', 0); return text === undefined ? sign : `'${sign}'` })) throw new Error(ANOTHER)
+  return sql
+}
+const ANOTHER = 'A statement that was checked is another one than it should be. It was not asked.'
 
 // --- the text ---
 
@@ -632,11 +703,15 @@ export function projectionOf({ path, columns, hidden, rows }: ShownTable, system
 
 /** Reads what goes to the warehouse once more, without knowing how it was made. Each table is one of ours, and one with hidden columns or rows stands only in the list of the others. */
 function proven(sql: string, shows: Shows, writing: Writing): void {
-  const projections = new Map(shows.tables.filter(isInList).map((table) => [table.path.join('\0'), { table, list: onlyOne(projectionOf(table, shows.system, writing), writing) }]))
+  // in a list of texts or numbers stands nothing that has to be proven, and the same one has the same sign. Either all of them are taken out, or none is
+  const isWide = writing.dialect === 'mssql'
+  const { text: short, isClear } = withoutLists(sql, { isWide })
+  const read = (text: string): Part => onlyOne(isClear ? withoutLists(text, { isWide }).text : text, writing)
+  const projections = new Map(shows.tables.filter(isInList).map((table) => [table.path.join('\0'), { table, list: read(projectionOf(table, shows.system, writing)) }]))
   // the list of one table, and with a condition of its own where it has to have one
   const isList = (part: Part): boolean => [...projections.values()].some(({ table, list }) => isAlike(part, list) || (table.rows !== undefined && isAlike(withoutCopies(part, table, table.rows.column !== null), list)))
   const known = new Set(shows.tables.map(({ path }) => path.join('\0')))
-  const fail = (): never => { throw new Error('A statement that was checked is another one than it should be. It was not asked.') }
+  const fail = (): never => { throw new Error(ANOTHER) }
   const look = (part: Json, ctes: ReadonlySet<string>): void => {
     if (Array.isArray(part)) return part.forEach((one) => look(one, ctes))
     if (!isPart(part)) return
@@ -659,5 +734,5 @@ function proven(sql: string, shows: Shows, writing: Writing): void {
       look(inside, ctes)
     }
   }
-  look(onlyOne(sql, writing), new Set())
+  look(onlyOne(isClear ? short : sql, writing), new Set())
 }

@@ -28,6 +28,8 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 
 `--key` takes the name of a variable, never the key itself. Only made-up data goes to the model. There is no option for another database.
 
+`bun run map:times` measures how long the 100 questions take beside their sources, in about two minutes: everything that the product does itself, from the look at the rights to the last step. `--show turnover-november` says where the time of one of them went, step by step. The times are those of your machine, so compare two runs on the same one.
+
 ## What is measured with which model
 
 - **The scripted model measures the programs.** It makes no mistake of its own: it asks what a good agent would ask, out of `scripts/company-map/one-source.yaml`, and with the map out of `over-the-map.yaml` beside it. Without the map it gives up where a question needs several sources. So whatever is wrong in such a run is a mistake of ours. It gives the same numbers on every machine, and a test runs it with every change.
@@ -337,6 +339,13 @@ What is left:
 - The 4 that are left: three leave out the 12 customers that stand in the ERP alone, because only the CRM marks a test account, so nobody can say of them that they are none (`loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`: off by 1 to 9). And `active-customers-france` splits a number of 90 days by single days.
 - **With `deepseek-flash` and the right map, five runs while this was built gave 57, 65, 77, 79 and 78 of 100**, and refused 17 to 19 of the 20. The last three cost US$0.47, 0.46 and 0.31. They ran over code that was not on `main` yet and with the older list, so they are not in the table.
 - **Beside the sources** a question over several of them takes Cowork 300 ms (half of them) and 497 ms (95 of 100), and a Runtime 168 and 255 ms; the goal is 400 ms for 95 of 100. Cowork took 362 and 675 ms before. A long list of keys is read twice instead of five times now when the statement is checked. What is left is mostly work on the platform's own database: each question to a source asks again whether the person still may, waits for its place, and is written down before and after.
+
+**2027-01-01, less time beside the sources (#2430).** Beside its sources a question takes Cowork 235 ms (half of them) and 460 ms (95 of 100) with `bun run map:times`, and 306 and 728 ms before, both on the same machine with nothing else at work. That is another and slower machine than the one of the 497 ms above: a third less than those is 314 ms. Nothing that is looked at was left out.
+
+- **A long list of keys does not go through the SQL parser any more.** It stands in a statement as one word while that is checked, and comes back at the end. With 2,000 keys the check took 20 to 40 ms, and 124 ms in the way SQL Server gets a list. In that time the service did nothing for anybody else. It takes 3 to 6 ms now.
+- **The same statement with other keys is checked once.** A question asks for its keys in several portions, and looks at each statement before and after. For a minute the check remembers what became of a statement, by its text and by all that is shown to whoever asks.
+- **Numbers are read out of the rows in a fifth of the time**, and the tables of the last step are made ready side by side.
+- What is left is the work on the platform's own database, and the rows themselves: the slowest question reads 29,000 of them (`five-largest-customers`).
 
 **2027-01-01, two lists without a number in common (#2458).** 92 of 100 questions with the right map, 90 before, and all 20 that nobody can answer are refused. The world that is asked here now has the two [matches](matching.md) of its map too: clients of Support with accounts of the CRM, and accounts of Salesforce with those of the CRM. A question about claims or opportunities counts the ones of a client without a number for the customer that the match found. What is right follows the pairs that the match really found, because how good the pairs are has a [measurement of its own](matching.md).
 

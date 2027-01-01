@@ -34,6 +34,7 @@
     "local:dev": "bun scripts/local-dev.ts",
     "agents:dev": "bun --no-env-file scripts/agents-dev.ts",
     "map:measure": "bun --no-env-file scripts/company-map/measure.ts",
+    "map:times": "bun --no-env-file scripts/company-map/times.ts",
     "map:mcp": "bun --no-env-file scripts/company-map/other-tools.ts",
     "map:drafts": "bun --no-env-file scripts/company-map/drafts.ts",
     "map:wrong": "bun --no-env-file scripts/company-map/wrong.ts",

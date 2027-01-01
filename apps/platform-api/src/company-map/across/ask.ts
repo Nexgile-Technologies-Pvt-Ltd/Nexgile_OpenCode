@@ -265,8 +265,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   const given: Array<{ row: ConnectionRow; of: readonly Planned[]; now: string | null }> = []
   try {
     const first = [...planned.values()]
-    await whatIsGiven(first)
-    await lookAtAll(env, asking, ready, first, signal)
+    await begins(first)
     const { question, beside } = ready
     const { partners: found, ...all } = isAcross(question) ? await numbers(question) : asking.isForCount ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
@@ -454,8 +453,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const one = recorded(ready.planOf(asks, undefined, { ...(fits && { fits }) }))
     planned.set(JSON.stringify(asks), one)
     if (neededIn(records) > DATA_ACROSS_LIMITS.partsOfNumbers) throw tooManyParts(neededIn(records), DATA_ACROSS_LIMITS.partsOfNumbers)
-    await whatIsGiven([one])
-    await lookAtAll(env, asking, ready, [one], signal)
+    await begins([one])
     return one
   }
   async function whyNot(error: unknown): Promise<No> {
@@ -469,6 +467,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       if (await endAcross(tx, id, { state: 'failed', reason: 'failed', message: 'The question could not be answered, because of a mistake here.', rows: null, ms: Math.round(performance.now() - begun), parts: records, together: null })) await tell(env, tx, (await acrossById(tx, id))!)
     }, { name: 'data_across.failed' })
     throw error
+  }
+  /** Before the first source gives a row: what each part gives this person now, and whether it would be asked. Neither needs the other. */
+  async function begins(of: readonly Planned[]): Promise<void> {
+    for (const done of await Promise.allSettled([whatIsGiven(of), lookAtAll(env, asking, ready, of, signal)])) if (done.status === 'rejected') throw done.reason
   }
   /** What the parts of a connection give this person, where not everybody gets the same rows. */
   async function whatIsGiven(of: readonly Planned[]): Promise<void> {
