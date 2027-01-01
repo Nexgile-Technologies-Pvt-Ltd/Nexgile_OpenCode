@@ -147,8 +147,16 @@ describe('the budget of a source', () => {
     const connection = await made({ atOnce: 4 })
     const all = Promise.all(Array.from({ length: 8 }, (_, n) => ask([x.env, other.env][n % 2]!, asking(connection.id, NAP(2_000), { userId: people[n]!.userId }), never)))
     await until(async () => (await running()) === 4)
+    const first = new Set((await linesAt(connection.id)).filter(({ has }) => has).map(({ id }) => id))
+    expect(first.size).toBe(4)
     await x.change(connection.id, { budget: { atOnce: 1, hourMinutes: null, peopleOnly: null } })
-    await until(async () => (await running()) === 0, 5_000)
+    // the next one has its place at once when the last of the four is over, so there is no moment without a question to wait for
+    await until(async () => {
+      const has = (await linesAt(connection.id)).filter((line) => line.has)
+      const goOn = has.filter(({ id }) => first.has(id)).length
+      if (goOn > 0) expect(has.length).toBe(goOn)
+      return goOn === 0
+    })
     const after = await most(all)
     expect(after.most).toBe(1)
     expect((await all).every(({ question }) => question.state === 'ok')).toBe(true)
