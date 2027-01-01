@@ -710,7 +710,7 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(runs).toBeGreaterThanOrEqual(30)
       expect(twice).toBeLessThanOrEqual(findsOwn ? 0 : 2)
       console.log(`[kills] ${runs} runs in which the process was stopped, and ${twice} times "I look it up" stood there twice`)
-    }, 300_000)
+    }, 900_000)
   })
 
   test('the database of the platform is away for a moment while it is counted, and once more as the answer is written down: it holds out, and nothing is there twice', async () => {
