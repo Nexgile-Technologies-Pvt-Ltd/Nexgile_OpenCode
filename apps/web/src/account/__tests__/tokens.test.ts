@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { API_TOKEN_SCOPES, CreatePersonalTokenBody, CreateServiceTokenBody, STUDIO_SCOPES, type ApiToken } from '@nexgile/platform-client'
+import en from '../../../../../packages/shared/src/i18n/locales/en.json'
 import { createWebPlatformClient } from '../../shell/platform'
 import { fakeFetch, IDS } from '../../shell/__tests__/fake-fetch'
 import { fakeApiTokens } from '../tokens/__fixtures__/fake-api-tokens'
@@ -177,6 +178,9 @@ describe('the form', () => {
     const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true, map: false }).map(({ scope }) => scope)
     expect(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))).toEqual(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => scope.startsWith('company_map:')))
     expect(names).not.toContain('company_map:ask')
+    // and no other right speaks of a map that nobody has here
+    const said = (map: boolean) => offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true, map }).filter(({ descriptionKey }) => /company map/i.test((en as Record<string, string>)[descriptionKey]!)).map(({ scope }) => scope)
+    expect([said(true), said(false)]).toEqual([['data:read', 'company_map:read', 'company_map:write', 'company_map:ask'], []])
 
     const form: TokenFormValues = { name: 'Price board', scopes: ['company_map:ask'], expiry: { kind: 'days', days: 30 } }
     expect(tokenFormProblems(form, { role: 'editor' }, NOW)).toEqual({ numbers: 'web.apiTokens.numbers.required' })

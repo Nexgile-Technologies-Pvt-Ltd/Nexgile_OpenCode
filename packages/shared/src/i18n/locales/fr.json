@@ -25737,6 +25737,7 @@
   "web.apiTokens.scopes.companyMapAsk": "Demander les nombres de la carte de l’entreprise que vous choisissez ici, et rien d’autre. Elle ne donne aucune ligne, ni rien qui dépende d’une personne.",
   "web.apiTokens.scopes.companyMapRead": "Lire la carte de l’entreprise : ce qui y compte, parmi les sources que la personne de ce jeton peut interroger.",
   "web.apiTokens.scopes.companyMapWrite": "Proposer des entrées pour la carte de l’entreprise. Chacune reste un brouillon jusqu’à ce qu’une personne l’approuve.",
+  "web.apiTokens.scopes.dataAskAlone": "Interroger les bases de données que la personne de ce jeton peut interroger et obtenir les chiffres. Lire de quelles bases il s’agit, avec les noms de leurs tables et colonnes, et ce que la personne leur a demandé.",
   "web.apiTokens.scopes.directorySync": "Ajouter, modifier et désactiver les personnes et les groupes de l’annuaire de votre entreprise, et rien d’autre. Ce jeton est créé sous Authentification unique.",
   "web.apiTokens.scopes.feedbackWrite": "Envoyer un commentaire aux boîtes de réception de commentaires Specs que ce jeton peut voir (pour le formulaire de commentaires ou l’outil de support d’un produit).",
   "web.apiTokens.scopes.incidentsRead": "Lire ce que les agents ont découvert sur les alarmes des projets Specs que ce jeton peut voir.",

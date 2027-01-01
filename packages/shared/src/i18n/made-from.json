@@ -23835,6 +23835,7 @@
   "web.apiTokens.scopes.companyMapAsk": "66a571a3",
   "web.apiTokens.scopes.companyMapRead": "50dd64ee",
   "web.apiTokens.scopes.companyMapWrite": "dbac536d",
+  "web.apiTokens.scopes.dataAskAlone": "233c8760",
   "web.apiTokens.scopes.directorySync": "407aada3",
   "web.apiTokens.scopes.feedbackWrite": "c380d87d",
   "web.apiTokens.scopes.incidentsRead": "db57ddc8",

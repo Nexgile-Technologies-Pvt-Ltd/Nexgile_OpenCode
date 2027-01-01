@@ -76266,6 +76266,7 @@
   "web.apiTokens.scopes.companyMapRead": "Read the company map: what counts there, of the sources that the person of this token may ask.",
   "web.apiTokens.scopes.companyMapWrite": "Propose entries for the company map. Each one is a draft until a person approves it.",
   "web.apiTokens.scopes.dataAsk": "Ask the databases that the person of this token may ask, in words and with the company map, and get the numbers. Read which databases these are, with the names of their tables and columns, and what the person asked them.",
+  "web.apiTokens.scopes.dataAskAlone": "Ask the databases that the person of this token may ask, and get the numbers. Read which databases these are, with the names of their tables and columns, and what the person asked them.",
   "web.apiTokens.scopes.directorySync": "Add, change and switch off the people and groups of your company’s directory, and nothing else. This token is made under Single sign-on.",
   "web.apiTokens.scopes.feedbackWrite": "Send feedback to the Specs feedback inboxes this token can see (for a product's own feedback form or support tool).",
   "web.apiTokens.scopes.incidentsRead": "Read what agents found out about the alarms of the Specs projects this token can see.",

@@ -19933,6 +19933,7 @@
   "web.apiTokens.scopes.companyMapAsk": "ここで選択した会社マップの数値のみを問い合わせ、それ以外は問い合わせません。行や個人に依存するものは返しません。",
   "web.apiTokens.scopes.companyMapRead": "会社マップを読み取る: このトークンの人物が問い合わせられるソースのうち、そこに該当するもの。",
   "web.apiTokens.scopes.companyMapWrite": "会社マップへの項目を提案する。各項目は、人が承認するまで下書きです。",
+  "web.apiTokens.scopes.dataAskAlone": "このトークンの持ち主が質問できるデータベースに質問し、数値を取得します。対象のデータベースとそのテーブル・カラムの名前、および持ち主が質問した内容を読み取ります。",
   "web.apiTokens.scopes.directorySync": "会社のディレクトリのユーザーとグループを追加・変更・無効化します。それ以外はできません。このトークンはシングルサインオンで作成されます。",
   "web.apiTokens.scopes.feedbackWrite": "このトークンが参照できる Specs のフィードバック受信箱にフィードバックを送信します（製品独自のフィードバックフォームやサポートツール向け）。",
   "web.apiTokens.scopes.incidentsRead": "このトークンが参照できる Specs プロジェクトのアラームについて、エージェントが検出した内容を読み取ります。",

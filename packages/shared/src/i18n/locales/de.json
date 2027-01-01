@@ -24789,6 +24789,7 @@
   "web.apiTokens.scopes.companyMapAsk": "Frag die Zahlen der Unternehmenskarte ab, die du hier wählst, und nichts anderes. Sie liefert keine Zeilen und nichts, das von einer Person abhängt.",
   "web.apiTokens.scopes.companyMapRead": "Die Unternehmenskarte lesen: was dort gilt, aus den Quellen, die die Person dieses Tokens abfragen darf.",
   "web.apiTokens.scopes.companyMapWrite": "Einträge für die Unternehmenskarte vorschlagen. Jeder ist ein Entwurf, bis eine Person ihn freigibt.",
+  "web.apiTokens.scopes.dataAskAlone": "Die Datenbanken abfragen, die die Person dieses Tokens abfragen darf, und die Zahlen abrufen. Lesen, welche Datenbanken das sind, mit den Namen ihrer Tabellen und Spalten, und was die Person sie gefragt hat.",
   "web.apiTokens.scopes.directorySync": "Die Personen und Gruppen des Verzeichnisses deines Unternehmens hinzufügen, ändern und deaktivieren, und nichts anderes. Dieses Token wird unter Single Sign-on angelegt.",
   "web.apiTokens.scopes.feedbackWrite": "Feedback an die Specs-Feedback-Postfächer senden, die dieses Token sehen kann (für ein eigenes Feedback-Formular oder Support-Werkzeug eines Produkts).",
   "web.apiTokens.scopes.incidentsRead": "Lesen, was Agenten über die Alarme der Specs-Projekte herausgefunden haben, die dieses Token sehen kann.",

@@ -21755,6 +21755,7 @@
   "web.apiTokens.scopes.companyMapAsk": "Peça os números do mapa da empresa que você escolher aqui, e nada mais. Ele não dá linhas nem nada que dependa de uma pessoa.",
   "web.apiTokens.scopes.companyMapRead": "Ler o mapa da empresa: o que conta lá, das fontes que a pessoa deste token pode consultar.",
   "web.apiTokens.scopes.companyMapWrite": "Propor entradas para o mapa da empresa. Cada uma fica como rascunho até que uma pessoa aprove.",
+  "web.apiTokens.scopes.dataAskAlone": "Perguntar aos bancos de dados que a pessoa deste token pode consultar e obter os números. Ler quais são esses bancos de dados, com os nomes das tabelas e colunas, e o que a pessoa perguntou a eles.",
   "web.apiTokens.scopes.directorySync": "Adicionar, alterar e desativar as pessoas e grupos do diretório da sua empresa, e nada mais. Este token é criado em Login único.",
   "web.apiTokens.scopes.feedbackWrite": "Enviar feedback para as caixas de feedback do Specs que este token pode ver (para o formulário de feedback ou a ferramenta de suporte de um produto).",
   "web.apiTokens.scopes.incidentsRead": "Ler o que os agentes descobriram sobre os alarmes dos projetos do Specs que este token pode ver.",
