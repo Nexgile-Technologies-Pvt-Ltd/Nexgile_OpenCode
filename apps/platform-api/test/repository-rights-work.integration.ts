@@ -16,6 +16,8 @@ import { startCloudTaskWith } from '../src/handoff/start-cloud-task.ts'
 import { ownerIsThere, peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
 import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
+import { TUNNELS_FLAG } from '../src/modules/tunnels/index.ts'
+import { callWith, mintToken } from './helpers/api-tokens.ts'
 import { rightsWorld, type RightsWorld } from './helpers/rights-world.ts'
 import { addMember, uniqueEmail, type Person } from './helpers/two-orgs.ts'
 
@@ -225,6 +227,27 @@ describe('who comes into a workspace', () => {
     })
     later(2)
     expect((await x.call(p.rita, 'GET', url(`/workspaces/${ws}`))).status).toBe(200)
+  })
+
+  test('a port or a shell from somebody\'s own computer is such a door too: it is asked for when it opens, and every few seconds while it is open', async () => {
+    const ws = await x.workspace(p.rita, [main, pay])
+    const token = await mintToken(x.g.w, x.org.id, p.rita, ['workspaces:read', 'workspaces:write', 'workspaces:connect'])
+    await switchOn(TUNNELS_FLAG)
+    try {
+      const open = () => callWith(x.app, token, 'POST', url(`/workspaces/${ws}/tunnels`), { to: { kind: 'port', port: 5173 } })
+      const before = await open()
+      expect([before.status, before.body.ticket]).toEqual([200, expect.any(String)])
+      await withoutPay(async () => {
+        later(2)
+        const res = await open()
+        expect([res.status, res.body.error.details?.reason]).toEqual([403, 'repository_rights'])
+        // what was open before asks for the place of its person (`may`, modules/tunnels/service.ts), which is none now
+        expect(await inOrg((tx) => placeFor(tx, ws, p.rita.userId))).toBeNull()
+      })
+    } finally {
+      await x.g.w.t.admin`delete from feature_flags where key = ${TUNNELS_FLAG}`
+      await x.app.deps.flags.refresh()
+    }
   })
 })
 
