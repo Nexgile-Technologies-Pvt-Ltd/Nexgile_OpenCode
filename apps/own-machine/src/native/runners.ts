@@ -99,7 +99,7 @@ export class NativeRunners implements RunnerProvider {
     const at = (...parts: string[]) => join(disk, ...parts)
     const isWindows = system === 'windows'
     const env: Record<string, string> = {
-      ...ofTheSystem(system),
+      ...programsOf(system, runner),
       LANG: 'C.UTF-8',
       ...spec.env,
       ...(system && { [OWN_SYSTEM_ENV]: system }),
@@ -121,13 +121,11 @@ export class NativeRunners implements RunnerProvider {
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: at('tmp', 'bun'),
       PYTHONNOUSERSITE: '1',
       UV_CACHE_DIR: at('home', '.cache', 'uv'),
-      PATH: [...new Set([runner.helpers, ...(runner.programs ? [runner.programs] : []), ...pathOf(system)])].join(delimiter),
-      ...(runner.node && { NEXGILE_PTY_NODE: runner.node }),
       ...(runner.gh && { NEXGILE_REAL_GH: runner.gh }),
       ...(runner.browsers && { PLAYWRIGHT_BROWSERS_PATH: runner.browsers }),
       ...(trusted && { NODE_EXTRA_CA_CERTS: trusted, SSL_CERT_FILE: trusted, REQUESTS_CA_BUNDLE: trusted, PIP_CERT: trusted }),
       // programs on Windows ask for these in place of HOME and TMPDIR
-      ...(isWindows && { USERPROFILE: at('home'), APPDATA: at('home', 'AppData', 'Roaming'), LOCALAPPDATA: at('home', 'AppData', 'Local'), TEMP: at('tmp'), TMP: at('tmp'), ...gitBash() }),
+      ...(isWindows && { USERPROFILE: at('home'), APPDATA: at('home', 'AppData', 'Roaming'), LOCALAPPDATA: at('home', 'AppData', 'Local'), TEMP: at('tmp'), TMP: at('tmp') }),
       ...(!isWindows && { SHELL: '/bin/zsh' }),
     }
     return { argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'src', 'index.ts')], env, cwd: join(runner.app, 'apps', 'cloud-runner') }
@@ -139,7 +137,7 @@ export class NativeRunners implements RunnerProvider {
     const env = Object.fromEntries([...gatewayEnv({ workspaceId: spec.workspaceId, env: spec.env }), ...gatewayVariables(settings, proxy)])
     return {
       argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'src', 'egress-gateway.ts')],
-      env: { ...ofTheSystem(system), PATH: pathOf(system).join(delimiter), ...env, ...(trusted && { NODE_EXTRA_CA_CERTS: trusted }) },
+      env: { ...ofTheSystem(), PATH: pathOf(system).join(delimiter), ...env, ...(trusted && { NODE_EXTRA_CA_CERTS: trusted }) },
       cwd: join(runner.app, 'apps', 'cloud-runner'),
     }
   }
@@ -235,13 +233,21 @@ const hasKeeperBegun = (folder: string): boolean => existsSync(join(folder, 'kee
 
 /** What every program of the system needs, from the environment of this program: none of its secrets. */
 const OF_THE_SYSTEM = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'DEVELOPER_DIR', 'JAVA_HOME', 'ANDROID_HOME']
-const ofTheSystem = (_system: NativeSystem | null): Record<string, string> => Object.fromEntries(OF_THE_SYSTEM.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])))
+const ofTheSystem = (): Record<string, string> => Object.fromEntries(OF_THE_SYSTEM.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])))
 
 /** Where a person who signs in finds programs: on Windows that is what the system says, on macOS `/etc/paths` and the usual folder of Homebrew. */
 function pathOf(system: NativeSystem | null): string[] {
   if (system === 'macos') return ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
   return (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(Boolean)
 }
+
+/** Where the programs are that a workspace works with. */
+export const programsOf = (system: NativeSystem | null, runner: RunnerPackage): Record<string, string> => ({
+  ...ofTheSystem(),
+  PATH: [...new Set([runner.helpers, ...(runner.programs ? [runner.programs] : []), ...pathOf(system)])].join(delimiter),
+  ...(runner.node && { NEXGILE_PTY_NODE: runner.node }),
+  ...(system === 'windows' && gitBash()),
+})
 
 /** The Bash of Git for Windows, in which the agent's commands run. */
 export function gitBash(): { CLAUDE_CODE_GIT_BASH_PATH?: string } {

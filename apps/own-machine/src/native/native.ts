@@ -8,7 +8,6 @@ import type { MachineConsent, MachineFacts, MachineSelf } from '@nexgile/platfor
 import { MACHINE_PROTOCOL } from '@nexgile/platform-client/schemas/own-machines'
 import { runnerLabels, volumeSpec, type RunnerSpec } from '../../../platform-api/src/modules/runners/provider.ts'
 import type { MachineSpec } from '../../../platform-api/src/modules/own-machines/wire/messages.ts'
-import { OWN_SYSTEM_ENV } from '@nexgile/shared/sandbox/own-system'
 import type { Host, HostOptions } from '../host.ts'
 import { consoleLog } from '../log.ts'
 import { variablesFor } from '../machine.ts'
@@ -23,11 +22,11 @@ import { architectureHere, factsOf, missingConsents, NativeLoad, systemVersion, 
 import { endedIn, keep, keeperState } from './keeper.ts'
 import { holdBackOnMac, holdBackOnWindows, letGoOnMac } from './network.ts'
 import { Packages, type RunnerPackage } from './packages.ts'
-import { gitBash, NativeRunners } from './runners.ts'
+import { gitBash, NativeRunners, programsOf } from './runners.ts'
 import { foldersIn, type NativeSystem } from './system.ts'
 import { windowsHost } from './windows-host.ts'
 
-/** What the runner says of itself (`src/index.ts --version`), started as it will be for a workspace. */
+/** What the runner says of this machine (apps/cloud-runner/scripts/own-system-check.ts), started as it will be for a workspace. */
 const TRY_MS = 120_000
 
 /** Whether the system lets this program make an account and watch the network. */
@@ -65,7 +64,7 @@ async function holdBack(account: Account, folder: string, system: NativeSystem):
 
 async function tryOut(runner: RunnerPackage, account: Account, system: NativeSystem): Promise<void> {
   if (system === 'windows' && !gitBash().CLAUDE_CODE_GIT_BASH_PATH) throw new Problem('Git for Windows is not installed, and the workspaces work with its Git and its Bash: https://git-scm.com/downloads/win')
-  const { argv, env, cwd, uid, gid, first } = startedAs(account.facts(), { argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'src', 'index.ts'), '--version'], env: { ...process.env as Record<string, string>, [OWN_SYSTEM_ENV]: system }, cwd: join(runner.app, 'apps', 'cloud-runner') }, false)
+  const { argv, env, cwd, uid, gid, first } = startedAs(account.facts(), { argv: [runner.bun, 'run', '--no-install', join(runner.app, 'apps', 'cloud-runner', 'scripts', 'own-system-check.ts')], env: programsOf(system, runner), cwd: join(runner.app, 'apps', 'cloud-runner') }, false)
   const child = Bun.spawn(argv, { env, cwd, stdin: new Blob([first ?? '']), stdout: 'pipe', stderr: 'pipe', timeout: TRY_MS, windowsHide: true, ...(uid !== undefined && { uid, gid }) })
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   if (code !== 0) throw new Problem(`The runner does not start on this machine: ${(err || out).trim().split('\n').at(-1)?.slice(0, 300) || `exit ${code}`}`)

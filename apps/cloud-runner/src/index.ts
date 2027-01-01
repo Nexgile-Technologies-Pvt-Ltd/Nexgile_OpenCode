@@ -91,6 +91,7 @@ import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
+import { ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, followParent, installSignalHandlers } from './shutdown.ts'
@@ -128,6 +129,10 @@ setTestEnabledSignIns(cfg.testEnabledSignIns)
 // stand-in too (config.ts accepts NEXGILE_TEST_PROVIDER_STANDINS only with NEXGILE_ENV=test)
 if (cfg.testProviderStandIns.size > 0) globalThis.fetch = withStandIns(globalThis.fetch, cfg.testProviderStandIns)
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
+if (cfg.system) {
+  prepareOwnFolders(cfg)
+  setWorkspacePlace(cfg.workspaceRoot)
+}
 
 const version = process.env.NEXGILE_VERSION || readVersion()
 runnerLogger().setContext({ env: cfg.environment, version, workspace_id: cfg.workspaceId, runner_id: cfg.runnerId })
@@ -1832,6 +1837,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-08: a person's request keeps the runner busy for 60 s; a platform caller's starts work busy by itself
     if (ctx.principal?.kind === 'person') activity.touch('person_active')
   },
+  ...(cfg.system ? { argumentsFor: (ctx: { principal?: Principal }, args: unknown[]) => (ctx.principal?.kind === 'platform' ? ownPaths(args) : args) } : {}),
   onClientConnected: info => {
     // OPS-07: a platform service (PLT-15's `callRunner`) names no workspace in its handshake. Its token names this
     // runner's workspace, and the runner serves one engine workspace, so its requests run there, as a person's do after
