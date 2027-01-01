@@ -9,6 +9,9 @@
  *
  * Both left the notices open for as long as nobody touched them. So did Alt+T, which opens them for the keyboard, when the
  * person then went on to another part of the page. This tells the list what it missed.
+ *
+ * Whoever goes through the page with Tab while the pointer still rests on the notices does not read them. Open, three of them cover half of a panel, with
+ * what the keyboard comes to there. So they close then, and open again as soon as the pointer moves.
  */
 const LIST = '[data-sonner-toaster]'
 
@@ -16,18 +19,20 @@ export function watchToastHover(doc: Document = document): () => void {
   let x = -1
   let y = -1
   let pressed = false
+  let isTab = false
 
   const inList = (target: EventTarget | null) => target instanceof Element && target.closest(LIST) !== null
   const pointerOver = () => inList(doc.elementFromPoint(x, y))
-  const leave = () => {
+  const close = () => {
     const list = doc.querySelector(LIST)
-    if (list?.querySelector('[data-expanded="true"]') && !pointerOver()) {
-      list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: doc.body }))
-    }
+    if (list?.querySelector('[data-expanded="true"]')) list.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: doc.body }))
+  }
+  const leave = () => {
+    if (!pointerOver()) close()
   }
 
   const moved = (event: PointerEvent) => { x = event.clientX; y = event.clientY }
-  const down = (event: PointerEvent) => { moved(event); pressed = inList(event.target) }
+  const down = (event: PointerEvent) => { moved(event); pressed = inList(event.target); isTab = false }
   const up = (event: PointerEvent) => {
     moved(event)
     if (!pressed) return
@@ -47,12 +52,18 @@ export function watchToastHover(doc: Document = document): () => void {
     if (inList(target) && !inList(relatedTarget)) setTimeout(() => { if (!inList(doc.activeElement)) leave() }, 0)
   }
 
+  const key = (event: KeyboardEvent) => { isTab = event.type === 'keydown' && event.key === 'Tab' }
+  const cameTo = ({ target }: FocusEvent) => { if (isTab && !inList(target)) close() }
+
   doc.addEventListener('pointermove', moved, true)
   doc.addEventListener('pointerdown', down, true)
   doc.addEventListener('pointerup', up, true)
   doc.addEventListener('pointercancel', up, true)
   doc.addEventListener('transitionend', slid, true)
   doc.addEventListener('focusout', wentOn)
+  doc.addEventListener('keydown', key, true)
+  doc.addEventListener('keyup', key, true)
+  doc.addEventListener('focusin', cameTo)
   return () => {
     doc.removeEventListener('pointermove', moved, true)
     doc.removeEventListener('pointerdown', down, true)
@@ -60,5 +71,8 @@ export function watchToastHover(doc: Document = document): () => void {
     doc.removeEventListener('pointercancel', up, true)
     doc.removeEventListener('transitionend', slid, true)
     doc.removeEventListener('focusout', wentOn)
+    doc.removeEventListener('keydown', key, true)
+    doc.removeEventListener('keyup', key, true)
+    doc.removeEventListener('focusin', cameTo)
   }
 }

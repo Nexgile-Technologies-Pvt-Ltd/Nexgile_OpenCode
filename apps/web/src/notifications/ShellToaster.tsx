@@ -37,14 +37,17 @@ function usePlace(): NoticePlace | null {
       const now = freePlace(count)
       setPlace((was) => (was?.isUpper === now.isUpper && was.edge === now.edge ? was : now))
     }
-    // what a press opens is there a moment later
+    // what a press opens is there a moment later, and so is a notice, as high as its text, and the pile that closes for the keyboard (`toast-hover.ts`)
+    const lookLater = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(look)))
+    }
     const lookSoon = ({ target }: Event) => {
       // whoever is in a notice reads it, and it would be drawn anew in the other place
-      if (target instanceof Element && target.closest(NOTICES)) return
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(look)
+      if (!(target instanceof Element && target.closest(NOTICES))) lookLater()
     }
     look()
+    lookLater()
     for (const event of LOOK_AT) document.addEventListener(event, lookSoon, true)
     return () => {
       cancelAnimationFrame(frame)
