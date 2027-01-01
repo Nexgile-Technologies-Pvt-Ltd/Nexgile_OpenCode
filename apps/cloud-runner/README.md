@@ -1790,7 +1790,7 @@ commands. So every `git` of the runner's own process tree also runs in bubblewra
   The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
   derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
   when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
-  elsewhere.
+  elsewhere, and one that is taken away between the plan and the start of the sandbox is left out of it.
 - **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
   `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
   … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.

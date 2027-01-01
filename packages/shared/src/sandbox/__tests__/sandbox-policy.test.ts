@@ -74,8 +74,8 @@ describe('Linux (bubblewrap)', () => {
     expect(joined).toContain('--ro-bind /dev/null /home/me/.netrc')
     const at = (needle: string) => joined.indexOf(needle)
     // The config folder is hidden first, then the workspace (read-only) and session (writable) come back inside it
-    expect(at('--tmpfs /home/me/.nexgile ')).toBeLessThan(at('--ro-bind /home/me/.nexgile/workspaces/w /home/me/.nexgile/workspaces/w'))
-    expect(at('--ro-bind /home/me/.nexgile/workspaces/w ')).toBeLessThan(at('--bind /home/me/.nexgile/workspaces/w/sessions/s'))
+    expect(at('--tmpfs /home/me/.nexgile ')).toBeLessThan(at('--ro-bind-try /home/me/.nexgile/workspaces/w /home/me/.nexgile/workspaces/w'))
+    expect(at('--ro-bind-try /home/me/.nexgile/workspaces/w ')).toBeLessThan(at('--bind /home/me/.nexgile/workspaces/w/sessions/s'))
     // A secret folder inside the working directory stays hidden
     expect(at('--bind /home/me/project /home/me/project')).toBeLessThan(at('--tmpfs /home/me/project/.ssh'))
     expect(args).not.toContain('--unshare-net')
