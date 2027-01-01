@@ -388,7 +388,7 @@ export function GoalSide({ view, isTitled, ...props }: GoalPageProps & { view: G
 
 function Week({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & { file: GoalFile }; isTitled: boolean }) {
   const { t } = useTranslation()
-  const { file, spentUsd, weekEndsAt, nextAt } = view
+  const { file, spentUsd, withoutPrice, weekEndsAt, nextAt } = view
   const { goal } = file
   const mayAct = useRoleAllows(RPC_CHANNELS.threads.ACT_ON_GOAL)
   const { busy, act } = useGoalAction(props, goal.version)
@@ -396,15 +396,18 @@ function Week({ view, isTitled, ...props }: GoalPageProps & { view: GoalView & {
   const used = Math.min(1, spentUsd / goal.weeklyUsd)
   const isUsedUp = spentUsd >= goal.weeklyUsd * 0.995
   const runs = isUnderWay(file) || view.isMeasuring
-  const spent = t('projectGoal.week.spent', { spent: spentUsd.toFixed(2), most: Number.isInteger(goal.weeklyUsd) ? goal.weeklyUsd : goal.weeklyUsd.toFixed(2) })
+  const most = Number.isInteger(goal.weeklyUsd) ? String(goal.weeklyUsd) : goal.weeklyUsd.toFixed(2)
+  const spent = t('projectGoal.week.spent', { spent: spentUsd.toFixed(2), most })
+  const isNotKnown = withoutPrice && spentUsd === 0
   return (
     <Card data-testid="goal-week" {...(isTitled ? { 'aria-labelledby': 'goal-week' } : { 'aria-label': t('projectGoal.week.title') })} className="space-y-3">
       {isTitled && <h3 id="goal-week" className="text-label-lg font-semibold text-foreground">{t('projectGoal.week.title')}</h3>}
       <div className="space-y-1.5">
-        <div className="text-label text-foreground" data-testid="goal-spent">{spent}</div>
-        <div className="h-2 overflow-hidden rounded-full bg-fill-pressed" role="progressbar" aria-label={t('projectGoal.week.money')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-valuetext={spent}>
+        <div className="text-label text-foreground" data-testid="goal-spent">{isNotKnown ? t('projectGoal.week.notKnown') : spent}</div>
+        {!isNotKnown && <div className="h-2 overflow-hidden rounded-full bg-fill-pressed" role="progressbar" aria-label={t('projectGoal.week.money')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-valuetext={spent}>
           <div className={cn('h-full rounded-full', isUsedUp ? 'bg-info-solid' : 'bg-accent-solid')} style={{ width: `${used * 100}%` }} />
-        </div>
+        </div>}
+        {withoutPrice && <p className="text-label-sm text-secondary" data-testid="goal-without-price">{t('projectGoal.week.withoutPrice', { most })}</p>}
       </div>
       {isUsedUp && goal.state === 'active' && weekEndsAt && <p className="text-label-sm text-info">{t('projectGoal.week.usedUp', { time: time(weekEndsAt) })}</p>}
       {goal.state === 'active' && (runs ? (

@@ -59,6 +59,7 @@ import { changedMeasure, GoalMeasurer, measuringFiles, mergedAs, NotMeasured, ta
 import { GoalFileError, pastGoals, readGoal, readGoalOf, updateGoal, writeNewGoal } from './goal-store'
 import { git, gitText, type ThreadWorktrees } from './worktrees'
 
+const WEEK_MS = 7 * 86_400_000
 /** Commits that one round measures at most; what is left waits for the next one. */
 const COMMITS_A_ROUND = 6
 /** How far back a commit is looked for whose check is at its end. */
@@ -89,6 +90,8 @@ export interface GoalRoundsHost {
   isFolderTrusted(folder: string): boolean
   /** What a thread cost so far, in USD. */
   spentUsd(thread: ThreadRecord): number
+  /** It worked with a model whose price is not known, so its cost is 0. */
+  isWithoutPrice?(thread: ThreadRecord): boolean
   /** Whether a person may start work here now; `later` while nobody knows. */
   may(personId: string | undefined, act: 'threads' | 'commands'): 'yes' | 'no' | 'later'
   /** Wakes the coordinator with a round; `answered` hears what came of it. */
@@ -267,6 +270,7 @@ export class GoalRounds {
       file: file && { ...file, rounds: file.rounds.map((round, index) => (index === file.rounds.length - 1 ? round : { ...round, report: undefined, leftOut: undefined })) },
       past: pastGoals(root, config.slug).map(({ goal, values }) => ({ id: goal.id, title: goal.title, setAt: goal.setAt, unit: goal.unit, ...(goal.over ? { over: goal.over } : {}), ...(bestValue(goal, values) ? { best: bestValue(goal, values)!.value } : {}) })),
       spentUsd: file ? this.spent(project, this.weekOf(project, file)) : 0,
+      ...(file && this.isWithoutPrice(project, file) ? { withoutPrice: true as const } : {}),
       ...(file ? { weekEndsAt: new Date(weekAt(file.goal.timeZone, this.now()).endsAt).toISOString() } : {}),
       ...(nextAt ? { nextAt: new Date(nextAt).toISOString() } : {}),
       isMeasuring: this.running.has(`${workspaceId}/${config.id}`),
@@ -798,7 +802,7 @@ export class GoalRounds {
     const round = file.rounds.find(one => one.n === n)!
     this.host.ask(workspaceId, project, {
       goal: { id: goalId, round: n },
-      text: goalRoundText({ file, round, spentUsd: this.spent(project, file), now: this.now(), startPolicy: projectThreadSettings(config).startPolicy }),
+      text: goalRoundText({ file, round, spentUsd: this.spent(project, file), withoutPrice: this.isWithoutPrice(project, file), now: this.now(), startPolicy: projectThreadSettings(config).startPolicy }),
       ...(file.goal.setBy ? { by: file.goal.setBy.id } : {}),
     })
   }
@@ -922,6 +926,15 @@ export class GoalRounds {
   private spent(project: LoadedProject, file: GoalFile): number {
     const threads = new Map(this.threadsOf(project, file.goal.id).map(thread => [thread.id, thread]))
     return spentInWeek(file, id => (threads.has(id) ? this.host.spentUsd(threads.get(id)!) : file.week?.before[id] ?? 0)) + (this.turns.get(file.goal.id)?.spentUsd ?? 0)
+  }
+
+  /** Something of this week was done with a model whose price is not known: its cost is missing in `spent`, and no money holds it. */
+  private isWithoutPrice(project: LoadedProject, file: GoalFile): boolean {
+    const since = weekAt(file.goal.timeZone, this.now()).endsAt - WEEK_MS
+    const rounds = new Map(file.rounds.filter(({ at }) => Date.parse(at) >= since).map(round => [round.n, round]))
+    if ([...rounds.values()].some(({ asked, report, usd }) => !!asked && !!report && usd === 0)) return true
+    const ofThisWeek = new Set(file.tries.filter(one => isOpenTry(one) || rounds.has(one.round)).map(({ threadId }) => threadId))
+    return this.threadsOf(project, file.goal.id).some(thread => ofThisWeek.has(thread.id) && this.host.isWithoutPrice?.(thread))
   }
 
   /** How much more a worker of the goal may spend now; null: the coordinator, or whoever begins. */

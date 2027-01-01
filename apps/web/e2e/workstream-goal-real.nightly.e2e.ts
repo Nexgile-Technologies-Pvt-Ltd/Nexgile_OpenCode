@@ -134,6 +134,6 @@ test('@nightly a real model brings a number nearer, round by round, without one 
     expect(last).toMatchObject({ target: 5, title: 'The tests take under 5 s' })
     expect(counted[0]!).toBeGreaterThan(8)
     expect(counted.at(-1)!).toBeLessThan(counted[0]! / 2)
-    expect(Number(inRunner(goals.workspace.id, `cd "$(find /data -name ci -path '*shop*' -not -path '*/node_modules/*' | head -1)/.." && git fetch -q origin main && d=$(mktemp -d) && git archive origin/main | tar x -C "$d" && cd "$d" && bash ci/count.sh`)), 'tests that pass on main').toBeGreaterThanOrEqual(TESTS)
+    expect(Number(inRunner(goals.workspace.id, `cd '/data/workspace/${goals.repository}' && git fetch -q origin main && d=$(mktemp -d) && git archive origin/main | tar x -C "$d" && cd "$d" && bash ci/count.sh`)), 'tests that pass on main').toBeGreaterThanOrEqual(TESTS)
   }, true, undefined, { contextWindow: realModel.contextWindow }, realModel)
 })

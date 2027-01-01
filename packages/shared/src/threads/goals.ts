@@ -57,6 +57,8 @@ export interface GoalView {
   past: Array<Pick<Goal, 'id' | 'title' | 'over' | 'setAt' | 'unit'> & { best?: number }>
   /** What this week cost so far, in USD. */
   spentUsd: number
+  /** A model whose price is not known worked on it this week: what it cost is missing in `spentUsd`, and the money of the week does not hold it. */
+  withoutPrice?: true
   weekEndsAt?: string
   nextAt?: string
   /** A round measures now. */
@@ -502,6 +504,8 @@ export interface GoalRoundFacts {
   file: GoalFile
   round: GoalRound
   spentUsd: number
+  /** The cost of a model whose price is not known is missing in `spentUsd`. */
+  withoutPrice?: boolean
   now: number
   /** Start threads (the workstream's setting): propose them first, or start them. */
   startPolicy: 'start' | 'propose'
@@ -515,7 +519,7 @@ const END_WORDS: Record<GoalEnd, string> = {
 }
 
 /** Where the goal stands, line by line. Everything in it was measured or counted by the program. */
-function standLines({ file, round, spentUsd, now }: GoalRoundFacts): string[] {
+function standLines({ file, round, spentUsd, withoutPrice, now }: GoalRoundFacts): string[] {
   const { goal, tries, values } = file
   const value = values.find(({ id }) => id === round.value)
   const best = bestValue(goal, values)
@@ -527,7 +531,7 @@ function standLines({ file, round, spentUsd, now }: GoalRoundFacts): string[] {
       ? `Now: ${withUnit(value.value, goal.unit)} at commit ${value.commit.slice(0, 8)}.${why ? ` This value does not count: ${why}.` : ''}${best && best.id !== value.id ? ` The best that counts: ${withUnit(best.value, goal.unit)}.` : ''}`
       : `It could not be measured now: ${round.problem ?? 'no reason is known'}`,
     ...goal.guards.map(guard => `Must stay: ${guard.name}, not ${guard.way === 'not_below' ? 'below' : 'above'} ${guard.from === undefined ? 'what it is now' : shownNumber(guard.from)}.`),
-    `Money for this week: ${spentUsd.toFixed(2)} of ${goal.weeklyUsd.toFixed(2)} US dollars are spent.`,
+    `Money for this week: ${spentUsd.toFixed(2)} of ${goal.weeklyUsd.toFixed(2)} US dollars are spent.${withoutPrice ? ' A model that works on it has no known price: what it costs is not in this number.' : ''}`,
     `Rounds in a row without a better value: ${stillRounds(file)}; ${STILL_ROUNDS_MAX} end the work.${goal.until ? ` Today is ${dayIn(goal.timeZone, now)}.` : ''}`,
     'What was tried, the newest first:',
     ...(tries.length ? tries.slice(-TOLD_TRIES).reverse().map(one => tryLine(goal, { ...one, title: one.title.slice(0, 100) })) : ['- nothing yet']),

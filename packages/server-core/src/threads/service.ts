@@ -622,6 +622,7 @@ export class ThreadsService {
       env: setupEnvOf,
       isFolderTrusted,
       spentUsd: thread => this.runner.spentUsdOf(thread),
+      isWithoutPrice: thread => this.runner.isWithoutPrice(thread),
       may: goals.may,
       ask: (workspaceId, project, round) => { this.coordinator.goalRound(workspaceId, project.config.id, round) },
       moneyCame: (workspaceId, project, threadIds) => { this.runner.goalMoneyCame(workspaceId, project, threadIds) },

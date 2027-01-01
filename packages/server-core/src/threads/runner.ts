@@ -1714,6 +1714,11 @@ export class ThreadRunner {
     return this.spentOf(thread) ?? thread.budget?.spentUsd ?? 0
   }
 
+  /** It used tokens and cost nothing: the price of its model is not known. */
+  isWithoutPrice(thread: ThreadRecord): boolean {
+    return this.spentOf(thread) === 0 && this.modelsUsed(thread).some(({ tokens }) => tokens > 0)
+  }
+
   /** CWK-7: which model of the thread's chats used what, as the agents of its run: who reads, who tries it out, and who builds. */
   private modelsUsed(thread: ThreadRecord): RunModelUse[] {
     return (thread.sessionId ? this.host.sessions.modelsUsedBy?.(thread.sessionId) ?? [] : []).map(({ id, mode, ...used }) => ({ key: id, role: (mode && RUN_ROLE_OF_MODE[mode]) || 'builder', ...used }))
@@ -1833,7 +1838,7 @@ export class ThreadRunner {
     if (!thread.budget || !thread.sessionId) return thread
     const spent = this.spentOf(thread)
     if (spent === undefined) return thread
-    const withoutPrice = spent === 0 && this.modelsUsed(thread).some(({ tokens }) => tokens > 0)
+    const withoutPrice = this.isWithoutPrice(thread)
     if (spent === (thread.budget.spentUsd ?? 0) && withoutPrice === !!thread.budget.withoutPrice) return thread
     return this.patch(project, thread.id, th => {
       if (th.budget) th.budget = { ...th.budget, spentUsd: Math.round(spent * 10_000) / 10_000, withoutPrice: withoutPrice || undefined }

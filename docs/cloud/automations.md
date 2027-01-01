@@ -70,6 +70,7 @@ A goal is a number that should get better, such as "The build of main takes unde
 - **The app measures, not the agent.** **Try the measurement** shows the number before you save.
 - Say what must not get worse, such as the number of tests. Work that makes it worse does not count.
 - Say how much a week may cost. When the money is used, the work stops and goes on next week.
+- When nobody entered the price of the model, the page says **Cost not known**, and no limit in US dollars holds the work.
 - After three rounds without a better number it stops by itself and says what it needs from you.
 
 ## What an Owner or Admin decides
