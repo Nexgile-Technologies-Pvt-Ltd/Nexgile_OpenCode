@@ -36,6 +36,7 @@ export async function getRecordTime(tx: AreaTx, at: Date): Promise<{ days: numbe
 /**
  * Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them with their
  * cases and the conversations of those. It waits for nobody: what another one holds at this moment is left out, and the next look finds it.
+ * The cases that have to stay are read once: `record_may_go` asks for them too, but for each old run again, every time, for as long as they stay.
  */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
   if (await keepsAllAfterRestore(tx)) return []
@@ -44,6 +45,7 @@ export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Pro
     await sql<RecordListRun>`
       select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r
       where r.area_id = ${tx.area} and r.ended_at < ${before} and r.record_deleted_by is null and r.listed_count >= r.event_count
+        and r.case_id not in (select target from legal_holds where area_id = ${tx.area} and kind = 'case' and ended_at is null)
         and not exists (select 1 from action_attempts a where a.area_id = r.area_id and a.run_id = r.id and a.ended_at is null)
         and record_may_go(r.area_id, r.id, ${before})
       order by r.ended_at, r.id limit ${pageSize(limit, 1000, 1000)} for update of r skip locked`,
