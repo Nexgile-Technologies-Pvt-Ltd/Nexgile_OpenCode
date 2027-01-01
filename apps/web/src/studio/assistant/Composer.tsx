@@ -1,5 +1,5 @@
 /** The box in which a person writes to the assistant, and gives it written procedures. */
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Paperclip, Square } from 'lucide-react'
 import { STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
@@ -9,6 +9,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { pasteQuestion } from '../../specs/markdown-paste'
 import { PersonalDataHint } from '../../specs/personal-data/PersonalDataHint'
 import { FOCUS } from '../changes/parts'
+import { useSaidOf } from '../use-said-of'
 import { DOCUMENT_ACCEPT, type Attached } from './attached'
 import { AttachedDocuments } from './Documents'
 
@@ -38,7 +39,7 @@ const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes('F
 export function Composer({ text, onText, isFirst, isWriting, isSending, isStopping, box, documents, onDocuments, onRemoveDocument, onSend, onStop, sign }: ComposerProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isAsked, setAsked] = useState(false)
+  const [isAsked, setAsked] = useSaidOf<true>([text, documents])
   const count = [...text].length
   const max = STUDIO_ASSISTANT_LIMITS.messageChars
   const isTooLong = count > max
@@ -50,7 +51,6 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
   const attach = useRef<HTMLButtonElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [isOver, setOver] = useState(false)
-  useEffect(() => setAsked(false), [text, documents])
   const send = (event: { preventDefault(): void }) => {
     event.preventDefault()
     if (isWriting || isSending) return
