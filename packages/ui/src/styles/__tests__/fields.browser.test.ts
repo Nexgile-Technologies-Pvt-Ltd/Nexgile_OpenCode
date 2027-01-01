@@ -66,4 +66,31 @@ describe.skipIf(typeof browser === 'string')('what has no words can be seen', ()
       await page.close()
     }
   })
+
+  test.each(['light', 'dark'])('so does the entry of a menu and of a list on which one stands, and under the mouse it has no line, in %s', async (theme) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      const entries = GROUNDS.map((ground) => `<div class="${ground}" role="menu"><div role="menuitem" tabindex="-1" class="outline-none focus:bg-accent-tint">Copy</div></div>
+        <div class="${ground}"><input class="field-surface" role="combobox" aria-expanded="true" aria-activedescendant="${ground}" aria-label="Person"><div role="listbox"><div role="option" aria-selected="true" id="${ground}" class="bg-accent-tint">Ada</div></div></div>`).join('')
+      for (const dir of ['ltr', 'rtl']) {
+        await page.setContent(`<!doctype html><html class="${theme}" data-theme="${theme}" dir="${dir}"><head><style>${styles} div { padding: 8px }</style></head><body class="bg-background">${entries}</body></html>`)
+        for (const entry of await page.locator('[role="menuitem"]').all()) {
+          await page.mouse.move(0, 0)
+          await entry.focus()
+          // the key does nothing in this menu, so the look is at the entry that has the focus
+          expect(await palePartsOf(page, { stops: 1 })).toEqual([])
+          expect(await entry.evaluate((one) => getComputedStyle(one).boxShadow)).toContain(dir === 'rtl' ? ' -3px 0px' : ' 3px 0px')
+          await entry.hover()
+          expect(await entry.evaluate((one) => getComputedStyle(one).boxShadow)).toBe('none')
+        }
+        await page.mouse.move(0, 0)
+        await page.locator('body').evaluate(() => (document.activeElement as HTMLElement).blur())
+        // Tab goes from field to field, and each names the entry of its list
+        expect(await palePartsOf(page, { stops: GROUNDS.length })).toEqual([])
+        expect(await page.locator('[role="option"]').evaluateAll((all) => all.map((one) => getComputedStyle(one).boxShadow !== 'none'))).toEqual(GROUNDS.map(() => true))
+      }
+    } finally {
+      await page.close()
+    }
+  })
 })

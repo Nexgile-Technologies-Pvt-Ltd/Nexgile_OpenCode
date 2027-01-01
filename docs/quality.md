@@ -375,7 +375,10 @@ Conventions for web pages, on top of the desktop's above:
   only at words, so the same two tests ask each page, in light and in dark
   (`packages/ui/src/lib/pale-parts.ts`). The colours come out of
   `packages/shared/src/config/theme-roles.ts`, which holds them for every theme, on
-  every surface and on a card in the tint of a status.
+  every surface and on a card in the tint of a status. The entry on which one
+  stands in a menu or in a list to choose from has a line at its beginning
+  (`packages/ui/src/styles/base.css`): a ring of its own hides that line, so it may
+  only be there under the mouse.
 
 Screen readers, real phones, the shortcut table, text spacing outside Studio and
 the Console, and contrast in custom themes are checked by hand before each

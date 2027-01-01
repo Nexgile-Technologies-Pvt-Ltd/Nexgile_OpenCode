@@ -95,7 +95,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
               // pressing it with the mouse must not take the focus from the field, or the list closes before the press counts
               <li
                 key={`${one.key} ${graphKey(entry)}`} id={optionId(place)} role="option" aria-selected={one === active} onMouseDown={(event) => event.preventDefault()} onClick={() => take(one)}
-                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:inset-ring-1 aria-selected:inset-ring-border pointer-coarse:min-h-11"
+                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:hover:inset-ring-1 aria-selected:hover:inset-ring-border pointer-coarse:min-h-11"
                 data-found={graphKey(entry)}
               >
                 <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />

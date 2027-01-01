@@ -68,6 +68,21 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(`<button aria-label="Close" id="late">${sign('#ddd')}</button><script>setTimeout(() => document.querySelector('#late path').setAttribute('stroke', '#333'), 120)</script>`)).toEqual([])
   })
 
+  test('in a menu the arrow keys go, and under a field the list names the entry: the one on which somebody stands needs its line too', async () => {
+    const menu = (here: string) => `<style>[role^="menu"]:focus-visible { outline: none } [role="menuitem"]:focus { background: #eef4f4; ${here} }</style>
+      <div role="menu" tabindex="-1" id="menu"><div role="menuitem" tabindex="-1">Copy link</div><div role="menuitem" tabindex="-1">Archive</div></div>
+      <script>const all = [...document.querySelectorAll('[role="menuitem"]')]; menu.onkeydown = (event) => { if (event.key === 'ArrowDown') all[(all.indexOf(document.activeElement) + 1) % all.length].focus(); if (event.key === 'Tab') event.preventDefault() }; menu.focus()</script>`
+    expect(await found(menu(''), 3)).toEqual(['Copy link', 'Archive'].map((name) => `the entry on which one stands is too pale (1.1 on #ffffff): div "${name}" (.)`))
+    expect(await found(menu('box-shadow: inset 3px 0 #1a73e8'), 3)).toEqual([])
+    expect(await found(menu('background: #1a73e8; color: #fff'), 3)).toEqual([])
+
+    const list = (here: string) => `<style>[aria-selected="true"] { background: #eee; ${here} }</style><input role="combobox" aria-label="Person" aria-expanded="true" id="person">
+      <div role="listbox" aria-label="People"><div role="option" id="ada" aria-selected="false">Ada</div><div role="option" id="ben" aria-selected="false">Ben</div></div>
+      <script>person.onkeydown = (event) => { if (event.key !== 'ArrowDown') return; person.setAttribute('aria-activedescendant', 'ada'); ada.setAttribute('aria-selected', 'true') }</script>`
+    expect(await found(list(''), 2)).toEqual(['the entry on which one stands is too pale (1.2 on #ffffff): div "Ada" (.)'])
+    expect(await found(list('box-shadow: inset 3px 0 #1a73e8'), 2)).toEqual([])
+  })
+
   test('what can be seen, what is switched off, what has words and what the browser draws are no faults', async () => {
     expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">

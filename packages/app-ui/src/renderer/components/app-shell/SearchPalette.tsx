@@ -453,8 +453,10 @@ function PaletteRow({
   return (
     // The row: the option (icon and title) and, beside it, the trailing actions. An option must
     // not contain interactive content, so the actions menu is its sibling, not its child.
+    // The line that says where one stands (base.css) is the row's, of which the option is a part.
     <div
       data-palette-index={index}
+      data-highlighted={active || undefined}
       onMouseMove={onHover}
       onClick={onActivate}
       className={cn(
@@ -462,7 +464,7 @@ function PaletteRow({
         active && "bg-fill-selected",
       )}
     >
-      <div role="option" aria-selected={active} className="flex min-w-0 flex-1 items-center gap-3 self-stretch">
+      <div role="option" aria-selected={active} className="flex min-w-0 flex-1 items-center gap-3 self-stretch shadow-none">
         <span className="relative flex size-5 shrink-0 items-center justify-center text-secondary">
           <ItemIcon item={item} />
           {item.kind === "session" && (item.needsYou || unread) && (

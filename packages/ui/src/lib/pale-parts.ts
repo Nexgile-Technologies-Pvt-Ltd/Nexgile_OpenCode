@@ -5,7 +5,8 @@
  * - the edge of a field, or its ground, against what is around it
  * - a box to tick, a switch and a round choice that the app draws itself
  * - the sign on a button that has no words
- * - with `stops`: the line of the focus, at so many presses of Tab from where the page is now
+ * - with `stops`: the line of the focus, at so many presses of Tab from where the page is now. In a menu the arrow keys go and not Tab, and in the
+ *   list under a field the focus stays in the field: there it is the entry on which one stands
  *
  * What is switched off may be pale, and what the browser draws by itself is its own affair.
  */
@@ -75,27 +76,32 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
   if (of === 'focus') {
     // a line that grows is looked at when it is there
     for (const moves of document.getAnimations()) if (moves instanceof CSSTransition) moves.finish()
-    const one = document.activeElement
-    if (!one || one === document.body || one.tagName === 'IFRAME') return null
-    // the caret, and the part of a date that is written, say it themselves
-    if (one.matches('[contenteditable="true"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) return []
-    // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, or by the box around a field
-    const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling].filter((at) => at != null).map((at): [Element] => [at])]
-    const seen = drawn.map(([at, part]) => {
-      const style = getComputedStyle(at, part)
-      if (part && style.content === 'none') return 1
-      const around = area(!part && Number.parseFloat(style.outlineOffset) < 0 ? at : at.parentElement)
-      if (!around) return least
-      const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
-      // a line with a gap is two rings, and the first one has the colour of the ground. One pixel is enough on the inside, where it makes the edge thicker
-      for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|oklab\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d|1px inset)/g)) lines.push(ring!)
-      // the edge between two parts of a page shows it with a line that stands in it
-      if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
-      // a part of a drawing has its line in the drawing. The sign on a button has one too, always
-      if (one instanceof SVGElement && at instanceof SVGGeometryElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
-      return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
-    })
-    if (Math.max(...seen) < least) say('the line of the focus', one, Math.max(...seen))
+    const active = document.activeElement
+    if (!active || active === document.body || active.tagName === 'IFRAME') return null
+    const named = document.getElementById(active.getAttribute('aria-activedescendant') ?? '')
+    for (const one of named ? [active, named] : [active]) {
+      // the caret, and the part of a date that is written, say it themselves. A menu that has just opened has no entry yet on which one stands
+      if (one.matches('[contenteditable="true"], [role="menu"], [role="listbox"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
+      // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, or by the box around a field
+      const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling].filter((at) => at != null).map((at): [Element] => [at])]
+      const seen = drawn.map(([at, part]) => {
+        const style = getComputedStyle(at, part)
+        if (part && style.content === 'none') return 1
+        const around = area(!part && Number.parseFloat(style.outlineOffset) < 0 ? at : at.parentElement)
+        if (!around) return least
+        const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
+        // a line with a gap is two rings, and the first one has the colour of the ground. One pixel is enough on the inside, where it makes the edge thicker
+        for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|oklab\([^)]*\)|color\([^)]*\)|#\w+) (?:0px 0px 0px (?:[2-9]|\d\d|1px inset)|-?[2-9]px 0px 0px 0px inset)/g)) lines.push(ring!)
+        // an entry of a menu or a list may be filled
+        if (at === one && !part && one.matches('[role="option"], [role^="menuitem"]')) lines.push(style.backgroundColor)
+        // the edge between two parts of a page shows it with a line that stands in it
+        if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
+        // a part of a drawing has its line in the drawing. The sign on a button has one too, always
+        if (one instanceof SVGElement && at instanceof SVGGeometryElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
+        return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
+      })
+      if (Math.max(...seen) < least) say(one.matches('[role="option"], [role^="menuitem"]') ? 'the entry on which one stands' : 'the line of the focus', one, Math.max(...seen))
+    }
     return [...found]
   }
 
@@ -152,8 +158,10 @@ export async function palePartsOf(page: Page, { stops = 0 } = {}): Promise<strin
     const later = await page.evaluate(() => new Promise((done) => setTimeout(done, 200))).then(() => page.evaluate(lookForPale, { of: 'page', least: LEAST }))
     for (const one of found) if (!later?.includes(one)) found.delete(one)
   }
+  // a menu, or the open list under a field where no entry is named yet
+  const wantsArrows = () => document.activeElement?.matches('[role="menu"], [role="menu"] *, [aria-expanded="true"]:is([role="combobox"], [aria-haspopup="listbox"]):is(input, textarea, [contenteditable="true"]):not([aria-activedescendant])') ?? false
   for (let stop = 0; stop < stops; stop++) {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(await page.evaluate(wantsArrows) ? 'ArrowDown' : 'Tab')
     const now = await page.evaluate(lookForPale, { of: 'focus', least: LEAST })
     if (now === null) break
     for (const one of now) found.add(one)

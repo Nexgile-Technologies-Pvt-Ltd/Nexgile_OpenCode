@@ -96,6 +96,16 @@
     outline-offset: -2px;
   }
 
+  /* In a menu the arrow keys go, and in the list under a field the focus stays in the field. The entry on which one stands has another ground, 1.1 to 1, and
+     with it a line at its beginning that can be seen (WCAG 1.4.11). Under the mouse the pointer says it. */
+  :is([role^="menuitem"]:is(:focus, [data-highlighted]), [role="option"]:is([data-highlighted], [aria-selected="true"]), :is(button, [data-palette-index])[data-highlighted]):not(:hover, [data-highlighted="false"]) {
+    box-shadow: inset 3px 0 var(--focus-ring);
+
+    &:dir(rtl) {
+      box-shadow: inset -3px 0 var(--focus-ring);
+    }
+  }
+
   /* One scrollbar everywhere: the system's own, thin (on Windows with its arrows), the thumb in the
      text colour at 32% on a transparent track. Setting these leaves ::-webkit-scrollbar aside.
      The ScrollArea component (apps/electron …/ui/scroll-area.tsx) uses it too. */
