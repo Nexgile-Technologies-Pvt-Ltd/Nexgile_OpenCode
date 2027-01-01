@@ -516,6 +516,9 @@ test('an answer that fails or is slow says so; a line that is cut and a sign-in 
   // on the first day of a month nothing of it is known yet, and the page says so in place of the numbers
   await expect(value(page, 'merged').or(page.locator('[data-benefit-empty]'))).not.toHaveText(String(SHOP.merged))
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+  // the file is of the time that is chosen: of one in which something is known, also on the first day of a month
+  await page.locator('[data-benefit-time]').selectOption('3m')
+  await expect(value(page, 'merged')).toHaveText(String(SHOP.merged), { timeout: 20_000 })
 
   // the file does not come
   await page.route(csv, (r) => r.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Not now.', requestId: 'r-2' } } }))

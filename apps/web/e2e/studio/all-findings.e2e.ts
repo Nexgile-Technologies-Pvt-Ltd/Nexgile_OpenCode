@@ -49,7 +49,8 @@ async function inBothThemes(page: Page): Promise<void> {
     await expectNoSeriousViolations(page)
   }
 }
-const dayFrom = (after: number) => new Date(Date.now() + after * DAY_MS).toISOString().slice(0, 10)
+/** A day where the person is, as the page counts it: yesterday in UTC can still be today in America. */
+const dayFrom = (after: number) => new Intl.DateTimeFormat('sv-SE').format(Date.now() + after * DAY_MS)
 
 const REFUNDS: Team = { name: 'refunds', title: 'Finance', agents: [{ id: 'refunds', title: 'Refunds' }] }
 const HELP: Team = { name: 'helpdesk', title: 'IT', agents: [{ id: 'help-desk', title: 'Help desk' }] }
