@@ -18,7 +18,7 @@ import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { givesRows, isCall, mayCall } from './functions.ts'
 import { conditionToCopy, copiesOf, listOfRows, type OnlyRows, ROWS, withoutCopies } from './rows.ts'
-import { WRITING, type SystemKind, type Writing } from './systems.ts'
+import { wide, WRITING, type SystemKind, type Writing } from './systems.ts'
 import { UNSEEN_SIGN } from './values.ts'
 import { EMPTY, FIELDS, NAMED_TYPES, STATEMENTS, TEXTS, TYPES, VARIANTS } from './vocabulary.ts'
 
@@ -109,6 +109,7 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
 /** What stands for the text with this number while the rest is worked on. */
 const markOf = (at: number): string => `nx_text_${at}`
 const MARK = /'nx_text_(\d+)'/g
+const WIDE_MARK = /(?:(?<!\w)(N))?'nx_text_(\d+)'/g
 
 function onlyOne(text: string, { dialect, language }: Writing): Part {
   let all: Part[]
@@ -173,7 +174,8 @@ function withTexts(sql: string, texts: readonly string[], { text, nameQuotes, qu
   const names = nameQuotes.reduce((rest, quote) => rest.replace(quote === '[' ? /\[(?:[^\][\\\n'"`]|\]\])+\]/g : new RegExp(`${quote}(?:[^${quote}\\\\\\n]|${quote}${quote})+${quote}`, 'g'), ' '), around)
   if (/--|\/\*|\*\/|\/\/|[;'"`\\]|\$\$/.test(names) || (quoted('a') === '`a`' && names.includes('#'))) refuse('unknown_part', 'Nexgile cannot be sure how the warehouse reads a sign in this statement. Write it in a simpler way.')
   if (new Set(marks.map(([, at]) => at)).size !== texts.length) refuse('unknown_part', 'A text in this statement stands at a place that Nexgile does not know. Write it in a simpler way.')
-  return sql.replace(MARK, (_, at: string) => text(texts[Number(at)]!))
+  // the N of a condition of ours stands before its mark, and the text brings one of its own when it needs it
+  return sql.replace(WIDE_MARK, (_, isWide: string | undefined, at: string) => (isWide ? wide : String)(text(texts[Number(at)]!)))
 }
 
 // --- what may stand in it ---

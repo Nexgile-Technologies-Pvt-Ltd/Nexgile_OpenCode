@@ -11,9 +11,6 @@ import { WRITING } from '../../data-connections/statement/systems.ts'
 const MARK = '\u0001'
 const AT = new RegExp(`${MARK}(\\d+)${MARK}`, 'g')
 
-/** Of a text with other signs than those of ASCII, SQL Server keeps every sign only when it says that it is one. */
-const textIn = (system: DataSystem, value: string): string => `${system === 'sqlserver' && /[^\x20-\x7e]/.test(value) ? 'N' : ''}${WRITING[system].text(value)}`
-
 /** One row of texts, by the names of its columns, or why there is none. */
 export type AskOnce = (statement: string) => Promise<{ row: Record<string, unknown> | undefined }>
 
@@ -24,7 +21,7 @@ export function numberThrough(system: DataSystem, once: AskOnce): Pick<RowQuesti
     async number({ write }) {
       const { text, values, columns, read } = write(sql)
       if (values.some((value) => value.includes(MARK))) return { ok: false, why: 'failed' }
-      const { row } = await once(text.replace(AT, (_, at: string) => textIn(system, values[Number(at) - 1]!)))
+      const { row } = await once(text.replace(AT, (_, at: string) => WRITING[system].text(values[Number(at) - 1]!)))
       // some systems write the names of a result in capitals
       const byName = new Map(Object.entries(row ?? {}).map(([name, value]) => [name.toLowerCase(), value]))
       return { ok: true, value: read(columns.map((name) => { const value = byName.get(name); return value === null || value === undefined ? null : String(value) })) }

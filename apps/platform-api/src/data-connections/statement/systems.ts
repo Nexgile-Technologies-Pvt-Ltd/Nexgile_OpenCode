@@ -33,6 +33,10 @@ const doubled = (quote: string, close = quote) => (name: string): string => `${q
 /** For a system in whose texts `\` begins a sign of its own. */
 const withBackslash = (value: string): string => `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n').replaceAll('\r', '\\r')}'`
 const plain = (value: string): string => `'${value.replaceAll("'", "''")}'`
+/** SQL Server takes a text without the `N` in the letters of the database and puts a `?` for the ones that it does not have: a search for them would find nothing, and say so. */
+const inAllLetters = (value: string): string => `${/^[\0-\x7f]*$/.test(value) ? '' : 'N'}${plain(value)}`
+/** The same for one that stands beside a column with all letters, whatever is in it. */
+export const wide = (text: string): string => (text.startsWith('N') ? text : `N${text}`)
 
 const inDuckdb = (title: string): Writing => ({
   dialect: 'duckdb', title, language: `SQL as DuckDB writes it, which Nexgile answers out of the records of ${title}`, quoted: doubled('"'), nameQuotes: ['"'], text: plain,
@@ -65,7 +69,7 @@ export const WRITING: Readonly<Record<SystemKind, Writing>> = {
     asText: (name) => `cast(${name} as string)`, lengthOf: (text) => `length(${text})`, behindAt: (text) => `nullif(substr(${text}, nullif(charindex('@', ${text}), 0) + 1), '')`,
   },
   sqlserver: {
-    dialect: 'mssql', title: 'SQL Server', language: 'Transact-SQL', quoted: doubled('[', ']'), text: plain, nameQuotes: ['"', '['],
+    dialect: 'mssql', title: 'SQL Server', language: 'Transact-SQL', quoted: doubled('[', ']'), text: inAllLetters, nameQuotes: ['"', '['],
     asText: (name) => `cast(${name} as nvarchar(max))`, lengthOf: (text) => `len(${text})`, behindAt: (text) => `nullif(substring(${text}, nullif(charindex('@', ${text}), 0) + 1, 4000), '')`,
   },
 }

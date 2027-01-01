@@ -57,6 +57,17 @@ systemTests('sqlserver', async () => {
     return { who: { clientId, name: 'nexgile-chats', tenant, roles: ['database'] }, body: (sign_in: string, password: string) => ({ ...bodyOf({ settings: { ...settings, sign_in }, password }, 'x'), name: world().body().name }) }
   }
 
+  test('a name with letters that the database has only in a wide text is found, however somebody writes it', async () => {
+    const { x, body } = world()
+    await sql.run("create table sales.towns (id int primary key, name nvarchar(50) not null, region nvarchar(50) not null)")
+    await sql.run("insert into sales.towns values (1, N'Łódź', N'Śląsk'), (2, N'??d?', N'x'), (3, N'東京', N'x'), (4, N'O''Hara', N'x')")
+    await sql.run(`grant select on sales.towns to ${sql.reader}`)
+    const { id } = await x.connected(body(), { seen: { schemas: ['sales'], tables: [] } })
+    const given = async (statement: string) => (await x.ask(id, statement)).answer?.rows
+    for (const text of ["N'Łódź'", "'Łódź'"]) expect(await given(`select id, ${text} as said from sales.towns where name = ${text} and region in (N'Śląsk', 'x')`)).toEqual([['1', 'Łódź']])
+    expect(await given("select id from sales.towns where name in (N'東京', N'O''Hara') order by id")).toEqual([['3'], ['4']])
+  }, 60_000)
+
   test('the database decides whose the rows are, by the address that it hears with each question', async () => {
     const { x, body } = world()
     const [eddie, adam] = [x.P.editor.email, x.P.admin.email]

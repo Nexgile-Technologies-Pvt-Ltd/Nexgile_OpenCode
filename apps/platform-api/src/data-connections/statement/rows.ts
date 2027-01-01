@@ -13,7 +13,7 @@
  */
 import { writtenType } from '@nexgile/agent-ontology/from-sql'
 import { isDataApp } from '@nexgile/platform-client'
-import type { SystemKind, Writing } from './systems.ts'
+import { wide, type SystemKind, type Writing } from './systems.ts'
 
 export interface OnlyRows {
   /** The column that says whose row it is, and the values of it that whoever asks gets. Null: the database itself leaves the other rows out. */
@@ -65,7 +65,7 @@ function conditionOf({ column }: OnlyRows, system: SystemKind, writing: Writing,
   const text = isText ? name : writing.asText(name)
   // without the N, letters that are not in the code page of the database become other ones
   const isWide = system === 'sqlserver' && (!isText || low(column.type).startsWith('n') || values.some((value) => /[^\x20-\x7e]/.test(value)))
-  const list = `(${values.map((value) => `${isWide ? 'N' : ''}${literal(value)}`).join(', ')})`
+  const list = `(${values.map((value) => (isWide ? wide(literal(value)) : literal(value))).join(', ')})`
   if (system !== 'sqlserver') return `${column.anyCase ? `lower(${text})` : text} IN ${list}`
   // there "north" and "North" are the same to most databases, and to us they are not. The first half can use an index
   const exactly = (of: string): string => `${of} COLLATE Latin1_General_100_BIN2 IN ${list}`
