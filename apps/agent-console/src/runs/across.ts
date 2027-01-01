@@ -25,8 +25,8 @@ export interface PartOfAnswer {
   ms: number | null
   /** Those of its tables of which the person may see only some rows. */
   partly: string[]
-  /** It was asked only to count which rows have no partner, and none of its rows is in the answer. */
-  isOnlyCounted: boolean
+  /** Why it was asked although none of its rows is in the answer: to count which rows have no partner, or because a match compares its whole list with another one. Null: its rows are in the answer. */
+  onlyFor: 'count' | 'match' | null
 }
 
 /** One time that the question was asked. A call that failed is done again. */
@@ -67,13 +67,13 @@ const maySee = (values: ValueState): boolean => values === 'shown'
 interface Open { asked: Array<RunEventView & { event: Asked }> }
 
 /** The part of it that is known from the question alone. */
-function partOf(id: string, views: Open['asked']): Pick<PartOfAnswer, 'statement' | 'values' | 'partly' | 'isOnlyCounted'> {
+function partOf(id: string, views: Open['asked']): Pick<PartOfAnswer, 'statement' | 'values' | 'partly' | 'onlyFor'> {
   const last = views.findLast(({ event }) => event.part === id)
-  // `x2`
-  const isOnlyCounted = id.startsWith('x')
-  if (!last) return { statement: null, values: 'shown', partly: [], isOnlyCounted }
+  // `x2`, `m3`
+  const onlyFor = id.startsWith('x') ? 'count' : id.startsWith('m') ? 'match' : null
+  if (!last) return { statement: null, values: 'shown', partly: [], onlyFor }
   const { event, values } = last
-  return { statement: maySee(values) ? { sql: event.sql, values: event.values } : null, values, partly: event.partly ?? [], isOnlyCounted }
+  return { statement: maySee(values) ? { sql: event.sql, values: event.values } : null, values, partly: event.partly ?? [], onlyFor }
 }
 
 function goingOn({ asked }: Open, isGoing: boolean): TryOfAnswer {

@@ -560,7 +560,7 @@ export class Gateway implements ActionGateway {
       return { ...tool, connection, own, ...(name !== tool.connection.name && { inTries: null }) }
     }
     const all: AskedAcross = {
-      question, tables, asker: whole.asker, limit: asks.limit, outputSchema: tool.output as unknown as JsonObject,
+      question, tables, matches: asks.map.matches ?? {}, asker: whole.asker, limit: asks.limit, outputSchema: tool.output as unknown as JsonObject,
       // the rules of a database about rows hold for a person whom it knows, and it knows nobody who comes with the account of the connection
       others: (name) => ({ ...(asks.person && sourceOf(name).connection.access === 'person' && { person: asks.person }), ...(asks.behind && { behind: asks.behind }) }),
       seesAll: (name) => sourceOf(name).connection.access !== 'person',
@@ -570,10 +570,10 @@ export class Gateway implements ActionGateway {
     let isTold = false
     const together = (told: PutTogether): Promise<void> => {
       isTold = true
-      return this.writeTogether(p, told, entriesOf(asks, question, told.parts.flatMap((part) => part.tables)))
+      return this.writeTogether(p, told, entriesOf(asks, question, told.parts.flatMap((part) => part.tables), told.matches))
     }
     /** No source was asked, and the record says all the same that somebody wanted to know it. */
-    const noneAsked = (code: string): Promise<void> => together({ parts: [], rows: null, ms: 0, together: null, code, partners: [] })
+    const noneAsked = (code: string): Promise<void> => together({ parts: [], rows: null, ms: 0, together: null, code, partners: [], matches: [] })
     if (planned?.ok === false) {
       const no = notPlanned(planned)
       const asked = new Set(everyTableOf(question).map(({ id }) => id))

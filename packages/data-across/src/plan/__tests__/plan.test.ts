@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { askThree, pairedMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
-import { inList, listOf, type Plan, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
+import { inList, listOf, type Plan, planList, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
 
 const askableFor = (roles: string[] | undefined): Askable => askableOf(THREE_MAP, THREE_OBJECTS, () => true, roles, THREE_ACROSS)
 const BOSS = askableFor(['boss'])
@@ -422,4 +422,12 @@ describe('a list for a program that compares it with texts', () => {
     const asks = listOf(account, ['number'], { where, limit: 5, today: THREE_TODAY })
     expect(columnsIn(asks.where!)).toEqual([inList('region')])
   })
+})
+
+test('a list of a match is every row of its table, each column once in the order of the names, as rows and never with keys', () => {
+  const client = BOSS.tables.find(({ id }) => id === 'client')!
+  const part = planList('m4', client, ['id', 'language', 'id'], { today: THREE_TODAY, limit: 50_000 })
+  expect(short({ steps: [], parts: [part] } as unknown as Plan).parts).toEqual(['m4 support.client, rows, id language'])
+  expect([part.keys, part.isFirstLines, part.asks.where, part.asks.order, part.asks.isGrouped, part.asks.limit]).toEqual([null, false, null, [], false, 50_000])
+  expect(part.tables.map(({ id }) => id)).toEqual(['client'])
 })

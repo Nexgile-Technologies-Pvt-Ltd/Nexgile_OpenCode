@@ -25,7 +25,7 @@ import { AcrossPicture } from './AcrossPicture.tsx'
 /** An agent can ask all day long. */
 const FIRST = 3
 const LINK = 'inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11'
-const KINDS: Readonly<Record<string, TextKey>> = { thing: 'runs.across.kind.thing', object: 'runs.across.kind.object', link: 'runs.across.kind.link', number: 'runs.across.kind.number' }
+const KINDS: Readonly<Record<string, TextKey>> = { thing: 'runs.across.kind.thing', object: 'runs.across.kind.object', link: 'runs.across.kind.link', number: 'runs.across.kind.number', match: 'runs.across.kind.match' }
 
 export interface AcrossSourcesProps {
   area: string
@@ -56,7 +56,7 @@ export function AcrossSources({ events, isGoing, isPrint, ...rest }: AcrossSourc
 }
 
 /** As they were asked, and those last that give no row of the answer. */
-const inOrder = (parts: readonly PartOfAnswer[]): PartOfAnswer[] => stagesOf(parts).flat().sort((a, b) => Number(a.isOnlyCounted) - Number(b.isOnlyCounted))
+const inOrder = (parts: readonly PartOfAnswer[]): PartOfAnswer[] => stagesOf(parts).flat().sort((a, b) => Number(a.onlyFor !== null) - Number(b.onlyFor !== null))
 
 const nameOf = ({ names }: Words, { tool }: AnswerAcross): string | null => tool && visible(nameIn(names.tools, `${tool.kind}:${tool.id}`) ?? tool.id)
 
@@ -105,15 +105,15 @@ function OneAnswer({ area, run, words, times, isPrint, answer, title, level }: O
 
   function lineOf(part: PartOfAnswer) {
     const more = [
-      ...(part.isOnlyCounted ? [t('runs.across.onlyCounted')] : []),
+      ...(part.onlyFor === null ? [] : [t(part.onlyFor === 'count' ? 'runs.across.onlyCounted' : 'runs.across.onlyMatched')]),
       ...((part.times ?? 0) > 1 ? [t('runs.across.times', { count: part.times! })] : []),
       ...(part.partly.length > 0 && last.person !== null ? [t('runs.across.rowsOf', { who: words.person(last.person) })] : []),
     ]
     return { part: part.id, connection: { title: titleOf(part) }, title: part.title ?? part.tables.join(', '), sql: part.statement?.sql ?? null, values: part.statement?.values ?? null, rows: part.rows, readBytes: part.readBytes, times: part.times, keys: part.keys, ms: part.ms, more }
   }
-  /** By the links and the things of the map whose keys bring the rows together. */
+  /** By the links and the things of the map whose keys bring the rows together, and by the matches that find those without a common key. */
   function togetherBy(): string | null {
-    const by = (last.map ?? []).filter(({ entry }) => entry.startsWith('link/') || entry.startsWith('thing/')).map(({ title: name }) => words.quoted(name))
+    const by = (last.map ?? []).filter(({ entry }) => /^(?:link|thing|match)\//.test(entry)).map(({ title: name }) => words.quoted(name))
     return by.length === 0 ? null : t('runs.across.togetherBy', { names: words.list(by) })
   }
   function marks(): ReactNode {

@@ -8,7 +8,7 @@
  * A source that breaks while its list is read is something else: the answer without the pairs would be another number than a moment before and a moment later (PRV-4). So there is none, as when a
  * part of the question breaks.
  */
-import type { AskableTable, PairedPart } from '@nexgile/agent-spec/asked'
+import { type AskableTable, matchesAmong } from '@nexgile/agent-spec/asked'
 import type { SamePairs } from '@nexgile/data-across/run'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -70,11 +70,7 @@ async function pairsNow(env: PairsEnv, { orgId, userId, readers = [], isProgram 
 /** The tables of these objects, and those in which the partners of their records are. */
 export function withPartners({ overThings, tables }: OpenMap['askable'], objects: readonly AskableTable[]): AskableTable[] {
   const all = new Map(objects.map((table) => [table.id, table]))
-  const partners = matchesAmong({ overThings }, [...all.keys()]).map(({ partner }) => partner)
+  const partners = matchesAmong(overThings?.map.things ?? {}, [...all.keys()]).map(({ partner }) => partner)
   for (const id of partners) if (!all.has(id)) { const table = tables.find((one) => one.id === id); if (table) all.set(id, table) }
   return [...all.values()]
-}
-/** The matches that know partners of the records of these objects. */
-export function matchesAmong({ overThings }: Pick<OpenMap['askable'], 'overThings'>, objects: readonly string[]): Array<{ match: string; partner: string }> {
-  return Object.values(overThings?.map.things ?? {}).flatMap((thing) => Object.values(thing.in).flatMap((part: PairedPart) => (part.paired && objects.includes(part.object) ? [{ match: part.paired.match, partner: part.paired.partner.object }] : [])))
 }

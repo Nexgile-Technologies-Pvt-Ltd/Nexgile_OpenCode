@@ -1,7 +1,7 @@
 # A project and the company map
 
 An agent for refunds and a chat in Cowork must count the same way. So what the company means by "turnover" is written once, in the
-[company map](../cloud/company-map.md), and a project of Studio takes it from there: **things, objects, links, numbers and words**. What a project
+[company map](../cloud/company-map.md), and a project of Studio takes it from there: **things, objects, links, matches, numbers and words**. What a project
 worked out itself can go the other way, as a proposal that somebody approves in the map.
 
 A project takes a **copy**. Its workflows, its tests and its releases need nothing from outside, as with the
@@ -28,7 +28,8 @@ valid: { from: 2027-01-01, until: null }
 `company_map` is the moment from which on this text counts in the map. Studio writes it, and nobody has to. It says nothing about what the entry
 does, so it changes no approval, and the Runtime does not look at it.
 
-- **What belongs to it comes along.** A number brings its object, or its thing with the objects in which the thing lies. Before you take anything you
+- **What belongs to it comes along.** A number brings its object, or its thing with the objects in which the thing lies and the
+  [matches](matching.md) that find the same customers in them. Before you take anything you
   see the whole list, and why each one is there. An entry names others only when all of them are in the project, so none of them can be left out.
 - **A source of the map becomes a connection of the project.** When the project has a connection for it already, that one is used. If not, you say how
   the connection is called. Taking never writes a password or an address: whoever runs the project enters them in the Runtime.

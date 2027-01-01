@@ -1,5 +1,5 @@
 /** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
-import { type CheckedQuestion, everyTableOf, objectsOf } from '@nexgile/agent-spec/asked'
+import { type AskableTable, type CheckedQuestion, everyTableOf, objectsOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { expand, type Expanded, isAlone, isChosen, listed, sourceTable } from './expand.ts'
@@ -84,6 +84,20 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
 }
 const fieldsOf = (part: Part): Pick<PlanPart, 'fields' | 'made'> => ({ fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made })
 
+function rowsOfTable(id: string, table: AskableTable, names: readonly string[], { today, limit, rowsOf, where }: { today: string; limit: number; rowsOf: (object: string) => number | null; where: Group['where'] }): PlanPart {
+  const group: Group = {
+    id, connection: table.connection, tables: [{ as: 't0', table: sourceTable(table), isOptional: false, on: null, own: [], choice: null, once: null, needs: [] }], other: null, isOptional: false, isWith: false, choice: null, chosen: [], isNot: false, only: [], where,
+  }
+  const part = new Part(group, 'rows', new Set())
+  for (const name of names) part.column(`t0.${name}`)
+  return { id, connection: group.connection, title: table.title, tables: tablesOf(group), asks: part.asks({ today }, limit), keys: null, fields: part.fields, made: [], once: null, isFirstLines: false, expected: sizeOf(group, rowsOf).rows }
+}
+/**
+ * Every row of one table with these fields of it: one of the two lists of a match, for whoever has them compared for a question (`Plan.pairs`). A name that stands there twice is one column, and
+ * the columns have the order in which the names stand there first. `limit`: more rows are asked for by nobody.
+ */
+export const planList = (id: string, table: AskableTable, names: readonly string[], { today, limit }: { today: string; limit: number }): PlanPart => rowsOfTable(id, table, names, { today, limit, rowsOf: () => null, where: [] })
+
 /**
  * The matches that know partners of the rows of these parts, each once. A pair names two records, and the common key of the partner is made of its number: where that is not the key of its record
  * as well, or the record can have moved to another number, its source says it in a part of its own.
@@ -103,15 +117,12 @@ function pairsFor(parts: readonly Part[], tables: ToPlan['tables'], question: Ch
     if (isMovedOnly && moved === undefined) return { id, match, title, side, partner: { ...partner, part: null } }
     const known = byObject.get(object)
     if (known !== undefined) return { id, match, title, side, partner: { ...partner, part: known } }
-    const group: Group = {
-      id: `p${parts.length + asked.length}`, connection: table.connection, tables: [{ as: 't0', table: sourceTable(table), isOptional: false, on: null, own: [], choice: null, once: null, needs: [] }], other: null, isOptional: false, isWith: false, choice: null, chosen: [], isNot: false, only: [],
-      where: isMovedOnly ? [{ kind: 'not', of: call('is_missing', [ref(`t0.${moved!}`)]), from: 0, to: 0 }] : [],
-    }
-    const part = new Part(group, 'rows', new Set())
-    for (const name of [record, ...of, ...(moved === undefined ? [] : [moved])]) part.column(`t0.${name}`)
-    asked.push({ id: group.id, connection: group.connection, title: table.title, tables: tablesOf(group), asks: part.asks(question, limits.rows), keys: null, fields: part.fields, made: [], once: null, isFirstLines: false, expected: sizeOf(group, rowsOf).rows, isForPairs: true })
-    byObject.set(object, group.id)
-    return { id, match, title, side, partner: { ...partner, part: group.id } }
+    const part = rowsOfTable(`p${parts.length + asked.length}`, table, [record, ...of, ...(moved === undefined ? [] : [moved])], {
+      today: question.today, limit: limits.rows, rowsOf, where: isMovedOnly ? [{ kind: 'not', of: call('is_missing', [ref(`t0.${moved!}`)]), from: 0, to: 0 }] : [],
+    })
+    asked.push({ ...part, isForPairs: true })
+    byObject.set(object, part.id)
+    return { id, match, title, side, partner: { ...partner, part: part.id } }
   })
   return { pairs, asked }
 }

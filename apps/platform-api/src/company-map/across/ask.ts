@@ -16,12 +16,12 @@
  */
 import { NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
+import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
 import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
-import { type PartnersFound, runPlan } from '@nexgile/data-across/run'
+import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
@@ -41,7 +41,7 @@ import type { MapAt } from '../tried.ts'
 import { BESIDE_MS, besideHere, type BesideHere, filled, hasRoom, lookedAlso, nameOfPart, otherLeads, type OtherLeads, sayOther, tellingOf, withoutOpen, withoutSaid } from './beside.ts'
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, partWithout, type UseRecord } from './asked.ts'
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
-import { matchesAmong, type PairsEnv, pairsOnce, withPartners } from './pairs.ts'
+import { type PairsEnv, pairsOnce, withPartners } from './pairs.ts'
 import { type AskOfPart, linesAtOnce, linesOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
 import { aloneOf, fromOf, type Missing, missingOf, noNumber, sayMissing } from './partners.ts'
 import { describeTable } from './source.ts'
@@ -266,6 +266,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   /** The questions to the other systems about the records of the answer, and for a total with the other value. */
   const further: Planned[] = []
   let together: AcrossRow['together'] = null
+  const withoutPairs: NoPairs[] = []
   const given: Array<{ row: ConnectionRow; of: readonly Planned[]; now: string | null }> = []
   try {
     const first = [...planned.values()]
@@ -276,7 +277,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const partners = missingOf(found, nameOf)
     const none = noNumber(partners, found)
-    if (none !== null) throw new No('refused', 'no_partner', `${none.message}${SAY_SO}`, none.instead)
+    if (none !== null) throw new No('refused', 'no_partner', [`${none.message}${SAY_SO}`, ...sayNoPairs(withoutPairs)].join(' '), none.instead)
     const width = question.columns.length
     const lines = beside === null ? all : { ...all, columns: all.columns.slice(0, width), rows: all.rows.map((row) => row.slice(0, width)) }
     const plain = {
@@ -418,6 +419,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     }
     const { ms, bytes, memoryBytes } = result.used
     together = { ms: Math.round(ms) + (together?.ms ?? 0), bytes: bytes + (together?.bytes ?? 0), memoryBytes: Math.max(memoryBytes, together?.memoryBytes ?? 0) }
+    withoutPairs.push(...result.noPairs)
     const { columns, rows, more } = result.answer
     return { columns: columns as CheckedColumn[], rows, isCut: more, notes: result.notes, partners: result.partners }
   }
@@ -618,7 +620,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   if (many > DATA_ACROSS_LIMITS.partsOfNumbers) throw tooManyParts(many, DATA_ACROSS_LIMITS.partsOfNumbers)
   // of numbers every table stands here, also one that is asked only when the others have answered
   const asked = question.across?.objects ?? [...new Set([...[...plans.values()].flatMap(({ parts }) => parts), ...(beside?.parts ?? []), ...instead.flatMap(({ plan }) => plan.parts)].flatMap(({ tables }) => tables.map(({ id }) => id)))]
-  const byMatch = isAcross(question) ? matchesAmong(askable, asked).map(({ match }) => match) : [...plans.values(), ...instead.map(({ plan }) => plan)].flatMap(({ pairs = [] }) => pairs.map(({ match }) => match))
+  const byMatch = isAcross(question) ? matchesAmong(askable.overThings?.map.things ?? {}, asked).map(({ match }) => match) : [...plans.values(), ...instead.map(({ plan }) => plan)].flatMap(({ pairs = [] }) => pairs.map(({ match }) => match))
   const rests = restsOn(map, question, asked, byMatch)
   const inThings = new Set(rests.flatMap(({ kind, id }) => (kind === 'thing' ? (askable.tables.find((table) => table.id === id)?.thing?.parts.map(({ table }) => table.id) ?? []) : [])))
   const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(map, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }), ...saidBy(askable, one, question, asked) }))

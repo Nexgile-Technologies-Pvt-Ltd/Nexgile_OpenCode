@@ -282,11 +282,11 @@ export async function namersOf(tx: OrgTx, open: OpenSources, table: MapTable, na
   return rows.map(({ kind, id, names: all }) => ({ key: { kind, id }, names: all }))
 }
 
-/** The links and the things that name one of these (`object/order`), and are not out. */
+/** The links, the things and the matches that name one of these (`object/order`), and are not out. */
 export async function entriesBeside(tx: OrgTx, names: readonly string[], open: OpenSources): Promise<MapRow[]> {
   if (names.length === 0) return []
   const rows = await tx.named('company_map.beside')<EntryRow>`
-    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind in ('link', 'thing') and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)} and e.names && ${textList(tx, names)}`
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind in ('link', 'thing', 'match') and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)} and e.names && ${textList(tx, names)}`
   return rows.map(fromRow)
 }
 

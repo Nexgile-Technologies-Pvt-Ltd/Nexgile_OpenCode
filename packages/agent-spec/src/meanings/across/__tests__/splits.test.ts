@@ -111,7 +111,7 @@ describe('what a row leads to', () => {
     map.objects['buyer']!.fields['buyer_no']!.agents_may = ['show']
     expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('"buyer_no" of "Buyers" may not bring tables together: "agents_may" does not say "join" for it.')
     map.things['customer']!.in['erp'] = { object: 'buyer', key: 'buyer_no', match: 'same-customer' }
-    expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('The rows of "Buyers" find their partners by the match "same-customer", and no number goes over a match.')
+    expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('The rows of "Buyers" find their partners only by the match "same-customer", and that one cannot be used here: it is not in the map, it is not approved yet, or a key of its two lists may not bring tables together.')
     // where nothing hangs together anyway, no column is blamed
     expect(whyIn(map, new Reach(map), 'target', 'buyer')).toBe('No link of the map leads from "Targets" to "Buyers". Draw one.')
   })

@@ -109,6 +109,25 @@ test('a number over a thing is complete when each row counts once, and the map s
   expect((await said('sum(cost)', '\nwhere: nobody.knows == "1"'))[0]).toEqual(['where: There is no thing and no object "nobody" in the map.'])
 })
 
+test('numbers and examples over a part that only a match finds are complete, and say so when the match is gone (#2511)', async () => {
+  const papers = 'state: draft\nsource: { kind: person, ref: The head of the support }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n'
+  const FILE = 'ontology/matches/callers-and-accounts.yaml'
+  const files: StudioFileInput[] = [
+    ...example('client-by-name'),
+    ...[['callers', 'object: caller\nformula: count()'], ['accounts', 'object: account\nformula: count()'], ['callers-per-account', 'thing: customer\nformula: callers / accounts']]
+      .map(([name, rest]) => ({ path: `ontology/numbers/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\n${rest}\n${papers}` })),
+    { path: 'ontology/examples/callers-by-town.yaml', content: `id: callers-by-town\ntitle: Callers by town\nquestion: How many callers and accounts are there in each town?\nquery: SELECT town, callers, accounts FROM customer GROUP BY town\n${papers}` },
+  ]
+  const said = async (id: string) => Promise.all(['number/callers-per-account', 'example/callers-by-town'].map(async (key) => (await m.entry(id, key)).problems.map(({ message }) => message).join(' ')))
+  const id = await m.project(files)
+  expect(await said(id)).toEqual(['', ''])
+  // without the match nobody knows which caller is which account, so the callers have no town of an account. Both are still counted, each for itself
+  await m.save(id, [], [FILE])
+  expect(await said(id)).toEqual(['', expect.stringContaining('only by the match "callers-and-accounts", and that one cannot be used here: it is not in the map')])
+  await m.save(id, [files.find(({ path }) => path === FILE)!])
+  expect(await said(id)).toEqual(['', ''])
+})
+
 test('two organisations write the same customer at the same time, and nothing of the one is with the other', async () => {
   const base = (org: string) => `/api/v1/orgs/${org}/studio/projects`
   const [a, b] = await Promise.all([

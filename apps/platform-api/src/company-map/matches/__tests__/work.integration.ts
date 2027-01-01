@@ -1,10 +1,9 @@
 /** ONE-3 (#2443): a match that is ordered, kept and made again each night: with whose rights, what stands in our database afterwards, and what happens when something breaks. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { matchClosed, MATCH_PROCESS, outcomesOf } from '@nexgile/data-across/match'
+import { FIELDS, MADE_MS, matchClosed, MATCH_PROCESS, outcomesOf } from '@nexgile/data-across/match'
 import { ownProcess } from '@nexgile/agent-runtime/own-process'
-import { FIELDS } from '@nexgile/data-across/match'
 import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
-import { MADE_MS, madePairs } from '../made.ts'
+import { madePairs } from '../made.ts'
 import { keptPairs, putPairs } from '../pairs.ts'
 import type { Reader } from '../lists.ts'
 import { digestOf } from '../resolve.ts'

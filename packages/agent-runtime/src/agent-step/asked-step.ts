@@ -18,7 +18,7 @@ const MOST_LINES = 100
 const MOST_SAID = 4
 
 /** What the approved entries of the package let this read answer, by the day on which the run began. Whether an entry holds now is asked at each call. */
-export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples' | 'things'>, read: Pick<Read, 'call' | 'connection'>, day: string): Askable | null => {
+export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches'>, read: Pick<Read, 'call' | 'connection'>, day: string): Askable | null => {
   const { call } = read
   return 'question' in call ? askableOf(pkg, call.question, day, undefined, call.across && { things: call.things ?? [], connections: connectionsOfRead(read) }) : null
 }

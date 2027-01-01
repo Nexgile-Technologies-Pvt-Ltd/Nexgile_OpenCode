@@ -181,7 +181,7 @@ const small = (): Record<string, Row[]> => ({
   invoice_line: [], ticket: [ticket(1, '12'), ticket(2, '13', '10', '2', '2027-01-01 04:30:00'), ticket(3, null), ticket(4, '99', '10', '3', null)],
 })
 const entry = (id: string, more: Record<string, unknown>) => ({ ...THREE_MAP.numbers!.turnover!, title: id, where: undefined, day: undefined, object: undefined, id, ...more }) as never
-type Changing = { [K in keyof MapForNumbers]: Record<string, MapForNumbers[K][string]> }
+type Changing = { [K in Exclude<keyof MapForNumbers, 'matches'>]: Record<string, MapForNumbers[K][string]> }
 const withNumbers = (numbers: Record<string, Record<string, unknown>>, change?: (own: Changing) => void): MapForNumbers => {
   const own = structuredClone({ ...map, numbers: Object.fromEntries(Object.entries(numbers).map(([id, more]) => [id, entry(id, more)])) }) as Changing
   own.things.invoice = { ...own.things.customer!, id: 'invoice', title: 'Invoice', leads: undefined, leading: undefined, in: { erp: { object: 'invoice', key: ['company', 'no'] } } } as never

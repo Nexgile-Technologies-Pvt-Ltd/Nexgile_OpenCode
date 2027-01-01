@@ -263,11 +263,34 @@ describe('a system that does not answer', () => {
   })
 })
 
+describe('a question over a match of the map (#2511)', () => {
+  beforeAll(async () => { expect((await lampsIn(program, { files: lampsFiles({ withMatches: true }) })).activated).toMatchObject({ kind: 'active' }) })
+
+  test('counts the customers too whose number Support does not have, and the record names the match and the two lists, and nobody who is in them', async () => {
+    const { answer, view } = await askedBy(ina, ORDERS_WITH_CLAIMS)
+    const [now, before] = [new Map(view.data.rows as Array<[string, string]>), new Map((await byHand()) as Array<[string, string]>)]
+    expect([...now.keys()].sort()).toEqual([...before.keys()].sort())
+    for (const [region, orders] of before) expect([region, Number(now.get(region)) > Number(orders)]).toEqual([region, true])
+    expect(view.query.notes.join(' ')).toMatch(/For \d+ records? without a number in common, or with a wrong one, the match "Clients of Support/)
+    expect(world.desk.heard.at(-1)!.answers.at(-1)!).toContain('the match "Clients of Support')
+
+    // the two lists are no sources of the answer. They were read once each, and as a whole
+    expect(view.query.sources.every(isOfAnswer)).toBeTrue()
+    const [[together], sent] = [await eventsOf(answer.run, 'database.put_together'), await eventsOf(answer.run, 'database.asked')]
+    const [{ clients, accounts }] = (await world.admin.unsafe('select (select count(*)::int from support.clients) as clients, (select count(*)::int from crm.accounts) as accounts')) as unknown as [{ clients: number; accounts: number }]
+    expect(together.sources.filter(({ id }: any) => id.startsWith('m')).map(({ connection, rows, times }: any) => [connection, rows, times]).sort()).toEqual([['crm', accounts, 1], ['support', clients, 1]])
+    expect(sent.filter(({ part }) => part.startsWith('m')).map(({ connection }) => connection).sort()).toEqual(['crm', 'support'])
+    expect(JSON.stringify(together.map)).toContain('match/client-account')
+  })
+})
+
 test('no row, no password and no key of a system stands in a log line or anywhere in the database of the program but in the answers', async () => {
   const lines = JSON.stringify(t.lines)
   for (const secret of Object.values(world.passwords)) expect(lines).not.toContain(secret)
-  const names = ((await world.admin.unsafe('select distinct name from crm.accounts where length(name) > 8')) as Array<{ name: string }>).map(({ name }) => name)
-  expect(names.length).toBeGreaterThan(1_000)
+  // the two lists of a match were read as a whole: names, streets, phones and mail addresses
+  const names = ((await world.admin.unsafe(`
+    select distinct v from (select unnest(array[name, street, phone, email]) as v from crm.accounts union all select unnest(array[name, street, phone, email]) from support.clients) as lists where length(v) > 8`)) as Array<{ v: string }>).map(({ v }) => v)
+  expect(names.length).toBeGreaterThan(3_000)
   expect(names.filter((name) => lines.includes(name))).toEqual([])
   const columns = (await t.owner`
     select table_name as of, column_name as name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') and data_type in ('text', 'jsonb', 'character varying')`) as Array<{ of: string; name: string }>

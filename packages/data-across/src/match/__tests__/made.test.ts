@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { ClosedAnswer, MatchedPair } from '@nexgile/data-across/match'
-import { MADE_MS, MadePairs } from '../made.ts'
+import { type ClosedAnswer, type MatchedPair, RowsForMatch } from '../closed/index.ts'
+import { gistOfLists, MADE_MS, MadePairs } from '../made.ts'
 
 const pairs = (many: number): MatchedPair[] => Array.from({ length: many }, () => ({}) as MatchedPair)
 
@@ -97,6 +97,18 @@ describe('two lists that several people have read, letter by letter the same', (
     await expect(ask('two', AbortSignal.abort(new Error('before it began')))).rejects.toThrow('before it began')
   })
 
+  test('a stop that comes in the moment in which the comparison begins is heard', async () => {
+    const [made, stop] = [new MadePairs(), new AbortController()]
+    let isStopped = false
+    const asked = made.compare('one', (until) => {
+      until.addEventListener('abort', () => { isStopped = true })
+      stop.abort(new Error('nobody waits any more'))
+      return new Promise(() => {})
+    }, () => 1_000, stop.signal)
+    await expect(asked).rejects.toThrow('nobody waits any more')
+    expect(isStopped).toBe(true)
+  })
+
   test('a process that somebody ended takes the answer only from whoever began it, and what the lists themselves do not allow is said to all', async () => {
     const { runs, ask } = world()
     const broken = [ask('one'), ask('one'), ask('one')]
@@ -138,4 +150,17 @@ describe('two lists that several people have read, letter by letter the same', (
     made.put('all', pairs(1_000_000), 1_000)
     expect(made.find('all', 1_000)).not.toBeNull()
   })
+})
+
+test('two lists are the same when each letter of both is, however many pieces they came in', () => {
+  const list = (...pieces: string[][][]): RowsForMatch => { const rows = new RowsForMatch(); for (const piece of pieces) rows.add(piece); return rows }
+  const gist = (whose = 'us', left = list([['1', 'Lamp House'], ['2', 'Nordic']]), right = list([['a', 'Ulm']]), given: Parameters<typeof gistOfLists>[1] = {}) => gistOfLists(whose, given, left, right)
+  const one = gist()
+  expect(one).toMatch(/^[0-9a-f]{64}$/)
+  expect(gist('us', list([['1', 'Lamp House']], [['2', 'Nordic']]))).toBe(one)
+  const others = [
+    gist('them'), gist('us', list([['1', 'Lamp House'], ['2', 'Nordik']])), gist('us', list([['2', 'Nordic'], ['1', 'Lamp House']])), gist('us', undefined, list([['a', 'Ulm'], ['b', 'Hull']])),
+    gist('us', list([['1', 'Lamp House']]), list([['2', 'Nordic'], ['a', 'Ulm']])), gist('us', undefined, undefined, { borders: { sure: 0.9, look: 0.6 } as never }),
+  ]
+  expect(new Set([one, ...others]).size).toBe(others.length + 1)
 })

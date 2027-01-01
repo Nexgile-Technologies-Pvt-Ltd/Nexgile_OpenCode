@@ -43,6 +43,10 @@ export interface Source {
   seesAll?(part: PlanPart): boolean
 }
 /** The keys of two records that are surely the same one, as their sources write them. The surest pair comes first. `why`: nobody can have them now, in one sentence that holds no value. */
+/** Why a match gave no pairs for a question, by its title. */
+export interface NoPairs { title: string; why: string }
+/** For a question that has no number because too many rows found no partner. */
+export const sayNoPairs = (all: readonly NoPairs[]): string[] => [...new Set(all.map(({ title, why }) => `The match "${title}" gives no pairs now, and that can be the reason. ${why}`))]
 export type SamePairs = { pairs: ReadonlyArray<{ from: string; to: string }> } | { why: string }
 export interface RunOptions {
   asker: { id: string; email: string | null }
@@ -66,7 +70,7 @@ export interface PartUse {
 }
 export type RunWhy = TogetherWhy | 'too_many_keys'
 export type RunResult =
-  | { ok: true; answer: TogetherAnswer; parts: PartUse[]; used: { ms: number; bytes: number; memoryBytes: number }; notes: string[]; /** Rows that should have a partner in another source, and how many have none. Empty: the plan does not ask for it, or nobody should have one. */ partners: PartnersFound[] }
+  | { ok: true; answer: TogetherAnswer; parts: PartUse[]; used: { ms: number; bytes: number; memoryBytes: number }; notes: string[]; /** Matches that gave no pairs. `notes` says it too. */ noPairs: NoPairs[]; /** Rows that should have a partner in another source, and how many have none. Empty: the plan does not ask for it, or nobody should have one. */ partners: PartnersFound[] }
   /** One sentence or two for whoever asked, without a value of a row. `part`: the one that it is about. */
   | { ok: false; why: RunWhy; message: string; part?: string; parts: PartUse[] }
 
@@ -149,6 +153,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   /** Of each match, the records for which it counted. */
   const byMatch = new Map<string, Set<string>>()
   const pairNotes: string[] = []
+  const noPairs: NoPairs[] = []
   let extraRows = 0
   /** Parts that are asked only to count who has no partner. What becomes of them is nobody's matter but of that count. */
   const gone = new Set<string>()
@@ -197,6 +202,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     }
     const [found] = await Promise.all([pairs ? pairs(match, signal) : { why: 'Nobody can look for them here.' }, partner.part === null ? null : asksPartners(byId.get(partner.part)!)])
     if ('why' in found) {
+      noPairs.push({ title, why: found.why })
       pairNotes.push(`The match "${title}" finds records that have no number in common with the others, and it gives no pairs now. ${found.why} So these records are not in this answer, or stand in it without a partner. Say so.`)
       return
     }
@@ -328,7 +334,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
         begin += one.also.length
       }
     }
-    return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes: [...notes, ...pairNotes], partners: partners.flat() }
+    return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes: [...notes, ...pairNotes], noPairs, partners: partners.flat() }
   } catch (error) {
     if (error instanceof Ended) return { ok: false, why: error.why, message: error.message, part: error.part, parts: say() }
     throw error
