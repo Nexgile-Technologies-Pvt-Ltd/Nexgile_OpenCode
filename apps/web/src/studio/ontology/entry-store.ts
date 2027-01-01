@@ -2,6 +2,7 @@
  * One entry of the review (ONT-6). It is always the newest one that is shown, because an approval holds for exactly what the person saw.
  * When it says something else than a moment ago, `was` is what stood there, so that the page can say what changed.
  */
+import type { CompanyMapRefusal, StudioMapRefusal } from '@nexgile/platform-client'
 import { reasonOf } from '../../shell/errors'
 import { makeOnce } from '../once'
 import { keepUnsent } from '../unsent'
@@ -22,6 +23,9 @@ export interface EntrySnapshot<Entry extends MapEntry = MapEntry> {
   /** Why the last decision was refused, or did not arrive. */
   refused: unknown
 }
+
+/** These say that the entry is not what was shown. In the company map somebody else can also have stopped it, taken it out or brought it back. */
+const STANDS_OTHERWISE: ReadonlySet<string> = new Set(['changed', 'decided', 'nothing_to_approve', 'nothing_to_reject', 'nothing_to_stop', 'taken_out', 'not_taken_out', 'no_such_proposal'] satisfies (CompanyMapRefusal | StudioMapRefusal)[])
 
 const NOTHING: EntrySnapshot<never> = { key: null, entry: null, was: null, error: null, reading: false, sending: null, refused: null }
 
@@ -97,8 +101,7 @@ export class EntryStore<Entry extends MapEntry = MapEntry> {
         return null
       }
       this.set({ ...this.snapshot, sending: null, refused: error })
-      const reason = reasonOf(error)
-      if (reason === 'changed' || reason === 'decided' || reason === 'nothing_to_approve') await this.read()
+      if (STANDS_OTHERWISE.has(reasonOf(error) ?? '')) await this.read()
       return null
     }
   }

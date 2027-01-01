@@ -1,5 +1,5 @@
 /** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
-import { forwardRef, useId, useMemo, useRef, type ReactNode } from 'react'
+import { forwardRef, useId, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { Bot } from 'lucide-react'
 import { SUMMARY } from '../layout'
 import { written } from '@nexgile/agent-spec/signs'
@@ -148,6 +148,10 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   mayDecide: boolean
   /** Who uses it. */
   uses: ReactNode
+  /** What stands at the head of the entry and says it all in short, where a map has a page of its own for that. The name in it gets the reference. */
+  card?(heading: Ref<HTMLHeadingElement>): ReactNode
+  /** Where it comes from, when the map has more to say about that than its sources. */
+  from?: ReactNode
   /** At the end, where the entry is kept, such as its file. */
   keptIn?: ReactNode
   hrefOf(key: MapKey): string
@@ -169,7 +173,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
   const t = useMapText()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
@@ -194,11 +198,13 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   )
   // What speaks against the entry stands before what it says, and what speaks for it behind that
   const hasFailed = failedChecks(entry).length > 0
-  const isDrawn = asked !== undefined && isAsked(entry)
+  const isAskedHere = asked !== undefined && isAsked(entry)
+  /** It has a card for what it says, and not the two columns of the others. */
+  const isDrawn = isAskedHere || card !== undefined
   const variants = useMemo(() => variantsNamedIn(entry), [entry])
   // what is open about one column stands at that column, and how a number was guessed stands in its card
-  const open = !isDrawn ? entry.open : entry.open.filter(({ field }) => !field?.startsWith('fields.')).map((point) => (entry.kind === 'number' && point.field === 'formula' ? { ...point, value: undefined } : point))
-  const cards = isDrawn && {
+  const open = !isAskedHere ? entry.open : entry.open.filter(({ field }) => !field?.startsWith('fields.')).map((point) => (entry.kind === 'number' && point.field === 'formula' ? { ...point, value: undefined } : point))
+  const cards = isAskedHere && {
     entry, asked, heading, hrefOf, onAnswer,
     beside: (
       <>
@@ -210,6 +216,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   return (
     <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
       <div className="@container flex min-w-0 flex-col gap-4 p-3 text-label sm:p-5">
+        {card?.(heading)}
         {!isDrawn && <header className="flex min-w-0 flex-col gap-1.5">
           <Marks item={entry} />
           <h2 ref={heading} tabIndex={-1} dir="auto" className="text-title font-semibold outline-none wrap-anywhere">{name}</h2>
@@ -253,17 +260,17 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {hasFailed && checks}
         {isDrawn && notRight}
 
-        {cards && (
+        {isDrawn && (
           <>
             {open.length > 0 && <div data-entry-part="open"><Points points={open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
-            {entry.kind === 'number' ? <NumberCard {...cards} /> : <TableCards {...cards} />}
+            {cards && (entry.kind === 'number' ? <NumberCard {...cards} /> : <TableCards {...cards} />)}
             <details className="min-w-0" data-entry-says="">
               <summary className={SUMMARY}>{t('studio.map.questions.everything')}</summary>
               <div className="mt-3 rounded-xl border border-border bg-raised p-4"><Says entry={entry} /></div>
             </details>
-            <Section title={t('studio.map.part.source')} name="source">
+            {from ?? <Section title={t('studio.map.part.source')} name="source">
               {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
-            </Section>
+            </Section>}
           </>
         )}
         {!isDrawn && <div className="rule-pair">

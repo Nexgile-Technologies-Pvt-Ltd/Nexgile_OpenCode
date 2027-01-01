@@ -9,7 +9,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import type { StudioClient } from '../home-store'
 import { useKeptBar } from '../kept-bar'
 import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
-import { ChangeForm } from './ChangeForm'
+import { ChangeForm, type ChangeFormProps } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
 import { approveWords } from './entry-words'
 import type { MapDecide, MapEntry } from './map-entry'
@@ -20,10 +20,12 @@ import { isChosenOwner, NOBODY, OwnerChoice, ownerOf, type ChosenOwner } from '.
 import { FIELD, LABEL } from './parts'
 import { unsentAbout } from './place'
 
-type Open = 'reject' | 'change' | 'give' | 'stop' | 'note'
+type Open = 'reject' | 'change' | 'give' | 'stop' | 'note' | 'take_out'
+const EVERYTHING = { write: true, approve: true }
 
 interface Given { to: ChosenOwner; note: string }
-type Written = { open: 'note' | 'reject' | 'stop'; note: string } | ({ open: 'give' } & Given) | { open: 'change'; change: UnsavedChange }
+type WithNote = 'note' | 'reject' | 'stop' | 'take_out'
+type Written = { open: WithNote; note: string } | ({ open: 'give' } & Given) | { open: 'change'; change: UnsavedChange }
 /** `revision`: of the entry that it was written about. */
 type Unsent = Written & { revision: number }
 
@@ -32,7 +34,7 @@ function isUnsent(kept: unknown): kept is Unsent {
   switch (kept.open) {
     case 'change': return isUnsavedChange(kept.change)
     case 'give': return isChosenOwner(kept.to) && isText(kept.note)
-    case 'note': case 'reject': case 'stop': return isText(kept.note)
+    case 'note': case 'reject': case 'stop': case 'take_out': return isText(kept.note)
     default: return false
   }
 }
@@ -47,6 +49,12 @@ export interface DecisionsProps {
   roles: readonly string[]
   /** The tables and numbers beside it. Missing while that part of Studio is off. */
   asked?: StudioAsked | null
+  /** What the person may do, where a map gives the right to write and the right to approve each by itself. Such a map also takes an entry out with a decision of its own. */
+  may?: { write: boolean; approve: boolean }
+  /** Another form to change an entry than the one of a project. */
+  formOf?(props: ChangeFormProps): ReactNode
+  /** What stands below the buttons, such as who has to approve it. */
+  about?: ReactNode
   /** The button that approves stands above, beside the name of the entry. */
   hasApprove?: boolean
   onDecide(body: MapDecide): void
@@ -73,7 +81,7 @@ function Reason({ id, isAgain, label, hint, value, onChange, isMissing, disabled
 
 const NOT_GIVEN: Given = { to: NOBODY, note: '' }
 
-function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: MapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
+function Give({ entry, client, orgId, roles, busy, isAgain, everyone, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: MapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; everyone: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
   const t = useMapText()
   const id = useId()
   const [given, setGiven] = useState<Given>({ to: firstTo, note: firstNote })
@@ -92,7 +100,7 @@ function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo
   }
   return (
     <form onSubmit={(event) => { event.preventDefault(); give() }} aria-label={t('studio.map.give.title')} className="flex min-w-0 flex-col gap-3" data-give-entry="">
-      <OwnerChoice legend={t('studio.map.give.to')} value={to} onChange={(value) => { write({ to: value, note }); setProblem(null) }} problem={problem} client={client} orgId={orgId} roles={roles} except={entry.owner} busy={busy} first={first} />
+      <OwnerChoice legend={t('studio.map.give.to')} value={to} onChange={(value) => { write({ to: value, note }); setProblem(null) }} problem={problem} client={client} orgId={orgId} roles={roles} except={entry.owner} busy={busy} first={first} everyone={everyone} />
       <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-note`} className={LABEL}>{t('studio.map.decide.note')}</label>
         <textarea id={`${id}-note`} dir="auto" rows={2} maxLength={STUDIO_MAP_LIMITS.note} value={note} disabled={busy} onChange={(event) => write({ to, note: event.target.value })} className={`${FIELD} py-1.5`} />
@@ -110,21 +118,26 @@ export interface DecisionsHandle {
   change(field: string | null): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, hasApprove = false, onDecide, onChange, onLater }, handle) {
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, about: below, hasApprove = false, onDecide, onChange, onLater }, handle) {
   const t = useMapText()
   const id = useId()
   const { revision, state, rejectMeans } = entry
   /** Its name, for whom it holds, who answers for it and whether it is there is not for whoever decides about this variant alone. */
-  const isAll = entry.decides === 'all'
+  const isAll = may !== undefined || entry.decides === 'all'
   const busy = sending !== null
   const inUse = entry.approved !== null
-  const mayStop = inUse && state !== 'outdated'
-  const mayNote = canApprove(entry)
+  const { write: mayWrite, approve: mayApprove } = may ?? EVERYTHING
+  const mayStop = mayApprove && inUse && state !== 'outdated'
+  const mayNote = mayApprove && canApprove(entry)
+  /** In a project a rejection takes an approved entry out. */
+  const mayReject = mayApprove && (may === undefined || waits(entry)) && (isAll || rejectMeans === 'back')
+  /** What nobody approved yet counts for nobody, so whoever writes may drop it. */
+  const mayTakeOut = may !== undefined && (inUse ? mayApprove : mayWrite && !mayReject)
   const place = unsentAbout(calls.name, entry)
   const [unsent, setUnsent] = useState(() => {
     const kept = unsentOf(place, isUnsent)
     // somebody else may have decided meanwhile, so that there is nothing to approve or to stop
-    return (kept?.open === 'stop' && !mayStop) || (kept?.open === 'note' && !mayNote) || (!isAll && (kept?.open === 'give' || (kept?.open === 'reject' && rejectMeans === 'out'))) ? null : kept
+    return (kept?.open === 'stop' && !mayStop) || (kept?.open === 'note' && !mayNote) || (kept?.open === 'reject' && !mayReject) || (kept?.open === 'take_out' && !mayTakeOut) || ((kept?.open === 'change' || kept?.open === 'give') && !mayWrite) || (!isAll && (kept?.open === 'give' || (kept?.open === 'reject' && rejectMeans === 'out'))) ? null : kept
   })
   const isOlder = unsent !== null && unsent.revision !== revision
   const keep = (written: Written | null) => keepUnsent(place, written && { ...written, revision: unsent?.revision ?? revision })
@@ -137,7 +150,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const [about, setAbout] = useState<{ field: string | null } | null>(null)
   const show = (what: Open) => { setOpen(what); setNote(''); setIsMissing(false); setAbout(null) }
   useImperativeHandle(handle, () => ({ change: (field) => { if (open !== 'change') show('change'); setAbout({ field }) } }))
-  const writeNote = (about: 'note' | 'reject' | 'stop', words: string) => {
+  const writeNote = (about: WithNote, words: string) => {
     setNote(words)
     keep(words === '' ? null : { open: about, note: words })
   }
@@ -160,16 +173,18 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const approve = () => onDecide({ decision: 'approve', seen: entry.digest!, revision, note: note.trim() })
 
   if (state === 'removed') {
-    if (!isAll) return null
+    // it is a draft again, which whoever writes may make
+    if (!isAll || !(mayApprove || (may !== undefined && mayWrite))) return null
     return <div ref={bar}><SecondaryButton onClick={() => onDecide({ decision: 'bring_back', revision })} disabled={busy} data-decide="bring_back">{t('studio.map.decide.bringBack')}</SecondaryButton></div>
   }
   const buttons = (
     <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:max-w-full [&>button]:max-sm:grow">
       {mayNote && !hasApprove && <PrimaryButton onClick={approve} disabled={busy} data-decide="approve">{approveWords(t, entry)}</PrimaryButton>}
-      <SecondaryButton onClick={() => show('change')} disabled={busy} data-open="change">{t('studio.map.decide.change')}</SecondaryButton>
-      {(isAll || rejectMeans === 'back') && <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>}
-      {isAll && <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>}
+      {mayWrite && <SecondaryButton onClick={() => show('change')} disabled={busy} data-open="change">{t('studio.map.decide.change')}</SecondaryButton>}
+      {mayReject && <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>}
+      {isAll && mayWrite && <SecondaryButton onClick={() => show('give')} disabled={busy} data-open="give">{t('studio.map.decide.give')}</SecondaryButton>}
       {mayStop && <SecondaryButton onClick={() => show('stop')} disabled={busy} data-open="stop">{t('studio.map.decide.stop')}</SecondaryButton>}
+      {mayTakeOut && <SecondaryButton className="text-destructive" onClick={() => show('take_out')} disabled={busy} data-open="take_out">{t('studio.map.decide.takeOut')}</SecondaryButton>}
       {mayNote && <SecondaryButton onClick={() => show('note')} disabled={busy} data-open="note">{t('studio.map.decide.withNote')}</SecondaryButton>}
       {waits(entry) && <SecondaryButton onClick={onLater} disabled={busy} data-later="">{t('studio.map.decide.later')}</SecondaryButton>}
     </div>
@@ -177,11 +192,12 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   return (
     <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
       {open === null && buttons}
+      {open === null && below}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (
-        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} about={about} asked={asked} calls={calls} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
+        formOf({ entry, busy, first: unsent?.open === 'change' ? unsent.change : null, about, asked, calls, isOlder, onWrite: (change) => keep(change && { open, change }), onSave: onChange, onCancel: cancel })
       )}
-      {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
+      {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} everyone={may !== undefined} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && (
         <form onSubmit={(event) => { event.preventDefault(); approve() }} className="flex min-w-0 flex-col gap-3">
           <Reason id={`${id}-note`} isAgain={unsent !== null} label={t('studio.map.decide.note')} value={note} onChange={(words) => writeNote('note', words)} disabled={busy} />
@@ -191,24 +207,24 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
           </div>
         </form>
       )}
-      {(open === 'reject' || open === 'stop') && (
+      {(open === 'reject' || open === 'stop' || open === 'take_out') && (
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            withReason((reason) => onDecide(open === 'stop' ? { decision: 'stop', revision, note: reason } : { decision: 'reject', revision, note: reason, means: rejectMeans }))
+            withReason((reason) => onDecide(open !== 'reject' ? { decision: open, revision, note: reason } : { decision: 'reject', revision, note: reason, means: rejectMeans }))
           }}
           className="flex min-w-0 flex-col gap-3"
         >
           <Reason
             id={`${id}-reason`} isAgain={unsent !== null} label={t('studio.map.decide.reason')} value={note} isMissing={isMissing} disabled={busy}
             hint={<>
-              <p>{t(open === 'stop' ? 'studio.map.decide.stopMeans' : rejectMeans === 'back' ? 'studio.map.decide.backMeans' : 'studio.map.decide.outMeans')}</p>
+              <p>{t(open === 'stop' ? 'studio.map.decide.stopMeans' : open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.backMeans' : 'studio.map.decide.outMeans')}</p>
               {inUse && <p className="mt-1 font-medium" data-in-use="">{t(open === 'reject' && rejectMeans === 'back' ? 'studio.map.decide.inUseBack' : 'studio.map.decide.inUse')}</p>}
             </>}
             onChange={(words) => { writeNote(open, words); setIsMissing(false) }}
           />
           <div className="flex flex-wrap gap-2">
-            <DangerButton type="submit" disabled={busy} data-decide={open}>{t(open === 'stop' ? 'studio.map.decide.stopDo' : rejectMeans === 'back' ? 'studio.map.decide.rejectChangeDo' : waits(entry) ? 'studio.map.decide.rejectDo' : 'studio.map.decide.takeOutDo')}</DangerButton>
+            <DangerButton type="submit" disabled={busy} data-decide={open}>{t(open === 'stop' ? 'studio.map.decide.stopDo' : open === 'take_out' ? 'studio.map.decide.takeOutDo' : rejectMeans === 'back' ? 'studio.map.decide.rejectChangeDo' : waits(entry) ? 'studio.map.decide.rejectDo' : 'studio.map.decide.takeOutDo')}</DangerButton>
             <SecondaryButton onClick={cancel} disabled={busy}>{t('common.cancel')}</SecondaryButton>
           </div>
         </form>

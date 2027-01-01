@@ -6,19 +6,32 @@ import { isText, isTyped } from '../unsent'
 import { useMapText } from './map-text'
 import { FIELD, LABEL } from './parts'
 
-interface Approver { email: string; name: string | null }
-/** The people who could be the owner: the owners and admins of the organisation. Null while they are read; the error when they cannot be. */
-function useApprovers(client: StudioClient, orgId: string): Approver[] | null | 'failed' {
+/** `ref`: how the service knows them. Not everybody is told the address of everybody. */
+interface Approver { ref: string; email: string | null; name: string | null }
+/** More than these are not listed: a role is what a large organisation writes here. */
+const MOST = 500
+/** The people who could be the owner: the owners and admins of the organisation, or `everyone` in it. Null while they are read; the error when they cannot be. */
+function useApprovers(client: StudioClient, orgId: string, everyone: boolean): Approver[] | null | 'failed' {
   const [people, setPeople] = useState<Approver[] | null | 'failed'>(null)
   useEffect(() => {
     let isHere = true
     const read = async (role: 'owner' | 'admin') => (await client.call('orgs.members.list', { params: { orgId }, query: { role, limit: 100 } })).items
-    Promise.all([read('owner'), read('admin')]).then(
-      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ email, displayName, accountDeleted }) => (email && !accountDeleted ? [{ email, name: displayName }] : []))) },
+    const readAll = async () => {
+      const items: Awaited<ReturnType<typeof read>> = []
+      for (let cursor: string | undefined; items.length < MOST;) {
+        const page = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor && { cursor }) } })
+        items.push(...page.items)
+        if (!page.nextCursor || !isHere) break
+        cursor = page.nextCursor
+      }
+      return [items]
+    }
+    void (everyone ? readAll() : Promise.all([read('owner'), read('admin')])).then(
+      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ userId, email, displayName, accountDeleted }) => (accountDeleted || (!everyone && !email) ? [] : [{ ref: everyone ? userId : email!, email: email ?? null, name: displayName }]))) },
       () => { if (isHere) setPeople('failed') },
     )
     return () => { isHere = false }
-  }, [client, orgId])
+  }, [client, orgId, everyone])
   return people
 }
 
@@ -47,12 +60,14 @@ export interface OwnerChoiceProps {
   except?: string | null
   busy: boolean
   first?: RefObject<HTMLInputElement>
+  /** Everybody of the organisation can be it, and not only who approves. */
+  everyone?: boolean
 }
 
-export function OwnerChoice({ legend, value, onChange, problem, client, orgId, roles, except = null, busy, first }: OwnerChoiceProps) {
+export function OwnerChoice({ legend, value, onChange, problem, client, orgId, roles, except = null, busy, first, everyone = false }: OwnerChoiceProps) {
   const t = useMapText()
   const id = useId()
-  const people = useApprovers(client, orgId)
+  const people = useApprovers(client, orgId, everyone)
   const { to, role, person } = value
   return (
     <>
@@ -79,7 +94,7 @@ export function OwnerChoice({ legend, value, onChange, problem, client, orgId, r
           <label htmlFor={`${id}-person`} className={LABEL}>{t('studio.map.give.personName')}</label>
           <select id={`${id}-person`} value={person} disabled={busy || people === null} aria-invalid={problem !== null || undefined} aria-describedby={problem ? `${id}-problem` : undefined} onChange={(event) => onChange({ ...value, person: event.target.value })} className={`${FIELD} h-9 w-full max-w-96`}>
             <option value="">{people === null ? t('studio.map.loading') : t('studio.map.give.choose')}</option>
-            {people?.filter(({ email }) => `person:${email}` !== except).map(({ email, name }) => <option key={email} value={email}>{name ? t('studio.map.give.personOption', { name, email }) : email}</option>)}
+            {people?.filter(({ ref }) => `person:${ref}` !== except).map(({ ref, email, name }) => <option key={ref} value={ref}>{name && email ? t('studio.map.give.personOption', { name, email }) : (name ?? email ?? t('studio.map.somebody'))}</option>)}
           </select>
         </div>
       )}

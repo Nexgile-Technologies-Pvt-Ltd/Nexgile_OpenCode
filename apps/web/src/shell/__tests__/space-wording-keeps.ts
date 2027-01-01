@@ -210,6 +210,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',

@@ -41,12 +41,7 @@ export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: 
   const t = useMapText()
   const id = useId()
   const { table, connection, rows } = placeOfTable(entry)
-  const columns = columnsOf(t, entry, asked)
   const titles = titlesOfColumns(entry.content)
-  const [isWhole, setIsWhole] = useKeptOpen('entry.columns')
-  /** The button goes away with its press. */
-  const columnsArea = useRef<HTMLDivElement>(null)
-  const shown = isWhole || columns.length <= MOST_COLUMNS ? columns : columns.slice(0, MOST_COLUMNS)
   const numbers = (asked?.numbers ?? []).filter(({ object }) => object === entry.id)
   const description = typeof entry.content.description === 'string' ? entry.content.description : null
   return (
@@ -65,25 +60,40 @@ export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: 
         {asked?.tables.find((one) => one.id === entry.id)?.checks === 'failed' && <NotRight text={t('studio.map.questions.list.wrongTable')} />}
         {description && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere">{written(description)}</p>}
         <TwoMeanings entry={entry} asked={asked} />
-        <div ref={columnsArea} className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={t('studio.map.questions.table.columns')}>
-          <table className="w-full min-w-[38rem] border-collapse text-label-sm" data-asked-columns={columns.length}>
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={`${HEAD} w-[18%]`}>{t('studio.map.questions.column.name')}</th>
-                <th scope="col" className={`${HEAD} w-[22%]`}>{t('studio.map.questions.column.title')}</th>
-                <th scope="col" className={HEAD}>{t('studio.map.questions.column.means')}</th>
-                <th scope="col" className={`${HEAD} w-[18%]`}>{t('studio.map.questions.column.may')}</th>
-              </tr>
-            </thead>
-            <tbody>{shown.map((column) => <Column key={column.name} column={column} hrefOf={hrefOf} onAnswer={onAnswer} />)}</tbody>
-          </table>
-        </div>
-        {shown.length < columns.length && <MoreButton reading={false} onMore={() => { setIsWhole(true); focusSoon(() => columnsArea.current) }} className="self-start" data-more-columns="">{t('studio.map.questions.table.all', { count: columns.length, number: formatNumber(columns.length) })}</MoreButton>}
+        <Columns entry={entry} asked={asked} hrefOf={hrefOf} onAnswer={onAnswer} />
       </section>
       <div className="grid min-w-0 items-start gap-4 @[54rem]:grid-cols-2">
         <Numbers numbers={numbers} titles={titles} table={entryName(entry)} hrefOf={hrefOf} />
         <Roles entry={entry} titles={titles} />
       </div>
+    </>
+  )
+}
+
+/** The columns of a table, each with what it means and what may be done with it. */
+export function Columns({ entry, asked, hrefOf, onAnswer }: Pick<CardsProps, 'entry' | 'asked' | 'hrefOf' | 'onAnswer'>) {
+  const t = useMapText()
+  const columns = columnsOf(t, entry, asked)
+  const [isWhole, setIsWhole] = useKeptOpen('entry.columns')
+  /** The button goes away with its press. */
+  const columnsArea = useRef<HTMLDivElement>(null)
+  const shown = isWhole || columns.length <= MOST_COLUMNS ? columns : columns.slice(0, MOST_COLUMNS)
+  return (
+    <>
+      <div ref={columnsArea} className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={t('studio.map.questions.table.columns')}>
+        <table className="w-full min-w-[38rem] border-collapse text-label-sm" data-asked-columns={columns.length}>
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className={`${HEAD} w-[18%]`}>{t('studio.map.questions.column.name')}</th>
+              <th scope="col" className={`${HEAD} w-[22%]`}>{t('studio.map.questions.column.title')}</th>
+              <th scope="col" className={HEAD}>{t('studio.map.questions.column.means')}</th>
+              <th scope="col" className={`${HEAD} w-[18%]`}>{t('studio.map.questions.column.may')}</th>
+            </tr>
+          </thead>
+          <tbody>{shown.map((column) => <Column key={column.name} column={column} hrefOf={hrefOf} onAnswer={onAnswer} />)}</tbody>
+        </table>
+      </div>
+      {shown.length < columns.length && <MoreButton reading={false} onMore={() => { setIsWhole(true); focusSoon(() => columnsArea.current) }} className="self-start" data-more-columns="">{t('studio.map.questions.table.all', { count: columns.length, number: formatNumber(columns.length) })}</MoreButton>}
     </>
   )
 }

@@ -33,7 +33,7 @@ export function placeOf(search: string): EntriesPlace {
   const entry = among(kindOfEntry, COMPANY_MAP_KINDS) ? { kind: kindOfEntry, id } : null
   const shown = entry === null && among(page, ENTRY_PAGES) ? page : null
   return {
-    filters: { ...filters, state: state === null ? 'all' : filters.state, kind: among(kind, COMPANY_MAP_KINDS) ? kind : null, area: query.get('area')?.slice(0, AREA) || null },
+    filters: { ...filters, state: filters.state === state ? filters.state : 'all', kind: among(kind, COMPANY_MAP_KINDS) ? kind : null, area: query.get('area')?.slice(0, AREA) || null },
     entry,
     page: shown,
     make: shown === 'new' && among(make, COMPANY_MAP_KINDS) ? make : null,

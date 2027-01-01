@@ -1,0 +1,247 @@
+/**
+ * The form of an entry of the company map (CMP-4), for a new one and for a change: what it is called and means in the words of a person, the fields of
+ * its kind with what the map has to choose from, and below them what the entry says now, in plain words, and what the checks say. Nobody has to write
+ * YAML here, and whoever wants to can.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { unreadableBecause, valueOfFile, bytesOfDraft } from '@nexgile/agent-spec/files'
+import { formAt } from '@nexgile/agent-spec/forms'
+import type { Json, StepPath } from '@nexgile/agent-spec/schema'
+import { written } from '@nexgile/agent-spec/signs'
+import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { FieldForm } from '../../studio/form/FieldForm'
+import { fieldLabel } from '../../studio/ontology/entry-words'
+import { CheckLines } from '../../studio/ontology/EntryView'
+import type { MapCalls } from '../../studio/ontology/map-calls'
+import type { MapEntry } from '../../studio/ontology/map-entry'
+import { useMapText } from '../../studio/ontology/map-text'
+import { FIELD, LABEL } from '../../studio/ontology/parts'
+import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
+import { NumberFields } from '../../studio/ontology/questions/NumberFields'
+import { TableFields } from '../../studio/ontology/questions/TableFields'
+import { useObjects } from '../EntryCard'
+import { namedIn, objectsIn, plainOf } from '../plain'
+import type { CompanyFilters } from '../place'
+import { EntryPicker } from './EntryPicker'
+import { LinkFields } from './LinkFields'
+import { draftOf, fileOfText, withValue } from './package'
+import { useTry, type TryIt } from './use-try'
+
+/** These stand at the top or at the end of every form, and who is responsible is a decision of its own. */
+const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'valid', 'owner', 'state', 'source', 'approved'])
+const OF_NUMBER: ReadonlySet<string> = new Set(['object', 'formula', 'where', 'unit', 'day', 'also', 'known'])
+const OF_LINK: ReadonlySet<string> = new Set(['from', 'to', 'many', 'when'])
+const OF_TABLE: ReadonlySet<string> = new Set(['questions', 'fields'])
+const NONE: ReadonlySet<string> = new Set()
+/** What nobody has to press "+" for. */
+const OPENED: Readonly<Partial<Record<CompanyMapKind, readonly string[]>>> = {
+  object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'], thing: ['parts'], word: ['means', 'also', 'not'],
+}
+
+export interface Writing { content: Record<string, unknown>; text: string | null }
+
+export interface EntryFormProps {
+  kind: CompanyMapKind
+  /** Null for an entry that is not in the map yet. */
+  id: string | null
+  /** What the form begins with. */
+  was: Fields
+  /** What the person wrote before and did not send. */
+  first: Writing | null
+  /** What the entries are called that it names already. */
+  names: MapEntry['names']
+  busy: boolean
+  calls: Pick<MapCalls<CompanyFilters>, 'get' | 'list'>
+  tryIt: TryIt
+  /** The field that the person came for. */
+  about?: { field: string | null } | null
+  /** The entry says something else than when they began to write. */
+  isOlder?: boolean
+  /** The person is alone, and so may approve what they wrote. */
+  mayApprove: boolean
+  /** What stands below the fields of a new entry: who is responsible, and the part of the company. */
+  children?: ReactNode
+  /** What the service said to the last press. */
+  problem?: ReactNode
+  /** Null: nothing is written. */
+  onWrite(writing: Writing | null): void
+  onSave(content: Record<string, unknown>, approve: boolean): void
+  onCancel(): void
+}
+
+export function EntryForm({ kind, id, was, first, names, busy, calls, tryIt, about = null, isOlder = false, mayApprove, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
+  const t = useMapText()
+  const place = useId()
+  const form = useRef<HTMLFormElement>(null)
+  const [{ content, text }, setWriting] = useState<Writing>(() => first ?? { content: { ...was }, text: null })
+  const [picked, setPicked] = useState<MapEntry['names']>([])
+  const [unread, setUnread] = useState<string[]>([])
+  const [lacks, setLacks] = useState(false)
+  const objects = useObjects(calls, kind === 'read' || kind === 'action' ? [textOf(content.object)].filter(Boolean) : objectsIn(kind, content))
+  const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects), [names, picked, objects])
+  const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
+  const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
+  const isAsBefore = text === null && JSON.stringify(content) === JSON.stringify(was)
+  const tried = useTry(tryIt, kind, id, text === null && !isAsBefore ? cleaned(content) : null)
+  const problems = tried !== null && tried !== 'failed' ? tried.tried.problems : []
+
+  const write = (next: Writing) => {
+    setWriting(next)
+    setLacks(false)
+    onWrite(next.text === null && JSON.stringify(next.content) === JSON.stringify(was) ? null : next)
+  }
+  const change = (next: Fields) => write({ content: { ...next }, text: null })
+  const set = (name: string, value: unknown) => change(withField(content, name, value))
+
+  // --- The fields of its kind ---------------------------------------------------------------------------------------------------------------
+  const isTable = kind === 'object' && content.questions !== undefined
+  const drawn = kind === 'number' ? OF_NUMBER : kind === 'link' ? OF_LINK : isTable ? OF_TABLE : NONE
+  const isHidden = (path: StepPath) => path.length === 1 && (AROUND.has(String(path[0])) || drawn.has(String(path[0])))
+  const field = draft && formAt(draft.files, draft.file)
+  const asField = field && field.input.kind === 'group' && field.input.fields.some((one) => !isHidden(one.path)) ? field : null
+  const object = textOf(content.object)
+  const counted = object === '' ? null : { kind: 'object' as const, id: object }
+  const ofKind = (
+    <>
+      {kind === 'number' && (
+        <NumberFields
+          content={content} disabled={busy} asked={NO_TABLES} fields={object === '' ? null : objects.get(`object/${object}`)?.fields ?? null} onChange={change}
+          table={<div data-change-group="object"><EntryPicker name="object" label={t('companyMap.write.number.object')} hint={t('companyMap.write.number.objectHint')} kinds={['object']} value={counted} title={counted && named.titleOf(counted)} calls={calls} disabled={busy} onChange={(key, title) => { pick(key, title); set('object', key?.id ?? '') }} /></div>}
+        />
+      )}
+      {kind === 'link' && <LinkFields content={content} disabled={busy} calls={calls} named={named} objects={objects} onPick={(key, title) => pick(key, title)} onChange={change} />}
+      {isTable && <TableFields content={content} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
+      {asField && draft && (
+        <FieldForm
+          key={text === null ? 'form' : 'text'} field={asField} title={textOf(content.title)} files={draft.files} file={draft.file} part={draft.part} disabled={busy} asTyped opened={OPENED[kind] ?? []} isHidden={isHidden}
+          onSet={(path, value: Json | undefined) => { const next = withValue(draft, path, value); if (next === null) return false; change(next); return true }}
+          problemAt={(path) => problems.find((one) => one.path.join('.') === path.join('.'))?.message ?? null}
+        />
+      )}
+    </>
+  )
+  function pick(key: { kind: MapEntry['kind']; id: string } | null, title: string) {
+    if (key) setPicked((all) => [...all.filter((one) => one.kind !== key.kind || one.id !== key.id), { ...key, title, state: null }])
+  }
+
+  // --- As text ------------------------------------------------------------------------------------------------------------------------------
+  const file = fileOfText(kind)
+  const isText = text !== null || draft === null
+  const shownText = text ?? new TextDecoder().decode(bytesOfDraft(file, content))
+  const read = (): Record<string, unknown> | null => {
+    if (!isText) return content
+    const bytes = new TextEncoder().encode(shownText)
+    const found = unreadableBecause(file, bytes).map(({ message, line }) => (line === undefined ? message : t('studio.map.change.line', { line, message })))
+    const value = found.length > 0 ? undefined : valueOfFile(file, bytes)
+    if (found.length === 0 && (typeof value !== 'object' || value === null || Array.isArray(value))) found.push(t('studio.map.change.noFields'))
+    setUnread(found)
+    if (found.length > 0) return null
+    const { source: _source, state: _state, approved: _approved, id: _id, ...said } = value as Record<string, unknown>
+    return id === null ? said : { id, ...said }
+  }
+
+  // Whoever opens a form begins with its first field; whoever came for one field begins there. A form that is there again after a reload leaves the focus to the entry
+  const isBack = useRef(first !== null)
+  useEffect(() => {
+    const root = form.current
+    if (!root || isBack.current) return
+    const name = about?.field?.split('.')[0]
+    const wanted = about?.field ? root.querySelector<HTMLElement>(`[data-change-column="${CSS.escape(about.field.split('.')[1] ?? '')}"], [data-change-group="${CSS.escape(name ?? '')}"], [data-field="${CSS.escape(name ?? '')}"], [data-write="${CSS.escape(name ?? '')}"]`) : null
+    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button') ?? root.querySelector<HTMLElement>('input, textarea')
+    target?.focus()
+    if (wanted) target?.scrollIntoView({ block: 'center' })
+  }, [about])
+
+  const save = (approve: boolean) => {
+    if (busy) return
+    const next = read()
+    if (next === null) return
+    if (textOf(next.title).trim() === '') {
+      setLacks(true)
+      form.current?.querySelector<HTMLElement>('[data-write="title"], [data-write="text"]')?.focus()
+      return
+    }
+    // a field that cannot be read says so beside it
+    const wrong = form.current?.querySelector<HTMLElement>('[data-amount-read="wrong"]')?.parentElement?.querySelector<HTMLElement>('input')
+    if (wrong) return wrong.focus()
+    onSave(cleaned(next), approve)
+  }
+  const valid = fieldsOf(content.valid)
+  const setDay = (name: 'from' | 'until', day: string) => {
+    const next = { ...valid, [name]: day || (name === 'until' ? null : undefined) }
+    set('valid', textOf(next.from) === '' && textOf(next.until) === '' ? undefined : { ...next, until: next.until ?? null })
+  }
+  return (
+    <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
+      {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+      {isText ? (
+        <Labelled label={t('studio.map.change.text')}>
+          {(ids) => <textarea {...ids} dir="ltr" spellCheck={false} rows={18} value={shownText} disabled={busy} aria-invalid={unread.length > 0 || undefined} onChange={({ target }) => { setUnread([]); write({ content, text: target.value }) }} className={`${FIELD} py-1.5 font-mono text-label-sm`} data-write="text" />}
+        </Labelled>
+      ) : (
+        <>
+          <Labelled label={t('companyMap.write.title')} hint={t(`companyMap.write.titleHint.${kind}`)}>
+            {(ids) => <input {...ids} type="text" dir="auto" maxLength={200} value={textOf(content.title)} disabled={busy} aria-required="true" aria-invalid={lacks || undefined} onChange={({ target }) => set('title', target.value)} className={INPUT} data-write="title" />}
+          </Labelled>
+          <Labelled label={t('companyMap.write.description')} hint={t('companyMap.write.descriptionHint')}>
+            {(ids) => <textarea {...ids} dir="auto" rows={2} maxLength={4_000} value={textOf(content.description)} disabled={busy} onChange={({ target }) => set('description', target.value || undefined)} className={`${FIELD} py-1.5`} data-write="description" />}
+          </Labelled>
+          {ofKind}
+          <details className="min-w-0" open={content.valid !== undefined || undefined} data-write="valid">
+            <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('companyMap.write.valid')}</summary>
+            <div className="mt-2 grid min-w-0 gap-4 sm:grid-cols-2">
+              <Labelled label={t('studio.map.change.from')}>{(ids) => <input {...ids} type="date" value={textOf(valid.from)} disabled={busy} onChange={({ target }) => setDay('from', target.value)} className={INPUT} />}</Labelled>
+              <Labelled label={t('studio.map.change.until')} hint={t('studio.map.change.untilHint')}>{(ids) => <input {...ids} type="date" value={textOf(valid.until)} disabled={busy} onChange={({ target }) => setDay('until', target.value)} className={INPUT} />}</Labelled>
+            </div>
+          </details>
+        </>
+      )}
+      {unread.length > 0 && <Notice>{unread.map((one, index) => <p key={index} dir="auto">{one}</p>)}</Notice>}
+      {children}
+      {!isText && !isAsBefore && (
+        <section aria-labelledby={`${place}-says`} className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-write-says="">
+          <h3 id={`${place}-says`} className={LABEL}>{t('companyMap.write.says')}</h3>
+          {sentences.length > 0 ? <p dir="auto" className="text-label wrap-anywhere" data-write-plain="">{sentences.join(' ')}</p> : <p className="text-secondary">{t('companyMap.write.saysNothing')}</p>}
+          <div role="status" aria-busy={tried === null || (tried !== 'failed' && tried.isOld) || undefined} className="flex min-w-0 flex-col gap-2" data-write-tried={tried === null ? 'trying' : tried === 'failed' ? 'failed' : problems.length}>
+            {tried === null ? <p className="text-secondary">{t('companyMap.write.trying')}</p> : tried === 'failed' ? <p>{t('companyMap.write.notTried')}</p> : (
+              <>
+                {problems.length > 0 && (
+                  <>
+                    <p className="font-medium">{t('companyMap.write.problems', { count: problems.length })}</p>
+                    <ul role="list" className="flex list-disc flex-col gap-1 ps-5">
+                      {problems.map(({ path, message }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{path[0] !== undefined && <span className="font-medium">{fieldLabel(t, kind, path[0])}: </span>}{written(message)}</li>)}
+                    </ul>
+                  </>
+                )}
+                {tried.tried.checks.length > 0 && <CheckLines results={tried.tried.checks} />}
+                {problems.length === 0 && tried.tried.checks.length === 0 && <p>{t('companyMap.write.fits')}</p>}
+              </>
+            )}
+          </div>
+        </section>
+      )}
+      <div role="alert">{lacks && <Notice>{t('companyMap.write.lacksTitle')}</Notice>}</div>
+      {problem}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{t('companyMap.write.save')}</PrimaryButton>
+        {mayApprove && <SecondaryButton disabled={busy} onClick={() => save(true)} data-write-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
+        <SecondaryButton disabled={busy} onClick={onCancel} data-write-cancel="">{t('common.cancel')}</SecondaryButton>
+        {draft !== null && (
+          <button
+            type="button" disabled={busy} className={`${TEXT_BUTTON} ms-auto`} data-write-as={isText ? 'form' : 'text'}
+            onClick={() => {
+              if (!isText) return write({ content, text: shownText })
+              const next = read()
+              if (next) write({ content: next, text: null })
+            }}
+          >{t(isText ? 'studio.map.change.asForm' : 'studio.map.change.asText')}</button>
+        )}
+      </div>
+      <p className="text-label-sm text-secondary">{t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
+    </form>
+  )
+}
+
+/** The tables to choose from are searched in the map, not listed. */
+const NO_TABLES: Pick<StudioAsked, 'tables'> = { tables: [] }
