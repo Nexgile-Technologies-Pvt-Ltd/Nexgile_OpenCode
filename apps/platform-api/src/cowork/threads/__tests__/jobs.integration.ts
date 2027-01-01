@@ -355,6 +355,49 @@ describe('messages that do not arrive', () => {
     }
   })
 
+  test('many messages and its end while the program of the jobs is away: one job waits for the thread, not one each, and it gets all of them in their order', async () => {
+    const thread = await T.working(T.P.dana)
+    const said = ['one', 'two', 'three', 'four', 'five']
+    for (const text of said) await sendMessage(me(), thread.id, { key: text, text })
+    await T.say(thread.id, T.report('finished', 'Done.'))
+    const waits = async () => (await T.waitingJobs(thread.id)).filter((kind) => kind === WORK_JOB)
+    expect(await waits()).toEqual([WORK_JOB])
+    // one more arrives while that job is at the runner: it may have looked already, so this one has a job of its own, which has nothing left to do in the end
+    T.instead.send = async (req) => {
+      if (req.text === 'five') {
+        await sendMessage(me(), thread.id, { key: 'six', text: 'six' })
+        expect(await waits()).toEqual([WORK_JOB])
+      }
+      return null
+    }
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told.slice(1)).toEqual([...said, 'six'])
+    expect(await waits()).toEqual([])
+    expect((await T.w.t.admin<{ state: string }[]>`select distinct state from cowork_thread_messages where thread_id = ${thread.id}`).map((row) => row.state)).toEqual(['taken'])
+    // and the next one begins at once again
+    await sendMessage(me(), thread.id, { key: 'seven', text: 'seven' })
+    expect(await waits()).toEqual([WORK_JOB])
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told.at(-1)).toBe('seven')
+  })
+
+  test('messages and the jobs of four workers at the same time: each message arrives once, and none is left behind', async () => {
+    const thread = await T.working(T.P.dana)
+    const isOver = { now: false }
+    const workers = Array.from({ length: 4 }, async () => {
+      while (!isOver.now || (await T.waitingJobs(thread.id)).includes(WORK_JOB)) await T.jobs(WORK_JOB)
+    })
+    const texts = Array.from({ length: 40 }, (_, n) => `message ${n}`)
+    for (const text of texts) await sendMessage(me(), thread.id, { key: text, text }).catch(async (error) => {
+      expect(error.details.reason).toBe('too_many_waiting')
+      await Bun.sleep(100)
+      await sendMessage(me(), thread.id, { key: text, text })
+    })
+    isOver.now = true
+    await Promise.all(workers)
+    expect(T.at.get(thread.id)!.told.slice(1)).toEqual(texts)
+  })
+
   test('a person stops it in the app before a message arrived: it stays stopped, and the message is given back', async () => {
     const thread = await T.working(T.P.dana)
     await sendMessage(me(), thread.id, { key: 'x', text: 'Look at the second error too.' })

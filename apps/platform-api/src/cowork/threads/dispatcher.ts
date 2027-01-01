@@ -62,6 +62,7 @@ import {
   RESYNC_JOB,
   RESYNC_WORKING_MS,
   rightsEnded,
+  settleWork,
   START_OUTSIDE_FLAG,
   startDeadlineMs,
   STOP_JOB,
@@ -381,6 +382,7 @@ async function delivered(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<A
       return
     }
     await settleMessage(tx, message.id, { state: 'taken', how: answer.how }, at)
+    await settleWork(tx, row.id, message.id)
     await applyChange(env, tx, row.workspaceId, now, { asAnswer: true, goesOn: answer.how !== 'budget' && answer.how !== 'again' })
     ctx.log.info('A message from outside was given to its thread', { event: 'cowork_threads.message_taken', thread_id: row.id, message_id: message.id, org_id: row.orgId, how: answer.how })
   })

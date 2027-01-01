@@ -106,6 +106,10 @@ Each of these came out of the walk, was repaired, and has a test that fails with
 - **News of a runner that the full disk of the database refused** were counted as taken, and the answer of a model was missing in the chat. Now the
   platform asks the runner for them again when the disk has room.
 - **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.
+- **Each message and each end of a thread made a job of its own**, although the first of them works through all that waits. At three times the threads five
+  jobs waited for each one, four of them for nothing, and the platform had not caught up after five minutes. Now one job waits for a thread.
+- **The platform's own jobs shared one turn**, as if they were one organisation. While threads and tasks began by the hundred, a look at designs that is due every
+  15 seconds waited for more than two minutes. Now each kind of them takes its turn.
 - **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
   4 of the 6 milliseconds of the question that each page begins with.
 
