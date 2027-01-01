@@ -83,6 +83,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/protocol/src/cloud-availability.ts': { count: 1, why: 'the order of the places in a workspace' },
   'packages/protocol/src/browser-live-view.ts': { count: 2, why: PLACE },
   'packages/browser-host/src/takeover.ts': { count: 2, why: PLACE },
+  'packages/app-ui/src/renderer/host/index.ts': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/browser/live-status.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/screen/ScreenPanel.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/screen/PhonePanel.tsx': { count: 1, why: PLACE },

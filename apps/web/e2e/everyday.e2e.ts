@@ -30,6 +30,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools, landingPush, SHOW_BRANCH } from './support/scripted.ts'
 import { ENGLISH_PAGES } from '../src/settings/registry.ts'
 import { answersBy, shareTalk, speaks, talkIs } from './support/talk.ts'
+import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const LONG = 120_000
@@ -530,8 +531,7 @@ test('with the switches off everything is as it was before, also for somebody wh
     const words = page.locator('[contenteditable="true"], textarea').filter({ visible: true }).last()
     await words.click()
     await page.keyboard.type('fix the login')
-    await page.waitForTimeout(1_500) // a hint comes 700 ms after the last key
-    await expect(page.locator('[data-prompt-hint]')).toHaveCount(0)
+    await holds(() => page.locator('[data-prompt-hint]').count(), 0, 1_500, 'hints 700 ms after the last key')
     expect(await page.evaluate(async () => ({ workers: (await navigator.serviceWorker.getRegistrations()).length, kept: Object.keys(localStorage).filter(key => /language|push|talk/i.test(key)) }))).toEqual({ workers: 0, kept: [] })
 
     const client = platformClient(page.request), params = { orgId: org.id }

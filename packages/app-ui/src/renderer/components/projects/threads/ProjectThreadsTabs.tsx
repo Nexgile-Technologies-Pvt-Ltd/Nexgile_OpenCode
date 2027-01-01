@@ -41,7 +41,7 @@ import { PrCard, PrWatchLine, ThreadPrButtons } from './ThreadPrControls'
 import { partsOfStarted, stackByPart, stackHold, stacksIn } from '@nexgile/shared/threads/stacks'
 import { StackNewsLine, StackStartedCard } from './StackCard'
 import { insertInto } from './composer-inserts'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { ThreadStartedLine } from './ThreadStarted'
@@ -223,7 +223,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     setWorkingSince(state.coordinatorWorking ? Date.now() - (workingMs.current ?? 0) : undefined)
   }, [state.coordinatorWorking])
 
-  const mayWrite = useRightsAllow('threads:sendMessage')
+  const mayWrite = useRoleAllows('threads:sendMessage')
   // PRQ-10: the coordinator changes a stack that stands: the person says what, in the box below
   const changeStack = (first: ThreadRecord) => {
     if (project) insertInto(window, projectBrowserDockId(workspaceId, project.config.id), t('threads.stack.changeWords', { title: first.title }))
