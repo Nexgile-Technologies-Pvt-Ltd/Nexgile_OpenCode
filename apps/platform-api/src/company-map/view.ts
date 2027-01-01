@@ -151,7 +151,7 @@ export async function openOnes<T extends { content: EntryContent }>(tx: OrgTx, o
 async function projectsOf(tx: OrgTx, viewer: Viewer, given: ReadonlyArray<GivenFrom | undefined>): Promise<(one: GivenFrom | undefined) => CompanyMapEntry['from']> {
   const ids = [...new Set(given.flatMap((one) => one?.project ?? []))]
   const { userId } = viewer
-  const seen = ids.length === 0 || userId === null ? new Map<string, never>() : await PLACES.studio!.seen(tx, { ...viewer, userId }, ids)
+  const seen = ids.length === 0 || userId === null ? new Map<string, never>() : await PLACES.studio!.seen(tx, { ...viewer, userId }, ids, new Map())
   return (one) => {
     if (!one) return null
     const place = seen.get(one.project)

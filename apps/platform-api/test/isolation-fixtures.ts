@@ -10099,6 +10099,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.terms.update': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: TERM_OF_B })),
   'specs.terms.delete': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id } })),
   'specs.terms.meanings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // USE-5: the words of A's company map for the documents of A's project, and A's terms beside the map
+  'specs.mapWords.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.mapWords.targets': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.terms.onMap': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: { do: 'propose', revision: 1 } })),
+  'specs.orgTerms.onMap': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: { do: 'propose', revision: 1 } })),
   'specs.orgTerms.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
   'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),

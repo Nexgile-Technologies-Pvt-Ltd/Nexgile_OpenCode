@@ -420,6 +420,7 @@ import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
 import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
+import { mapReadsEnv, registerMapReadJobs } from './specs/map-words/jobs.ts'
 import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
@@ -1601,6 +1602,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerMatchJobs(registry, () => matchEnv(deps))
     // CMP-6: notes on databases and terms of Specs become entries of the company map
     registerCompanyNoteJobs(registry, () => notesEnv(deps))
+    // USE-5: which words of the company map stand in the documents of Specs
+    registerMapReadJobs(registry, () => mapReadsEnv(deps))
     // DRF-1: the agent that drafts the company map
     registerDraftJobs(registry, () => draftEnv(deps))
     // CMP-7: who uses an entry of the company map hears that it gives other numbers

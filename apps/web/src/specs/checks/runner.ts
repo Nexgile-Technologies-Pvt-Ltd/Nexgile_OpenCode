@@ -171,7 +171,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let timer: ReturnType<typeof setTimeout> | null = null
   let round = 0
   const others = new Map<string, { revision: number; markdown: string; kind: SpecCheckDocumentKind }>()
-  let options: Omit<SpecChecksOptions, 'secrets'> = {}
+  let options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'> = {}
   let othersAt = Number.NEGATIVE_INFINITY
   let othersLoading: Promise<void> | null = null
   let terms: { list: readonly Term[]; key: string } = { list: [], key: '[]' }

@@ -73,6 +73,8 @@ export function textToKeep(own: string, map: OnCompanyMap | undefined, given: st
 /** What an agent reads for the meaning of a term: the one that counts, and that somebody says something else, as long as nobody has decided. */
 export function meaningForAgents(own: string, map: OnCompanyMap | undefined): string {
   if (map?.state === 'differs' && map.text !== null) return `${own} BUT the company map says something else: “${map.text}” Nobody has decided which of the two is right: ask the person.`
+  // the same word there, and no program can say whether the two mean the same (USE-5)
+  if (map?.state === 'known' && map.text !== null) return `${own} (The company map says of it: “${map.text}”)`
   if (map?.state === 'outdated') return `The company map says that nobody is to go by this meaning any more: “${own}” Ask the person what counts now.`
   return own
 }

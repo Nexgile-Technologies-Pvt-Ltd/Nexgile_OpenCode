@@ -1672,6 +1672,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.mapFeatures.about` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/about) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.mapFeatures.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/features) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.mapFeatures.place` (PUT /api/v1/orgs/:orgId/documents/:documentId/map-places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.mapWords.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/map-words) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.mapWords.targets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/map-targets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.measurements.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |
@@ -1744,6 +1746,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.orgTerms.create` (POST /api/v1/orgs/:orgId/spec-terms) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.delete` (DELETE /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.list` (GET /api/v1/orgs/:orgId/spec-terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.orgTerms.onMap` (POST /api/v1/orgs/:orgId/spec-terms/:termId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.update` (PUT /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.outsideActionAccounts.list` (GET /api/v1/orgs/:orgId/outside-action-accounts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
 | `specs.outsideActionAccounts.remove` (DELETE /api/v1/orgs/:orgId/outside-action-accounts/:connectionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | NXT-1 |
@@ -2241,6 +2244,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.terms.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.terms.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.terms.meanings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/term-meanings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.terms.onMap` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/terms/:termId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.terms.update` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.testAccounts.approve` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testAccounts.deleteSecret` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |

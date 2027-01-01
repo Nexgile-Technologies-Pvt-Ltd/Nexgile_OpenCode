@@ -44,6 +44,10 @@ export const seesDrafts = (viewer: Viewer): boolean => viewer.isPerson && (mayWr
 
 export const askerOf = ({ userId, standing, readers }: Pick<Viewer, 'userId' | 'standing' | 'readers'>): Asker => (readers ? { userId, manages: false, readers } : { userId, manages: memberAllows(standing, 'data.manage') })
 
+/** What another part of the product shows beside an entry: whether the map opens for them, and whether they may ask for a number. */
+export const opensMap = ({ standing }: Pick<Viewer, 'standing'>): boolean => memberAllows(standing, 'company_map.read')
+export const asksSources = ({ standing }: Pick<Viewer, 'standing'>): boolean => memberAllows(standing, 'data.ask')
+
 /** Every source that this person may ask, by all the keys that lead to it (CMP-3). Whoever looks after the databases may ask all of them. */
 export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'standing' | 'readers'> & { isPerson?: boolean }): Promise<OpenSources> {
   const asker = askerOf(viewer)

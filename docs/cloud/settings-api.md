@@ -356,6 +356,7 @@ Scopes: `company_map:read` and `company_map:write`.
 | Whether the pairs of a match of the company map are kept | Whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them. |
 | The repository that is the home of the company map | Whoever reads that repository reads the whole map, so somebody who may ask every source looks at who that is. |
 | What people say about doubtful pairs of a match | Somebody has looked at both records and answers for what they say: a program that could write it would teach the match its own mistakes. |
+| Whether a term of the organisation says what the company map says | Somebody has read both meanings and answers for which one counts. |
 | Who sees which rows of a database that can be asked | One wrong word opens the rows of others, so a person looks first at what somebody else would get. |
 | The account that a person has in such a database | Its password or sign-in is theirs, and only they enter it. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |

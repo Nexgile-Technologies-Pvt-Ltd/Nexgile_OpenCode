@@ -133,6 +133,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.controls',
       'specs.document_facts',
       'specs.figma_due',
+      'specs.map_reads_due',
       'specs.new_code',
       'specs.old_systems',
       'specs.open_points.due',

@@ -1740,6 +1740,9 @@
   "spec_imports": {
     "optional": true
   },
+  "spec_map_reads": {
+    "optional": true
+  },
   "spec_meeting_points": {
     "optional": true
   },

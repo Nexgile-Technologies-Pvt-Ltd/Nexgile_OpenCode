@@ -36392,7 +36392,9 @@
                                   "proposed",
                                   "differs",
                                   "own",
-                                  "outdated"
+                                  "outdated",
+                                  "same",
+                                  "known"
                                 ]
                               },
                               "entry": {
@@ -36422,6 +36424,17 @@
                                 ]
                               },
                               "responsible": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "by": {
                                 "anyOf": [
                                   {
                                     "type": "string",

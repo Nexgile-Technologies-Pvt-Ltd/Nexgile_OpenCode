@@ -63,7 +63,7 @@ export async function thereAre(tx: OrgTx, rows: readonly UseRow[]): Promise<Map<
 export async function seenPlaces(tx: OrgTx, viewer: Viewer & { userId: string }, rows: readonly UseRow[]): Promise<Map<UseRow, Place>> {
   const seen = new Map<UseRow, Place>()
   for (const [part, uses] of ofPart(rows)) {
-    const places = await PLACES[part]!.seen(tx, viewer, uses.map(({ id }) => id))
+    const places = await PLACES[part]!.seen(tx, viewer, uses.map(({ id }) => id), new Map(uses.map(({ id, entries }) => [id, entries])))
     for (const use of uses) { const place = places.get(use.id); if (place) seen.set(use, place) }
   }
   return seen

@@ -152,7 +152,8 @@ export interface NewRow extends Pick<Said, 'from' | 'id' | 'saidVersion'> {
   /** What somebody decided or asked about it before does not hold for other words. */
   isNews: boolean
 }
-export async function keepRead(tx: OrgTx, rows: readonly NewRow[], at: Date): Promise<void> {
+/** `decidedBy`: a person said so, and no program read it (USE-5). */
+export async function keepRead(tx: OrgTx, rows: readonly NewRow[], at: Date, decidedBy: string | null = null): Promise<void> {
   if (rows.length === 0) return
   const given = rows.map(({ from, id, saidVersion, rowId, key, ...row }) => ({
     ...row, id: rowId ?? Bun.randomUUIDv7(), note: from === 'note' ? id : null, term: from === 'term' ? id : null, kind: key?.kind ?? null, entry: key?.id ?? null, read: saidVersion,
@@ -165,6 +166,7 @@ export async function keepRead(tx: OrgTx, rows: readonly NewRow[], at: Date): Pr
       read_version = excluded.read_version, entry_digest = excluded.entry_digest, by_model = excluded.by_model, read_at = excluded.read_at, version = m.version + 1`
   const news = rows.filter(({ rowId, isNews }) => rowId !== null && isNews).map(({ rowId }) => rowId!)
   if (news.length > 0) await tx.named('company_notes.forget')`update company_map_notes set decided_by = null, decided_at = null, asked_by = null, asked_at = null where org_id = ${tx.orgId} and id = any(${uuidList(tx, news)})`
+  if (decidedBy !== null) await tx.named('company_notes.decided')`update company_map_notes set decided_by = ${decidedBy}, decided_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidList(tx, given.map(({ id }) => id))})`
 }
 
 // ── for a person ────────────────────────────────────────────────────────────
@@ -292,4 +294,9 @@ export async function wordsOfMap(tx: OrgTx, open: OpenSources, written: boolean)
     where x.org_id = ${tx.orgId} and x.kind in ('word', 'number') and ${written ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null and x.state = 'approved'`} and ${isVisible(tx, open, table, tx.fragment`x.needs`)}
     order by x.kind desc, x.entry_id`
   return rows.map((row) => ({ ...row }))
+}
+/** What is kept of a term, whoever may see it: the caller has asked whether the person may change the term (USE-5). */
+export async function rowOfTerm(tx: OrgTx, termId: string): Promise<{ id: string; place: string } | null> {
+  const [row] = await tx.named('company_notes.row_of_term')<{ id: string; place: string }>`select id, place from company_map_notes where org_id = ${tx.orgId} and term_id = ${termId} for update`
+  return row ? { ...row } : null
 }

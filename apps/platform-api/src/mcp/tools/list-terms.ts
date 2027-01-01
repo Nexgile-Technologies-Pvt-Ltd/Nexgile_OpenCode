@@ -6,13 +6,18 @@
  *
  * - Every client with `specs:read` has it, so a coding agent uses the team's words in code; with a token bound to a chat's
  *   turn it answers any project the person can open, as the other read tools do.
+ * - USE-5: with the company map (`cloud.company_map`) also what its words and numbers mean, and which documents and requirements of the project use each, by the rights of the person.
  * - `feature_disabled`, and not listed, while the kill switch `specs.terms` is off.
  * - Nothing of a term or a document goes into a log line or an audit entry.
  */
+import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { effectiveTerms, termKey } from '@nexgile/spec-model/terms'
 import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
+import { readHead } from '../../company-map/store.ts'
+import { entriesFor } from '../../specs/map-words/for-agents.ts'
 import { agentMeaning, listTerms, onTheMap, termMeanings, TERMS_FLAG } from '../../specs/terms.ts'
+import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
@@ -23,6 +28,10 @@ export const TERMS_OFF = "The project's list of terms is turned off for now in t
 export const termsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean =>
   deps.app.flags.isEnabled(TERMS_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 
+/** USE-5: what the company map says is for our own agent, which works for the person, and for another program with the scope of the map, unless an administrator keeps other AI tools out of it (USE-8). */
+const isOurAgent = ({ principal }: McpToolContext): boolean => principal.kind === 'oauth' && principal.clientId === SPECS_AGENT_CLIENT_ID
+const readsMap = async (tx: OrgTx, ctx: McpToolContext): Promise<boolean> => isOurAgent(ctx) || (ctx.principal.scopes.includes('company_map:read') && (await readHead(tx)).otherTools)
+
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 export const listTermsTool = defineSpecsTool('list_terms', async (deps, input, ctx) => {
@@ -30,10 +39,14 @@ export const listTermsTool = defineSpecsTool('list_terms', async (deps, input, c
   const orgs = (await organisationsOf(deps, ctx, input.organisation)).filter((o) => termsOn(deps, ctx, o.id))
   if (orgs.length === 0) throw new McpToolFailure('feature_disabled', TERMS_OFF, { flag: TERMS_FLAG })
   const found = await findOne(deps, ctx, orgs, 'list_terms', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
-  const { rows, words } = await inOrg(deps, ctx, found.org, 'list_terms', async (tx) => {
+  const { rows, words, map } = await inOrg(deps, ctx, found.org, 'list_terms', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.id })
     const asked = { isOn: deps.app.flags.isEnabled(COMPANY_MAP_FLAG, { orgId: found.org.id }), userId: ctx.principal.userId, now: deps.app.now() }
-    return { rows: await onTheMap(tx, asked, await listTerms(tx, found.hit.id)), words: input.meanings ? await termMeanings(tx, found.hit.id, asked) : null }
+    return {
+      rows: await onTheMap(tx, asked, await listTerms(tx, found.hit.id)),
+      words: input.meanings ? await termMeanings(tx, found.hit.id, asked) : null,
+      map: asked.isOn && (await readsMap(tx, ctx)) ? await entriesFor(tx, { userId: asked.userId, now: asked.now, projectId: found.hit.id, query: input.query }) : null,
+    }
   })
   const wanted = input.query === undefined ? null : termKey(input.query)
   const all = effectiveTerms(
@@ -75,8 +88,16 @@ export const listTermsTool = defineSpecsTool('list_terms', async (deps, input, c
     }
     if (shown.omitted > 0) text.push(`${shown.omitted} more words are not listed.`)
   }
+  if (map) {
+    text.push('', map.entries.length > 0 ? 'What the company map says (people approved it; nobody changes it here):' : `The company map has nothing ${wanted === null ? 'that the documents of this project use' : 'with these words'}.`)
+    for (const e of map.entries) {
+      text.push(`- **${e.title}** (\`${e.entry}\`): ${e.meaning}${e.worked ? ` ${e.worked}` : ''}${e.also.length > 0 ? ` Also said for it: ${e.also.join(', ')}.` : ''}${e.avoid.length > 0 ? ` Not to be used for it: ${e.avoid.join(', ')}.` : ''}`)
+      if (e.documents.length > 0) text.push(`  - used in ${e.documents.map((d) => `${oneLine(d.title)}${d.requirements.length > 0 ? ` (requirements ${d.requirements.join(', ')})` : ''}`).join('; ')}${e.moreDocuments > 0 ? `; and ${e.moreDocuments} more` : ''}`)
+    }
+    if (map.omitted > 0) text.push(`${map.omitted} more entries: ask with \`query\`.`)
+  }
   return {
-    result: { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, terms, omitted, ...(shown ? { words: shown } : {}) },
+    result: { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, terms, omitted, ...(shown ? { words: shown } : {}), ...(map ? { companyMap: map } : {}) },
     text: text.join('\n'),
   }
 })

@@ -212,6 +212,12 @@ export const NOT: readonly NotByCode[] = [
     routes: ['companyMap.match.look', 'companyMap.match.answer', 'companyMap.match.back'],
   },
   {
+    name: 'Whether a term of the organisation says what the company map says',
+    page: null,
+    why: 'somebody has read both meanings and answers for which one counts',
+    routes: ['specs.orgTerms.onMap'],
+  },
+  {
     name: 'Who sees which rows of a database that can be asked',
     page: 'databases',
     why: 'one wrong word opens the rows of others, so a person looks first at what somebody else would get',

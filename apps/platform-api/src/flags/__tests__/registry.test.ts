@@ -272,6 +272,10 @@ describe('the registry', () => {
       'companyMapNumbers.list': 'cloud.company_map',
       'companyMapNumbers.ofToken': 'cloud.company_map',
       'companyMapNumbers.value': 'cloud.company_map',
+      'specs.mapWords.list': 'cloud.company_map',
+      'specs.mapWords.targets': 'cloud.company_map',
+      'specs.orgTerms.onMap': 'cloud.company_map',
+      'specs.terms.onMap': 'cloud.company_map',
       'companyMapTours.keep': 'cloud.company_map',
       'companyMapTours.list': 'cloud.company_map',
       'companyMapVersions.back': 'cloud.company_map',
@@ -1095,7 +1099,7 @@ describe('the registry', () => {
       'specs.severalAnswers.again': 'specs.several_answers',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
-    const before: string[] = ['cloud.code_graph']
+    const before: string[] = ['cloud.code_graph', 'cloud.company_map']
     for (const id of SPECS_ROUTE_IDS) {
       const others = own[id] ? [own[id]].flat() : []
       expect(routes.get(id) as string[] | undefined).toEqual([...others.filter((key) => before.includes(key)), 'specs.enabled', ...others.filter((key) => !before.includes(key))])
