@@ -210,10 +210,10 @@ export class MapInMemory {
       if (given.some((one) => one.person === who.id)) blocks.push('you_did')
     }
     return {
-      ...item, content, origins: row.origins.length > 0 ? row.origins : item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return originOf({ kind, ref: ref.join(' ') }) }), more: false, names: this.namedIn(who, kind, content), open: mayWork ? row.open : [], problems, checks: row.checks,
+      ...item, content, from: null, origins: row.origins.length > 0 ? row.origins : item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return originOf({ kind, ref: ref.join(' ') }) }), more: false, names: this.namedIn(who, kind, content), open: mayWork ? row.open : [], problems, checks: row.checks,
       outdated: outdated === null ? null : { at: this.options.now(), reason: outdated }, leave: mayWork && row.leaving ? { by: this.personOf(row.leaving.by), byCode: false, at: row.leaving.at, note: row.leaving.note } : null, inCode: null,
       approved: approved && { by: this.personOf(approved.by), others: [], at: approved.at, tested: false, note: approved.note, changes: mayWork ? changesOf(approved.content, row.content) : [] },
-      proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: this.options.now(), changes: changesOf(row.content, one.content), open: [] })) : [],
+      proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: this.options.now(), from: null, changes: changesOf(row.content, one.content), open: [] })) : [],
       approvals: { needed, given: given.map((one) => ({ person: this.personOf(one.person), at: this.options.now() })) }, blocks, rejectMeans: approved ? 'back' : 'out', decides: who.approve ? 'all' : 'nothing', may: { write: who.write, approve: who.approve },
       history: row.history.slice(0, 20), olderHistory: row.history.length > 20,
     }

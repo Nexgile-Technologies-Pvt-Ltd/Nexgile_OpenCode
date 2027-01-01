@@ -90,6 +90,8 @@ const line = (max: number) => z.string().trim().max(max).refine(isOneLine, { mes
 export const CompanyMapKey = z.strictObject({ kind: Kind, id: EntryId })
 export type CompanyMapKey = z.infer<typeof CompanyMapKey>
 
+const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.string() }).nullable() })
+
 /** One entry as the list shows it. */
 export const CompanyMapItem = CompanyMapKey.extend({
   title: z.string(),
@@ -250,8 +252,10 @@ export const CompanyMapEntry = CompanyMapItem.extend({
   leave: z.strictObject({ by: StudioPerson.nullable(), /** Nobody asked: its file is not in the code any more. */ byCode: z.boolean(), at: Timestamp, note: z.string() }).nullable(),
   /** The approval that counts: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
   approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
-  /** What a program found since a person wrote or approved the entry. */
-  proposals: z.array(z.strictObject({ digest: Digest, at: Timestamp, changes: z.array(StudioMapChange).max(L.changes), open: z.array(StudioMapPoint) })),
+  /** Somebody gave this text from a project of Studio (CMP-5). `project` null: the caller cannot open it. */
+  from: FromProject.nullable(),
+  /** What a program found since a person wrote or approved the entry, or what somebody gave from another project. */
+  proposals: z.array(z.strictObject({ digest: Digest, at: Timestamp, from: FromProject.nullable(), changes: z.array(StudioMapChange).max(L.changes), open: z.array(StudioMapPoint) })),
   /** Who has approved this content so far, and how many have to. */
   approvals: z.strictObject({ needed: z.number().int().min(1).max(3), given: z.array(z.strictObject({ person: StudioPerson.nullable(), at: Timestamp })) }),
   /** Why the caller cannot approve it; empty when they can. */

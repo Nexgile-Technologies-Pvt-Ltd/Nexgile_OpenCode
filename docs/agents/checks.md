@@ -2054,7 +2054,7 @@ Of several rows that are one thing the first one counts, and the field by which 
  leading: crm
 -leads: { country: erp, account_manager: crm }
 +leads: { name: crm, country: erp, account_manager: crm }
- state: approved
+ company_map: 2027-01-04T09:00:00Z
 ```
 
 - **The check says:** "name" is in several parts, and nobody has said which one counts. Where they differ, an answer shows each value.

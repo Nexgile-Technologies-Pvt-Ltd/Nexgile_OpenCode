@@ -112,6 +112,7 @@ def thing(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Thing:
     """One thing that lies in several sources, such as the customer of the CRM and of the ERP.
 
@@ -135,7 +136,7 @@ def thing(
     value = {
         **head_of(id, "a thing", title, description),
         **written(in_=parts, leading=leading, leads=leads),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Thing(id, value, place_of_caller(), tuple(used.parts))
 
@@ -162,6 +163,7 @@ def word(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Word:
     """A word of the company: what people say, what they mean by it, and which thing or number it stands for.
 
@@ -179,6 +181,6 @@ def word(
     value = {
         **head_of(id, "a word", title, description),
         **written(also=also, avoid=avoid, language=language, stands_for=means),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Word(id, value, place_of_caller(), tuple(used.parts))

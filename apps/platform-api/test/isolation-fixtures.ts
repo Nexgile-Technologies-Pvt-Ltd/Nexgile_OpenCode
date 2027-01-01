@@ -5729,6 +5729,27 @@ function companyMapNumberFixture(request: { of: 'list' | 'number' | 'token'; bod
   }
 }
 
+/** CMP-5: a project of A with a word of its own, beside an entry that counts in the company map of A. */
+function studioCompanyMapFixture(request: { ofOrg?: true; query?: (entry: { kind: string; id: string }) => Record<string, string>; body?: (of: { entry: { kind: string; id: string }; own: { kind: string; id: string }; at: string; base: number }) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const entry = { kind: 'object', id: '' }
+      let at = ''
+      const map = await companyMapVersionFixture({ query: (name, moment) => { entry.id = name.slice('object/'.length); at = moment; return {} } }).setup!(ctx)
+      const p = await aStudioProject(ctx)
+      const own = { kind: 'word', id: `a-secret-word-of-a-project-${++n}` }
+      const content = `id: ${own.id}\ntitle: A secret word of a project ${n}\ndescription: a secret meaning of a project of A\nstate: draft\nsource: { kind: person, ref: "person:x" }\nowner: role:sales\nvalid: { from: 2026-01-01, until: null }\n`
+      const path = `/api/v1/orgs/${A(ctx)}/studio/projects/${p.projectId}/versions`
+      const saved = await ctx.world.call(ctx.members.A.editor, 'POST', path, { base: 2, message: '', files: [{ path: `ontology/words/${own.id}.yaml`, content }], deleted: [] })
+      if (saved.status >= 300) throw new Error(`a word of a project of A: ${saved.status} ${saved.text.slice(0, 300)}`)
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(!request.ofOrg && { projectId: p.projectId }) }, ...(request.query && { query: request.query(entry) }), ...(request.body && { body: request.body({ entry, own, at, base: 3 }) }),
+      })
+      return { input: make(A(ctx)), ids: [...map.ids, ...p.ids, own.id, `A secret word of a project ${n}`, 'a secret meaning of a project of A'], ...(!request.ofOrg && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** TOL-3: a call out of a service in the map of A, with a round of better texts whose one proposal is open. */
 function studioToolTextsFixture(request: { round?: true; query?: (ref: string) => Record<string, string>; body?: (source: { kind: string; ref: string }, id: string, roundId: string) => unknown } = {}): IsolationFixture {
   return {
@@ -11426,6 +11447,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.mailDesigns.statement': studioMailDesignFixture({ waits: true }),
   'studio.mailDesigns.sign': studioMailDesignFixture({ waits: true, body: ({ keyId }) => ({ revision: 1, keyId }) }),
   'studio.mailDesigns.withdraw': studioMailDesignFixture({ waits: true, body: () => ({ revision: 1 }) }),
+  'studio.companyMap.ofProject': studioCompanyMapFixture(),
+  'studio.companyMap.entries': studioCompanyMapFixture({ query: ({ id }) => ({ search: id }) }),
+  'studio.companyMap.effect': studioCompanyMapFixture({ body: ({ entry }) => ({ entries: [entry] }) }),
+  'studio.companyMap.take': studioCompanyMapFixture({ body: ({ entry, at, base }) => ({ entries: [{ ...entry, at }], base }) }),
+  'studio.companyMap.given': studioCompanyMapFixture({ body: ({ own }) => ({ entries: [own] }) }),
+  'studio.companyMap.give': studioCompanyMapFixture({ body: ({ own, base }) => ({ entries: [own], base }) }),
+  'studio.companyMap.projects': studioCompanyMapFixture({ ofOrg: true }),
   'studio.decisionTables.list': {
     setup: async (ctx) => {
       const { ids } = await studioDecisionTableFixture().setup!(ctx)

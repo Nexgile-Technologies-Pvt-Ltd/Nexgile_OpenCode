@@ -86,7 +86,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('document.class workflow.case.class', { as: v.informationClass }),
   ...all('entry.valid.until', { as: v.lastDay }),
-  ...all('test.at', { as: v.moment }),
+  // since when the text counts in the company map, which is the version that it is a copy of
+  ...all('test.at object.company_map link.company_map map_thing.company_map map_word.company_map number.company_map', { as: v.moment }),
   ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),

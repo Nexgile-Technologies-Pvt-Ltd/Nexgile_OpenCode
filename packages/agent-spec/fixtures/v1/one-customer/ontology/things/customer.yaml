@@ -10,6 +10,7 @@ in:
   support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
 leading: crm
 leads: { name: crm, country: erp, account_manager: crm }
+company_map: 2027-01-04T09:00:00Z
 state: approved
 source: { kind: person, ref: The head of sales, quote: The CRM says who our customers are. }
 owner: role:sales-head

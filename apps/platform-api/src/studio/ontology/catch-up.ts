@@ -107,9 +107,9 @@ function fromFile(row: MapRow | undefined, { kind, content, state }: Pick<EntryI
     return { ...rest, ...says, entry: { ...entry, writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
   }
   if (same && row.inPackage && saysApproved === says.saysApproved) {
-    // the same words are a copy of another version of the library now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again.
+    // the same words are a copy of another version of the library or of the company map now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again.
     // A variant without an owner of its own belongs to whoever its rule belongs to now
-    return content.version === row.entry.content.version && content.owner === row.entry.content.owner && content.owner_of_rule === row.entry.content.owner_of_rule ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
+    return content.version === row.entry.content.version && content.company_map === row.entry.content.company_map && content.owner === row.entry.content.owner && content.owner_of_rule === row.entry.content.owner_of_rule ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
   }
   const read = readFrom(row.entry, content, says.saysApproved === true, by, when)
   const entry = same ? { ...read, content } : read

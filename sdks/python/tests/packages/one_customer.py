@@ -24,6 +24,7 @@ from nexgile_adk import (
 
 SALES, FINANCE = role("sales-head"), role("finance-head")
 SINCE = "2027-01-01"
+COUNTED = "2027-01-04T09:00:00Z"
 EVERYBODY = [rows(role("sales-de"), lambda c: c.row.country == "DE"), all_rows(role("finance-lead"))]
 SHOW: list[data.ColumnRight] = ["show"]
 JOIN: list[data.ColumnRight] = ["show", "join"]
@@ -104,6 +105,7 @@ client = business_object(
     source=source("database", "support", place="support.clients"),
     owner=SALES,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 invoice = business_object(
     "invoice",
@@ -271,6 +273,7 @@ customer = things.thing(
     owner=SALES,
     valid_from=SINCE,
     approved=APPROVED,
+    company_map=COUNTED,
 )
 line_of_order = things.thing(
     "order-line",
@@ -316,6 +319,7 @@ turnover = number(
     source=source("person", "The head of finance"),
     owner=FINANCE,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 credit_given = number(
     "credit-given",
@@ -382,6 +386,7 @@ invoice_customer = link(
     source=source("database", "erp", place="dbo.INVOICES.CUSTNO"),
     owner=SALES,
     valid_from=SINCE,
+    company_map=COUNTED,
 )
 invoice_order_line = link(
     "invoice-order-line",
@@ -432,6 +437,7 @@ words = [
         owner=SALES,
         valid_from=SINCE,
         approved=APPROVED,
+        company_map=COUNTED,
     ),
     things.word(
         "key-account",

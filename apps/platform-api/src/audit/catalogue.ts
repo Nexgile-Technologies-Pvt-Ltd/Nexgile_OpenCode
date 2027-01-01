@@ -10090,8 +10090,8 @@ export const AUDIT_ACTIONS = {
   },
   'studio.release.published': {
     targetType: 'studio_project',
-    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, fileDigest: ReleaseDigest, fingerprint: ReleaseDigest, forTests: z.boolean(), againOf: Uuid.optional() }),
-    description: 'A person signed a release and published it: the connected Runtimes hear of it, and its file can be taken. `againOf`: the published release with the same files whose place this signature takes. `fingerprint`: the SHA-256 of the public key, which stands beside the signature.',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, fileDigest: ReleaseDigest, fingerprint: ReleaseDigest, forTests: z.boolean(), againOf: Uuid.optional(), companyMap: IsoTime.optional() }),
+    description: 'A person signed a release and published it: the connected Runtimes hear of it, and its file can be taken. `companyMap`: the version of the company map with which it was made, by its moment, when it has entries of it. `againOf`: the published release with the same files whose place this signature takes. `fingerprint`: the SHA-256 of the public key, which stands beside the signature.',
     sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', digest: SAMPLE_RELEASE_DIGEST, fileDigest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST, forTests: false },
   },
   'studio.release.taken_back': {
@@ -10742,6 +10742,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person took a decision table of the library into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `conflicts`: what became of the changes that the project had made in its copy.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, conflicts: 'none' },
   },
+  'studio.company_map.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count, map: IsoTime, entries: z.array(CompanyEntryName).max(100), new: Count, newer: Count, joined: Count, same: Count, connections: z.array(z.string().max(64)).max(100) }),
+    description: 'A person took entries of the company map into a project, or their newer texts (`entries`, at most 100 of them). `version`: that of the project. `map`: the moment of the version of the map. How many are new there, have the newer text, were joined with changes of the project, or stay as they are. `connections`: those that were written into connections.yaml.',
+    sample: { version: 9, map: '2027-01-02T09:30:00.000Z', entries: ['number/turnover', 'object/order'], new: 1, newer: 1, joined: 0, same: 0, connections: ['erp'] },
+  },
   'studio.decision_table.deleted': {
     targetType: 'studio_decision_table',
     details: z.strictObject({ projects: Count }),
@@ -11108,6 +11114,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from: ProgramOfMap, added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),
     description: 'A person or a program put drafts into the company map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. None of them counts before a person approves it.',
     sample: { from: 'dbt', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
+  },
+  'company_map.given': {
+    targetType: 'organization',
+    details: z.strictObject({ projectId: Uuid, entries: z.array(CompanyEntryName).max(100), added: Count, proposed: Count, unchanged: Count }),
+    description: 'A person gave entries of a Studio project to the company map (`entries`, at most 100 of them): how many are new drafts there, wait beside what the map says already, or say the same. None of them counts before another person approves it.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', entries: ['number/discount', 'object/order'], added: 1, proposed: 1, unchanged: 0 },
   },
   'company_map.note_decided': {
     targetType: 'organization',

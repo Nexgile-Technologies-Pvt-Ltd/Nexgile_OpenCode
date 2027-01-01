@@ -740,7 +740,7 @@ name that the object gives for it, and a value is handed over beside the query.
 `packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `patterns.ts` finds the examples that fit a question and the one that a query follows, `checkQuestion` holds a query against it and gives a tree
 without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
 nine databases from this tree. For MongoDB `writePipeline` beside it writes the steps, `guard.ts` has the lists of what may stand in them, and `way.ts` says in words how an answer was found.
-`packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
+`packages/agent-ontology/src/questions/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
 `packages/agent-runtime/src/ontology-checks/__tests__` hold the others against it on every database. `packages/agent-spec/src/own-tables` reads what
 people have written into the cells of a sheet, finds the lists in a file of JSON (`json.ts`), and holds the file of a package against its business object.
 `apps/agent-runtime/src/table-desk` and `apps/agent-console/src/asking` are the page of the Console.

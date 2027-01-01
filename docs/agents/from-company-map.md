@@ -1,0 +1,126 @@
+# A project and the company map
+
+An agent for refunds and a chat in Cowork must count the same way. So what the company means by "turnover" is written once, in the
+[company map](../cloud/company-map.md), and a project of Studio takes it from there: **things, objects, links, numbers and words**. What a project
+worked out itself can go the other way, as a proposal that somebody approves in the map.
+
+A project takes a **copy**. Its workflows, its tests and its releases need nothing from outside, as with the
+[library of decision tables](decision-tables.md#the-library-of-the-organisation), and nothing in it changes by itself. All of this is behind the
+switch `cloud.company_map`.
+
+## Take from the company map
+
+What is taken becomes a file of the project, with one line more that says which text of the map it is:
+
+```yaml
+id: turnover
+title: Turnover
+object: invoice
+formula: sum(net_amount)
+unit: EUR
+company_map: 2027-01-04T09:00:00Z
+state: draft
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+```
+
+`company_map` is the moment from which on this text counts in the map. Studio writes it, and nobody has to. It says nothing about what the entry
+does, so it changes no approval, and the Runtime does not look at it.
+
+- **What belongs to it comes along.** A number brings its object, or its thing with the objects in which the thing lies. Before you take anything you
+  see the whole list, and why each one is there. An entry names others only when all of them are in the project, so none of them can be left out.
+- **A source of the map becomes a connection of the project.** When the project has a connection for it already, that one is used. If not, you say how
+  the connection is called. Taking never writes a password or an address: whoever runs the project enters them in the Runtime.
+- **Who may see which rows** is a rule of the project. A table that lets everybody see everything in the map comes with a rule for the people that you
+  choose, so a release does not open it for more people than you meant.
+- **It is a draft in the project.** Somebody who answers for the map of the project approves it there, as every other entry ([who decides](#who-may-do-what)).
+- **Nothing is taken that you did not see.** When somebody approves another text while you look, Studio says so and shows the new one (409 `newer_map`).
+
+**An entry of the project has the same id already.** Then you see both beside each other, and say which one holds, for each place where they
+differ. Nothing is replaced before that.
+
+When a project starts, or connects a database that the company map knows, Studio offers what the map has about it.
+
+## A newer version is there
+
+When somebody approves another text in the map, the projects that have a copy of it see that it is there. None of them changes.
+
+- **What is different**, in words: "the formula of Turnover".
+- **Which tests would give another result.** Studio works out every test of the project that asks for one of the numbers, over the rows that are in the
+  test, once with the text of now and once with the newer one. No model and no source is asked. A test that it cannot work out is named as one that
+  you have to look at yourself.
+- **What the [check](checks.md) would find** that it does not find now.
+
+**Take version 32** brings the newer texts in, as one new version of the project.
+
+- What the project changed in its copy and what the map changed both hold, when they are at different places.
+- When both changed the same place, you say what holds: what the project says, or what the map says. Until you did, nothing is taken.
+- What only the project says stays in it: who is responsible there, from when it is valid, and its rule about rows.
+
+**An entry was taken out of the map.** The project goes on with its copy and says so. Nothing is taken out of the project.
+
+**A branch** has its own copies, and can be older than its project. It says what it has, and brings a newer text in like every other change.
+
+## Give to the company map
+
+An entry that a project wrote itself, or a copy that it changed, can be given to the map.
+
+- **The map does not have it yet:** it becomes a draft there.
+- **The map has it and says something else:** it becomes a proposal beside the text that counts. Two projects that say different things about the same
+  word stand beside each other, each with the project it comes from. Somebody who may approve in the map chooses.
+- **What it names goes along** when the map does not have it, and a table says which source of the map it lies in. Without that the map would not know
+  whom to ask for the right to see it.
+
+Nothing counts in the map before somebody there approves it. **Whoever wrote it in the project cannot be the one who approves it in the map**, and
+neither can whoever gave it: for the map they are its writers. A later press gives the newer text in place of the older proposal of the same project.
+
+Rows, results of tests and documents never go along. A quotation from a document stays in the project, because the people of the map may not be allowed
+to read the document.
+
+## Who may do what
+
+| What | Needs in the project | Needs in the company map |
+| --- | --- | --- |
+| See what the project has of the map, and what is newer | look | look |
+| Take, or take a newer version | change the package | look |
+| Give an entry | look | write |
+| Approve it in the project | approve entries there | nothing |
+| Approve it in the map | nothing | approve, and not have written it |
+
+The right of one side opens nothing on the other. Whoever approves in the company map approves nothing in a project by that, and the other way round.
+
+Nobody takes an entry about a source that they may not ask, and it is not named to them. When a copy of the project is about such a source, they see
+what the file of the project says, as everybody who may open the project, and not whether the map has a newer text. Before you take something about a
+source that others of the project may not ask, Studio says how many of them would read its description then.
+
+Only people do this: a [token for Studio](studio-for-programs.md) gets 401 `session_only`. What a token may see of the map is another question.
+
+## Releases
+
+A [release](studio-releases.md) says with which version of the company map it was made: the last one, when somebody asked for the release, in which
+everything counted that the release has of the map. The audit log has the same (`studio.release.published`, `companyMap`). When the map goes on
+afterwards, the release still says what it was. It works with the company map switched off too.
+
+On the map's page **Versions**, and on the page of each entry, people see which projects have a copy and of which version. Projects that somebody may not
+open are neither named nor counted for them.
+
+## The routes
+
+All of them are behind `studio.enabled` and `cloud.company_map`, and for people only. The schemas are in
+`packages/platform-client/src/schemas/studio-company-map.ts`, the service is in `apps/platform-api/src/studio/company-map`, and what two texts have in
+common is in `packages/agent-spec/src/library`, beside the one of the decision tables.
+
+| Route | What it is for |
+| --- | --- |
+| `GET …/studio/projects/:projectId/company-map` | The copies of the project and how each stands beside the map, its own entries, and what the map has about its sources |
+| `GET …/company-map/entries` | Search what can be taken |
+| `POST …/company-map/effect` | What would change by taking these, or every newer text. Writes nothing |
+| `POST …/company-map/take` | Take them: one new version of the project |
+| `POST …/company-map/given` | What the map would get. Writes nothing |
+| `POST …/company-map/give` | Give them |
+| `GET …/studio/company-map/projects` | The projects with a copy that the caller may open, for the page of the map |
+
+`take` and `give` say what they were asked with: the version of the project, and for `take` the moment of each text. 409 says what is different now:
+`newer_version` (somebody saved the project), `newer_map` (another text counts by now), `same_place_changed` (somebody has to decide), `broken_file`
+(nobody can read one of the files) or `not_given` (the map would not get one of them, and then it gets none).

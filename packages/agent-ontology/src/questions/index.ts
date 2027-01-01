@@ -1,4 +1,5 @@
 /** What the tables of a company mean (DAT-4, docs/agents/questions.md), as queries: which rows a condition takes, and what a number is worked out from. */
+export { answerOf, type AnswerAmong, type AnswerAsker, type AnswerTable, type AnswerValue } from './answer.ts'
 export { shiftsOf, type Clocks } from './clock.ts'
 export { by, exactOf, isAsWritten, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 export { writeNumberPipeline, type NumberPipeline } from './number-pipeline.ts'

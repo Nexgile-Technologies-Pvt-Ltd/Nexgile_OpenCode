@@ -117,6 +117,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/studio-improving-looks.integration.ts': 197,
   'apps/agent-runtime/src/__tests__/sharepoint-killed.integration.ts': 196,
   'apps/agent-runtime/src/__tests__/alerts-killed.integration.ts': 192,
+  'apps/platform-api/src/studio/company-map/__tests__/map-killed.integration.ts': 192,
   'apps/agent-runtime/src/__tests__/event-addresses-killed.integration.ts': 192,
   'apps/agent-runtime/src/__tests__/data-troubles.integration.ts': 189,
   'apps/agent-runtime/src/__tests__/work-systems-killed.integration.ts': 187,

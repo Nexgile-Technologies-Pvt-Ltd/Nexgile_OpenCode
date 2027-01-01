@@ -25,6 +25,11 @@ export type CompanyEntry = Omit<MapEntry, 'kind'> & { kind: CompanyMapKind }
 export const asEntry = (entry: CompanyEntry): MapEntry => entry as MapEntry
 export const fromEntry = (entry: MapEntry): CompanyEntry => entry as CompanyEntry
 
+export interface GivenFrom {
+  project: string
+  writers: readonly string[]
+}
+
 /** Everything about an entry beside its content. */
 type About = Omit<MapEntry, 'kind' | 'content' | 'state'> & {
   /** Set while the entry is out: who took it out and when, and what a machine found there since. */
@@ -37,6 +42,9 @@ type About = Omit<MapEntry, 'kind' | 'content' | 'state'> & {
   approvers?: string[]
   /** Who put in each find that waits beside the entry, by its digest. */
   putBy?: Record<string, string>
+  /** From which project of Studio somebody gave it, and everybody who wrote it there: the entry itself, and by its digest each find that waits beside it (CMP-5). */
+  from?: GivenFrom
+  given?: Record<string, GivenFrom>
   /** Somebody wants it out of the map, and nobody has decided yet. `by`: their id, and null when its file is not in the code any more. */
   leaving?: { by: string | null; at: string; note: string }
   /** What the code of the organisation said about it last (files/kept.ts). */
@@ -46,7 +54,7 @@ type About = Omit<MapEntry, 'kind' | 'content' | 'state'> & {
 export type InCode = { at: string; content: EntryContent; digest: string; waits: string } | { at: string; gone: true }
 
 /** An entry as it is written now. `entry.state` is what it was before when the entry is out. */
-export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' | 'approvers' | 'putBy' | 'leaving' | 'inCode'> {
+export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' | 'approvers' | 'putBy' | 'from' | 'given' | 'leaving' | 'inCode'> {
   entry: CompanyEntry
   area: string | null
   revision: number
@@ -194,11 +202,11 @@ interface EntryRow {
 }
 
 function fromRow({ kind, state, content, about, ...row }: EntryRow): MapRow {
-  const { removed, documents, writers, approvers, putBy, leaving, inCode, ...rest } = JSON.parse(about) as About
+  const { removed, documents, writers, approvers, putBy, from, given, leaving, inCode, ...rest } = JSON.parse(about) as About
   const before = rest.approved === undefined ? 'draft' : rest.outdated === undefined ? 'approved' : 'outdated'
   return {
     ...row, entry: { kind, content: JSON.parse(content) as EntryContent, state: state === 'removed' ? before : state, ...rest },
-    ...(removed && { removed }), ...(documents && { documents }), ...(writers && { writers }), ...(approvers && { approvers }), ...(putBy && { putBy }), ...(leaving && { leaving }), ...(inCode && { inCode }),
+    ...(removed && { removed }), ...(documents && { documents }), ...(writers && { writers }), ...(approvers && { approvers }), ...(putBy && { putBy }), ...(from && { from }), ...(given && { given }), ...(leaving && { leaving }), ...(inCode && { inCode }),
   }
 }
 
@@ -329,11 +337,15 @@ export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsF
 const PART = 200
 const inParts = <T>(rows: readonly T[]): T[][] => Array.from({ length: Math.ceil(rows.length / PART) }, (_, part) => rows.slice(part * PART, (part + 1) * PART))
 
-function aboutText({ entry, removed, documents, writers, approvers, putBy, leaving, inCode }: NewRow): string {
+function aboutText({ entry, removed, documents, writers, approvers, putBy, from, given, leaving, inCode }: NewRow): string {
   const { kind: _kind, content: _content, state: _state, ...rest } = entry
-  const waiting = Object.entries(putBy ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
+  const waits = <T>(by: Record<string, T> | undefined): Record<string, T> | null => {
+    const waiting = Object.entries(by ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
+    return waiting.length > 0 ? Object.fromEntries(waiting) : null
+  }
+  const [put, projects] = [waits(putBy), waits(given)]
   return JSON.stringify({
-    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(writers && writers.length > 0 && { writers: [...new Set(writers)] }), ...(approvers && approvers.length > 0 && { approvers }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }), ...(leaving && !removed && { leaving }), ...(inCode && { inCode }),
+    ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(writers && writers.length > 0 && { writers: [...new Set(writers)] }), ...(approvers && approvers.length > 0 && { approvers }), ...(put && { putBy: put }), ...(from && { from }), ...(projects && { given: projects }), ...(leaving && !removed && { leaving }), ...(inCode && { inCode }),
   } satisfies About)
 }
 
@@ -568,6 +580,24 @@ const isNotStopped = (tx: OrgTx, version: number): SqlFragment => tx.fragment`no
     select 1 from company_map_texts ended where ended.org_id = t.org_id and ended.kind = t.kind and ended.entry_id = t.entry_id and ended.to_version > ${version}
       and not exists (select 1 from company_map_texts next where next.org_id = t.org_id and next.kind = t.kind and next.entry_id = t.entry_id and next.from_version >= ended.to_version)
       and not exists (select 1 from company_map_texts said where said.org_id = t.org_id and said.from_version = ended.to_version and said.state = 'approved'))`
+
+/** A text that counted from a moment on, and until which version. Null: it still does. */
+export interface TextFrom {
+  key: CompanyMapKey
+  /** Null: it is not for this person. */
+  text: TextRow | null
+  until: number | null
+}
+/** The texts that began to count at these moments, as the copies of a project name them (CMP-5). One of another map, or of a moment at which nothing began, is not among them. */
+export async function textsFrom(tx: OrgTx, open: OpenSources, asked: ReadonlyArray<CompanyMapKey & { at: string }>): Promise<TextFrom[]> {
+  if (asked.length === 0) return []
+  const rows = await tx.named('company_map.texts_from')<TextDbRow & { id: string; until: number | null; isSeen: boolean }>`
+    select t.entry_id as id, t.to_version as until, ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)} as "isSeen", ${textsWith(tx)}
+      join company_map_versions v on v.org_id = t.org_id and v.version = t.from_version
+      join jsonb_array_elements((${{ asked }}::jsonb)->'asked') a on a->>'kind' = t.kind and a->>'id' = t.entry_id and (a->>'at')::timestamptz = v.made_at
+    where t.org_id = ${tx.orgId} order by t.kind, t.entry_id`
+  return rows.map(({ id, until, isSeen, ...row }) => ({ key: { kind: row.kind, id }, until, text: isSeen ? fromText(row) : null }))
+}
 
 const dayIn = (valid: unknown, side: 'from' | 'until'): string | null => {
   const day = isGroup(valid) ? valid[side] : null

@@ -5,7 +5,7 @@
  * It holds no data, and it says nothing about a single customer: only how to find out that two rows are the same one.
  */
 import { z } from 'zod'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { KEY_RULE_FIELDS, keyReadingFields, keyReadingProblems } from './key-rules.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, IdSchema } from './text.ts'
@@ -63,6 +63,7 @@ export const MapThingSchema = z
       .record(FieldNameSchema, IdSchema)
       .describe('Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so.')
       .optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((thing, ctx) => {

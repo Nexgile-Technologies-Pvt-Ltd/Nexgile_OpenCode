@@ -18,6 +18,7 @@ import { keepSingles, putSingle, readSingles, settingsOf, type FoundSettings, ty
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
+import { mapEffect, takeFromMap, type MapEffect, type MapEffectTask, type TakenFromMap, type TakeFromMapTask } from '../company-map/reading.ts'
 import { readLight } from './light.ts'
 
 export type Texts = Array<[path: string, content: string]>
@@ -62,6 +63,9 @@ export type ReadingTask =
   | ({ task: 'takeTable' } & TakeTableTask)
   /** What a version of such a table would change in a project. */
   | ({ task: 'tableEffect' } & TableEffectTask)
+  /** The files of a project with entries of the company map (CMP-5), and what they would change there. */
+  | ({ task: 'takeFromMap' } & TakeFromMapTask)
+  | ({ task: 'mapEffect' } & MapEffectTask)
   /** What stands at some places of files, what can be a value of a step, and files with other values at such places (BLD-9). */
   | ({ task: 'singles' } & SinglesTask)
   | ({ task: 'settings' } & SettingsTask)
@@ -121,10 +125,14 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                                   ? Differences
                                   : T extends { task: 'said' }
                                     ? Array<Array<Single | undefined>>
-                                    : Compared
+                                    : T extends { task: 'takeFromMap' }
+                                      ? TakenFromMap
+                                      : T extends { task: 'mapEffect' }
+                                        ? Promise<MapEffect>
+                                        : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> | TakenFromMap | Promise<MapEffect> {
   switch (task.task) {
     case 'problems':
     case 'values':
@@ -178,5 +186,9 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return differencesOf(task)
     case 'said':
       return saidIn(task)
+    case 'takeFromMap':
+      return takeFromMap(task)
+    case 'mapEffect':
+      return mapEffect(task)
   }
 }

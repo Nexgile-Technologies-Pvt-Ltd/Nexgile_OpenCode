@@ -11,6 +11,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
+import { viewerOf } from '../../company-map/viewer.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { studioEnv } from '../env.ts'
 import { judgesPrograms } from '../judges/on.ts'
@@ -51,7 +52,7 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
     'studio.releases.page': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => pageOf(env, orgScope(ctx).tx, who(ctx), params.projectId) },
     'studio.releases.list': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params, query }) => releasesOf(orgScope(ctx).tx, params.projectId, query.before ?? null, query.limit) },
     'studio.releases.ask': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => askFor(env, orgScope(ctx).tx, who(ctx), params.projectId, body) },
-    'studio.releases.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => detailsOf(env, orgScope(ctx).tx, who(ctx), params.projectId, params.releaseId) },
+    'studio.releases.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => detailsOf(env, orgScope(ctx).tx, who(ctx), viewerOf(ctx), params.projectId, params.releaseId) },
     'studio.releases.signAgain': {
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { params, body }) {

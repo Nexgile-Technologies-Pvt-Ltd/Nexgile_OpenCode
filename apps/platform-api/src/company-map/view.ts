@@ -20,7 +20,8 @@ import { asNodes, columnsIn, isGroup, nameOf, namesIn, ownNeeds } from './needs.
 import { isHidden, withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
-import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
+import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type GivenFrom, type MapHead, type MapRow, type TextRow } from './store.ts'
+import { PLACES } from './versions/places.ts'
 import type { VersionAt } from './versions/store.ts'
 
 /** Somebody who looks at the map, and what has to be known about the map for it. */
@@ -146,6 +147,18 @@ export async function openOnes<T extends { content: EntryContent }>(tx: OrgTx, o
   return texts.filter((one) => isOpen(open, ownNeeds(kind, one.content)) && !names.get(one)!.some((key) => closed.has(nameOf(key))))
 }
 
+/** From which projects of Studio these were given, each with its name for whoever may open it. That it was one is said to everybody who sees the draft. */
+async function projectsOf(tx: OrgTx, viewer: Viewer, given: ReadonlyArray<GivenFrom | undefined>): Promise<(one: GivenFrom | undefined) => CompanyMapEntry['from']> {
+  const ids = [...new Set(given.flatMap((one) => one?.project ?? []))]
+  const { userId } = viewer
+  const seen = ids.length === 0 || userId === null ? new Map<string, never>() : await PLACES.studio!.seen(tx, { ...viewer, userId }, ids)
+  return (one) => {
+    if (!one) return null
+    const place = seen.get(one.project)
+    return { project: place ? { id: one.project, title: place.title } : null }
+  }
+}
+
 /** An entry as it is written now. */
 async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row: MapRow): Promise<CompanyMapEntry> {
   const { viewer, open } = looking
@@ -161,6 +174,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const problems = more ? [] : await problemsOf(tx, open, entry)
   const given = entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, key, row.digest, row.countsFrom) : []
   const proposals = await openOnes(tx, open, key.kind, entry.proposals ?? [])
+  const fromProject = await projectsOf(tx, viewer, [row.from, ...proposals.map(({ digest }) => row.given?.[digest])])
   const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, isCut)
   const nameFor = await namesOfPeople(tx, [...(row.approvers ?? []), row.leaving?.by ?? null])
   const { rows, known } = await readNamed(tx, key.kind, content, open)
@@ -181,7 +195,8 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
           changes: changesJson(diffContents(shown(before!.content), shown(content))),
         }
       : null,
-    proposals: proposals.map((one) => ({ digest: one.digest, at: one.at, changes: changesJson(diffContents(shown(entry.content), shown(proposedContent(one, entry.content)))), open: pointsJson(one.open) })),
+    from: fromProject(row.from),
+    proposals: proposals.map((one) => ({ digest: one.digest, at: one.at, from: fromProject(row.given?.[one.digest]), changes: changesJson(diffContents(shown(entry.content), shown(proposedContent(one, entry.content)))), open: pointsJson(one.open) })),
     approvals: { needed: neededHere(entry, looking), given: given.map(({ personId, name, at }) => ({ person: { id: personId, name }, at: at.toISOString() })) },
     blocks: blocksOf(row, looking, { problems, ownerPerson, given, more }), rejectMeans: rejectMeans(row), decides: mayApprove(viewer) ? 'all' : 'nothing',
     may: { write: mayWrite(viewer) && !more, approve: mayApprove(viewer) && !more },
@@ -208,7 +223,7 @@ async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: T
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),
     open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null, leaving: false, inCode: null, leave: null,
     approved: { by: nameFor(approverOf(text.approved)), others: text.approvers.filter((id) => id !== approverOf(text.approved)).map(nameFor), at: text.approved.at, tested: text.approved.tested, note: more ? null : text.approved.note ?? null, changes: [] },
-    proposals: [], approvals: { needed: 1, given: [] }, blocks: [...(mayApprove(viewer) ? [] : ['no_right' as const]), ...(isWriter ? ['more' as const] : ['nothing_to_approve' as const])], rejectMeans: 'out', decides: 'nothing',
+    from: null, proposals: [], approvals: { needed: 1, given: [] }, blocks: [...(mayApprove(viewer) ? [] : ['no_right' as const]), ...(isWriter ? ['more' as const] : ['nothing_to_approve' as const])], rejectMeans: 'out', decides: 'nothing',
     may: { write: false, approve: false }, history, olderHistory,
   }
 }

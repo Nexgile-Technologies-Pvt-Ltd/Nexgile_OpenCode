@@ -12,6 +12,7 @@ import type { PartSays } from '../agents/parts.ts'
 import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
+import type { MapEffect, MapEffectTask, TakenFromMap, TakeFromMapTask } from '../company-map/reading.ts'
 import type { FoundEffect, ShelvedTable, ShelveTableTask, TableEffectTask, TakenTable, TakeTableTask } from '../decision-tables/reading.ts'
 import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
 import type { KeepApprovalsTask } from '../programs/keep-approvals.ts'
@@ -84,6 +85,9 @@ export interface PackageReading {
   takeTable(task: TakeTableTask): Promise<TakenTable | null>
   /** What that would change there. */
   tableEffect(task: TableEffectTask): Promise<FoundEffect | null>
+  /** The files of a project with entries of the company map (CMP-5), and what they would change there. Null when that takes too long. */
+  takeFromMap(task: TakeFromMapTask): Promise<TakenFromMap | null>
+  mapEffect(task: MapEffectTask): Promise<MapEffect | null>
   /** What stands at these places of each file (BLD-9). Null: there is no single value, or the file takes too long. */
   singles(task: SinglesTask): Promise<SingleSaid[][]>
   /** What can be a value of a step. Null when the package is too large for it. */
@@ -209,6 +213,9 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
     takeTable: (task) => run({ task: 'takeTable', ...task }, task.newest.length + (task.here?.length ?? 0) + (task.old?.length ?? 0)),
     // the check of a whole package, two times
     tableEffect: (task) => run({ task: 'tableEffect', ...task }, READ_AT_ONCE + 1, 'process'),
+    takeFromMap: (task) => run({ task: 'takeFromMap', ...task }, size(task.files) + task.entries.length * 2_000, 'process'),
+    // never on the thread of the service: it checks the whole package two times, and works numbers out
+    mapEffect: async (task) => await run({ task: 'mapEffect', ...task }, READ_AT_ONCE + 1, 'process'),
     async singles({ files }) {
       const said: SingleSaid[][] = []
       // each file for itself: one that takes too long is not the end of the others

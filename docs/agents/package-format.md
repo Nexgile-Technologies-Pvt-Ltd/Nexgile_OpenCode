@@ -1481,6 +1481,7 @@ valid: { from: 2027-01-01, until: null }
 | `questions.rows[].where` |  | text | The rows that this role sees: region == "DE", or sales_person == ${person.email}. A name without quotes is a field of this object. |
 | `questions.rows[].all` |  | `true` | This role sees every row. |
 | `questions.time_zone` |  | text | By which clock a day begins, for columns that hold a time: "Europe/Berlin". UTC when nothing stands here. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -1530,6 +1531,7 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -1572,6 +1574,7 @@ in:
   support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
 leading: crm
 leads: { name: crm, country: erp, account_manager: crm }
+company_map: 2027-01-04T09:00:00Z
 state: approved
 source: { kind: person, ref: The head of sales, quote: The CRM says who our customers are. }
 owner: role:sales-head
@@ -1595,6 +1598,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
 | `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
 | `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -1662,6 +1666,7 @@ also: [client, buyer]
 avoid: [account, debtor]
 language: en
 stands_for: { thing: customer }
+company_map: 2027-01-04T09:00:00Z
 state: approved
 source: { kind: person, ref: The head of sales }
 owner: role:sales-head
@@ -1683,6 +1688,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `stands_for` |  | fields | What of the map it stands for. Without it the word only has a meaning. |
 | `stands_for.thing` |  | text | A thing: a file in ontology/things/. |
 | `stands_for.number` |  | text | A number: a file in ontology/numbers/. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -2336,6 +2342,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `known.to` |  | day | The last day. |
 | `known.where` |  | text | Only these rows, beside the days: region == "DE". |
 | `known.is` | yes | text | The right answer, in quotes: "4812330.10". |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 

@@ -100,7 +100,8 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
   return entries.filter(({ missing, content }) => missing.length === 0 && typeof content.questions === 'object' && content.questions !== null).length
 }
 
-function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries'> {
+/** The same out of entries that somebody has read already. */
+export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
   // nothing is answered out of an entry that names something which does not count
   const good = entries.filter(({ missing }) => missing.length === 0)

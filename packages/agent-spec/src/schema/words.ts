@@ -3,7 +3,7 @@
  * The title is the word.
  */
 import { z } from 'zod'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { otherWords, sameWord } from './questions.ts'
 import { DescriptionSchema, IdSchema } from './text.ts'
 
@@ -27,6 +27,7 @@ export const MapWordSchema = z
       })
       .describe('What of the map it stands for. Without it the word only has a meaning.')
       .optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((word, ctx) => {

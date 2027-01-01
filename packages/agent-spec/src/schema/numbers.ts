@@ -3,7 +3,7 @@
  * and one answer that is known to be right.
  */
 import { z } from 'zod'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { RUNS_ALWAYS, sayMissing } from './problems.ts'
 import { KnownAnswerSchema, otherWords } from './questions.ts'
@@ -42,6 +42,7 @@ export const NumberSchema = z
       })
       .describe('One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare.')
       .optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((value, ctx) => {

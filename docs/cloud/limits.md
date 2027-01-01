@@ -2547,6 +2547,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.classes.measure` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/measure) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
 | `studio.classes.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/measure/:id/stop) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
 | `studio.classes.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.companyMap.effect` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/company-map/effect) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
+| `studio.companyMap.entries` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/company-map/entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
+| `studio.companyMap.give` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/company-map/give) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
+| `studio.companyMap.given` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/company-map/given) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
+| `studio.companyMap.ofProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/company-map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
+| `studio.companyMap.projects` (GET /api/v1/orgs/:orgId/studio/company-map/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
+| `studio.companyMap.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/company-map/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-5 |
 | `studio.contentRules.addExample` (POST /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.approve` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/approve) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -4987,6 +4994,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Measurements of the scores of a step that are kept | step | 20 | — | the oldest measurement goes | FLW-6 |
 | Decision tables in the library | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_decision_tables`) | FLW-4 |
 | Versions of a decision table that are kept | table | 50 | — | the oldest one goes, but not the one that projects can take, and none that a project has | FLW-4 |
+| Entries that a project takes from the company map or gives to it in one step, without those that come along | request | 1,000 | — | 400 `validation_failed` | CMP-5 |
+| Places that both the project and the company map changed, about which a person decides in one step | request | 2,000 | — | 400 `validation_failed` | CMP-5 |
 | Designs of emails | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_mail_designs`) | STP-3 |
 | Versions of a design of emails that are kept | design | 50 | — | the oldest one goes | STP-3 |
 | Pages that may stand in front of the page for people outside | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_mail_fronts`) | STP-3 |

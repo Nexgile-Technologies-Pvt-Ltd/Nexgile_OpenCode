@@ -62,7 +62,7 @@ On the page both values of the first changed number are asked for by themselves,
 | Where | What is in the list | Who sees it there |
 | --- | --- | --- |
 | The map itself | another entry that names it | as in the map |
-| Studio | a project that took it over | whoever may open the project |
+| Studio | a project that has a [copy](../agents/from-company-map.md) of it | whoever may open the project |
 | Cowork | a kept answer, and an answer that somebody gets by the clock | whoever may ask the database; a schedule only its own person |
 | Specs | an automation, a term, a document that names it | whoever may open the project |
 | Other programs | a token that asked for it | its own person; of a service whoever looks after the tokens |
@@ -70,6 +70,8 @@ On the page both values of the first changed number are asked for by themselves,
 Goals, watches and requirements follow with the tasks that connect them to the map (#2470, #2469).
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
+
+**A project of Studio is a copy of one version**: the last one in which everything counted that it has of the map. It is behind when the map has a newer text of one of its copies. Which project has which copy stands in the files of the project and is written down with each save, so it is right as well for a project that came from a repository or a file. A branch is no place of its own: its project is, once it has the change.
 
 **Places that somebody may not see are "others"**, without a name. How many there are is told only to people who may write in the map. To everybody else a "1" beside a place that they know of would say which one it is. To a token all places outside of the map are others, whoever it works for: the right to read the map does not open the names of projects, answers and documents.
 

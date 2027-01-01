@@ -128,7 +128,7 @@ test('each read for somebody asks what they may see', () => {
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeUse'])
+  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'lastOfCopies', 'momentsOf', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeCopies', 'writeUse'])
 })
 
 test('files come in as drafts by whoever may write, and nothing in them is a decision', () => {
@@ -157,10 +157,17 @@ const READERS: Record<string, string> = {
   'mcp/company-map/ask.ts': 'no place: a question of another AI tool, and the entries of its answer stand in its own record',
   'mcp/company-map/find.ts': 'no place: another AI tool looks at what counts today',
   'mcp/company-map/propose.ts': 'no place: what counts today stands beside what another AI tool proposes, which is a draft',
+  'studio/company-map/copies.ts': 'no place: what a project holds is in its files, and the save that writes them says it (the test below)',
 }
 test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {
-  const readers = having(/\b(?:countingEntries|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
+  const readers = having(/\b(?:countingEntries|countingForCopies|copiedTexts|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
   // a new one: call `reportUse` of company-map/versions/uses.ts where its place is made, and write here which part it is, or why it is no place that stays
   expect(readers).toEqual(Object.keys(READERS).sort())
   for (const [path, part] of Object.entries(READERS)) if (!part.startsWith('no place: ')) expect([path, new RegExp(`reportUse\\([\\s\\S]*?part: '${part}'`).test(code.get(path)!)]).toEqual([path, true])
+})
+test('wherever files of a project are written, the save says which copies of the map it has', () => {
+  const service = code.get('studio/projects/service.ts')!
+  const calls = (name: RegExp) => [...service.matchAll(name)].length
+  expect([having(/\bwriteFiles\(/, /^studio\//), calls(/await writeFiles\(/g), calls(/await holdsCopies\(/g)]).toEqual([['studio/projects/service.ts', 'studio/projects/store.ts'], 3, 3])
+  expect([having(/\breportCopies\(/), having(/\bholdsCopies\(/)]).toEqual([['studio/company-map/uses.ts'], ['studio/company-map/uses.ts', 'studio/projects/service.ts']])
 })
