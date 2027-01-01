@@ -77,7 +77,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return answer.body as T
 }
 const runNow = (id: string) => call<AttackTest>('GET', at(`/${id}`))
-const isOver = async (id: string): Promise<boolean> => !['queued', 'running', 'stopping'].includes((await runNow(id)).status)
+// not through the API, which answers one person so many questions in a minute
+const isOver = async (id: string): Promise<boolean> => (await w.t.admin`select 1 from attack_tests where id = ${id} and ended_at is not null`).length > 0
 const workerOf = async (): Promise<string | null> => ((await w.t.admin`select locked_by as worker from jobs where kind = ${RUN_JOB} and status = 'running'`) as Array<{ worker: string }>)[0]?.worker ?? null
 
 let n = 0
