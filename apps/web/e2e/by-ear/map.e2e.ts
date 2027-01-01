@@ -5,6 +5,7 @@
 import { expect, type Page } from '@playwright/test'
 import { askable, setCompanyMap } from '../support/company-map-ask.ts'
 import { box, connectHelpDesk, dialog, graphPath, readEntry, smallMap, word } from '../support/company-map-graph.ts'
+import { list, proposal, propose } from '../support/company-map-proposals.ts'
 import { closeShop, setDatabases, type Shop } from '../support/databases.ts'
 import { test } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
@@ -95,4 +96,62 @@ test('the company map: from box to box, a link, a step back, the list, and what 
   await expect.poll(() => said().slice(from).some((one) => one.includes(sentence)), { timeout: 30_000 }).toBe(true)
   expect((await saidSince(from)).filter((one) => one.includes(sentence))).toHaveLength(1)
   expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.stop)).toBe(focused)
+})
+
+test('the company map: proposals decided, two things that become one, a new name, and Save', async ({ page: first, org }) => {
+  ;({ shop } = await askable(first, org, { notes: false }))
+  await connectHelpDesk(first, org, shop)
+  await smallMap(first, org)
+  await propose(first, org)
+  const page = await open(first, graphPath(org))
+  await expect(list(page)).toBeVisible()
+
+  // a key right after another one is left out, and a person who listens is slower than that
+  const aMoment = () => page.evaluate(() => new Promise((done) => setTimeout(done, 700)))
+  const once = (all: string, sentence: string) => expect(all.split(sentence).length - 1, all).toBe(1)
+
+  // at a line: what was decided, and the focus is at the next one
+  await list(page).locator('[data-proposal-open]').first().focus()
+  const line = await hears(page, 'a')
+  once(line, 'You approved “belongs to”.')
+  await aMoment()
+  // in the picture: the first press opens it, and the next one decides
+  await box(page, 'object/ticket').focus()
+  expect(await hears(page, 'ArrowDown')).toMatch(/Customer, Thing in company and support, 3 links, .*Draft push button.*Ticket was asked by Customer/)
+  expect(await hears(page, 'a')).toContain('Customer')
+  await expect(proposal(page, 'thing/customer').locator('[data-decide="approve"]')).toBeEnabled()
+  await aMoment()
+  const decided = await hears(page, 'a')
+  once(decided, 'You approved “Customer”.')
+  // what comes next has the focus
+  expect(decided).toContain('was asked by')
+  await aMoment()
+  expect(await hears(page, 'r')).toMatch(/Why\? entry/)
+  await page.keyboard.type('two counters')
+  await page.locator('[data-decide="reject"]').focus()
+  const no = await hears(page, 'Enter')
+  once(no, 'You rejected “was asked by”.')
+  expect(no).toMatch(/was given to/)
+
+  // two things that become one
+  await box(page, 'object/ticket').focus()
+  expect(await hears(page, 'j')).toMatch(/Now press .*Ticket/)
+  await box(page, 'object/parcel').focus()
+  expect(await hears(page, 'Enter')).toMatch(/Ticket.*Parcel|Parcel.*Ticket/)
+  await expect(dialog(page, 'join').locator('[data-join-tried]')).toHaveAttribute('data-join-tried', /^(?!now$)/, { timeout: 30_000 })
+  await dialog(page, 'join').locator('[data-join-name]').fill('Case')
+  await dialog(page, 'join').locator('[data-join]').focus()
+  once(await hears(page, 'Enter'), 'Done, and not saved yet: ')
+
+  // another name, and Save
+  await box(page, 'object/shop-order').focus()
+  await hears(page, 'm')
+  await page.locator('[data-entry-act="name"]').focus()
+  expect(await hears(page, 'Enter')).toMatch(/What is it called\? entry Shop order selected/)
+  await page.keyboard.type('Order')
+  once(await hears(page, 'Enter'), 'Done, and not saved yet: Name: “Order”, was “Shop order”')
+  await page.locator('[data-desk-save]').focus()
+  const saved = await hears(page, 'Enter')
+  expect(saved).toMatch(/Saved as version \d+\./)
+  expect(saved).not.toContain('has just changed in the map')
 })

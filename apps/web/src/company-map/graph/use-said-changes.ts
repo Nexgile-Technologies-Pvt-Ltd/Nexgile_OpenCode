@@ -23,8 +23,8 @@ export function changedBetween(before: readonly GraphEntry[], after: readonly Gr
   return changed
 }
 
-/** `own`: what this person has changed themselves. They have heard of it already. */
-export function useSaidChanges(entries: readonly GraphEntry[], own: ReadonlySet<string>): string {
+/** `own`: what this person has changed themselves. They have heard of it already, and of what they decided a moment ago (`isJustMine`, asked when it would be said, because the change may come before the answer). */
+export function useSaidChanges(entries: readonly GraphEntry[], own: ReadonlySet<string>, isJustMine: (key: string) => boolean): string {
   const { t } = useTranslation()
   const [said, setSaid] = useState('')
   const seen = useRef(entries)
@@ -40,13 +40,14 @@ export function useSaidChanges(entries: readonly GraphEntry[], own: ReadonlySet<
     for (const key of mine.current) if (!own.has(key)) mine.current.delete(key)
     if (waiting.current.size === 0 || timer.current !== undefined) return
     timer.current = setTimeout(() => {
-      const titles = [...waiting.current.values()]
+      const titles = [...waiting.current].filter(([key]) => !isJustMine(key)).map(([, title]) => title)
       waiting.current.clear()
       timer.current = undefined
+      if (titles.length === 0) return
       last.current = performance.now()
       setSaid(titles.length === 1 ? t('companyMap.graph.changed', { title: titles[0] }) : t('companyMap.graph.changedMany', { count: titles.length }))
     }, Math.max(TOGETHER_MS, last.current + PAUSE_MS - performance.now()))
-  }, [entries, own, t])
+  }, [entries, own, isJustMine, t])
   useEffect(() => () => { clearTimeout(timer.current); timer.current = undefined }, [])
   return said
 }

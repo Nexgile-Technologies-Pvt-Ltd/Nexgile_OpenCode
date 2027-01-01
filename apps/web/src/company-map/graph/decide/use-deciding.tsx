@@ -61,6 +61,8 @@ export interface Deciding {
   listOf(end?: ReactNode): ReactNode
   /** A and R, at the box, the row or the line of this entry, or at what stands beside the graph. Whether the key was for a decision. */
   onKey(event: KeyboardEvent, key: string): boolean
+  /** This person decided on it a moment ago, and has been told so: that it changed is no news. */
+  isJustMine(key: string): boolean
   /** So many wait among what the picture shows. */
   count: number
   done: ReactNode
@@ -68,6 +70,8 @@ export interface Deciding {
 }
 
 const TWICE_MS = 600
+/** So long after a decision the change of the entry may still come from it. What others changed is told after ten seconds at most. */
+const MINE_MS = 12_000
 interface Done { words: string; key: string | null }
 
 export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt): Deciding {
@@ -112,11 +116,16 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
   const now = useRef({ open, order })
   now.current = { open, order }
 
-  const noted = useCallback((): void => setMoments((before) => [...before.slice(-20), Date.now()]), [])
+  const mine = useRef(new Map<string, number>())
+  const noted = useCallback((keys: readonly string[]): void => {
+    setMoments((before) => [...before.slice(-20), Date.now()])
+    for (const key of keys) mine.current.set(key, performance.now())
+  }, [])
+  const isJustMine = useCallback((key: string): boolean => performance.now() - (mine.current.get(key) ?? -Infinity) < MINE_MS, [])
   const onDecided = (from: GraphEntry, entry: CompanyMapEntry, decision: MapDecide['decision']): void => {
     const key = graphKey(from)
     const isWaiting = decision === 'approve' && entry.state !== 'approved'
-    noted()
+    noted([key])
     setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${decision}`, { title: nameOf(from) }), key: decision === 'reject' ? null : key })
     setGone((before) => new Set([...before, from]))
     if (isWaiting) setLater((before) => [...before.filter((one) => one !== key), key])
@@ -135,7 +144,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
     const all = [...later.filter((one) => one !== key), key]
     setLater(all)
     setDone(null)
-    noted()
+    noted([])
     goOn(key, { putOff: all })
   }
   const approve = async (entry: GraphEntry, read: CompanyMapEntry): Promise<void> => {
@@ -195,6 +204,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
       else if (open !== key) look(entry, isRejecting)
       return true
     },
+    isJustMine,
     count: order.length,
     done: said,
     isDecided,
@@ -226,7 +236,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
             onApproved={({ approved }) => {
               const keys = approved.map(({ kind, id }) => `${kind}/${id}`)
               setTogether(null)
-              noted()
+              noted(keys)
               setDone({ words: t('studio.map.done.together', { count: keys.length }), key: null })
               setGone((before) => new Set([...before, ...keys.flatMap((key) => byKey.get(key) ?? [])]))
               void again(keys)

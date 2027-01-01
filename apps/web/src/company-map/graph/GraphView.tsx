@@ -185,7 +185,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
   const marked = at?.key == null ? null : (group?.key ?? at.key)
   const isOpen = wanted.entry !== null
   const lookers = useLookers(line, wanted.entry)
-  const changedByOthers = useSaidChanges(answer.entries, own.keys)
+  const changedByOthers = useSaidChanges(answer.entries, own.keys, deciding.isJustMine)
   /** At which box each of the others is: that of the entry they opened last, or the folded group that it is in. */
   const faces = useMemo((): ReadonlyMap<string, readonly Looker[]> => {
     const at = new Map<string, Looker[]>()

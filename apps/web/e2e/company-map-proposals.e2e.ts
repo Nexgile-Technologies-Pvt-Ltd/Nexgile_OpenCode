@@ -256,6 +256,10 @@ test('proposals are decided with A and R, and a second press decides nothing', a
     await expect(proposal(page)).not.toHaveAttribute('data-proposal', 'thing/customer')
     expect(await isLost(page)).toBe(false)
   })
+  await test.step('what somebody decided is not told to them once more as a change in the map', async () => {
+    // a second after it came it would be said
+    await holds(() => page.locator('[data-said-changes]').textContent(), '', 2_000, 'what others changed')
+  })
   await test.step('R asks why, and a letter in the field is a letter', async () => {
     const key = (await proposal(page).getAttribute('data-proposal'))!
     await aMoment()

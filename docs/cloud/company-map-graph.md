@@ -237,5 +237,7 @@ chance), `parts.integration.ts`, `apps/web/e2e/company-map-large.e2e.ts` and, wi
 `together-killed.integration.ts` (one of two copies of the service is killed while both save; `KILLS=30`) and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
 `packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
 `save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. Deciding has `proposals.integration.ts` and
-`apps/web/e2e/company-map-proposals.e2e.ts`, and `company-map-seventy.e2e.ts` has 70 proposals of which 10 are wrong. The numbers of the tests about speed count with one worker:
+`apps/web/e2e/company-map-proposals.e2e.ts`, and `company-map-seventy.e2e.ts` has 70 proposals of which 10 are wrong. Without a mouse has
+`company-map-keys.e2e.ts` (all steps of a change with the keyboard, and the same with a thumb), `company-map-for-all.e2e.ts` (contrast, 200 and 400 %, both languages) and `by-ear/map.e2e.ts`, which
+listens to a real screen reader in Chromium and Firefox (`bun run test:by-ear --project=firefox map` in `apps/web`, needs Docker). The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.
