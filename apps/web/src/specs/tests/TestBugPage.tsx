@@ -51,7 +51,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
@@ -915,6 +915,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
 
   /** TST-7: Create regression test makes the Draft case and opens it; one case for a double press. */
   const createRegression = async () => {
+    const leadOn = wayFromHere()
     if (!bugId || regressing.current) return
     regressing.current = true
     setRegressionBusy(true)
@@ -922,7 +923,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setFlash(null)
     try {
       const made = await client.call('specs.testBugs.regressionCase', { params: { orgId: org.orgId, bugId } })
-      navigateShell(testCasePath(org.slug, project.key, made.testCase.number))
+      leadOn(testCasePath(org.slug, project.key, made.testCase.number))
     } catch (error) {
       if (alive.current) failed(error, setRegressionProblem)
     } finally {
@@ -1051,8 +1052,9 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } }))
-            navigateShell(testBugsPath(org.slug, project.key), { isGone: true })
+            leadOn(testBugsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

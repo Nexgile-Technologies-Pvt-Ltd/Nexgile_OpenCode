@@ -34,7 +34,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { relayProblem } from '../../shell/relay-state'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, QUOTA_SIZE_KEY, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspacePath } from './agents-model'
@@ -390,6 +390,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const ready = selection.size > 0 && !nameFault && !creating && !held && !placeSaid?.error && !places.conflict && !isCardGone
 
   async function create() {
+    const leadOn = wayFromHere()
     if (!ready) {
       setNameTouched(true)
       // WEB-12: a name in error takes the focus, under the summary
@@ -406,7 +407,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
       workspacesStoreFor(org.orgId).upsert(outcome.workspace)
-      navigateShell(afterCreatePath(request.returnTo, outcome.workspace.id, workspacePath(org.slug, outcome.workspace.id)))
+      leadOn(afterCreatePath(request.returnTo, outcome.workspace.id, workspacePath(org.slug, outcome.workspace.id)))
       return
     }
     if (outcome.kind === 'failed') setProblem(outcome.problem)

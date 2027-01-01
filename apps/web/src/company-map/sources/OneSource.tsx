@@ -17,7 +17,7 @@ import { useFlag, useSetFlag } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { studioRuntimesPath } from '../../studio/paths'
 import { sourcesPath } from '../paths'
@@ -168,7 +168,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
         <ConfirmByTyping
           name="take-out-source" title={t('companyMap.sources.takeOut.title', { name: shortName(name) })} description={t('companyMap.sources.takeOut.about')} expected={name} typeLabel={t('companyMap.sources.takeOut.type')}
           confirmLabel={t('companyMap.sources.takeOut.button')} busyLabel={t('companyMap.sources.takeOut.busy')} onClose={close} describe={sourceProblem}
-          onConfirm={async () => { await platform.call('companySources.delete', { params }); navigateShell(sourcesPath(slug), { isGone: true }) }}
+          onConfirm={async () => { const leadOn = wayFromHere(); await platform.call('companySources.delete', { params }); leadOn(sourcesPath(slug), { isGone: true }) }}
         />
       )}
     </div>

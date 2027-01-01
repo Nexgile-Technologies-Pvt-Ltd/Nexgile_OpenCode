@@ -9,7 +9,7 @@ import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, 
 import { formatDate, formatLanguageName, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { WritesIn } from '../agent/chat/WritesIn'
 import { OrConnectAi } from '../agent/missing-ai'
 import { NOT_READY_KEYS } from '../agent/model'
@@ -188,11 +188,12 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
     const [first] = faults
     if (first) return void document.getElementById(`${id}-${PART_OF[first]}`)?.focus()
     void send(async () => {
+      const leadOn = wayFromHere()
       if (isOld) {
         const body = { name: answers.name.trim(), repositoryIds: chosenCode(start, answers).map((r) => r.id) }
         const { system } = await client.call('specs.oldSystem.create', { params, body }, keyOf(body))
         keepAnswers(of, null)
-        if (system) navigateShell(oldSystemStepPath(orgSlug, project.key, system.id, 'read'))
+        if (system) leadOn(oldSystemStepPath(orgSlug, project.key, system.id, 'read'))
         return
       }
       const body = runBody(start, answers, { words, unusedOn })

@@ -7,7 +7,7 @@
  * through them never re-mount the page.
  */
 import { isLeavingOnPurpose } from '@nexgile/app-ui/shared/page-leave'
-import { useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { SHELL_ROUTES, type ShellRouteDefinition, type ShellRouteName } from './routes'
 import { noteWayBack } from './way-back'
 
@@ -426,6 +426,17 @@ export function guardLeaving(ask: Ask, inQuery: readonly string[] = []): () => v
 /** The current path; re-renders when the path changes, not when only the query does. */
 export function useShellPath(): string {
   return useSyncExternalStore(subscribe, () => currentPath(), () => '/')
+}
+
+/**
+ * `wayFromHere` for a page that is told by a part of its own, such as a dialog, that something was made or deleted: the press is further down then, and the
+ * page of the press is the one that this was drawn for.
+ */
+export function useWayFromHere(): typeof navigateShell {
+  const from = useShellPath()
+  return useCallback((path: string, opts?: MoveOptions) => {
+    if (currentPath() === from) navigateShell(path, opts)
+  }, [from])
 }
 
 const currentSearch = () => window.location.search

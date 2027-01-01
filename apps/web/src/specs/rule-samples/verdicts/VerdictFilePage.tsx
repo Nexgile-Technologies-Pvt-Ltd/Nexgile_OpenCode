@@ -18,7 +18,7 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { nameProps } from '../../../shell/display'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell } from '../../../shell/router'
+import { navigateShell, wayFromHere } from '../../../shell/router'
 import { AtFoot, CLEAR_OF_FOOT, RefusedAtFoot, SaidAtFoot } from '../../components/AtFoot'
 import { EditorsOnlyPage } from '../../components/ClosedToRole'
 import { PageBar, type PageBarAction } from '../../components/PageBar'
@@ -216,8 +216,9 @@ function VerdictFileView({ org, project, client, sampleId, fileId }: ViewProps) 
           describe={verdictProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.ruleSamples.dropFile', { params }))
-            navigateShell(toSample, { replace: true })
+            leadOn(toSample, { replace: true })
           }}
         />
       )}

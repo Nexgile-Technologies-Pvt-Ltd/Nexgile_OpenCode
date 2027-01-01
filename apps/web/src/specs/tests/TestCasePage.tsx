@@ -52,7 +52,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
@@ -1084,8 +1084,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.testCases.delete', { params: { orgId: org.orgId, caseId: tc.id } }))
-            navigateShell(testsPath(org.slug, project.key), { isGone: true })
+            leadOn(testsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

@@ -10,7 +10,7 @@ import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import { useKnownSession } from '../../shell/session'
@@ -34,6 +34,7 @@ const ChooseDialog = lazyPart(() => import('../table-library/ChooseDialog').then
 
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const org = useCurrentOrg()
   const query = new URLSearchParams(useShellSearch())
   const { rules } = read.package.model
@@ -139,7 +140,7 @@ export default function TablesView({ project, version, files, read, findings, ma
             onTaken={({ name }) => {
               setChoosing(false)
               library?.again()
-              void onReload().then(() => navigateShell(hrefOf(name)))
+              void onReload().then(() => leadOn(hrefOf(name)))
             }}
           />
         </Suspense>

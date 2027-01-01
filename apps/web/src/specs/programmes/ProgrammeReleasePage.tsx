@@ -19,7 +19,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -343,8 +343,9 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
           describe={programmeProblem}
           onClose={close}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.programmeReleases.delete', { params }))
-            navigateShell(back, { isGone: true })
+            leadOn(back, { isGone: true })
           }}
         />
       )}

@@ -15,7 +15,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform as platformClient } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -250,8 +250,9 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
           describe={upgradesProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } }))
-            navigateShell(platformUpgradesPath(org.slug, project.key), { isGone: true })
+            leadOn(platformUpgradesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

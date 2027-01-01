@@ -11,7 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import { useSettled } from '../components/kept-room'
 import { useFilling } from '../components/filling-list'
@@ -104,6 +104,7 @@ const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerC
 
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const documentName = useDocumentNames()
   const { state, reload } = useContents(client, org.orgId, project.id)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
@@ -254,7 +255,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           onClose={() => setWriting(false)}
           onCreated={(spec) => {
             setWriting(false)
-            navigateShell(specPath(org.slug, project.key, spec.slug))
+            leadOn(specPath(org.slug, project.key, spec.slug))
           }}
         />
       )}

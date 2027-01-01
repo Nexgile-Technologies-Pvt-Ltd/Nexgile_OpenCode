@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { FeatureTreeNode, MoveFeatureBody, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { FeatureDesignsDialog } from '../feature-designs/FeatureDesignsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -43,6 +43,7 @@ function focusAfterDelete(): void {
 
 /** `onRemoved`: right after a feature was deleted here. */
 export function useFeaturesPage(org: CurrentOrg, project: SpecProjectDetail, client: SpecsClient, onRemoved?: () => void): FeaturesPageParts {
+  const leadOn = useWayFromHere()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
   const { ask, question } = useMoveQuestion(client, org.orgId, project)
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
@@ -97,7 +98,7 @@ export function useFeaturesPage(org: CurrentOrg, project: SpecProjectDetail, cli
             onClose={() => setDialog(null)}
             onCreated={(doc) => {
               setDialog(null)
-              navigateShell(featurePath(org.slug, project.key, doc.name))
+              leadOn(featurePath(org.slug, project.key, doc.name))
             }}
           />
         )}

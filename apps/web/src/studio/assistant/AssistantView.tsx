@@ -14,7 +14,7 @@ import { Notice } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { AgentSetupCard } from '../../specs/agent/AgentSetupCard'
 import { comparisonPath, FORMS } from '../changes/comparison'
@@ -103,9 +103,10 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   const [saved, setSaved] = useState<{ chatId: string; version: StudioVersion; errors: number } | null>(null)
   const send = async (body: Parameters<AssistantStore['send']>[0]) => {
     setSaved(null)
+    const leadOn = wayFromHere()
     const id = await store.send(body)
     if (id === null) return false
-    if (chatId === null && store.getSnapshot().chatId === id) navigateShell(pathOfChat(id))
+    if (chatId === null && store.getSnapshot().chatId === id) leadOn(pathOfChat(id))
     return true
   }
   const sendText = async () => {

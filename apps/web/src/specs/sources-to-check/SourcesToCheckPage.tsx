@@ -35,7 +35,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
+import { navigateShell, useWayFromHere, wayFromHere, useShellPath, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { documentLabel, referenceKey } from '../agent/chat/references'
 import { ReopenDialog, alsoReopened, contractsReopened } from '../approvals/ReopenDialog'
@@ -306,6 +306,7 @@ const documentOf = (search: string) => {
 
 function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const document = documentOf(useShellSearch())
@@ -374,11 +375,12 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
 
   /** QAL-2: the entry becomes a difference, and its page is where somebody says which side is right. */
   async function noLonger(item: SourceToCheck) {
+    const leadOn = wayFromHere()
     if (busy) return
     setBusy(true)
     setProblem(null)
     try {
-      navigateShell(differencePath(org.slug, project.key, await differenceFromSource(client, org.orgId, item.document.id, item.source)))
+      leadOn(differencePath(org.slug, project.key, await differenceFromSource(client, org.orgId, item.document.id, item.source)))
     } catch (error) {
       say(sourceProblem(error))
       void reads.refresh()
@@ -526,7 +528,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           onClose={close}
           onDone={() => {
             close()
-            if (title?.href) navigateShell(title.href)
+            if (title?.href) leadOn(title.href)
             else void reads.refresh()
           }}
         />

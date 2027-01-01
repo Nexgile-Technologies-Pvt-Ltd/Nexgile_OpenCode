@@ -26,7 +26,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -514,8 +514,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   const copyIt = () => {
     const idempotencyKey = createIdempotencyKey()
     void copy.run(async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.changeRequests.copy', { params }, { idempotencyKey })
-      navigateShell(changePath(org.slug, project.key, made.request.number))
+      leadOn(changePath(org.slug, project.key, made.request.number))
     })
   }
   const decide = away ? t('specs.deputies.decide.open', { name: away.name }) : t('specs.changes.decide.open')
@@ -610,8 +611,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           describe={describe}
           onClose={close}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.changeRequests.delete', { params }))
-            navigateShell(changesPath(org.slug, project.key), { isGone: true })
+            leadOn(changesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

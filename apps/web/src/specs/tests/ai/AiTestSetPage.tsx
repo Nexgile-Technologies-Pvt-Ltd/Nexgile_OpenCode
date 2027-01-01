@@ -23,7 +23,7 @@ import { useFlag } from '../../../shell/flags'
 import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useWayFromHere, wayFromHere, useShellSearch } from '../../../shell/router'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { fileNameOf } from '../../demands/model'
@@ -159,6 +159,7 @@ type Dialog = { kind: 'run' } | { kind: 'version' } | { kind: 'rename' } | { kin
 
 function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: SpecProjectDetail; setId: string; client: Client }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const search = useShellSearch()
   const isOn = useFlag(AI_FEATURES_FLAG, org.orgId)
@@ -301,7 +302,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           onImported={(answer) => {
             close()
             say(importedWords(answer))
-            void reload(true).then(() => navigateShell(aiTestSetPath(org.slug, project.key, setId, answer.isLatest || !answer.resultId ? '' : `?run=${answer.resultId}`), { replace: true }))
+            void reload(true).then(() => leadOn(aiTestSetPath(org.slug, project.key, setId, answer.isLatest || !answer.resultId ? '' : `?run=${answer.resultId}`), { replace: true }))
           }}
         />
       )}
@@ -359,8 +360,9 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           busyLabel={t('specs.ai.sets.removing')}
           describe={setsProblem}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.aiTestSets.remove', { params }))
-            navigateShell(aiTestSetsPath(org.slug, project.key), { isGone: true })
+            leadOn(aiTestSetsPath(org.slug, project.key), { isGone: true })
           }}
           onClose={close}
         />

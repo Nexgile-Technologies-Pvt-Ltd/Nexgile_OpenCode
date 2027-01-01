@@ -18,7 +18,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { PAGE_TITLE } from '../../pages/page-headings'
 import { nameProps, shortName } from '../../shell/display'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
 import { useAnswer } from '../use-answer'
@@ -193,7 +193,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
         <Ask
           name="data-page-delete" title={t('web.data.page.remove.title', { title: shortName(title) })} button={t('web.data.page.remove.button')} onClose={leave}
           about={[t('web.data.page.remove.about'), mySchedules.length + page.othersSchedules > 0 && t('web.data.page.remove.schedules', { count: mySchedules.length + page.othersSchedules, number: formatNumber(mySchedules.length + page.othersSchedules) })].filter(Boolean).join(' ')}
-          act={async () => { await client.call('data.deletePage', { params: { orgId, pageId } }); navigateShell(keptPagesPath(slug), { isGone: true }) }}
+          act={async () => { const leadOn = wayFromHere(); await client.call('data.deletePage', { params: { orgId, pageId } }); leadOn(keptPagesPath(slug), { isGone: true }) }}
         />
       )}
     </>

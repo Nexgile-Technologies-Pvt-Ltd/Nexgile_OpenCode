@@ -18,7 +18,7 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { KnowledgeGuide } from '../KnowledgeGuide'
 import { LINK } from '../looks'
@@ -113,9 +113,10 @@ function Connections({ slug, onOff }: PartProps) {
         <ConnectDialog
           before={null} system={connecting === 'usual' || (isDataApp(connecting) && !isMapOn) ? null : connecting} hasApps={isMapOn} mayBePlain={value.mayBePlain} onClose={closeForm} onChange={async () => {}}
           onConnect={async (body) => {
+            const leadOn = wayFromHere()
             const { connection } = await platform.call('data.create', { params: { orgId }, body })
             setConnecting(null)
-            navigateShell(dataSettingsPath(slug, connection.id))
+            leadOn(dataSettingsPath(slug, connection.id))
           }}
         />
       )}
@@ -228,7 +229,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       {dialog === 'delete' && (
         <ConfirmByTyping
           name="data-delete" title={t('web.data.remove.title', { name: shortName(name) })} description={t('web.data.remove.about')} expected={name} typeLabel={t('web.data.remove.type')} confirmLabel={t('web.data.remove.button')} busyLabel={t('web.data.remove.busy')}
-          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { await platform.call('data.delete', { params }); navigateShell(dataSettingsPath(slug), { isGone: true }) }}
+          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { const leadOn = wayFromHere(); await platform.call('data.delete', { params }); leadOn(dataSettingsPath(slug), { isGone: true }) }}
         />
       )}
     </>

@@ -35,7 +35,7 @@ import { codeOf } from '../../shell/errors'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { byName } from '../by-name'
 import { useWithoutPrice } from '../agent/without-price'
@@ -474,6 +474,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
 
   const save = () =>
     void act(async () => {
+      const leadOn = wayFromHere()
       if (!draft) return
       const checked = bodyOf(draft)
       if (!checked.ok) {
@@ -488,7 +489,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
           params: { orgId: org.orgId, projectId: project.id },
           body: { ...checked.body, enabled: true, ...(draft.runAsUserId && draft.runAsUserId !== me ? { runAsUserId: draft.runAsUserId } : {}) },
         }, { idempotencyKey: createIdempotencyKey() })
-        navigateShell(automationPath(org.slug, project.key, answer.automation.id), { replace: true })
+        leadOn(automationPath(org.slug, project.key, answer.automation.id), { replace: true })
         return
       }
       const from = form?.from ?? automation
@@ -531,8 +532,9 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       setSaved('specs.automations.detail.tookOver')
     })
   const remove = async (a: Automation) => {
+    const leadOn = wayFromHere()
     await unlessGone(client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } }))
-    navigateShell(automationsPath(org.slug, project.key), { isGone: true })
+    leadOn(automationsPath(org.slug, project.key), { isGone: true })
   }
 
   const locale = i18n.language || 'en'

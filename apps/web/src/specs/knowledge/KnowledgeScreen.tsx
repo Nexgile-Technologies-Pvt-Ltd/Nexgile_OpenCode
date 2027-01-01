@@ -23,7 +23,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import type { RowAction } from '../components/ListRow'
 import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { useConnectionsAction } from '../connections/useConnectionsAction'
@@ -398,6 +398,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const treePlace = async (isPrivate: boolean) => ({ orgId, placeId: isPrivate ? await store.openArea() : projectId })
   const copy = (item: KnowledgeTreeItem, { isPrivate, folderId: from }: NewPlace) =>
     work({ words: t('specs.knowledge.pages.copying', { name: item.name }), id: item.fileId ?? item.folderId! }, async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.knowledge.tree.copy', { params: await treePlace(isPrivate), body: { item: refOf(item), under: from === null ? null : { folderId: from }, after: refOf(item) } })
       const below = withoutItself(made.item, made.counts)
       const left = made.hidden + made.leftOut
@@ -408,7 +409,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         ].join(' '),
       })
       refresh()
-      navigateShell(pathOf(made.item, isPrivate))
+      leadOn(pathOf(made.item, isPrivate))
     })
   const download = () =>
     void work(
@@ -418,10 +419,11 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     )
   const write = (folder: string, isPrivate: boolean) =>
     work({ words: t('specs.knowledge.folders.saving'), id: folder }, async () => {
+      const leadOn = wayFromHere()
       const { file: page } = await client.call('specs.knowledge.tree.write', { params: { ...(await treePlace(isPrivate)), folderId: folder }, body: {} })
       focusNext()
       refresh()
-      navigateShell(hrefOf(page.id), { replace: true })
+      leadOn(hrefOf(page.id), { replace: true })
     })
   const bringBack = async (deletion: KnowledgeDeletion, isPrivate: boolean, openToAll: boolean) => {
     const back = await unlessGone(client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } }))

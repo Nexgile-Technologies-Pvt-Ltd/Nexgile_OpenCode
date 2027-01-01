@@ -21,7 +21,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -150,8 +150,9 @@ function Loader({ org, project, tableId, client }: PageProps) {
           describe={tablesProblem}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.configTables.remove', { params }))
-            navigateShell(configTablesPath(org.slug, project.key), { isGone: true })
+            leadOn(configTablesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

@@ -4,9 +4,12 @@
  * moment for its headings, and not longer.
  */
 import type { Locator, Page } from '@playwright/test'
-import { steady } from '../support/waits.ts'
+import { en } from '../support/session-checks.ts'
+import { holds, steady } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { pressTool } from './support/own-bar.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { makeWaits } from './support/waits.ts'
 
@@ -133,4 +136,79 @@ test('the index comes with its headings, and without them when they take longer 
   await expect(page.getByRole('status').filter({ hasText: /./ }).first()).toBeVisible()
   await expect(headings).toHaveCount(2)
   await expect(parts).toHaveCount(2)
+})
+
+test('whoever goes on to another page before the answer comes stays there, and what they pressed is done', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const { page } = team.owner
+  const { at, client, home } = await shopOf(team)
+  const { testCase } = await client.call('specs.testCases.create', { params: at, body: { title: 'Sign in with a card', steps: [{ action: 'Open the page', expected: 'It shows' }] } })
+  const feedback = page.locator('[data-desk-new]')
+
+  /** Presses, goes on to another page while the request waits, and looks where the person is for a second after its answer. */
+  const pressAndGoOn = async (address: string, method: string, press: () => Promise<void>, goOn: () => Promise<void>, where: string) => {
+    let go = () => {}
+    const until = new Promise<void>((resolve) => (go = resolve))
+    await page.route(address, async (route) => {
+      if (route.request().method() === method) await until
+      await route.continue()
+    })
+    const sent = page.waitForRequest((request) => request.method() === method && request.url().includes(team.orgId))
+    await press()
+    const request = await sent
+    await goOn()
+    go()
+    expect((await request.response())?.ok()).toBe(true)
+    const path = () => page.evaluate(() => location.pathname)
+    await expect.poll(path).toBe(where)
+    await holds(path, where, 1_000, 'the page that they went to')
+    await page.unroute(address)
+  }
+
+  await test.step('something is deleted', async () => {
+    await openShown(page, team, `${home}/feedback`, feedback)
+    await goToProjectTab(page, 'tests')
+    await page.locator('[data-case-row="TC-1"] a').first().click()
+    await pressTool(page, '[data-case-delete]')
+    await pressAndGoOn(
+      `**/test-cases/${testCase.id}`, 'DELETE',
+      () => page.locator('[data-settings-dialog="delete-test-case"]').getByRole('button', { name: en('specs.tests.page.delete') }).click(),
+      async () => {
+        // two pages back, past the list where the answer would lead
+        await page.evaluate(() => history.go(-2))
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.testCases.list', { params: at })).items).toEqual([])
+  })
+
+  await test.step('something new is made', async () => {
+    await goToProjectTab(page, 'items')
+    await pressTool(page, '[data-new-item-open]')
+    await page.locator('[data-new-item-title]').fill('Send the receipt by email')
+    await pressAndGoOn(
+      '**/work-items', 'POST',
+      () => page.locator('[data-new-item-create]').click(),
+      async () => {
+        await page.goBack()
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.workItems.list', { params: at })).items.map(({ title }) => title)).toEqual(['Send the receipt by email'])
+  })
+
+  await test.step('the organisation gets another address', async () => {
+    const address = page.locator('#settings-org-slug')
+    await openShown(page, team, `/o/${team.orgSlug}/settings/general`, address)
+    const next = `${team.orgSlug}-2`
+    await address.fill(next)
+    await pressAndGoOn(
+      `**/orgs/${team.orgId}`, 'PATCH',
+      () => address.press('Enter'),
+      () => page.locator('[data-settings-nav="members"]').click(),
+      `/o/${next}/settings/members`,
+    )
+  })
 })

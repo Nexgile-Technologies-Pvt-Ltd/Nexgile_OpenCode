@@ -19,7 +19,7 @@ import { useShownAs } from '../../shell/was-here'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -338,9 +338,10 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
           program={program}
           onClose={close}
           onDelete={async () => {
+            const leadOn = wayFromHere()
             if (dialog.kind === 'delete-program') {
               await unlessGone(client.call('specs.lostPrograms.delete', { params: at }))
-              return navigateShell(lostProgramsPath(org.slug, project.key), { isGone: true })
+              return leadOn(lostProgramsPath(org.slug, project.key), { isGone: true })
             }
             if (dialog.kind === 'delete-screen') await unlessGone(client.call('specs.lostPrograms.deleteScreen', { params: { ...at, screenId: dialog.screen.id } }))
             else if (dialog.kind === 'delete-try') await unlessGone(client.call('specs.lostPrograms.deleteTry', { params: { ...at, screenId: dialog.screen.id, tryId: dialog.one.id } }))

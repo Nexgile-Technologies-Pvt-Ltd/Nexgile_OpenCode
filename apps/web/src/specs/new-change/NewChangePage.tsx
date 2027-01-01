@@ -21,7 +21,7 @@ import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../page
 import { useFlag, useFlags, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTaken } from '../../shell/use-taken'
 import { useOnce } from '../../studio/once'
@@ -291,6 +291,7 @@ function NewChange({ org, project, client }: OfProject) {
     setWaits(false)
     const there = isAnother ? null : pageThere(words, specs.snapshot.items)
     if (there) return setTwin(there)
+    const leadOn = wayFromHere()
     setIsMaking(true)
     try {
       // DPH-7: the page of a feature is the one page about it, whoever writes; a list that cannot be read holds nobody up
@@ -304,7 +305,7 @@ function NewChange({ org, project, client }: OfProject) {
       if (!spec) return
       forget()
       // an empty form is no place to come back to; a chat with the agent is
-      navigateShell(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
+      leadOn(specPath(org.slug, project.key, spec.slug), { replace: !state.chatId })
     } catch (error) {
       setProblem(specsProblem(error))
     } finally {
@@ -334,13 +335,14 @@ function NewChange({ org, project, client }: OfProject) {
   }
 
   async function agree(chatId: string, messageId: string, card: ChangeProposal, change: AgreedChange | undefined) {
+    const leadOn = wayFromHere()
     setProblem(null)
     const answered = await store.apply(messageId, card.id, undefined, change)
     const href = answered && createdHref(answered, place)
     if (!answered?.applied?.created || !href) return
     const created = answered.applied.created
     forget()
-    navigateShell(href)
+    leadOn(href)
     const panel = await goOnInPanel({ client, orgId: org.orgId, projectId: project.id }, chatId)
     await askForDraft(panel, answered as ChangeProposal, created, t)
   }

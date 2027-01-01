@@ -59,7 +59,7 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { MembersSettings } from '../components/MembersTable'
 import { PageBar } from '../components/PageBar'
@@ -346,6 +346,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
   }
 
   async function save(event?: FormEvent) {
+    const leadOn = wayFromHere()
     event?.preventDefault()
     if (running.current || !dirty) return
     setTouched(true)
@@ -366,7 +367,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
       setValues(projectValues(updated))
       setTouched(false)
       setSaved(true)
-      if (updated.key !== project.key) navigateShell(projectSettingsPath(org.slug, updated.key, 'general'), { replace: true })
+      if (updated.key !== project.key) leadOn(projectSettingsPath(org.slug, updated.key, 'general'), { replace: true })
       else controls.replace(updated)
     } catch (error) {
       const found = specsProblem(error)

@@ -45,7 +45,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, onEveryMove } from '../../shell/router'
+import { wayFromHere, onEveryMove } from '../../shell/router'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -1209,8 +1209,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           describe={(error) => testsProblem(error)}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } }))
-            navigateShell(testRunsPath(org.slug, project.key), { isGone: true })
+            leadOn(testRunsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}
