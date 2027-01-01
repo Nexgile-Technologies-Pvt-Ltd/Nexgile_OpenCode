@@ -37,7 +37,7 @@ async function until(check: () => boolean, what: string, ms = 2000): Promise<voi
 /** The people of `userIds` may all do `access`. */
 const everybody = (access: 'write' | 'read' | 'none') => async (_orgId: string, _documentId: string, userIds: readonly string[]): Promise<RoomRights> => ({ gone: false, lock: 'none', access: new Map(userIds.map((id) => [id, access])) })
 /** Who comes in may write, and is signed in. */
-const welcome = { rights: everybody('write'), signedIn: async () => true }
+const welcome = { rights: everybody('write'), signedIn: async () => true, hasToSignIn: async () => false }
 
 /** A service on storage in memory whose checks of a room's rights wait until the test answers them; who comes in with `open` may do what their ticket says. */
 function rightsWorld() {
@@ -54,6 +54,7 @@ function rightsWorld() {
     // `open` reads the rights of the one who comes in at once, before it returns
     rights: (orgId, documentId, userIds) => (entering ? everybody(entering)(orgId, documentId, userIds) : new Promise<RoomRights>((answer) => reads.push({ userIds: [...userIds], answer }))),
     signedIn: async () => true,
+    hasToSignIn: async () => false,
   })
   const open = (c: TestConn) => {
     entering = c.access
@@ -132,6 +133,7 @@ function comingIn() {
     storage: new MemoryStorage(),
     load: async () => (await isLoaded, loaded()),
     signedIn: async () => given.signedIn,
+    hasToSignIn: async () => false,
     coediting: () => given.coediting,
     rights: (_orgId, _documentId, userIds) =>
       new Promise((answer, fail) => reads.push({ userIds: [...userIds], fail, answer: (access) => answer({ gone: access === 'gone', lock: 'none', access: new Map(access === 'gone' ? [] : userIds.map((id) => [id, access])) }) })),
@@ -292,6 +294,7 @@ describe('the rights of now, not those of the ticket', () => {
       load: async () => loaded(),
       latestIds: async () => new Map(),
       signedIn: async () => true,
+      hasToSignIn: async () => false,
       rights: (orgId, documentId, userIds) => everybody(access)(orgId, documentId, userIds),
     })
     await service.start()
