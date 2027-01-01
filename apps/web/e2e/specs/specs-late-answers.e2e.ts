@@ -215,6 +215,39 @@ test('whoever goes on to another page before the answer comes stays there, and h
     expect((await client.call('specs.workItems.list', { params: at })).items.map(({ title }) => title)).toEqual(['Send the receipt by email'])
   })
 
+  await test.step('the page of a work item hears from its own question that it is deleted', async () => {
+    await goToProjectTab(page, 'items')
+    await page.getByRole('link', { name: 'Send the receipt by email' }).first().click()
+    await page.locator('[data-sheet-open-full]').click()
+    await pressTool(page, '[data-item-delete]')
+    await pressAndGoOn(
+      '**/work-items/*', 'DELETE',
+      () => page.locator('[data-settings-dialog="delete-item"]').getByRole('button', { name: en('specs.workItems.page.deleteItem') }).click(),
+      async () => {
+        // past the sheet beside the list and the list
+        await page.evaluate(() => history.go(-3))
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.workItems.list', { params: at })).items).toEqual([])
+  })
+
+  await test.step('the project is copied', async () => {
+    await goToProjectTab(page, 'settings')
+    await page.locator('[data-copy-project-button]').click()
+    await pressAndGoOn(
+      '**/copy', 'POST',
+      () => page.locator('[data-copy-submit]').click(),
+      async () => {
+        await page.goBack()
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.projects.list', { params: { orgId: team.orgId } })).items).toHaveLength(2)
+  })
+
   await test.step('the organisation gets another address', async () => {
     const address = page.locator('#settings-org-slug')
     await openShown(page, team, `/o/${team.orgSlug}/settings/general`, address)
