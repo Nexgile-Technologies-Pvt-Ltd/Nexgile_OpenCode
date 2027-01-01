@@ -2421,9 +2421,11 @@ export function FreeFormInput({
           {/* Toolbar (mockup `.cx-bar`): attach · sources · folder · spacer · mode · model · context · send */}
           {/* The first icon's glyph lines up with the draft text (card-pad, 14px): 28px desktop
               buttons pad 6px, 36px compact ones 10px, so the row insets 8px / 4px. */}
+          {/* Under the card the row ends at the edge of the box that grows with the draft and cuts off what reaches out
+              of it: pb-1 keeps the focus rings whole (ChatInputZone has that much less below the box). */}
           {/* A finger's buttons are 44px: seven of them fill the box of a phone 360px wide without gaps. While the agent
               works and the text is folded away, the folder, the sources and the microphone wait with it (EVR-2). */}
-          <div className={cn("@container/composer-toolbar", detachedToolbar ? COMPOSER_TOOLBAR_ROW : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1 pointer-coarse:gap-0" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
+          <div className={cn("@container/composer-toolbar", detachedToolbar ? cn(COMPOSER_TOOLBAR_ROW, "pb-1") : "flex items-center gap-1 pb-1.5", !detachedToolbar && (compactMode ? "px-1 pointer-coarse:gap-0" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -2442,12 +2444,13 @@ export function FreeFormInput({
               gives way so Send is never pushed out. A toolbar under 28rem drops the placeholder first
               ("Work in a folder": nothing chosen yet), so the chips that carry a choice keep their
               names. When the row is short of room the folder's name gives way first (shrink-[10])
-              and the model keeps its name. overflow-hidden is safe — popovers/drawers portal. */}
+              and the model keeps its name. overflow-hidden is safe — popovers/drawers portal, and the
+              4px inset keeps focus rings visible inside it. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? cn("shrink-0 pointer-coarse:gap-0 [&_[data-badge-label]]:hidden", isCollapsedInCompact && "pointer-coarse:[&>[data-composer-folder],&>[data-composer-sources]]:hidden")
-              : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink-[10] overflow-hidden @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
+              : "-m-1 min-w-[clamp(0px,calc(100%-10.5rem),6.5rem)] shrink-[10] overflow-hidden p-1 @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 

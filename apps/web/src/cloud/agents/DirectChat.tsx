@@ -355,7 +355,8 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           </section>}
         </div>
       </div>
-      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6">
+      {/* 8px below the row of choices: it has 4 of them itself, for the focus rings */}
+      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-1 pt-3 sm:px-6">
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
         {inWorkspace && !thread && !busy && !error && <div className="mb-3" data-answers-in-workspace=""><Notice tone="info">{t('cloud.cowork.direct.workspaceNote')}</Notice></div>}
         {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} helper={missing.helper} onConnect={missing.isFirst ? connectHere : undefined} />}
