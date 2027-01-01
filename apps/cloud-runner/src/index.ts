@@ -91,7 +91,7 @@ import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
-import { noPhones, noPhonesOn } from './phone/none.ts'
+import { NO_PHONES_ON_WINDOWS, noPhones } from './phone/none.ts'
 import { ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -1369,9 +1369,17 @@ if (sandboxForced) {
       toWorkspace: port => portRouter.connect(port), workspacePorts: async () => (await portRouter.ports()).map(({ port }) => port),
       film: { dir: join(cfg.configDir, 'phones', 'film'), openPage: () => browserHost.manager.openFilmPage() },
     })
-    offerPhones = (offered) => { workspacePhones.setOffer(offered !== undefined, offered?.licenceAccepted === true) }
-    offerPhones(session ? session.registration.phones : { licenceAccepted: true })
     phones = workspacePhones
+  }
+  if (cfg.system === 'macos' && !building) {
+    phones = await (await import('./phone/ios/index.ts')).macPhones({
+      folder: phonesDataFolder(cfg.dataDir), homeDir: cfg.homeDir, timeScale: cfg.timeScale, film: { dir: join(cfg.configDir, 'phones', 'film'), openPage: () => browserHost.manager.openFilmPage() },
+    })
+  }
+  if (phones) {
+    const offer = phones
+    offerPhones = (offered) => { offer.setOffer(offered !== undefined, offered?.licenceAccepted === true) }
+    offerPhones(session ? session.registration.phones : { licenceAccepted: true })
     ;({ offerPhoneTool } = await import('./phone/tool.ts'))
   }
   setWorkspaceMachine(() => {
@@ -2117,7 +2125,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     browser: browserHost.manager,
     screen,
-    phones: phones ?? (cfg.system && session?.registration.phones ? noPhones(noPhonesOn(cfg.system)) : null),
+    phones: phones ?? (cfg.system === 'windows' && session?.registration.phones ? noPhones(NO_PHONES_ON_WINDOWS) : null),
     machine,
     sideServices,
     terminals,

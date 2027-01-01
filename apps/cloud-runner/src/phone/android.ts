@@ -52,6 +52,7 @@ export async function makePatient(adb: Pick<Adb, 'shell'>): Promise<boolean> {
 }
 
 export class AndroidPhone implements PhoneDevice, SurfaceDriver {
+  readonly installs = { ending: /\.apk$/i, hint: 'Only an .apk file is an app for this phone. Build one with ./gradlew assembleDebug, for example.' }
   private newest: (ScreenPixels & { seq: number }) | null = null
   private told = -1
   private pictures: { stop: () => void } | null = null
