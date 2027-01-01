@@ -263,6 +263,32 @@ describe('nexgile acp', () => {
     expect(await close()).toBe(0)
   }, 60_000)
 
+  it('asks the model nothing more after a stop, also with the Claude engine', async () => {
+    const calls: ClaudeCall[] = [{ name: 'Bash', input: { command: 'echo $$ > pid.txt; sleep 300', description: 'Wait' } }]
+    const { world, model } = await withClaude(calls)
+    const { editor, close } = startEditor(world, {}, { args: ['--mode', 'bypass'], env: IN_A_CONTAINER })
+    await editor.start()
+    const { id, shown } = await editor.begin(world.folder)
+    const turn = editor.prompt(id, 'Wait')
+    await until('the command', () => world.has('pid.txt') && world.read('pid.txt').trim() && shown.step(/sleep 300/), 30_000)
+    // After three seconds the engine counts a command among its tasks, and tells the end of it after the turn
+    await Bun.sleep(4_500)
+    editor.cancel(id)
+    expect(await turn).toBe('cancelled')
+    const pid = Number(world.read('pid.txt'))
+    await until('the command is gone', () => { try { process.kill(pid, 0); return false } catch { return true } }, 15_000)
+    // The requests beside the turn, such as the one for a title, offer no tools
+    const turns = () => model.requests.filter((body: { tools?: unknown[] }) => body.tools?.length).length
+    const asked = turns()
+    await Bun.sleep(4_000)
+    expect(turns()).toBe(asked)
+    expect(shown.said.at(-1)).toMatchObject({ text: expect.stringContaining('Response interrupted') })
+    expect(await editor.prompt(id, 'Are you there?')).toBe('end_turn')
+    expect(turns()).toBeGreaterThan(asked)
+    expect(await close()).toBe(0)
+    await model.close()
+  }, 90_000)
+
   it('does nothing that was refused, and keeps two sessions apart', async () => {
     const first = gate()
     const world = await World.make({ script: [bash('echo one > one.txt'), reply('Then not.')] })

@@ -157,6 +157,8 @@ export class Bridge {
 
   /** While it is written a text has a name of ours, and the engine's own once it is whole. It is the same text, and not told twice. */
   private renamed(id: string, whole: string, kind: TextUpdate): { text: string; version: number; as: string } | undefined {
+    // A message of a person is whole at once, and so is all that is told again: "Go on, please" after "Go on" is another one
+    if (this.isReplaying || kind === 'user_message_chunk') return undefined
     const name = this.newest.get(kind) ?? ''
     const told = this.texts.get(name)
     if (!told || !whole.startsWith(told.text.trimEnd()) || this.place.talk.chat?.session.messages.some((message) => message.id === name)) return undefined

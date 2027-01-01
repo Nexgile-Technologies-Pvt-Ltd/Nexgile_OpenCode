@@ -799,6 +799,26 @@ describe('the chats', () => {
     await expect(editor.request('session/load', { sessionId: 'none', cwd: '/work/shop', mcpServers: [] })).rejects.toMatchObject({ code: RPC_ERROR.notFound })
   })
 
+  it('tell each message where it stands, also one that begins like the one before it', async () => {
+    const { editor, engine } = join()
+    const sent = (id: string, content: string, timestamp: number) => ({ id, role: 'user', content, timestamp, sentAs: `terminal-${id}` })
+    const said = (id: string, content: string, timestamp: number) => ({ id, role: 'assistant', content, timestamp, turnId: id })
+    engine.sessions.set('old', older('old', { messages: [
+      sent('u1', 'Go on', 1), said('a1', 'Done', 2), sent('u2', 'Go on, please', 3), said('a2', 'Done with the rest', 4), sent('u3', 'Go on, please', 5), said('a3', 'Done with the rest', 6),
+    ] }))
+    await editor.start()
+    const shown = await editor.load('old', '/work/shop')
+    // Long enough for what an editor would hear after the answer
+    await Bun.sleep(50)
+    expect(shown.said.map((one) => [one.kind, one.text.trim()])).toEqual([
+      ['user', 'Go on'], ['agent', 'Done'], ['user', 'Go on, please'], ['agent', 'Done with the rest'], ['user', 'Go on, please'], ['agent', 'Done with the rest'],
+    ])
+    // Somebody writes in the same chat in the app
+    engine.say({ type: 'user_message', message: sent('u4', 'Go on, please, and test it', 7) as never, status: 'accepted' }, 'old')
+    await until('the next one', () => shown.said.length === 7)
+    expect(shown.said.at(-1)).toMatchObject({ kind: 'user', text: 'Go on, please, and test it' })
+  })
+
   it('go on without their past where the editor has it already', async () => {
     const joined = join()
     const { editor, engine } = joined
