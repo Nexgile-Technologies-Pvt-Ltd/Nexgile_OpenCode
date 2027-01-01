@@ -72,6 +72,17 @@ describe('the routes the shell starts with', () => {
     })
   }
 
+  test('and no other file of the app does: the account and the page Git waited half a second for it, to see whether a route is there that every version has', () => {
+    const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((name) => name.replace(/\\/g, '/')).filter((name) => /\.tsx?$/.test(name) && !name.includes('__tests__/'))
+    const named = files.filter((name) => {
+      const text = readFileSync(resolve(SRC, name), 'utf8')
+      const values = [...text.matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'@nexgile\/platform-client(?:\/routes)?'/gm)].flatMap((match) => match[1]!.split(',').map((one) => one.trim()))
+      return values.some((one) => /^(?:ROUTES|createPlatformClient)\b/.test(one)) || /^import\s+(?!type\b)\*\s+as\s+\w+\s+from\s+'@nexgile\/platform-client'/m.test(text)
+    })
+    expect(named).toEqual([])
+    expect(files.filter((name) => readFileSync(resolve(SRC, name), 'utf8').includes("'@nexgile/platform-client/routes'"))).toEqual(['shell/all-routes.ts'])
+  })
+
   test('no page of a project waits for the list of all ready connections, which has 800 KB and grows with each of them', () => {
     for (const entry of ['studio/routes.tsx', 'studio/project/ProjectPage.tsx', 'studio/ontology/MapView.tsx', 'studio/code/check-worker.ts', 'studio/as-file/reading-worker.ts']) {
       const listed = [...loadedWith(entry)].filter(([, code]) => /^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-connectors\/(?:catalogue|all)'/m.test(code))

@@ -22,7 +22,7 @@ import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
 import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type PartnersFound, runPlan } from '@nexgile/data-across/run'
-import { type OrgTx, patiently } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
 import { memberNow } from '../../authz/own-roles.ts'
@@ -182,6 +182,12 @@ type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonl
 /** What the other systems say about the records of an answer. */
 type Further = Pick<AcrossAnswer, 'differs' | 'rows' | 'notes' | 'plan'>
 
+/** Once more when the line broke right at the end, so that nobody heard whether it is written. `work` has to see what it wrote itself, and it ends nothing twice. */
+const heard = <T>(work: (isAgain: boolean) => Promise<T>): Promise<T> => work(false).catch((error: unknown) => {
+  if (!isDbUnavailable(error) || !error.maybeDone) throw error
+  return work(true)
+})
+
 export const askAcross = (env: PairsEnv, { title, question, ...asking }: AskingAcross, signal: AbortSignal): Promise<AskedAcross> =>
   patiently(() => asked(env, { ...asking, title: kept(title), question: kept(question) }, signal), { forMs: AWAY_MS })
 
@@ -220,7 +226,12 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   /** So many parts have a name already. */
   let named = 0
   const planned = new Map([...ready.plans].map(([asks, plan]) => [asks, recorded(plan)]))
-  const other = await env.db.withOrg(orgId, async (tx) => ((await insertAcross(tx, entry({ state: 'running', uses, parts: records }))) ? null : acrossById(tx, id)), { name: 'data_across.running' })
+  const other = await heard((isAgain) => env.db.withOrg(orgId, async (tx) => {
+    if (await insertAcross(tx, entry({ state: 'running', uses, parts: records }))) return null
+    const there = await acrossById(tx, id)
+    // this one by its moment, and not another one that was sent with the same id
+    return isAgain && there?.state === 'running' && there.at.getTime() === at.getTime() ? null : there
+  }, { name: 'data_across.running' }))
   // whoever asked the same one at the same moment goes on with it
   if (other) return same(other)
 
@@ -279,7 +290,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   // what a sum would have asked if the sources had answered something else
   if (!no) for (const { isBegun, records: own } of planned.values()) if (!isBegun) for (const record of own.values()) if (records.includes(record)) records.splice(records.indexOf(record), 1)
   await writes
-  return env.db.withOrg(orgId, async (tx) => {
+  return heard(() => env.db.withOrg(orgId, async (tx) => {
     // somebody took the right away, hid a column or changed the map while it ran
     // (a source that noticed it first says it in its own words, with its name)
     if (no === null || (no.state === 'stopped' && no.reason === 'part')) no = (await mayNotHave(tx)) ?? no
@@ -296,7 +307,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     if (!question) throw new ApiError('not_found')
     if (isWritten) await tell(env, tx, question)
     return { question, answer: question.state === 'ok' ? answer : null, ...(isWritten && no?.instead && { instead: no.instead }) }
-  }, { name: 'data_across.ended' })
+  }, { name: 'data_across.ended' }))
 
   /** A plan with the lines of its parts in the record. */
   function recorded(plan: Plan): Planned {

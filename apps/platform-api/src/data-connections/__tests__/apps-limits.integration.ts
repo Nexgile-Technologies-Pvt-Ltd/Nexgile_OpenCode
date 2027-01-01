@@ -7,7 +7,9 @@ import { type FakeApps, startFakeApps } from '../../../../../infra/dev/fake-apps
 import { type FakeBusiness, startFakeBusiness } from '../../../../../infra/dev/fake-business.ts'
 import { behindDoors, CONNECTIONS } from '../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/connections.ts'
 import { inWordsOf } from '../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/random-questions.ts'
+import { DbUnavailableError, type OrgTx } from '@nexgile/db'
 import type { DataApp, DataConnection, DataConnectionBody } from '@nexgile/platform-client'
+import { ask } from '../ask.ts'
 import { MAP_FLAG } from '../env.ts'
 import { type DataWorld, dataWorld, openShop } from './data-world.ts'
 import { bodyOf } from './systems-tests.ts'
@@ -42,6 +44,34 @@ async function everythingOf({ id }: DataConnection, more: Parameters<DataWorld['
 const patch = async (who: DataWorld['P']['admin'], id: string, body: object) => x.api.call(who, 'PATCH', x.at(id), { expectedVersion: (await x.get(id)).version, ...body })
 
 describe('the calls of a day', () => {
+  test('are not taken twice when the line to our own database breaks as they are taken: the question ends with a sentence, and takes no place of its person', async () => {
+    const { body, said } = await open('salesforce')
+    const { id } = await everythingOf(await create(body))
+    const used = async () => (await x.get(id)).calls!.today!
+    const statement = said('select count(*) from Opportunity where Amount > 1')
+    const asked = async (env = x.env) => { const questionId = Bun.randomUUIDv7(); return { ...(await ask(env, { orgId: x.A, connectionId: id, questionId, userId: x.P.editor.userId, manages: false, workspaceId: null, sessionId: null, title: 'Calls', statement }, new AbortController().signal)), questionId } }
+    const before = await used()
+    expect((await asked()).question.state).toBe('ok')
+    const ofOne = (await used()) - before
+    // it is written, and nobody hears it
+    const db: typeof x.env.db = {
+      ...x.env.db,
+      withOrg: async <T>(orgId: string, work: (tx: OrgTx) => Promise<T>, options?: Parameters<typeof x.env.db.withOrg>[2]): Promise<T> => {
+        const done = await x.env.db.withOrg(orgId, work, options)
+        if (options?.name === 'data.reserve') throw Object.assign(new DbUnavailableError('connection', 'The line broke.'), { maybeDone: true })
+        return done
+      },
+    }
+    const lost = await asked({ ...x.env, db })
+    expect([lost.question.state, lost.question.reason, lost.answer]).toEqual(['failed', 'database', null])
+    expect(lost.question.message).toBe('The question was not asked, because the line to our own database broke at that moment. Ask again.')
+    expect(await x.w.t.admin`select id from data_questions where connection_id = ${id} and state = 'running'`).toHaveLength(0)
+    // what was taken for it perhaps stays taken, once
+    const [{ question: most }] = (await x.w.t.admin`select max_calls as question from data_connections where id = ${id}`) as unknown as [{ question: number }]
+    expect((await used()) - before - ofOne).toBeLessThanOrEqual(most + ofOne)
+    expect((await asked()).question.state).toBe('ok')
+  }, 60_000)
+
   test('are for all who ask, and a question that does not fit any more is not asked and says why', async () => {
     const { body, said, doors } = await open('salesforce')
     const { id } = await everythingOf(await create(body))

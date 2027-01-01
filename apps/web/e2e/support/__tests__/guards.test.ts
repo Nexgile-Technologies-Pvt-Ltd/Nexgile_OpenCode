@@ -54,6 +54,24 @@ describe('ConsoleGuard', () => {
     expect(alone.problems()).toHaveLength(1)
   })
 
+  it('a 403 about an organisation that another test made is no mistake of the page: that test may have shut it; every other 403 is', () => {
+    const SHUT = 'Failed to load resource: the server responded with a status of 403 (Forbidden)'
+    const at = (orgId: string) => `http://localhost:5180/api/v1/orgs/${orgId}/flags`
+    const p = page()
+    const guard = new ConsoleGuard(() => new Set(['gone']), () => new Set(['theirs'])).attach(p)
+    p.emit('console', message('error', SHUT, at('theirs')))
+    expect(guard.problems()).toEqual([])
+    const wrong: Array<[string, string]> = [
+      [SHUT, at('own')],
+      [SHUT, at('gone')],
+      [SHUT, 'http://localhost:5180/api/v1/me/flags'],
+      ['Failed to load resource: the server responded with a status of 404 (Not Found)', at('theirs')],
+      ['Failed to load resource: the server responded with a status of 500 (Internal Server Error)', at('theirs')],
+    ]
+    for (const [text, url] of wrong) p.emit('console', message('error', text, url))
+    expect(guard.problems().map(({ text, where }) => [text, where!])).toEqual(wrong)
+  })
+
   it('with every part on, the list of all work may be refused by an organisation of another test, and nothing else may; in an ordinary run not even that', () => {
     const REFUSED = 'Failed to load resource: the server responded with a status of 403 (Forbidden)'
     const at = (rest: string) => `http://localhost:5180/api/v1/orgs/01a2d17a-e263-7198-9125-2334051d6e14${rest}`

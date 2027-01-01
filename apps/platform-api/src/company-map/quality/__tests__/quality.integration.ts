@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { MAP_QUALITY_LIMITS, type MapKnownNew, RIGHT_IDS } from '@nexgile/platform-client'
 import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { from, WORDS } from '../../__tests__/company-world.ts'
 import { askTheMap } from '../../ask/answer.ts'
 import { workOnMeasure } from '../work.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
@@ -147,6 +148,24 @@ describe('a question whose answer somebody knows', () => {
     const begun = performance.now()
     expect((await q.quality()).counts).toMatchObject({ answers: { right: 0, of: 0 }, notMeasured: 1000 })
     expect(performance.now() - begun).toBeLessThan(1_000)
+  })
+})
+
+describe('the entries that were proposed', () => {
+  test('are counted for each person as far as they see them: a draft is not there for who may only look, and one of a closed source for nobody who may not ask it', async () => {
+    const people = [P.editor, q.fiona, P.viewer]
+    const counts = async () => Promise.all(people.map(async (who) => (await q.quality(who)).proposals))
+    const before = await counts()
+    // both words rest on no source, so everybody in the organisation sees the one that counts
+    await q.map.add('word/proposed-right', { stands_for: undefined, source: { kind: 'person', ref: P.editor.userId } })
+    await q.map.add('object/proposed-closed', { source: from('finance', 'sales.customers') }, { by: q.fiona })
+    await q.onMap(P.editor, 'POST', '/entries', { kind: 'word', content: { id: 'proposed-waits', ...WORDS.word('proposed-waits'), stands_for: undefined, source: { kind: 'person', ref: P.editor.userId } } })
+    const { revision, content } = await q.entry('word/proposed-waits')
+    await q.onMap(P.editor, 'PUT', '/entries/word/proposed-waits', { revision, content: { ...content, description: 'In other words.' } })
+    // as if the agent had written the three of them: nobody did
+    await q.w.w.t.admin`delete from company_map_decisions where org_id = ${q.w.A} and decision = 'write' and entry_id like 'proposed-%'`
+    const more = (await counts()).map(({ right, of }, n) => [right - before[n]!.right, of - before[n]!.of])
+    expect(more).toEqual([[1, 2], [2, 3], [1, 1]])
   })
 })
 

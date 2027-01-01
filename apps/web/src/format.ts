@@ -24,6 +24,8 @@ export { currentZoneName }
 export interface FormatOptions {
   locale?: string
   timeZone?: string
+  /** For moments that stand beside others of the same minute. */
+  withSeconds?: boolean
 }
 
 /** The active language: what i18next resolved, else English. */
@@ -155,7 +157,7 @@ export function formatDateTime(d: Date | number | string, options: FormatOptions
   const at = toDate(d)
   if (!at) return ''
   const locale = options.locale ?? activeLanguage()
-  const format = dateTimeFormat(locale, zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone))
+  const format = dateTimeFormat(locale, zoned({ dateStyle: 'medium', timeStyle: options.withSeconds ? 'medium' : 'short' }, options.timeZone))
   const shown = format.format(at)
   if (!CLOCKS_GO_BACK.some(ms => format.format(at.getTime() - ms) === shown || format.format(at.getTime() + ms) === shown)) return shown
   const offset = dateTimeFormat(locale, zoned({ timeZoneName: 'shortOffset' }, options.timeZone)).formatToParts(at).find(part => part.type === 'timeZoneName')

@@ -52,6 +52,14 @@ describe('check', () => {
     expect(Object.keys(await problems({ PLATFORM_SMTP_URL: '' }, ways()))).toEqual(['Your sign-in', 'Your mail server'])
   })
 
+  test('a mailbox of Microsoft 365 that takes no password: also the sign-in of its tenant is asked', async () => {
+    const mailbox = { ...ENV, PLATFORM_SMTP_URL: 'smtp://agents%40acme.test@smtp.office365.com:587?requireTLS=true', PLATFORM_SMTP_MICROSOFT_TENANT: 'acme.test' }
+    const found = await check(mailbox, ways())
+    // the made-up world knows no such tenant
+    expect(found.slice(-2).map((one) => [one.what, one.where, one.problem])).toEqual([['Your mail server', 'smtp.office365.com:587', null], ['The sign-in of your mailbox', 'login.microsoftonline.com', 'somebody else answers there (403)']])
+    expect(await problems(mailbox, { ...ways(), fetch: async (url) => (url === 'https://login.microsoftonline.com/acme.test/v2.0/.well-known/openid-configuration' ? Response.json({}) : ways().fetch(url)) })).toEqual({})
+  })
+
   test('behind a proxy a name that only the proxy knows needs its setting', async () => {
     const through = { ...ENV, HTTPS_PROXY: 'http://proxy.acme.test:3128' }
     const unknown = ['login.acme.test']

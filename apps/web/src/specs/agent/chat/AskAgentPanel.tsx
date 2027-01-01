@@ -1521,6 +1521,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {/* the place in line is read out from beside its card */}
         {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
+      {/* #2500: on the page of its own the box stands at the lower end of the window while the chat is short, and an answer that grows takes this room instead of pushing it down (project-frame.css) */}
+      {props.layout === 'split' && isUnderWay && !props.setup && !isFull && <div className="-mt-3 grow" data-chat-room="" />}
       {!isDocked && working}
       {props.withText && !state.opening && (
         <Decided

@@ -1130,6 +1130,22 @@
   accent-color: var(--accent-solid);
 }
 
+/* #2500: a chat that is under way is as high as the window, and its box stands at the lower end: while an answer grows, the box does not sink line by
+   line. A longer chat scrolls as the page does. In a low window (a phone on its side, a large zoom) the box follows the text. */
+@media (height >= 36rem) {
+  [data-page-scroll]:has([data-chat-room]) {
+    & > :has(> [data-project-ask]) { min-height: 100%; }
+
+    & [data-project-ask] {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+    }
+
+    & :is([data-project-ask] > [data-agent-chat], [data-chat-split], [data-chat-column]) { flex: 1 0 auto; }
+  }
+}
+
 /* The list panel owns the surface. The grid, including its empty state, stays inside it. */
 .spec-list-panel {
   display: flex;

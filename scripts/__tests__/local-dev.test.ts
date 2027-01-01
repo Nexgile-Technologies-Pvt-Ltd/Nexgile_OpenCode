@@ -383,6 +383,15 @@ describe('what platform-api gets', () => {
     expect(localEnv).not.toHaveProperty('PLATFORM_SMTP_URL_FILE')
   })
 
+  test('the application that signs in to the mailbox without a password comes along with the URL, and never without it', () => {
+    const application = { NEXGILE_DEV_SMTP_MICROSOFT_TENANT: 'acme.example', NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_ID: 'mail-app', NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_SECRET_FILE: join('private', 'mail-secret') }
+    const names = (env: Record<string, string>) => Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith('PLATFORM_SMTP_MICROSOFT_')))
+    expect(names(stagingApiEnv({ ...stack, ...application, NEXGILE_DEV_SMTP_URL_FILE: join('private', 'smtp-url.txt') }, staging, paths))).toEqual({
+      PLATFORM_SMTP_MICROSOFT_TENANT: 'acme.example', PLATFORM_SMTP_MICROSOFT_CLIENT_ID: 'mail-app', PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET_FILE: join(ROOT, 'private', 'mail-secret'),
+    })
+    expect(names(stagingApiEnv({ ...stack, ...application, PLATFORM_SMTP_MICROSOFT_TENANT: 'of-the-stack' }, staging, paths))).toEqual({})
+  })
+
   test('reads what `migrate.ts status` says of this checkout against the database', () => {
     const out = ['applied 0083_personal_spaces.sql', 'applied 0084_personal_space_names.sql (file changed since)', 'pending 0085_new_table.sql', 'pending 0086_more.sql'].join('\r\n')
     expect(readMigrationStatus(out)).toEqual({ pending: ['0085_new_table.sql', '0086_more.sql'], changed: ['0084_personal_space_names.sql'] })

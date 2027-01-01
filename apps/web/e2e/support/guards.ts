@@ -285,6 +285,7 @@ function inOtherWords(text: string): string[] {
 }
 
 const NOT_FOUND = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/
+const FORBIDDEN = /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/
 const ORG_OF_ADDRESS = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/([\w-]+)(?:[/?]|$)/
 
 const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
@@ -314,8 +315,10 @@ export class ConsoleGuard {
    * `orgsGone`: the organisations that other tests of the run have deleted. The tests sign in as the same few people, and a page
    * such as the account or the home asks about every organisation of its person, or opens the one that the person used last. When another test
    * deletes that one in this moment, the answer is 404, and nothing is wrong with the page.
+   * `orgsOfOthers`: those that other tests have made. Such a test may shut its own to everybody, its owner too: a key of the customer that is
+   * away, a list of addresses, a sign-in of the company. Then the answer is 403.
    */
-  constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set()) {}
+  constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set(), private readonly orgsOfOthers: () => ReadonlySet<string> = () => new Set()) {}
 
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
@@ -340,14 +343,16 @@ export class ConsoleGuard {
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
     let gone: ReadonlySet<string> | undefined
-    const isOfGoneOrg = (p: ConsoleProblem) => {
-      const orgId = NOT_FOUND.test(p.text) ? ORG_OF_ADDRESS.exec(p.where ?? '')?.[1] : undefined
-      return orgId !== undefined && (gone ??= this.orgsGone()).has(orgId)
+    let others: ReadonlySet<string> | undefined
+    const isOfOtherTest = (p: ConsoleProblem) => {
+      const orgId = ORG_OF_ADDRESS.exec(p.where ?? '')?.[1]
+      if (orgId === undefined) return false
+      return (NOT_FOUND.test(p.text) && (gone ??= this.orgsGone()).has(orgId)) || (FORBIDDEN.test(p.text) && (others ??= this.orgsOfOthers()).has(orgId))
     }
     const isAllowed = (p: ConsoleProblem) =>
       [p.text, ...(p.where === undefined ? [] : [p.where]), ...inOtherWords(p.text)].some(text => this.allowed.some(a => matches(a, text)))
       || this.allowedAt.some(a => a.pattern.test(p.text) && (a.where ? p.where !== undefined && a.where.test(p.where) : p.where === undefined))
-      || isOfGoneOrg(p)
+      || isOfOtherTest(p)
     const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
     // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note
     const errorAllowed = (i: number | undefined) => i !== undefined && i >= 0 && i < this.seen.length && isAllowed(this.seen[i]!)

@@ -367,11 +367,40 @@ the default limits in the time `email-outbox.integration.ts` prints (the fake cl
 - `smtp`: `PLATFORM_SMTP_URL` with `nodemailer` (MIT-0, pinned in `apps/platform-api/package.json`). The local stack
   sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
   TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
-  for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
+  for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient. So is
+  a no to the login (530, 534, 535, 538) or to the sender (Microsoft's 5.7.60 and 5.2.252): that is a fault of the
+  settings, and the emails that wait go out after the repair.
   `production` accepts only `smtp` and `none`.
 - `none`: an installation of its own [without a mail server](single-customer.md#without-a-mail-server). No email is
   put into `email_outbox`, so none waits, and whatever asks for one says that none goes out. The same happens while
   an administrator has the outgoing connection `mail` switched off.
+
+#### A mailbox of Microsoft 365
+
+Microsoft ends the sign-in with a password for programs that send emails: it is switched off
+[by default from the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835),
+and an administrator can switch it on again for a time. From then on a password is answered with
+`535 5.7.139 Authentication unsuccessful, basic authentication is disabled`. The platform can sign in as an application of
+your company instead. An administrator does steps 1 to 4 of
+[A mailbox of Microsoft 365](../agents/approvals.md#a-mailbox-of-microsoft-365) once, which are the same for the Agent
+Runtime. Then set:
+
+```sh
+PLATFORM_SMTP_URL=smtp://agents%40example.com@smtp.office365.com:587?requireTLS=true   # the mailbox, and no password
+PLATFORM_SMTP_MICROSOFT_TENANT=example.onmicrosoft.com
+PLATFORM_SMTP_MICROSOFT_CLIENT_ID=00000000-0000-0000-0000-000000000000
+PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET=…   # its value, not the id beside it. Or a certificate, or the token of a pod (platform-api.md)
+PLATFORM_EMAIL_FROM="Agents <agents@example.com>"   # another address than the mailbox needs the right SendAs
+```
+
+- The platform asks `login.microsoftonline.com` for a token, which lasts about an hour, and keeps it in memory only. A
+  token that the mail server does not take is asked for once more.
+- While there is no token, or the mailbox does not let the application in, emails wait as for a mail server that is away.
+  `last_error` of the row in `email_outbox`, and the log line of a sign-in code, say why: `No sign-in to the mailbox at
+  Microsoft 365: The app's secret has expired. (AADSTS7000222)`.
+- A secret ends after two years at most. Write its day into the calendar of whoever looks after the platform.
+- Built with Microsoft's pages of 1 January 2027, and tested against a made-up mail server and a made-up sign-in. It was
+  not tried at Microsoft 365 itself.
 
 The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
 

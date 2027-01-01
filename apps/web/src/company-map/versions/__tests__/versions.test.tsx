@@ -18,7 +18,7 @@ import { isUnknown, Known, Period } from '../Values'
 import { VersionList } from '../VersionList'
 import { isChangeOfNumber } from '../WhatItChanges'
 import WorkedOutWith from '../WorkedOutWith'
-import { changeOfValues, pairName, periodName, versionSays } from '../words'
+import { changeOfValues, pairName, periodName, versionName, versionSays } from '../words'
 
 setupI18n()
 const t = i18n.t
@@ -81,6 +81,10 @@ describe('the words of a version', () => {
     const unnamed = pairName(t, mark(null, 1), mark(null, 2))
     expect(unnamed).toMatch(/2026.* to .*2026/)
     expect(unnamed).not.toMatch(RAW)
+    // one approval after the other, within a minute
+    const names = ['05', '42'].map((seconds) => versionName(t, { at: `2026-12-20T10:15:${seconds}.000Z`, number: null }))
+    expect(new Set(names).size).toBe(2)
+    expect(names[0]).toMatch(/:15:05/)
   })
 
   test('the list says which one counts, which one is open, and nothing as markup', () => {

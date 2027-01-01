@@ -20,7 +20,7 @@ import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join as joinPath, resolve as resolvePath } from 'node:path'
+import { isAbsolute, join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
 import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
@@ -37,6 +37,7 @@ import { SWITCHED } from './modules/installation/outgoing.ts'
 import { INSTALLATION_VARIABLES, type InstallationConfig, parseInstallation } from './modules/installation/settings.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
+import type { MicrosoftMailSettings, MicrosoftProof } from './notifications/email/microsoft.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -549,6 +550,11 @@ export interface EmailConfig {
   smtpUrl: string | null
   /** TLS is required for SMTP (staging and production): `smtps://`, or `smtp://` with `?requireTLS=true` (STARTTLS). */
   requireTls: boolean
+  /**
+   * PLATFORM_SMTP_MICROSOFT_TENANT, PLATFORM_SMTP_MICROSOFT_CLIENT_ID and one of PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET, PLATFORM_SMTP_MICROSOFT_CERTIFICATE (each or `_FILE`) and
+   * PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: the application that signs in to a mailbox of Microsoft 365 in place of a password. Never logged.
+   */
+  microsoft: MicrosoftMailSettings | null
   /** PLATFORM_EMAIL_FROM: the sender, `Name <address>` or an address (required in staging and production). */
   from: string
   /** PLATFORM_EMAIL_REPLY_TO. */
@@ -1365,6 +1371,8 @@ export const SECRET_VARIABLES = [
   'GITHUB_APP_WEBHOOK_SECRET',
   'GITHUB_APP_WEBHOOK_SECRET_PREVIOUS',
   'PLATFORM_SMTP_URL',
+  'PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET',
+  'PLATFORM_SMTP_MICROSOFT_CERTIFICATE',
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_BILLING_FAKE_SECRET',
@@ -1436,6 +1444,11 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   'PLATFORM_EMAIL_PROVIDER',
   'PLATFORM_SMTP_URL',
+  'PLATFORM_SMTP_MICROSOFT_TENANT',
+  'PLATFORM_SMTP_MICROSOFT_CLIENT_ID',
+  'PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET',
+  'PLATFORM_SMTP_MICROSOFT_CERTIFICATE',
+  'PLATFORM_SMTP_MICROSOFT_TOKEN_FILE',
   'PLATFORM_EMAIL_FROM',
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
@@ -1789,6 +1802,11 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_KVM: bool.default(false),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
+  PLATFORM_SMTP_MICROSOFT_TENANT: z.string().max(200).optional(),
+  PLATFORM_SMTP_MICROSOFT_CLIENT_ID: z.string().max(200).optional(),
+  PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET: z.string().max(1000).optional(),
+  PLATFORM_SMTP_MICROSOFT_CERTIFICATE: z.string().max(20_000).optional(),
+  PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: z.string().max(4096).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
@@ -2586,6 +2604,7 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
       } else smtpUrl = e.PLATFORM_SMTP_URL
     }
   }
+  const microsoft = parseMicrosoftMail(e, smtpUrl, problems)
   if (provider === 'smtp' && e.PLATFORM_SMTP_URL === undefined) problems.push('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
   if (strict && !isNone && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
   const from = e.PLATFORM_EMAIL_FROM ?? DEV_EMAIL_FROM
@@ -2593,7 +2612,22 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
   if (strict && e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR !== EMAILS_PER_PERSON_HOUR) problems.push(`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: must be ${EMAILS_PER_PERSON_HOUR} in ${e.NEXGILE_ENV} (another number is for a developer's stack)`)
-  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE, maxPerPersonHour: e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR }
+  return { provider, smtpUrl, microsoft, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE, maxPerPersonHour: e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR }
+}
+
+/** PLATFORM_SMTP_MICROSOFT_*: all of it or nothing, and then no password beside it. */
+function parseMicrosoftMail(e: z.infer<typeof EnvSchema>, smtpUrl: string | null, problems: string[]): MicrosoftMailSettings | null {
+  const said = (name: 'TENANT' | 'CLIENT_ID' | 'CLIENT_SECRET' | 'CERTIFICATE' | 'TOKEN_FILE') => e[`PLATFORM_SMTP_MICROSOFT_${name}`]?.trim() || null
+  const [tenant, clientId, secret, certificate, tokenFile] = [said('TENANT'), said('CLIENT_ID'), said('CLIENT_SECRET'), said('CERTIFICATE'), said('TOKEN_FILE')]
+  const proofs = [secret && { secret }, certificate && { certificate }, tokenFile && { tokenFile }].filter((proof) => proof !== null && proof !== '')
+  if (tenant === null && clientId === null && proofs.length === 0) return null
+  if (tenant === null) problems.push('PLATFORM_SMTP_MICROSOFT_TENANT: required with the other settings that begin with PLATFORM_SMTP_MICROSOFT_')
+  if (clientId === null) problems.push('PLATFORM_SMTP_MICROSOFT_CLIENT_ID: required with the other settings that begin with PLATFORM_SMTP_MICROSOFT_')
+  if (proofs.length !== 1) problems.push('PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET: give this, PLATFORM_SMTP_MICROSOFT_CERTIFICATE or PLATFORM_SMTP_MICROSOFT_TOKEN_FILE, and only one of them')
+  if (tokenFile !== null && !isAbsolute(tokenFile)) problems.push('PLATFORM_SMTP_MICROSOFT_TOKEN_FILE: must be an absolute path')
+  const url = smtpUrl === null ? null : new URL(smtpUrl)
+  if (url && (url.username === '' || url.password !== '')) problems.push('PLATFORM_SMTP_URL: with PLATFORM_SMTP_MICROSOFT_TENANT it names the mailbox and no password: smtp://agents%40example.com@smtp.office365.com:587?requireTLS=true')
+  return tenant === null || clientId === null || proofs.length !== 1 ? null : { tenant, clientId, proof: proofs[0] as MicrosoftProof }
 }
 
 const MAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
@@ -3783,6 +3817,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).
     email_provider: config.email.provider,
+    email_signs_in_at_microsoft: config.email.microsoft !== null,
     email_smtp_host: config.email.smtpUrl ? smtpHostOf(config.email.smtpUrl) : null,
     email_from: config.email.from,
     email_dir: config.email.provider === 'log' ? config.email.dir : null,

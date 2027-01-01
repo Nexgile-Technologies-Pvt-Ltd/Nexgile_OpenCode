@@ -89,6 +89,9 @@ export async function check(env: Record<string, string | undefined>, given: Part
     const port = Number(mail?.port || (mail?.protocol === 'smtps:' ? 465 : 587))
     if (!mail?.hostname) found.push({ what: 'Your mail server', where: '', problem: 'platform.env names none: PLATFORM_SMTP_URL, or PLATFORM_EMAIL_PROVIDER=none to go without one' })
     else found.push({ what: 'Your mail server', where: `${mail.hostname}:${port}`, problem: await ways.opens(mail.hostname, port).then(() => null, why) })
+    // a mailbox of Microsoft 365 that takes no password
+    const tenant = set('PLATFORM_SMTP_MICROSOFT_TENANT')
+    if (tenant) await ask('The sign-in of your mailbox', `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/v2.0/.well-known/openid-configuration`, (answer) => answer.ok)
   }
   return found
 }

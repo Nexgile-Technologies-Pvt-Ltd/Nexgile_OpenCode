@@ -380,7 +380,7 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 ranges, ms', description: times.join(', ') })
-    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 0.95)).toBeLessThan(1_000)
     await expect(card(page).locator('[data-address-found="1000"]')).toBeVisible()
     await expect(card(page).locator('[data-address-add]')).toBeDisabled()
     const search = card(page).getByRole('searchbox', { name: words('search') })
@@ -391,7 +391,7 @@ test.describe('on a phone', () => {
       await expect(card(page).locator(`[data-address-found="${count}"]`)).toBeVisible()
       found.push(Date.now() - from)
     }
-    if (await budgetCounts(page)) expect(percentile(found, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(found, 0.95)).toBeLessThan(1_000)
     // a Viewer has no such page
     await team.people[VIEWER]!.page.goto(settings(team))
     await expect(card(team.people[VIEWER]!.page)).toHaveCount(0)

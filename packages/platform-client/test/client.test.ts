@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createClient, createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import { createClient, createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, type PlatformClient, type RouteParts } from '@nexgile/platform-client'
 import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, type RecordedCall } from './helpers.ts'
 
 const BASE = 'https://api.example.test'
@@ -146,6 +146,74 @@ describe('a client that starts with a part of the routes', () => {
     expect(await c.call('things.get', { params })).toEqual(THING)
     // three times for the first call, as a request
     expect(loads).toEqual(['part', 'part', 'part', 'part'])
+  })
+
+  /** `things.get` has a part that is known from the start, `things.delete` one that the list of the others names. */
+  const withOthers = (others: () => Promise<RouteParts<typeof TEST_ROUTES>>) => {
+    const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
+    const loads: string[] = []
+    const c = createClient<typeof TEST_ROUTES>({
+      baseUrl: BASE, auth: { type: 'cookie' }, fetch, retryDelaysMs: [1, 1], routes: {},
+      moreRoutes: async () => {
+        loads.push('all')
+        return TEST_ROUTES
+      },
+      routesOf: {
+        'things.get': async () => {
+          loads.push('get')
+          return { 'things.get': get }
+        },
+      },
+      otherRoutesOf: () => {
+        loads.push('list')
+        return others()
+      },
+    })
+    return { c, calls, loads }
+  }
+
+  test('the list of all other parts comes with the first route that no known part has, once, and only the part of that route with it', async () => {
+    const parts: string[] = []
+    const { c, loads } = withOthers(async () => ({
+      'things.delete': async () => { parts.push('delete'); return { 'things.delete': drop } },
+      'things.': async () => { parts.push('too late'); return {} },
+    }))
+    await c.call('things.get', { params })
+    expect(loads).toEqual(['get'])
+    await Promise.all([c.call('things.delete', { params }), c.call('things.delete', { params })])
+    await c.call('things.delete', { params })
+    expect([loads, parts]).toEqual([['get', 'list'], ['delete']])
+    expect(Object.keys(c.routes)).toEqual(['things.get', 'things.delete'])
+  })
+
+  test('a route that the list does not have, or whose part lacks it, comes from the whole table', async () => {
+    const lists: RouteParts<typeof TEST_ROUTES>[] = [{}, { 'things.': async () => ({}) }]
+    for (const list of lists) {
+      const { c, loads } = withOthers(async () => list)
+      await c.call('things.delete', { params })
+      expect(loads).toEqual(['list', 'all'])
+      expect(c.routes).toBe(TEST_ROUTES)
+      await c.call('things.get', { params })
+      expect(loads).toEqual(['list', 'all'])
+    }
+  })
+
+  test('a part of the list and one that is known from the start may begin with the same', async () => {
+    const { c, loads } = withOthers(async () => ({ 'things.get': async () => ({ 'things.get': get, 'things.delete': drop }) }))
+    await c.call('things.get', { params })
+    await c.call('things.get.more' as never, {} as never).catch(() => undefined)
+    expect(loads).toEqual(['get', 'list', 'all'])
+  })
+
+  test('a list that does not load fails the call as a network error, and the next call tries again', async () => {
+    let isOffline = true
+    const { c, calls, loads } = withOthers(() => (isOffline ? Promise.reject(new Error('offline')) : Promise.resolve({ 'things.delete': async () => ({ 'things.delete': drop }) })))
+    const failed = await c.call('things.delete', { params }).then(() => null, (error: unknown) => error as PlatformApiError)
+    expect([failed?.code, failed?.status, failed?.routeId]).toEqual(['network', 0, 'things.delete'])
+    expect(calls).toHaveLength(0)
+    isOffline = false
+    await c.call('things.delete', { params })
+    expect(loads).toEqual(['list', 'list', 'list', 'list'])
   })
 })
 

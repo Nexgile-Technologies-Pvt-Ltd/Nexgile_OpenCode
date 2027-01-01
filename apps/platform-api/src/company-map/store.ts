@@ -342,15 +342,20 @@ export async function countEntries(tx: OrgTx): Promise<number> {
   return row!.n
 }
 
-/** PRV-2: of the entries that somebody has decided on and that no person wrote first, so many were approved as they were drafted. */
-export async function countProposals(tx: OrgTx, open: OpenSources): Promise<{ right: number; of: number }> {
+/**
+ * PRV-2: of the entries that somebody has decided on and that no person wrote first, so many were approved as they were drafted. Who gets no drafts hears of none here either: for them only what
+ * counts is counted, as in the list.
+ */
+export async function countProposals(tx: OrgTx, viewer: Viewer, open: OpenSources): Promise<{ right: number; of: number }> {
+  const seen = seesDrafts(viewer)
+    ? tx.fragment`select e.kind, e.entry_id from company_map_entries e where e.org_id = ${tx.orgId} and ${isVisibleHere(tx, open, tx.fragment`e.needs`)}`
+    : tx.fragment`select t.kind, t.entry_id from company_map_texts t where t.org_id = ${tx.orgId} and t.to_version is null and ${isVisibleHere(tx, open, tx.fragment`t.needs`)}`
   const [row] = await tx.named('company_map.proposals_right')<{ right: number; of: number }>`
     select count(*)::int as of, (count(*) filter (where first.decision = 'approve'))::int as right
-    from company_map_entries e cross join lateral (
-      select d.decision from company_map_decisions d where d.org_id = e.org_id and d.kind = e.kind and d.entry_id = e.entry_id and d.decision in ('approve', 'reject', 'change', 'take_out') order by d.decided_at, d.id limit 1
+    from (${seen}) e cross join lateral (
+      select d.decision from company_map_decisions d where d.org_id = ${tx.orgId} and d.kind = e.kind and d.entry_id = e.entry_id and d.decision in ('approve', 'reject', 'change', 'take_out') order by d.decided_at, d.id limit 1
     ) first
-    where e.org_id = ${tx.orgId} and ${isVisibleHere(tx, open, tx.fragment`e.needs`)}
-      and not exists (select 1 from company_map_decisions w where w.org_id = e.org_id and w.kind = e.kind and w.entry_id = e.entry_id and w.decision = 'write')`
+    where not exists (select 1 from company_map_decisions w where w.org_id = ${tx.orgId} and w.kind = e.kind and w.entry_id = e.entry_id and w.decision = 'write')`
   return { ...row! }
 }
 

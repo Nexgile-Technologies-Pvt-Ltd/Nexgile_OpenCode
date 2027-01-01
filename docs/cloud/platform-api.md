@@ -314,6 +314,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store on the `default` plan (`storage.bytes.max`; [usage-and-quotas.md](usage-and-quotas.md), [object-storage.md](object-storage.md), "Limits and quota") |
 | `PLATFORM_EMAIL_PROVIDER` | `log` in `development`, `memory` in `test`, `smtp` in `staging` and `production` | Where notification emails go (PLT-12, [notifications.md](notifications.md)): `log` writes each email as a file to `PLATFORM_EMAIL_DIR`, `memory` keeps them in the process, `smtp` sends them, `none` is for an installation [without a mail server](single-customer.md#without-a-mail-server). `production` accepts only `smtp` and `none`, and `none` only where people sign in with the company's sign-in. The local stack sets `smtp` with Mailpit |
 | `PLATFORM_SMTP_URL` (or `_FILE`) | unset; required with `smtp` | `smtp://host:port` or `smtps://host:port`, with the user name and password of a production provider (a secret: the startup line shows only `email_smtp_host`). Outside `development` and `test` TLS is required: `smtps://`, or `smtp://…?requireTLS=true` for STARTTLS; a server without STARTTLS is then refused. `smtp://127.0.0.1:1025` (Mailpit) in the local stack |
+| `PLATFORM_SMTP_MICROSOFT_TENANT`, `PLATFORM_SMTP_MICROSOFT_CLIENT_ID`, and one of `PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET` (or `_FILE`), `PLATFORM_SMTP_MICROSOFT_CERTIFICATE` (or `_FILE`) and `PLATFORM_SMTP_MICROSOFT_TOKEN_FILE` | unset | The application that signs in to [a mailbox of Microsoft 365](notifications.md#a-mailbox-of-microsoft-365) in place of a password. `PLATFORM_SMTP_URL` then names the mailbox and no password. The certificate is a PEM text with its private key (RSA). The token file is the absolute path of the token that a cluster gives to a pod. The startup line shows only `email_signs_in_at_microsoft` |
 | `PLATFORM_EMAIL_FROM` | `Nexgile <no-reply@nexgile.localhost>`; required in `staging` and `production` | The sender, `Name <address>` or an address |
 | `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email |
 | `PLATFORM_EMAIL_DIR` | `./.data/emails` | The `log` provider's folder, relative to the folder platform-api runs in (`apps/platform-api/.data/emails/`, ignored by git) |
@@ -376,6 +377,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
 `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, `OBJECT_STORAGE_ACCESS_KEY_ID_FILE`, `OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE`, `PLATFORM_SMTP_URL_FILE`,
+`PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET_FILE`, `PLATFORM_SMTP_MICROSOFT_CERTIFICATE_FILE`,
 `PLATFORM_UNSUBSCRIBE_KEY_FILE`, `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS_FILE`,
 the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
@@ -385,7 +387,7 @@ line (`event: startup`) prints the configuration without secrets (`metrics_prote
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
 `runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
 `object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `access`,
-`path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, the email fields (`email_provider`, `email_smtp_host`,
+`path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, the email fields (`email_provider`, `email_smtp_host`, `email_signs_in_at_microsoft`,
 `email_from`, `email_dir` with the `log` provider, `email_max_per_minute`; never the SMTP URL), `unsubscribe_signing`,
 `unsubscribe_previous_count`, `sse_max`, and with the Docker provider `runner_docker_network`,
 `runner_docker_platform_url` and `runner_docker_bootstrap_dir`).

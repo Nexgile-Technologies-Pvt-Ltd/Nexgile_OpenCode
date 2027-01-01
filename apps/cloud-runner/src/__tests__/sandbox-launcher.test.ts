@@ -72,7 +72,7 @@ describe('commandEnv', () => {
 
   it("keeps from commands the runner's own variables, the credentials and where everybody's own secrets are", () => {
     const rules = { dropped: droppedForCommands(['ANTHROPIC_API_KEY', 'GH_TOKEN']), workspaceSecrets: () => ({}) }
-    const env = { PATH: '/bin', NEXGILE_RUNNER_MODE: 'dev', ANTHROPIC_API_KEY: 'k', GH_TOKEN: 't', [OWN_SECRETS_ROOT_ENV]: '/tmp/.nexgile-own' }
+    const env = { PATH: '/bin', NEXGILE_RUNNER_MODE: 'dev', ANTHROPIC_API_KEY: 'k', GH_TOKEN: 't', [OWN_SECRETS_ROOT_ENV]: '/tmp/.nexgile-own', NoDefaultCurrentDirectoryInExePath: '1' }
     for (const purpose of ['other', 'mcp', 'setup', 'hook', 'terminal', 'lsp', 'script', 'engine'] as const) expect(commandEnv(env, purpose, rules)).toEqual({ PATH: '/bin' })
   })
 
