@@ -8,7 +8,8 @@
  * The order is always the same one, whatever the order in the file of the thing:
  *
  *  1. The key is read (`read`): a number has no zeros behind its point, signs that nobody sees go, each kind of blank is a blank, blanks at both
- *     ends go, and the digits of Arabic, Persian and full-width writing are 0 to 9. This holds without any rule too.
+ *     ends go, and the digits of Arabic, Persian and full-width writing are 0 to 9. This holds without any rule too. A text of more than
+ *     `LONGEST_KEY` characters is no key, and neither is a number with a floating point that is no whole one: each system writes it in its own way.
  *  2. `capitals`, 3. `strip`, 4. `strip_end`, 5. `after`, 6. `before`, 7. `only`, 8. `zeros`, 9. `values`.
  *
  * A key of which nothing is left is no key (null), and a row without a key belongs to no thing. Nothing here throws.
@@ -16,6 +17,7 @@
 import type { KeyReading, KeyRule } from '../schema/key-rules.ts'
 import { lookIn } from './lists.ts'
 
+export type { KeyReading, KeyRule } from '../schema/key-rules.ts'
 export { BLANKS, CAPITAL_LETTERS, OTHER_DIGITS, SIGNS, SMALL_LETTERS, UNSEEN } from './lists.ts'
 
 /** What a source gives as a key. A number can also come as a text: then say `isNumber`, because `4711.00` of a number is `4711`, and of a text it is not. */
@@ -25,18 +27,22 @@ export type KeyValue = string | number | bigint | null | undefined
 export type KeyStep = 'read' | 'capitals' | 'strip' | 'strip_end' | 'after' | 'before' | 'only' | 'zeros' | 'values'
 export const KEY_STEPS = ['read', 'capitals', 'strip', 'strip_end', 'after', 'before', 'only', 'zeros', 'values'] as const satisfies readonly KeyStep[]
 
-/** Digits after the point that a number with a floating point keeps. What stands further behind is the error of the machine. */
-export const DIGITS_OF_FLOATS = 10
+/** Nobody writes a longer key. What is longer is a note or a document in the wrong column. */
+export const LONGEST_KEY = 200
 
 /** A number as its digits: `4711.00` and `4711` are one, and so are `-0` and `0`. Null for what is no number. */
 export function numberAsKey(value: string | number | bigint): string | null {
-  const text = typeof value === 'number' ? (Number.isInteger(value) ? BigInt(value).toString() : Number.isFinite(value) ? value.toFixed(DIGITS_OF_FLOATS) : '') : String(value).trim()
-  // some systems write a half as ".5"
-  const match = /^(-?)0*(\d*)(?:\.(\d*?)0*)?$/.exec(text)
+  // it has a floating point, and is exact up to 2 to the power of 53
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : null
+  const text = String(value).trim()
+  const match = /^(-?)(\d*)(?:\.(\d*))?$/.exec(text)
   if (!match || !/\d/.test(text)) return null
-  const [, sign, digitsBefore, rest = ''] = match as unknown as [string, string, string, string?]
-  const whole = digitsBefore === '' ? '0' : digitsBefore
-  const digits = rest === '' ? whole : `${whole}.${rest}`
+  const [, sign, before, behind = ''] = match as unknown as [string, string, string, string?]
+  let [from, to] = [0, behind.length]
+  while (from < before.length && before[from] === '0') from++
+  while (to > 0 && behind[to - 1] === '0') to--
+  // some systems write a half as ".5"
+  const digits = `${before.slice(from) || '0'}${to === 0 ? '' : `.${behind.slice(0, to)}`}`
   return digits === '0' ? '0' : `${sign}${digits}`
 }
 
@@ -44,8 +50,15 @@ export function numberAsKey(value: string | number | bigint): string | null {
 export function readKey(value: KeyValue, isNumber = false): string | null {
   if (value === null || value === undefined) return null
   if (typeof value !== 'string' || isNumber) return numberAsKey(value)
+  if (value.length > LONGEST_KEY && isLong(value)) return null
   const text = lookIn.plain.test(value) ? value : trimmed(value.replace(lookIn.unusual, (sign) => lookIn.instead.get(sign)!))
   return text === '' ? null : text
+}
+/** Blanks at the end do not count, because a column of a fixed length has them in some systems and not in others. */
+function isLong(text: string): boolean {
+  let to = text.length
+  while (to > 0 && text[to - 1] === ' ') to--
+  return to > 2 * LONGEST_KEY || (to > LONGEST_KEY && [...text.slice(0, to)].length > LONGEST_KEY)
 }
 
 /** Blanks alone: everything else that looks like one has become one. */

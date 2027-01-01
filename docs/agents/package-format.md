@@ -1599,6 +1599,7 @@ A Runtime from before January 2027 does not know things and words. It refuses a 
 ### Key rules
 
 A rule is a short list of things that can be done with a key. There is no free expression, because each database and our own process have to work the rule out in exactly the same way.
+SQL Server can do it from version 2017 on, and each other system in every version that a connection takes.
 
 <!-- fields: key-rule -->
 
@@ -1622,8 +1623,11 @@ A rule is a short list of things that can be done with a key. There is no free e
 They are done in the order of this table, whatever the order in the file. Before all of them each key is read in this way, also without a rule:
 
 - A number is its digits: `4711.00` of a column with decimals is `4711`. In a column of texts, `4711.0` stays as it is, and `strip_end: ".0"` takes the ending off.
+  A number with a floating point, as a spreadsheet writes it, is a key only where it is a whole one, up to 9,007,199,254,740,991.
+- A day is `2027-03-31`. A point in time, a yes or no and a document are no part of a key.
 - Signs that nobody sees go, such as one without a width that came along with a copied text. Each kind of blank is a blank, and those at both ends go.
 - The digits of Arabic, Persian and full-width writing are 0 to 9.
+- A text of more than 200 characters is a note in the wrong column and no key. Blanks at its end do not count.
 
 A key of which nothing is left is no key, and its row belongs to no thing. The same holds for a row in which one of several key fields is empty.
 

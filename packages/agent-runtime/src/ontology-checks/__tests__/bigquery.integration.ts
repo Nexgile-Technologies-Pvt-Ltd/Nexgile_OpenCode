@@ -2,6 +2,7 @@
 import { openBigQueryShop, openedOver, startWarehouse } from '../../connectors/sql/__tests__/warehouses-world.ts'
 import { askedTests } from './asked-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
+import { keySqlTests } from './key-sql-tests.ts'
 import { type MeaningsServer, meaningTests } from './meanings-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
@@ -17,3 +18,4 @@ const place = async (): Promise<MeaningsServer> => {
 meaningTests('bigquery', place)
 askedTests('bigquery', place)
 keyRuleTests('bigquery', place, null)
+keySqlTests('bigquery', place, 500)

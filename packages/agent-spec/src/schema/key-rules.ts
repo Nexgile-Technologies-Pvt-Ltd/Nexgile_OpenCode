@@ -22,6 +22,8 @@ const sign = () =>
     .refine((value) => value.length === 1 && /[^\p{C}\p{M}]/u.test(value) && readKey(value) === value, { error: 'Write one sign that stands in the key, such as "-", "/" or ".".' })
     .meta({ minLength: 1, maxLength: 1 })
 
+const HOW_LONG = `Write "none" to take the zeros in front off, or how long the key is with them: a whole number from 2 to ${PACKAGE_LIMITS.keyZeros}.`
+
 /** What can be done with one key, in this order. */
 export const keyRuleFields = {
   capitals: z.literal(true).describe('Small letters count as capital ones: "c-4711" is "C-4711". Only a to z and the letters à to þ of Western Europe. "ß" stays as it is.').optional(),
@@ -31,7 +33,7 @@ export const keyRuleFields = {
   before: sign().describe('Only what stands before the first of these signs: "/" makes "4711" of "4711/01". A key without the sign stays as it is.').optional(),
   only: z.enum(KEY_ONLY).describe('"digits": everything but 0 to 9 goes, so "c 4711" is "4711". "letters_and_digits": blanks and signs go, so "AB 47.11" is "AB4711".').optional(),
   zeros: z
-    .union([z.literal('none'), z.int().min(2).max(PACKAGE_LIMITS.keyZeros)], { error: `Write "none" to take the zeros in front off, or how long the key is with them: a whole number from 2 to ${PACKAGE_LIMITS.keyZeros}.` })
+    .union([z.literal('none'), z.int().min(2, { error: HOW_LONG }).max(PACKAGE_LIMITS.keyZeros, { error: HOW_LONG })], { error: HOW_LONG })
     .describe('"none": the zeros in front go, so "0000004711" is "4711", and a key of zeros alone is "0". A number: zeros are put in front until the key is so long, so with 10 "4711" is "0000004711".')
     .optional(),
   values: z
