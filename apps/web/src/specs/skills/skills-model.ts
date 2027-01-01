@@ -195,6 +195,7 @@ function scanPlaces(error: unknown): string {
 export function publishProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   if (code === 'skill_front_matter_invalid') return { key: 'specs.skills.errors.publishFrontMatter' }
+  if (code === 'stale_revision') return { key: 'specs.skills.errors.publishChanged' }
   if (code === 'name_taken') {
     const name = detailString(error, 'name') ?? ''
     return { key: detailString(error, 'target') === 'specs_agent' ? 'specs.skills.errors.publishNameTakenSpecs' : 'specs.skills.errors.publishNameTakenCoding', values: { name } }

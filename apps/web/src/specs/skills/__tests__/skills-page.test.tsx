@@ -51,6 +51,7 @@ describe('the Skills tab', () => {
   test('SSK-4: the sentences of a refused publish and of a library copy\'s actions', () => {
     const err = (status: number, code: PlatformErrorCode, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'x', ...(details ? { details } : {}) })
     expect(publishProblem(err(422, 'skill_front_matter_invalid', { issues: ['description_required'] })).key).toBe('specs.skills.errors.publishFrontMatter')
+    expect(publishProblem(err(409, 'stale_revision', { revision: 4 })).key).toBe('specs.skills.errors.publishChanged')
     expect(publishProblem(err(409, 'name_taken', { name: 'notes', target: 'coding_agent' }))).toEqual({ key: 'specs.skills.errors.publishNameTakenCoding', values: { name: 'notes' } })
     expect(publishProblem(err(409, 'name_taken', { name: 'notes', target: 'specs_agent' })).key).toBe('specs.skills.errors.publishNameTakenSpecs')
     expect(publishProblem(err(422, 'bundle_invalid', { rule: 'secret', file: 'SKILL.md' })).key).toBe('specs.skills.errors.publishSecret')

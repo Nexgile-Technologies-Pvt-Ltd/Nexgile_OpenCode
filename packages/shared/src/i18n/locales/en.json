@@ -44540,6 +44540,7 @@
   "specs.skills.errors.present": "This project has this built-in skill already.",
   "specs.skills.errors.presentLibrary": "This project has a copy of this library skill already.",
   "specs.skills.errors.protected": "This is one of the project's writing rules: you can edit and rename it, but not delete it.",
+  "specs.skills.errors.publishChanged": "Somebody changed this skill after you opened this question, so nothing was published. Press Cancel to read it first, or Publish again to publish it as it is now.",
   "specs.skills.errors.publishFrontMatter": "Fix what is said beside the text about this skill's front matter (its description, category or rules), then publish it.",
   "specs.skills.errors.publishNameTakenCoding": "The Skills Library has a coding agent skill named {{name}}. Rename this skill, then publish it.",
   "specs.skills.errors.publishNameTakenSpecs": "The Skills Library has a Specs agent skill named {{name}}. Rename this skill, then publish it.",

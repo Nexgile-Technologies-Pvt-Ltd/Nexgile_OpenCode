@@ -64,13 +64,16 @@ export async function resetAuthorsInTx(tx: OrgTx, documentId: string): Promise<v
  */
 const OVERLAP_SECONDS = 5
 
-/** Whether every change of the text after `revision` is this person's own (`onlyChangedBy`). The caller's transaction holds the document's row lock. */
-export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revision, userId }: { specId: string; documentId: string; revision: number; userId: string }): Promise<boolean> {
+/**
+ * Whether every change of the text after `revision` is this person's own (`onlyChangedBy`). `specId`: null for a document of the project, such as a
+ * skill. The caller's transaction holds the document's row lock, or read the text before it asks.
+ */
+export async function onlyChangedBySince(tx: OrgTx, { specId, documentId, revision, userId }: { specId: string | null; documentId: string; revision: number; userId: string }): Promise<boolean> {
   // a revision without a row in the activity is the one before any change
   const [seen] = await tx.named('specs.collab.authors.revision_time')<{ at: Date }>`
     select coalesce(
       (select max(a.at) from spec_activity a
-       where a.org_id = ${tx.orgId} and a.spec_id = ${specId} and a.document_id = ${documentId}
+       where a.org_id = ${tx.orgId} and ${specId === null ? tx.fragment`a.project_id = d.project_id` : tx.fragment`a.spec_id = ${specId}`} and a.document_id = ${documentId}
          and a.verb = 'specs.document.changed' and a.data->>'revision' = ${String(revision)}),
       d.created_at) as at
     from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}`
