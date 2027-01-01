@@ -12,6 +12,7 @@ import { offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { bash, inContainer, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { freshOwner } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
@@ -26,6 +27,9 @@ const shot = (page: Page, name: string) => page.screenshot({ path: test.info().o
 /** What the command of the chat wrote, in the workspace's own checkout. */
 const renamed = (workspaceId: string) => inContainer(workspaceId, 'find /data -name renamed-by-the-chat.txt -type f -exec cat {} + 2>/dev/null; true')
 const stateOf = (org: TestOrg, workspaceId: string) => asOwner(org, async client => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId } })).workspace.state)
+
+// the list has the work of every organisation of a person: with the shared owner, also that of the tests beside this one
+test.use({ orgOwner: freshOwner('all-work') })
 
 test.describe('the list of all work with real workspaces', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
