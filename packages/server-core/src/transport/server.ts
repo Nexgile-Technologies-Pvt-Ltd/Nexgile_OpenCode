@@ -600,6 +600,8 @@ export class WsRpcServer implements RpcServer {
             ws.close(4005, 'Auth failed')
             return
           }
+          // Who left meanwhile is not there: its `close` has passed, and nothing would ever take it away again
+          if (ws.readyState !== ws.OPEN) return
         }
 
         // ── Reconnect attempt ──
