@@ -190,6 +190,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isAuditKey = (key: string) => key.startsWith('web.settings.audit.look.right.') || key.startsWith('web.settings.audit.target.');
   // SEE-5 (#2198): the list of the members says in how many projects of Studio each one works, and which; only the web app has it
   const isMembersKey = (key: string) => key.startsWith('web.settings.people.');
+  // CTL-15 (#2486): a group says in how many projects of Studio it has a place, and which would have nobody to look after them
+  const isGroupKey = (key: string) => ['web.groups.uses.projects', 'web.groups.problem.lastManager', 'web.groups.problem.moreProjects'].some((start) => key.startsWith(start));
   // CTL-3 (#2383): the rights of a role name what they open in Specs and in Studio; only the web app has the page
   const isRoleRightKey = (key: string) => key.startsWith('web.roles.right.specs.') || key.startsWith('web.roles.right.studio.');
   // AUT-2 (#2349): a trigger of a task listens to a project of Specs, and says so; only the web app has the form
@@ -225,7 +227,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

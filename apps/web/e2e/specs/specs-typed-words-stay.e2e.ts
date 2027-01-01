@@ -2,9 +2,10 @@
  * WLK-6 (#2231): what somebody is typing stays while a colleague changes everything around it, in every box of every page of a project.
  *
  * It types into each box that stands on a page, and into each one that comes when a button is pressed that leads to something to write. Then
- * every answer of the server is another one (newer times, a higher version, other titles: as if a colleague had just saved it) and the page reads
- * itself again, once while the box has the focus and once after it was left. The words have to be there still: in the box, in a notice that says what was
- * not saved, or in the card that gives back what was typed in a form that closed.
+ * every answer of the server is another one, and the page reads itself again: once while the box has the focus, as if a colleague had just saved
+ * everything (newer times, a higher version, other titles), and once after it was left, as if they had decided everything too (each state is another
+ * one). The words have to be there still: in the box, in a notice that says what was not saved, or on the card that gives back what was typed in a
+ * form that closed.
  * Nothing is sent: each request that would change something is lost, as without a network.
  *
  * It fails with the whole list. `NEXGILE_PAGES='items, tests'` looks only at the pages whose address has one of these words, and
@@ -26,7 +27,10 @@ const WRITES = /…|\b(add|new|edit|renam|comment|repl|reason|note|ask|writ|chan
 const BOXES = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], [contenteditable="true"]'
 const PRESSES = 'button, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="radio"], summary'
 
-interface Schema { safeParse(value: unknown): { success: boolean } }
+interface Schema {
+  safeParse(value: unknown): { success: boolean }
+  _zod: { def: { type: string; innerType?: Schema; in?: Schema; getter?(): Schema; element?: Schema; valueType?: Schema; options?: Schema[]; shape?: Record<string, Schema>; entries?: Record<string, string> } }
+}
 const READINGS = Object.values(ROUTES as unknown as Record<string, { method: string; path: string; response?: Schema }>).flatMap(({ method, path, response }) =>
   method === 'GET' && response ? [{ response, path: new RegExp(`^${path.replace(/[.]/g, '\\.').replace(/:\w+/g, '[^/]+')}$`), fixed: path.split('/').filter((part) => !part.startsWith(':')).length }] : [])
 const schemaOf = (path: string) => READINGS.filter((one) => one.path.test(path)).sort((a, b) => b.fixed - a.fixed)[0]?.response
@@ -41,9 +45,39 @@ function saved(value: unknown, round: number, key = ''): unknown {
   return typeof value === 'string' && key === 'title' ? `${value} ${'§'.repeat(round)}` : value
 }
 
+const DECIDES = /^(status|state|decision|decided|answer|phase|outcome|verdict)$/
+
+/** As if a colleague had decided it too: each state is another one that the schema allows, where the thing as a whole is still right with it. */
+function decided(schema: Schema, value: unknown, round: number): unknown {
+  const { def } = schema._zod
+  const inner = def.innerType ?? (def.type === 'pipe' ? def.in : def.type === 'lazy' ? def.getter?.() : undefined)
+  if (value === null || typeof value !== 'object') return value
+  if (inner) return decided(inner, value, round)
+  if (def.type === 'array') return (value as unknown[]).map((one) => decided(def.element!, one, round))
+  if (def.type === 'record') return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, decided(def.valueType!, one, round)]))
+  if (def.type === 'union') {
+    const option = def.options!.find((one) => one.safeParse(value).success)
+    return option ? decided(option, value, round) : value
+  }
+  if (def.type !== 'object') return value
+  let now = value as Record<string, unknown>
+  for (const [name, part] of Object.entries(def.shape!)) {
+    const was = now[name]
+    let choice = part
+    while (choice._zod.def.innerType) choice = choice._zod.def.innerType
+    const all = Object.values(choice._zod.def.entries ?? {})
+    const from = typeof was === 'string' && DECIDES.test(name) ? all.indexOf(was) : -1
+    // from the next one on, each round another one
+    const others = from === -1 ? [decided(part, was, round)] : all.map((_, n) => all[(from + round + n) % all.length])
+    const other = others.find((one) => one !== was && schema.safeParse({ ...now, [name]: one }).success)
+    if (other !== undefined) now = { ...now, [name]: other }
+  }
+  return now
+}
+
 /** `round`: how often a colleague has changed everything; 0: the server answers as it is. */
-async function played(context: BrowserContext): Promise<{ round: number }> {
-  const now = { round: 0 }
+async function played(context: BrowserContext): Promise<{ round: number; isDecided: boolean }> {
+  const now = { round: 0, isDecided: false }
   await context.route('**/api/**', async (route) => {
     const request = route.request()
     if (request.method() !== 'GET') return route.abort('internetdisconnected')
@@ -54,7 +88,7 @@ async function played(context: BrowserContext): Promise<{ round: number }> {
       const response = await route.fetch()
       if (!(response.headers()['content-type'] ?? '').includes('json')) return await route.fulfill({ response })
       const json: unknown = await response.json()
-      const other = saved(json, now.round)
+      const other = now.isDecided ? decided(schema, saved(json, now.round), now.round) : saved(json, now.round)
       await route.fulfill({ response, json: schema.safeParse(other).success ? other : json })
     } catch {
       await route.abort().catch(() => {})
@@ -139,7 +173,8 @@ test('in every box of every page: what somebody types stays while a colleague ch
       const { boxes } = await marked(page)
       for (const [n, name] of boxes.entries()) {
         if (known.has(name)) continue
-        const words = `zqw${++tried}x`
+        // long enough for the card that gives back what was typed
+        const words = `zqw${++tried}x and more words of mine`
         const box = page.locator(`[data-box-is="${n}"]`)
         // one that stands behind a window is no box to type in
         if (!(await box.click({ timeout: 1_200 }).then(() => true, () => false))) continue
@@ -150,6 +185,7 @@ test('in every box of every page: what somebody types stays while a colleague ch
         for (const when of ['while they are typed', 'after the box was left']) {
           if (when !== 'while they are typed') await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
           now.round += 1
+          now.isDecided = when !== 'while they are typed'
           await readAgain(page)
           if (await isThere(page, words)) continue
           const said = `${at} | ${name}: the words are gone ${when}`

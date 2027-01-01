@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
+import { leave } from '../../modules/installation/gate.ts'
 import { isSameKey, openKeys, trialOfModelsKey } from './keys.ts'
 import type { TrialModel, TrialsConfig } from './settings.ts'
 import { CALL_MS, readTrial } from './store.ts'
@@ -173,6 +174,7 @@ export async function answerForModel(of: TrialModelsOf, request: Request, meta: 
   const ending = AbortSignal.any([request.signal, AbortSignal.timeout(CALL_MS)])
   let answer: Response
   try {
+    leave('model')
     answer = await fetch(`${trials.models.address}/v1/messages`, { method: 'POST', headers, body: JSON.stringify(asked), redirect: 'manual', signal: ending })
   } catch (err) {
     // it can have begun to work

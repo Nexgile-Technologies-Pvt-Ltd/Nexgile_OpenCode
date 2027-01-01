@@ -24,7 +24,7 @@ Who asks, and which rows of each source this person may see, comes with every qu
 | --- | --- |
 | Numbers | Exact, with up to 38 digits. 0.1 and 0.2 are 0.3. A number that would need more gives a refusal, and never one that is nearly right |
 | Division | Exact to 15 digits behind the point, then rounded. Divided by zero it is nothing |
-| Days and times | From the year 1 to 9999. A day begins at midnight of the zone that the map names, also when the clock changes |
+| Days and times | From the year 1 to 9999. A day begins at midnight of the zone that the map names, also when the clock changes. Of a [system that is no database](app-sources.md), it is the zone of the connection |
 | Texts | Any sign. Without a word in the map, each letter counts as it is and the order is that of the signs. A question can name a language for the order (`de`), and say that capitals do not count: then `ac100` and `AC100` are one key |
 | Keys written in two ways | A [key rule](package-format.md#key-rules) of the map makes the common key here when the source cannot do it, the same one sign by sign as where the map is checked and as in each database. A text of more than 200 characters is no key |
 

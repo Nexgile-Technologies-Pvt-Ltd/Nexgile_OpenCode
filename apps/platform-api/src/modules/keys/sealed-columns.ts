@@ -46,6 +46,16 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
 
 export const SEALED_COLUMNS: readonly SealedColumn[] = [
   {
+    // SCN-6: what an organisation places to show that an address is its own
+    name: 'attack_test_targets.token',
+    label: 'attack-test-proof',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_attack_test_token_read')<SealedRow>`
+      select id::text as id, token as value from attack_test_targets
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(token from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_attack_test_token_write')`
+      update attack_test_targets set token = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and token = ${r.value}`,
+  },
+  {
     // CTL-8: a person's own secret
     name: 'personal_secrets.value_encrypted',
     label: 'personal-secret',
@@ -809,6 +819,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(pairs_encrypted from 2 for 4) < ${before} order by 2 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_match_pairs_write')`
       update company_match_pairs set pairs_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and pairs_encrypted = ${r.value}`,
+  },
+  {
+    name: 'data_person_accounts.secret_encrypted',
+    label: 'data-person-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_person_account_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from data_person_accounts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_person_account_write')`
+      update data_person_accounts set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
   },
 ]
 

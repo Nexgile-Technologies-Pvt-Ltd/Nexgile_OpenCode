@@ -152,6 +152,7 @@ you know what is in the folder. What is new or changed later waits for your yes 
 | `nexgile sessions [--all]` | the chats of this folder, or of every folder |
 | `nexgile config [name] [value]` | look at `model`, `mode`, `effort`, `trust` and `sandbox`, or set one |
 | `nexgile mcp list`, `add`, `remove`, `test`, `login` | the sources, such as `nexgile mcp add tickets https://example.test/mcp` or `nexgile mcp add files -- npx some-server` |
+| `nexgile cloud ssh`, `forward`, `ssh-config` | a shell in a workspace of Nexgile Cloud, and its ports on this computer: [the guide](../cloud/ssh.md) |
 | `nexgile login`, `logout` | the key of a provider, or [Nexgile Cloud](#keys-and-the-sign-in) |
 | `nexgile setup [what…]` | takes over instructions, commands, agents, skills, hooks, sources, keys and rules of other tools, from this folder and your home folder: a look first, then what you tick ([the guide](../../packages/agent-resources/resources/docs/bring-your-setup.md)). `--out <file>` writes them for a cloud workspace, without your keys; `setup keys` asks for the keys of a source |
 | `nexgile cloud` | [threads in Nexgile Cloud](cloud.md): start one with the work of this folder, watch it, answer it, and bring its change here |

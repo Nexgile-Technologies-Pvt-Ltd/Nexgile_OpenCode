@@ -14,6 +14,8 @@ export type FindingCode =
   | 'no_partner'
   | 'several_partners'
   | 'several_from'
+  | 'keys_same'
+  | 'key_lost'
   | 'no_answer'
   | 'unused_rows'
   | 'one_answer'
@@ -49,7 +51,7 @@ export const WHY_NOT: Record<NoAnswer, string> = {
   too_slow: 'The database did not answer in time.',
   gone: 'It is not there any more.',
   failed: 'The database could not answer.',
-  too_much: 'It goes through more documents than the connection allows for one question ("most_megabytes").',
+  too_much: 'It goes through more records than the connection allows for one question.',
 }
 
 export interface FieldAt {

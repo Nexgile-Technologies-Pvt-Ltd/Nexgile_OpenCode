@@ -21,6 +21,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
 import { projectPath, projectRequestsPath, specPath, workItemPath } from '../paths'
@@ -149,7 +150,7 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
       {request && open === 'accept' && <AcceptDialog request={request} projectKey={project.key} today={today} onClose={close} onAccept={body => inDialog(() => client.call('specs.projectRequests.accept', { params, body: { version, ...body } }), t('specs.projectRequests.said.accepted'))} />}
       {request && open === 'refuse' && <RefuseDialog request={request} onClose={close} onRefuse={reason => inDialog(() => client.call('specs.projectRequests.refuse', { params, body: { version, reason } }), t('specs.projectRequests.said.refused'))} />}
       {request && open === 'move' && <MoveDialog request={request} today={today} onClose={close} onMove={date => inDialog(() => client.call('specs.projectRequests.move', { params, body: { version, date } }), t('specs.projectRequests.said.moved'))} />}
-      {request && open === 'edit' && <EditRequestDialog request={request} today={today} onClose={close} onSave={change => inDialog(() => client.call('specs.projectRequests.update', { params, body: { version, ...change } }), t('specs.projectRequests.said.changed'))} />}
+      {request && open === 'edit' && <EditRequestDialog request={request} today={today} onClose={close} onSave={change => inDialog(() => sendUnlessSo(change, () => client.call('specs.projectRequests.update', { params, body: { version, ...change } }), () => client.call('specs.projectRequests.get', { params })), t('specs.projectRequests.said.changed'))} />}
       {request && open === 'withdraw' && <WithdrawDialog request={request} onClose={close} onWithdraw={() => inDialog(() => client.call('specs.projectRequests.withdraw', { params, body: { version } }), t('specs.projectRequests.said.withdrawn'))} />}
     </ProjectFrame>
   )

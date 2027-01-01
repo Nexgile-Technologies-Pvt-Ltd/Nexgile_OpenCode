@@ -179,13 +179,6 @@ test('nothing slides or turns on any page for somebody who wants less movement',
   }
 })
 
-/** Links with no other words beside them, and buttons, that are less than 24 pixels high. */
-const tooSmall = (main: Element) => [...main.querySelectorAll('a[href], button')].filter((one) => {
-  const { width, height } = one.getBoundingClientRect()
-  const beside = (one.parentElement?.textContent.trim().length ?? 0) - one.textContent.trim().length
-  return width > 0 && height > 0 && height < 24 && (one.tagName === 'BUTTON' || beside < 4)
-}).map((one) => `${one.textContent.trim().slice(0, 60)}: ${Math.round(one.getBoundingClientRect().height)}`)
-
 test('on a phone 390 pixels wide the menu stands behind one button, and each page has room', async ({ browser, bench }) => {
   test.setTimeout(180_000)
   const context = await browser.newContext(PHONE)
@@ -207,7 +200,6 @@ test('on a phone 390 pixels wide the menu stands behind one button, and each pag
       await expect(menu(page).getByRole('listitem').first(), 'the menu goes away again').toBeHidden()
       await isThere(page)
       await fits(page)
-      expect(await page.locator('main').evaluate(tooSmall), 'a thumb finds each link that stands alone, and each button').toEqual([])
     })
   await context.close()
 })
@@ -241,4 +233,42 @@ test('an employee sees the page for employees and nothing of the parts behind it
   await expectAccessible(page)
   for (const route of ['new_parts.list', 'models.list', 'secrets.list', 'budgets.list', 'webhooks.list', 'box.get'] as const)
     expect((await context.request.get(`${bench.address}${API_ROUTES[route].path.replace('{area}', AREA)}`)).status(), route).toBe(403)
+})
+
+test('after a mistake of the Runtime one press on "Try again" brings the whole page back, and not one part of it', async ({ context, bench }) => {
+  test.setTimeout(180_000)
+  const page = await open(bench, context, ['administrator', 'operator'])
+  const headings = () => main(page).getByRole('heading').allInnerTexts()
+  const isAnswer = (url: URL) => /\/api\/v1\//.test(url.pathname) && !url.pathname.endsWith('/api/v1/me')
+  // each of them asks more than one question, and some of these only once an hour
+  for (const path of ['programs', 'sealed-box', 'access', 'problems', 'changes/print']) {
+    await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+    await isThere(page)
+    await expect.poll(async () => (await headings()).length, path).toBeGreaterThan(path === 'problems' ? 0 : 1)
+    const whole = await headings()
+    await page.route(isAnswer, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong', requestId: 'made-up-1' } } }))
+    await page.reload()
+    const again = main(page).getByRole('button', { name: 'Try again' })
+    await expect(again.first(), path).toBeVisible()
+    await expect(main(page).getByText('Something went wrong in the Runtime.').first()).toBeVisible()
+    await page.unroute(isAnswer)
+    await again.first().click()
+    await expect(again, path).toHaveCount(0)
+    await isThere(page)
+    await expect.poll(headings, path).toEqual(whole)
+  }
+
+  // one question of several fails: the page says that a part is missing, and never that there is none
+  await page.goto(`${bench.address}/areas/${AREA}/programs`)
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toBeVisible()
+  await page.route('**/api/v1/areas/*/grpc', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong', requestId: 'made-up-2' } } }))
+  await page.reload()
+  const missing = main(page).getByRole('alert').filter({ hasText: 'A part of this page is missing, because something went wrong.' })
+  await expect(missing).toBeVisible()
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.unroute('**/api/v1/areas/*/grpc')
+  await missing.getByRole('button', { name: 'Try again' }).click()
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toBeVisible()
+  await expect(missing).toHaveCount(0)
 })

@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setExtraCommandEnv } from '../extra-env.ts'
 import { SESSION_IDENTITY_ENV } from '../../sandbox/session-identity.ts'
-import { answersWithFileText, createSecretMask, maskCloudSignIns, maskTexts, namedSecrets, sessionSecretMask, SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
+import { OWN_SECRETS_FILES, OWN_SECRETS_ROOT_ENV } from '../../sandbox/session-secrets.ts'
+import { answersWithFileText, createSecretMask, maskCloudSignIns, MaskedStream, maskTexts, namedSecrets, ownSecretMask, sessionSecretMask, SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
 
 afterEach(() => setExtraCommandEnv(null))
 
@@ -53,6 +57,59 @@ describe('createSecretMask', () => {
   })
 })
 
+describe('a text that a tool cut', () => {
+  const mask = createSecretMask({ TOKEN: DEPLOY, KEY: 'line-one-of-the-key-0001\nline-two-of-the-key-0002' })!
+  const LONG = 'some text '.repeat(200)
+
+  it('shows nothing of a value at the place of the cut, before the line that says so and without one', () => {
+    for (const note of ['', '\n', '\n\n[Showing lines 1-20 of 400. Full output: /tmp/a.log]', '\n... [1,234 characters truncated] ...', '\n[Truncated]\n']) {
+      expect(mask(`${LONG}${DEPLOY.slice(0, -1)}${note}`)).toBe(`${LONG}[secret TOKEN]${note}`)
+      expect(mask(`${LONG}line-one-of-the-key-0001\nline-two-of-the-k${note}`)).toBe(`${LONG}[secret KEY]${note}`)
+    }
+    expect(mask(`${DEPLOY.slice(1)} ${LONG}`)).toBe(`[secret TOKEN] ${LONG}`)
+    expect(mask(`of-the-key-0001\nline-two-of-the-key-0002 ${LONG}`)).toBe(`[secret KEY] ${LONG}`)
+  })
+
+  it('keeps what only looks a little like it, and a short text, which nobody cut', () => {
+    for (const text of [`${LONG}${DEPLOY.slice(0, 15)}`, `${DEPLOY.slice(-15)} ${LONG}`, DEPLOY.slice(0, -1), `${LONG} nw-7Q2x-demo-A41x`, `a ${DEPLOY.slice(1)} ${LONG}`]) expect(mask(text)).toBe(text)
+  })
+})
+
+describe('MaskedStream', () => {
+  const secrets = { TOKEN: DEPLOY, LONGER: `${DEPLOY}-and-more`, PASSWORD: 'p@ss/w0rd' }
+  const inPieces = (text: string, size: number, mask = createSecretMask(secrets)) => {
+    const stream = new MaskedStream(() => mask)
+    const pieces = Array.from({ length: Math.ceil(text.length / size) }, (_, i) => text.slice(i * size, (i + 1) * size))
+    return pieces.map(piece => stream.write(piece)).join('') + stream.end()
+  }
+
+  it('hides the same as in the whole text, however small the pieces are', () => {
+    for (const text of [`a ${DEPLOY} b ${DEPLOY}-and-more c p%40ss%2Fw0rd`, `${DEPLOY}-and-mor`, `${DEPLOY}${DEPLOY}`, 'nw-7Q2 nw-7Q2x-demo', Buffer.from(`ci:${DEPLOY}`).toString('base64'), '', 'nothing']) {
+      for (let size = 1; size <= text.length + 1; size++) expect([size, inPieces(text, size)]).toEqual([size, createSecretMask(secrets)!(text)])
+    }
+  })
+
+  it('also a value of 60,000 characters, and a sign-in to a cloud account', () => {
+    const long = Array.from({ length: 2_000 }, (_, i) => `part ${i} of a very long value`).join(' ')
+    expect(inPieces(`before ${long} after`, 4_096, createSecretMask({ LONG: long }))).toBe('before [secret LONG] after')
+    const signIn = [{ alg: 'RS256' }, { sub: 'org:a', organization_id: 'one', started_by: 'person' }].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.c2ln'
+    for (const size of [1, 3, 20, 64]) expect(inPieces(`key ${signIn} eyJ.no`, size, maskCloudSignIns)).toBe('key [secret cloud sign-in] eyJ.no')
+  })
+
+  it('holds back only what could be the beginning of a value, and asks for the mask with each piece', () => {
+    let mask = createSecretMask({ TOKEN: DEPLOY })
+    const stream = new MaskedStream(() => mask)
+    expect(stream.write('a line\nnw-7')).toBe('a line\n')
+    expect(stream.write('zip')).toBe('nw-7zip')
+    expect(stream.write('new-key-of-anna-1')).toBe('new-key-of-anna-1')
+    mask = createSecretMask({ ANNA: 'new-key-of-anna-1' })
+    expect(stream.write('new-key-of-anna-1 ')).toBe('[secret ANNA] ')
+    mask = null
+    expect(stream.write(DEPLOY)).toBe(DEPLOY)
+    expect(stream.end()).toBe('')
+  })
+})
+
 describe('sessionSecretMask', () => {
   it('has the workspace\'s secrets and the project\'s, and not its ordinary variables', () => {
     setExtraCommandEnv(() => ({ WORKSPACE_TOKEN: 'workspace-token-1' }))
@@ -87,6 +144,28 @@ describe('the sign-ins to cloud accounts (MCH-13)', () => {
     } finally {
       if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
       else process.env[SESSION_IDENTITY_ENV] = before
+    }
+  })
+})
+
+describe('the own secrets of people (CTL-8)', () => {
+  it('are masked in everybody\'s chats: two values of one name, and one that came a moment ago', () => {
+    const root = mkdtempSync(join(tmpdir(), 'own-secrets-'))
+    const before = process.env[OWN_SECRETS_ROOT_ENV]
+    const known = (...pairs: Array<[string, string]>) => writeFileSync(join(root, OWN_SECRETS_FILES.known), JSON.stringify(pairs))
+    try {
+      process.env[OWN_SECRETS_ROOT_ENV] = root
+      expect([ownSecretMask(), sessionSecretMask(undefined)]).toEqual([null, null])
+      known(['API_KEY', 'anna-key-111'], ['API_KEY', 'ben-key-2222'])
+      expect(sessionSecretMask(undefined)!('anna-key-111 ben-key-2222 carl-key-33')).toBe('[secret API_KEY] [secret API_KEY] carl-key-33')
+      known(['API_KEY', 'anna-key-111'], ['API_KEY', 'ben-key-2222'], ['OTHER', 'carl-key-33'])
+      expect(sessionSecretMask({ PROJECT_KEY: 'project-key-22', [SECRET_ENV_NAMES_ENV]: 'PROJECT_KEY' })!('ben-key-2222 carl-key-33 project-key-22')).toBe('[secret API_KEY] [secret OTHER] [secret PROJECT_KEY]')
+      delete process.env[OWN_SECRETS_ROOT_ENV]
+      expect(sessionSecretMask(undefined)).toBeNull()
+    } finally {
+      if (before === undefined) delete process.env[OWN_SECRETS_ROOT_ENV]
+      else process.env[OWN_SECRETS_ROOT_ENV] = before
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

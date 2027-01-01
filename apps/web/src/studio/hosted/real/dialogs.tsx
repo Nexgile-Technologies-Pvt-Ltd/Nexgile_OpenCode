@@ -24,7 +24,7 @@ export function SizeDialog(props: HostedDialogProps) {
   const { t } = useTranslation()
   const [size, setSize] = useState<StudioHostedSize>(hosted.size)
   const { busy, error, change } = useHostedChange(props)
-  const send = () => (size === hosted.size ? onClose() : void change('size', (was) => client.call('studio.hosted.resize', { params: { orgId }, body: { was, size } }), onClose))
+  const send = () => (size === hosted.size ? onClose() : void change('size', size, (was, idempotencyKey) => client.call('studio.hosted.resize', { params: { orgId }, body: { was, size } }, { idempotencyKey }), onClose))
   return (
     <SettingsDialog
       name="hosted-size" title={t('studio.hosted.size.change')} wide busy={busy !== null} onClose={onClose} onSubmit={send}
@@ -44,7 +44,7 @@ export function KeyDialog({ offer, ...props }: HostedDialogProps & { offer: Stud
   const { parts, busy, error, under, submit, forget } = useHostedForm<KeyField>({
     place: `hosted.key.${hosted.id}`, was: keyFieldsOf(offer, hosted.key), check: checkKey, of: KEY_PATHS,
     async send(fields) {
-      await orThrow((was) => client.call('studio.hosted.setKey', { params: { orgId }, body: { was, key: keyOf(fields) } }))
+      await orThrow(fields, (was, idempotencyKey) => client.call('studio.hosted.setKey', { params: { orgId }, body: { was, key: keyOf(fields) } }, { idempotencyKey }))
       onClose()
     },
   })
@@ -69,7 +69,7 @@ export function RenewDialog(props: HostedDialogProps) {
     <ConfirmDialog
       name="hosted-renew" title={t('studio.hosted.key.renewTitle')} description={<p>{t('studio.hosted.key.renewText')}</p>} confirmLabel={t('studio.hosted.key.renew')} busyLabel={t('studio.runtimes.busy')} describe={hostedProblem} onClose={onClose}
       onConfirm={async () => {
-        await orThrow((was) => client.call('studio.hosted.renewKey', { params: { orgId }, body: { was } }))
+        await orThrow('renew', (was, idempotencyKey) => client.call('studio.hosted.renewKey', { params: { orgId }, body: { was } }, { idempotencyKey }))
         onClose()
       }}
     />
@@ -101,7 +101,7 @@ export function SignInDialog(props: HostedDialogProps) {
     place: `hosted.signIn.${hosted.id}`, was: { issuer: signIn?.issuer ?? '', clientId: signIn?.clientId ?? '', groupsClaim: signIn?.groupsClaim ?? 'groups' }, check: checkSignIn, of: SIGN_IN_PATHS,
     async send(now) {
       const body = { issuer: now.issuer.trim(), clientId: now.clientId.trim(), groupsClaim: now.groupsClaim.trim(), ...(hasNone ? { clientSecret: null } : secret !== '' && { clientSecret: secret }) }
-      await orThrow((was) => client.call('studio.hosted.setSignIn', { params: { orgId }, body: { was, ...body } }))
+      await orThrow(body, (was, idempotencyKey) => client.call('studio.hosted.setSignIn', { params: { orgId }, body: { was, ...body } }, { idempotencyKey }))
       onClose()
     },
   })
@@ -195,7 +195,7 @@ function NameForm(props: HostedDialogProps) {
     place: `hosted.domain.${hosted.id}`, was: { domain: '' }, of: { domain: 'domain' },
     check: ({ domain }) => (StudioHostedDomain.safeParse(domain).success ? {} : { domain: { key: 'studio.hosted.domain.wrong' } }),
     // the dialog stays: it says next where the name has to lead
-    send: ({ domain }) => orThrow((was) => client.call('studio.hosted.setDomain', { params: { orgId }, body: { was, domain: domain.trim().toLowerCase() } })),
+    send: ({ domain }) => orThrow(domain, (was, idempotencyKey) => client.call('studio.hosted.setDomain', { params: { orgId }, body: { was, domain: domain.trim().toLowerCase() } }, { idempotencyKey })),
   })
   const line = useLine(parts)
   const close = () => { forget(); onClose() }
@@ -218,7 +218,7 @@ export function DomainDialog(props: HostedDialogProps) {
   const { domain } = hosted
   if (!domain) return <NameForm {...props} />
   const { name, state, problem, target, lookedAt } = domain
-  const use = (to: boolean) => void run('use', () => orThrow((was) => client.call('studio.hosted.useDomain', { params: { orgId }, body: { was, use: to } })))
+  const use = (to: boolean) => void run('use', () => orThrow(to, (was, idempotencyKey) => client.call('studio.hosted.useDomain', { params: { orgId }, body: { was, use: to } }, { idempotencyKey })))
   return (
     <SettingsDialog
       name="hosted-domain" title={t('studio.hosted.domain.title')} wide="lg" busy={busy !== null} onClose={onClose} onSubmit={onClose}
@@ -243,7 +243,7 @@ export function DomainDialog(props: HostedDialogProps) {
         {state === 'ready' && <PrimaryButton onClick={() => use(true)} disabled={busy !== null} data-hosted-action="useDomain">{t('studio.hosted.domain.use')}</PrimaryButton>}
         {state === 'used' && <SecondaryButton onClick={() => use(false)} disabled={busy !== null} data-hosted-action="useOurs">{t('studio.hosted.domain.useOurs')}</SecondaryButton>}
         <SecondaryButton onClick={() => void run('look', async () => onLook(await client.call('studio.hosted.lookAtDomain', { params: { orgId }, body: {} })))} disabled={busy !== null} data-hosted-action="lookAtDomain">{t('studio.hosted.domain.look')}</SecondaryButton>
-        <DangerButton onClick={() => void run('remove', () => orThrow((was) => client.call('studio.hosted.setDomain', { params: { orgId }, body: { was, domain: null } })))} disabled={busy !== null} data-hosted-action="removeDomain">{t('studio.hosted.domain.remove')}</DangerButton>
+        <DangerButton onClick={() => void run('remove', () => orThrow('remove', (was, idempotencyKey) => client.call('studio.hosted.setDomain', { params: { orgId }, body: { was, domain: null } }, { idempotencyKey })))} disabled={busy !== null} data-hosted-action="removeDomain">{t('studio.hosted.domain.remove')}</DangerButton>
       </div>
       <Refused error={error} />
     </SettingsDialog>

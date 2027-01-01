@@ -61,9 +61,11 @@ import { PersonalDataSettingsBody } from './personal-data.ts'
 import { PreviewRules } from './previews.ts'
 import { PublicationRules } from './publications.ts'
 import { ComputerRules } from './computers.ts'
+import { TunnelRules } from './tunnels.ts'
 import { SharedChatMost } from './shared-chats.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
+import { MarketplaceInCode, PluginInCode, PLUGINS_ALLOWED } from './org-plugins.ts'
 import { OrgWikiSettingsBody, WikiSettingsBody } from './repository-wiki.ts'
 import { APPROVAL_RULE_STATES, REVIEW_APPROVAL_ROUTES } from './review-approvals.ts'
 import { ReviewSettings } from './reviews.ts'
@@ -131,7 +133,7 @@ export const SETTINGS_KINDS = {
   messages: { area: 'general', page: 'general', one: true, may: change },
   invitations: { area: 'people', page: 'members', may: madeOrGone, key: 'email', fixed: ['email', 'role'], writeOnly: ['sendEmail'] },
   members: { area: 'people', page: 'members', may: ['change', 'delete'], key: 'about.email' },
-  groups: { area: 'people', page: 'members', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
+  groups: { area: 'people', page: 'groups', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
   roles: { area: 'people', page: 'roles', may: all, key: 'name', fixed: ['madeFrom'], refs: { madeFrom: 'roles' }, sets: ['rights'] },
   'role-holders': { area: 'people', page: 'roles', may: madeOrGone, fixed: ['roleId', 'holder', 'holderId'], refs: { roleId: 'roles', holderId: 'holder' } },
   guests: { area: 'people', page: 'guests', one: true, may: change, sets: ['allowedDomains'] },
@@ -158,6 +160,7 @@ export const SETTINGS_KINDS = {
   'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
   'shared-chats': { area: 'network', page: 'shared-chats', one: true, may: change },
   'own-computers': { area: 'network', page: 'own-computers', one: true, may: change },
+  'ssh-access': { area: 'network', page: 'ssh', one: true, may: change },
   addresses: { area: 'network', page: 'sign-in-data', one: true, may: change, isProtected: true },
   'ai-connections': { area: 'tools', page: 'ai', may: all, key: 'slug', fixed: ['slug'], writeOnly: ['apiKey'], sets: ['workspaceIds'] },
   'ai-use': { area: 'tools', page: 'ai', one: true, may: change },
@@ -190,6 +193,9 @@ export const SETTINGS_KINDS = {
   'rule-places': { area: 'rules', page: 'rule-sets', may: madeOrGone, fixed: ['setId', 'place', 'placeId', 'workspaceId'], refs: { setId: 'rule-sets', placeId: 'place' } },
   'message-rules': { area: 'rules', page: 'message-rules', may: all, key: 'name', refs: { setId: 'rule-sets' } },
   'message-rules-for-all': { area: 'rules', page: 'message-rules', one: true, may: change, sets: ['exceptions'] },
+  'plugin-rules': { area: 'rules', page: 'plugins', one: true, may: change, isProtected: true },
+  plugins: { area: 'rules', page: 'plugins', may: all, key: 'name', fixed: ['name', 'address', 'ref', 'path'], isProtected: true },
+  'plugin-marketplaces': { area: 'rules', page: 'plugins', may: all, key: 'address', fixed: ['address'], isProtected: true },
   'cloud-sign-ins': { area: 'secrets', page: 'cloud-sign-in', may: all, key: 'name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['repositoryIds', 'ruleSetIds'] },
   'personal-secrets': { area: 'secrets', page: 'secrets', one: true, may: change, sets: ['names'] },
   'personal-data': { area: 'rules', page: 'knowledge', one: true, may: change },
@@ -309,6 +315,7 @@ export const SETTINGS_VALUES = {
   previews: PreviewRules,
   'published-pages': PublicationRules,
   'own-computers': ComputerRules,
+  'ssh-access': TunnelRules,
   'shared-chats': SharedChatMost,
   addresses: z.strictObject(addresses),
   'ai-connections': z.strictObject({
@@ -407,6 +414,9 @@ export const SETTINGS_VALUES = {
   'rule-sets': CreateRuleSetBody,
   'message-rules': z.strictObject(CreateMessageRuleBody.shape),
   'message-rules-for-all': SetMessageRulesForAllBody.omit({ expectedVersion: true }),
+  'plugin-rules': z.strictObject({ allowed: z.enum(PLUGINS_ALLOWED) }),
+  plugins: PluginInCode,
+  'plugin-marketplaces': MarketplaceInCode,
   'cloud-sign-ins': z.strictObject(CreateCloudSignInBody.shape),
   'personal-secrets': SetPersonalSecretRulesBody.omit({ expectedVersion: true }),
   'rule-places': z.strictObject({ setId: Id, place: z.enum(RULE_PLACES), /** The id of the place; of a door, its name. */ placeId: z.string().min(1).max(100), workspaceId: Id.nullable().default(null) }),

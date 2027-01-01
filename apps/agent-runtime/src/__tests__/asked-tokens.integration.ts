@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { deactivatePerson, giveRole, putPerson, setOfferCallers } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { JWTPayload } from 'jose'
+import { ALL_ON } from './all-parts.ts'
 import { ASKED, type AskedWorld, askedWorld, callerKey, serve } from './asked-world.ts'
 import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { until } from './test-runs.ts'
@@ -207,7 +208,9 @@ describe('in the name of a person', () => {
     const alone = await send(as(await service.token()), 'counter', message({ order: 'C-1' }))
     expect([alone.status, alone.error.message]).toEqual([403, '"Take back an order" is only started by people. Come with a token of the sign-in service that was made for a person.'])
     expect((await send(await forPerson(sam), 'counter', message({ order: 'C-1' }))).result.task.status.state).toBe('TASK_STATE_COMPLETED')
-    expect((await call(w.program, NOBODY, 'GET', '/a2a/finance/counter/.well-known/agent-card.json')).body.securityRequirements).toEqual([{ schemes: { person: { list: ['agents.ask'] } } }])
+    // with the part "For programs" a key that a person made is a way too
+    const ways = [...(ALL_ON ? [{ schemes: { key: { list: ['ask'] } } }] : []), { schemes: { person: { list: ['agents.ask'] } } }]
+    expect((await call(w.program, NOBODY, 'GET', '/a2a/finance/counter/.well-known/agent-card.json')).body.securityRequirements).toEqual(ways)
   })
 
   test('nobody sees the tasks of another person, nor the program those of a person', async () => {

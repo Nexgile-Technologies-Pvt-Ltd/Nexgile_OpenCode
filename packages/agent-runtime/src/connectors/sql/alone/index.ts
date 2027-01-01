@@ -8,7 +8,7 @@
 export { askOver } from '../asking.ts'
 export { ASKED_SYSTEMS, type AskedSystemName } from '../asked-systems.ts'
 export { type ContentColumn, type ContentReference, contentsOf, type Contents, type ContentTable } from '../contents.ts'
-export type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath } from '../driver.ts'
+export type { AccountReport, Around, Column, Question, RawAnswer, Reader, ReadRequest, Session, TablePath } from '../driver.ts'
 export { GoneBefore, SqlFailure } from '../failure.ts'
 export { isOnlyHere, marksOf, type SameSource, sameSource, type SourceMarks } from '../marks.ts'
 export { SessionPool } from '../pool.ts'

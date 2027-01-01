@@ -13,7 +13,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { agentsPath } from '../agents/agents-model'
-import { GIT_ACCOUNTS_PATH, helpsToLink, RIGHTS_GUIDE_PATH, useMyRights, type Reading } from './my-rights'
+import { GIT_ACCOUNTS_PATH, helpsToLink, outcomeOf, RIGHTS_GUIDE_PATH, useMyRights, type Reading } from './my-rights'
 
 export const WHY_KEYS: Readonly<Record<RepositoryRightsProblem, string>> = {
   no_access: 'cloud.rights.why.noAccess',
@@ -43,8 +43,8 @@ export function ClosedReason({ closed, ownerHelps, isLooking, onLook }: {
         <p className="text-secondary">{t('cloud.rights.othersGoOn')}{ownerHelps && (why === 'no_access' || why === 'no_sign_in') && <> {t('cloud.rights.askOwner')}</>}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
-        {links && <a href={GIT_ACCOUNTS_PATH} className={`${PRIMARY_BUTTON_CLASS} min-h-9`} data-rights-link="">{t('cloud.rights.link')}</a>}
-        <Look className="min-h-9" onClick={onLook} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</Look>
+        {links && <a href={GIT_ACCOUNTS_PATH} className={`${PRIMARY_BUTTON_CLASS} min-h-9 pointer-coarse:min-h-11`} data-rights-link="">{t('cloud.rights.link')}</a>}
+        <Look className="min-h-9 pointer-coarse:min-h-11" onClick={onLook} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</Look>
       </div>
     </>
   )
@@ -69,7 +69,7 @@ export function ClosedForYouPage({ name, closed, slug, isLooking, look, onOpen, 
     setSaid(null)
     const reading = await look()
     if (reading?.rights && !isStillClosed(reading)) onOpen()
-    else setSaid(reading?.failed ? 'cloud.common.offline' : 'cloud.rights.stillClosed')
+    else setSaid(outcomeOf(reading, 'cloud.rights.stillClosed'))
   }
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-4 px-4 py-8 text-center font-sans text-foreground" data-closed-for-you="">

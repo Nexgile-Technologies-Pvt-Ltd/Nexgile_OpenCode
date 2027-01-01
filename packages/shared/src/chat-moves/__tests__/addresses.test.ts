@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isSameRepository, repositoryAddress } from '../addresses.ts'
+import { isSameRepository, keysOfRepository, repositoryAddress, repositoryKey } from '../addresses.ts'
 
 describe('the same repository under two addresses', () => {
   const same: Array<[string, string]> = [
@@ -32,6 +32,20 @@ describe('the same repository under two addresses', () => {
     ['', ''],
   ]
   for (const [one, other] of others) test(`${one || 'nothing'} is not ${other || 'nothing'}`, () => expect([isSameRepository(one, other), isSameRepository(other, one)]).toEqual([false, false]))
+
+  test('the keys say the same as the comparison, for every two of these addresses of which one is a web address', () => {
+    const all = [...new Set([...same, ...others].flat())]
+    let found = 0
+    for (const web of all.filter((address) => /^https?:/.test(address))) {
+      for (const asked of all) {
+        const key = repositoryKey(asked)
+        const isOne = key !== null && keysOfRepository(web).includes(key)
+        expect({ web, asked, isOne }).toEqual({ web, asked, isOne: isSameRepository(asked, web) })
+        if (isOne) found++
+      }
+    }
+    expect(found).toBeGreaterThan(same.length)
+  })
 
   test('a folder and a name without an owner are no address', () => {
     for (const text of ['../shop', 'shop', 'https://github.com/shop', 'ftp://example.test/a/b']) expect({ text, address: repositoryAddress(text) }).toEqual({ text, address: null })

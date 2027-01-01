@@ -13,7 +13,7 @@ import { useSendOf } from '../hooks/use-send'
 import { budgetFault, budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { aboutCost, amountOf, usd } from '../recovery/model'
-import { autoFault, nameFault, oldSystemProblem, wholeWords } from './model'
+import { autoFault, nameFault, oldSystemProblem, repositoryChoices, wholeWords } from './model'
 import type { ProjectParams } from './useOldSystem'
 
 /** Names a system and says which repositories it is in: a new one, or `system`, which then is changed. */
@@ -33,8 +33,9 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const [name, setName] = useState(first)
   const own = system?.repositories ?? []
-  // somebody else may have taken one meanwhile: what can be chosen is what there is now
-  const choices = [...own, ...free.filter((r) => !own.some((one) => one.id === r.id))].toSorted((a, b) => a.fullName.localeCompare(b.fullName))
+  // somebody else may have taken one meanwhile: what can be chosen is what there is now, and what was sent without an answer
+  const [asked, setAsked] = useState<OldSystemView['free']>([])
+  const choices = repositoryChoices(own, free, busy || (problem && !problem.stale) ? asked : [])
   const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set(system ? free.map((r) => r.id) : []))
   const chosen = choices.filter((r) => !left.has(r.id)).map((r) => r.id)
   const [touched, setTouched] = useState(false)
@@ -53,6 +54,7 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
     if (nameFault(name)) return void document.getElementById(id)?.focus()
     if (chosen.length === 0 || tooMany) return void document.getElementById(`${id}-repositories`)?.focus()
     const body = { name: name.trim(), repositoryIds: chosen }
+    setAsked(choices.filter((r) => chosen.includes(r.id)))
     void send(async () => onSaved(system ? await client.call('specs.oldSystem.update', { params: { ...params, systemId: system.id }, body }) : await client.call('specs.oldSystem.create', { params, body }, keyOf(body))))
   }
   return (

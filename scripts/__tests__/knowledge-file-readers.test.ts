@@ -54,6 +54,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/source-changes/ending.ts': 'job: tells who looks after a document that something under it ends: a number and nothing of the file',
   'text-search/rebuild.ts': 'job: indexes texts in another language',
   // requests: a number, a yes or no, or the state of a row that is not shown
+  'company-map/versions/places.ts': 'whether a file that uses an entry of the company map is there (CMP-7): it is one of the "others", a number for who may write in the map; neither its name nor its id',
   'specs/source-undo.ts': 'keeps the sources that wait with a suggestion for a day, to put the same rows back when its decision is undone (LIV-5); nothing of a file is answered',
   'knowledge/connections/service.ts': 'the states of a connection, by their words there, with counts: for who manages connections',
   'knowledge/connections/store.ts': 'how many files a connection and a source have, for who manages connections',

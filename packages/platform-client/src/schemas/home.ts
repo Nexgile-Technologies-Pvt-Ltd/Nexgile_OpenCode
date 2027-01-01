@@ -135,6 +135,8 @@ export const OrgHomeResponse = z.strictObject({
     /** An owner or administrator who can help; null when the person is the only one. */
     helper: Name.nullable(),
   }),
+  /** This person can ask the sources of the organisation for a number, without a workspace (Ask of the company map, USE-10). Left out where that is not so. */
+  asks: z.literal(true).optional(),
 })
 
 /** What is set up in an organisation, for whoever can do it. */

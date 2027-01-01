@@ -29,7 +29,7 @@ describe('one list, whoever reaches them', () => {
   test('a database of Cowork is a source at once, and the same one of a Runtime becomes its second way when somebody says so', async () => {
     const connection = await m.connect('Sales database', CRM, { more: { about: 'Customers and offers' } })
     const first = await m.source('sales-database')
-    expect(first).toMatchObject({ key: 'sales-database', otherKeys: [], name: 'Sales database', about: 'Customers and offers', system: 'postgresql', owner: null, state: 'ready', tables: 1, entries: null, audience: 'cowork', version: 1, may: { manage: true } })
+    expect(first).toMatchObject({ key: 'sales-database', otherKeys: [], name: 'Sales database', about: 'Customers and offers', system: 'postgresql', owner: null, state: 'ready', tables: 1, entries: 0, audience: 'cowork', version: 1, may: { manage: true } })
     expect(first.ways).toMatchObject([{ kind: 'cowork', name: 'Sales database', state: 'ready', connectionId: connection, tables: 1, runtime: null, part: null }])
     expect(await m.found()).toEqual([])
 
@@ -207,6 +207,17 @@ describe('who sees what', () => {
     expect((await m.source('board-numbers', m.P.owner)).ways).toHaveLength(2)
   })
 
+  test('one system that Cowork has twice, once for one person: nobody else hears that there is a second way, and nobody is told that it is gone', async () => {
+    await m.connect('CRM', CRM)
+    const second = await m.connect('CRM with salaries', CRM, { people: [m.P.owner] })
+    expect((await m.join('crm', cowork(second))).ways).toHaveLength(2)
+    const before = m.answers.length
+    expect(await m.source('crm', m.P.editor)).toMatchObject({ state: 'ready', tables: 1, ways: [{ name: 'CRM', state: 'ready' }] })
+    expect((await m.list(m.P.editor)).items[0]!.ways).toHaveLength(1)
+    expect(m.answers.slice(before).join()).not.toContain('salaries')
+    expect((await m.source('crm', m.P.owner)).ways).toHaveLength(2)
+  })
+
   test('what only a Runtime reaches is for those who look after the databases, until they open it, and closes when Cowork loses its way', async () => {
     const house = await m.runtime('House')
     const told = await m.tells(house, 'mes', place(`mes.${NETWORK}`, 'mes'))
@@ -305,6 +316,15 @@ describe('what happens to a way', () => {
     expect((await m.call(m.P.admin, 'GET', m.sourcesAt('crm/tables'), undefined, 200))).toMatchObject({ items: [], readAt: null })
   })
 
+  test('that it is asked over a relay is said to who looks after the databases, and to nobody else', async () => {
+    const id = await m.connect('ERP', ERP)
+    const overRelay = async (who = m.P.admin) => [(await m.source('erp', who)).ways[0]!.overRelay, (await m.list(who)).items[0]!.ways[0]!.overRelay]
+    expect(await overRelay()).toEqual([false, false])
+    await m.w.t.admin`update data_connections set relay_system_id = ${Bun.randomUUIDv7()}, relay_digest = ${'d'.repeat(43)} where id = ${id}`
+    expect(await overRelay()).toEqual([true, true])
+    expect(await overRelay(m.P.editor)).toEqual([false, false])
+  })
+
   test('a database that stops to answer is looked at again by the next question, so the source says it within a minute', async () => {
     const made = await m.connected(shop.body({ name: 'Shop' }))
     expect(await m.source('shop')).toMatchObject({ state: 'ready', ways: [{ state: 'ready' }] })
@@ -364,6 +384,21 @@ describe('what is in a source', () => {
     const page = await m.call(m.P.editor, 'GET', m.sourcesAt('shop/tables'), undefined, 200)
     expect([page.schemas.map(({ name }: { name: string }) => name), page.items.every(({ schema }: { schema: string }) => schema === 'sales')]).toEqual([['sales'], true])
     await shop.admin.query('drop table hr.notes, sales.reviews; alter table sales.orders drop constraint orders_customer')
+  })
+
+  test('of a table of which each person sees only their own rows, nobody but who looks after it hears how many there are', async () => {
+    const all = (name: string) => ({ schema: 'sales', name, sees: 'all', column: null, is: null, field: null }) as const
+    await m.connected(shop.body({ name: 'Shop' }), { seen: { schemas: ['sales'], tables: [] }, rows: { by: 'column', tables: [all('orders'), { schema: 'sales', name: 'customers', sees: 'own', column: 'city', is: 'field', field: 'city' }] } })
+    const rowsOf = async (who: typeof m.P.editor) => {
+      const { items } = await m.call(who, 'GET', m.sourcesAt('shop/tables'), undefined, 200)
+      const one = (await m.api.call(who, 'GET', m.sourcesAt('shop/table?schema=sales&name=customers'))).body.table
+      // a view for which nobody has said whose rows it has is not named to them
+      return [items.map(({ name, rows }: { name: string; rows: number | null }) => `${name} ${rows === null ? 'not said' : rows > 0}`), one.rows === null, one.columns.length > 0]
+    }
+    expect(await rowsOf(m.P.editor)).toEqual([['customers not said', 'orders true'], true, true])
+    const [forManagers, isNotSaid] = await rowsOf(m.P.admin)
+    expect([forManagers, isNotSaid]).toEqual([expect.arrayContaining(['customers true', 'orders true']), false])
+    expect((await m.api.call(m.P.editor, 'GET', m.sourcesAt('shop/table?schema=sales&name=contact_list'))).status).toBe(404)
   })
 
   test('of a Runtime, when Cowork has no way there, and of Cowork as soon as it has one', async () => {

@@ -181,7 +181,7 @@ function Calls({ calls, timeZone }: { calls: readonly Call[]; timeZone: string |
         <Row key={one.id} data-call={one.id}>
           <RowName>{momentIn(language, Date.parse(one.at), timeZone)}</RowName>
           <Cell of="program">{programName(texts, one.by)}</Cell>
-          <Cell of="kind">
+          <Cell of="kind" className="wrap-normal">
             {t(`guard.kind.${one.kind}`)}
             <span className="block text-secondary">{t('guard.calls.chars', { count: one.chars })}</span>
           </Cell>
@@ -191,7 +191,7 @@ function Calls({ calls, timeZone }: { calls: readonly Call[]; timeZone: string |
           </Cell>
           <Cell of="what">
             {one.found.length > 0 && (
-              <ul className="space-y-0.5">
+              <ul className="min-w-32 space-y-0.5">
                 {one.found.map((find, index) => (
                   <li key={index}>{t('guard.calls.find', { what: findWords(texts, find), times: countIn(language, find.count) })}</li>
                 ))}

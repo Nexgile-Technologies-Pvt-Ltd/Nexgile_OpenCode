@@ -103,9 +103,14 @@ export class MadeUpPhone {
     return this.quarters % 2 === 0 ? { width: WIDTH, height: HEIGHT } : { width: HEIGHT, height: WIDTH }
   }
 
-  private get language(): string {
-    return this.settings.get('system/system_locales') ?? 'en-US'
-  }
+  /** What its apps speak: a setting alone changes nothing, Android reads it when its services start. */
+  language = 'en-US'
+  private next: string | null = null
+  restartMs = 300
+  /** Android writes that it has started; who starts only its services again has to take that back. */
+  private hasBooted = true
+  /** The moment after that in which its user is not let in yet, so that no app opens. */
+  private isLettingIn = false
 
   get hasNetwork(): boolean {
     return this.settings.get('global/airplane_mode_on') !== '1'
@@ -309,6 +314,32 @@ export class MadeUpPhone {
     return { out, error, code: answer.code ?? 0 }
   }
 
+  /** What only root may do, and what a phone needs to speak another language: the word, and a start of Android's services. */
+  private root(command: string): void {
+    const [program, ...args] = wordsOf(command)
+    if (program === 'settings' && args[0] === 'put') this.settings.set(`${args[1]}/${args[2]}`, args[3] ?? '')
+    if (program === 'setprop' && args[0] === 'persist.sys.locale') this.next = args[1]!
+    if (program === 'setprop' && args[0] === 'sys.boot_completed') this.hasBooted = args[1] === '1'
+    if (program !== 'setprop' || args[0] !== 'ctl.restart' || this.next === null) return
+    const language = this.next
+    this.next = null
+    // For a moment the old ones still answer, as if nothing had been asked
+    setTimeout(() => {
+      this.language = language
+      this.isRestarting = true
+      for (const app of this.apps.values()) app.isRunning = false
+      this.front = HOME
+      this.changed()
+      setTimeout(() => {
+        this.isRestarting = false
+        this.hasBooted = true
+        this.isLettingIn = true
+        this.changed()
+        setTimeout(() => { this.isLettingIn = false }, this.restartMs)
+      }, this.restartMs)
+    }, this.restartMs)
+  }
+
   private one(command: string, input: Buffer): MadeUpAnswer {
     const [program, ...args] = wordsOf(command)
     const ok = (out = ''): MadeUpAnswer => ({ out, code: 0 })
@@ -319,12 +350,17 @@ export class MadeUpPhone {
       // It ends with 0 in either case, as the real one does: only who looks at its words knows
       case 'service check': return this.isRestarting && command.includes('| grep') ? not('') : ok(`Service ${args[1]}: ${this.isRestarting ? 'not found' : 'found'}\n`)
       case 'true': case 'wm dismiss-keyguard': case 'locksettings set-disabled': return ok()
-      case 'su 0': this.asRoot.push(args[3]!); return ok('50\n')
+      case 'su 0':
+        this.asRoot.push(args[3]!)
+        for (const one of partsOf(args[3]!.replaceAll(' && ', '; '), ';')) this.root(one.trim())
+        return ok('50\n')
       case 'echo here': return ok('here\n')
-      case 'getprop sys.boot_completed': return ok('1\n')
+      case 'getprop sys.boot_completed': return ok(this.hasBooted ? '1\n' : '0\n')
+      case 'cmd activity': return ok(this.isLettingIn ? 'BOOTING\n' : 'RUNNING_UNLOCKED\n')
       case 'getprop persist.sys.locale': return ok(`${this.language}\n`)
       case 'getprop ro.product.locale': return ok('en-US\n')
-      case 'setprop persist.sys.locale': return ok()
+      // It belongs to the system: whoever is not root hears this, and nothing is changed
+      case 'setprop persist.sys.locale': return not(`Failed to set property 'persist.sys.locale' to '${args[1]}'.\nSee dmesg for error reason.\n`)
       case 'settings get': return ok(`${this.settings.get(`${args[1]}/${args[2]}`) ?? 'null'}\n`)
       case 'settings put':
         this.settings.set(`${args[1]}/${args[2]}`, args[3] ?? '')
@@ -359,6 +395,7 @@ export class MadeUpPhone {
       case 'dumpsys activity': return ok(`    topResumedActivity=ActivityRecord{1a2b u0 ${this.front}/.MainActivity t7}\n`)
       case 'dumpsys package': return ok([...this.apps].filter(([name]) => args[1] === 'packages' || args[1] === name).map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
       case 'am start': {
+        if (this.isLettingIn) return not("\nException occurred while executing 'start':\njava.lang.NullPointerException: Attempt to invoke virtual method 'checkStartActivity' on a null object reference\n", 255)
         const name = args[args.indexOf('-n') + 1] ?? ''
         const one = args.includes('-n') ? named(name.split('/')[0]) : undefined
         if (args.includes('-d')) {

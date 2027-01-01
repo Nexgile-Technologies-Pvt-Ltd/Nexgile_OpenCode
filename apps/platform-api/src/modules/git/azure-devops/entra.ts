@@ -135,6 +135,7 @@ export class EntraTokens {
       }
     }
     const res = await safeFetch(address, {
+      out: 'git_host',
       ...rules,
       method: 'POST',
       headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'nexgile-platform' },

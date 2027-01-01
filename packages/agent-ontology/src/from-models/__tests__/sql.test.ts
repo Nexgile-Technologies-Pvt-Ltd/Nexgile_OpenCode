@@ -173,6 +173,12 @@ describe('a formula in SQL', () => {
     expect(say(`sum(total)${' + 1'.repeat(6_000)}`)).toBe('no: too_large')
     expect(say(`${'not '.repeat(5_000)}flag`)).toBe('no: too_large')
   })
+  test('the unit of a distance of days is no name, wherever the formula is taken apart', () => {
+    each({
+      'avg(datediff(day, ordered_on, shipped_on))': 'average(days_between(ordered_on, shipped_on))', 'sum(case when flag then datediff(DAY, ordered_on, shipped_on) else 0 end)': 'sum(days_between(ordered_on, shipped_on)) where flag',
+      'sum(date_diff(shipped_on, ordered_on, day))': 'sum(days_between(ordered_on, shipped_on))', 'sum(datediff(hour, ordered_on, shipped_on))': 'no: function: datediff',
+    })
+  })
   test('in Databricks a text may stand in double quotes, and a backslash begins a sign', () => {
     each({ 'count(*) filter (where state = "paid")': 'count() where state == "paid"', "count(*) filter (where state = 'O\\'Brien')": 'count() where state == "O\'Brien"', 'sum(`total`)': 'sum(total)' }, { doubleQuotes: 'text', backslash: true })
   })

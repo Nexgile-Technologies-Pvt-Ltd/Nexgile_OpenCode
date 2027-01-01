@@ -1,16 +1,16 @@
 /** What was read of each repository (SCN-4): its default branch and the versions that somebody marked, and by name what could not be read. */
-import { type RefObject, useId, useState } from 'react'
+import { type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookmarkPlus, BookmarkX, Download, RefreshCw, Search } from 'lucide-react'
 import { PACKAGE_PLACE_TYPES, type PackageOverview, type PackagePlace, type PackageRepository } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { hintRoom } from '../../../languages/hint-room'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { Labelled, saidOf } from '../../Labelled'
-import { shortName } from '../../repositories'
 import { useStep } from '../../use-step'
 import { CARD, FIELD, FOCUS, LINK, NotRead, Refused } from '../parts'
 import { securityProblem } from '../problems'
@@ -80,30 +80,42 @@ export function Repositories({ read, overview, query, isUnread, heading, onQuery
 function OneRepository({ row, onMark, ...own }: Shared & { row: RepositoryRow; onMark(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const name = useRef<HTMLHeadingElement>(null)
+  // why something was refused outlives the version that is not there any more
+  const [gone, setGone] = useState<unknown>(null)
+  const count = row.places.length
+  const before = useRef(count)
+  useEffect(() => {
+    if (count < before.current && isFocusLost()) name.current?.focus()
+    before.current = count
+  }, [count])
   return (
     <li aria-labelledby={id} className="flex min-w-0 flex-col gap-1 border-t border-border py-2.5" data-repository={row.id}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 id={id} dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{written(row.repository.fullName)}</h3>
+        <h3 ref={name} tabIndex={-1} id={id} dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere outline-none">{written(row.repository.fullName)}</h3>
         {own.mayMark && <button type="button" onClick={onMark} aria-haspopup="dialog" aria-describedby={id} className={`${LINK} inline-flex min-h-8 items-center gap-1`} data-mark-version=""><BookmarkPlus aria-hidden="true" className="size-4 shrink-0" />{t('web.security.packages.mark.button')}</button>}
       </div>
       {row.places.length === 0 && <p className="text-label-sm text-secondary" data-place-waits="">{t('web.security.packages.place.waits')}</p>}
-      {row.places.map((place) => <Place key={place.id} place={place} row={row} {...own} />)}
+      {row.places.map((place) => <Place key={place.id} place={place} row={row} {...own} onGone={setGone} />)}
+      <Refused error={gone} />
     </li>
   )
 }
 
-function Place({ place, row, client, orgId, mayMark, onSaid, onPut, onAgain }: Shared & { place: PackagePlace; row: RepositoryRow }) {
+function Place({ place, row, client, orgId, mayMark, onSaid, onPut, onAgain, onGone }: Shared & { place: PackagePlace; row: RepositoryRow; onGone(error: unknown): void }) {
   const { t } = useTranslation()
   const step = useStep()
   const name = placeWords(t, place)
-  const about = { name, repository: shortName(row.repository.fullName) }
+  const about = { name, repository: written(row.repository.fullName) }
   const params = { orgId, placeId: place.id }
   const run = (work: () => Promise<unknown>) => step.run(async () => {
+    onGone(null)
     try {
       await work()
     } catch (error) {
-      if (securityProblem(error).isOld) onAgain()
-      throw error
+      if (!securityProblem(error).isOld) throw error
+      onGone(error)
+      onAgain()
     }
   })
   const button = `${LINK} inline-flex min-h-8 items-center gap-1 disabled:opacity-50`
@@ -142,7 +154,7 @@ function MarkVersion({ client, orgId, row, onClose, onMarked }: { client: Securi
   const problem = isTouched && name.trim() === '' ? t('web.security.packages.mark.nameMissing') : null
   return (
     <Frame
-      name="mark-version" title={t('web.security.packages.mark.title', { repository: shortName(row.repository.fullName) })} about={t('web.security.packages.mark.about')} save={t('web.security.packages.mark.save')} busy={busy} error={error} onClose={onClose}
+      name="mark-version" title={t('web.security.packages.mark.title', { repository: written(row.repository.fullName) })} about={t('web.security.packages.mark.about')} save={t('web.security.packages.mark.save')} busy={busy} error={error} onClose={onClose}
       onSave={() => {
         setTouched(true)
         const words = name.trim()

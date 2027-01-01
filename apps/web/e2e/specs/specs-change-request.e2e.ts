@@ -526,3 +526,23 @@ async function outsider(browser: Browser, team: SpecsTeam, made: Shop): Promise<
   await expect(page.locator('[data-change-requests]')).toHaveCount(0)
   await context.close()
 }
+
+test('whoever saves a request that a colleague has just sent reads why nothing came of it, and keeps what they typed', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const editor = team.people[EDITOR]!.page
+  const made = await shop(team)
+  const { request } = await draft(team, made, 'Refunds in two days')
+  await openShown(editor, team, changes(team, '/1'), requestPage(editor, 'CR-1', 'draft'))
+  await field(editor, 'title').fill('Refunds in two days, and by card')
+  guardOf(team, editor)!.allow(/status of 409/)
+  // the owner sends the request while what the editor pressed is on its way: the form goes, and with it the line that says why
+  await editor.route(/change-requests\/1$/, async (route) => {
+    if (route.request().method() !== 'GET') await clientOf(team).call('specs.changeRequests.send', { params: { orgId: team.orgId, projectId: made.projectId, number: 1 }, body: { version: request.version } })
+    await route.continue()
+  })
+  await editor.locator('[data-change-save]').click()
+  await expect(editor.locator('[data-change-draft]')).toHaveCount(0)
+  await expect(editor.locator('[data-sonner-toast]')).toContainText(en('specs.changes.errors.notDraft'))
+  await expect(editor.locator('[data-kept-typing]')).toContainText('Refunds in two days, and by card')
+  await expect(requestPage(editor, 'CR-1')).toContainText('Their law changed.')
+})

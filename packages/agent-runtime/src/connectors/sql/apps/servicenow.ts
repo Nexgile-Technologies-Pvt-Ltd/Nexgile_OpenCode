@@ -15,12 +15,16 @@ import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, type FieldType, NEVER, type Test, type Top, type Wanted, type Worded, wordedBy } from './app.ts'
+import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, type FieldType, NEVER, type Test, toldOf, type Top, type Wanted, type Worded, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 
 export const TITLE = 'ServiceNow'
 const TABLES = '/api/now/table'
 const PAGE = 2_000
+/** So many tables are described in two calls. */
+const DESCRIBED_AT_ONCE = 40
+/** A table and those that it extends, the nearest first. */
+interface Chain { names: string[]; label: string | null }
 const MOST_LETTERS = 7_500
 const MOST_LETTERS_OF_WHERE = 5_500
 /** The groups of a condition with many "or" in it. */
@@ -45,6 +49,7 @@ export class ServiceNow implements App {
   readonly ignoresCase = true
   readonly schema = 'servicenow'
   readonly keysAtOnce = 120
+  readonly countsHidden = true
   readonly client: Client
   private readonly rights: SearchRights
 
@@ -118,14 +123,41 @@ export class ServiceNow implements App {
     const name = asked.toLowerCase()
     if ((schema !== null && schema.toLowerCase() !== this.schema) || !NAME.test(name)) return null
     const chain = await this.chainOf(name, signal)
-    if (chain === null) return null
-    const names = chain.names.join(',')
-    const [said, choices] = await Promise.all([
+    return chain && this.tableOf(chain, await this.saidOf(chain.names, signal))
+  }
+
+  async several(names: ReadonlyArray<{ name: string }>, signal: AbortSignal): Promise<SnTable[]> {
+    const parents = new Map<string, { parent: string | null; label: string | null }>()
+    for (const row of await this.whole('sys_db_object', null, ['name', 'label', 'super_class.name'], signal)) parents.set(textIn(row.name) ?? '', { parent: textIn(row['super_class.name']), label: textIn(row.label) })
+    const all: SnTable[] = []
+    for (let from = 0; from < names.length; from += DESCRIBED_AT_ONCE) {
+      const chains = names.slice(from, from + DESCRIBED_AT_ONCE).filter(({ name }) => NAME.test(name) && parents.has(name)).map(({ name }): Chain => {
+        const chain = [name]
+        for (let at = parents.get(name)!.parent; at !== null && NAME.test(at) && !chain.includes(at) && chain.length < MOST_PARENTS; at = parents.get(at)?.parent ?? null) chain.push(at)
+        return { names: chain, label: parents.get(name)!.label }
+      })
+      if (chains.length === 0) continue
+      const said = await this.saidOf([...new Set(chains.flatMap((chain) => chain.names))], signal)
+      // one without a field that the account may read is not there for it
+      all.push(...chains.flatMap((chain) => (said.fields.some((row) => chain.names.includes(textIn(row.name) ?? '')) ? [this.tableOf(chain, said)] : [])))
+    }
+    return all
+  }
+
+  /** What is said about the fields of these tables. */
+  private async saidOf(all: readonly string[], signal: AbortSignal): Promise<{ fields: Row[]; choices: Row[] }> {
+    const names = all.join(',')
+    const [fields, choices] = await Promise.all([
       this.whole('sys_dictionary', `nameIN${names}^elementISNOTEMPTY`, ['name', 'element', 'column_label', 'internal_type', 'reference', 'max_length', 'active'], signal),
       this.whole('sys_choice', `nameIN${names}^inactive=false^language=en`, ['name', 'element', 'value', 'label', 'sequence', 'inactive', 'language'], signal)
         // the words that people see help, and a question can be asked without them
         .catch((error: unknown) => { if (error instanceof SaidNo && error.code !== 'no_login') return [] as Row[]; throw error }),
     ])
+    return { fields, choices }
+  }
+
+  private tableOf(chain: Chain, { fields: said, choices }: { fields: Row[]; choices: Row[] }): SnTable {
+    const name = chain.names[0]!
     const fields = new Map<string, SnField>()
     const collected: string[] = []
     // what the table itself says about a field holds before what the one above says
@@ -145,7 +177,7 @@ export class ServiceNow implements App {
   }
 
   /** The table and those that it extends. Each of them has a part of its fields. */
-  private async chainOf(name: string, signal: AbortSignal): Promise<{ names: string[]; label: string | null } | null> {
+  private async chainOf(name: string, signal: AbortSignal): Promise<Chain | null> {
     const above = ['super_class.name', 'super_class.super_class.name', 'super_class.super_class.super_class.name']
     const names: string[] = []
     let label: string | null = null
@@ -169,7 +201,7 @@ export class ServiceNow implements App {
     return { names, label }
   }
 
-  private async whole(table: string, where: string, fields: readonly string[], signal: AbortSignal): Promise<Row[]> {
+  private async whole(table: string, where: string | null, fields: readonly string[], signal: AbortSignal): Promise<Row[]> {
     const all: Row[] = []
     for await (const rows of this.each(table, where, fields, Number.POSITIVE_INFINITY, signal, true)) all.push(...rows)
     return all
@@ -186,6 +218,7 @@ export class ServiceNow implements App {
       version: `${TITLE} (Table API)`,
       refusal: total === 0 ? 'The account may not read which tables there are ("sys_db_object"). Give its role the right to read "sys_db_object" and "sys_dictionary".' : null,
       canChange: !isKnown || roles.includes(READ_ONLY) ? null : `with the roles ${roles.slice(0, 5).join(', ')}${roles.length > 5 ? ' and others' : ''}, because it does not have the role ${READ_ONLY}`,
+      ...(!isKnown && { isUnproven: true as const }),
       warnings: isKnown ? [] : [`ServiceNow does not say which roles this account has, so nobody can tell whether it may change something. Nothing of this connection can send a change. Give the account the role ${READ_ONLY}.`],
     }
   }
@@ -253,10 +286,10 @@ export class ServiceNow implements App {
     const { said: where, isEach } = await this.heard(table, asked, first !== null, signal)
     const top = isEach ? first : null
     const cellsOf = (rows: readonly Row[]): Cell[][] => {
-      const hidden = fields.filter(({ name }) => rows.some((row) => row[name] === undefined))
+      const hidden = fields.filter(({ name }) => rows.some((row) => toldOf(row, name) === undefined))
       // without a value is not the same as not to be seen
       if (hidden.length > 0) throw refused('no_column', `The account may not read ${hidden.map(({ name }) => `"${name}"`).join(', ')} of "${table.name}" in ServiceNow, or not in every record. Leave ${hidden.length === 1 ? 'it' : 'them'} out of the question.`)
-      return rows.map((row) => fields.map((field) => cellOf(field as SnField, row[field.name])))
+      return rows.map((row) => fields.map((field) => cellOf(field as SnField, toldOf(row, field.name))))
     }
     const names = fields.map(({ name }) => name)
     const parts = top && top.order.length > 0 ? await this.ordered(table, where, top, signal) : null

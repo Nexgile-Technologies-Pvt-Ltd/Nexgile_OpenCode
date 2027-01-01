@@ -61,8 +61,10 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -918,12 +920,14 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
 
   const send = async (change: CaseChange, version: number) => {
     if (!caseId) return
+    const params = { orgId: org.orgId, caseId }
+    const store = (named: number) => sendUnlessSo(change, () => client.call('specs.testCases.update', { params, body: { ...change, version: named } }), () => client.call('specs.testCases.get', { params }))
     if (!turns.unstored) setProblem(null)
     setSaving(true)
     await turns.take(async () => {
       try {
         const named = turns.version(version)
-        const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: named } })
+        const answer = await store(named)
         turns.stored(named, answer.testCase.version)
         if (!alive.current) return true
         order.changed()
@@ -933,7 +937,11 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         void eventList.refresh()
         return true
       } catch (error) {
-        if (!alive.current) return false
+        if (!alive.current) {
+          const again = () => store(turns.version(version))
+          tellRefused({ orgId: org.orgId, name: key, path: testCasePath(org.slug, project.key, number) }, error, testsProblem, again)
+          return false
+        }
         const p = testsProblem(error)
         if (p.gone) {
           setState((s) => ({ ...s, status: 'notFound' }))

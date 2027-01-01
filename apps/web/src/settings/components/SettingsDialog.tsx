@@ -93,8 +93,9 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
+          const before = document.activeElement
           onSubmit?.(event)
-          leadToFault(event.currentTarget)
+          leadToFault(event.currentTarget, before)
         }}
         className={scroll ? `${DIALOG_SCROLL_LAYOUT} ${steady ? 'h-144 [&>[data-dialog-body]]:flex-1' : ''}` : 'flex flex-col gap-4 p-5'}
       >

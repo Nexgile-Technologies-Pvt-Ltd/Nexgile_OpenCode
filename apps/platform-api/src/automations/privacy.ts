@@ -50,7 +50,7 @@ export async function automationsPersonLeft(db: Db, env: AutomationsEnv, userId:
         const theirs = await tx.named('automations.person_pause')<AutomationRow>`
           select ${AUTOMATION_COLUMNS(tx)} from automations
           where org_id = ${org_id} and run_as_user_id = ${userId} and paused_reason is distinct from 'run_as_left'
-          order by created_at, id for update`
+          order by created_at, id for no key update`
         // whoever made it, and the project's Admins and Owners, are told: until somebody takes it over it does nothing
         for (const row of theirs) await pauseAutomation(tx, env, row, 'run_as_left')
         return { paused: theirs.length, withdrawn: withdrawn.length }

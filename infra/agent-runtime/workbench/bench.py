@@ -214,11 +214,13 @@ class Job:
             self.tell(signal.SIGTERM)
 
     def tell(self, what):
-        for pid in list(self.pids):
-            try:
-                os.kill(pid, what)
-            except OSError:
-                pass
+        """Everybody hears it before anybody goes on: a shell whose program has ended already would begin the next one."""
+        for one in (signal.SIGSTOP, what, signal.SIGCONT):
+            for pid in list(self.pids):
+                try:
+                    os.kill(pid, one)
+                except OSError:
+                    pass
 
 
 class Git(Job):

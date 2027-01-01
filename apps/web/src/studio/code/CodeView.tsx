@@ -400,7 +400,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
       )}
       {groups.length > 0 && <FindingsPanel checked={checked} isChecking={checked.files !== code.files} path={path} line={place.line} onOpen={open} onAgain={again} />}
       {isChanged && mayEdit && (
-        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar={changes.size}>
+        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="kept-bar sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar={changes.size}>
           <p role="status" className="self-center text-label-sm font-medium">{t('studio.code.unsaved', { count: changes.size })}</p>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
             <label htmlFor={`${id}-message`} className="shrink-0 text-label-sm text-secondary">{t('studio.code.message')}</label>

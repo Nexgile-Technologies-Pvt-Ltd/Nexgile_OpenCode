@@ -1,4 +1,4 @@
-/** The sources of a made-up company, with the routes of CMP-3 that the forms of the map ask: what each has for tables, and never a row. */
+/** The sources of a made-up company, as the forms of the map ask for them: what each has for tables, and never a row. */
 import type { CompanySource, CompanySourceTable } from '@nexgile/platform-client'
 
 const AT = '2026-12-19T06:00:00.000Z'
@@ -25,21 +25,3 @@ export const TABLES: Readonly<Record<string, readonly CompanySourceTable[]>> = {
 export const SOURCES: readonly CompanySource[] = [
   source('crm', 'Customer system', 'postgresql', { tables: TABLES.crm!.length }), source('erp', 'Ledger', 'sqlserver', { tables: TABLES.erp!.length }), source('shop', 'Web shop', 'postgresql', { tables: TABLES.shop!.length, otherKeys: ['old-shop'] }), source('till', 'Tills in the stores', 'oracle', { tables: null, readAt: null, state: 'not_ready' }),
 ]
-
-/** What the service says. Null: there is no such source or table for this person. */
-export function sourceAnswer(id: string, { source: key }: { source?: string }, query: { query?: string; schema?: string; name?: string; limit?: number; cursor?: string }): unknown {
-  const from = Number(query.cursor ?? 0)
-  const page = <T>(all: readonly T[]) => ({ items: all.slice(from, from + query.limit!), nextCursor: all.length > from + query.limit! ? String(from + query.limit!) : null })
-  const tables = TABLES[key ?? '']
-  const words = query.query?.toLowerCase() ?? ''
-  switch (id) {
-    case 'companySources.list': return { ...page(SOURCES), total: SOURCES.length, waiting: null, may: { manage: false } }
-    case 'companySources.tables': {
-      if (!tables) return null
-      const found = tables.filter(({ schema, name, about }) => `${schema}.${name} ${about ?? ''}`.toLowerCase().includes(words))
-      return { ...page(found.map(({ primaryKey: _key, references: _references, columns, ...one }) => ({ ...one, columns: columns.length, hidden: columns.filter(({ shown }) => shown === 'nothing').length }))), schemas: [], readAt: tables.length > 0 ? AT : null }
-    }
-    case 'companySources.table': { const one = tables?.find(({ schema, name }) => schema === query.schema && name === query.name); return one ? { table: one } : null }
-    default: throw new Error(`The sources in memory have no answer for ${id}.`)
-  }
-}

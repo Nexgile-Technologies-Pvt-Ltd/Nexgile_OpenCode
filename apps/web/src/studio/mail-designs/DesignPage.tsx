@@ -85,7 +85,7 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
   const doSave = () => step('save', async () => t('studio.mailDesigns.done.saved'))
   const doTest = () => step('test', async ({ revision }) => {
     const language = STUDIO_MAIL_DESIGN_TEST_LANGUAGES.find((one) => activeLanguage().startsWith(one)) ?? 'en'
-    const { to } = await client.call('studio.mailDesigns.test', { params, body: { revision, language } })
+    const { to } = await once(['test', revision, language], (idempotencyKey) => client.call('studio.mailDesigns.test', { params, body: { revision, language } }, { idempotencyKey }))
     return t('studio.mailDesigns.done.tested', { to })
   })
   const doUse = () => step('use', async ({ revision }) => {

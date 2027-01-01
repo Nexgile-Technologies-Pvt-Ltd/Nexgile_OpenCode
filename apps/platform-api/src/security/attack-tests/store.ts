@@ -2,6 +2,8 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AttackTestCheck, AttackTestOwnership, AttackTestProof, AttackTestReason, AttackTestRefusal, AttackTestStatus, CodeFindingSeverity } from '@nexgile/platform-client'
 
+import type { Spent } from './engine.ts'
+
 export const RUN_JOB = 'attack_test.run'
 export const RUN_MAX_ATTEMPTS = 5
 
@@ -65,6 +67,7 @@ export interface RunRow {
   threadId: string | null
   report: string | null
   limitUsd: string
+  recheckFindings: string[]
   startedAt: Date | null
   endedAt: Date | null
   stoppedBy: string | null
@@ -189,7 +192,7 @@ const runCols = (tx: OrgTx) => tx.fragment`
   r.org_id as "orgId", r.id, r.target_id as "targetId", t.address, r.status, r.reason, r.checks, r.allowed_addresses as "allowedAddresses", r.rate_per_second as "ratePerSecond",
   array_to_json(r.window_days) as "windowDays", r.window_from_hour as "windowFromHour", r.window_to_hour as "windowToHour", r.window_time_zone as "windowTimeZone",
   r.requests, r.refused, r.findings, r.traps_touched as "trapsTouched", r.calls, r.tokens_in as "tokensIn", r.tokens_out as "tokensOut", r.usd, r.thread_id as "threadId",
-  r.report, r.limit_usd as "limitUsd", r.started_at as "startedAt", r.ended_at as "endedAt", r.stopped_by as "stoppedBy", r.created_by as "createdBy", r.created_at as "createdAt", r.changed_at as "changedAt"`
+  r.report, r.limit_usd as "limitUsd", array_to_json(r.recheck_findings) as "recheckFindings", r.started_at as "startedAt", r.ended_at as "endedAt", r.stopped_by as "stoppedBy", r.created_by as "createdBy", r.created_at as "createdAt", r.changed_at as "changedAt"`
 
 export interface RunPage {
   limit: number
@@ -230,24 +233,25 @@ export async function insertRun(
     windowToHour: number
     windowTimeZone: string
     limitUsd: number
+    recheckFindings?: string[]
     createdBy: string | null
     now: Date
   },
 ): Promise<void> {
   await tx.named('attack_test.run_insert')`
-    insert into attack_tests (org_id, id, target_id, status, checks, allowed_addresses, rate_per_second, window_days, window_from_hour, window_to_hour, window_time_zone, limit_usd, created_by, created_at, changed_at)
-    values (${tx.orgId}, ${row.id}, ${row.targetId}, 'queued', ${row.checks}, ${row.allowedAddresses}, ${row.ratePerSecond}, ${row.windowDays}, ${row.windowFromHour}, ${row.windowToHour}, ${row.windowTimeZone}, ${row.limitUsd}, ${row.createdBy}, ${row.now}, ${row.now})`
+    insert into attack_tests (org_id, id, target_id, status, checks, allowed_addresses, rate_per_second, window_days, window_from_hour, window_to_hour, window_time_zone, limit_usd, recheck_findings, created_by, created_at, changed_at)
+    values (${tx.orgId}, ${row.id}, ${row.targetId}, 'queued', ${row.checks}, ${row.allowedAddresses}, ${row.ratePerSecond}, ${row.windowDays}, ${row.windowFromHour}, ${row.windowToHour}, ${row.windowTimeZone}, ${row.limitUsd}, ${row.recheckFindings ?? []}, ${row.createdBy}, ${row.now}, ${row.now})`
 }
 
 export async function setRunStatus(
   tx: OrgTx,
   id: string,
-  patch: { status: AttackTestStatus; reason?: AttackTestReason | null; startedAt?: Date | null; endedAt?: Date | null; stoppedBy?: string | null; report?: string | null; threadId?: string | null; usd?: string | null; now: Date },
+  patch: { status: AttackTestStatus; reason?: AttackTestReason | null; startedAt?: Date | null; endedAt?: Date | null; stoppedBy?: string | null; report?: string | null; threadId?: string | null; spent?: Spent; now: Date },
 ): Promise<void> {
   await tx.named('attack_test.run_status')`
     update attack_tests set status = ${patch.status},
       reason = ${patch.reason === undefined ? tx.fragment`reason` : tx.fragment`${patch.reason}`},
-      usd = ${patch.usd === undefined ? tx.fragment`usd` : tx.fragment`${patch.usd}`},
+      ${patch.spent ? tx.fragment`usd = ${patch.spent.usd.toFixed(6)}::numeric, calls = ${patch.spent.calls}, tokens_in = ${patch.spent.tokensIn}, tokens_out = ${patch.spent.tokensOut},` : tx.fragment``}
       started_at = ${patch.startedAt === undefined ? tx.fragment`started_at` : tx.fragment`${patch.startedAt}`},
       ended_at = ${patch.endedAt === undefined ? tx.fragment`ended_at` : tx.fragment`${patch.endedAt}`},
       stopped_by = ${patch.stoppedBy === undefined ? tx.fragment`stopped_by` : tx.fragment`${patch.stoppedBy}`},
@@ -257,15 +261,28 @@ export async function setRunStatus(
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
+/** Writes a request down before it leaves, with what the run has used until then. */
 export async function addRequest(
   tx: OrgTx,
-  row: { runId: string; seq: number; at: Date; method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; status: number | null },
+  row: { runId: string; seq: number; at: Date; method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; spent: Spent },
 ): Promise<void> {
   await tx.named('attack_test.request_insert')`
     insert into attack_test_requests (org_id, run_id, seq, at, method, host, path, purpose, allowed, refused, status)
-    values (${tx.orgId}, ${row.runId}, ${row.seq}, ${row.at}, ${row.method}, ${row.host}, ${row.path}, ${row.purpose}, ${row.allowed}, ${row.refused}, ${row.status})`
+    values (${tx.orgId}, ${row.runId}, ${row.seq}, ${row.at}, ${row.method}, ${row.host}, ${row.path}, ${row.purpose}, ${row.allowed}, ${row.refused}, null)`
   await tx.named('attack_test.request_count')`
-    update attack_tests set requests = requests + 1, refused = refused + ${row.allowed ? 0 : 1}, changed_at = ${row.at} where org_id = ${tx.orgId} and id = ${row.runId}`
+    update attack_tests set requests = requests + 1, refused = refused + ${row.allowed ? 0 : 1}, changed_at = ${row.at},
+      usd = ${row.spent.usd.toFixed(6)}::numeric, calls = ${row.spent.calls}, tokens_in = ${row.spent.tokensIn}, tokens_out = ${row.spent.tokensOut}
+    where org_id = ${tx.orgId} and id = ${row.runId}`
+}
+
+/** The status of an answer. When none came there is nothing to look at any more. */
+export async function setAnswer(tx: OrgTx, runId: string, seq: number, status: number | null): Promise<void> {
+  await tx.named('attack_test.request_answer')`update attack_test_requests set status = ${status}, is_judged = ${status === null} where org_id = ${tx.orgId} and run_id = ${runId} and seq = ${seq}`
+}
+
+/** Somebody looked at the answer. In one transaction with the hole that it shows. */
+export async function setJudged(tx: OrgTx, runId: string, seq: number): Promise<void> {
+  await tx.named('attack_test.request_judged')`update attack_test_requests set is_judged = true where org_id = ${tx.orgId} and run_id = ${runId} and seq = ${seq}`
 }
 
 export interface RequestRow {
@@ -279,10 +296,12 @@ export interface RequestRow {
   status: number | null
   seq: number
 }
+/** `isJudged` false: the run was interrupted before anybody looked at the answer. */
+export type JudgedRow = RequestRow & { isJudged: boolean }
 
-export function listRequests(tx: OrgTx, runId: string, page: { afterSeq: number | null; limit: number }): Promise<RequestRow[]> {
-  return tx.named('attack_test.requests')<RequestRow>`
-    select at, method, host, path, purpose, allowed, refused, status, seq from attack_test_requests
+export function listRequests(tx: OrgTx, runId: string, page: { afterSeq: number | null; limit: number }): Promise<JudgedRow[]> {
+  return tx.named('attack_test.requests')<JudgedRow>`
+    select at, method, host, path, purpose, allowed, refused, status, seq, is_judged as "isJudged" from attack_test_requests
     where org_id = ${tx.orgId} and run_id = ${runId} and (${page.afterSeq ?? -1}::int < 0 or seq > ${page.afterSeq ?? 0}) order by seq limit ${page.limit}`
 }
 

@@ -23,6 +23,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
+import { barSays, openTerminal, pressInBar, run } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -47,51 +48,6 @@ const SHOP = {
 
 async function previewsOn(org: Pick<TestOrg, 'slug'>): Promise<void> {
   await setFlag('cloud.previews', '--allow-org', org.slug)
-}
-
-/** Presses a button of the visitor's bar. It lies in a closed shadow tree, where the app cannot reach it, so it is found by its name as a screen reader finds it. */
-async function pressInBar(page: Page, name: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    await expect(async () => {
-      const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-      const button = nodes.find(node => node.role?.value === 'button' && node.name?.value === name)
-      expect(button?.backendDOMNodeId, `the bar has the button "${name}"`).toBeDefined()
-      const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: button!.backendDOMNodeId! })
-      const [x1, y1, , , x3, y3] = model.border as [number, number, number, number, number, number]
-      await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2)
-    }).toPass({ timeout: 20_000 })
-  } finally {
-    await cdp.detach()
-  }
-}
-
-/** Whether the bar, or what covers a page that is over, says this. */
-async function barSays(page: Page, text: string): Promise<boolean> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-    return nodes.some(node => typeof node.name?.value === 'string' && node.name.value.includes(text))
-  } finally {
-    await cdp.detach()
-  }
-}
-
-async function openTerminal(page: Page): Promise<void> {
-  await page.getByTestId('project-threads-button').click()
-  await page.getByTestId('threads-panel-new-chat').click()
-  await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
-  await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
-  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
-  await expect.poll(() => screen(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toMatch(/\$\s*$/)
-}
-const screen = async (page: Page): Promise<string> =>
-  (await page.locator('[data-terminal-view] .xterm-rows > div').evaluateAll(lines => lines.map(line => (line.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))).join('\n').trimEnd()
-async function run(page: Page, command: string, until: string | RegExp): Promise<void> {
-  await page.locator('[data-terminal-view]').first().click()
-  await page.keyboard.type(command)
-  await page.keyboard.press('Enter')
-  await expect.poll(() => screen(page), { timeout: 60_000, message: `the terminal after ${command}` }).toMatch(until)
 }
 
 /** The shop runs on port 5173 of a chat, and the Browser panel shows it. */

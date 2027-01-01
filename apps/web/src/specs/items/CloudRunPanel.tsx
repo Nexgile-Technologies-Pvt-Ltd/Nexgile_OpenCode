@@ -21,6 +21,7 @@ import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-
 import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useAnswerOrder } from '../hooks/answer-order'
+import { useLastWords } from '../hooks/last-words'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -208,6 +209,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   const [stopping, setStopping] = useState(false)
   const [most, setMost] = useState<number>(RUNS_READ)
   const live = useRef(true)
+  const { failed } = useLastWords()
   const order = useAnswerOrder()
   useEffect(() => {
     live.current = true
@@ -242,19 +244,21 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   const stop = useCallback(async (run: CloudRun) => {
     setStopping(true)
     setProblem(null)
+    failed(null)
     try {
       const answer = await client.call('specs.cloudRuns.stop', { params: { orgId, runId: run.id } })
       if (!live.current) return
       // Asked for now: no read that began before counts any more
       if (order.ask()()) setRuns(list => list.map(r => (r.id === answer.run.id ? answer.run : r)))
     } catch (error) {
-      if (!live.current) return
       const found = specsProblem(error)
-      if (!found.silent) setProblem(found)
+      // it goes on and costs money: also said to somebody who went on to another page
+      failed(found)
+      if (live.current && !found.silent) setProblem(found)
     } finally {
       if (live.current) setStopping(false)
     }
-  }, [client, orgId])
+  }, [client, failed, order, orgId])
 
   const older = most < CLOUD_RUN_LIMITS.listMax && runs.length >= most ? () => setMost(CLOUD_RUN_LIMITS.listMax) : undefined
   return { runs, labelStart, loaded, problem, stopping, older, reload, stop }

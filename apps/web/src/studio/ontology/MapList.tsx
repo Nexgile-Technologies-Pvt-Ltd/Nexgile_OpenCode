@@ -12,14 +12,14 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import type { MapItem, MapKey } from './map-entry'
-import { waits, type MapSnapshot } from './map-store'
+import { waitingOf, waits, type MapSnapshot } from './map-store'
 import { useMapText } from './map-text'
 import { FIELD, Marks, Problem } from './parts'
 import './rule-pair.css'
 import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
 /** Kinds that only a map over several sources has. The filter names them where the map has one. */
-const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word'])
+const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word', 'match'])
 
 /** An entry that may be approved together with others: nothing that acts, no rule about money and no guess. */
 export const mayGoTogether = (item: MapItem): boolean => item.alone === null && waits(item) && item.digest !== null
@@ -67,7 +67,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
   const states = about?.states
   const countOf = (state: MapState) => {
     if (!states) return undefined
-    if (state === 'open') return states.draft + states.tested + states.outdated
+    if (state === 'open') return waitingOf(about!)
     return state === 'all' ? Object.values(states).reduce((sum, one) => sum + one, 0) : states[state]
   }
   const chosen = filterCount(filters)
@@ -157,7 +157,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
             {next !== null && <MoreButton onMore={onMore} reading={reading} className="mt-3 w-full" data-map-more="">{t('studio.map.more', { number: formatNumber(about.total - entries.length) })}</MoreButton>}
           </div>
           {onChoose && (together.length > 1 || chosen.size > 0) && (
-            <div ref={barRef} data-kept-bar="" className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-background px-3 py-2 sm:px-4 max-[49.99rem]:sticky max-[49.99rem]:bottom-0" data-map-chosen={chosen.size}>
+            <div ref={barRef} data-kept-bar="" className="kept-bar flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-background px-3 py-2 sm:px-4 max-[49.99rem]:sticky max-[49.99rem]:bottom-0" data-map-chosen={chosen.size}>
               {chosen.size > 0 && <SecondaryButton onClick={onLookAtChosen} data-look-at-chosen="">{t('studio.map.together.lookAt', { count: chosen.size })}</SecondaryButton>}
               {/* One button that changes its words, so that it keeps the focus */}
               <button

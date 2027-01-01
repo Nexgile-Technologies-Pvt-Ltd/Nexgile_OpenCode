@@ -25,6 +25,7 @@ import { enteredTokenPrices, type EnteredPrices } from '@nexgile/shared/config/m
 import { getPiCatalogModels, getPiModelsForAuthProvider } from '@nexgile/shared/config/models-pi'
 import { orgConnectionPresetProblem } from '@nexgile/shared/config/org-ai-connections'
 import { regionalProviderBaseUrl } from '@nexgile/shared/config/pi-provider-ids'
+import { fetchOut } from '../installation/gate.ts'
 
 const APIS: Readonly<Record<string, ProviderStreams>> = {
   'anthropic-messages': anthropicMessagesApi(),
@@ -222,7 +223,7 @@ export const talkOf = (instructions: string, messages: readonly Message[], tools
   normalizeContext({ systemPrompt: instructions, messages: [...messages], ...(tools.length > 0 && { tools: [...tools] }) })
 
 /** Sends to the model's own address and to no other, so that a key can never leave with a redirect. */
-export function onlyTo(model: ChatModel, send: FetchFunction = fetch): FetchFunction {
+export function onlyTo(model: ChatModel, send: FetchFunction = fetchOut('model')): FetchFunction {
   const { host } = new URL(model.baseUrl)
   const only = (...[input, init]: Parameters<FetchFunction>): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : input)

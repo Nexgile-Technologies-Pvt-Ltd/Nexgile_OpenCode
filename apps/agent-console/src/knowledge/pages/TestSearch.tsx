@@ -12,7 +12,8 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { basePath } from '../address.ts'
 import { type HowSearched as How, writtenOf } from '../searching.ts'
@@ -42,7 +43,7 @@ export function TestSearch(of: OfBase) {
 function WithSettings(of: OfBase) {
   const { area, base } = of
   const how = useAnswer('knowledge_bases.settings', { params: { area: area.id, base: base.id } })
-  if (!how.data) return how.error ? <ErrorNotice error={how.error} isPage /> : <Waiting isLost={how.isLost} />
+  if (!how.data) return how.error ? <Failed error={how.error} isPage /> : <Waiting isLost={how.isLost} />
   return <WithWritten {...of} how={how.data} knownHow={how} />
 }
 function WithWritten({ how, knownHow, ...of }: OfBase & { how: How; knownHow: Shown<How> }) {
@@ -155,6 +156,7 @@ function Tester({ settings, ...of }: TesterProps) {
   useMoved(isMoved ? JSON.stringify(tries.age ?? null) : null, () => void ask({ question: shown!.of.question, as, tries, run: null }, true))
   useHeard(() => (found ? (found.parts.length === 0 ? t('bases.test.nothing') : t('bases.test.heard', { count: found.parts.length })) : null), { when: state?.answer, isAnswer: true })
   const form = useRef<HTMLElement>(null)
+  const bar = useKeptBar()
   const howId = useId()
   return (
     <section aria-label={t('bases.tab.test')}>
@@ -241,7 +243,7 @@ function Tester({ settings, ...of }: TesterProps) {
           <aside aria-label={t('bases.tab.how')} ref={form} className="min-w-0 space-y-4">
             <AgeCard area={area.id} base={base.id} mine={settings.mine} />
             {/* always at the same place, and in sight for whoever changes something further down */}
-            <div className={settings.mine.isDirty ? 'sticky top-2 z-10 rounded-lg border bg-paper p-4 pt-0 shadow-sm' : ''}>
+            <div ref={bar} data-kept-bar="top" className={settings.mine.isDirty ? 'sticky top-2 z-10 rounded-lg border bg-paper p-4 pt-0 shadow-sm' : ''}>
               {settings.mine.isDirty && <p className="pt-4 text-label text-secondary">{t(changed && (changed.length !== undefined || changed.shared !== undefined) ? 'bases.test.tries.length' : 'bases.test.tries')}</p>}
               <KeepSettings area={area.id} base={base} how={settings.how} known={settings.known} mine={settings.mine} form={form} refresh={async () => void (await Promise.all([settings.known.refresh(), known.refresh()]))} />
             </div>

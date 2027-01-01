@@ -2,8 +2,9 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
+import { expectNeverBehindTheBar } from './support/bars.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { cutStreams, withStreamsToCut } from './support/streams.ts'
 import { answerOf, invoice, read, talking, type TalkPage } from './support/talk.ts'
@@ -175,6 +176,21 @@ test('two questions with their form at once: the second is answered first, one h
   await expect(main(page).getByText('I have written down what you said: whole, broken.')).toBeVisible()
 })
 
+test('the field for the message lies over nothing that the keyboard comes to, wherever the page stands just now, and nothing moves while somebody writes in it', async ({ bench, context }) => {
+  const { page, card } = await talking(bench, context, `Look at the parcel of ${invoice()} and the parcel of ${invoice()}, please.`, { area: 'talk-five' })
+  const field = page.getByRole('textbox', { name: /^Write to/ })
+  await expect(card('Is the parcel damaged?')).toHaveCount(2)
+  const words = card('Is the parcel damaged?').first().getByLabel(/^In your words/)
+  await expectNeverBehindTheBar(page, words)
+  await words.evaluate((one) => window.scrollBy(0, one.getBoundingClientRect().top - 300))
+  const stands = await page.evaluate(() => window.scrollY)
+  await field.evaluate((one: HTMLElement) => one.focus())
+  await field.pressSequentially('One more thing')
+  await field.press('Shift+Enter')
+  await field.pressSequentially('and another')
+  expect(await page.evaluate(() => window.scrollY)).toBe(stands)
+})
+
 test('when the invoice has changed since the card came, a yes is not sent before the person has seen it, and nothing old is booked', async ({ bench, context, browserName }) => {
   const { page, card, number, title } = await small(bench, context, '33.00', { area: 'talk-six' })
   await read(yes(card(title)))
@@ -304,7 +320,7 @@ test('on a phone in German, with a finger: the card fits, and a yes is large eno
   const own = card('Book a refund: 19,90 EUR')
   const button = own.getByRole('button', { name: 'Ja, ausführen' })
   await read(button)
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
   await own.getByText('Mehr dazu').tap()
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })

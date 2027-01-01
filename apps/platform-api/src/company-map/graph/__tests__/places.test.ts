@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { GraphEntry } from '@nexgile/agent-ontology/graph'
 import { COMPANY_MAP_GRAPH_VIEWS } from '@nexgile/platform-client'
-import { type KeptPlace, keysOf, placesFor } from '../places.ts'
+import { boxesOf, type KeptPlace, placesFor, toKeep } from '../places.ts'
 
 const entry = (kind: GraphEntry['kind'], id: string, more: Partial<GraphEntry> = {}): GraphEntry => ({ kind, id, title: id, state: 'approved', sources: [], ...more })
 const ALL: GraphEntry[] = [
@@ -14,8 +14,9 @@ const ALL: GraphEntry[] = [
 ]
 /** Somebody who may ask the CRM and not the ERP. */
 const MIA = [{ ...ALL[0]!, sources: ['crm'], parts: ['object/account'] }, ALL[1]!]
-const place = (view: KeptPlace['view'], key: string, x = 1, y = 2): KeptPlace => ({ view, key, x, y })
-const KEPT = [place('none', 'thing/customer'), place('none', 'object/order'), place('none', 'object/account'), place('source', 'group/crm'), place('source', 'group/erp'), place('source', 'object/order'), place('area', 'group/Finance'), place('area', 'group/Sales'), place('owner', 'group/role:finance-head'), place('none', 'object/gone')]
+const place = (view: KeptPlace['view'], key: string, within = ''): KeptPlace => ({ view, within, key, x: 1, y: 2 })
+const keysOf = (entries: readonly GraphEntry[], view: KeptPlace['view']): ReadonlySet<string> => new Set(boxesOf(entries, view).keys())
+const KEPT = [place('none', 'thing/customer'), place('none', 'object/order'), place('none', 'object/account'), place('source', 'group/crm'), place('source', 'group/erp'), place('source', 'object/order', 'erp'), place('area', 'group/Finance'), place('area', 'group/Sales'), place('owner', 'group/role:finance-head'), place('none', 'object/gone')]
 const keys = (places: ReturnType<typeof placesFor>): Record<string, string[]> => Object.fromEntries(COMPANY_MAP_GRAPH_VIEWS.map((view) => [view, places[view].map(({ key }) => key)]))
 
 describe('the places of a graph', () => {
@@ -34,6 +35,12 @@ describe('the places of a graph', () => {
     // an object in its thing, and beside it
     expect(keysOf(ALL, 'area').has('group/Finance')).toBe(true)
     expect([...keysOf(ALL, 'none')].some((key) => key.startsWith('link/'))).toBe(false)
+  })
+  test('a place counts in the group in which the box stood there: in another one it finds a new place, and its old one when it comes back', () => {
+    const kept = [place('area', 'object/order', 'Finance'), { ...place('area', 'object/order', 'Sales'), x: 900 }]
+    const moved = ALL.map((one) => (one.id === 'order' ? { ...one, area: 'Sales' } : one))
+    expect([ALL, moved, ALL.map(({ area: _area, ...one }) => one)].map((entries) => placesFor(entries, kept).area.map(({ x }) => x))).toEqual([[1], [900], []])
+    expect(toKeep(moved, 'area', [{ key: 'object/order', x: 5, y: 6 }, { key: 'group/Sales', x: 0, y: 0 }, { key: 'group/Nobody', x: 0, y: 0 }])).toEqual([{ within: 'Sales', key: 'object/order', x: 5, y: 6 }, { within: '', key: 'group/Sales', x: 0, y: 0 }])
   })
   test('a map without places has an empty list for each view', () => expect(placesFor(ALL, [])).toEqual({ none: [], source: [], area: [], owner: [] }))
 })

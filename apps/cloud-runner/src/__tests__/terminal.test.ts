@@ -12,11 +12,11 @@
  *   the shell exits, restarts, is closed or switched off, its session is deleted, a start is cancelled and at stop.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
-import type { PtyProcess, PtySpawnOptions } from '@nexgile/server-core/terminal'
+import { CLOUD_TERMINAL_LIMITS, type PtyProcess, type PtySpawnOptions } from '@nexgile/server-core/terminal'
 import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
 import type { LaunchPlan, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { setCommandEnvRule } from '@nexgile/shared/sandbox/command-env'
@@ -26,6 +26,8 @@ import {
   createRunnerTerminals,
   exportTerminalMetrics,
   historyFolder,
+  ownShellId,
+  PROMPT_WITH_OWN_SECRETS,
   registerUnavailableTerminalHandlers,
   SHARED_WRITE_LOG_MS,
   SHELL_INPUT_KEEPS_BUSY_MS,
@@ -551,6 +553,166 @@ describe('whose name the commits of a shell get (PRQ-6)', () => {
     await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'git push\r')
     await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
     expect(said).toEqual([`opened s1 ${A.sub}, 0 started`, `typed s1 ${A.sub}`, `typed s1 ${B.sub}`])
+  })
+})
+
+describe('a terminal of one\'s own, where people have secrets of their own (CTL-8)', () => {
+  const T = RPC_CHANNELS.terminal
+  function own(options: Parameters<typeof setup>[0] = {}) {
+    const said: string[] = []
+    const secrets = {
+      isOn: true,
+      shellOpens: async (id: string, sessionId: string, person: string) => { said.push(`opens ${id} of ${sessionId} for ${person}`) },
+      shellClosed: (id: string) => { said.push(`closed ${id}`) },
+      mask: (text: string) => text.replaceAll('anna-pass-word', '[secret DATABASE_PASSWORD]'),
+    }
+    const made = setup({ ownSecrets: secrets, onOwnClosed: (id) => { said.push(`gone ${id}`) }, ...options })
+    return { ...made, said, secrets, a: ownShellId('s1', A.sub), b: ownShellId('s1', B.sub) }
+  }
+
+  it('each person has theirs under the id of the session, and nobody reads, writes, resizes or stops another one', async () => {
+    const { rpc, pty, launched, said, a, b } = own()
+    expect(await rpc.call(A, T.OPEN, 's1', { cols: 80, rows: 24 })).toMatchObject({ terminalId: 's1', sessionId: 's1', running: true, secrets: 'own' })
+    expect(await rpc.call(B, T.OPEN, 's1', { cols: 80, rows: 24 })).toMatchObject({ terminalId: 's1', sessionId: 's1', running: true, secrets: 'own', buffer: '' })
+    expect(launched.map(({ sessionId, terminalId, interactive }) => ({ sessionId, terminalId, interactive }))).toEqual([a, b].map(terminalId => ({ sessionId: 's1', terminalId, interactive: true })))
+    // before the shell starts, so that its first prompt has them
+    expect(said).toEqual([`opens ${a} of s1 for ${A.sub}`, `opens ${b} of s1 for ${B.sub}`])
+    await rpc.call(A, T.WRITE, 's1', 'of a\r')
+    await rpc.call(B, T.WRITE, 's1', 'of b\r')
+    pty.ptys[0]!.emit('anna-pass-word\r\n')
+    pty.ptys[1]!.emit('of ben\r\n')
+    await settle()
+    expect(pty.ptys.map(one => one.written)).toEqual([['of a\r'], ['of b\r']])
+    // the app hears the id that it knows, and each client only of its own
+    expect(rpc.pushed.filter(one => one.channel === T.DATA).map(({ target, args }) => [target, args[0], args[1]])).toEqual([
+      [{ to: 'client', clientId: A.clientId }, 's1', 'anna-pass-word\r\n'], [{ to: 'client', clientId: B.clientId }, 's1', 'of ben\r\n'],
+    ])
+    await rpc.call(B, T.STOP, 's1')
+    await settle()
+    expect(pty.ptys.map(one => one.exited)).toEqual([false, true])
+  })
+
+  it('what is read into a chat has no value in it, and is of the own terminal alone', async () => {
+    const { rpc, pty } = own()
+    await rpc.call(A, T.OPEN, 's1')
+    await rpc.call(B, T.OPEN, 's1')
+    pty.ptys[0]!.emit('password: anna-pass-word\r\n')
+    await settle()
+    expect(await rpc.call(A, T.GET_OUTPUT, 's1')).toMatchObject({ terminalId: 's1', text: expect.stringContaining('password: [secret DATABASE_PASSWORD]') })
+    expect((await rpc.call(B, T.GET_OUTPUT, 's1') as { text: string }).text).not.toContain('password')
+  })
+
+  it('refuses every way to name somebody else\'s, and lists only one\'s own', async () => {
+    const { rpc, a } = own()
+    await rpc.call(A, T.OPEN, 's1')
+    for (const channel of [...rpc.handlers.keys()]) {
+      for (const who of [A, B]) await expect(rpc.call(who, channel, a, 'x', 1)).rejects.toThrow('This terminal was closed')
+    }
+    expect(await rpc.call(A, T.LIST, 's1')).toMatchObject([{ terminalId: 's1', sessionId: 's1', kind: 'shell', running: true, secrets: 'own' }])
+    expect(await rpc.call(B, T.LIST, 's1')).toEqual([])
+    // nor does a list that goes to everybody say that there is one
+    expect(rpc.pushed.filter(one => one.channel === T.LIST_CHANGED)).toEqual([])
+  })
+
+  it('has a history of its own, which begins with what everybody\'s had, and looks for the secrets at each prompt', async () => {
+    const { rpc, launched } = own()
+    mkdirSync(historyFolder(home), { recursive: true })
+    writeFileSync(join(historyFolder(home), 'bash_history'), 'npm test\n')
+    await rpc.call(A, T.OPEN, 's1')
+    await rpc.call(B, T.OPEN, 's1')
+    const [ofA, ofB] = launched.map(req => req.writable![0]!) as [string, string]
+    expect(ofA).not.toBe(ofB)
+    for (const [i, folder] of [ofA, ofB].entries()) {
+      expect(folder.startsWith(`${historyFolder(home)}/people/`)).toBe(true)
+      expect(folder).not.toContain(A.sub)
+      expect(readFileSync(join(folder, 'bash_history'), 'utf8')).toBe('npm test\n')
+      expect(launched[i]!.env).toMatchObject({ HISTFILE: join(folder, 'bash_history'), PROMPT_COMMAND: PROMPT_WITH_OWN_SECRETS })
+    }
+  })
+
+  it('whose shells run: one of one\'s own is its person\'s, and of a session all are named', async () => {
+    const { rpc, terminals, a, b } = own()
+    await rpc.call(A, T.OPEN, 's1')
+    await rpc.call(B, T.OPEN, 's1')
+    expect([terminals.openedBy(a), terminals.openedBy(b), terminals.openedBy('s1')]).toEqual([A.sub, B.sub, null])
+    expect([terminals.peopleAt(a), terminals.peopleAt('s1').sort()]).toEqual([[A.sub], [A.sub, B.sub]])
+    expect([terminals.runs(a), terminals.runs(ownShellId('s1', C.sub)), terminals.runs('s1')]).toEqual([true, false, true])
+    expect(terminals.inboundSockets().map(({ owner, terminalId }) => [owner, terminalId])).toEqual([['s1', a], ['s1', b]])
+  })
+
+  it('a shell that everybody uses goes on, without anybody\'s secrets, until somebody starts it again', async () => {
+    const { rpc, pty, launched, secrets, said, a } = own()
+    secrets.isOn = false
+    expect(await rpc.call(A, T.OPEN, 's1')).not.toHaveProperty('secrets')
+    secrets.isOn = true
+    expect(await rpc.call(B, T.OPEN, 's1')).toMatchObject({ secrets: 'shared' })
+    // also to a page that had it open before
+    expect(await rpc.call(A, T.LIST, 's1')).toMatchObject([{ terminalId: 's1', secrets: 'shared' }])
+    await rpc.call(B, T.WRITE, 's1', 'x')
+    expect([pty.ptys.length, pty.ptys[0]!.written, launched[0]!.terminalId, launched[0]!.env.PROMPT_COMMAND, said]).toEqual([1, ['x'], undefined, 'history -a', []])
+    expect(await rpc.call(A, T.RESTART, 's1')).toMatchObject({ secrets: 'own', running: true })
+    await settle()
+    expect([pty.ptys[0]!.exited, launched[1]!.terminalId]).toEqual([true, a])
+    expect(await rpc.call(B, T.OPEN, 's1')).toMatchObject({ secrets: 'own' })
+    expect(pty.ptys).toHaveLength(3)
+  })
+
+  it('switched off, an own one stays its person\'s until it ends, and then everybody has one again', async () => {
+    const { rpc, pty, secrets, launched } = own()
+    await rpc.call(A, T.OPEN, 's1')
+    secrets.isOn = false
+    await rpc.call(A, T.WRITE, 's1', 'still mine')
+    expect(pty.ptys[0]!.written).toEqual(['still mine'])
+    await rpc.call(B, T.OPEN, 's1')
+    expect(launched[1]!.terminalId).toBeUndefined()
+    await rpc.call(A, T.CLOSE, 's1')
+    await settle()
+    await rpc.call(A, T.OPEN, 's1')
+    expect(pty.ptys).toHaveLength(2)
+  })
+
+  it('a service and the desktop have no shell of their own', async () => {
+    const { rpc, launched } = own()
+    const handler = rpc.handlers.get(T.OPEN)!
+    await handler({ clientId: 'c', workspaceId: 'w1', webContentsId: null, principal: { sub: 'svc', orgId: 'o', workspaceId: 'w', role: 'editor', name: 'svc', kind: 'service', tokenId: 't' } } as never, 's1')
+    expect(launched.map(one => one.terminalId)).toEqual([undefined])
+  })
+
+  it('everything that was made for it goes with it: on its end, when it is closed, with its session, and when its person left', async () => {
+    const { rpc, terminals, pty, said, a, b } = own()
+    await rpc.call(A, T.OPEN, 's1')
+    pty.ptys[0]!.exit(0)
+    await settle()
+    expect(said.slice(1)).toEqual([`closed ${a}`])
+    await rpc.call(A, T.OPEN, 's1')
+    await rpc.call(B, T.OPEN, 's1')
+    said.length = 0
+    terminals.endThoseOf(A.sub)
+    await settle()
+    expect([terminals.runs(a), terminals.runs(b)]).toEqual([false, true])
+    expect(said).toContain(`gone ${a}`)
+    expect(said).not.toContain(`gone ${b}`)
+    terminals.closeSession('s1')
+    await settle()
+    expect(terminals.runs(b)).toBe(false)
+    expect(said).toContain(`gone ${b}`)
+  })
+
+  it('one that could not start leaves nothing behind', async () => {
+    const { rpc, pty, said, a } = own()
+    pty.failReady(new Error('no pty host'))
+    await expect(rpc.call(A, T.OPEN, 's1')).rejects.toThrow()
+    expect(said).toEqual([`closed ${a}`, `gone ${a}`])
+  })
+
+  it('the shells of others that ended make room, and those that run do not', async () => {
+    const { rpc, pty } = own({ limits: { ...CLOUD_TERMINAL_LIMITS, maxTerminals: 2 } })
+    await rpc.call(A, T.OPEN, 's1')
+    await rpc.call(B, T.OPEN, 's1')
+    await expect(rpc.call(C, T.OPEN, 's1')).rejects.toThrow()
+    pty.ptys[0]!.exit(0)
+    await settle()
+    expect(await rpc.call(C, T.OPEN, 's1')).toMatchObject({ running: true })
   })
 })
 

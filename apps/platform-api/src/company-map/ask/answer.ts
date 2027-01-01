@@ -14,7 +14,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { isDbUnavailable, type OrgTx, throughOutage } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
 import { askForAnswer } from '../../data-connections/answers.ts'
@@ -30,7 +30,7 @@ import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor } from './sources.ts'
 import * as asked from './store.ts'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, unseenIn } from './words.ts'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 7
@@ -79,6 +79,14 @@ interface Took {
 }
 /** Another copy has the question now, or the person took it away. */
 class Lost extends Error {}
+
+/** "By month this year" has one row in January, and a model may give any single number as a list of one. Either is read as a number, and not as a chart with one bar. */
+export function oneNumber(card: DataAnswerCard): DataAnswerCard {
+  const [label, ...more] = card.points?.labels ?? []
+  const value = card.points?.series[0]?.values[0]
+  if (card.kind !== 'rows' || label === undefined || more.length > 0 || card.points!.series.length > 1 || value == null) return card
+  return { ...card, kind: 'number', value, period: card.period ?? label }
+}
 
 /** Throws nothing: whatever happens is a line. */
 export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Promise<void> {
@@ -180,7 +188,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       q.emit({ step: { do: 'count', source: before.source.row.name } })
       const counted = await countPlan(before.source, before.plan, { isAgain: before.isOld })
       if ('card' in counted) return finish(row, { result: 'card', card: counted.card, connection: placeOf(before.source), isAgain: true })
-      if ('no' in counted && counted.no.why !== 'other' && counted.no.why !== 'closed') return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
+      if ('no' in counted && ((counted.no.why !== 'other' && counted.no.why !== 'closed') || counted.reason?.startsWith('rows_'))) return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
     }
     return byModel(row, { sources, offers, earlier, putBack, hasSigns })
   }
@@ -237,7 +245,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
   async function countPlan(source: Source, plan: asked.Plan, { isAgain }: { isAgain: boolean }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan, notes: notesMark(source.notes) }))
-    return askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal)
+    // each of its steps waits for the database by itself: what the source has answered is not asked for again
+    const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal), { forMs: OUTAGE_MS })
+    const counted = await throughOutage(count, { forMs: OUTAGE_MS })
+    return 'card' in counted ? { ...counted, card: oneNumber(counted.card) } : counted
   }
 
   async function byModel(row: asked.AskedRow, { sources, offers, earlier, putBack, hasSigns }: { sources: Source[]; offers: Offer[]; earlier: asked.AskedRow[]; putBack: (text: string) => Promise<string>; hasSigns: boolean }): Promise<void> {
@@ -256,13 +267,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const noteTexts = sources.flatMap(({ notes }) => notes.map(({ note }) => note))
     /** Numbers that may stand in a statement. */
     const given = new Known().add(chain, ...earlier.map(({ plan }) => plan?.statement), ...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about, ...columns.map((column) => column.about)])))
+    /** What the source itself or its people have written: a word of it is spelled as the source does. */
+    const seen = [...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about ?? '', ...columns.map((column) => column.about ?? '')]))]
     const nearestOnes = offers.slice(0, OFFERED)
     const desk = new Desk({
-      db: deps.db, orgId, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
+      db: deps.db, orgId, manages: q.manages, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
       earlier: earlier.map((one): EarlierQuestion => ({ question: one.question, whole: one.plan?.look.question ?? null, statement: one.plan?.statement ?? null, source: sources.find(({ row: of }) => of.id === one.connectionId)?.row.name ?? null })).map((one) => (one.source === null ? { ...one, statement: null } : one)),
       async ask(source, title, statement) {
-        const answer = await ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal)
+        const answer = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })
         given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))
+        seen.push(...(answer.answer?.rows.flat().filter((value) => value !== null) ?? []))
         return answer
       },
       clean: async (texts) => (rules ? rules.clean(texts, signal) : [...texts]),
@@ -278,6 +292,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let chars = instructions.length + question.length + 6_000
     let isUnsure = false
     let isToldOfTools = false
+    let isToldOfZero = false
     let isCut = false
     for (let round = 1; round <= ROUNDS; round++) {
       if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
@@ -405,7 +420,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const counted = await countPlan(source, plan, { isAgain: false })
       if ('no' in counted) {
         const { no, reason } = counted
-        if (no.why === 'away' || reason === 'day') return { ending: { result: 'no', no, connection: placeOf(source) } }
+        // ACR-5: what this person may see of a table is not for the model to get around, and the sentence says it better
+        if (no.why === 'away' || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
@@ -413,6 +429,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const { card } = counted
       const made = problemOf(card, statement)
       if (made !== null) { isUnsure = true; return { tell: made } }
+      const unseen = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? unseenIn(statement, seen) : []
+      if (unseen.length > 0) {
+        isToldOfZero = true
+        return { tell: `It counts to 0. That can be right. It also comes out when the source writes ${unseen.map((word) => `"${word}"`).join(', ')} in another way. Look at the different values of that column, then call count again, with the same statements when 0 is right.` }
+      }
       // from now on it is asked for by the names of its columns
       await inOrg('plan_look', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan: { ...plan, look: card.look ?? look }, notes: notesMark(source.notes) }))
       return { ending: { result: 'card', card, connection: placeOf(source) } }

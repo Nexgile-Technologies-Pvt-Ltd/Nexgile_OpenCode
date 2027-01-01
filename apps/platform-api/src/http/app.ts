@@ -8,7 +8,7 @@ import { HTTPException } from 'hono/http-exception'
 import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
 import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
-import { isDbUnavailable } from '@nexgile/db'
+import { DbDeadlockError, isDbUnavailable } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { isPageLoad, toErrorPage } from './error-page.ts'
 import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
@@ -137,9 +137,9 @@ function onError(deps: AppDeps) {
       log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
       apiError = ROOM_GONE.has(err.reason) ? noRoom() : new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
-      // A busy pool, a cancelled statement, a lost connection or a full disk: 503, never a 500 (PLT-02).
-      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : 'db_unavailable'
-      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
+      // A busy pool, a cancelled statement, a lost connection, a full disk or a deadlock: 503, never a 500 (PLT-02).
+      const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : err.reason === 'disk_full' ? 'db_disk_full' : err.reason === 'deadlock' ? 'db_deadlock' : 'db_unavailable'
+      log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName, ...(err instanceof DbDeadlockError ? { waited_at: err.waitedAt } : {}) })
       apiError = err.reason === 'disk_full' ? noRoom() : new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else if (callerGone(err, c)) {
       // a closed tab, a lost network, a sender that gave up: no failure of the service, and nobody reads the answer

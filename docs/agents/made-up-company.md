@@ -33,6 +33,8 @@ The CRM, the ERP and Support have three accounts each. They open made-up rows on
 
 The warehouse and Salesforce take a key. The command makes one for each on your machine, and `status` says in which file it lies. They are the fakes that the product's own tests use ([The made-up apps](made-up-apps.md)), with the rows of Lumina Lamps.
 
+If you work as root, and your checkout lies in a folder that the user `postgres` cannot reach, name another folder for the PostgreSQL: `NEXGILE_DEV_COMPANY_PG_DIR=/var/tmp/lumina bun run company:dev`. Set it for the other commands too.
+
 Without Docker, the ERP and Support lie in the PostgreSQL, with the same tables and rows. So does the ERP on a processor that is not x86-64, because SQL Server does not run there. The command says so. Statements that only SQL Server or MySQL understands cannot be tried there. `--stand-ins` asks for it on any machine.
 
 ## Ask it in the application
@@ -60,7 +62,9 @@ Never connect it to staging or to an installation that others use. Its accounts 
 | `viewer@acme.test` | no region | |
 | `helper@lumina.test` | every region | everything but Support |
 
-All but the last one are people of every development database ([CLAUDE.md](../../CLAUDE.md)). Who may not ask a source that a question needs gets no number.
+All but the last one are people of every development database ([CLAUDE.md](../../CLAUDE.md)). Who may not ask a source that a question needs gets no number. A contract of an account that nobody finds any more belongs to no region, so only who sees every region sees it.
+
+The CRM and the ERP hold to this table themselves, for the account `lumina_person`. To see it in the product, connect them with this account and choose **The database decides** under [Who sees which rows](../cloud/data-rows.md).
 
 ## What is wrong in it, on purpose
 
@@ -168,6 +172,12 @@ To look at it with the product, check a copy of the folder at the command line. 
 cp -r infra/dev/company/right-map/package /tmp/lumina-map
 export LUMINA=postgres://lumina_reader:Made-up-reader-1@127.0.0.1:5446/lumina_crm
 bun packages/adk/src/cli/main.ts map check /tmp/lumina-map --from-sql LUMINA --name crm
+```
+
+To measure how well Nexgile finds [the same things in several systems](../cloud/company-map-same-things.md), let it compare the running systems with this map. It prints each proposal as right or wrong, what was not found, and the time. `--systems=crm,erp` takes two of them, and `--model=` asks a model as well:
+
+```sh
+bun infra/dev/company/measure-things.ts
 ```
 
 ## More of the command

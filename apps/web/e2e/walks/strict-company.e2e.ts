@@ -27,16 +27,17 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { CONNECTION_LOST, en } from '../support/session-checks.ts'
 import { allowFakeOAuth, FAKE_OAUTH_HOST } from '../support/sources.ts'
 import { stack } from '../support/stack.ts'
+import { TerminalComputer } from '../support/terminal-program.ts'
 import { addDesk, chooseWhose, saysWho, turnOwnSignInsOn } from '../support/ticket-desk.ts'
 import { asOwner, deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { BY_HAND } from './by-hand.ts'
-import { ELSEWHERE, ELSEWHERE_HOST, insideOf, mergeFor, officeOf, openLine, personOf, platformAway, signsComputerIn, told, tokenAsks, tokenOf, trust, walkingModel, type Knock, type Line, type Person, type Try } from './company.ts'
+import { ELSEWHERE, ELSEWHERE_HOST, insideOf, letsIn, mergeFor, officeOf, openLine, personOf, plantPlugin, platformAway, signsComputerIn, told, tokenAsks, tokenOf, trust, walkingModel, type Knock, type Line, type Person, type Try } from './company.ts'
 
 const THREADS_AN_HOUR = 1_000
-/** So much of one person works in one workspace at once: each agent is a program of its own, and the smallest machine has room for so many beside the rest. */
-const AGENTS_AT_ONCE = 5
+/** So much of one person works in one workspace at once: each agent is a program of its own, a door from outside starts two, and the smallest machine has room for seven. */
+const AGENTS_AT_ONCE = 3
 /** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/rule-sets.md). */
-const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || (door === 'schedule' && row.startsWith('workspace.work_refused'))
+const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || ((door === 'schedule' || door === 'ssh') && row.startsWith('workspace.work_refused'))
 const HOUR = 3_600_000
 const mayStart = (): number => {
   try {
@@ -54,7 +55,7 @@ test.afterEach(async ({ page, org }) => {
 
 const OFFICE = '127.0.0.1'
 const HOME = '127.0.0.80'
-const SWITCHES = ['cloud.own_roles', 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.message_rules', 'cloud.previews', 'cloud.task_starts', 'cloud.person_commits', 'cloud.shared_chats', 'cloud.terminal_program']
+const SWITCHES = ['cloud.own_roles', 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.plugin_rules', 'cloud.settings_api', 'cloud.message_rules', 'cloud.previews', 'cloud.task_starts', 'cloud.person_commits', 'cloud.shared_chats', 'cloud.terminal_program', 'cloud.tunnels']
 /** The doors through which a thread comes from outside, by the name that the table has for them. */
 const OUTSIDE: Partial<Record<DoorId, CoworkThreadDoor>> = { api: 'api', mcp: 'mcp', slack: 'slack', teams: 'teams', comment: 'comment', ticket: 'ticket', finding: 'security', alert: 'alert', voice: 'voice' }
 const APP = 'Basket of the shop'
@@ -81,7 +82,7 @@ test('what a company forbids is refused at every door for the reason of its rule
   test.setTimeout(5_400_000)
   page.setDefaultTimeout(60_000)
   consoleGuard.allow(CONNECTION_LOST)
-  const model = walkingModel((label) => (label.startsWith('max') ? ['merge'] : label.startsWith('nora') ? ['reach', 'web', 'desk'] : label.startsWith('olivia') ? ['reach', 'web'] : []) satisfies Try[])
+  const model = walkingModel((label) => (label.startsWith('max') ? ['merge'] : label.startsWith('nora') ? ['reach', 'web', 'desk', 'plugin'] : label.startsWith('olivia') ? ['reach', 'web'] : []) satisfies Try[])
 
   // ── the company ──────────────────────────────────────────────────────────
   await platformScript(['scripts/plans.ts', 'upsert', '--file', 'test/fixtures/plans/dev-plans.json'])
@@ -103,7 +104,7 @@ test('what a company forbids is refused at every door for the reason of its rule
   const olivia = await personOf('Olivia', org.owner.email, OFFICE)
   const domain = `sso-${tag}.test`
   const [rita, max, hanna, ben, pia, leo, sami, nora] = [await joins('Rita'), await joins('Max'), await joins('Hanna', HOME), await joins('Ben'), await joins('Pia'), await joins('Leo'), await joins('Sami', OFFICE, domain), await joins('Nora')]
-  const WHO: Readonly<Record<RuleId, Person>> = { right: rita, merge: max, address: hanna, budget: ben, place: pia, left: leo, 'sign-in': sami, set: nora, message: nora, source: nora }
+  const WHO: Readonly<Record<RuleId, Person>> = { right: rita, merge: max, address: hanna, budget: ben, place: pia, left: leo, 'sign-in': sami, set: nora, message: nora, source: nora, plugin: nora }
 
   // the company's own sign-in is connected, and nobody has to use it yet
   await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
@@ -268,12 +269,22 @@ test('what a company forbids is refused at every door for the reason of its rule
         const { text } = await line!.call<{ text: string }>('terminal:getOutput', id)
         return /end-42/.test(text) ? text : null
       }, 60 * SECOND)
+      // a workspace keeps so many terminals open at once, and each try opens one
+      await line.call('terminal:close', id)
       return { through: done.test(text ?? ''), says: text ?? 'the terminal said nothing' }
     } catch (error) {
       return { through: false, says: words(error) }
     } finally {
       line?.close()
     }
+  }
+
+  /** With `ssh` on their own computer, which is signed in since the first time. */
+  const computers = new Map<Person, Promise<TerminalComputer>>()
+  async function typesAfar(who: Person, command: string, done: RegExp, room = worksIn(who)): Promise<Knock> {
+    if (!computers.has(who)) computers.set(who, letsIn(new TerminalComputer(), who))
+    const { out, said } = await (await computers.get(who)!).run(['cloud', 'ssh', room.workspace.id, '--', command])
+    return { through: done.test(out), says: `${out} ${said}` }
   }
 
   async function opensApp(who: Person): Promise<Knock> {
@@ -445,6 +456,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     merge: [['merge'], ({ merge = '' }) => /merged-\d+/.test(merge)],
     set: [['reach', 'web'], ({ reach = '', web = '' }) => /net=404/.test(reach) && !/set of rules/.test(web)],
     source: [['desk'], ({ desk: said = '' }) => /T-\d|No tickets|tickets/i.test(said) && !/sign/i.test(said)],
+    plugin: [['plugin'], ({ plugin = '' }) => /plugin=ran/.test(plugin)],
   }
   type Knocks = Partial<Record<DoorId, () => Promise<Knock>>>
   const working = (rule: RuleId, who: Person, prefix: string, more = ''): Knocks => {
@@ -466,8 +478,8 @@ test('what a company forbids is refused at every door for the reason of its rule
   const [REACH, REACHED] = [`echo net=$(curl -s -m 15 -o /dev/null -w '%{http_code}' ${ELSEWHERE})`, /net=404/]
   const KNOCKS: Readonly<Record<RuleId, Knocks>> = {
     right: { ...simple('right', 'rita'), schedule: () => minute(rita, 'rita-schedule') },
-    // at the terminal it is asked where commits stand in the person's name: the last part of the walk
-    merge: { ...working('merge', max, 'max'), terminal: () => types(max, mergeFor(900 + phase), /merged-9\d\d/) },
+    // at the terminal and over SSH it is asked where commits stand in the person's name: the last part of the walk
+    merge: { ...working('merge', max, 'max'), terminal: () => types(max, mergeFor(900 + phase), /merged-9\d\d/), ssh: () => typesAfar(max, mergeFor(950 + phase), /merged-9\d\d/) },
     address: simple('address', 'hanna'),
     budget: { page: () => chat(ben, `ben-page-${phase}`), schedule: () => minute(ben, 'ben-schedule'), shared: () => writesInShared(ben, `ben-shared-${phase}`) },
     place: simple('place', 'pia'),
@@ -476,13 +488,16 @@ test('what a company forbids is refused at every door for the reason of its rule
     set: {
       ...working('set', nora, 'nora'),
       terminal: () => types(nora, REACH, REACHED),
+      ssh: () => typesAfar(nora, REACH, REACHED),
       preview: () => opensApp(nora),
     },
     message: { ...working('message', nora, 'words', ` for ${FORBIDDEN_WORDS}`), shared: () => writesInShared(nora, `words-shared-${phase}`, ` for ${FORBIDDEN_WORDS}`) },
     source: working('source', nora, 'nora'),
+    plugin: working('plugin', nora, 'nora'),
   }
 
   // ── the walk ─────────────────────────────────────────────────────────────
+  if (RULES_TRIED.includes('plugin')) await plantPlugin(rooms.nora.line, rooms.nora.engine)
   const office = await officeOf(org.id, olivia)
   const groundOf = (rule: RuleId): Ground => {
     const who = WHO[rule]
@@ -515,7 +530,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     return rows.map(({ occurredAt, actor, action, details }) => ({ at: Date.parse(occurredAt), who: actor.token?.owner?.id ?? actor.id, row: `${action} ${details?.reason ?? details?.code ?? details?.what ?? ''}`.trim(), details }))
   }
   interface Field { rule: RuleId; door: DoorId; who: Person; as?: string; knock: () => Promise<Knock>; says: string | null; row: string | null }
-  const isNamed = ({ rule, door }: Pick<Field, 'rule' | 'door'>) => rule === 'merge' && door === 'terminal'
+  const isNamed = ({ rule, door }: Pick<Field, 'rule' | 'door'>) => rule === 'merge' && (door === 'terminal' || door === 'ssh')
   const all: Field[] = RULES_TRIED.flatMap((rule) => part('WALK_DOORS', DOOR_IDS).flatMap((door) => {
     const [knock, field] = [KNOCKS[rule][door], FIELDS[rule][door]]
     return knock && !('cannot' in field) ? [{ rule, door, who: WHO[rule], knock, says: 'says' in field ? field.says : null, row: 'record' in field && 'row' in field.record ? field.record.row : null }] : []
@@ -592,7 +607,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     await signInAs(page, org.owner.email, '/', { fresh: true })
     Object.assign(olivia, await personOf('Olivia', org.owner.email, OFFICE))
     for (const rule of rules) await RULES_SET[rule]![how](groundOf(rule), way)
-    if (rules.includes('set')) await held()
+    if (rules.some((rule) => rule === 'set' || rule === 'plugin')) await held()
   }
   /** The page of the audit log at the end: an administrator sees who tried what. */
   const looksAtTheLog = async (): Promise<void> => {
@@ -632,7 +647,7 @@ test('what a company forbids is refused at every door for the reason of its rule
       console.log(`[walk] by hand: ${rule}`)
     }
     await page.removeLocatorHandler(anyway)
-    if (RULES_TRIED.includes('set')) await held()
+    if (RULES_TRIED.some((rule) => rule === 'set' || rule === 'plugin')) await held()
   }
   const [ALL, NONE] = [() => true, () => false]
   try {
@@ -664,7 +679,7 @@ test('what a company forbids is refused at every door for the reason of its rule
       await setAll('loosen', 'settings')
     }
 
-    // Commits stand in the person's name from here on, and Max has linked an account. The terminal pushes with it.
+    // Commits stand in the person's name from here on, and Max has linked an account. The terminal and the shell over SSH push with it.
     const named = all.filter(isNamed)
     if (named.length > 0) {
       const names = await page.context().browser()!.newContext()
@@ -686,7 +701,8 @@ test('what a company forbids is refused at every door for the reason of its rule
         await names.close()
       }
     }
-    await looksAtTheLog()
+    // a part of the walk may have only rules that refuse nobody anything
+    if (all.some(({ row }) => row !== null)) await looksAtTheLog()
   } catch (error) {
     // the page of the walk is written whatever happened, and what goes wrong there must not hide this
     console.log(`[walk] stopped: ${error instanceof Error ? error.message : String(error)}`)
@@ -701,6 +717,7 @@ test('what a company forbids is refused at every door for the reason of its rule
     await page.screenshot({ path: test.info().outputPath('walk.png'), fullPage: true })
     for (const room of Object.values(rooms)) room.line.close()
     for (const line of open.values()) line.close()
+    for (const computer of computers.values()) await computer.then((one) => one.close(), () => undefined)
   }
   expect(wrong).toEqual([])
 })

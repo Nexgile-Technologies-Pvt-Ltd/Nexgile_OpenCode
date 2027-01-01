@@ -20,7 +20,7 @@ import { EntryForm, type Writing } from './EntryForm'
 import { bodyOf, startOf } from './new'
 
 /** What most people come to write first. */
-const ORDER = ['number', 'word', 'thing', 'link', 'object', 'rule', 'example', 'read', 'action'] as const satisfies readonly CompanyMapKind[]
+const ORDER = ['number', 'word', 'thing', 'link', 'match', 'object', 'rule', 'example', 'read', 'action'] as const satisfies readonly CompanyMapKind[]
 if (ORDER.length !== COMPANY_MAP_KINDS.length) throw new Error('Each kind of the company map has its place in this list.')
 
 /** `source`: of an object, the source whose table it is. */
@@ -28,8 +28,8 @@ interface Kept { writing: Writing | null; owner: ChosenOwner; area: string; sour
 const isWriting = (kept: unknown): kept is Writing => isGroup(kept) && isGroup(kept.content) && (kept.text === null || isText(kept.text))
 const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.writing === null || isWriting(kept.writing)) && isChosenOwner(kept.owner) && isText(kept.area) && isText(kept.source)
 
-/** Which of the nine it is, each with a sentence. */
-export function ChooseKind({ hrefOf, kinds = ORDER }: { hrefOf(kind: CompanyMapKind): string; kinds?: readonly CompanyMapKind[] }) {
+/** Which of them it is, each with a sentence. */
+export function ChooseKind({ hrefOf, without }: { hrefOf(kind: CompanyMapKind): string; without?: CompanyMapKind | null }) {
   const t = useMapText()
   const id = useId()
   return (
@@ -37,7 +37,7 @@ export function ChooseKind({ hrefOf, kinds = ORDER }: { hrefOf(kind: CompanyMapK
       <div className={CARD}>
         <h2 id={id} className={SECTION_TITLE}>{t('companyMap.write.choose')}</h2>
         <ul role="list" className="grid min-w-0 gap-2 sm:grid-cols-2">
-          {kinds.map((kind) => {
+          {ORDER.filter((kind) => kind !== without).map((kind) => {
             const Icon = KIND_ICON[kind]
             return (
               <li key={kind} className="min-w-0">

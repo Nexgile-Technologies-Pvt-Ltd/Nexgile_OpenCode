@@ -69,7 +69,7 @@ function Verdict({ theme, canTriage, isAsking, onAsk }: Pick<WhatNextProps, 'the
   // nobody waits for an agent's opinion where there is none
   if (!usesAi && !verdict) return null
   const ask = usesAi && canTriage && theme.status !== 'archived' && !pending && (
-    <button type="button" className={SPECS_LINK_ACTION} disabled={isAsking} aria-busy={isAsking || undefined} onClick={onAsk} data-desk-ask="">{t(verdict || problem ? 'specs.feedback.desk.look.again' : 'specs.feedback.desk.look.ask')}</button>
+    <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={isAsking} aria-busy={isAsking || undefined} onClick={onAsk} data-desk-ask="">{t(verdict || problem ? 'specs.feedback.desk.look.again' : 'specs.feedback.desk.look.ask')}</button>
   )
   return (
     <div className="flex max-w-4xl min-w-0 flex-col gap-1 text-label">

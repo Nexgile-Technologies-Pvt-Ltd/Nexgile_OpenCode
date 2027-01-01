@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
-import { orgHomePath, sessionStore } from '../shell/session'
+import { orgHomePath, sessionStore, useSession } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, followsName, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
 import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from './create-org-messages'
@@ -26,6 +26,7 @@ const ORG_URL_PREFIX = '/o/'
 /** Asked first whether the person's company leaves them this: a form that is refused at the end would be filled in for nothing. */
 export default function CreateOrgPage() {
   const { t } = useTranslation()
+  const { session } = useSession()
   const [mayStart, setMayStart] = useState<boolean | null>(null)
   useEffect(() => {
     // Without an answer the form is there, and the service decides
@@ -35,7 +36,7 @@ export default function CreateOrgPage() {
   if (mayStart) return <CreateOrg />
   return (
     <div className="flex w-full max-w-full flex-col gap-5 px-4 py-6 font-sans text-foreground [overflow-wrap:anywhere] sm:px-6 sm:py-10 md:px-8" data-create-org="company-only">
-      <CreateOrgHeading>{t('web.company.only.line')}</CreateOrgHeading>
+      <CreateOrgHeading>{t(session?.isSingleOrg ? 'web.company.single.line' : 'web.company.only.line')}</CreateOrgHeading>
       <div>
         <SecondaryButton className="min-h-11" onClick={() => navigateShell('/')}>{t('web.company.only.back')}</SecondaryButton>
       </div>

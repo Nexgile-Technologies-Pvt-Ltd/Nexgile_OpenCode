@@ -35,6 +35,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { ButtonCannotSend } from '../feedback/connect/CannotSend'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
 import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
@@ -258,7 +259,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     return run(async () => {
       const named = turns.version(version)
       try {
-        const stored = await client.call('specs.workItems.update', { params, body: { ...fields, version: named } })
+        const stored = await sendUnlessSo(fields, () => client.call('specs.workItems.update', { params, body: { ...fields, version: named } }), () => client.call('specs.workItems.get', { params }))
         turns.stored(named, stored.version)
         answered(stored.version)
         return stored

@@ -14,16 +14,15 @@ import { randomBytes } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import type { MessageRuleWhat, Workspace } from '@nexgile/platform-client'
-import { startFakeAnthropicServer } from '../../electron/e2e/support/fake-anthropic-server.ts'
 import { allMessagesText, autoModeVerdict, lastUserText, offeredToolName, toolResultTexts, type FakeResponder } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { claudeEngine, claudeTurn } from './support/claude-engine.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { loadUntilShown } from './support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, hasTools, lastToolCallName, personSaid, startThreadsWithoutAsking } from './support/scripted.ts'
 import { engineWorkspace, openRpc } from './support/sources.ts'
-import { stack } from './support/stack.ts'
 import { asOwner, deleteWorkspaces, shareModel, trustRepositories } from './support/workspace.ts'
 import { projectWith } from './specs/support/run-thread.ts'
 
@@ -171,21 +170,8 @@ const viaPi: StartEngine = async ({ org, at, scriptedModel }) => {
 }
 
 const viaClaude: StartEngine = async ({ page, at }) => {
-  type Body = { messages: Array<{ role: string; content: string | Array<{ type: string; text?: string }> }>; tools?: Array<{ name: string }> }
-  /** The person's newest words, and how many tools have answered since. */
-  const turn = ({ messages }: Body): { said: string; had: string[] } => {
-    const had: string[] = []
-    for (const { role, content } of messages.filter((one) => one.role !== 'system').toReversed()) {
-      if (role !== 'user') continue
-      const parts = typeof content === 'string' ? [{ type: 'text', text: content }] : content
-      const result = parts.find(({ type }) => type === 'tool_result') as { content?: string | Array<{ text?: string }> } | undefined
-      if (!result) return { said: parts.map(({ text }) => text ?? '').join('\n'), had }
-      had.unshift(typeof result.content === 'string' ? result.content : (result.content ?? []).map(({ text }) => text ?? '').join(''))
-    }
-    return { said: '', had }
-  }
-  const next = (body: Body) => {
-    const { said, had } = turn(body)
+  const { server, connect, close } = await claudeEngine((body: Parameters<typeof claudeTurn>[0] & { tools?: Array<{ name: string }> }) => {
+    const { said, had } = claudeTurn(body)
     const step = play(said, had, at())
     // left alone it answers with a command, which would have to be allowed
     if (!step) return had.length === 0 && body.tools?.some((tool) => tool.name === 'Read') ? { name: 'Read', input: { file_path: `${at()}/${NOTHING}` } } : undefined
@@ -194,35 +180,16 @@ const viaClaude: StartEngine = async ({ page, at }) => {
     if (!body.tools?.some((tool) => tool.name === name)) return undefined
     if (step.tool === 'bash') return { name, input: { command: step.command, description: 'Shows the file' } }
     return { name, input: { file_path: step.path, ...(step.content !== undefined && { content: step.content }) } }
-  }
-  const server = await startFakeAnthropicServer('true', { toolUse: next, nextToolUse: next })
-  const model = `scripted-a${randomBytes(4).toString('hex').slice(1)}`
-  const registered = await fetch(`${stack.fakeLlm}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, baseUrl: `${server.url}/v1` }) })
-  expect(registered.status).toBe(201)
+  })
   return {
     engine: {
       sent: () => JSON.stringify(server.requests),
       newest: () => newestOf(server.requests),
       instructions: () => JSON.stringify(server.requests.map(({ system, tools }) => [system, tools])),
       results: () => server.results.filter((text) => !/File does not exist|No such tool available/.test(text)),
-      close: async () => {
-        await fetch(`${stack.fakeLlm}/_dev/upstreams/${model}`, { method: 'DELETE' }).catch(() => {})
-        await server.close()
-      },
+      close,
     },
-    connect: async () => {
-      const saved = await page.evaluate(async ({ baseUrl, model }) => {
-        type Answer = { success: boolean; error?: string }
-        const api = (window as unknown as { electronAPI: { saveLlmConnection(connection: unknown): Promise<Answer>; setupLlmConnection(setup: unknown): Promise<Answer>; setDefaultLlmConnection(slug: string): Promise<Answer> } }).electronAPI
-        const slug = 'made-up-claude'
-        return [
-          await api.saveLlmConnection({ slug, name: 'Made-up', providerType: 'anthropic', authType: 'api_key', baseUrl, defaultModel: model, models: [model], createdAt: Date.now() }),
-          await api.setupLlmConnection({ slug, credential: 'made-up-key-0123456789' }),
-          await api.setDefaultLlmConnection(slug),
-        ]
-      }, { baseUrl: stack.fakeLlmForRunner.replace(/\/v1\/?$/, ''), model })
-      expect(saved).toEqual([{ success: true }, { success: true }, { success: true }])
-    },
+    connect: () => connect(page),
   }
 }
 

@@ -50,7 +50,7 @@ const askWith = ({ config, fetchRules }: CheckDeps): Ask => async (url, { header
     const answer = await fetch(`${fake}/${to.host}${to.pathname}${to.search}`, { method: 'POST', headers, body, redirect: 'error', signal: AbortSignal.timeout(ANSWERS_WITHIN_MS) })
     return { status: answer.status, text: await answer.text() }
   }
-  const answer = await safeFetch(url, { ...fetchRules, method: 'POST', headers, body, sensitiveHeaders: ['authorization', 'x-vault-token'], timeoutMs: ANSWERS_WITHIN_MS, maxBytes: 256 * 1024, maxRedirects: 0 })
+  const answer = await safeFetch(url, { out: 'sources', ...fetchRules, method: 'POST', headers, body, sensitiveHeaders: ['authorization', 'x-vault-token'], timeoutMs: ANSWERS_WITHIN_MS, maxBytes: 256 * 1024, maxRedirects: 0 })
   return { status: answer.status, text: new TextDecoder().decode(answer.body) }
 }
 

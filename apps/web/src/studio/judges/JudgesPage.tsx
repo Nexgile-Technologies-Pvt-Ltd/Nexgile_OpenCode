@@ -26,6 +26,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { useStep } from '../release/parts'
+import { useSeen } from '../seen'
 import type { TestsPlace } from '../tests/place'
 import { useKeptFresh } from '../tests/use-kept'
 import { cleaned, type Draft } from './fields'
@@ -34,7 +35,7 @@ import { HowBad } from './HowBad'
 import { JudgeList, type JudgePlace } from './JudgeList'
 import { JudgePanel, NewJudge, OwnJudge } from './JudgePanel'
 import { JudgingWords } from './JudgingCost'
-import { Card, Refused } from './parts'
+import { Card, CardLevel, Refused } from './parts'
 import { hasUnsavedProgram, ProgramPage } from './ProgramPage'
 import { programIn } from './program-draft'
 import { judgesProblem } from './words'
@@ -140,12 +141,14 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
       await changed(t('studio.judges.did.fit', { count: wanted.length, number }))
     })
   }
+  // the form holds what the person saw when they opened it: somebody else may save another order of the same judges meanwhile
+  const [seen, orTold] = useSeen(ofProject.value ?? undefined, (one) => JSON.stringify(one?.judges.map(({ name, severity }) => [name, severity.own])), place.isSeverity === true)
   const saveSeverity = async (changes: ReadonlyArray<{ name: string; severity: JudgeSeverity }>): Promise<boolean> => {
     setSaid(null)
     let isSaved = false
     await severity.run('severity', async () => {
       try {
-        await client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: { base: ofProject.value!.version, judges: [...changes], message: t('studio.judges.message.severity') } })
+        await orTold(client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') } }))
       } catch (caught) {
         await isOutdated(caught)
         throw caught
@@ -181,7 +184,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     if (isReady) onShown()
   }, [isReady, open, onShown])
   return (
-    <>
+    <CardLevel.Provider value={2}>
       <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
@@ -272,7 +275,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
           }}
         />
       )}
-    </>
+    </CardLevel.Provider>
   )
 }
 

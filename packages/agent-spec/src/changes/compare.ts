@@ -195,7 +195,7 @@ export function pairNamed(before: readonly Named[], after: readonly Named[]) {
 
 function compareThings(out: Sink, at: At, field: Extract<Field, { as: 'things' }>, ordered: boolean, before: Json | undefined, after: Json | undefined): void {
   const { shape, one } = field
-  const what = shape.what!
+  const { what } = shape
   const [was, is] = field.by === 'id' ? [byId(before as Json[]), byId(after as Json[])] : [byName(before), byName(after)]
   // two connections often say the same, so another name is another connection there
   const { pairs, renamed, removed, added } = field.by === 'id' ? pairNamed(was, is) : { ...pairBy(was, is, ({ id }) => id), renamed: [] }

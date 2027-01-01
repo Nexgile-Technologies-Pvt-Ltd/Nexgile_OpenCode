@@ -18,12 +18,15 @@ export const CLOSED: Readonly<Record<string, string>> = {
   enable_external_access: 'false',
 }
 
-/** By the clock of UTC, whatever the clock of the machine is. Then nothing can be settled any more. */
+/** By the clock of UTC, whatever the clock of the machine is. Then nothing can be settled any more, but the zone of a question (`inZone`), which is no way to anywhere. */
 export async function lock(connection: DuckDBConnection): Promise<void> {
   await connection.run("set global TimeZone = 'UTC'")
   await connection.run("set global disabled_filesystems = 'LocalFileSystem'")
+  await connection.run("set global allowed_configs = ['TimeZone']")
   await connection.run('set global lock_configuration = true')
 }
+/** Of the question that comes in, for all connections to these tables. */
+export const inZone = (connection: DuckDBConnection, zone: string): Promise<unknown> => connection.run(`set global TimeZone = '${zone.replaceAll("'", "''")}'`)
 
 /** The same numbers on every processor that we run on (`man 2 setrlimit`, `man 2 prctl`). */
 const SYSTEMS: Partial<Record<NodeJS.Platform, { libraries: string[]; files: number | null; writes: number; dumps: number }>> = {

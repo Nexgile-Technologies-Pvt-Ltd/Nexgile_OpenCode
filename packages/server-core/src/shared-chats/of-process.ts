@@ -5,8 +5,10 @@
  * What a reader writes comes from outside of the workspace (`MessageOutside`): it is no command, it steers no turn that somebody else began, and its turn
  * does what `@nexgile/shared/agent/shared-chat-guard` lists and nothing else.
  */
+import { join } from 'node:path'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import { SHARED_CHAT_DOOR } from '@nexgile/shared/threads/shared-chat'
+import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import { threadWaitNow } from '@nexgile/shared/threads/approvals'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { THREAD_WORDS } from '@nexgile/shared/all-work/types'
@@ -14,6 +16,7 @@ import type { SharedChatAsk } from '@nexgile/platform-client'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import { getThreadsService, threadsServiceStarted } from '../threads/service'
+import { PASTED_FILES_DIR } from '../threads/attached-files'
 import { deliverToChat } from '../all-work/deliver'
 import { FoldersInGit } from '../all-work/repository'
 import type { ChatToShare } from './entries.ts'
@@ -54,7 +57,8 @@ export function sharedChatsOfProcess(chats: Chats): SharedChatsHere | null {
   return {
     async chat(workspaceId, chatId) {
       const found = await chats.chatToShare!(workspaceId, chatId)
-      const thread = found && threadOf(workspaceId, chatId)?.thread
+      const ofThread = found ? threadOf(workspaceId, chatId) : undefined
+      const thread = ofThread?.thread
       // The chats of helpers and of the app's own work are in no list: nobody shares them
       if (!found || (found.isHidden && !thread)) return null
       const { isHidden: _, ...chat } = found
@@ -66,6 +70,7 @@ export function sharedChatsOfProcess(chats: Chats): SharedChatsHere | null {
       return {
         ...chat,
         folder,
+        outsideFolder: ofThread ? join(getProjectThreadsPath(chat.workspaceRoot, ofThread.slug), PASTED_FILES_DIR) : null,
         title: thread?.title || chat.title,
         isWorking: chat.isWorking || !!thread?.running,
         ask: chat.ask ?? waits,

@@ -134,9 +134,11 @@ function liveOf(client: EventsClient, orgId: string): MapLive {
   return live
 }
 
+/** The same for what is no component. Gives back the way to stop. */
+export const hearMap = (client: EventsClient, orgId: string, listener: Listener): (() => void) => liveOf(client, orgId).subscribe(listener)
 /** Calls `onEvent` for what changes in the map of this organisation, for as long as the page is there. */
 export function useMapEvents(client: EventsClient, orgId: string, onEvent: (event: CompanyMapEvent) => void): void {
   const hear = useRef(onEvent)
   useEffect(() => { hear.current = onEvent })
-  useEffect(() => liveOf(client, orgId).subscribe((event) => hear.current(event)), [client, orgId])
+  useEffect(() => hearMap(client, orgId, (event) => hear.current(event)), [client, orgId])
 }

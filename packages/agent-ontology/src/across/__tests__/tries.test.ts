@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { examplesOf } from '../examples.ts'
 import { findRule } from '../find-rule.ts'
-import type { KeyRule } from '../rule.ts'
+import type { SideRule } from '../rule.ts'
 import { sayRule } from '../say.ts'
 import { chance } from '../shape.ts'
 import { splitOf } from '../split.ts'
@@ -62,9 +62,9 @@ describe('what the examples of a rule and its words give away', () => {
     }
   })
   test('a sign that nobody can see is called by its number in the words of a rule', () => {
-    const rule: KeyRule = { columns: [0, 1], between: '\u202E', steps: [{ do: 'after', text: '\u200B' }, { do: 'start_off', text: 'C\u2066-' }] }
-    expect(sayRule(rule, ['a', 'b'])).toBe('"a" and "b" together, with "U+202E" between them, only what stands after "U+200B", take "CU+2066-" off')
-    expect(sayRule({ steps: [{ do: 'after', text: ' ' }] })).toBe('only what stands after " "')
+    const rule: SideRule = { columns: [0, 1], join: '\u202E', strip: 'C\u2066-', after: '\u200B' }
+    expect(sayRule(rule, ['a', 'b'])).toBe('a and b: take "CU+2066-" off, only what stands behind the first "U+200B"; put together with "U+202E"')
+    expect(sayRule({ strip_end: ' X' })).toBe('take " X" off the end')
   })
 })
 

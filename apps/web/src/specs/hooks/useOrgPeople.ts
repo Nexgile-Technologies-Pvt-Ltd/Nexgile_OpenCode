@@ -6,17 +6,18 @@ import { loadOrgPeople } from '../org-people'
 
 export function useOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, isWanted = true): PeopleLoad {
   const [people, setPeople] = useState<PeopleLoad>({ status: 'loading' })
+  const [times, setTimes] = useState(0)
   useEffect(() => {
     if (!isWanted) return
     let live = true
     setPeople({ status: 'loading' })
     loadOrgPeople(client, orgId).then(
       (value) => live && setPeople({ status: 'ready', value }),
-      (error: unknown) => live && setPeople({ status: 'error', error }),
+      (error: unknown) => live && setPeople({ status: 'error', error, again: () => setTimes((n) => n + 1) }),
     )
     return () => {
       live = false
     }
-  }, [client, orgId, isWanted])
+  }, [client, orgId, isWanted, times])
   return people
 }

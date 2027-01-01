@@ -196,6 +196,8 @@ export const StudioTestSetUpdate = z.strictObject({
   title: Title.optional(), ownerId: Id.optional(),
   /** Whether its open cases run with the tests of a release too. Not for a set of real runs, which always does. */
   allWithRelease: z.boolean().optional(),
+  /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+  was: z.strictObject({ title: z.string().max(L.title).optional(), /** Null: nobody answered for it. */ ownerId: Id.nullable().optional() }).optional(),
 })
 export type StudioTestSetUpdate = z.input<typeof StudioTestSetUpdate>
 

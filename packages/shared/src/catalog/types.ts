@@ -292,9 +292,9 @@ export interface MarketplaceStatus {
   locked: boolean;
   /**
    * Hidden by the organization's policy: 'policy' when it is forbidden,
-   * 'custom' when users may not add their own marketplaces
+   * 'custom' when users may not add their own marketplaces, 'list' when only the plugins on the organisation's list may be used (CTL-14)
    */
-  blocked?: 'policy' | 'custom';
+  blocked?: 'policy' | 'custom' | 'list';
   /** The local copy exists */
   cloned: boolean;
   commit?: string;

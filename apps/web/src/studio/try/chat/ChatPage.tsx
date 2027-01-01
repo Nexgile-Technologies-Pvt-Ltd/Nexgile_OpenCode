@@ -376,7 +376,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
           </>
         )}
         {mayTalk && (
-          <div ref={barRef} data-kept-bar="" className="sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
+          <div ref={barRef} data-kept-bar="" className="kept-bar sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
             {talker && inTheWay === null && (
               <div className={`min-w-0 flex-wrap items-center gap-2 text-label-sm sm:flex ${isNew ? 'flex' : 'hidden'}`} role="group" aria-label={t('studio.try.chat.proposals')}>
                 <span aria-hidden="true" className="text-secondary">{t('studio.try.chat.proposals')}</span>

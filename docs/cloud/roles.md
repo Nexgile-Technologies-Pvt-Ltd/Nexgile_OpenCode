@@ -31,7 +31,7 @@ Settings, Roles ([organisation-settings.md](organisation-settings.md)) is there 
 
 - **Make a role.** Start from a built-in role, from one of your own or from nothing, then switch rights on and off. A right with a lock is one that you do not have
   yourself, so you cannot add it. Save says how many people it changes.
-- **Give it.** To people, groups and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
+- **Give it.** To people, [groups](groups.md) and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
 - **Who has it** stands beside the role, also for the built-in ones, with whether somebody has it themselves or through a group.
 - **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "All rights".
 - **Two people at one role**: whoever saves second is told who changed it, and chooses between their own changes on top of the others' and the saved role.
@@ -68,6 +68,8 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
 | `data.ask` | Ask databases | Ask the databases of the organisation that are open for one, in a chat |  | admin, editor |
 | `data.manage` | Connect databases | Connect databases and warehouses, and say what of them may be seen, by whom and how much | `data.ask` | admin |
+| `company_map.write` | Write in the company map | Add entries to the company map and change them. They count once somebody else has approved them |  | admin, editor |
+| `company_map.approve` | Approve in the company map | Say that an entry of the company map counts. Nobody approves what they wrote themselves |  | admin |
 | `skills.publish` | Publish skills | Put a skill or a new version into the library |  | admin, editor |
 | `skills.review` | Review skills | Approve or refuse skills, and change the rules of the library |  | admin |
 | `studio.build` | Build in Studio | Make projects, agents and tests in Studio, and share them |  | admin, editor |
@@ -76,9 +78,9 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `studio.store.approve` | Approve apps for the store | Say which apps people can use |  | admin, Studio approver |
 | `studio.skills.approve` | Approve skills in Studio | Approve a version of a skill for all projects |  | admin, Studio approver |
 | `studio.runtimes.manage` | Run agents of Studio | Connect Runtimes, service accounts and Git, and place agents |  | admin |
-| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
 | `people.invite` | Invite people | Invite people, and answer those who ask to join |  | admin |
 | `people.manage` | Manage people | Change the role of a member, and remove members |  | admin |
+| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
 | `guests.manage` | Manage guests | See every guest, end their access, and set the rules for them |  | admin |
 | `roles.manage` | Manage roles | Make and change roles, and give and take them |  | admin |
 | `organisation.change` | Change the settings of the organisation | Its name and address, and the rules for what its workspaces and agents may do |  | admin |

@@ -128,7 +128,11 @@ export const StudioDecisionTableWrite = z.strictObject({ ...FromProject, /** The
 export type StudioDecisionTableWrite = z.input<typeof StudioDecisionTableWrite>
 
 /** Null: nobody answers for it. */
-export const StudioDecisionTableChange = z.strictObject({ owner: OwnerSaid.nullable() })
+export const StudioDecisionTableChange = z.strictObject({
+  owner: OwnerSaid.nullable(),
+  /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+  was: z.strictObject({ owner: OwnerSaid.nullable() }).optional(),
+})
 export type StudioDecisionTableChange = z.input<typeof StudioDecisionTableChange>
 
 export const StudioDecisionTableDecide = z.strictObject({ decision: z.enum(['approve', 'refuse']), reason: line(L.reason).default('') })

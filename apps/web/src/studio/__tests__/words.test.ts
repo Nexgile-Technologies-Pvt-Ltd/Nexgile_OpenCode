@@ -171,7 +171,7 @@ test('the functions that give data another shape', () => {
     ['to_csv(${input.lines}, "part, price")', '“lines” from the start as a table in CSV with the columns “part, price”'],
     ['to_short_table(${input.lines})', '“lines” from the start in the short form for a model'],
     ['parse_short_table(${input.text})', 'what the text “text” from the start in the short form holds'],
-    ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, with 2 digits after the point'],
+    ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, digits after the point: 2'],
     ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
   ]
   for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)

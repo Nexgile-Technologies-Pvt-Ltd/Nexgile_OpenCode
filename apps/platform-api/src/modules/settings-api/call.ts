@@ -115,7 +115,7 @@ export class PageRoutes {
     const outer = asking.ctx
     const orgId = outer.org!.orgId
     // whoever got here is a member of the organisation and may hear which switch is off
-    checkFlags(gatesOf(id, outer), deps, outer, orgId)
+    checkFlags(gatesOf(id, outer), deps, outer, orgId, id)
     const input = {
       params: checked(route.params, { orgId, ...(sent.params as object | undefined) }, 'params'),
       query: checked(route.query, sent.query ?? {}, 'query'),

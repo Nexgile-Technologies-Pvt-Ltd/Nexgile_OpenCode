@@ -13,7 +13,7 @@ import { mapProblem } from './map-words'
 import { keyText, sameKey } from './place'
 
 /** After these the person is done with the entry. After the others they look at the same one again. */
-const GOES_ON: ReadonlySet<MapDecide['decision']> = new Set(['approve', 'reject', 'change', 'give', 'stop', 'take_out'])
+const GOES_ON: ReadonlySet<MapDecide['decision']> = new Set(['approve', 'reject', 'change', 'give', 'stop', 'take_out', 'want_out', 'keep'])
 
 interface Done { words: string; key: MapKey | null }
 
@@ -34,7 +34,7 @@ export interface ReviewOptions<Entry extends MapEntry> {
   /** Whether the person looks at the entry again after this decision. */
   staysAfter?(decision: MapDecide['decision']): boolean
   /** Somebody decided here. `version`: what the decision made, where the map has versions. */
-  onDecided(entry: Entry, version: number | null): void
+  onDecided?(entry: Entry, version: number | null): void
 }
 
 export interface Review<Entry extends MapEntry> {
@@ -117,7 +117,7 @@ export function useReview<Entry extends MapEntry>({ list, one, openKey, hasPage,
   const took = (entry: Entry, version: number | null, waitsForOthers = false) => {
     list.changed(entry, waitsForOthers)
     choose([entry], false)
-    onDecided(entry, version)
+    onDecided?.(entry, version)
   }
   /** The person may be at another entry by the time of the answer, so what is decided about is said with it. */
   const send = (about: Entry, body: MapDecide) =>

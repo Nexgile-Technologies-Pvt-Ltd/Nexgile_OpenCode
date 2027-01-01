@@ -56,7 +56,7 @@ export function ModelTimes({ area }: { area: string }) {
     <>
       {GROUPS.map((group) => (
         <tr key={group} className="align-baseline [&>td]:px-1 [&>td]:py-1 [&>td:last-child]:pe-4">
-          <th scope="row" className={`border-0 py-1 pe-1 text-start font-normal text-secondary wrap-anywhere ${indent}`}>{t(`times.models.${group}`)}</th>
+          <th scope="row" className={`border-0 py-1 pe-1 text-start font-normal text-secondary break-words ${indent}`}>{t(`times.models.${group}`)}</th>
           {three(one, group)}
         </tr>
       ))}

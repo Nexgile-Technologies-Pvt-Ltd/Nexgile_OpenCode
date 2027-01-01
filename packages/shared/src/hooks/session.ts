@@ -81,6 +81,9 @@ import { runPromptHook, runVerifierHook, type HookModelAsk } from './model-actio
 import { failedHookResult, runHttpHook, runMcpToolHook, type HookMcpToolCaller } from './network-actions.ts';
 import { buildClaudeHookDocument, loadClaudeSettingsHookSource } from './claude-format.ts';
 import { loadPluginHooks } from '../plugins/hooks.ts';
+import { getWorkspacePluginsPath } from '../plugins/paths.ts';
+import { pluginRulesState } from '../plugins/roots.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 import { envFileForHookEvent } from './env-file.ts';
 import { ensureHooksMigrated } from './migration.ts';
 import { appendHookRunRecord } from './storage.ts';
@@ -414,20 +417,46 @@ export class HookSession {
   /** The hooks this session runs (read on first use, then kept). */
   getSnapshot(): HooksJsonSnapshot {
     if (!this.snapshot) {
+      this.pluginRules = this.options.workspaceRoot ? forChat(this.options.sessionId, () => pluginRulesState(this.options.workspaceRoot!)) : '';
       this.snapshot = this.readSnapshot(this.options.projectRoot);
       this.approvalsStamp = this.readApprovalsStamp();
       this.syncFileWatches();
     } else {
       this.liftUntrusted();
       this.pickUpNewlyApprovedProjectHooks();
+      this.followPluginRules();
     }
     return this.snapshot;
+  }
+
+  /** What an organisation said about the plugins of the workspace when the snapshot was last brought up to date. */
+  private pluginRules = '';
+
+  /**
+   * The plugins that an organisation gives out (CTL-14) are not the chat's: a hook of theirs that came, or has another version now, counts from its next event
+   * on, so that what a company asks for at each step does not wait for a new chat. One that went is inactive already (plugins/hooks.ts).
+   */
+  private followPluginRules(): void {
+    const { workspaceRoot, sessionId } = this.options;
+    if (!this.snapshot || !workspaceRoot || this.options.loadSnapshot) return;
+    try {
+      const now = forChat(sessionId, () => pluginRulesState(workspaceRoot));
+      if (now === this.pluginRules) return;
+      this.pluginRules = now;
+      const given = forChat(sessionId, () => loadPluginHooks(workspaceRoot, { onlyListed: true })).hooks;
+      const own = `${resolve(getWorkspacePluginsPath(workspaceRoot))}${sep}`;
+      const kept = this.snapshot.hooks.filter(h => !h.origin.plugin || !h.origin.pluginRoot || resolve(h.origin.pluginRoot).startsWith(own));
+      this.snapshot = { ...this.snapshot, hooks: [...kept, ...given] };
+      this.syncFileWatches();
+    } catch {
+      // Keep the snapshot as it was
+    }
   }
 
   private readSnapshot(projectRoot: string): HooksJsonSnapshot {
     if (this.options.loadSnapshot) return this.options.loadSnapshot(projectRoot);
     const { workspaceRoot } = this.options;
-    return loadHooksJsonSnapshot(projectRoot, { projectTrusted: this.isTrusted(projectRoot), ...(workspaceRoot ? { workspaceRoot } : {}) });
+    return forChat(this.options.sessionId, () => loadHooksJsonSnapshot(projectRoot, { projectTrusted: this.isTrusted(projectRoot), ...(workspaceRoot ? { workspaceRoot } : {}) }));
   }
 
   /** The folder was trusted while the chat is open: its hooks count from now on (each run still asks for the approval). */
@@ -630,7 +659,7 @@ export class HookSession {
         // and so is approval (MSH-15): a project hook runs only as the user approved it
         // and a plugin's hook only while the plugin is enabled (COW-01)
         // and the machine-wide policy (global hooks.json security.allowProjectHooks, MSH-17) can stop every project hook
-        mayRun: loaded => isStillActive(loaded)
+        mayRun: loaded => forChat(this.options.sessionId, () => isStillActive(loaded))
           && (loaded.scope !== 'project' || (this.isTrusted(projectRoot) && this.isApproved(loaded, projectRoot) && this.projectModelHooksAllowed(loaded) && this.projectHooksAllowed()))
           && takeBudget(loaded),
         runAction: request => this.runAction(request, projectRoot),

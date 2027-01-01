@@ -21,6 +21,7 @@ import { CODE_TABLE_FILES } from './export-code-tables.ts'
 import { COWORK_TABLE_FILES } from './export-cowork-tables.ts'
 import { PUBLICATION_TABLE_FILES } from './export-publication-tables.ts'
 import { COMPUTER_TABLE_FILES } from './export-computer-tables.ts'
+import { TUNNEL_TABLE_FILES } from './export-tunnel-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -31,6 +32,7 @@ import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/sources/export-columns.ts'
 import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
+import { COMPANY_MAP_ORG_COLUMNS, COMPANY_MAP_PERSONAL_COLUMNS } from '../company-map/export-columns.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
@@ -93,6 +95,14 @@ export const TABLE_FILES: Record<string, TableFile> = {
       select id, org_id, refused, caller, who, user_id, app, host(address) as address, user_agent, times, first_at, last_at
       from org_address_refusals where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
+  },
+  org_outgoing: {
+    columns: ['org_id', 'kind', 'is_on', 'changed_at', 'changed_by'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_org_outgoing')<Row>`select org_id, kind, is_on, changed_at, changed_by from org_outgoing where org_id = ${tx.orgId} order by kind`),
+  },
+  org_update_looks: {
+    columns: ['org_id', 'asked_at', 'is_answered', 'versions'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_org_update_looks')<Row>`select org_id, asked_at, is_answered, versions from org_update_looks where org_id = ${tx.orgId}`),
   },
   person_sources: {
     columns: ['id', 'org_id', 'kind', 'address', 'name', 'mode', 'unattended', 'version', 'set_by', 'set_at'],
@@ -738,6 +748,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...COWORK_TABLE_FILES,
   ...PUBLICATION_TABLE_FILES,
   ...COMPUTER_TABLE_FILES,
+  ...TUNNEL_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
@@ -864,6 +875,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // CMP-3's part (company-map/sources/privacy.ts): without the secret of the marks, and without what is in the sources
     ...SOURCES_ORG_COLUMNS,
     ...MATCH_ORG_COLUMNS,
+    ...COMPANY_MAP_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -982,6 +994,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SOURCES_PERSONAL_COLUMNS,
     // map-matches.json (ONE-3): which matches the person started, and whose pairs are kept with their rights
     ...MATCH_PERSONAL_COLUMNS,
+    ...COMPANY_MAP_PERSONAL_COLUMNS,
     // pull-request-*.json (PRQ-4, PRQ-5, pull-requests/privacy.ts): the files of pull requests that the person marked as read, which ones they had explained, and what they wrote, asked and had repaired
     ...PULL_REQUEST_PERSONAL_COLUMNS,
     ...BENEFIT_PERSONAL_COLUMNS,

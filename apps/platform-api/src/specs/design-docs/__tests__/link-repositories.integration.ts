@@ -25,6 +25,7 @@ import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { coverageLinksOf, isCovered } from '../../../drift/uncovered.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -425,6 +426,22 @@ describe('a repository that is not connected to the project', () => {
     // a Viewer may not disconnect, another organisation finds nothing
     expect((await w.call(P.viewer, 'DELETE', `${org()}/spec-projects/${m.projectId}/repositories/${m.at.late}`)).status).toBe(403)
     expect((await w.call(P.outsider, 'GET', `${org()}/documents/${id}/links`)).status).toBe(404)
+  })
+
+  test('disconnecting takes the project before its links, as an agent that writes pages there does: neither waits for the other', async () => {
+    const m = await aProject(['web', 'late'])
+    const id = await aDesign(m.projectId, `# Late\n\n${href}\n`)
+    await runChecks()
+    let gone: Promise<{ status: number }> | undefined
+    await w.t.admin.begin(async (agent) => {
+      await agent`select 1 from spec_projects where id = ${m.projectId} for no key update`
+      gone = w.call(P.owner, 'DELETE', `${org()}/spec-projects/${m.projectId}/repositories/${m.at.late}`)
+      expect(await answeredOrWaiting(w, gone)).toBe('waiting')
+      await agent`set local lock_timeout = '2s'`
+      await agent`update spec_document_links set checked_at = now() where project_id = ${m.projectId}`
+    })
+    expect((await gone!).status).toBe(204)
+    expect((await links(id)).items[0]).toMatchObject({ status: 'unchecked', repository: { name: 'octo-org/late', id: null } })
   })
 
   test('a repository renamed on GitHub keeps the links that name it the old way, also after an edit; its new name works too', async () => {

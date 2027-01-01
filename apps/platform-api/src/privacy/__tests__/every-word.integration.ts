@@ -58,6 +58,7 @@ import { registerSkillProposalsExportPart } from '../../specs/skill-learning/pri
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerCompanyMapExportParts } from '../../company-map/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
 import { registerMapAskExportParts } from '../../company-map/ask/privacy.ts'
 import { registerSourcesExportParts } from '../../company-map/sources/privacy.ts'
@@ -118,6 +119,7 @@ beforeAll(async () => {
   registerMapAskExportParts()
   registerSourcesExportParts()
   registerMatchExportParts()
+  registerCompanyMapExportParts()
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()

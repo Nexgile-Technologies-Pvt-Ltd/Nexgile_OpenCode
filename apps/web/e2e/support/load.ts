@@ -12,7 +12,11 @@
  *
  * Plain module (Playwright's types only), so `bun test` checks it with a stand-in page.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ConsoleMessage, Frame, Locator, Page, Request, Response } from '@playwright/test'
+
+const words = JSON.parse(readFileSync(join(import.meta.dirname, '../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 
 export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED'
 /** The same moment, for a request that had just been given one of the open connections that the change closed. */
@@ -21,6 +25,9 @@ const wasCut = (request: Request): boolean => {
   const text = request.failure()?.errorText
   return text === NETWORK_CHANGED || text === CONNECTION_GONE
 }
+
+/** A question of the app to the platform that changes nothing. */
+const isRead = (request: Request): boolean => ['fetch', 'xhr'].includes(request.resourceType()) && request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/api/')
 
 /** Pages a helper of this file is loading now (`gotoReady`, `loadUntilShown`): `rescueCutLoads` leaves their cuts to it. */
 const held = new WeakMap<Page, number>()
@@ -42,6 +49,9 @@ type CutImportGuard = { allow(pattern: RegExp): void }
 
 /** The console guard of each page that `rescueCutLoads` watches, for a `loadUntilShown` that was given none. */
 const guards = new WeakMap<Page, CutImportGuard>()
+
+/** What stops `rescueCutLoads` for each page that it watches now. */
+const watched = new WeakMap<Page, () => void>()
 
 /** How often `rescueCutLoads` loaded each page again. */
 const rescues = new WeakMap<Page, number>()
@@ -264,6 +274,11 @@ export interface RescueOptions {
 /** Whether the app did not start: index.html's start-up loader is still in the page (main.tsx replaces it). */
 export const NOT_STARTED = "document.getElementById('_loader') !== null"
 
+/** Whether the page says that nothing came ("Can't reach the server. Check your connection and try again."). */
+export const SAYS_OFFLINE = `document.body.innerText.includes(${JSON.stringify(words['cloud.common.offline'])})`
+/** So many times the app asks for the same before it says so (`DEFAULT_RETRY_DELAYS_MS` of @nexgile/platform-client, and the first time). */
+const TRIES = 3
+
 /**
  * Every page of the suite (`consoleGuard`'s page, each `specsTeam` member's): a load the machine's network change cut
  * short loads again, wherever the test loaded it from. Most tests open a page with a plain `page.goto`, and when a
@@ -273,11 +288,14 @@ export const NOT_STARTED = "document.getElementById('_loader') !== null"
  * wrong", BRN-7's document). The test then waited out its timeout. So `settleMs` after the last module of the page's
  * own frame was cut short, if the app has not started (`NOT_STARTED`) or a cut import threw, the page is loaded again
  * (`page.reload()`, at most `reloads` times in a row), `guard` lets `CUT_IMPORT` through, and the new load is logged with the
- * first address cut short. Nothing happens while `gotoReady` or `loadUntilShown` loads the page (they reload it
+ * first address cut short. The same when what a page opens with was cut so often that the page says it: the app asks three
+ * times in about a second, and the four containers of a workspace take longer to get their networks. Only for a read that
+ * nothing ever answered in this page, so no page in which somebody works is loaded again. Nothing happens while `gotoReady` or `loadUntilShown` loads the page (they reload it
  * themselves), when the page went elsewhere since (a navigation of its main frame forgets the cuts before it), or
- * for any other failure. Returns the function that stops it.
+ * for any other failure. Returns the function that stops it. A page is watched once: a second call takes the place of the first.
  */
 export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => void {
+  watched.get(page)?.()
   const settleMs = options.settleMs ?? 2_000
   const log = options.log ?? ((line: string) => console.log(line))
   const most = options.reloads ?? 4
@@ -286,6 +304,8 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
   /** The rescue's own reload is under way: its navigation does not start the count again. */
   let reloading = false
   let cut: string[] = []
+  /** How often each read of the page was cut; null: it was answered once. */
+  let reads = new Map<string, number | null>()
   /** When a cut import last threw: the page's error may come just before or after the request's failure. */
   let importThrewAt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -306,21 +326,38 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     importThrewAt = 0
     if (stopped || held.has(page) || left <= 0 || first === undefined) return
     const url = page.url()
-    const stalled = threw || await page.evaluate(NOT_STARTED).then(Boolean, () => false)
+    const shows = (what: string) => page.evaluate(what).then(Boolean, () => false)
+    const unread = [...reads].find(([, n]) => n !== null && n >= TRIES)?.[0]
+    const isOffline = !threw && unread !== undefined && await shows(SAYS_OFFLINE)
+    const stalled = threw || isOffline || await shows(NOT_STARTED)
     if (!stalled || stopped || held.has(page) || page.url() !== url) return
     left--
     options.guard?.allow(CUT_IMPORT)
-    log(`[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
+    log(isOffline ? `[web-e2e] ${url}: the app got no answer, ${unread} failed ${TRIES} times with ${NETWORK_CHANGED}, so it loads again`
+      : `[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
     reloading = true
     rescues.set(page, (rescues.get(page) ?? 0) + 1)
     await page.reload().catch(() => {})
     reloading = false
   }
   const onFailed = (request: Request) => {
-    if (stopped || held.has(page) || !wasCut(request) || request.resourceType() !== 'script' || !mainFrameOf(request)) return
+    if (stopped || held.has(page) || !wasCut(request) || !mainFrameOf(request)) return
+    if (isRead(request)) {
+      const n = reads.get(request.url())
+      if (n === null) return
+      reads.set(request.url(), (n ?? 0) + 1)
+      if ((n ?? 0) + 1 < TRIES) return
+    } else if (request.resourceType() !== 'script') return
     cut.push(request.url())
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => { void look() }, settleMs)
+  }
+  const onRequest = (request: Request) => {
+    // a new document, not only another address of this one
+    if (request.isNavigationRequest() && mainFrameOf(request)) reads = new Map()
+  }
+  const onResponse = (response: Response) => {
+    if (isRead(response.request())) reads.set(response.url(), null)
   }
   const onError = (error: Error) => {
     if (CUT_IMPORT.test(`${error.name}: ${error.message}`)) importThrewAt = Date.now()
@@ -343,17 +380,29 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     timer = undefined
   }
   page.on('requestfailed', onFailed)
+  page.on('request', onRequest)
+  page.on('response', onResponse)
   page.on('pageerror', onError)
   page.on('console', onConsole)
   page.on('framenavigated', onNavigated)
-  return () => {
+  const stop = () => {
+    if (watched.get(page) === stop) watched.delete(page)
     stopped = true
     if (timer) clearTimeout(timer)
     page.off('requestfailed', onFailed)
+    page.off('request', onRequest)
+    page.off('response', onResponse)
     page.off('pageerror', onError)
     page.off('console', onConsole)
     page.off('framenavigated', onNavigated)
   }
+  watched.set(page, stop)
+  return stop
+}
+
+/** The same for a page in a window that a test has opened itself, unless it is watched already (`signInAs` calls this for each page). */
+export function rescueOwnWindow(page: Page, options: RescueOptions = {}): void {
+  if (!watched.has(page)) rescueCutLoads(page, options)
 }
 
 /**

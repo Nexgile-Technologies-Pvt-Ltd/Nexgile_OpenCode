@@ -16,9 +16,10 @@ import type { Locator, Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { madeUpWorkspaces, type MadeUpWorkspace } from './support/made-up-workspaces.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner } from './support/workspace.ts'
@@ -28,6 +29,7 @@ import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 const FLAG = 'cloud.repository_rights'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
+const MEMBER = 'member@acme.test'
 const AT_GITHUB = 'acme-editor'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.git.rights.${key}`, values)
 const mine = (key: string, values?: Record<string, string | number>) => en(`cloud.rights.${key}`, values)
@@ -69,15 +71,18 @@ async function linkAccount(page: Page, org: TestOrg): Promise<void> {
   await expect(account(page, org)).toHaveAttribute('data-state', 'works')
 }
 
+test.use({ hasForItself: GITHUB_ACCOUNTS })
+
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag(FLAG, '--allow-org', org.slug)
   // the address of a closed workspace answers 403, and the page says why
   consoleGuard.allow(/status of 403 \(Forbidden\)/)
   // what an earlier run left behind when it was stopped in the middle
-  await signInAs(page, EDITOR, '/account/git-accounts')
-  await unlinkGithub(page)
-  await signInAs(page, org.owner.email, '/')
+  for (const email of [EDITOR, org.owner.email]) {
+    await signInAs(page, email, '/account/git-accounts')
+    await unlinkGithub(page)
+  }
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
@@ -133,6 +138,10 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   const closedHere = page.locator('[data-group="closed"] [data-closed-workspace]')
   await expect(closedHere).toHaveCount(2)
   await expect(closedHere.first()).toHaveAttribute('data-closed-why', 'not_linked')
+  await expect(page.locator('main')).toContainText(mine('noneOpen'))
+  await expect(page.locator('main')).not.toContainText(en('cloud.agents.empty.title'))
+  await page.locator('[data-group="closed"] [data-rights-look]').click()
+  await expect(page.locator('[data-group="closed"]').getByRole('status')).toHaveText(mine('allStillClosed'))
   await inBothColours(page, 'closed-list')
   await page.goto(`/o/${org.slug}/agents/new`)
   const note = page.locator('[data-rights-note]')
@@ -235,12 +244,21 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   await dialog(page, 'closed-places').getByRole('button', { name: en('web.settings.workspaces.done') }).click()
   await expect(page.locator('[data-closed-workspaces]')).toHaveText(words('closed_one', { number: 1 }))
 
+  // a second tab follows when it is looked at again
+  const second = await page.context().newPage()
+  await second.goto(gitPage(org))
+  await expect(card(second)).toHaveAttribute('data-repository-rule', 'person')
+
   // back to the list: it is asked first too, and everything is open again
   await rule(page, 'list').click()
   await expect(ask).toContainText(words('beforeListOpens_one', { number: 1 }))
+  await expect(ask.locator('[data-takes="accounts"]'), 'the account of its owner, which nothing else needs').toContainText(en('web.settings.git.commitNames.takesAccounts_one'))
   await ask.getByRole('button', { name: en('web.settings.git.commitNames.takeAway') }).click()
   await expect(card(page)).toHaveAttribute('data-repository-rule', 'list')
   await expect(page.locator('[data-closed-workspaces]')).toHaveCount(0)
+  await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card(second)).toHaveAttribute('data-repository-rule', 'list')
+  await second.close()
   await unlinkGithub(page)
   await signInAs(page, EDITOR, workspaces(org))
   await expect(page.locator('[data-group="shared"]')).toContainText('Shop')
@@ -358,6 +376,32 @@ test('1,000 closed places and 1,000 repositories: the pages are there within a s
   for (const [what, took] of Object.entries({ card, places, closed })) {
     expect(took.toSorted((x, y) => x - y)[4], `${what}: the middle one`).toBeLessThan(1_000)
     expect(Math.max(...took), `${what}: the slowest, on a busy machine`).toBeLessThan(2_000)
+  }
+})
+
+test('somebody alone in their own space is not asked which repositories they may see, and can always go back to seeing all of them', async ({ page }) => {
+  await signInAs(page, MEMBER, '/')
+  const mia = platformClient(page.request)
+  const { org: space } = await mia.call('me.personalSpace.create', {})
+  const chooses = (by: 'list' | 'person') => mia.call('git.settings.update', { params: { orgId: space.id }, body: { repositories: { by } } })
+  await setFlag(FLAG, '--allow-org', space.slug)
+  try {
+    await chooses('list')
+    await page.goto(`/o/${space.slug}/settings/git`)
+    await expect(page.locator('[data-person-access-switch]')).toBeVisible()
+    await expect(card(page)).toHaveCount(0)
+    // a program of theirs chose it
+    await chooses('person')
+    await page.reload()
+    await expect(card(page)).toHaveAttribute('data-repository-rule', 'person')
+    expect(await card(page).innerText()).not.toMatch(/organisation|\badmins?\b|colleague|\bteam/i)
+    await expectNoSidewaysScroll(page, 'the Git page of a personal space')
+    await rule(page, 'list').click()
+    await dialog(page, 'repository-rule').getByRole('button', { name: en('web.settings.git.commitNames.takeAway') }).click()
+    await expect(card(page)).toHaveCount(0)
+  } finally {
+    await chooses('list')
+    await setFlag(FLAG, '--remove-allow-org', space.slug)
   }
 })
 

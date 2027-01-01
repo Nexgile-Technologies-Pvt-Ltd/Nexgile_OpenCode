@@ -15,6 +15,7 @@ export type KeyOnly = (typeof KEY_ONLY)[number]
 
 const inQuotes = (value: number) => `A key is a text. Put it in quotes: "${value}".`
 const piece = () => text({ max: PACKAGE_LIMITS.keyPiece, lines: 'one', notNumber: inQuotes })
+const aPiece = piece()
 /** One character that a person sees, such as "-" or "/". A letter with an accent can be two for a computer, and an emoji is two for some databases. */
 const sign = () =>
   z
@@ -78,7 +79,8 @@ function keyRuleProblems(rule: KeyRule, ctx: Report, before: Path = []): void {
   }
   for (const part of ['strip', 'strip_end'] as const) {
     const text = rule[part]
-    if (text === undefined) continue
+    // what is no piece of a key at all was said already
+    if (text === undefined || !aPiece.safeParse(text).success) continue
     const edge = part === 'strip' ? text.trimStart() : text.trimEnd()
     if (edge !== text) say(`A key never ${part === 'strip' ? 'begins' : 'ends'} with a blank, because blanks at both ends are left out first. Write "${edge}".`, part)
     else if (readKey(text) !== text.trim()) say(NEVER_READ, part)
@@ -86,9 +88,12 @@ function keyRuleProblems(rule: KeyRule, ctx: Report, before: Path = []): void {
   const { capitals, only, zeros } = rule
   const leaves = keyMaker({ capitals, only, zeros })
   const seen = new Set<string>()
-  rule.values?.forEach(({ from }, index) => {
+  rule.values?.forEach(({ from, to }, index) => {
+    // in some databases "DE " is "DE", and in others it is not
+    if (readKey(to) !== to) say(NEVER_READ, 'values', index, 'to')
     if (seen.has(from)) say(`"${from}" stands here twice.`, 'values', index, 'from')
     seen.add(from)
+    if (!aPiece.safeParse(from).success) return
     if (readKey(from) !== from) say(NEVER_READ, 'values', index, 'from')
     else if (leaves(from) !== from) say(`The table is looked up last, and the rest of the rule never leaves "${from}"${leaves(from) === null ? '' : `: it makes "${leaves(from)}" of it`}. Write the key as it is then.`, 'values', index, 'from')
   })
@@ -102,6 +107,10 @@ export function keyReadingProblems(names: readonly string[], reading: KeyReading
   const say = (message: string, ...path: Path) => ctx.addIssue({ code: 'custom', message, path: [...before, ...path], input: undefined })
   keyRuleProblems(reading, ctx, before)
   if (names.length > 1 && reading.join === undefined) say('The key has several fields, and nothing says what stands between them in the common key: "1" and "11" would be the same as "11" and "1". Write "join", such as join: "-".', 'join')
+  const { join } = reading
+  if (join !== undefined && /^[0-9]+$/.test(join)) say(`Nobody can tell "${join}" from the digits of the keys: "1" and "${join}1" would be the same as "1${join}" and "1". Write a sign that stands in none of them, such as join: "-".`, 'join')
+  // a blank is a sign too, and both sides of it are read
+  else if (join !== undefined && readKey(`|${join}|`) !== `|${join}|`) say('This holds a sign that no key has, or a blank that nobody sees as one. Write a sign of the keyboard, such as join: "-".', 'join')
   if (names.length === 1) {
     if (reading.join !== undefined) say('The key has one field, so there is nothing to put together. Take "join" out.', 'join')
     if (reading.by_field !== undefined) say('The key has one field, and its rule stands beside it. Take "by_field" out.', 'by_field')

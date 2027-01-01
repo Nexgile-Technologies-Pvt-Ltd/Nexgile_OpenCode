@@ -88,7 +88,7 @@ export class WorkspaceMachine implements IContainersHost {
   /** For the port router: the open ports of containers are reached through one socket, whichever command asks. */
   inboundSockets(): InboundSocket[] {
     const ports = this.containers.portsSocket()
-    return ports ? [{ owner: 'docker', terminalId: 'docker', socket: ports.socket, startedAt: ports.startedAt }] : []
+    return ports ? [{ owner: 'docker', terminalId: 'docker', socket: ports.socket, startedAt: ports.startedAt, isPlain: true }] : []
   }
 
   state(): WorkspaceMachineState {

@@ -56,7 +56,7 @@ export function ptyHostLostNotice(reason: string): string {
   return `\r\n\x1b[0m[The terminal stopped: ${reason}. Restart it to start a new shell.]\r\n`
 }
 
-function defaultNodePath(): string {
+export function defaultNodePath(): string {
   const fromEnv = process.env.NEXGILE_PTY_NODE?.trim()
   if (fromEnv) return fromEnv
   // Not the first `node` on PATH: the Bun image's /usr/local/bun-node-fallback-bin/node is Bun

@@ -12,6 +12,7 @@
  */
 import { TALK_SPEECH_RATE } from '@nexgile/platform-client'
 import type { SpeechRow } from '../../modules/dictation/place.ts'
+import { fetchOut } from '../../modules/installation/gate.ts'
 
 type Protocol = 'mistral' | 'xai' | 'minimax' | 'google' | 'groq' | 'openai'
 
@@ -124,7 +125,7 @@ async function post({ route, options }: Call, path: string, body: object, header
   let answer: Response
   try {
     // No redirect: the key would go with it
-    answer = await (options.fetch ?? fetch)(`${route.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), redirect: 'error', signal: options.signal })
+    answer = await (options.fetch ?? fetchOut('model'))(`${route.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), redirect: 'error', signal: options.signal })
   } catch {
     throw new VoiceProblem(null, 'it was not reached')
   }

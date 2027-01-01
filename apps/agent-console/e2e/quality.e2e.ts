@@ -4,6 +4,7 @@ import { newName, valueOf } from '../src/quality/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -159,7 +160,7 @@ test('two judges are turned on for the help desk, look at the runs of yesterday,
   await hears(olga, 'The line is saved.')
   await expectAccessible(olga)
   await olga.goBack()
-  await expect(main(olga)).toContainText(/0 times good, 1 times not good/)
+  await expect(main(olga)).toContainText(/Good: 0, not good: 1/)
   await expect(main(olga)).toContainText(/A judge has looked at 1 of these runs too\. In 1 of them both say the same \(100%\)\./)
   await olga.goForward()
   await expect(ofRun(olga).getByLabel('Why, in one line')).toHaveValue('Nobody knows <b>when</b> it comes')
@@ -223,7 +224,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await expect(runs(page)).toContainText('ticket-8788')
   await expect(runs(page)).toContainText('It says what to do next')
   await hears(page, '4 runs that were judged are shown.')
-  await expect(main(page)).toContainText(/14 times good, 6 times not good/)
+  await expect(main(page)).toContainText(/Good: 14, not good: 6/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' })).toContainText(/Answers the question\s*70 runs judged, 12 with a low score\s*4\.\d of 5/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' }).getByRole('listitem').filter({ hasText: 'Tone' })).toHaveText(/^Tone\s*No result in 2 runs: The model that judges gave no clear answer\.\s*No score yet$/)
 
@@ -448,8 +449,8 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
     await expect(main(page)).toContainText('What is looked for in texts')
     const began = performance.now()
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Quality' }).click()
-    await main(page).getByRole('button', { name: 'Show 989 more agents' }).waitFor()
-    await main(page).locator('[data-chart]').waitFor()
+    await seen(main(page).getByRole('button', { name: 'Show 989 more agents' }))
+    await seen(main(page).locator('[data-chart]'))
     times.push(performance.now() - began)
   }
   const p95 = times.toSorted((a, b) => a - b)[18]!
@@ -482,7 +483,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
     await cards(page).getByRole('link').waitFor()
     const began = performance.now()
     await cards(page).getByRole('link').click()
-    await runs(page).locator('[data-severity=critical]').first().waitFor()
+    await seen(runs(page).locator('[data-severity=critical]').first())
     openings.push(performance.now() - began)
   }
   const opened = openings.toSorted((one, other) => one - other)[18]!
@@ -510,8 +511,8 @@ test('light and dark, in both languages, on every width, with names as people wr
     await expect(main(page)).toContainText(long)
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme })
-      // 640: as a window of 1280 at a zoom of 200 %
-      for (const width of [1440, 1280, 640, 390, 320]) {
+      // 640: as a window of 1280 at a zoom of 200 %. 1024 and 700: a tablet and half a window, where a table still has its columns but little room
+      for (const width of [1440, 1280, 1024, 700, 640, 390, 320]) {
         await page.setViewportSize({ width, height: 800 })
         await fits(page)
         if (width === 1280 || width === 320) await expectAccessible(page)

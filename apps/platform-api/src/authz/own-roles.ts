@@ -88,15 +88,27 @@ export async function standingIn(tx: OrgTx, userId: string): Promise<Standing | 
   return row?.standing ?? null
 }
 
+/** A row of `memberships` of somebody whom a sign-in lets in: no account that is switched off or suspended, and no member whose last day is over. */
+export const isActiveRow = (tx: Fragments, m = tx.fragment`m`): SqlFragment =>
+  tx.fragment`((${m}.ends_at is null or ${m}.ends_at > now()) and exists (
+    select 1 from users active where active.id = ${m}.user_id and active.disabled_at is null and active.suspended_at is null and active.deleted_at is null))`
+
+/** The same for a person who may also be a guest of one project, without a row of `memberships`. */
+export async function isActivePerson(tx: OrgTx, userId: string): Promise<boolean> {
+  const [row] = await tx.named('authz.active_person')<{ active: boolean }>`
+    select exists (select 1 from users u where u.id = ${userId} and u.disabled_at is null and u.suspended_at is null and u.deleted_at is null)
+      and not exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and m.ends_at <= now()) as active`
+  return row!.active
+}
+
 /**
- * The same for somebody before whom no sign-in stands, such as the writer of a message in a chat program: what a sign-in refuses is refused
- * here, an account that is switched off or suspended, and a member whose last day is over.
+ * `standingIn` for somebody before whom no sign-in stands, such as the writer of a message in a chat program, or the person for whom a job works: what a
+ * sign-in refuses is refused here (`isActiveRow`).
  */
 export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
-  const [row] = await tx.named('authz.member_now')<{ may: boolean }>`
-    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
-    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
-  return row?.may === true ? standingIn(tx, userId) : null
+  const [row] = await tx.named('authz.member_now')<{ standing: Standing }>`
+    select ${standingOfRow(tx)} as standing from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${isActiveRow(tx)}`
+  return row?.standing ?? null
 }
 
 /** `standingIn` of the person that a route or a tool acts for: 404 for nobody of the organisation. */

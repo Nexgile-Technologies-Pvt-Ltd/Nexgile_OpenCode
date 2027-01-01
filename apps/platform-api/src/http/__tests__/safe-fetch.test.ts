@@ -5,7 +5,10 @@
  * `sensitiveHeaders` and `readBody: false`; DOR-2's `pinned`: the address that was looked at is the one that is called.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch, SafeFetchError } from '../safe-fetch.ts'
+import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch as callOut, type SafeFetchOptions, SafeFetchError } from '../safe-fetch.ts'
+
+/** A call as the product makes it; to whom it goes changes nothing but whether the installation lets it out. */
+const safeFetch = (url: string | URL, options: Partial<SafeFetchOptions> = {}) => callOut(url, { out: 'addresses', ...options })
 
 async function reason(p: Promise<unknown>): Promise<string> {
   try {

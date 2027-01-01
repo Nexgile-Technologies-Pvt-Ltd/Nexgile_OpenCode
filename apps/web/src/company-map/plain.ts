@@ -3,6 +3,7 @@
  * so what somebody reads and what is counted cannot be two things. What has no words of its own is said as it is written.
  */
 import type { TFunction } from 'i18next'
+import { MAP_MATCH_FIELDS } from '@nexgile/platform-client'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatList, formatNumber } from '../format'
@@ -11,7 +12,9 @@ import { speakerOf } from '../studio/data-words'
 import { titlesOfColumns } from '../studio/ontology/entry-words'
 import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
 import { keyText } from '../studio/ontology/place'
+import { USUAL } from './matches/match-fields'
 import { fieldsIn, type ReadEntries } from './read'
+import { casesInWords } from './rule-words'
 
 type Fields = Readonly<Record<string, Json | undefined>>
 type Content = Readonly<Record<string, unknown>>
@@ -41,7 +44,7 @@ export function namedIn({ names }: Pick<MapEntry, 'names'>, read: ReadEntries, s
 
 /** The entries whose fields the sentence of this one names: `object/order`. They have to be read for it. */
 export function fieldsOfOthers(kind: MapKind, content: Content): string[] {
-  const ends = kind === 'link' ? [content.from, content.to] : kind === 'number' ? [content] : kind === 'thing' ? Object.values(fieldsOf(content.in)) : []
+  const ends = kind === 'link' || kind === 'match' ? [content.from, content.to] : kind === 'number' ? [content] : kind === 'thing' ? Object.values(fieldsOf(content.in)) : []
   return [...new Set(ends.map(fieldsOf).flatMap(({ object, thing }) => (textOf(object) !== null ? [`object/${textOf(object)}`] : kind === 'number' && textOf(thing) !== null ? [`thing/${textOf(thing)}`] : [])))]
 }
 
@@ -121,7 +124,7 @@ const rule: Sentences = ({ t, content }) => {
   return [
     needs.length > 0 && gives.length > 0 && t('companyMap.plain.rule', { needs: formatList(needs), gives: formatList(gives) }),
     content.decided_by !== undefined && t('companyMap.plain.ruleBy', { who: v.who(content.decided_by as Json, say) }),
-    rows > 0 && t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) }),
+    ...(rows > 0 ? casesInWords(t, content) ?? [t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) })] : []),
     ...expressions.map(([name, value]) => t('companyMap.plain.ruleSays', { name, value: v.condition(value, say) })),
   ]
 }
@@ -155,12 +158,12 @@ const thing: Sentences = ({ t, content, named, name }) => {
   return [
     places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) }),
     // how the key of each source becomes the common one decides about right and wrong, so it stands in the first sentences
-    ...parts.flatMap(({ name: _name, source, object, key, fields: _own, ...rule }) => {
+    ...parts.flatMap(({ name: _name, source, object, key, match, fields: _own, ...rule }) => {
       const id = textOf(object)
       const keys = textsOf(Array.isArray(key) ? key : [key])
       if (id === null || keys.length === 0) return []
       const titles = named.columnsOf(id)
-      return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...v.keyRuleLines(rule as Json, say)].join(' ')]
+      return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...(textOf(match) === null ? v.keyRuleLines(rule as Json, say) : [t('studio.map.say.partMatch', { match: textOf(match) })])].join(' ')]
     }),
     parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: parts.find((part) => part.name === content.leading)?.source ?? textOf(content.leading) }),
   ]
@@ -174,4 +177,13 @@ const word: Sentences = ({ t, content, named, name }) => {
   return [stands !== null ? t('companyMap.plain.word', { name, other: stands }) : textOf(content.description) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.description) })]
 }
 
-const SENTENCES: Readonly<Partial<Record<MapKind, Sentences>>> = { number, link, object, rule, read, action, example, thing, word }
+const match: Sentences = ({ t, content, named }) => {
+  const [from, to] = [content.from, content.to].map((side) => textOf(fieldsOf(side).object))
+  const compared = (Array.isArray(content.compare) ? content.compare : []).map((line) => textOf(fieldsOf(line).as)).filter((as) => MAP_MATCH_FIELDS.some((field) => field === as))
+  return [
+    from && to && compared.length > 0 && t('companyMap.plain.match', { from: named.titleOf({ kind: 'object', id: from }), to: named.titleOf({ kind: 'object', id: to }), fields: formatList(compared.map((as) => t(`studio.map.match.field.${as}`))) }),
+    (content.sure !== undefined || content.look !== undefined) && t('companyMap.plain.matchBorders', { sure: formatNumber(Number(content.sure ?? USUAL.sure)), look: formatNumber(Number(content.look ?? USUAL.look)) }),
+  ]
+}
+
+const SENTENCES: Readonly<Partial<Record<MapKind, Sentences>>> = { number, link, object, rule, read, action, example, thing, word, match }

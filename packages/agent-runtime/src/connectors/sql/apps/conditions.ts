@@ -186,7 +186,7 @@ function compared(left: Json, sign: Comparison, right: Json, at: Looking): Found
 
 const behindPoint = (text: string): number => text.split('.')[1]?.length ?? 0
 /** No value of the field has as many digits behind the point as this one. */
-const isTooFine = ({ type, digits }: AppField, text: string): boolean => (type === 'whole' || (type === 'decimal' && digits !== undefined)) && behindPoint(text) > (type === 'whole' ? 0 : digits![1])
+export const isTooFine = ({ type, digits }: AppField, text: string): boolean => (type === 'whole' || (type === 'decimal' && digits !== undefined)) && behindPoint(text) > (type === 'whole' ? 0 : digits![1])
 
 /** A number between two that the field can have: some systems take such a question for a mistake, and others round it. */
 function betweenSteps(field: AppField, sign: Comparison, text: string): Found | null {
@@ -223,7 +223,9 @@ function dayIn(value: Constant, unit: Unit, zone: string): string | null {
 function within(field: AppField, unit: Unit, sign: Comparison, begin: string | null, zone: string): Found | null {
   if (begin === null) return null
   const edge = (day: string): string => (field.type === 'day' ? day : field.type === 'local' ? `${day}T00:00:00` : timeForColumn(day, 'moment', zone)!)
-  const [from, to] = [edge(begin), edge(plus(begin, 1, unit))]
+  const end = plus(begin, 1, unit)
+  if (end === null) return null
+  const [from, to] = [edge(begin), edge(end)]
   const one = (is: Comparison, value: string): Test => ({ field, is, value })
   switch (sign) {
     case '=': return whole({ all: [one('>=', from), one('<', to)] })

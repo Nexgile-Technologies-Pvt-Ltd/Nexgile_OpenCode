@@ -99,6 +99,8 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   return (
     <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
+      {/* Between the title of the project and the one of a step at the side */}
+      <h2 className="sr-only">{t('studio.canvas.workflow')}</h2>
       <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">

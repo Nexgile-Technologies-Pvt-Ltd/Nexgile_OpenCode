@@ -85,6 +85,8 @@ Two things need a look of yours, and are closed until then. They are listed unde
 Snowflake and Databricks do not say of what a computed column is made, and Databricks shows the definition of a view to its owner only. There, a view stays
 closed until you allow it, and a column that is computed from a hidden one has to be hidden by its own name.
 
+Everybody gets the same rows at first. [Who sees which rows](data-rows.md) says how each person gets only theirs.
+
 ## The limits of a question
 
 | Limit | At first | You can set |

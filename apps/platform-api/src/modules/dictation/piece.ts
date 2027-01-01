@@ -6,6 +6,7 @@
  * - The sound is held in memory for the one request and kept nowhere. What it costs counts in the budgets (`transcription`), for who speaks.
  */
 import type { DictationAnswer, DictationBody, DictationFailure } from '@nexgile/platform-client'
+import { fetchOut } from '../installation/gate.ts'
 import { speechCostUsd, type VoiceMeter } from '@nexgile/server-core/services/voice-cost'
 import { transcribeVoice, type VoiceTranscriptionErrorCode } from '@nexgile/server-core/services/voice-transcription'
 import type { LlmConnection } from '@nexgile/shared/config/llm-connections'
@@ -36,7 +37,7 @@ function costOf(connection: LlmConnection, model: string, seconds: number, token
 const failed = (code: DictationFailure): DictationAnswer => ({ ok: false, code, end: null })
 
 /** One piece of speech to text. The transaction is over before the provider is asked. */
-export async function transcribePiece(deps: AskingDeps & Pick<AppDeps, 'keys' | 'config'>, about: { orgId: string; userId: string }, body: DictationBody, signal: AbortSignal, get: typeof fetch = fetch): Promise<DictationAnswer> {
+export async function transcribePiece(deps: AskingDeps & Pick<AppDeps, 'keys' | 'config'>, about: { orgId: string; userId: string }, body: DictationBody, signal: AbortSignal, get: typeof fetch = fetchOut('model')): Promise<DictationAnswer> {
   const { orgId, userId } = about
   const chosen = await deps.db.withOrg(orgId, async (tx) => {
     const { place } = await dictationPlaceOf(tx)

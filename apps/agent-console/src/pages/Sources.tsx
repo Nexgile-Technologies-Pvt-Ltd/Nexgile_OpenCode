@@ -10,7 +10,7 @@ import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { ownerName, visible } from '../ui/outside.ts'
-import { Page } from '../ui/Page.tsx'
+import { Failed, Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
 import { WRONG } from '../ui/WrongChoice.tsx'
@@ -122,7 +122,7 @@ function NotRight({ area }: { area: string }) {
     for (const key of unsure) if (!still.has(key)) voice.say(t('sources.notRight.seen.said'))
     unsure.clear()
   }, [known.data, unsure, voice, t])
-  if (known.error) return <div role="alert" className="mt-6 max-w-3xl"><ErrorWords error={known.error} /></div>
+  if (known.error) return <div className="mt-6 max-w-3xl"><Failed error={known.error} /></div>
   if (entries.length === 0) return null
   return (
     <section aria-labelledby={id} data-not-right className="mt-8 max-w-3xl">

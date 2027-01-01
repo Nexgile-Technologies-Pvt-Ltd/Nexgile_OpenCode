@@ -132,9 +132,14 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
                 />
                 {shownRun ? (
                   <RunCard
-                    run={shownRun} holes={holes.isOther ? [] : holes.value ?? []} findingHref={(findingId) => securityPath(slug, {}, findingId)} busy={onRun.busy} mayStop={memberAllows(org, 'security.write')}
+                    run={shownRun} holes={holes.isOther ? [] : holes.value ?? []} findingHref={(findingId) => securityPath(slug, {}, findingId)} busy={onRun.busy} mayStop={memberAllows(org, 'security.write')} mayManage={mayManage}
                     requestsHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/attack-tests/${encodeURIComponent(shownRun.id)}/requests`}
                     onStop={() => onRun.run(() => client.call('attackTests.stop', { params: { orgId, runId: shownRun.id } }).finally(refresh))}
+                    onRecheck={() => onRun.run(async () => {
+                      const holeIds = (holes.isOther ? [] : holes.value ?? []).filter((hole) => hole.findingId !== null).map((hole) => hole.id)
+                      if (holeIds.length > 0) await client.call('attackTests.recheck', { params: { orgId }, body: { runId: shownRun.id, holeIds } })
+                      await refresh()
+                    })}
                     refused={<Refused error={onRun.error} />}
                   />
                 ) : <NoRunYet mayStart={mayManage && target.ownership === 'proven' && !agreement.isOther && agreement.value !== null} onStart={() => setDialog({ kind: 'start', target })} />}

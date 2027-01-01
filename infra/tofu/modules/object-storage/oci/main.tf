@@ -155,9 +155,10 @@ locals {
   s3_endpoint = "https://${local.namespace}.compat.objectstorage.${local.region}.oraclecloud.com"
 
   outputs = {
-    endpoint              = local.s3_endpoint
-    public_endpoint       = local.s3_endpoint
-    platform_api_identity = length(local.app_access) > 0 ? oci_identity_group.platform_api[0].id : ""
+    endpoint               = local.s3_endpoint
+    public_endpoint        = local.s3_endpoint
+    platform_api_identity  = length(local.app_access) > 0 ? oci_identity_group.platform_api[0].id : ""
+    platform_api_principal = length(local.app_access) > 0 ? oci_identity_group.platform_api[0].id : ""
     # SigV4 against OCI signs with the region identifier, not the driver's
     # default us-east-1.
     driver_settings = { OBJECT_STORAGE_REGION = local.region }

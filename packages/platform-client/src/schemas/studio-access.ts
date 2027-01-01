@@ -152,6 +152,13 @@ export const StudioGroup = z.strictObject({
   people: Count,
   /** Projects that name it. */
   projects: Count,
+  /** Business units of Studio that it is in. What is counted here and below goes with the group when it is deleted. */
+  units: Count,
+  /** Budgets that it has, own roles that it holds, sets of rules that hold for it, and chats that are shared with it at this moment. */
+  budgets: Count,
+  roles: Count,
+  ruleSets: Count,
+  chats: Count,
   createdAt: Timestamp,
 })
 export type StudioGroup = z.infer<typeof StudioGroup>
@@ -167,7 +174,11 @@ export type StudioGroupFound = z.infer<typeof StudioGroupFound>
 export const StudioGroupNew = z.strictObject({ name: line(L.groupName).min(1), description: line(L.groupDescription).default('') })
 export type StudioGroupNew = z.input<typeof StudioGroupNew>
 export const StudioGroupChange = z
-  .strictObject({ name: line(L.groupName).min(1).optional(), description: line(L.groupDescription).optional() })
+  .strictObject({
+    name: line(L.groupName).min(1).optional(), description: line(L.groupDescription).optional(),
+    /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(L.groupName).optional(), description: z.string().max(L.groupDescription).optional() }).optional(),
+  })
   .refine((body) => body.name !== undefined || body.description !== undefined, 'needs a name or a description')
 export type StudioGroupChange = z.input<typeof StudioGroupChange>
 

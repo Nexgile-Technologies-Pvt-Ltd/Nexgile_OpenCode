@@ -4,7 +4,7 @@ import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
@@ -40,7 +40,7 @@ function WhoAskedWhom({ area, run }: { area: string; run: Run }) {
   const { data, error, refresh, isLost } = useAnswer('runs.agents', { params: { area, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
   // the last answer can be older than the end
   useEffect(() => void refresh(), [run.state])
-  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting isLost={isLost} />
+  if (!data) return error ? <Failed error={error} /> : <Waiting isLost={isLost} />
   const { asked } = data
   if (!asked.some(({ kind }) => kind !== 'workflow')) return <Notice>{t('runs.agents.none')}</Notice>
 

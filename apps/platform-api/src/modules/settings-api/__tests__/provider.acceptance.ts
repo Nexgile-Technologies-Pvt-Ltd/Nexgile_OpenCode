@@ -30,6 +30,8 @@ const NOT_BY_ITSELF: readonly SettingsKind[] = ['members', 'invitations', 'singl
 
 /** How many requests are still answered with 429 or 503, and whether the next answer gets lost after the work was done. */
 const trouble = { tooMany: 0, away: 0, lost: 0 }
+/** What somebody else changes in the moment before the next changes of a kind arrive: one of them before each change. */
+let meanwhile: { kind: SettingsKind; value: Record<string, unknown> }[] = []
 
 /** What only a person does, or a system: the tests of the provider ask for it. */
 const BY_HAND: Record<string, (body: any) => Promise<unknown>> = {
@@ -47,6 +49,11 @@ const BY_HAND: Record<string, (body: any) => Promise<unknown>> = {
   },
   async trouble(next: Partial<typeof trouble>) {
     Object.assign(trouble, next)
+  },
+  async meanwhile(next: typeof meanwhile) {
+    const left = meanwhile.length
+    meanwhile = next
+    return { left }
   },
   async make({ kind, value }: { kind: SettingsKind; value: Record<string, unknown> }) {
     return { id: (await create(await everything(), kind, value)).id }
@@ -84,6 +91,13 @@ function serve() {
       }
       // one minute has room for some hundred requests, and the tests send thousands
       w.clock.now += 10_000
+      const faster = request.method === 'PATCH' ? meanwhile.findIndex(({ kind }) => pathname.includes(`/config/${kind}/`)) : -1
+      if (faster >= 0) {
+        const [{ value }] = meanwhile.splice(faster, 1) as [(typeof meanwhile)[number]]
+        const headers = { authorization: request.headers.get('authorization')!, 'content-type': 'application/json', 'if-match': '*' }
+        const done = await app.fetch(`http://api.test${pathname}`, { method: 'PATCH', headers, body: JSON.stringify({ value }) })
+        if (!done.ok) return new Response(`nobody was faster: ${await done.text()}`, { status: 500 })
+      }
       const answer = await app.fetch(`http://api.test${pathname}${search}`, { method: request.method, headers: Object.fromEntries(request.headers), ...(body && { body }) })
       if (trouble.lost > 0 && request.method !== 'GET') {
         trouble.lost--

@@ -4,7 +4,7 @@
  * The readers of `@nexgile/agent-ontology/from-sql` say much more about each table and ask much more for it, which is right for the few tables of an area
  * and not for the thousands of a warehouse. Here a few questions tell of all of them.
  */
-import { asList, asText, columnListsIn, type DatabaseReader, DOCUMENT_ENGINES, type SqlConnection, SqlFailed, type TableListing, type TableName, tableKey } from '@nexgile/agent-ontology/from-sql'
+import { asList, askingApp, asText, columnListsIn, type DatabaseReader, DOCUMENT_ENGINES, type SqlConnection, SqlFailed, type TableListing, type TableName, tableKey } from '@nexgile/agent-ontology/from-sql'
 import { ASKED_SYSTEMS, type AskedSystemName } from './asked-systems.ts'
 
 export interface ContentColumn {
@@ -103,7 +103,26 @@ const partsIn = (rows: readonly Row[], primary: string): KeyPart[] => rows.flatM
   return isGiven(row.to_table) && isGiven(row.to_schema) && isGiven(row.to_name) ? [{ ...part, to: { table: { schema: String(row.to_schema), name: String(row.to_table) }, column: String(row.to_name) } }] : []
 })
 
+/** A system that is no database describes many of its objects in one answer, with the keys of each. What the account may not read, it does not name. */
+const OF_APPS: Asks = {
+  atOnce: 40,
+  place: async (connection) => ({ ...(await connection.service!.place()), database: null }),
+  async tell(connection, tables) {
+    const { tables: described } = await askingApp(connection)('/described', { tables: tables.map(({ schema, name }) => ({ schema, name })) })
+    return {
+      columns: described.flatMap(({ schema, name, columns }) => columns.map((one) => column({ schema, table: name, name: one.name, about: one.comment }, one.type))),
+      definitions: new Map(),
+      keys: described.flatMap(({ schema, name, primaryKey, foreignKeys }): KeyPart[] => [
+        ...(primaryKey ?? []).map((own) => ({ table: { schema, name }, key: '', column: own, isPrimary: true })),
+        ...foreignKeys.flatMap(({ name: key, columns, to, toColumns }) => columns.map((own, at) => ({ table: { schema, name }, key: key ?? own, column: own, isPrimary: false, to: { table: to, column: toColumns[at]! } }))),
+      ]),
+    }
+  },
+}
+
 const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
+  salesforce: OF_APPS, sap: OF_APPS, servicenow: OF_APPS, dynamics: OF_APPS,
+
   postgresql: {
     atOnce: 500,
     place: placeOf('select current_schema()::text as usual'),

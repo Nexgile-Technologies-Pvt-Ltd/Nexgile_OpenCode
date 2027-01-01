@@ -626,6 +626,21 @@ happens then.
 - **How to see that it works**: `message_rules_service_away` in the platform's log says that a checking service of an organisation did not answer (with
   the ids of the organisation and the rule, never an address or a text), `message_rules_no_model` that no model could be asked for a subject.
 
+### cloud.plugin_rules
+
+Not a kill switch: the rollout of the rules for plugins (CTL-14, [the guide](../cloud/plugin-rules.md)), off by default. While it is on for an organisation, whoever may
+manage its rules says which plugins may be used in its work, gives plugins to everybody, and takes over new versions after reading what they change.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.plugin_rules --enabled true --allow-org <slug> …`. Nothing changes for anybody until somebody there
+  says something: the rule is "all" and the list is empty.
+- **Turn it off when** plugins that are allowed do not load, or workspaces fetch the same one again and again. `bun run admin flags kill cloud.plugin_rules …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page and of the desktop app, and with its next heartbeat (30 seconds) a running workspace goes back to using
+  every plugin as it lies, **also those that were forbidden**, and no longer has the ones that the organisation gave. So tell the organisation first. The list, its versions
+  and their files stay stored.
+- **How to see that it works**: `org_plugins.runner_bundle` in the platform's log says that a workspace fetched a plugin, `org_plugins.trouble` that one could not use it as
+  it was taken over (with what was wrong), `org_plugins.due` how many places were looked at.
+
 ### cloud.org_sign_ins
 
 Not a kill switch: the rollout of sign-ins of the browser that hold for the whole organisation (SHW-9, [the guide](../cloud/browser-sign-ins.md)), off by default.
@@ -3567,7 +3582,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
 - **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.`,
   `studio.locks.` or `studio.units.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md),
   [units](../agents/units.md)), and making a project
-  that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
+  that only some people see. The routes of groups (`studio.groups.`) stay open while one of the parts of Cowork that name groups is on ([groups](../cloud/groups.md)).
+  Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
   as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. The
   members are a list of names and roles ([what each one uses](../agents/members.md), `orgs.people.*`), and no day on which somebody was here is written down. **Rests**: locks hold nothing while you have it off, because
@@ -3897,6 +3913,20 @@ does not need `cloud.previews`.
   extensions stay, and are there when it is back.
 - **`cloud.terminal` off** ends the editors too, because one can start programs in them.
 
+### cloud.tunnels
+
+Off by default until the owner turns it on (`set cloud.tunnels --enabled true`, or `--allow-org <slug>` for some organisations). People sign their program in with a code, which needs
+`cloud.terminal_program` too. The guide: [SSH into a workspace](../cloud/ssh.md).
+
+- **When**: a hole in OpenSSH, in the line or in the ticket becomes known; somebody has a shell who should not; or the lines take the memory or the network of platform-api (`tunnel_lines_open`,
+  `tunnel_bytes_total`).
+- **Command and back on**: `set cloud.tunnels --enabled false`, or `set cloud.tunnels --deny-org <slug>` for one organisation, then `set cloud.tunnels --enabled true`. It counts at the next
+  flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every open connection ends within 15 seconds ("An administrator switched SSH into workspaces off"), and what runs in those shells ends too. `nexgile cloud ssh` and `forward` say the
+  same. The setting **SSH access** and **VS Code on your computer** are gone.
+- **What keeps working**: the workspaces, the terminal of the app, the editor in the browser, previews. Saved files stay. A job in tmux is gone.
+- **`cloud.terminal` off** ends these shells too.
+
 ### cloud.page_edits
 
 Off by default until the owner turns it on (`set cloud.page_edits --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
@@ -3968,14 +3998,17 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well where
 `cloud.ai` is, and its questions need `cloud.data_agent` too.
 
-- **When**: the [company map](../cloud/company-map-graph.md) or its line [Ask](../cloud/company-map-ask.md) shows somebody what they may not see, a draft counts as an answer, its numbers are wrong, it costs more than it
-  should, or its lists make the database slow.
+- **When**: the [company map](../cloud/company-map.md) or its [graph](../cloud/company-map-graph.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, its numbers
+  are wrong, a [question](../cloud/company-map-ask.md) costs more than it should, its lists make the database slow, or
+  a [match of two lists](../agents/matching.md) (the jobs `company_map.match_due` and `company_map.match`) asks a source too often or takes the memory of the machine.
 - **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
   `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
-  moment ends by itself, within two and a half minutes. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
+  moment ends by itself, within two and a half minutes. No further match is made, and pairs that are kept stay, encrypted. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
   always.
+- **What stays closed**: a rule about [who sees which rows](../cloud/data-rows.md) of a database holds with the switch off too, in every chat, page and automation, and can still be changed.
+  Turning the switch off gives nobody more rows.
 
 ### cloud.pull_request_page
 

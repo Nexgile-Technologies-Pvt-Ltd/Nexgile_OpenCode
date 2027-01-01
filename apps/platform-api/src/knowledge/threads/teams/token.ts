@@ -69,7 +69,7 @@ export class BotKeys {
   }
 
   private async json(address: string): Promise<object> {
-    const res = await safeFetch(address, { ...this.rules, headers: { accept: 'application/json' }, timeoutMs: FETCH_MS, maxBytes: 1024 * 1024, allowHost: (host) => host === BOT_LOGIN_HOST })
+    const res = await safeFetch(address, { out: 'chat', ...this.rules, headers: { accept: 'application/json' }, timeoutMs: FETCH_MS, maxBytes: 1024 * 1024, allowHost: (host) => host === BOT_LOGIN_HOST })
     const value: unknown = res.status === 200 ? res.json() : null
     if (!value || typeof value !== 'object') throw new KeysUnread()
     return value

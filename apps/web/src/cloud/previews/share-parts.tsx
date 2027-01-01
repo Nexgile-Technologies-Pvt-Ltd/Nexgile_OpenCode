@@ -1,10 +1,10 @@
 /** Parts of a card that opens something of a workspace to others: an app that runs (SHW-2) and a published creation (SHW-3). */
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
-import { PersonToList, type PeopleLoad } from '../../specs/components/PersonPicker'
-import { loadOrgPeople } from '../../specs/org-people'
+import { PersonToList } from '../../specs/components/PersonPicker'
+import { useOrgPeople } from '../../specs/hooks/useOrgPeople'
 import type { SharePlace } from './ShareCard'
 
 export function Switch({ id, label, hint, isOn, isBusy, name, onChange }: { id: string; label: string; hint: string; isOn: boolean; isBusy: boolean; name: string; onChange(isOn: boolean): void }) {
@@ -22,12 +22,7 @@ export function Switch({ id, label, hint, isOn, isBusy, name, onChange }: { id: 
 /** Who is named, and somebody more. `isPending`: they count once the first one is there. */
 export function NamedPeople({ place, people, isBusy, isPending = false, onAdd, onRemove }: { place: Pick<SharePlace, 'client' | 'orgId' | 'userId'>; people: ReadonlyArray<{ userId: string; displayName: string | null }>; isBusy: boolean; isPending?: boolean; onAdd(person: { userId: string; displayName: string | null }): void; onRemove(userId: string): void }) {
   const { t } = useTranslation()
-  const [load, setLoad] = useState<PeopleLoad>({ status: 'loading' })
-  useEffect(() => {
-    let isOver = false
-    loadOrgPeople(place.client, place.orgId).then((value) => { if (!isOver) setLoad({ status: 'ready', value }) }, (error: unknown) => { if (!isOver) setLoad({ status: 'error', error }) })
-    return () => { isOver = true }
-  }, [place.client, place.orgId])
+  const load = useOrgPeople(place.client, place.orgId)
   const exclude = useMemo(() => new Set([...people.map(({ userId }) => userId), ...(place.userId ? [place.userId] : [])]), [people, place.userId])
   return (
     <div className="flex min-w-0 flex-col gap-2" data-share-people="">

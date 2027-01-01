@@ -12,9 +12,11 @@ import { systemOfDatabase } from '../relay/systems/store.ts'
 import type { LineRules } from './line.ts'
 import { relayedOf } from './relayed.ts'
 import { type OpenPlace, DataSessions } from './sessions.ts'
+import { type OwnAccount, OWN_ACCOUNT_LABEL, secretOfAccount } from './own-accounts.ts'
 import { type ConnectionRow, secretOfConnection } from './store.ts'
 
 export const DATA_FLAG = 'cloud.data_agent'
+export const MAP_FLAG = 'cloud.company_map'
 /** What binds a stored secret to its column (modules/keys/sealed-columns.ts). */
 export const SECRET_LABEL = 'data-connection'
 
@@ -29,6 +31,8 @@ export interface DataEnv {
   rules: LineRules
   sessions: DataSessions
   isOn: (orgId: string) => boolean
+  /** ACR-5: whose rows a question gets can be chosen (`cloud.company_map`). What was chosen holds whatever this says. */
+  mapIsOn: (orgId: string) => boolean
   /** WIS-5: where an answer that is asked by the clock goes. */
   notifier: Pick<Notifier, 'notify'>
   chatsOn: (orgId: string) => boolean
@@ -48,7 +52,7 @@ export function dataEnv(deps: AppDeps): DataEnv {
     db: deps.db, now: deps.now, log: deps.logger, queue: createJobQueue(deps.db), audit: deps.auditSink, rules, 
     sessions: new DataSessions(rules, deps.now, (database, to, signal) => deps.relays.systems.tunnels.dial(database, to, signal)),
     encryptForOrg: (tx, of, text) => deps.keys.encryptForOrg(tx, of, text), decryptForOrg: (tx, of, value) => deps.keys.decryptForOrg(tx, of, value),
-    isOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), seenEveryMs: 10_000,
+    isOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), mapIsOn: (orgId) => deps.flags.isEnabled(MAP_FLAG, { orgId }), seenEveryMs: 10_000,
     notifier: deps.notifier, chatsOn: (orgId) => chatProgramsOn(deps, orgId), publicUrl: deps.config.publicUrl,
   }
   envs.set(deps, env)
@@ -59,7 +63,7 @@ export function dataEnv(deps: AppDeps): DataEnv {
 /** A connection as the sessions take it. The secret is read when somebody signs in, and only that of this place. */
 export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, { id, system, way, settings, placeVersion, limits, relaySystemId }: Pick<ConnectionRow, 'id' | 'system' | 'way' | 'settings' | 'placeVersion' | 'limits' | 'relaySystemId'>): OpenPlace {
   return {
-    orgId, id, place: { system, way, settings }, placeVersion, limits,
+    orgId, id, place: { system, way, settings }, placeVersion: String(placeVersion), limits, personId: null,
     secret: () => env.db.withOrg(orgId, async (tx: OrgTx) => {
       const value = await secretOfConnection(tx, id, placeVersion)
       return value === null ? '' : new TextDecoder().decode(await env.decryptForOrg(tx, { label: SECRET_LABEL, id }, unpackEncrypted(value)))
@@ -69,5 +73,17 @@ export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: str
       if (!found?.isOpen) throw new SqlFailure('not_sent', 'not_reachable', refusals.notChosen(String(settings.host)).note, false)
       return relayedOf(found)
     },
+  }
+}
+
+/** The same place with the account of one person (ACR-5). */
+export function openWithOwn(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, row: Parameters<typeof openPlace>[2], { id, userId, account }: OwnAccount): OpenPlace {
+  const open = openPlace(env, orgId, row)
+  return {
+    ...open, personId: userId, placeVersion: `${open.placeVersion}/${id}`, place: { ...open.place, settings: { ...open.place.settings, user: account } },
+    secret: () => env.db.withOrg(orgId, async (tx: OrgTx) => {
+      const value = await secretOfAccount(tx, id)
+      return value === null ? '' : new TextDecoder().decode(await env.decryptForOrg(tx, { label: OWN_ACCOUNT_LABEL, id }, unpackEncrypted(value)))
+    }, { name: 'data.own_secret' }),
   }
 }

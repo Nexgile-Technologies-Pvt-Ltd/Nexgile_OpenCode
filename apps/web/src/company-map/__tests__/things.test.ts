@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { MapThingSchema } from '@nexgile/agent-spec/schema'
 import { fieldsIn, nameInThing, objectsOfThing, type Content } from '../read'
-import { sharedFields, withoutPart, withPart } from '../write/ThingFields'
+import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
+import { sharedFields } from '../write/ThingFields'
 
 const ACCOUNT = { title: 'Account', key: ['account_no'], fields: { account_no: { type: 'string', title: 'Number' }, account_name: { type: 'string', title: 'Name' }, country: { type: 'string', title: 'Country' } } }
 const DEBTOR = { title: 'Debtor', key: ['no'], fields: { no: { type: 'string' }, name: { type: 'string', title: 'Name in the ERP' }, country: { type: 'string', title: 'Land' }, limit: { type: 'string', title: 'Credit limit' } } }
@@ -30,9 +31,9 @@ describe('a part', () => {
   })
 
   test('takes what was said about it along when it goes', () => {
-    expect(withoutPart(CUSTOMER, 'crm')).toEqual({ in: { erp: CUSTOMER.in.erp }, leads: { country: 'erp' } })
-    expect(withoutPart(CUSTOMER, 'erp')).toEqual({ in: { crm: CUSTOMER.in.crm }, leading: 'crm', leads: { name: 'crm' } })
-    expect(withoutPart({ in: { crm: CUSTOMER.in.crm }, leads: { name: 'crm' } }, 'crm')).toEqual({ in: {} })
+    expect(withoutParts(CUSTOMER, ['crm'])).toEqual({ in: { erp: CUSTOMER.in.erp }, leads: { country: 'erp' } })
+    expect(withoutParts(CUSTOMER, ['erp'])).toEqual({ in: { crm: CUSTOMER.in.crm }, leading: 'crm', leads: { name: 'crm' } })
+    expect(withoutParts({ in: { crm: CUSTOMER.in.crm }, leads: { name: 'crm' } }, ['crm'])).toEqual({ in: {} })
   })
 })
 

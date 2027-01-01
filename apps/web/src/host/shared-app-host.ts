@@ -62,6 +62,8 @@ export interface SharedAppHostExtras {
   browserSignIns?: AppHost['browserSignIns']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
   webEditor?: AppHost['webEditor']
+  /** CLI-4: the editor on the person's own computer (`cloud/tunnels/`). */
+  computerEditor?: AppHost['computerEditor']
   /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
@@ -105,6 +107,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.computer ? { computer: extras.computer } : {}),
     ...(extras.browserSignIns ? { browserSignIns: extras.browserSignIns } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(extras.computerEditor ? { computerEditor: extras.computerEditor } : {}),
     ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),

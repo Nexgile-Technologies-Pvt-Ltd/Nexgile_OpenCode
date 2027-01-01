@@ -12,9 +12,11 @@
 import type { Field, MatchRow, RowsForMatch } from '@nexgile/data-across/match'
 import { FIELDS } from '@nexgile/data-across/match'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask, estimate } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { WRITING } from '../../data-connections/statement/systems.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -74,14 +76,28 @@ const MOST_LETTERS = 1_000
 /** Several phones and several addresses are read one by one. Parts of a name or a street are one text. */
 const SEVERAL: ReadonlySet<Field> = new Set(['phone', 'mail'])
 
+/** The table that the map means. Of two with its name, the one in the schema where the connection is at home. */
+export async function tableOf(tx: OrgTx, row: store.ConnectionRow, { table }: Pick<ListOf, 'table'>) {
+  const tables = await store.tablesCalled(tx, row.id, table, 2, { orNotSet: true })
+  return (tables.length === 2 ? tables.find(({ schema }) => schema === row.cataloguePlace?.schema) : tables[0]) ?? null
+}
+/** What keeps somebody from a list as a whole. `some_rows`: they may ask it, and get only some of its rows (ACR-5). Null: nothing. `table` null: whatever was read there. */
+export async function closedFor(tx: OrgTx, reader: Reader, { connectionId, table }: { connectionId: string; table: string | null }): Promise<'no_source' | 'some_rows' | null> {
+  const row = await store.connectionFor(tx, connectionId, reader)
+  if (!row) return 'no_source'
+  if (row.rowRules.by === 'everyone') return null
+  const named = table === null ? null : await tableOf(tx, row, { table })
+  // one that is not there or not open is told by whoever reads it
+  return table !== null && named === null ? null : seesWhole(row.rowRules, named, reader) ? null : 'some_rows'
+}
+
 /** Looks whether the map still fits what the source shows, before anything is asked. Throws `NoMatch`. */
 export async function openList(env: DataEnv, reader: Reader, list: ListOf): Promise<OpenList> {
-  const { row, tables } = await env.db.withOrg(reader.orgId, async (tx) => {
+  const { row, table } = await env.db.withOrg(reader.orgId, async (tx) => {
     const row = await store.connectionFor(tx, list.connectionId, reader)
-    return { row, tables: row ? await store.tablesCalled(tx, row.id, list.table, 2) : [] }
+    return { row, table: row && (await tableOf(tx, row, list)) }
   }, { name: 'company_map.match_table' })
   if (!row) throw new NoMatch('no_source', { list: list.title })
-  const table = tables.length === 2 ? tables.find(({ schema }) => schema === row.cataloguePlace?.schema) : tables[0]
   if (!table) throw new NoMatch('no_table', { list: list.title, table: list.table })
   if (list.key.length === 0) throw new NoMatch('no_key', { list: list.title })
 
@@ -181,7 +197,7 @@ export async function fitsIntoLimits(env: DataEnv, reader: Reader, open: OpenLis
   const questions = Math.ceil(rows / Math.max(1, open.portion - 1))
   if (questions <= 1) return
   if (questions > MOST_QUESTIONS) throw new NoMatch('portions', { list: open.list.title, questions, most: MOST_QUESTIONS, rows: open.portion })
-  const { statedBytes } = await estimate(env, { ...reader, connectionId: open.list.connectionId, statement: portionOf(open, 0, open.portion, null) }, signal)
+  const { statedBytes } = await estimate(env, { ...reader, connectionId: open.list.connectionId, workspaceId: null, sessionId: null, statement: portionOf(open, 0, open.portion, null) }, signal)
   if (statedBytes === null) return
   const today = await env.db.withOrg(reader.orgId, (tx) => store.readToday(tx, [open.list.connectionId], reader.userId, new Date(env.now())), { name: 'company_map.match_day' })
   const left = Math.max(0, open.dayBytes - (today.get(open.list.connectionId)?.bytes ?? 0))

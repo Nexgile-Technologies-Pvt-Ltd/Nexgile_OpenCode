@@ -56,6 +56,9 @@ test('a person approves beside the words, ends a contradiction, joins two names 
   await expect(waits.locator('[data-fact="contract/valve"]')).toContainText('until 2027')
   await expect(waits.locator('[data-fact="contract/hose"] [data-not-there]')).toBeVisible()
   await expect(waits.locator('[data-fact="contract/hose"] [data-approve]')).toHaveCount(0)
+  // one button as the other: each says to which fact it belongs
+  await expect(waits.locator('[data-fact="contract/valve"] [data-approve]')).toHaveAccessibleDescription(/Valve/)
+  await expect(waits.locator('[data-fact="contract/hose"] [data-take-out]')).toHaveAccessibleDescription(/Hose/)
   await waits.locator('[data-fact="contract/valve"] [data-approve]').click()
   await expect(page.locator('[data-facts="4"]')).toBeVisible()
   await waits.locator('[data-take-out]').click()
@@ -63,6 +66,7 @@ test('a person approves beside the words, ends a contradiction, joins two names 
 
   const contradiction = page.locator('[data-contradictions="1"]')
   await expect(contradiction).toContainText('Lyon')
+  await expect(contradiction.locator('li', { hasText: 'Lyon' }).last().locator('[data-take-out]')).toHaveAccessibleDescription(/Lyon/)
   await contradiction.locator('li', { hasText: 'Lyon' }).last().locator('[data-take-out]').click()
   await expect(contradiction).toHaveCount(0)
 

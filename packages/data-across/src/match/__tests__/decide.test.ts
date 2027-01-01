@@ -126,3 +126,21 @@ test('the same lists give the same pairs, whatever order they come in', () => {
   const pairsOf = (lefts: MatchRow[], rights: MatchRow[]) => decide(lefts.map(cleanRecord), rights.map(cleanRecord)).pairs.filter((pair) => pair.others === 0).map((pair) => `${lefts[pair.left]![0]} ${rights[pair.right]![0]} ${pair.result}`).sort()
   expect(pairsOf(left.toReversed(), right.toReversed())).toEqual(pairsOf(left, right))
 })
+
+describe('numbers that both sides have', () => {
+  const firm = (at: number, number: string | null): MatchRow => [`${at}`, `Firma ${['Aldo', 'Birk', 'Cordes', 'Dahl'][at % 4]}${at * 17} GmbH`, `Kaiweg ${at}`, `${24_000 + at}`, 'Kiel', 'DE', `+49 431 ${300_000 + at * 13}`, `info@firma${at * 17}.test`, null, number]
+  const firms = (numberOf: (at: number) => string | null) => Array.from({ length: 300 }, (_, at) => cleanRecord(firm(at, numberOf(at))))
+  const inCrm = firms((at) => `C-${String(4_000 + at).padStart(6, '0')}`)
+  const resultsOf = (numberOf: (at: number) => string | null) => { const found = decide(firms(numberOf), inCrm).pairs; expect(found.every(({ left, right }) => left === right)).toBe(true); return found.map(({ result }) => result) }
+
+  test('in other ways of writing are one number', () => {
+    expect(new Set(resultsOf((at) => [`c${4_000 + at}`, `${4_000 + at}`, `C ${4_000 + at}`, `0000${4_000 + at}`][at % 4]!))).toEqual(new Set(['same']))
+  })
+  test('that is another one in one pair, a person looks at that pair', () => {
+    const results = resultsOf((at) => (at === 7 ? 'C-009999' : `C-${4_000 + at}`))
+    expect(results.flatMap((result, at) => (result === 'look' ? [at] : []))).toEqual([7])
+  })
+  test('of two kinds, such as a customer number and one for taxes, say nothing, and nobody has to look at every pair', () => {
+    expect(new Set(resultsOf((at) => `DE${811_000_000 + at * 31}`))).toEqual(new Set(['same']))
+  })
+})

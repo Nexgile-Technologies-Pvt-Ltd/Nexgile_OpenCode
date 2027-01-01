@@ -45,7 +45,7 @@ import { feedbackItemPath, feedbackPath, themePath, themesPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { ForgetSender } from './ForgetSender'
-import { findItemByKey } from './lookups'
+import { changeItem, findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { FeedbackFiles } from './FeedbackFiles'
@@ -400,7 +400,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     setProblem(null)
     setConflict(false)
     try {
-      const answer = await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...body, updatedAt: item.updatedAt } })
+      const answer = await changeItem(client, org.orgId, item, body)
       order.changed()
       setLoad({ status: 'ready', item: answer.item })
       if (body.duplicateOf) keepUnsent(unsentDuplicate(item.id), null)

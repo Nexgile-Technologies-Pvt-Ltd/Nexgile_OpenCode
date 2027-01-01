@@ -333,6 +333,8 @@ function createComponents(
       )
     },
     img: ({ src, alt, title, width, height }: MarkdownPictureProps) => <MarkdownPicture src={src} alt={alt} title={title} width={width} height={height} />,
+    // `<picture><source srcset>`: the browser would fetch it past the question of `img`, which is drawn instead
+    source: () => null,
     // A spec task's "optional" / "queued" / "in progress" label (remarkSpecTaskMarkers).
     [SPEC_TASK_TAG_ELEMENT]: (props: Record<string, unknown>) => {
       const kind = props[SPEC_TASK_TAG_ATTRIBUTE]

@@ -1,6 +1,8 @@
 /** What is known of two and more sources together: the rules by which their keys meet (ONE-2, #2442), and which of their tables hold the same things (ONE-1, #2441). */
+export * from './drafts.ts'
 export * from './find-rule.ts'
 export * from './keys.ts'
+export * from './link-between.ts'
 export * from './meet.ts'
 export * from './propose.ts'
 export * from './rule.ts'
@@ -12,3 +14,4 @@ export { FEW_KEYS, FITS, type KeySide, type RawKey } from './tried.ts'
 export { LEAST_SURE, WITH_A_WARNING, type Against, type For, type Judged } from './judge.ts'
 export type { LinkEnd, LinkProposal } from './links-across.ts'
 export type { NotLooked, Source } from './profile.ts'
+export * from './with-model.ts'

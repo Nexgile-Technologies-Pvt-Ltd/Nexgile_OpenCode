@@ -36,6 +36,7 @@ import { ACCESS_FLAG, accessProblem, ROLE } from './access-words'
 import { AccessStore, readParts } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
+import { useWordsInAddress } from '../find-in-address'
 
 const REFRESH_MS = 15_000
 
@@ -101,8 +102,8 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
   const id = useId()
   const [words, setWords] = useTypedSearch(asked, onSearch)
   return (
-    <div role="search" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+    <div role="search" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <label id={`${id}-what`} htmlFor={id} className="text-label-sm font-medium">{label}</label>
       <input id={id} type="search" dir="auto" maxLength={L.query} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
     </div>
   )
@@ -113,7 +114,7 @@ const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => pr
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('project')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.shut', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
   const [wanted, setWanted] = useState<StudioShutProject | null>(null)
@@ -188,7 +189,7 @@ export function GroupDialog({ group, of, busy, error, onSend, onClose }: { group
 function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('group')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.list', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, groupsOf, q)
   usePeriodicRefresh(() => void again(), REFRESH_MS)
@@ -246,7 +247,7 @@ const FEW_PEOPLE = 8
 function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
   const total = value?.first.total ?? 0

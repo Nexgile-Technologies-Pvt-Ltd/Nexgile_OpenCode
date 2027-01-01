@@ -15,10 +15,12 @@ import { ShellLink } from '../../shell/ShellLink'
 import { focusMenuButton, menuRow, SpecMenu } from '../../specs/components/SpecMenu'
 import { comparisonPath } from '../changes/comparison'
 import { LINK, SaidHere } from '../changes/parts'
+import { useFindInAddress } from '../find-in-address'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { bringPath } from '../promotions/words'
 import type { BranchAction } from './dialogs'
@@ -93,13 +95,14 @@ function Deleted({ client, params, deleted, mayChange, onDone }: Pick<BranchesPr
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: string; error: unknown } | null>(null)
   const press = usePress(problemOf)
+  const once = useOnce()
   const bringBack = async ({ id, name }: StudioBranch) => {
     if (busy !== null) return
     const now = press()
     setBusy(id)
     setFailed(null)
     try {
-      await client.call('studio.branches.bringBack', { params: { ...params, branchId: id } })
+      await once(id, (idempotencyKey) => client.call('studio.branches.bringBack', { params: { ...params, branchId: id } }, { idempotencyKey }))
       onDone(t('studio.branches.done.back', { name }))
     } catch (error) {
       setFailed({ id, error })
@@ -136,7 +139,7 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
   const main = branches[0]!
   const here = branches.find((branch) => branch.id === params.projectId) ?? main
   const into = list.next ? branches.find((branch) => branch.id === list.next) : here.isMain ? branches.find((branch) => branch.id !== here.id) : main
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('branch')
   const [most, setMost] = useState(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const found = useMemo(() => (words.trim() === '' ? branches : branches.filter(({ name }) => holdsWords(words, name))), [branches, words])

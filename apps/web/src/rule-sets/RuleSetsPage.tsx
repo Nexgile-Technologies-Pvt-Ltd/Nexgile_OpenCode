@@ -1,7 +1,8 @@
 /**
  * Settings > **Rule sets** (CTL-6, docs/cloud/rule-sets.md), behind `cloud.rule_sets`, for whoever manages sets of rules: what each says that differs from
  * the organisation, who has it, two of them side by side, and what holds for one person at one place. What others do meanwhile shows within half a minute.
- * With `cloud.message_rules` also what is looked for before a message goes to a model, which can hold with one set alone (CTL-13).
+ * With `cloud.message_rules` also what is looked for before a message goes to a model, which can hold with one set alone (CTL-13), and with
+ * `cloud.plugin_rules` which plugins may be used (CTL-14).
  */
 import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +19,7 @@ import { SettingsColumn, SettingsPageHeading } from '../settings/components/Sett
 import { useLoaded } from '../settings/components/use-loaded'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { RULE_ASKED, useMessageRules } from '../settings/pages/message-rules/use-message-rules'
+import { usePluginRules } from '../settings/pages/plugins/use-plugins'
 import { settingsPath } from '../settings/registry'
 import { apart } from '../shell/display'
 import { useSetFlag } from '../shell/flags'
@@ -26,13 +28,15 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { CompareDialog } from './CompareDialog'
 import { HereCard } from './HereCard'
-import { matches, MESSAGE_RULES_FLAG, readyLeft, READY_WORDS, RULE_SETS_FLAG, ruleSetProblem } from './model'
+import { matches, MESSAGE_RULES_FLAG, PLUGIN_RULES_FLAG, readyLeft, READY_WORDS, RULE_SETS_FLAG, ruleSetProblem } from './model'
 import { PlacesDialog } from './PlacesDialog'
 import { CARD, placeChips, SetCard, useWords } from './SetCard'
 import { SetDialog } from './SetDialog'
 
 const MessageRules = lazyCode(() => import('../settings/pages/message-rules/RulesCard').then(({ RulesCard }) => ({ default: RulesCard })))
 const TryMessage = lazyCode(() => import('../settings/pages/message-rules/TryCard').then(({ TryCard }) => ({ default: TryCard })))
+
+const Plugins = lazyCode(() => import('../settings/pages/plugins/PluginsCard').then(({ PluginsCard }) => ({ default: PluginsCard })))
 
 const REFRESH_MS = 30_000
 /** Below this many sets a search is no help. */
@@ -73,11 +77,13 @@ function Loaded() {
   const list = state.status === 'ready' ? state.data : null
   const messages = useMessageRules(org.orgId, useSetFlag(MESSAGE_RULES_FLAG, org.orgId))
   const messagesPage = settingsPath(org.slug, 'message-rules')
+  const plugins = usePluginRules(org.orgId, useSetFlag(PLUGIN_RULES_FLAG, org.orgId))
   const isFull = list !== null && list.items.length >= list.limit
   const shown = list?.items.filter((set) => matches(set, search)) ?? []
   const again = () => {
     refresh()
     messages.refresh()
+    plugins.refresh()
     setRound((n) => n + 1)
   }
 
@@ -136,6 +142,8 @@ function Loaded() {
             <div className="flex min-w-0 flex-col gap-4">
               <HereCard orgId={org.orgId} words={words} says={list.organization} isPersonal={org.personal} readAgain={round} />
               {messages.list && <Suspense fallback={null}><TryMessage orgId={org.orgId} sets={messages.list.sets} rulesAre={messages.rulesAre} /></Suspense>}
+              {plugins.state.status === 'error' && <LoadFailed error={plugins.state.error} onRetry={plugins.reload} name="plugins" />}
+              {plugins.rules && <Suspense fallback={<SettingsLoading />}><Plugins isShort orgId={org.orgId} orgSlug={org.slug} rules={plugins.rules} here={plugins} wholeHref={settingsPath(org.slug, 'plugins')} /></Suspense>}
             </div>
           </div>
         </div>
@@ -158,7 +166,7 @@ function Loaded() {
         />
       )}
       {open?.kind === 'places' && <PlacesDialog orgId={org.orgId} set={open.set} words={words} isPersonal={org.personal} onChanged={again} onClose={() => setOpen(null)} />}
-      {list && open?.kind === 'compare' && <CompareDialog list={list} set={open.set} words={words} onClose={() => setOpen(null)} />}
+      {list && open?.kind === 'compare' && <CompareDialog orgId={org.orgId} list={list} set={open.set} words={words} onClose={() => setOpen(null)} />}
       {open?.kind === 'delete' && <DeleteDialog orgId={org.orgId} set={list?.items.find(({ id }) => id === open.set.id) ?? open.set} places={placeChips(open.set, words).map(({ text }) => text)} messageRules={messages.list?.items.flatMap(({ name, set }) => (set?.id === open.set.id ? name : [])) ?? []} onClose={() => setOpen(null)} onReadAgain={refresh} onDone={() => done(t('web.settings.ruleSets.delete.done', { name: apart(open.set.name) }), true)} />}
     </SettingsColumn>
   )

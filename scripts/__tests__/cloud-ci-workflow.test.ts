@@ -151,6 +151,9 @@ describe('cloud-ci.yml', () => {
   test("web-e2e: calls WEB-11's workflow, which can be called and needs no more than this workflow grants", () => {
     expect(workflow.jobs['web-e2e']).toEqual({ uses: './.github/workflows/web-e2e.yml' })
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
+    // once for each change: a trigger of its own beside this workflow's would run all its jobs twice
+    expect(Object.keys((yaml.load(calledText) as { on: object }).on).sort()).toEqual(['workflow_call', 'workflow_dispatch'])
+    expect(workflow.on.pull_request.paths).toContain('.github/workflows/web-e2e.yml')
     const called = yaml.load(calledText) as { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> }
     expect(Object.keys(called.on)).toContain('workflow_call')
     // A called workflow can only narrow the caller's permissions, and receives no secret but GITHUB_TOKEN unless

@@ -908,6 +908,9 @@ export interface ElectronAPI {
   updatePlugin(workspaceId: string, name: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
   /** Accept the security scan of a plugin the agent registered and turn it on (#66) */
   approvePluginReview(workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin>
+  /** What the organisation allows of plugins, and its list; null where nobody says anything (CTL-14) */
+  listOrganizationPlugins(workspaceId: string): Promise<import('@nexgile/shared/plugins/types').OrganizationPlugins | null>
+  installOrganizationPlugin(workspaceId: string, name: string, options?: { overwrite?: boolean }): Promise<PluginInstallResult>
   // Catalog (#63): plugins, MCP servers and APIs from registries
   /** User or workspace mcp.json (#69): its path, created with an empty server list when missing */
   openMcpConfigFile(workspaceId: string, scope: 'user' | 'workspace' | 'project', sessionId?: string): Promise<string>
@@ -1275,6 +1278,8 @@ export interface ElectronAPI {
   signInToCloudWithCode(address?: string): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** How that sign-in stands: answers when it ends, or after a while */
   waitForCloudCode(): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
+  /** A ticket for SSH into a cloud workspace, or for one of its ports (CLI-4); the `nexgile` program asks for it */
+  openCloudTunnel(at: { orgId: string; workspaceId: string }, to: import('@nexgile/shared/cloud/types').CloudTunnelTarget): Promise<import('@nexgile/shared/cloud/types').CloudTunnel>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
   /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */

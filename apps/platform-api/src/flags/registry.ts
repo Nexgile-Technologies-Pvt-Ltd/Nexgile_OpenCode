@@ -14,8 +14,9 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, MAP_ASK_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
+import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, COMPANY_MAP_GRAPH_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VALUE_ROUTES, COMPANY_MAP_VERSION_ROUTES, MAP_ASK_ROUTES, MAP_MATCH_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, ORG_PLUGIN_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
   RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
+import { GROUP_FLAGS } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -764,6 +765,19 @@ export const FLAGS = [
     enforcedIn: 'modules/message-rules/switch.ts (messageRulesOn: the signed answer for a runner, the chat that needs no workspace, and the record), per organisation; apps/cloud-runner/src/message-rules holds the rules where the agent works; the web app through useFlag',
   },
   {
+    key: 'cloud.plugin_rules',
+    description:
+      'Rules for plugins (CTL-14): while on for an organisation, an administrator says which plugins its agents may use (all, only those of its list, or none), gives plugins to everybody or recommends them, forbids others, and takes over new versions after reading what they change. A workspace uses only a copy whose files are the ones that were taken over, and the desktop app does the same for work in repositories of the organisation. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and every plugin is used as it lies, in a running workspace from its next heartbeat on; the list and its versions stay stored.',
+    owner: OWNER,
+    needsAi: true,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2027-01-01',
+    expires: '2027-06-29',
+    gates: { routes: Object.keys(ORG_PLUGIN_ROUTES) },
+    enforcedIn: 'modules/org-plugins/switch.ts (pluginRulesOn: the signed answer for a runner, the copies that it fetches, and the daily look), per organisation; packages/shared/src/plugins/rules.ts holds the rules where plugins load; the web app through useFlag',
+  },
+  {
     key: 'cloud.settings_api',
     description:
       'The settings of an organisation through the API (CLI-10): while on for an organisation, a token with the scopes of the settings reads, makes, changes, deletes and checks its settings, one shape for all of them, and the pages say what is kept in code. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes; nothing that was set goes away, and the pages say nothing about code.',
@@ -889,6 +903,18 @@ export const FLAGS = [
     enforcedIn: 'modules/computers/service.ts (each call of a workspace, and every line of a computer every ten seconds), and the runner, through the heartbeat (apps/cloud-runner/src/computers.ts); computers.stop works whatever this says',
   },
   {
+    key: 'cloud.tunnels',
+    description:
+      "SSH into a workspace, and its ports, from a person's own computer (CLI-4): nexgile cloud ssh, forward and ssh-config, through a line of the platform, for whoever may change files and use the terminal there. Off by default; it is turned on for some organisations first.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['tunnels.open', 'tunnels.rules', 'tunnels.saveRules'] },
+    enforcedIn: 'modules/tunnels/service.ts (every line when it is opened and every three seconds), and the runner, through the heartbeat (apps/cloud-runner/src/tunnels)',
+  },
+  {
     key: 'cloud.published_creations',
     description:
       'Creations with an address (SHW-3): whoever may change files in a workspace publishes a creation, for the people of the organisation, for named people, or for everybody with the link when an administrator allows it. It is shown from a copy that the platform keeps, so no workspace has to run; the next version goes to the same address, and visitors can keep notes with it. Off by default until the owner turns it on; off, no address opens and nothing is deleted.',
@@ -934,7 +960,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow'] },
+    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow', 'data.people', 'data.putPerson', 'data.tryRows', 'data.putMyAccount', 'data.deleteMyAccount'] },
     enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked, read or asked by the clock)',
   },
   {
@@ -947,8 +973,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2027-01-01',
     expires: '2027-06-29',
-    gates: { routes: [...Object.keys(MAP_ASK_ROUTES), 'companySources.list', 'companySources.found', 'companySources.create', 'companySources.takeIn', 'companySources.apart', 'companySources.get', 'companySources.update', 'companySources.delete', 'companySources.join', 'companySources.separate', 'companySources.tables', 'companySources.table'] },
-    enforcedIn: 'the route gates above, the page of the company map in the web app and company-map/sources/jobs.ts (no database becomes a source)',
+    gates: { routes: [...Object.keys(COMPANY_MAP_ROUTES), ...Object.keys(COMPANY_MAP_VERSION_ROUTES), ...Object.keys(COMPANY_MAP_VALUE_ROUTES), ...Object.keys(COMPANY_MAP_GRAPH_ROUTES), ...Object.keys(MAP_ASK_ROUTES), ...Object.keys(MAP_MATCH_ROUTES), 'companySources.list', 'companySources.found', 'companySources.create', 'companySources.takeIn', 'companySources.apart', 'companySources.get', 'companySources.update', 'companySources.delete', 'companySources.join', 'companySources.separate', 'companySources.tables', 'companySources.table'] },
+    enforcedIn: 'the route gates above, the page of the company map in the web app, company-map/events.ts (an open page hears nothing more), company-map/sources/jobs.ts (no database becomes a source) and company-map/matches/jobs.ts (no two lists are matched, and no kept pair is made again); data-connections/rows-handlers.ts and handlers.ts (ACR-5: who sees which rows of a database can be chosen only while it is on. A rule that was chosen holds on, and whoever looks after it can change it)',
   },
   {
     key: 'cloud.repository_wiki',
@@ -3681,6 +3707,18 @@ export function routeGates(flags: readonly FlagDefinition[] = FLAGS): ReadonlyMa
   const out = new Map<string, FlagKey[]>()
   for (const f of flags) for (const r of f.gates?.routes ?? []) out.set(r, [...(out.get(r) ?? []), f.key])
   return out
+}
+
+/**
+ * Routes that answer as soon as one of these flags is on, whatever `routeGates` says. The groups of an organisation came with Studio and belong to all of it: a
+ * company that only uses Cowork makes them too (CTL-15). With none of them on, their own gates count, as for every other route.
+ */
+export const openedBy = (routeId: string): readonly FlagKey[] => (routeId.startsWith('studio.groups.') ? GROUP_FLAGS : [])
+
+/** The first of a route's gates `keys` that is off for somebody, or null when the route answers them. */
+export function switchedOff<Who>(flags: { firstDisabled(keys: readonly FlagKey[], who: Who): FlagKey | null }, routeId: string, keys: readonly FlagKey[], who: Who): FlagKey | null {
+  const off = flags.firstDisabled(keys, who)
+  return off !== null && openedBy(routeId).some((key) => flags.firstDisabled([key], who) === null) ? null : off
 }
 
 /** Route id → the flags that gate it for an API token only. */

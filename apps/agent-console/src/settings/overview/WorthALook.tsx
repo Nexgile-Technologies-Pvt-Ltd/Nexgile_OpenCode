@@ -116,7 +116,7 @@ function OneLook({ area, me, asked, look, times, known, onList, toHeading }: One
           </>
         )}
       </RowName>
-      <Cell of="why"><Pill tone={tone}>{why}</Pill></Cell>
+      <Cell of="why"><Pill tone={tone} hasName>{why}</Pill></Cell>
       <Cell of="seen">
         {seen === null || isWriting ? (
           <ReasonDialog

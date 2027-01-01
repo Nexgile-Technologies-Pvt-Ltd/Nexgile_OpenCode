@@ -76,8 +76,8 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   fewest.
 - **A job that ended just as the database went away** could not say so, and nobody took it up before its lock passed, five minutes later. Now the worker says
   it when the database answers again.
-- **Each message to a workspace that runs** queued a look after that workspace. After the database had been away, 1,900 of these looks stood in the line, and
-  the messages of threads behind them. Now only a workspace that does not run yet is looked after.
+- **Each message to a workspace that runs** queued a look after that workspace, in two places. After the database had been away, 1,900 of these looks
+  stood in the line, and the messages of threads behind them. Now only a workspace that does not run yet is looked after.
 - **Who may see a thread** was the question that the database heard most often, and it took four milliseconds because of roles that hardly any
   organisation has. Now it asks for them only where they are switched on.
 - **A start compared thousands of messages with each other.** On the first day of an installation the database plans its questions for empty tables. Three
@@ -90,6 +90,15 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   half a minute, and no connection for the people who waited. Now a few read at a time, one line says it, and nothing that came meanwhile is missed.
 - **Messages to threads stood still behind a noisy sender.** Their jobs go to the runner, which may take minutes, so they keep to half of the places of a
   worker. They also came after all others, and while an alarm sent 50 messages a second there was always another one. Now both take turns.
+- **Work that may wait for minutes at a runner** also took a place that became free while the worker was looking at the line, and then held more than its
+  half. Now the worker counts the places once more when it has the answer.
+- **A program of the jobs that is killed** cannot give back what it was doing, and its jobs kept their lock for five minutes: messages, starts and looks
+  after a workspace waited that long. Now the lock holds for one minute (`PLATFORM_JOBS_LOCK_SECONDS`) and a worker that lives renews it.
+- **A request stood in the line of the database again for each of its questions.** After an outage thousands waited, each got one answer and went to the
+  end: all of them reached their time limit, and the work that was done for them was lost. Now a request that had its turn keeps its place, so the first
+  ones are ready first.
+- **News of a runner that the full disk of the database refused** were counted as taken, and the answer of a model was missing in the chat. Now the
+  platform asks the runner for them again when the disk has room.
 - **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.
 - **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
   4 of the 6 milliseconds of the question that each page begins with.

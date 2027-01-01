@@ -28,14 +28,17 @@ export function beginOf(day: string, unit: Unit): string {
   const [year, month, date] = [at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()]
   return dayOf(new Date(unit === 'day' ? at : unit === 'week' ? Date.UTC(year, month, date - ((at.getUTCDay() + 6) % 7)) : Date.UTC(year, unit === 'year' ? 0 : unit === 'quarter' ? month - (month % 3) : month, 1)))
 }
-/** The last day of a month stays one: a month after 31 January is 28 February. */
-export function plus(day: string, count: number, unit: Unit): string {
+/** The last day of a month stays one: a month after 31 January is 28 February. Null: nobody can say it in the years from 100 to 9999. */
+export function plus(day: string, count: number, unit: Unit): string | null {
   const at = atMidnight(day)
-  if (unit === 'day' || unit === 'week') return dayOf(new Date(at.getTime() + count * (unit === 'week' ? 7 : 1) * 86_400_000))
+  if (unit === 'day' || unit === 'week') return dayIn(new Date(at.getTime() + count * (unit === 'week' ? 7 : 1) * 86_400_000))
   const months = count * { month: 1, quarter: 3, year: 12 }[unit]
   const last = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months + 1, 0))
-  return dayOf(new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), Math.min(at.getUTCDate(), last.getUTCDate()))))
+  // this language takes the year 50 for 1950
+  if (at.getUTCFullYear() < 100 || dayIn(last) === null) return null
+  return dayIn(new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), Math.min(at.getUTCDate(), last.getUTCDate()))))
 }
+const dayIn = (at: Date): string | null => { const year = at.getUTCFullYear(); return year >= 100 && year <= 9_999 ? dayOf(at) : null }
 /** What the clock of a zone shows at a moment. */
 export const shownAt = (moment: string, zone: string): string => timeForColumn(moment, 'local_moment', zone)!
 
@@ -82,7 +85,8 @@ export function constantOf(expr: Json, clock: Clock): Constant | null {
       if (!spans) return null
       const sign = op === 'Plus' ? 1 : -1
       const local = from.is === 'moment' ? shownAt(from.value, clock.zone) : String(from.value)
-      const day = spans.reduce((at, { count, unit }) => plus(at, sign * count, unit), local.slice(0, 10))
+      const day = spans.reduce<string | null>((at, { count, unit }) => (at === null ? null : plus(at, sign * count, unit)), local.slice(0, 10))
+      if (day === null) return null
       if (from.is === 'day') return { is: 'day', value: day }
       const shown = `${day}${local.slice(10)}`
       return from.is === 'clock' ? { is: 'clock', value: shown } : { is: 'moment', value: timeForColumn(shown, 'moment', clock.zone)! }

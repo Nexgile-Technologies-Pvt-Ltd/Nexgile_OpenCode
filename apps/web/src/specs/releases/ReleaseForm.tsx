@@ -11,7 +11,7 @@
  * - Create sends one `Idempotency-Key` per submission (`Submitter`), so a double press makes one release.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
@@ -19,11 +19,13 @@ import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-part
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { formatDate } from '../../format'
 import { codeOf } from '../../shell/errors'
+import { NotRead, useChoices, type Choices as ListOf } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { useLiveForm } from '../edit-version'
-import { allRepositories } from '../every-page'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { allRepositories, allSpecs } from '../every-page'
+import { sendUnlessSo } from '../hooks/already-so'
+import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
 import { branchMissing, emptyRelease, releaseBody, releaseFaults, problemAfterChange, releaseProblem, releaseValues, scopeOf, taggedCode, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
@@ -98,10 +100,14 @@ interface Choice {
   title: string
 }
 
-function Choices({ label, choices, chosen, busy, fault, none, onChange }: { label: string; choices: readonly Choice[] | null; chosen: ReadonlySet<string>; busy: boolean; fault: ReleaseFault | undefined; none: string; onChange(next: ReadonlySet<string>): void }) {
+function Choices({ label, choices: list, chosen, busy, fault, none, onChange }: { label: string; choices: ListOf<Choice>; chosen: ReadonlySet<string>; busy: boolean; fault: ReleaseFault | undefined; none: string; onChange(next: ReadonlySet<string>): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [filter, setFilter] = useState('')
+  const choices = list.items
+  // what was chosen before stays chosen, also when nobody sees it now
+  const count = <span className="text-label-sm text-foreground/70" aria-live="polite">{t('specs.releases.form.chosen', { count: chosen.size })}</span>
+  if (list.problem) return <div className="flex flex-col items-start gap-2" data-release-choices="missing">{chosen.size > 0 && count}<NotRead choices={list} /></div>
   if (choices === null) return <LoadingStatus>{t('specs.releases.form.loadingChoices')}</LoadingStatus>
   if (choices.length === 0) return <p className="text-label-sm text-foreground/70">{none}</p>
   const words = filter.trim().toLowerCase()
@@ -111,7 +117,7 @@ function Choices({ label, choices, chosen, busy, fault, none, onChange }: { labe
       <legend className="sr-only">{label}</legend>
       <div className="flex flex-wrap items-center gap-2">
         {choices.length >= FILTER_FROM && <input type="search" value={filter} disabled={busy} onChange={(event) => setFilter(event.target.value)} aria-label={t('specs.releases.form.filter')} placeholder={t('specs.releases.form.filter')} className={`${FIELD} h-8 min-w-0 flex-1`} data-release-choices-filter="" />}
-        <span className="text-label-sm text-foreground/70" aria-live="polite">{t('specs.releases.form.chosen', { count: chosen.size })}</span>
+        {count}
       </div>
       <ul className="flex max-h-52 min-w-0 flex-col gap-1 overflow-y-auto pr-1">
         {shown.map((c) => (
@@ -251,7 +257,6 @@ export interface ReleaseFormProps {
   onSaved(answer: ReleaseAnswer): void
 }
 
-type Loaded<T> = readonly T[] | null
 const valuesOf = (release: Release | undefined): ReleaseValues => (release ? releaseValues(release) : emptyRelease())
 
 export function ReleaseForm({ orgId, projectId, client, release, onStale, onClose, onSaved }: ReleaseFormProps) {
@@ -262,39 +267,34 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
   const [refused, setRefused] = useState(0)
   const [busy, setBusy] = useState<'plan' | 'freeze' | null>(null)
   const [problem, setProblem] = useState<ReleaseProblem | null>(null)
-  const [features, setFeatures] = useState<Loaded<Choice>>(null)
-  const [repositories, setRepositories] = useState<Loaded<CodeChoice>>(null)
   const [dropped, setDropped] = useState(0)
   const [check, setCheck] = useState<{ value: ReleaseCheck | null; problem: ReleaseProblem | null; checking: boolean }>({ value: null, problem: null, checking: true })
-  const specs = useProjectSpecs(orgId, projectId, client).snapshot
+  const features = useChoices<Choice>('features', useCallback(async () => {
+    const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
+    return list.items.map((d) => ({ id: d.id, title: d.title })).sort((a, b) => a.title.localeCompare(b.title))
+  }, [client, orgId, projectId]))
+  // read now and to its end: the list that other pages keep can be from an hour ago, or not further than its first hundred
+  const specs = useChoices<Choice>('specs', useCallback(async () => (await allSpecs(client, { orgId, projectId })).map((s) => ({ id: s.id, title: s.title })), [client, orgId, projectId]))
+  const code = useChoices<CodeChoice>('repositories', useCallback(async () => {
+    const items = await allRepositories(client, { orgId, projectId })
+    const imports = items.some((r) => r.provider === 'import') ? (await client.call('specs.codeImports.list', { params: { orgId, projectId } })).items : []
+    return codeChoices(items, imports)
+  }, [client, orgId, projectId]))
+  const repositories = code.items
   const open = useRef(true)
-
   useEffect(() => {
     open.current = true
-    client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } }).then(
-      (list) => open.current && setFeatures(list.items.map((d) => ({ id: d.id, title: d.title })).sort((a, b) => a.title.localeCompare(b.title))),
-      () => open.current && setFeatures([]),
-    )
-    allRepositories(client, { orgId, projectId }).then(
-      async (items) => {
-        // without the list of uploads the rest can still be chosen
-        const imports = items.some((r) => r.provider === 'import') ? await client.call('specs.codeImports.list', { params: { orgId, projectId } }).then((list) => list.items, () => []) : []
-        if (open.current) setRepositories(codeChoices(items, imports))
-      },
-      () => open.current && setRepositories([]),
-    )
     return () => {
       open.current = false
     }
-  }, [client, orgId, projectId])
+  }, [])
 
-  const specChoices = useMemo(() => (specs.status === 'ready' ? specs.items.map((s) => ({ id: s.id, title: s.title })).sort((a, b) => a.title.localeCompare(b.title)) : null), [specs.items, specs.status])
-
-  // a planned release can name a spec or a feature that was deleted since: it cannot be shown, so it is no longer chosen
+  // a planned release can name a spec or a feature that was deleted since: it cannot be shown, so it is no longer chosen.
+  // A list that could not be read says nothing of the kind: all that was chosen stays
   const pruned = useRef(!release)
   useEffect(() => {
     if (pruned.current || !release) return
-    const list = release.scope.type === 'features' ? features : release.scope.type === 'specs' ? specChoices : []
+    const list = release.scope.type === 'features' ? features.items : release.scope.type === 'specs' ? specs.items : []
     if (list === null) return
     pruned.current = true
     if (release.scope.type === 'project') return
@@ -304,12 +304,12 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
     if (gone === 0) return
     setDropped(gone)
     setValues((v) => (release.scope.type === 'features' ? { ...v, featureIds: new Set([...v.featureIds].filter((one) => live.has(one))) } : { ...v, specIds: new Set([...v.specIds].filter((one) => live.has(one))) }))
-  }, [features, release, specChoices, setValues])
+  }, [features.items, release, specs.items, setValues])
 
   // what a freeze of this choice would take, now
   const scope = JSON.stringify(scopeOf(values))
   // a tag or a commit is looked up with it; a branch says so itself (BranchMissing)
-  const code = JSON.stringify(taggedCode(values, (repositories ?? []).filter((r) => !r.upload)))
+  const tags = JSON.stringify(taggedCode(values, (repositories ?? []).filter((r) => !r.upload)))
   const scopeEmpty = values.scope === 'features' ? values.featureIds.size === 0 : values.scope === 'specs' ? values.specIds.size === 0 : false
   useEffect(() => {
     if (scopeEmpty) {
@@ -319,7 +319,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
     let live = true
     setCheck((c) => ({ ...c, problem: null, checking: true }))
     const timer = setTimeout(() => {
-      client.call('specs.releases.check', { params: { orgId, projectId }, body: { scope: JSON.parse(scope), ...(code !== '[]' && { repositories: JSON.parse(code) }) } }).then(
+      client.call('specs.releases.check', { params: { orgId, projectId }, body: { scope: JSON.parse(scope), ...(tags !== '[]' && { repositories: JSON.parse(tags) }) } }).then(
         (value) => live && setCheck({ value, problem: null, checking: false }),
         (error) => live && setCheck({ value: null, problem: releaseProblem(error), checking: false }),
       )
@@ -328,7 +328,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
       live = false
       clearTimeout(timer)
     }
-  }, [client, code, orgId, projectId, scope, scopeEmpty])
+  }, [client, tags, orgId, projectId, scope, scopeEmpty])
 
   const submitter = useMemo(() => new Submitter<CreateReleaseBody, ReleaseAnswer>((body, idempotencyKey) => client.call('specs.releases.create', { params: { orgId, projectId }, body }, { idempotencyKey })), [client, orgId, projectId])
   const sending = useRef(false)
@@ -356,7 +356,9 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
     setBusy(freeze ? 'freeze' : 'plan')
     try {
       if (release) {
-        onSaved(await client.call('specs.releases.update', { params: { orgId, releaseId: release.id }, body: { version: release.version, ...releaseBody(values) } }))
+        const params = { orgId, releaseId: release.id }
+        const body = releaseBody(values)
+        onSaved(await sendUnlessSo(body, () => client.call('specs.releases.update', { params, body: { version: release.version, ...body } }), () => client.call('specs.releases.get', { params })))
         return
       }
       const outcome = await submitter.submit({ ...releaseBody(values), ...(freeze ? { freeze: true } : {}) })
@@ -379,7 +381,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
     return found?.upload?.name ?? found?.fullName ?? ''
   }
   const scopeWords = (of: Release['scope']): string => {
-    const [ids, choices] = of.type === 'features' ? [of.featureIds, features] : of.type === 'specs' ? [of.specIds, specChoices] : [[], null]
+    const [ids, choices] = of.type === 'features' ? [of.featureIds, features.items] : of.type === 'specs' ? [of.specIds, specs.items] : [[], null]
     return [t(SCOPE_KEYS[of.type]), ...ids.map((one) => choices?.find((c) => c.id === one)?.title ?? '')].filter(Boolean).join('\n')
   }
   const radio = (name: string, checked: boolean, label: ReactNode, onPick: () => void, data: Record<string, string>, hint?: string) => (
@@ -429,7 +431,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
           <div key={s} className="flex min-w-0 flex-col gap-2">
             {radio('scope', values.scope === s, t(SCOPE_KEYS[s]), () => setValues((v) => ({ ...v, scope: s })), { 'data-release-scope-input': s })}
             {values.scope === s && s === 'features' && <Choices label={t(SCOPE_KEYS.features)} choices={features} chosen={values.featureIds} busy={running} fault={fault('scope')} none={t('specs.releases.form.noFeatures')} onChange={(featureIds) => setValues((v) => ({ ...v, featureIds }))} />}
-            {values.scope === s && s === 'specs' && <Choices label={t(SCOPE_KEYS.specs)} choices={specChoices} chosen={values.specIds} busy={running} fault={fault('scope')} none={t('specs.releases.form.noSpecs')} onChange={(specIds) => setValues((v) => ({ ...v, specIds }))} />}
+            {values.scope === s && s === 'specs' && <Choices label={t(SCOPE_KEYS.specs)} choices={specs} chosen={values.specIds} busy={running} fault={fault('scope')} none={t('specs.releases.form.noSpecs')} onChange={(specIds) => setValues((v) => ({ ...v, specIds }))} />}
           </div>
         ))}
         {dropped > 0 && <p role="status" className="text-label-sm" data-release-dropped="">{t('specs.releases.form.dropped', { count: dropped })}</p>}
@@ -444,6 +446,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
         <textarea id={`${id}-note`} rows={3} className={`${FIELD} py-1.5 ${fault('note') ? 'border-destructive' : ''}`} value={values.note} disabled={running} aria-invalid={fault('note') ? true : undefined} aria-describedby={fault('note') ? `${id}-note-fault` : undefined} onChange={(event) => setValues((v) => ({ ...v, note: event.target.value }))} data-release-note-input="" />
         {fault('note') && <p id={`${id}-note-fault`} className="text-label-sm text-destructive">{t(fault('note')!.key, fault('note')!.values)}</p>}
       </div>
+      <NotRead choices={code} />
       {repositories !== null && repositories.length > 0 && <Repositories orgId={orgId} projectId={projectId} client={client} repositories={repositories} values={values} busy={running} faults={faults} missing={check.value?.codeMissing ?? []} onChange={(next) => setValues((v) => ({ ...v, repositories: next }))} />}
       {fault('repositories') && <p role="alert" className="text-label-sm text-destructive">{t(fault('repositories')!.key, fault('repositories')!.values)}</p>}
       <BothChanged

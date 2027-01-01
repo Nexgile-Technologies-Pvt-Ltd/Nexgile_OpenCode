@@ -11,8 +11,8 @@ in:
   # C-004711 becomes 4711
   salesforce: { object: sellers-account, key: account_number, strip: "C-", zeros: none }
 leading: crm
-# nobody has decided about the person in charge, so an answer shows both
-leads: { name: crm, region: crm, branch: crm, key_account: crm, since: crm, country: erp, credit_limit: erp }
+# The address is the word of the lead of sales, and the handbook does not say it. Nobody has decided about the person in charge, so an answer shows both
+leads: { name: crm, street: crm, postal_code: crm, city: crm, region: crm, branch: crm, key_account: crm, since: crm, country: erp, credit_limit: erp }
 state: approved
 source: { kind: document, ref: sales-handbook.md, quote: "For the name, the region, the branch and the mark of a key account, the CRM is right." }
 owner: role:sales-head

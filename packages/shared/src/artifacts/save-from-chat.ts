@@ -65,6 +65,9 @@ const TYPE_NOUN: Record<ArtifactType, string> = {
   app: 'app',
 };
 
+/** Their word stands without "a". */
+const NO_ARTICLE: ReadonlySet<ArtifactType> = new Set(['doc', 'code']);
+
 /** The icon word a saved artifact gets. */
 const TYPE_ICON: Record<ArtifactType, string> = {
   doc: 'document',
@@ -86,7 +89,8 @@ export function savedArtifactIcon(type: ArtifactType): string {
 
 /** One sentence on where it came from (the record needs a description). */
 export function savedArtifactDescription(type: ArtifactType, fromBlock: boolean): string {
-  return fromBlock ? `Saved from a ${TYPE_NOUN[type]} in a chat.` : 'Saved from an answer in a chat.';
+  if (!fromBlock) return 'Saved from an answer in a chat.';
+  return `Saved from ${NO_ARTICLE.has(type) ? '' : type === 'app' ? 'an ' : 'a '}${TYPE_NOUN[type]} in a chat.`;
 }
 
 const MAX_NAME_WORDS = 4;

@@ -1,34 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { SqlFailed } from '../../from-sql/connection.ts'
-import { ConnectionLost, type ColumnDescription, type TableDescription } from '../../from-sql/describe.ts'
+import { ConnectionLost } from '../../from-sql/describe.ts'
 import { LEAST_SURE, WITH_A_WARNING } from '../judge.ts'
 import { proposeThings, type Proposals, type ProposeLimits } from '../propose.ts'
 import type { Source } from '../profile.ts'
 import { sayLink, sayNot, sayNotLooked, sayRun, sayThing } from '../say-proposal.ts'
-import { chance } from '../shape.ts'
-import { memorySource, world, type MemoryTable, type Row } from './worlds.ts'
+import { all, companies, crm, erp, inCrm, inErp, table, WORDS, type Company } from './tables.ts'
+import { memorySource, world, type Row } from './worlds.ts'
 
-const next = chance(11)
-const WORDS = ['Nordlicht', 'Lumen', 'Kranz', 'Berger', 'Tallinn', 'Vidar', 'Solaris', 'Morgen', 'Falken', 'Ostsee', 'Rhein', 'Alster']
-const CITIES = ['Berlin', 'Hamburg', 'Kiel', 'Bonn', 'Essen', 'Graz', 'Wien', 'Basel']
-interface Company { number: number; name: string; city: string; since: string }
-const companies = (from: number, count: number): Company[] => Array.from({ length: count }, (_, at) => ({ number: from + at, name: `${WORDS[next(12)]} ${WORDS[next(12)]} ${next(900)}`, city: CITIES[next(8)]!, since: `202${next(6)}-0${1 + next(9)}-1${next(9)}` }))
-
-/** A table with its rows. The first column is its key. */
-function table(name: string, rows: Row[], more: Partial<TableDescription> & { types?: Record<string, Partial<ColumnDescription>> } = {}): MemoryTable {
-  const { types = {}, ...described } = more
-  const columns = Object.keys(rows[0] ?? { id: null }).map((column): ColumnDescription => ({ name: column, kind: /since|ERDAT|changed|LAST/.test(column) ? 'date' : 'text', type: 'varchar(80)', nullable: true, ...types[column] }))
-  return { rows, table: { schema: 'public', name, kind: 'table', columns, primaryKey: [columns[0]!.name], uniqueKeys: [], foreignKeys: [], rows: { count: rows.length, how: 'counted' }, readable: true, ...described } }
-}
-const inCrm = (list: readonly Company[]): Row[] => list.map(({ number, name, city, since }) => ({ account_no: `C-${String(number).padStart(6, '0')}`, name, city, customer_since: since }))
-const inErp = (list: readonly Company[], key = 'KUNNR'): Row[] => list.map(({ number, name, city, since }) => ({ [key]: String(number).padStart(10, '0'), NAME1: name.toUpperCase(), ORT01: city, ERDAT: since }))
 const propose = (sources: readonly Source[], limits: ProposeLimits & { now?: () => number } = {}) => proposeThings(sources, { today: '2026-12-31', ...limits })
 const pairsIn = ({ things }: Proposals) => things.map(({ parts }) => parts.map(({ source, table: { name } }) => `${source}.${name}`).sort().join(' = ')).sort()
 const signsOf = ({ things }: Proposals, name: string) => things.find(({ parts }) => parts.some((part) => part.table.name === name))?.parts.flatMap(({ judged }) => judged?.against.map(({ sign }) => sign) ?? [])
-
-const all = companies(1_000, 600)
-const crm = all.slice(0, 560)
-const erp = all.slice(20)
 
 describe('things in several sources', () => {
   test('the accounts of the CRM and the customers of the ERP, with the rule, the leading part and the fields', async () => {
@@ -45,7 +27,7 @@ describe('things in several sources', () => {
     expect(said.leads).toBe('accounts of CRM leads: 1 table of its system names it.')
     expect(said.parts[1]!.key).toBe('KUNNR, no zeros in front')
     expect(said.fields).toContain('name: name in CRM, NAME1 in ERP (200 of 200 rows say the same)')
-    expect(sayRun(found)).toContain('by programs alone, without a model')
+    expect(sayRun(found)).toContain('Programs alone found them, without a model.')
   })
 
   test('customers and suppliers with one range of numbers: all keys agree, and it is still no proposal', async () => {
@@ -130,6 +112,68 @@ describe('things in several sources', () => {
     const own = await propose([memorySource('CRM', [table('accounts', inCrm(crm))]), memorySource('HELP', [tickets, table('customers', crm.map(({ number, name }) => ({ customer_no: `K${number}`, name })))])])
     expect(own.links).toEqual([])
     expect(pairsIn(own)).toEqual(['CRM.accounts = HELP.customers'])
+  })
+
+  test('each link to a thing goes by the one rule of its key, also where another one would be shorter', async () => {
+    const parcels = table('parcels', crm.slice(0, 400).map(({ number }, at) => ({ parcel_no: `P${7_000 + at}`, customer_no: `C-${String(number).padStart(6, '0')}` })))
+    const [orders, asked] = [Array.from({ length: 500 }, (_, at) => 40_000 + at * 3), (every: number) => Array.from({ length: 300 }, (_, at) => 40_000 + ((at * every) % 500) * 3)]
+    const sources = [
+      memorySource('CRM', [table('accounts', inCrm(crm))]), memorySource('ERP', [table('KNA1', inErp(erp)), table('orders', orders.map((number) => ({ order_no: String(number).padStart(10, '0'), total: String(number % 97) })))]),
+      // the parcels write both numbers as their systems do, and the tickets write the order without its zeros
+      memorySource('STOCK', [parcels, table('pallets', asked(7).map((number, at) => ({ id: `L${at}`, order_no: String(number).padStart(10, '0') })))]), memorySource('HELP', [table('tickets', asked(11).map((number, at) => ({ id: `T${at}`, order_no: `#${number}` })))]),
+    ]
+    const { things, links } = await propose(sources)
+    const to = Object.fromEntries(links.map((link) => [`${link.from.table.name} ${link.from.columns.join()}`, link]))
+    expect(Object.keys(to).sort()).toEqual(['pallets order_no', 'parcels customer_no', 'tickets order_no'])
+    expect(to['parcels customer_no']!.to.rule).toEqual(things[0]!.parts[0]!.rule)
+    expect(to['pallets order_no']!.to.rule).toEqual(to['tickets order_no']!.to.rule)
+    // the first 20 customers are in the CRM alone, and the ERP leads
+    expect(links.map(({ meeting: { proof: { other } } }) => other.looked - other.one).sort()).toEqual([0, 0, 20])
+  })
+
+  const orders = Array.from({ length: 500 }, (_, at) => ({ order_no: String(50_000 + at * 7), total: String((at * 37) % 900), sent_on: `2026-${String((at % 12) + 1).padStart(2, '0')}-15` }))
+  test('a parcel names its order and is none: a link, and no thing', async () => {
+    const parcels = table('shipments', orders.slice(0, 450).map(({ order_no: order, sent_on: sent }, at) => ({ shipment_id: `S${at * 3}`, order_no: order, sent_on: sent })))
+    const found = await propose([memorySource('ERP', [table('orders', orders)]), memorySource('STOCK', [parcels])])
+    expect(pairsIn(found)).toEqual([])
+    expect(found.links.map(({ from, to }) => [from.table.name, from.columns, to.table.name])).toEqual([['shipments', ['order_no'], 'orders']])
+    expect(found.not.map(sayNot)).toContain('public.orders of ERP and public.shipments of STOCK were compared and are not proposed. order_no in public.shipments of STOCK is the number of another thing, so the two may only belong together and not be the same.')
+  })
+
+  test('returns and refunds meet by their own number, and not by the number of the order that both have', async () => {
+    const back = orders.slice(0, 400).map(({ order_no: order }, at) => ({ no: `R${2_000 + at * 7}`, order, day: `2026-0${(at % 9) + 1}-10` }))
+    const refunds = table('ZRUECK', back.map(({ no, order, day }) => ({ RUECKNR: no, AUBEL: order, BUDAT: day, BETRAG: String(Number(order) % 90) })))
+    const found = await propose([memorySource('ERP', [refunds]), memorySource('STOCK', [table('returns', back.map(({ no, order, day }) => ({ return_no: no, order_no: order, arrived_on: day })))])])
+    expect(pairsIn(found)).toEqual(['ERP.ZRUECK = STOCK.returns'])
+    expect(found.things[0]!.parts.map(({ key }) => key).sort()).toEqual([['RUECKNR'], ['return_no']])
+    expect(sayThing(found.things[0]!).parts[1]!.reasons).toContain('Both are counted by a number of the same thing.')
+  })
+
+  test('an export in which nothing has changed since is no part of a thing, and is said', async () => {
+    const day = (month: number, at: number) => `2026-${String(month).padStart(2, '0')}-${String((at % 28) + 1).padStart(2, '0')}`
+    const dated = (from: number, until: number) => orders.map((order, at) => ({ ...order, created_on: day(from + (at % (until - from + 1)), at) }))
+    const found = await propose([memorySource('ERP', [table('orders', dated(1, 12), { types: { created_on: { kind: 'date' } } })]), memorySource('CRM', [table('orders_export', dated(1, 3), { types: { created_on: { kind: 'date' } } })])])
+    expect(pairsIn(found)).toEqual([])
+    expect(found.not.map(sayNot)).toEqual([expect.stringContaining('Nothing has changed in public.orders_export of CRM since 2026-03-28')])
+  })
+
+  test('a column with the plain name of a thing leads to it, when its keys are there', async () => {
+    const products = table('products', Array.from({ length: 300 }, (_, at) => ({ product_no: String(70_000 + at * 13).padStart(18, '0'), price: String(at) })))
+    const claims = table('claims', Array.from({ length: 400 }, (_, at) => ({ id: `C${at}`, item: `L-${70_000 + ((at * 7) % 300) * 13}`, product: ['lamp', 'bulb', 'shade'][at % 3]! })))
+    const { links } = await propose([memorySource('ERP', [products]), memorySource('HELP', [claims])])
+    expect(links.map(({ from }) => [from.table.name, from.columns])).toEqual([['claims', ['item']]])
+  })
+
+  test('no question is asked twice, however many columns lead to one table', async () => {
+    const asked: string[] = []
+    const heard = (source: Source): Source => ({ ...source, ask: Object.fromEntries(Object.entries(source.ask).map(([name, ask]) => [name, typeof ask !== 'function' ? ask : (...given: unknown[]) => {
+      if (name !== 'rows') asked.push(JSON.stringify([source.name, name, given]))
+      return (ask as (...all: unknown[]) => unknown)(...given)
+    }])) as unknown as Source['ask'] })
+    const named = (name: string) => table(name, orders.slice(0, 300).map(({ order_no: order }, at) => ({ id: `${name}${at}`, order_no: order })))
+    const { links } = await propose([heard(memorySource('ERP', [table('orders', orders)])), heard(memorySource('HELP', ['tickets', 'letters', 'calls'].map(named)))])
+    expect(links).toHaveLength(3)
+    expect(asked.length).toBe(new Set(asked).size)
   })
 
   test('the same answer each time', async () => {

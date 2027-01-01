@@ -32,7 +32,7 @@ import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, Plus, Refresh
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
-import { GIT_CONNECTION_REPOSITORIES_MAX, type GitInstallation, type RepositoriesBy, type Repository } from '@nexgile/platform-client'
+import { GIT_CONNECTION_REPOSITORIES_MAX, type CommitIdentity, type GitInstallation, type RepositoriesBy, type Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { InstallButton } from '../../cloud/agents/InstallButton'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -148,7 +148,7 @@ export default function GitPage() {
   const names = flagsStore.isSetOn(org.orgId, 'cloud.person_commits')
   const signs = useSetFlag('cloud.signed_commits', org.orgId)
   const hasCodeIndex = useSetFlag('cloud.platform_code_index', org.orgId)
-  const [hasNames, setHasNames] = useState(false)
+  const [identity, setIdentity] = useState<CommitIdentity>('bot')
   const [hasKeys, setHasKeys] = useState(false)
   const byRights = useSetFlag('cloud.repository_rights', org.orgId)
   const [rule, setRule] = useState<RepositoriesBy>('list')
@@ -334,16 +334,21 @@ export default function GitPage() {
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* PRQ-6: whose name stands on what agents commit */}
-      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} onNames={setHasNames} />}
+      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} accountsStay={byRights && rule === 'person'} onIdentity={setIdentity} />}
 
-      {/* PRQ-7: the key that signs what agents commit */}
-      {!handed && signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
+      {/* Two cards beside each other where there is room; one alone, such as in a personal space, has all of it */}
+      {!handed && (signs || byRights) && (
+        <div className="grid min-w-0 gap-6 empty:hidden xl:grid-cols-2 [&>:only-child]:col-span-full [&>div>section]:h-full" data-git-pair="">
+          {/* PRQ-7: the key that signs what agents commit */}
+          {signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
 
-      {/* CTL-5: the repositories of the list for everybody, or what each person may read at the Git host */}
-      {!handed && byRights && hasRoute('git.settings.get') && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} onRule={setRule} />}
+          {/* CTL-5: the repositories of the list for everybody, or what each person may read at the Git host */}
+          {byRights && hasRoute('git.settings.get') && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} identity={names ? identity : 'bot'} onRule={setRule} />}
+        </div>
+      )}
 
       {/* ... and the commits, with their names and signatures */}
-      {!handed && canManage && ((names && hasNames) || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
+      {!handed && canManage && ((names && identity !== 'bot') || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
 
       {/* PRQ-5: approvals of one's own work */}
       {!handed && hasPullRequests && hasRoute('git.settings.get') && <OwnApprovalsPanel canEdit={canManage} />}

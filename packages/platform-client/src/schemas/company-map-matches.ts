@@ -57,7 +57,7 @@ export type MapMatchStep = z.infer<typeof MapMatchStep>
  * database or of its limits. `no_right`: its person may not ask any more. `no_entry`: the text that was to be matched is not there any more. `lost`: it ended its program again and again.
  */
 export const MAP_MATCH_REASONS = [
-  'no_object', 'no_field', 'closed_field', 'no_source', 'no_table', 'no_column', 'hidden_column', 'no_key', 'too_many', 'too_many_anew', 'no_room', 'portions', 'day', 'moves', 'not_asked', 'away', 'too_long', 'broken',
+  'no_object', 'no_field', 'closed_field', 'no_source', 'some_rows', 'no_table', 'no_column', 'hidden_column', 'no_key', 'too_many', 'too_many_anew', 'no_room', 'portions', 'day', 'moves', 'not_asked', 'away', 'too_long', 'broken',
   'no_right', 'no_entry', 'stopped', 'lost',
 ] as const
 export type MapMatchReason = (typeof MAP_MATCH_REASONS)[number]

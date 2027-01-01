@@ -7,7 +7,8 @@
  */
 import { type Camera, inPicture, onScreen, type Point, type Size } from '../stage/camera.ts'
 import type { IconName } from './icons.ts'
-import type { MapState, Scene, SceneBox, SceneGroup, SceneLine } from './scene.ts'
+import { BOX } from './arrange.ts'
+import { ABOVE, BETWEEN, type MapState, type Scene, type SceneBox, type SceneGroup, type SceneLine } from './scene.ts'
 
 export type Shape =
   | { is: 'dots'; x: number; y: number; gap: number; fill: string }
@@ -52,12 +53,16 @@ export type Measure = (text: string, size: number, weight: number) => number
 const TITLE = 14
 const UNDER = 12
 const WORD = 12
+/** Of a name over the picture that would not fit otherwise. */
+const SMALL = 11
 /** No text is smaller than this: then it is left out. */
 const LEAST = 9
 /** From here on a line has its word, and below it the names of the large ones stand over the picture. */
 const NEAR = 0.5
 const NAMES = 0.42
-const MOST_NAMES = 40
+/** Smaller than this, no name fits between the boxes: those of a few large ones lie over them. */
+const TINY = 0.2
+const FEW_NAMES = 40
 /** From here on a box shows what is in it. */
 const OPENS = 1.25
 const ROW = 17
@@ -137,10 +142,10 @@ export function cut(text: string, width: number, measure: (text: string) => numb
   }
   return least === 0 ? '' : `${parts.slice(0, least).join('').trimEnd()}…`
 }
-/** A word of a line in one or two lines, broken where both are about as long. */
-function inTwo(word: string): string[] {
+/** A text in one or two lines, broken where both are about as long. `least`: a shorter one stays as it is. */
+function inTwo(word: string, least = 15): string[] {
   const parts = word.split(/\s+/)
-  if (word.length <= 15 || parts.length === 1) return [word]
+  if (word.length <= least || parts.length === 1) return [word]
   let best = 1
   const long = (at: number): number => Math.max(parts.slice(0, at).join(' ').length, parts.slice(at).join(' ').length)
   for (let at = 2; at < parts.length; at++) if (long(at) < long(best)) best = at
@@ -156,6 +161,23 @@ interface WordPlace {
   size: number
 }
 const isApart = (a: Rect, b: Rect): boolean => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+/** What is taken already, in cells, so that nobody compares everything with everything. */
+class Room {
+  private readonly taken = new Map<string, Rect[]>()
+  constructor(private readonly cell: number) {}
+  private cells({ x, y, width, height }: Rect): string[] {
+    const names: string[] = []
+    for (let c = Math.floor(x / this.cell); c <= Math.floor((x + width) / this.cell); c++) for (let r = Math.floor(y / this.cell); r <= Math.floor((y + height) / this.cell); r++) names.push(`${c} ${r}`)
+    return names
+  }
+  take(rect: Rect): void {
+    for (const name of this.cells(rect)) (this.taken.get(name) ?? this.taken.set(name, []).get(name)!).push(rect)
+  }
+  /** `own`: what may lie there. */
+  isFree(rect: Rect, ...own: ReadonlyArray<Rect | undefined>): boolean {
+    return this.cells(rect).every((name) => (this.taken.get(name) ?? []).every((other) => own.includes(other) || isApart(rect, other)))
+  }
+}
 
 /**
  * Where the words of the lines stand. None lies on a box or on another word: a word goes along its line until it is free, and is left out when it is
@@ -165,24 +187,14 @@ export function wordsOf(scene: Scene, zoom: number, marked: MapMarked, measure: 
   const isStrong = ({ key, from, to }: SceneLine): boolean => key === marked.chosen || from === marked.chosen || to === marked.chosen || marked.way.has(key) || key === marked.pointed
   const isNear = zoom >= NEAR
   const size = Math.max(Math.min(WORD * zoom, WORD), 10)
-  const taken = new Map<string, Rect[]>()
   // a word has its size on the screen, so from far away it covers much of the picture: the cells grow with it, and it always lies in a few of them
-  const cell = 160 / Math.min(zoom, 1)
-  const cells = ({ x, y, width, height }: Rect): string[] => {
-    const names: string[] = []
-    for (let c = Math.floor(x / cell); c <= Math.floor((x + width) / cell); c++) for (let r = Math.floor(y / cell); r <= Math.floor((y + height) / cell); r++) names.push(`${c} ${r}`)
-    return names
-  }
-  const take = (rect: Rect): void => {
-    for (const name of cells(rect)) (taken.get(name) ?? taken.set(name, []).get(name)!).push(rect)
-  }
-  const isFree = (rect: Rect): boolean => cells(rect).every((name) => (taken.get(name) ?? []).every((other) => isApart(rect, other)))
+  const room = new Room(160 / Math.min(zoom, 1))
   const lines = scene.lines.filter((line) => line.word && (isNear || isStrong(line)))
   if (lines.length === 0) return []
   for (const box of scene.boxes) {
     const { x, y } = spotOf(box, marked)
     const height = heightAt(box, zoom)
-    take({ x: x - box.width / 2, y: y - height / 2, width: box.width, height })
+    room.take({ x: x - box.width / 2, y: y - height / 2, width: box.width, height })
   }
   const words: WordPlace[] = []
   for (const line of [...lines].sort((a, b) => Number(isStrong(b)) - Number(isStrong(a)))) {
@@ -194,8 +206,8 @@ export function wordsOf(scene: Scene, zoom: number, marked: MapMarked, measure: 
     for (const part of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) {
       const { x, y } = alongAt(way, part)
       const rect = { x: x - width / 2, y: y - height / 2, width, height }
-      if (!isFree(rect)) continue
-      take(rect)
+      if (!room.isFree(rect)) continue
+      room.take(rect)
       words.push({ line, x, y, text, size })
       break
     }
@@ -203,28 +215,86 @@ export function wordsOf(scene: Scene, zoom: number, marked: MapMarked, measure: 
   return words
 }
 
-/** From far away: the names of the boxes with the most lines, as many as fit beside each other. */
-function namesOf(scene: Scene, zoom: number, measure: Measure): Array<{ box: SceneBox; text: string; width: number }> {
-  const sorted = scene.boxes.filter(({ lines }) => lines > 0).sort((a, b) => b.lines - a.lines || (a.key < b.key ? -1 : 1)).slice(0, 400)
-  const taken: Rect[] = []
-  const names: Array<{ box: SceneBox; text: string; width: number }> = []
-  for (const box of sorted) {
-    const text = cut(box.title, 150, (one) => measure(one, UNDER, 600))
-    const width = measure(text, UNDER, 600) + 12
-    const rect = { x: box.x * zoom - width / 2 - 4, y: box.y * zoom - 14, width: width + 8, height: 28 }
-    if (!taken.every((other) => isApart(rect, other))) continue
-    taken.push(rect)
-    names.push({ box, text, width })
-    if (names.length === MOST_NAMES) break
+interface NameText {
+  text: string[]
+  size: number
+  width: number
+  height: number
+}
+interface NamePlace extends NameText {
+  /** So far beside the middle of its box: it stays in the group of its box, and in the picture. */
+  aside: number
+  box: SceneBox
+  /** With the room around it. */
+  rect: Rect
+}
+/** How the name of a box can stand there: as it is, in two lines, or cut. It is the same from everywhere, so it is worked out once. */
+const waysToWrite = new WeakMap<Scene, { measure: Measure; names: Map<string, NameText[]> }>()
+function writtenAs(scene: Scene, title: string, measure: Measure): NameText[] {
+  let known = waysToWrite.get(scene)
+  if (known?.measure !== measure) waysToWrite.set(scene, (known = { measure, names: new Map() }))
+  const before = known.names.get(title)
+  if (before) return before
+  const as = (lines: readonly string[], size: number, most: number): NameText[] => {
+    const text = lines.map((line) => cut(line, most, (one) => measure(one, size, 600)))
+    // two letters and "…" say nothing
+    if (text.some((line, i) => line !== lines[i] && line.length < 5)) return []
+    return [{ text, size, width: Math.max(...text.map((line) => measure(line, size, 600))) + 10, height: text.length * (size + 1.5) + 6 }]
   }
-  return names
+  const two = inTwo(title, 10)
+  const ways = [...as([title], UNDER, 150), ...(two.length > 1 ? as(two, SMALL, 104) : []), ...as([title], SMALL, 78), ...as([title], SMALL, 52)]
+  known.names.set(title, ways)
+  return ways
+}
+/**
+ * From far away: the names of the boxes, those with the most lines first. None lies on another name, on the head of a group or on another box, as long as the
+ * boxes are not tiny: a long one is broken into two lines or cut, and is left out when there is no room for that either.
+ */
+function namesOf(scene: Scene, zoom: number, measure: Measure): NamePlace[] {
+  const sorted = [...scene.boxes].sort((a, b) => b.lines - a.lines || (a.key < b.key ? -1 : 1)).slice(0, 400)
+  const room = new Room(120)
+  for (const group of scene.groups) { const { pad, letters, title, note } = headTexts(group, zoom, measure); room.take({ x: group.left * zoom, y: group.top * zoom - over(zoom), width: pad + letters + 4 + title.width + note.width, height: highOfHead(zoom) }) }
+  const rects = new Map(zoom < TINY ? [] : scene.boxes.map((box) => [box.key, { x: (box.x - box.width / 2) * zoom, y: (box.y - box.height / 2) * zoom, width: box.width * zoom, height: box.height * zoom }]))
+  for (const rect of rects.values()) room.take(rect)
+  const names = new Map<string, NamePlace>()
+  const frames = new Map(scene.groups.map(({ key, left, width }) => [key, { from: left * zoom + 3, to: (left + width) * zoom - 3 }]))
+  const all = { from: scene.edges.left * zoom - 8, to: scene.edges.right * zoom + 8 }
+  const frameOf = ({ group }: SceneBox): { from: number; to: number } => (group !== null && frames.get(group)) || all
+  /** Over the middle of its box, or as far beside it as the box goes. */
+  const asidesOf = (box: SceneBox, wide: number): number[] => {
+    const { from, to } = frameOf(box)
+    const [left, most] = [box.x * zoom - wide / 2, Math.max((wide - box.width * zoom) / 2, 0)]
+    const first = Math.max(Math.min(left < from ? from - left : left + wide > to ? to - left - wide : 0, most), -most)
+    return [first, ...[most, -most].filter((aside) => aside !== first && left + aside >= from && left + aside + wide <= to)]
+  }
+  /** The first way for which there is room. Nobody else has to go for it. */
+  const write = (box: SceneBox, ways: readonly NameText[]): void => {
+    const [ownBox, ownName] = [rects.get(box.key), names.get(box.key)?.rect]
+    const { from, to } = frameOf(box)
+    const short = ways.filter(({ width }) => width <= to - from)
+    for (const way of short.length > 0 ? short : ways) for (const aside of asidesOf(box, way.width)) {
+      const rect = { x: box.x * zoom + aside - way.width / 2 - 2, y: box.y * zoom - way.height / 2 - 1, width: way.width + 4, height: way.height + 2 }
+      if (!room.isFree(rect, ownBox, ownName)) continue
+      room.take(rect)
+      names.set(box.key, { box, rect, aside, ...way })
+      return
+    }
+  }
+  const isTiny = zoom < TINY
+  // first as many as there is room for, each as short as it can be, and then the large ones as long as they can be
+  if (!isTiny) for (const box of sorted) write(box, writtenAs(scene, box.title, measure).slice(-1))
+  for (const box of sorted) {
+    write(box, writtenAs(scene, box.title, measure))
+    if (isTiny && names.size === FEW_NAMES) break
+  }
+  return [...names.values()]
 }
 
 /** What is worked out once for a picture that only moves. */
 interface Kept {
   name: string
   words: WordPlace[]
-  names: Array<{ box: SceneBox; text: string; width: number }>
+  names: NamePlace[]
 }
 const kept = new WeakMap<Scene, Kept>()
 function textsOf(scene: Scene, zoom: number, marked: MapMarked, measure: Measure): Kept {
@@ -283,36 +353,52 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     ;(isOnTop ? last : shapes).push(...boxShapes(box, rect, zoom, look, marked, measure))
   }
   shapes.push(...last)
-  for (const { box, text, width } of names) {
-    const { x, y } = onScreen(camera, size, spotOf(box, marked))
-    if (!isSeen({ x: x - width / 2, y: y - 10, width, height: 20 })) continue
-    shapes.push({ is: 'rect', x: x - width / 2, y: y - 10, width, height: 20, r: 6, fill: look.box, stroke: edgeOf(box.state, look), wide: 1 }, { is: 'text', x, y, text, size: UNDER, weight: 600, fill: look.text, align: 'center' })
+  for (const { box, aside, text, size: letters, width, height } of names) {
+    const spot = onScreen(camera, size, spotOf(box, marked))
+    const [x, y] = [spot.x + aside, spot.y]
+    const rect = { x: x - width / 2, y: y - height / 2, width, height }
+    if (!isSeen(rect)) continue
+    const dash = DASH[box.state]
+    shapes.push({ is: 'rect', ...rect, r: 6, fill: look.box, stroke: edgeOf(box.state, look), wide: 1, ...(dash && { dash: dash.map((part) => part / 2 + 1) }) })
+    text.forEach((line, i) => shapes.push({ is: 'text', x, y: rect.y + 3 + (i + 0.5) * (letters + 1.5), text: line, size: letters, weight: 600, fill: look.text, align: 'center' }))
   }
   return shapes
 }
 
+/** The name of a group is never smaller than it can be read. From far away the frame grows upwards for it, into what is free between two groups, so that it lies on no box. */
+const HEAD_LEAST = 20
+const highOfHead = (zoom: number): number => Math.max(40 * zoom, HEAD_LEAST)
+/** From there a box has its name over it, which is higher than the box is. */
+const HALF_NAME = 12
+const over = (zoom: number): number => Math.min(Math.max(HEAD_LEAST + HALF_NAME - (ABOVE + BOX.height / 2) * zoom, 0), BETWEEN * zoom * 0.8)
 /** The strip with the name of a group, on the screen: a press there folds the group. */
 export function headOf(group: SceneGroup, camera: Camera, size: Size): Rect {
   const { x, y } = onScreen(camera, size, { x: group.left, y: group.top })
-  return { x, y, width: group.width * camera.zoom, height: Math.max(40 * camera.zoom, 20) }
+  return { x, y: y - over(camera.zoom), width: group.width * camera.zoom, height: highOfHead(camera.zoom) }
+}
+/** What stands in the head of a group from here. */
+function headTexts(group: SceneGroup, zoom: number, measure: Measure): { pad: number; letters: number; title: { text: string; width: number }; note: { text: string; width: number } } {
+  const letters = Math.max(Math.min(15 * zoom, 15), 11)
+  const pad = Math.max(16 * Math.min(zoom, 1), 6)
+  const width = group.width * zoom
+  const text = cut(group.title, width - 2 * pad - letters - 6, (one) => measure(one, letters, 600))
+  const title = { text, width: measure(text, letters, 600) }
+  const note = group.note ?? ''
+  const noteWide = note ? measure(note, letters, 400) + 10 : 0
+  const hasNote = note !== '' && pad * 2 + letters + 6 + title.width + noteWide <= width
+  return { pad, letters, title, note: hasNote ? { text: note, width: noteWide } : { text: '', width: 0 } }
 }
 function groupShapes(group: SceneGroup, camera: Camera, size: Size, look: MapLook, marked: MapMarked, measure: Measure): Shape[] {
   const { x, y, width, height: head } = headOf(group, camera, size)
   const near = Math.min(camera.zoom, 1)
-  const letters = Math.max(Math.min(15 * camera.zoom, 15), 11)
-  const pad = Math.max(16 * near, 6)
+  const { pad, letters, title, note } = headTexts(group, camera.zoom, measure)
   const isLit = marked.pointed === group.key
   const middle = y + head / 2 + 2 * near
-  const note = group.note ?? ''
-  const noteWide = note ? measure(note, letters, 400) + 10 : 0
-  const title = cut(group.title, width - 2 * pad - letters - 6, (one) => measure(one, letters, 600))
-  const titleWide = measure(title, letters, 600)
-  const hasNote = note !== '' && pad * 2 + letters + 6 + titleWide + noteWide <= width
   return [
-    { is: 'rect', x, y, width, height: group.height * camera.zoom, r: Math.max(18 * near, 4), fill: look.group, stroke: isLit ? look.accent : look.groupEdge, wide: 1 },
+    { is: 'rect', x, y, width, height: group.height * camera.zoom + over(camera.zoom), r: Math.max(18 * near, 4), fill: look.group, stroke: isLit ? look.accent : look.groupEdge, wide: 1 },
     { is: 'icon', x: x + pad - 2, y: middle - letters / 2 - 1, size: letters + 2, name: 'fold', stroke: isLit ? look.accent : look.second },
-    { is: 'text', x: x + pad + letters + 4, y: middle, text: title, size: letters, weight: 600, fill: look.text, align: 'left' },
-    ...(hasNote ? [{ is: 'text', x: x + pad + letters + 4 + titleWide + 10, y: middle, text: note, size: letters, weight: 400, fill: look.second, align: 'left' } as const] : []),
+    { is: 'text', x: x + pad + letters + 4, y: middle, text: title.text, size: letters, weight: 600, fill: look.text, align: 'left' },
+    ...(note.text ? [{ is: 'text', x: x + pad + letters + 4 + title.width + 10, y: middle, text: note.text, size: letters, weight: 400, fill: look.second, align: 'left' } as const] : []),
   ]
 }
 
@@ -364,6 +450,11 @@ export function markAt(scene: Scene, camera: Camera, size: Size, at: Point, slac
   const wide = slack / camera.zoom
   // the smallest distance counts, so that a finger between two boxes means the nearer one
   let best: { mark: MapMark; far: number } | null = null
+  const names = camera.zoom < NAMES ? (kept.get(scene)?.names ?? []) : []
+  for (const { box, aside, width, height } of names) {
+    const { x, y } = onScreen(camera, size, box)
+    if (Math.abs(at.x - x - aside) <= width / 2 && Math.abs(at.y - y) <= height / 2) return { is: 'box', key: box.key }
+  }
   for (const box of scene.boxes) {
     const height = heightAt(box, camera.zoom)
     const far = Math.max(Math.abs(point.x - box.x) - box.width / 2, Math.abs(point.y - box.y) - height / 2, 0)

@@ -15,9 +15,8 @@ export const makeRole = (client: Client, org: Org, body: z.input<typeof CreateRo
 export const giveRole = (client: Client, org: Org, roleId: string, userIds: readonly string[], only = false) =>
   client.call('roles.give', { params: { orgId: org.id, roleId }, body: { to: userIds.map(id => ({ kind: 'person' as const, id })), only } })
 
-/** A group of the organisation with these people in it. Groups are kept among the people of Studio, so its two switches are turned on. */
-export async function makeGroup(client: Client, org: Org & { slug: string }, name: string, userIds: readonly string[]): Promise<string> {
-  for (const flag of ['studio.enabled', 'studio.gaps.org']) await setFlag(flag, '--allow-org', org.slug)
+/** A group of the organisation with these people in it. One of the parts that name groups (`GROUP_FLAGS`) is on for it already. */
+export async function makeGroup(client: Client, org: Org, name: string, userIds: readonly string[]): Promise<string> {
   const { group } = await client.call('studio.groups.create', { params: { orgId: org.id }, body: { name } })
   for (const userId of userIds) await client.call('studio.groups.add', { params: { orgId: org.id, groupId: group.id, userId }, body: {} })
   return group.id

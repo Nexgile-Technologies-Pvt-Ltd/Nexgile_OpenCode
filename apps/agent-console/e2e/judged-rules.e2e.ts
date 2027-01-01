@@ -4,6 +4,7 @@ import { API_ROUTES } from '../src/api/routes.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { opensTwentyTimes } from './support/opens-in.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -311,14 +312,9 @@ test('a thousand rules that have found something: the page is there in less than
   await bench.signInAs(context, 'Otto', { statute: ['operator'] })
   const page = await context.newPage()
   await open(page, bench, 'statute', 'problems/rules')
-  const times: number[] = []
-  for (let i = 0; i < 20; i++) {
-    const since = Date.now()
-    await page.goto(`${bench.address}/areas/statute/problems/rules`)
-    await expect(page.locator('[data-found]').first()).toBeVisible()
-    times.push(Date.now() - since)
-  }
-  expect(times.toSorted((a, b) => a - b)[18]!, `ms: ${times.join(' ')}`).toBeLessThan(1000)
+  const { p50, p95 } = await opensTwentyTimes(page, `${bench.address}/areas/statute/problems/rules`, '[data-found]')
+  console.log(`1,000 rules that have found something: p50 ${p50} ms, p95 ${p95} ms`)
+  expect(p95).toBeLessThan(1000)
   await expect(page.locator('[data-found]').first().locator('[data-severity=critical]')).toBeVisible()
   await context.close()
 })

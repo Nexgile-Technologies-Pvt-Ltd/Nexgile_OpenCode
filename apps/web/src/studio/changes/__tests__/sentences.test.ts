@@ -3,7 +3,7 @@
  * The changes are real ones: every small change that the format allows in the two larger examples of the package format.
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { CHANGE_KEYS, describeChanges, type Change } from '@nexgile/agent-spec/changes'
+import { CHANGE_KEYS, THING_KINDS, describeChanges, type Change } from '@nexgile/agent-spec/changes'
 import { CONDITION_KINDS, CONNECTION_KINDS, EFFECTS, ENTRY_STATES, FAULTS, LINK_MANY, PACKAGE_PARTS, SOURCE_KINDS, STEP_KINDS, TEXT_FORMATS, TOOL_KINDS, WRITTEN_KINDS } from '@nexgile/agent-spec/schema'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/signs'
@@ -158,6 +158,9 @@ describe('a sentence for each kind of change', () => {
     expect(placesOf(change('data.kind', 'changed', { inside: [{ what: 'input' }, { what: 'items' }] }), t)).toEqual(['Action a', 'What it gets', 'Each item of the list'])
     expect(placesOf({ ...change('x', 'changed', { part: 'dreams', file: 'dreams/a.yaml', inside: [{ what: 'cloud', id: 'c' }] }), id: undefined }, t)).toEqual(['dreams/a.yaml', 'c'])
     for (const all of changes.values()) for (const one of all) for (const place of placesOf(one, t)) expect(place).not.toMatch(RAW)
+    // only the name stands there where a kind has no word, and nobody knows what "shop" is
+    for (const what of THING_KINDS) expect(placesOf(change('x', 'changed', { inside: [{ what, id: 'shop' }] }), t)[1]).not.toBe('shop')
+    expect(placesOf(change('thing_part', 'added', { part: 'things', id: 'customer', title: 'Customer', inside: [{ what: 'source', id: 'shop' }] }), t)).toEqual(['Thing Customer', 'Source shop'])
   })
 })
 

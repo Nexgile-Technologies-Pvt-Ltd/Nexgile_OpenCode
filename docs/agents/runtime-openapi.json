@@ -461,6 +461,7 @@
                                 "a2a",
                                 "alerts",
                                 "answer_sources",
+                                "app_sources",
                                 "budgets",
                                 "changes_overview",
                                 "channels",
@@ -5216,6 +5217,7 @@
                           "a2a",
                           "alerts",
                           "answer_sources",
+                          "app_sources",
                           "budgets",
                           "changes_overview",
                           "channels",
@@ -8907,7 +8909,7 @@
     "/api/v1/areas/{area}/connections/{connection}/try": {
       "post": {
         "operationId": "connections.try",
-        "summary": "Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.",
+        "summary": "Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse; a business system that is asked like a database is asked for the rights of its account instead. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"connections\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -174585,6 +174587,7 @@
                               "a2a",
                               "alerts",
                               "answer_sources",
+                              "app_sources",
                               "budgets",
                               "changes_overview",
                               "channels",
@@ -174658,6 +174661,7 @@
                                 "a2a",
                                 "alerts",
                                 "answer_sources",
+                                "app_sources",
                                 "budgets",
                                 "changes_overview",
                                 "channels",
@@ -174848,6 +174852,7 @@
                           "a2a",
                           "alerts",
                           "answer_sources",
+                          "app_sources",
                           "budgets",
                           "changes_overview",
                           "channels",
@@ -175059,7 +175064,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 35,
+                    "maxItems": 36,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -175070,6 +175075,7 @@
                             "a2a",
                             "alerts",
                             "answer_sources",
+                            "app_sources",
                             "budgets",
                             "changes_overview",
                             "channels",
@@ -175338,6 +175344,7 @@
                 "a2a",
                 "alerts",
                 "answer_sources",
+                "app_sources",
                 "budgets",
                 "changes_overview",
                 "channels",
@@ -175609,6 +175616,7 @@
                 "a2a",
                 "alerts",
                 "answer_sources",
+                "app_sources",
                 "budgets",
                 "changes_overview",
                 "channels",

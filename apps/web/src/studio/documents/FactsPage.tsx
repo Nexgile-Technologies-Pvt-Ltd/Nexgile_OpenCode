@@ -133,19 +133,21 @@ function Long<T>({ all, keyOf, children }: { all: readonly T[]; keyOf(one: T): s
   )
 }
 
-/** "Alder GmbH (Supplier) supplies Valve V-7 (Part)". */
-function Sentence({ at: { document, fact }, model }: { at: FactAt; model: PackageModel }) {
+const sentenceId = (list: string, { document, fact }: FactAt): string => `${list}-${document}/${fact.id}`
+
+/** "Alder GmbH (Supplier) supplies Valve V-7 (Part)". A button below it points to its `id`, so that it says which one is meant. */
+function Sentence({ id, at: { document, fact }, model }: { id: string; at: FactAt; model: PackageModel }) {
   const side = (id: string) => {
     const { name, kind, about } = thingOf(model, document, id)
     return <><bdi className="font-medium">{name}</bdi> <span className="text-label-sm text-secondary">(<bdi>{kindOf(model, kind)}</bdi>{about !== undefined && <>: <bdi>{about}</bdi></>})</span></>
   }
-  return <p className="wrap-anywhere">{side(fact.from)} <bdi>{relationOf(model, fact.link)}</bdi> {side(fact.to)}</p>
+  return <p id={id} className="wrap-anywhere">{side(fact.from)} <bdi>{relationOf(model, fact.link)}</bdi> {side(fact.to)}</p>
 }
 
-function TakeOut({ at: { document, fact }, model, editing }: { at: FactAt } & Parts) {
+function TakeOut({ of, at: { document, fact }, model, editing }: { of: string; at: FactAt } & Parts) {
   const { t } = useTranslation()
   return (
-    <SecondaryButton disabled={editing!.isLocked} onClick={() => editing!.run(takeOut(model, document, [fact.id]), t('studio.facts.did.out'))} className="gap-1.5" data-take-out="">
+    <SecondaryButton aria-describedby={of} disabled={editing!.isLocked} onClick={() => editing!.run(takeOut(model, document, [fact.id]), t('studio.facts.did.out'))} className="gap-1.5" data-take-out="">
       <Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.facts.takeOut')}
     </SecondaryButton>
   )
@@ -171,13 +173,13 @@ function WaitingList({ document, drafts, wrong, ...parts }: { document: string; 
       <Long all={all} keyOf={({ fact }) => `${document}/${fact.id}`}>
         {(at) => (
           <>
-            <Sentence at={at} model={model} />
+            <Sentence id={sentenceId(id, at)} at={at} model={model} />
             <Words fact={{ ...at.fact, document, place: '' }} model={model} href={documentHref(document)} around={passage(model, at)} />
             {isWrong.has(at.fact) && <p className="text-label-sm text-destructive" data-not-there="">{t('studio.facts.notThere')}</p>}
             {editing && (
               <div className="flex min-w-0 flex-wrap gap-2">
-                {!isWrong.has(at.fact) && <PrimaryButton disabled={editing.isLocked} onClick={() => editing.run(approve(model, document, [at.fact.id]), t('studio.facts.did.approved'))} className="gap-1.5" data-approve=""><Check aria-hidden="true" className="size-4 shrink-0" />{t('studio.facts.approve')}</PrimaryButton>}
-                <TakeOut at={at} {...parts} />
+                {!isWrong.has(at.fact) && <PrimaryButton aria-describedby={sentenceId(id, at)} disabled={editing.isLocked} onClick={() => editing.run(approve(model, document, [at.fact.id]), t('studio.facts.did.approved'))} className="gap-1.5" data-approve=""><Check aria-hidden="true" className="size-4 shrink-0" />{t('studio.facts.approve')}</PrimaryButton>}
+                <TakeOut of={sentenceId(id, at)} at={at} {...parts} />
               </div>
             )}
           </>
@@ -201,9 +203,9 @@ function Problems({ state: { graph }, ...parts }: { state: FactsState } & Parts)
           <ul role="list" className="flex min-w-0 flex-col gap-3 divide-y divide-border">
             {group.slice(0, STEP).map((fact) => (
               <li key={`${fact.document} ${fact.id}`} className="flex min-w-0 flex-col gap-2 not-first:pt-3">
-                <Sentence at={{ document: fact.document, fact }} model={parts.model} />
+                <Sentence id={sentenceId(id, { document: fact.document, fact })} at={{ document: fact.document, fact }} model={parts.model} />
                 <Words fact={fact} model={parts.model} href={parts.documentHref(fact.document)} />
-                {parts.editing && <TakeOut at={{ document: fact.document, fact }} {...parts} />}
+                {parts.editing && <TakeOut of={sentenceId(id, { document: fact.document, fact })} at={{ document: fact.document, fact }} {...parts} />}
               </li>
             ))}
           </ul>
@@ -228,9 +230,9 @@ function Gone({ gone, ...parts }: { gone: readonly FactAt[] } & Parts) {
       <Long all={gone} keyOf={({ document, fact }) => `${document}/${fact.id}`}>
         {(at) => (
           <>
-            <Sentence at={at} model={model} />
+            <Sentence id={sentenceId(id, at)} at={at} model={model} />
             <Words fact={{ ...at.fact, document: at.document, place: '' }} model={model} href={parts.documentHref(at.document)} />
-            {editing && <div className="flex"><TakeOut at={at} {...parts} /></div>}
+            {editing && <div className="flex"><TakeOut of={sentenceId(id, at)} at={at} {...parts} /></div>}
           </>
         )}
       </Long>

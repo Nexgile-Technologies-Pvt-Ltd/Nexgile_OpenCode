@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { become, studioOfModels } from './support/studio-of-models.ts'
 
 const REASON = 'Reason, for the record'
@@ -794,7 +795,7 @@ test('a thousand roles: the page is there within a second, and one is found by t
     await expect(main(page)).toContainText('What is looked for in texts')
     const began = performance.now()
     await link.click()
-    await order(page).first().waitFor()
+    await seen(order(page).first())
     times.push(performance.now() - began)
   }
   const p95 = times.toSorted((a, b) => a - b)[18]!

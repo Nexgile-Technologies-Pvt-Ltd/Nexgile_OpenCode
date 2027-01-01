@@ -14,8 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
-import { connectionFor } from '../../data-connections/store.ts'
-import type { Reader } from './lists.ts'
+import { closedFor, type Reader } from './lists.ts'
 import { dropPairs, keptPairs, putPairs } from './pairs.ts'
 import { digestOf } from './resolve.ts'
 import { type MatchOf, type Ran, type RunOptions, runMatch, type Step } from './run.ts'
@@ -97,6 +96,8 @@ async function take(env: MatchEnv, orgId: string, runId: string): Promise<Taken 
       for (const which of run.why === 'night' ? (['counts'] as const) : (['counts', 'now'] as const)) {
         const found = await env.entries.find(tx, reader, run.entryId, which)
         if (!found || digestOf(found.match) !== run.gist) continue
+        const closed = await closedList(tx, reader, found.match)
+        if (closed?.reason === 'some_rows') return nothing(closed)
         const keep = which === 'counts' ? await store.keepOf(tx, run.entryId) : null
         return { run, reader, match: found.match, keep: keep?.paused === null ? keep : null, holder }
       }
@@ -173,7 +174,7 @@ async function end(env: MatchEnv, tx: OrgTx, { run: before, holder, ...taken }: 
       await store.runWaits(tx, run.id, { next, reason: outcome.reason, details: outcome.details })
       return 'waiting'
     }
-    if (outcome.reason === 'no_source' || outcome.reason === 'no_object') await stopsKeeping('no_right')
+    if (outcome.reason === 'no_source' || outcome.reason === 'some_rows' || outcome.reason === 'no_object') await stopsKeeping('no_right')
     return fails(outcome.reason, outcome.details)
   }
 
@@ -217,11 +218,13 @@ export interface PairsNow {
 }
 /**
  * The pairs of a match for somebody who asks now: the kept ones, or made anew. Null: one of the two sources is not open for this person, and they hear of no pair, also not how
- * many there are. Throws `NoMatch`.
+ * many there are. Whoever gets only some rows of a list (ACR-5) gets no kept pair either, because it can name a record that they may not see: theirs are made of the rows that they may see.
+ * Throws `NoMatch`.
  */
 export async function pairsFor(env: MatchEnv, reader: Reader, entryId: string, match: MatchOf, signal: AbortSignal, onStep?: (step: Step) => void): Promise<PairsNow | null> {
   const kept = await env.db.withOrg(reader.orgId, async (tx) => {
-    if (!(await mayAskBoth(tx, reader, match))) return 'closed'
+    const closed = await closedList(tx, reader, match)
+    if (closed) return closed.reason === 'no_source' ? 'closed' : null
     const keep = await store.keepOf(tx, entryId)
     return keep && keep.paused === null && keep.matchedAt !== null && keep.gist === digestOf(match) ? { pairs: await keptPairs(env, tx, entryId), at: keep.matchedAt } : null
   }, { name: 'company_map.match_pairs_for' })
@@ -230,12 +233,23 @@ export async function pairsFor(env: MatchEnv, reader: Reader, entryId: string, m
   const ran = await runMatch(env, reader, match, { ...env.matching, isKept: false, onStep }, signal)
   return ran.kind === 'nothing' ? null : { pairs: ran.pairs, at: null }
 }
-/** The first list of a match whose source is not open for somebody at this moment. Null: both are. */
-export async function closedList<L extends { connectionId: string }>(tx: OrgTx, reader: Reader, match: { from: L; to: L }): Promise<L | null> {
-  for (const list of [match.from, match.to]) if ((await connectionFor(tx, list.connectionId, reader)) === null) return list
+/**
+ * The first list of a match that somebody may not know as a whole at this moment: its source is not open for them, or they get only some of its rows (ACR-5). Null: both are theirs. The numbers
+ * and the pairs of a match are about all of its records, so they are for nobody else.
+ */
+export async function closedList(tx: OrgTx, reader: Reader, { from, to }: Pick<MatchOf, 'from' | 'to'>): Promise<NoMatch<'no_source' | 'some_rows'> | null> {
+  for (const { connectionId, table, title } of [from, to]) {
+    const why = await closedFor(tx, reader, { connectionId, table })
+    if (why) return new NoMatch(why, { list: title })
+  }
   return null
 }
-export const mayAskBoth = async (tx: OrgTx, reader: Reader, match: { from: { connectionId: string }; to: { connectionId: string } }): Promise<boolean> => (await closedList(tx, reader, match)) === null
+export const seesBoth = async (tx: OrgTx, reader: Reader, match: Pick<MatchOf, 'from' | 'to'>): Promise<boolean> => (await closedList(tx, reader, match)) === null
+/** The same for a match of before, of which only its two sources are known. */
+export const seesAllOf = async (tx: OrgTx, reader: Reader, connectionIds: readonly string[]): Promise<boolean> => {
+  for (const connectionId of connectionIds) if ((await closedFor(tx, reader, { connectionId, table: null })) !== null) return false
+  return true
+}
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
@@ -248,11 +262,11 @@ export async function lookForMatches(env: MatchEnv): Promise<{ due: number; agai
     return on.length === 0 ? { due: [], waiting: [], dropped } : { due: await store.dueKeeps(tx, on, at, IN_A_LOOK), waiting: await store.waitingRuns(tx, on, at, IN_A_LOOK), dropped }
   }, { name: 'company_map.match_clock' })
   let due = 0
-  for (const { orgId, id } of found.due) {
+  for (const { orgId, id, isGone } of found.due) {
     await env.db.withOrg(orgId, async (tx) => {
       const keep = await store.keepOf(tx, id, { lock: true })
       // another worker was here first, or somebody has just changed it
-      if (!keep || keep.nextAt === null || keep.nextAt > at) return
+      if (!keep || keep.nextAt === null || (keep.nextAt > at && !isGone)) return
       await store.setNext(tx, id, await store.nextNight(tx, id, at))
       if (await orderNight(env, tx, keep, at)) due += 1
     }, { name: 'company_map.match_night' })

@@ -34,7 +34,7 @@ import type { ChatNow } from '../sessions/session-manager/all-work'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
-import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import type { CloudSignInHost, OwnSecretsHost } from '@nexgile/shared/sandbox'
 import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
@@ -187,6 +187,8 @@ export interface ISessionManager {
   // ---------------------------------------------------------------------------
 
   getSessions(workspaceId?: string): Session[]
+  /** CTL-14: what organisations let these workspaces use of plugins is another now, or the files of one arrived. */
+  pluginsChanged?(workspaceRoots?: readonly string[]): Promise<void>
   /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
   chatsNow?(workspaceId: string): ChatNow[]
   onChatEvent?(listener: () => void): () => void
@@ -227,6 +229,8 @@ export interface ISessionManager {
   setPersonGitHost?(host: PersonGitHost | null): void
   /** Which cloud accounts of the organisation the commands are signed in to (MCH-13). */
   setCloudSignInHost?(host: CloudSignInHost | null): void
+  /** The own secrets of the person for whom the commands run, in a workspace that several people share (CTL-8). */
+  setOwnSecretsHost?(host: OwnSecretsHost | null): void
   /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
   setOwnSignInsHost?(host: OwnSignInsHost | null): void
   /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */

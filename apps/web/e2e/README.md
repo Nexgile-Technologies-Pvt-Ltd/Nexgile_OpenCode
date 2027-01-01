@@ -59,7 +59,7 @@ there. So it goes only into `dist-tests`, which no deployment takes, and it cann
 
 - `isDevelopmentVersion(page)` is true on Vite's server and on this build. A budget of time does not count there.
 - `moduleForPage(page, file)` is the address of a module that a test puts into the page itself. This build has only those that
-  `vite.config.ts` names in `input`.
+  `build/test-modules.ts` names.
 - Do not look for `/@vite/client` or for a path below `/src/` in a test: this build has neither.
 
 While you change the app, use the normal `cloud:dev`: this build does not follow your changes.
@@ -75,6 +75,26 @@ Every page then draws 120 ms late what did not come from a press or a key, such 
 focus to a button that is still locked or not there yet, the focus is lost, and whoever works with the keyboard starts at
 the top of the page again. Run a changed page once with it when its code moves the focus after an answer. A test that
 measures time fails with it, and that says nothing.
+
+### Every press once more
+
+```bash
+NEXGILE_E2E_PRESS_AGAIN=twice NEXGILE_E2E_PRESS_AGAIN_LOG=/tmp/again.jsonl bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
+```
+
+For the tests of Studio (`support/press-again.ts`). Every button that changes something is pressed a second time by itself: with `twice`
+while the service still works on the first press, with `lost` after the answer to the first one got lost. The person of the test
+then has to get to the same end as without it, so the tests stay as they are. Each press is a line of the log: the route,
+whether it was sent with a key, and what the second press did. `locked`, `gone` and `same key` are right. `another key` or
+`no key` means that the service did it twice, or refused the second one: look whether the page then says the truth.
+`meanwhile` is the state of the button a moment after the first press; where it is `locked`, nobody can press twice by mistake.
+`says` is what the page told after the lost answer, and `saysThen` what it told after the second press was refused: nobody else was
+there, so a page that blames somebody else is wrong.
+
+The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). Requests that only ask
+something are left alone.
+
+A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
 
 ## Fixtures
 
@@ -110,6 +130,8 @@ requests short with `net::ERR_NETWORK_CHANGED`: each runner container's Docker n
 and a development server sends the app as hundreds of modules. `support/workspace.ts`'s
 `createSettledWorkspace(org, body)` makes a workspace that a test only needs to exist, and with runner containers
 returns once it runs (or failed), so its own networks are made before a page loads.
+Every page of the suite is also watched (`rescueCutLoads`): it loads again when a module of the app was cut short and the app did not
+start, and when a read of its data was cut short and the page then says "Can't reach the server".
 `support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
 page, a reload) and for pages whose own lazy modules may be cut: it loads again 2 s after a module was cut short rather
 than at the end of the check's timeout, at most four times, and lets the console guard through the cut-short import;
@@ -235,9 +257,9 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 
 ## Continuous integration
 
-`.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
-packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
-push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
+Cloud CI (`.github/workflows/cloud-ci.yml`) calls `.github/workflows/web-e2e.yml` on every push to `main` and on every
+pull request that touches the web app, the shared packages it is built from, platform-api, the runner, `infra/` or the
+stack scripts. It is OPS-03's deploy gate. On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
 development-runner suite in the three browsers; `stack` runs once per browser and sixteenth of the suite
 (`--project=<browser> --shard=<n>/16`, 48 jobs): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
 without `@nightly`, `@quarantine` and `@security`. The suite has about 4,080 tests in each browser (1 January 2027), and a

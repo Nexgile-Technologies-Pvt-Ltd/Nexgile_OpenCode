@@ -37,7 +37,7 @@ else changed the budget since it was read.
 
 ## Groups
 
-A budget can be for a group that was [made here](organisations-and-roles.md) or for one of the company's directory. People who
+A budget can be for a group that was [made here](groups.md) or for one of the company's directory. People who
 join or leave it there bring their budget along: for a new question at once, for work that goes on within two minutes.
 
 - **What its people share** (`shared`) is one amount for all of them together. It holds besides what each person has: the first

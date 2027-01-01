@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { findRule } from '../find-rule.ts'
-import { keyBy } from '../rule.ts'
+import { KeyReadingSchema } from '@nexgile/agent-spec/schema'
+import { keyBy, readingOf } from '../rule.ts'
 import { PAIRS, type Pair } from './pairs.ts'
 
 /** Two raw keys meet by a rule exactly when they meet by what is right. */
@@ -22,7 +23,26 @@ describe('the rule of two columns', () => {
       const [lead, other] = [filled(pair.lead), filled(pair.other)]
       expect(meets(lead, other, (key) => keyBy(found.lead.rule, key), (key) => keyBy(found.other.rule, key))).toEqual(meets(lead, other, pair.right[0], pair.right[1]))
       expect([found.lead.same, found.other.same]).toEqual([0, 0])
+      // a file of the map takes each of them as it is
+      for (const { rule } of [found.lead, found.other]) expect(KeyReadingSchema.safeParse(readingOf(rule, ['a', 'b']).reading).error?.issues).toBeUndefined()
       if (process.env.SAY) console.log(pair.name, JSON.stringify([found.lead.rule, found.other.rule]), found.lead.found, found.lead.keys, found.byChance)
     })
   }
+})
+
+describe('keys that are all in one range of numbers', () => {
+  const range = Array.from({ length: 500 }, (_, at) => 77_310_000 + at * 37)
+  const [crm, erp] = [range.map((number) => [`C-${number}`]), range.map((number) => [String(number).padStart(10, '0')])]
+
+  test('the digits that all of them begin with stay in the key: the next range begins with others', () => {
+    const found = findRule({ keys: crm, isKey: true }, { keys: erp, isKey: true })
+    if (!found.ok) throw new Error(found.why)
+    expect([keyBy(found.lead.rule, ['C-88000001']), keyBy(found.other.rule, ['0088000001'])]).toEqual(['88000001', '88000001'])
+    expect(keyBy(found.lead.rule, ['C-88310000'])).not.toBe(keyBy(found.lead.rule, ['C-77310000']))
+  })
+
+  test('a rule that makes two customers one is not hidden behind one that takes those digits off', () => {
+    const found = findRule({ keys: crm, isKey: true }, { keys: [...erp, [String(range[0])]], isKey: true })
+    expect(found).toMatchObject({ ok: false, why: 'joins', pair: { other: { same: 1 } } })
+  })
 })

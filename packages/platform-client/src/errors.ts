@@ -544,6 +544,12 @@ export class PlatformApiError extends Error {
     const d = this.details as { reason?: unknown } | undefined
     return typeof d?.reason === 'string' ? d.reason : undefined
   }
+
+  /** The message for a person: without the name of the route, which stands in front of it for a log. */
+  get sentence(): string {
+    const name = `${this.routeId}: `
+    return this.message.startsWith(name) ? this.message.slice(name.length) : this.message
+  }
 }
 
 export function isPlatformApiError(value: unknown): value is PlatformApiError {

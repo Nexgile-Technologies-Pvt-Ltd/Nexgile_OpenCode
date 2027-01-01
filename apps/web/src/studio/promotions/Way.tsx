@@ -19,8 +19,10 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { useOnce } from '../once'
 import { studioProjectPath, studioWaysPath } from '../paths'
-import { studioProblem, type StudioProblem } from '../studio-errors'
+import { useSeen } from '../seen'
+import { studioProblem, untilGone, type StudioProblem } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
 import { placeOf, settingWords, type Around } from './decide'
@@ -72,9 +74,10 @@ function Step({ step, isHere, values, around, orgSlug }: { step: StudioProjectSt
 }
 
 /** Changes the value of one step: a version of that branch is saved with it. */
-function EditValue({ client, params, value, cell, name, step, onClose, onDone }: { client: StudioClient; params: Params; value: StudioStepValue; cell: StudioStepValue['cells'][number]; name: string; step: string; onClose(): void; onDone(next: StudioStepValues): void }) {
+function EditValue({ client, params, value, cell: newest, name, step, onClose, onRefused, onDone }: { client: StudioClient; params: Params; value: StudioStepValue; cell: StudioStepValue['cells'][number]; name: string; step: string; onClose(): void; onRefused(): void; onDone(next: StudioStepValues): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const [cell, orTold] = useSeen(newest, (one) => JSON.stringify([one.branch.id, one.value]))
   const was = cell.value
   const [typed, setTyped] = useState(was === null ? '' : String(was))
   const [busy, setBusy] = useState(false)
@@ -91,11 +94,12 @@ function EditValue({ client, params, value, cell, name, step, onClose, onDone }:
     setBusy(true)
     setFailed(null)
     try {
-      onDone(await client.call('studio.ways.putValue', { params: { ...params, valueId: value.id }, body: { branch: cell.branch.id, version: cell.branch.version, value: next } }))
+      onDone(await orTold(client.call('studio.ways.putValue', { params: { ...params, valueId: value.id }, body: { branch: cell.branch.id, version: cell.branch.version, value: next } })))
     } catch (caught) {
       setFailed(caught)
       setBusy(false)
       now.failed(caught)
+      onRefused()
     }
   }
   const problem = failed === null ? null : wayProblem(failed)
@@ -129,13 +133,14 @@ function AddValue({ client, params, around, onClose, onDone }: { client: StudioC
     return client.call('studio.ways.settings', { params, query: { search: search.trim() } }, { signal })
   }, [client, params, search]))
   const press = usePress(problemOf)
+  const once = useOnce()
   const take = async (file: string, path: string[]) => {
     if (busy) return
     const now = press()
     setBusy(`${file} ${path.join(' ')}`)
     setFailed(null)
     try {
-      onDone(await client.call('studio.ways.addValue', { params, body: { file, path } }))
+      onDone(await once([file, path], (idempotencyKey) => client.call('studio.ways.addValue', { params, body: { file, path } }, { idempotencyKey })))
     } catch (caught) {
       setFailed(caught)
       setBusy(null)
@@ -168,19 +173,20 @@ function AddValue({ client, params, around, onClose, onDone }: { client: StudioC
   )
 }
 
-function Values({ client, params, way, values, around, onNext }: { client: StudioClient; params: Params; way: NonNullable<StudioProjectWay['way']>; values: StudioStepValues; around: Around; onNext(next: StudioStepValues | null, said: string): void }) {
+function Values({ client, params, way, values, around, onAgain, onNext }: { client: StudioClient; params: Params; way: NonNullable<StudioProjectWay['way']>; values: StudioStepValues; around: Around; /** Reads them again. */ onAgain(): void; onNext(next: StudioStepValues | null, said: string): void }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState<{ value: StudioStepValue; step: string } | null>(null)
   const [isAdding, setAdding] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const press = usePress(problemOf)
   const steps = way.steps.filter(({ id }) => values.values.length === 0 || values.values.some(({ cells }) => cells.some(({ step }) => step === id)))
-  const cell = editing?.value.cells.find(({ step }) => step === editing.step)
+  const edited = editing && (values.values.find(({ id }) => id === editing.value.id) ?? editing.value)
+  const cell = edited?.cells.find(({ step }) => step === editing?.step)
   const remove = async (value: StudioStepValue) => {
     const now = press()
     setFailed(null)
     try {
-      await client.call('studio.ways.removeValue', { params: { ...params, valueId: value.id } })
+      await untilGone(client.call('studio.ways.removeValue', { params: { ...params, valueId: value.id } }))
       onNext(null, t('studio.ways.said.removed'))
     } catch (caught) {
       setFailed(caught)
@@ -229,7 +235,7 @@ function Values({ client, params, way, values, around, onNext }: { client: Studi
         {values.may.change && <p><SecondaryButton onClick={() => setAdding(true)} data-add-value="">{t('studio.ways.values.add')}</SecondaryButton></p>}
       </div>
       {isAdding && <AddValue client={client} params={params} around={around} onClose={() => setAdding(false)} onDone={(next) => { setAdding(false); onNext(next, t('studio.ways.said.added')) }} />}
-      {editing && cell && <EditValue client={client} params={params} value={editing.value} cell={cell} name={placeOf(editing.value, around).join(' › ')} step={way.steps.find(({ id }) => id === editing.step)!.name} onClose={() => setEditing(null)} onDone={(next) => { setEditing(null); onNext(next, t('studio.ways.said.saved', { branch: cell.branch.name })) }} />}
+      {editing && edited && cell && <EditValue client={client} params={params} value={edited} cell={cell} onRefused={onAgain} name={placeOf(edited, around).join(' › ')} step={way.steps.find(({ id }) => id === editing.step)!.name} onClose={() => setEditing(null)} onDone={(next) => { setEditing(null); onNext(next, t('studio.ways.said.saved', { branch: cell.branch.name })) }} />}
     </details>
   )
 }
@@ -311,7 +317,7 @@ export function Way({ client, params, orgSlug, around, news, last, onChanged }: 
         </div>
       )}
       {way.way && valuesError !== null && <Problem error={valuesError} onRetry={valuesAgain} />}
-      {way.way && values && <Values client={client} params={params} way={way.way} values={values} around={around} onNext={(_, words) => { setSaid(words); valuesAgain(); onChanged() }} />}
+      {way.way && values && <Values client={client} params={params} way={way.way} values={values} around={around} onAgain={valuesAgain} onNext={(_, words) => { setSaid(words); valuesAgain(); onChanged() }} />}
     </section>
   )
 }

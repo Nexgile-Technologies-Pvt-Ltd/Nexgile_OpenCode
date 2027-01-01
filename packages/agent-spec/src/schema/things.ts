@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import { entryFields, entryHead } from './entry.ts'
-import { keyReadingFields, keyReadingProblems } from './key-rules.ts'
+import { KEY_RULE_FIELDS, keyReadingFields, keyReadingProblems } from './key-rules.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, IdSchema } from './text.ts'
 
@@ -18,6 +18,7 @@ export const ThingPartSchema = z
       .union([FieldNameSchema, z.array(FieldNameSchema).min(2, 'One field stands here without a list, such as account_no. A list has two fields or more: [order_no, position].').max(PACKAGE_LIMITS.keyParts)], { error: 'Write the field that holds the key, such as account_no, or a list of fields when it takes several: [order_no, position].' })
       .describe('Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields.'),
     ...keyReadingFields,
+    match: IdSchema.describe('In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part.').optional(),
     fields: z
       .record(FieldNameSchema, FieldNameSchema)
       .describe('Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object.')
@@ -28,7 +29,12 @@ export const ThingPartSchema = z
     names.forEach((name, index) => {
       if (names.indexOf(name) !== index) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['key', index] })
     })
-    keyReadingProblems(names, part, ctx)
+    if (part.match === undefined) keyReadingProblems(names, part, ctx)
+    else {
+      for (const name of [...KEY_RULE_FIELDS, 'join', 'by_field'] as const) {
+        if (part[name] !== undefined) ctx.addIssue({ code: 'custom', message: `The match finds the partner of each row, so there is no rule for the key. Take "${name}" out, or take "match" out.`, path: [name] })
+      }
+    }
     const seen = new Map<string, string>()
     for (const [name, own] of Object.entries(part.fields ?? {})) {
       const other = seen.get(own)
@@ -60,6 +66,8 @@ export const MapThingSchema = z
     if (parts.length > PACKAGE_LIMITS.partsOfThing) say(`At most ${PACKAGE_LIMITS.partsOfThing} parts are possible. There are ${parts.length}.`, 'in')
     if (parts.length > 1 && thing.leading === undefined) say(`Nobody says which part leads, so nobody knows which ones there are when the sources differ. Write "leading" with one of ${named}.`, 'leading')
     if (parts.length > 0 && thing.leading !== undefined && !parts.includes(thing.leading)) say(`"${thing.leading}" is no part of this thing. Write one of ${named}.`, 'leading')
+    const lead = thing.leading ?? parts[0]
+    if (lead !== undefined && Object.hasOwn(thing.in, lead) && thing.in[lead]!.match !== undefined) say(`The part "${lead}" leads, and the others find it. Write "match" into the other part.`, 'in', lead, 'match')
     const taken = new Map<string, string>()
     for (const [name, { source = name, object }] of Object.entries(thing.in)) {
       const place = `${source}\n${object}`
@@ -84,8 +92,14 @@ export const sourceOfPart = (name: string, part: Pick<ThingPart, 'source'>): str
 /** How a part calls a field of the thing. */
 export const ownField = (part: Pick<ThingPart, 'fields'>, field: string): string => (part.fields !== undefined && Object.hasOwn(part.fields, field) ? part.fields[field]! : field)
 
-/** How the thing calls a field of a part. A field whose name the thing uses for another one of this part has none. */
-export function commonField(part: Pick<ThingPart, 'fields'>, own: string): string | undefined {
-  for (const [name, other] of Object.entries(part.fields ?? {})) if (other === own) return name
-  return part.fields !== undefined && Object.hasOwn(part.fields, own) ? undefined : own
+/**
+ * How the thing calls the fields of a part. A field whose name the thing uses for another one of this part has none. To be made once for a part, and
+ * called for each of its fields: a part can have hundreds, and a thing twenty parts.
+ */
+export function commonNames(part: Pick<ThingPart, 'fields'>): (own: string) => string | undefined {
+  const { fields } = part
+  if (fields === undefined) return (own) => own
+  const given = new Map<string, string>()
+  for (const [name, own] of Object.entries(fields)) if (!given.has(own)) given.set(own, name)
+  return (own) => given.get(own) ?? (Object.hasOwn(fields, own) ? undefined : own)
 }

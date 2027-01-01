@@ -12,7 +12,7 @@ import { keptPage } from './pairs.ts'
 import { digestOf } from './resolve.ts'
 import type { MatchOf } from './run.ts'
 import * as store from './store.ts'
-import { closedList, type MatchEnv, mayAskBoth, orderMatch } from './work.ts'
+import { closedList, type MatchEnv, orderMatch, seesAllOf, seesBoth } from './work.ts'
 import { NoMatch } from './why.ts'
 
 /** Who looks: what they may ask, and what they may do in the map. */
@@ -42,8 +42,7 @@ async function look(env: MatchEnv, tx: OrgTx, { reader }: Viewer, entryId: strin
   const [counts, now] = [await find('counts'), await find('now')]
   const newest = now ?? counts
   if (newest === null) throw new ApiError('not_found')
-  const closed = newest instanceof NoMatch ? null : await closedList(tx, reader, newest)
-  const why = newest instanceof NoMatch ? newest : closed && new NoMatch('no_source', { list: closed.title })
+  const why = newest instanceof NoMatch ? newest : await closedList(tx, reader, newest)
   const inUse = { counts: counts instanceof NoMatch ? null : counts }
   return why ? { ...inUse, match: null, why } : { ...inUse, match: newest as MatchOf, why: null }
 }
@@ -58,10 +57,12 @@ export async function matchView(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryI
   const { match, counts, why } = await look(env, tx, viewer, entryId)
   // without both of its sources nobody hears that there are numbers, or that somebody keeps pairs. An older match can have asked others than this one
   const seen = new Map<string, Promise<boolean>>()
-  const isOpen = async ({ from, to }: { from: string; to: string }): Promise<boolean> => {
-    const key = `${from} ${to}`
-    if (!seen.has(key)) seen.set(key, mayAskBoth(tx, viewer.reader, { from: { connectionId: from }, to: { connectionId: to } }))
-    return seen.get(key)!
+  const isOpen = async ({ from, to, gist }: { from: string; to: string; gist: string }): Promise<boolean> => {
+    if (!seen.has(gist)) {
+      const known = [match, counts].find((one) => one !== null && digestOf(one) === gist)
+      seen.set(gist, known ? seesBoth(tx, viewer.reader, known) : seesAllOf(tx, viewer.reader, [from, to]))
+    }
+    return seen.get(gist)!
   }
   const runs: MapMatchRun[] = []
   for (const run of await store.runsOf(tx, entryId, L.runs)) if (await isOpen(run)) runs.push(runView(run, match && digestOf(match)))
@@ -113,12 +114,12 @@ export async function keepMatch(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryI
   const target = { type: 'company_map_entry', id: entryId } as const
   if (!keep) {
     // also when the match does not fit the map any more. Whoever may not ask both sources hears of no pair, and forgets none
-    if (!was || !(await mayAskBoth(tx, reader, { from: { connectionId: was.from }, to: { connectionId: was.to } }))) return
+    if (!was || !(await (counts && digestOf(counts) === was.gist ? seesBoth(tx, reader, counts) : seesAllOf(tx, reader, [was.from, was.to])))) return
     await store.dropKeep(tx, entryId)
     await env.audit.record({ action: 'company_map.match_forgotten', orgId: tx.orgId, actor, target, outcome: 'success', details: { person: was.person.id, why: 'person' }, ...audit }, tx)
     return
   }
-  if (!counts || !(await mayAskBoth(tx, reader, counts))) throw conflict('not_approved', 'Nobody has approved this match yet. Its pairs can be kept as soon as somebody did.')
+  if (!counts || !(await seesBoth(tx, reader, counts))) throw conflict('not_approved', 'Nobody has approved this match yet. Its pairs can be kept as soon as somebody did.')
   if (was && was.paused === null) return
   const at = new Date(env.now())
   await store.putKeep(tx, { entryId, match: counts, gist: digestOf(counts), personId: reader.userId, at, nextAt: await store.nextNight(tx, entryId, at) })
@@ -131,7 +132,7 @@ export async function keepMatch(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryI
 export async function pairsView(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryId: string, { result, after }: { result: 'same' | 'look'; after: number }): Promise<MapMatchPairs> {
   const { counts } = await ready(env, tx, viewer, entryId)
   const keep = await store.keepOf(tx, entryId)
-  if (!counts || !(await mayAskBoth(tx, viewer.reader, counts)) || !keep || keep.matchedAt === null || keep.gist !== digestOf(counts)) throw conflict('not_kept', 'No pair of this match is kept. Keep its pairs, and they are here after the next match.')
+  if (!counts || !(await seesBoth(tx, viewer.reader, counts)) || !keep || keep.matchedAt === null || keep.gist !== digestOf(counts)) throw conflict('not_kept', 'No pair of this match is kept. Keep its pairs, and they are here after the next match.')
   const { pairs, total } = await keptPage(env, tx, entryId, { result, after, limit: L.pairs })
   return {
     pairs: pairs.map((pair) => ({ from: partsOfKey(pair.left, counts.from.key.length), to: partsOfKey(pair.right, counts.to.key.length), result: pair.result, sure: pair.sure, outcomes: outcomesOf(pair.pattern) })),

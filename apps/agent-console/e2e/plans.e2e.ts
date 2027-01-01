@@ -3,6 +3,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { read } from './support/talk.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -193,7 +194,7 @@ test('two hundred workers: the page stands within a second, and each entry of th
   for (let time = 0; time < 21; time++) {
     const from = performance.now()
     await page.goto(`${address}/plan`)
-    await expect(job(page, 'prices')).toContainText('done · 198 workers')
+    await seen(job(page, 'prices').filter({ hasText: 'done · 198 workers' }))
     times.push(performance.now() - from)
   }
   // the first one fills the store of the browser

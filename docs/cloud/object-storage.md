@@ -65,7 +65,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`, GRD-3 `studio_rule_paper`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`, GRD-3 `studio_rule_paper`, CTL-14 `plugin_bundle`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts

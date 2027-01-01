@@ -15,6 +15,22 @@ export const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/
 export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control characters'
 /** True when `value` holds none of `BIDI_CONTROLS`. */
 export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
+
+/**
+ * Levels of a value that is taken as somebody sends it, such as the content of an entry of a map. Whatever goes through it calls itself once for each level: 100,000 of them, which are 600 KB, kept a server busy
+ * for more than a second and ended in an error.
+ */
+export const MOST_LEVELS = 100
+export const TOO_DEEP_MESSAGE = `must not have more than ${MOST_LEVELS} levels`
+/** Goes through the value level by level, so that the deepest one is no harder than a flat one. */
+export function isFlatEnough(value: unknown): boolean {
+  let level: unknown[] = [value]
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > MOST_LEVELS) return false
+    level = level.flatMap((one) => (typeof one === 'object' && one !== null ? Object.values(one).filter((inner) => typeof inner === 'object' && inner !== null) : []))
+  }
+  return true
+}
 /** A name without them, for one that nobody typed: a file's own, a cell of an import, a customer's words. */
 export const withoutBidiControls = (value: string): string => value.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
 /** For names: a line break or an escape sign in one breaks lists, mails and files that hold it. */

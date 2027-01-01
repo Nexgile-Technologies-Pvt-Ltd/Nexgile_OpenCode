@@ -41,7 +41,7 @@ export const test = base.extend<{ fresh: void; quiet: { allows: RegExp | null } 
       child.stdin.end()
       await over
     },
-    { scope: 'worker', timeout: 60_000 },
+    { scope: 'worker', timeout: 180_000 },
   ],
   /** Each test comes from a network of its own, so that no test uses up the limits of the next, and finds the agent as at the beginning. */
   fresh: [

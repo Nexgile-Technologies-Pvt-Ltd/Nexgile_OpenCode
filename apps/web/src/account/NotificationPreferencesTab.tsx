@@ -60,7 +60,8 @@ function useListedTypes(orgIds: readonly string[], personal: boolean): readonly 
   const studioQua = useStudioIn(orgIds, 'studio.gaps.qua')
   const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
   const benefit = useOpenIn(orgIds, 'cloud.adoption_numbers')
-  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
+  const companyMap = useOpenIn(orgIds, 'cloud.company_map')
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
 }
 
 const FAILED_KEYS = {

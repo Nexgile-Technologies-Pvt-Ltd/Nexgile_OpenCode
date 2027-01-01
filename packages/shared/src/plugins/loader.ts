@@ -18,10 +18,11 @@ import {
   readPluginMcpServers,
 } from './manifest.ts';
 import { loadPluginFolderHooks } from './hooks.ts';
-import { getPluginPath, isValidPluginName } from './paths.ts';
-import { listPluginFolders } from './roots.ts';
+import { isValidPluginName } from './paths.ts';
+import { findPluginFolder, listPluginFolders, type PluginFolder } from './roots.ts';
+import { hasPluginRules } from './rules.ts';
 import { folderSourceKey, mcpSourceKey } from './sources.ts';
-import { getPluginRecord, hasCustomization } from './state.ts';
+import { hasCustomization } from './state.ts';
 import type {
   LoadedPlugin,
   PluginActivationMode,
@@ -226,7 +227,7 @@ export function loadPluginFromDir(
 // Plugin loading reads several files per plugin; the turn path (keyword
 // activation, command resolution) runs on every message, so cache per workspace.
 
-const pluginsCache = new Map<string, { plugins: LoadedPlugin[]; ts: number }>();
+const pluginsCache = new Map<string, { plugins: LoadedPlugin[]; ts: number; rules: string }>();
 const PLUGINS_CACHE_TTL = 60_000;
 
 /** Drop cached plugin lists (call after installing, removing or editing a plugin) */
@@ -237,21 +238,34 @@ export function invalidatePluginsCache(workspaceRoot?: string): void {
 
 /** Load every plugin in a workspace (enabled or not), sorted by name */
 export function loadInstalledPlugins(workspaceRoot: string): LoadedPlugin[] {
+  // What an organisation says, and a file that changed in its copy, counts at once (CTL-14)
+  const ruled = hasPluginRules(workspaceRoot) ? listPluginFolders(workspaceRoot) : null;
+  const rules = ruled ? JSON.stringify(ruled.map(({ name, path, enabled, heldBack, listed }) => [name, path, enabled, heldBack ?? null, listed ?? null])) : '';
   const cached = pluginsCache.get(workspaceRoot);
-  if (cached && Date.now() - cached.ts < PLUGINS_CACHE_TTL) return cached.plugins;
-  const plugins = listPluginFolders(workspaceRoot).map(folder =>
-    loadPluginFromDir(folder.path, folder.record, workspaceRoot),
-  );
-  pluginsCache.set(workspaceRoot, { plugins, ts: Date.now() });
+  if (cached && cached.rules === rules && Date.now() - cached.ts < PLUGINS_CACHE_TTL) return cached.plugins;
+  const plugins = (ruled ?? listPluginFolders(workspaceRoot)).map(folder => loadJudged(folder, workspaceRoot));
+  pluginsCache.set(workspaceRoot, { plugins, ts: Date.now(), rules });
   return plugins;
+}
+
+/** A plugin with what the rules of an organisation say about it: one that is kept out is shown, and never on */
+function loadJudged({ name, path, record, enabled, heldBack, listed }: PluginFolder, workspaceRoot: string): LoadedPlugin {
+  const about = { ...(heldBack && { heldBack }), ...(listed && { listed }) };
+  // Its files are not here: what is known of it is its name
+  if (!path) {
+    return {
+      name, manifest: { name, ...(listed?.version && { version: listed.version }) }, path, enabled: false, install: record, activation: { mode: 'keyword', keywords: [] },
+      skills: [], commands: [], agents: [], sources: [], customized: false, issues: [], ...about,
+    };
+  }
+  return { ...loadPluginFromDir(path, record, workspaceRoot), enabled, ...about };
 }
 
 /** Load one installed plugin by name */
 export function loadInstalledPlugin(workspaceRoot: string, name: string): LoadedPlugin | null {
   if (!isValidPluginName(name)) return null;
-  const path = getPluginPath(workspaceRoot, name);
-  if (!existsSync(path)) return null;
-  return loadPluginFromDir(path, getPluginRecord(workspaceRoot, name), workspaceRoot);
+  const folder = findPluginFolder(workspaceRoot, name);
+  return folder ? loadJudged(folder, workspaceRoot) : null;
 }
 
 /** Enabled plugins only */

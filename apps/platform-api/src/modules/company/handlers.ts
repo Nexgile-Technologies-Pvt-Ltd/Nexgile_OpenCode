@@ -75,7 +75,8 @@ export function companyHandlers(deps: AppDeps): {
         const { userId } = actorOf(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const own = await orgs.ownEmail(userId)
-        const starts = await mayStart(deps.db, userId, own.email)
+        // CTL-10: an installation for one organisation has no second one and no personal space
+        const starts = !deps.config.singleOrg && (await mayStart(deps.db, userId, own.email))
         const address = await addressOf(userId, own)
         if (!address) return { domain: null, suggestedName: null, isHere: false, ask: null, mayStart: starts, organisations: [] }
         const found = await find(userId, address)

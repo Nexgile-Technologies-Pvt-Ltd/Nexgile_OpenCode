@@ -35,7 +35,7 @@ import { InFile, Uses } from './InPackage'
 import { projectMap } from './map-calls'
 import type { MapKey } from './map-entry'
 import { MapList } from './MapList'
-import { MapStore } from './map-store'
+import { MapStore, waitingOf } from './map-store'
 import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
 import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
@@ -145,7 +145,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
   const hasCalls = takesInServices && (listed.about?.facets.sources ?? []).some(({ value }) => HAS_CALLS.test(value))
   const isAboutQuestions = view === 'questions' && asked !== null
-  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
+  const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? waitingOf(listed.about) : 0
   /** Of these, the person has approved so many already: somebody else has to decide about them (#2087). */
   const others = isAboutQuestions || !mayDecide || !listed.about ? { total: 0, keys: [] } : listed.about.approvedByYou
   const isForOthers = waiting > 0 && others.total >= waiting

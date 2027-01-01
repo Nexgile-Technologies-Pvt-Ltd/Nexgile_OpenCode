@@ -59,6 +59,7 @@ const NO_VIEWS: readonly StudioRegistryView[] = []
 /** What nobody answers for, what nobody uses and where a note is missing: said by name, with the way to them. */
 function Named({ said: { named, todo }, filters, orgSlug }: { said: StudioRegistryList; filters: Filters; orgSlug: string }) {
   const { t } = useTranslation()
+  const id = useId()
   const { nobody, unused, incomplete } = named
   const lines = [
     nobody > 0 && !manyOf(filters.owner).includes('nobody') && { name: 'nobody', words: t('studio.registry.named.nobody', { count: nobody, number: formatNumber(nobody) }), to: { ...EVERYTHING, owner: 'nobody' } },
@@ -74,7 +75,7 @@ function Named({ said: { named, todo }, filters, orgSlug }: { said: StudioRegist
           <button type="button" onClick={() => goTo(TODO_ID)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2 outline-none`} data-named="todo">{t('studio.registry.named.toTodo')}</button>
         </li>
       )}
-      {lines.map(({ name, words, to }) => <li key={name} className="min-w-0 wrap-anywhere">{words} <ShellLink href={filtersPath(orgSlug, to)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2`} data-named={name}>{t('studio.registry.named.show')}</ShellLink></li>)}
+      {lines.map(({ name, words, to }) => <li key={name} className="min-w-0 wrap-anywhere"><span id={`${id}-${name}`}>{words}</span> <ShellLink href={filtersPath(orgSlug, to)} aria-describedby={`${id}-${name}`} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2`} data-named={name}>{t('studio.registry.named.show')}</ShellLink></li>)}
     </ul>
   )
 }
@@ -272,7 +273,7 @@ function ChosenBar({ items, chosen, mayEdit, now, done, onAll, total, reading, o
   const count = chosen.length
   if (!mayEdit && asked === null) return null
   return (
-    <div ref={barRef} data-kept-bar="" className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm ${count > 0 ? 'sticky bottom-2 z-10 shadow-lift-1' : ''}`} data-registry-bar={count}>
+    <div ref={barRef} data-kept-bar="" className={`kept-bar flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm ${count > 0 ? 'sticky bottom-2 z-10 shadow-lift-1' : ''}`} data-registry-bar={count}>
       {mayEdit && (count === 0 ? <p className="text-secondary">{t('studio.registry.chosen.none')}</p> : (
         <div role="group" aria-label={t('studio.registry.chosen.label')} className="flex min-w-0 flex-wrap items-center gap-2">
           <strong className="font-semibold" data-chosen={count}>{t('studio.registry.chosen.count', { count, number: formatNumber(count) })}</strong>

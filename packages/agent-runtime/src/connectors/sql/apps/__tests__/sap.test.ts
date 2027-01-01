@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { FakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
-import { isService, serviceName } from '../sap.ts'
+import { isService, serviceName } from '../service-path.ts'
 import { ask, NOW, refusalOf as no, sessionOf, shownRows, TRAPS, whole } from './compare.ts'
 import { asked } from './duck.ts'
 import { QUESTIONS } from './questions.ts'
@@ -157,7 +157,7 @@ describe('what an account may see', () => {
     const w = sapWorld(apps, start(), services)
     await w.world.do('sap', 'service', { name: 'API_SALES_ORDER_SRV', on: false })
     const session = of(w.app)
-    expect(await session.inspect(signal)).toEqual({ version: 'SAP (OData 2)', refusal: 'SAP does not give the service "API_SALES_ORDER_SRV" to this account.', canChange: null, warnings: ['SAP does not tell over OData what an account may change. Nothing of this connection can send a change. Give the account only roles that display.'] })
+    expect(await session.inspect(signal)).toEqual({ version: 'SAP (OData 2)', refusal: 'SAP does not give the service "API_SALES_ORDER_SRV" to this account.', canChange: null, isUnproven: true, warnings: ['SAP does not tell over OData what an account may change. Nothing of this connection can send a change. Give the account only roles that display.'] })
     expect((await ask(session, 'select count(*) from Kunden')).rows).toEqual([['40']])
     expect((await no(ask(session, 'select count(*) from API_SALES_ORDER_SRV.A_SalesOrder'))).message).toBe('SAP says that the account may not use this service (/IWFND/MED/170).')
   })

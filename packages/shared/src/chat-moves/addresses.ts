@@ -73,4 +73,24 @@ export function isSameRepository(one: string, other: string): boolean {
   return web.endsWith(`/${ssh}`) && !PUBLIC_HOSTS.has(a.host)
 }
 
+/**
+ * For comparing repositories without telling their addresses (CTL-14): the one who asks says a checksum of this key, and the one who knows a repository by its
+ * web address has the checksums of `keysOfRepository`. The key is among them exactly when `isSameRepository` says yes.
+ */
+export function repositoryKey(remote: string): string | null {
+  const at = repositoryAddress(remote)
+  if (!at) return null
+  if (PUBLIC_HOSTS.has(at.host)) return `${at.host}/${at.path}`
+  return at.port === null ? `ssh ${at.host}/${at.path}` : `web ${at.host}:${at.port}/${at.path}`
+}
+
+export function keysOfRepository(webAddress: string): string[] {
+  const own = repositoryKey(webAddress)
+  const at = repositoryAddress(webAddress)
+  if (!own || !at) return []
+  if (PUBLIC_HOSTS.has(at.host)) return [own]
+  const parts = at.path.split('/')
+  return [own, ...parts.slice(0, -1).map((_, from) => `ssh ${at.host}/${parts.slice(from).join('/')}`)]
+}
+
 const PUBLIC_HOSTS: ReadonlySet<string> = new Set(['github.com', 'gitlab.com', 'bitbucket.org', 'dev.azure.com'])

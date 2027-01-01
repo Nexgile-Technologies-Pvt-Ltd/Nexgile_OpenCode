@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import type { Answer } from '../src/api/client.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { STUDIO, studioToTry } from './support/studio-to-try.ts'
 
@@ -108,6 +109,8 @@ test('somebody looks for a model with tools and pictures under a price, compares
   await picture(page, 'compared')
 
   await table.getByRole('button', { name: 'Choose medium' }).press('Enter')
+  // the window stands in the cell of its button, but its lines are its own: they begin at the left, and none goes on behind its right side
+  expect(await dialog(page).evaluate((window) => [getComputedStyle(window).textAlign, [...window.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX === 'auto').length])).toEqual(['start', 0])
   await dialog(page).getByRole('combobox', { name: 'Role' }).selectOption({ label: 'main, now “large”' })
   await expectAccessible(page)
   await dialog(page).getByRole('button', { name: 'Take it over' }).press('Enter')
@@ -191,7 +194,7 @@ test('a thousand models: the page stands there within a second, and one of them 
   for (let i = 0; i < 20; i += 1) {
     const began = Date.now()
     await page.reload()
-    await expect(rows(page).nth(49)).toBeVisible()
+    await seen(rows(page).nth(49))
     times.push(Date.now() - began)
   }
   const p95 = times.sort((a, b) => a - b)[18]!

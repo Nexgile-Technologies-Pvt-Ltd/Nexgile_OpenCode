@@ -9,6 +9,8 @@ export interface NoMatchDetails {
   closed_field: { list: string; field: string }
   /** The source is gone, or this person may not ask it, which is the same for them. */
   no_source: { list: string }
+  /** This person gets only some of its rows (ACR-5), and the numbers and pairs of a match are about all of them. */
+  some_rows: { list: string }
   no_table: { list: string; table: string }
   no_column: { list: string; column: string }
   hidden_column: { list: string; column: string }
@@ -37,6 +39,7 @@ const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string 
   no_field: ({ list, field }) => `“${list}” has no field “${field}” any more.`,
   closed_field: ({ list, field }) => `Two lists may not be joined by the field “${field}” of “${list}”, so it cannot be compared. Say in the map that it may, with “join”, or take it out of the match.`,
   no_source: ({ list }) => `The source of “${list}” is not there any more, or you may not ask it.`,
+  some_rows: ({ list }) => `You may see only some of the rows of “${list}”, or nobody has said yet who sees which, and a match is about all of them. Somebody who sees every row can make it.`,
   no_table: ({ list, table }) => `The table ${table} of “${list}” cannot be asked: it is not in its source any more, or the connection does not show it.`,
   no_column: ({ list, column }) => `The table of “${list}” has no column “${column}” any more.`,
   hidden_column: ({ list, column }) => `The column “${column}” of “${list}” is hidden from everybody who asks, so it cannot be compared. Take it out of the match, or show it under Settings, Databases.`,

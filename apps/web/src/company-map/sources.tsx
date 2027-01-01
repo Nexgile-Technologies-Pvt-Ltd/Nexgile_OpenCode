@@ -2,7 +2,7 @@
  * The sources of the company (CMP-3) as the pages of the map need them: an entry names a source by its key, and people read its name. Whoever may not ask
  * sources reads the key, and every page works without the list.
  */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { COMPANY_SOURCE_ROUTES, CompanySource, CompanySourceTable, DataTableEntry, PlatformClient } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { SourceNames } from '../studio/ontology/map-text'
@@ -47,23 +47,30 @@ export interface Sources {
   /** Null while they are read, and for who may not ask any. */
   all: readonly KnownSource[] | null
   calls: SourceCalls | null
+  /** Reads them once more: whoever changed the list says so. */
+  again(): void
 }
-const Known = createContext<Sources>({ all: null, calls: null })
+const Known = createContext<Sources>({ all: null, calls: null, again: () => {} })
 export const useSources = (): Sources => useContext(Known)
 
-export function MapSources({ client, orgId, children }: { client: SourcesClient; orgId: string; children: ReactNode }) {
+/** `mayAsk`: whoever may ask no source sees none, and nobody has to look. */
+export function MapSources({ client, orgId, mayAsk = true, children }: { client: SourcesClient; orgId: string; mayAsk?: boolean; children: ReactNode }) {
   const calls = useMemo(() => sourceCalls(client, orgId), [client, orgId])
   const [read, setRead] = useState<{ of: SourceCalls; all: KnownSource[] | null } | null>(null)
+  const [round, setRound] = useState(0)
+  const again = useCallback(() => setRound((last) => last + 1), [])
   useEffect(() => {
+    if (!mayAsk) return
     const stop = new AbortController()
     calls.list(stop.signal).then(
       (all) => { if (!stop.signal.aborted) setRead({ of: calls, all }) },
-      () => { if (!stop.signal.aborted) setRead({ of: calls, all: null }) },
+      // what was read before is better than nothing
+      () => { if (!stop.signal.aborted) setRead((before) => (before?.of === calls ? before : { of: calls, all: null })) },
     )
     return () => stop.abort()
-  }, [calls])
+  }, [calls, mayAsk, round])
   const now = read?.of === calls ? read : null
-  return <Known.Provider value={useMemo(() => ({ all: now?.all ?? null, calls }), [now, calls])}><NamesForParts>{children}</NamesForParts></Known.Provider>
+  return <Known.Provider value={useMemo(() => ({ all: now?.all ?? null, calls, again }), [now, calls, again])}><NamesForParts>{children}</NamesForParts></Known.Provider>
 }
 /** The parts of Studio's map say the names too. */
 function NamesForParts({ children }: { children: ReactNode }) {

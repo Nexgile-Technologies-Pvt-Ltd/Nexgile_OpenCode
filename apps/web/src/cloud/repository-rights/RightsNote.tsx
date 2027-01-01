@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LockKeyhole } from 'lucide-react'
-import type { RepositoryRightsProblem } from '@nexgile/platform-client'
+import type { MyRepositoryRights, RepositoryRightsProblem } from '@nexgile/platform-client'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { GIT_ACCOUNTS_PATH, helpsToLink, useMyRights } from './my-rights'
 
@@ -17,6 +17,10 @@ const PLACE_KEYS: Readonly<Record<Exclude<RepositoryRightsProblem, 'no_access'>,
   away: 'cloud.rights.place.away',
 }
 
+/** Beside a list that is not a choice nobody reads it while every Git server says what the person may read; what Look again found stays. */
+export const showsNote = (rights: MyRepositoryRights | null, onlyProblems: boolean, hasSaid: boolean): rights is MyRepositoryRights =>
+  rights !== null && (!onlyProblems || rights.places.length > 0 || hasSaid)
+
 export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
   orgId: string
   /** Nothing while every Git server says what the person may read. */
@@ -27,7 +31,7 @@ export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
   const { t } = useTranslation()
   const { rights, isLooking, look } = useMyRights(orgId)
   const [said, setSaid] = useState<string | null>(null)
-  if (!rights || (onlyProblems && rights.places.length === 0 && said === null)) return null
+  if (!showsNote(rights, onlyProblems, said !== null)) return null
   const again = async () => {
     setSaid(null)
     const { failed } = (await look()) ?? {}
@@ -47,8 +51,8 @@ export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
         <p role="status" className="text-secondary empty:hidden">{said && t(said)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {rights.places.some(({ why }) => helpsToLink(why)) && <a href={GIT_ACCOUNTS_PATH} className={`${SECONDARY_BUTTON_CLASS} min-h-9`} data-rights-link="">{t('cloud.rights.link')}</a>}
-        <SecondaryButton className="min-h-9" onClick={() => void again()} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</SecondaryButton>
+        {rights.places.some(({ why }) => helpsToLink(why)) && <a href={GIT_ACCOUNTS_PATH} className={`${SECONDARY_BUTTON_CLASS} min-h-9 pointer-coarse:min-h-11`} data-rights-link="">{t('cloud.rights.link')}</a>}
+        <SecondaryButton className="min-h-9 pointer-coarse:min-h-11" onClick={() => void again()} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</SecondaryButton>
       </div>
     </div>
   )

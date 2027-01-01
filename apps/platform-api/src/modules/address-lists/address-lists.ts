@@ -6,7 +6,7 @@
  * `require`, itself: the pages of a person that show something of several ones, and the doors of previews and hosted applications. What stays open
  * looks again with each `onLook`: sockets and streams.
  *
- * Each copy of the platform has all lists that are not off in memory, reads them again every 10 seconds, and at once when one changed. While the
+ * Each copy of the platform has all lists that are not off in memory, reads them again every 10 seconds, and at once when one changed or its listener was away. While the
  * database does not answer, the last ones count; when they are older than a minute, `refuses` reads the list of its organisation with the question.
  * Who was refused, or would have been, is counted in memory and written every 10 seconds.
  *
@@ -345,7 +345,8 @@ export class AddressLists {
     this.timer ??= setInterval(() => { void this.refresh(); void this.write() }, REFRESH_MS)
     this.timer.unref?.()
     try {
-      this.unlisten ??= (await this.o.db?.listen(ADDRESS_LISTS_CHANNEL, () => void this.reread())) ?? null
+      // what was changed while the connection of the listener was gone nobody told us: it is read as soon as it is back
+      this.unlisten ??= (await this.o.db?.listen(ADDRESS_LISTS_CHANNEL, () => void this.reread(), { onListen: () => void this.reread() })) ?? null
     } catch (err) {
       this.o.logger.warn('Changes of the lists of addresses cannot be listened for; they count from the next read on', { event: 'address_lists_listen_failed', err })
     }

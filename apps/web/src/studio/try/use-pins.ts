@@ -1,10 +1,10 @@
 /** The pinned answers of a project, as a page has them (FLW-10): it reads them, pins another one and takes one out. Null where the part is off. */
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { StudioNewTryPin, StudioTryPin } from '@nexgile/platform-client'
-import { codeOf } from '../../shell/errors'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { untilGone } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { tryProblem } from './words'
 
@@ -51,14 +51,7 @@ export function usePins(client: StudioClient, params: { orgId: string; projectId
     }
   }, [again, press])
   const pin = useCallback<PinDesk['pin']>((at, body) => send(at, () => client.call('studio.tryPins.add', { params, body })), [client, params, send])
-  const takeOut = useCallback<PinDesk['takeOut']>((at, pinId) => send(at, async () => {
-    try {
-      await client.call('studio.tryPins.delete', { params: { ...params, pinId } })
-    } catch (caught) {
-      // somebody else took it out: that is what the person wants
-      if (codeOf(caught) !== 'not_found') throw caught
-    }
-  }), [client, params, send])
+  const takeOut = useCallback<PinDesk['takeOut']>((at, pinId) => send(at, () => untilGone(client.call('studio.tryPins.delete', { params: { ...params, pinId } }))), [client, params, send])
   const pins = value?.pins ?? null
   return useMemo(() => (isOn ? { pins, error, again, mayEdit, busy, refused, pin, takeOut } : null), [isOn, pins, error, again, mayEdit, busy, refused, pin, takeOut])
 }

@@ -21,6 +21,7 @@ import { AnswerDialog, Answered, type Opened, RuleButtons, RuleDialog, State } f
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
 import { factWords, nameOr, setTitle } from './words'
+import { useChoiceInAddress, useFindInAddress } from '../find-in-address'
 
 export interface LawsProps extends CardProps {
   page: StudioContentRulesPage
@@ -91,7 +92,8 @@ function SetCard({ id, isOpen, rules, edit, page, slug, sets }: Omit<LawsProps, 
 
 // ── the table ────────────────────────────────────────────────────────────────
 
-type Tab = 'missing' | 'rules' | 'points'
+const TABS = ['missing', 'rules', 'points'] as const
+type Tab = (typeof TABS)[number]
 
 const HEAD = 'px-2.5 py-2 text-start font-normal'
 const CELL = 'px-2.5 py-2.5 wrap-anywhere'
@@ -99,7 +101,7 @@ const CELL = 'px-2.5 py-2.5 wrap-anywhere'
 const WORDS = `${CELL} min-w-32`
 /** A table that rolls sideways inside of its card on a small screen. */
 const Table = ({ name, heads, children }: { name: string; heads: string[]; children: ReactNode }) => (
-  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={name} tabIndex={0}>
+  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={name} tabIndex={0}>
     <table className="w-full min-w-[36rem] border-collapse text-start text-label-sm" aria-label={name}>
       <thead><tr className="text-secondary">{heads.map((head) => <th key={head} scope="col" className={HEAD}>{head}</th>)}</tr></thead>
       <tbody>{children}</tbody>
@@ -109,9 +111,9 @@ const Table = ({ name, heads, children }: { name: string; heads: string[]; child
 
 function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> & { id: LawSetId }) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<Tab>('missing')
-  const [typed, setTyped] = useState('')
-  const [list, setList] = useState<PointList | 'all'>('all')
+  const [tab, setTab] = useChoiceInAddress<Tab>('tab', TABS, 'missing')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [list, setList] = useChoiceInAddress<PointList | 'all'>('list', POINT_LISTS, 'all')
   const [opened, setOpened] = useState<{ rule: string; what: Opened } | null>(null)
   const heading = useId()
   const card = useRef<HTMLElement>(null)

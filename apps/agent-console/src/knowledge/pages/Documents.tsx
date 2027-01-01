@@ -260,7 +260,7 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
               {kindWord(t, document.kind)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
             </Cell>
             <Cell of="since" className="@xl:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
-            {may.change && <Cell of="readers" className="@xl:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
+            {may.change && <Cell of="readers" className="@xl:min-w-48">{document.readers ? <Pill tone="info" hasName>{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
           </Row>
         ))}
       </Table>

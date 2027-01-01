@@ -140,6 +140,12 @@ registerNotificationLink('security.', (item, org) => {
 registerNotificationLink('security.packages.hit', (_item, org) => orgPath(org, '/agents/security/packages'))
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('browser.sign_in_stopped', (_item, org) => orgPath(org, '/settings/browser-sign-ins'))
+registerNotificationLink('plugins.', (_item, org) => orgPath(org, '/settings/plugins'))
+// CMP-7: both versions beside each other, with who uses what changed
+registerNotificationLink('company_map.changed', (item, org) => {
+  const [from, to] = [payloadString(item, 'since'), payloadString(item, 'at')]
+  return to && orgPath(org, `/map/versions?${new URLSearchParams({ ...(from ? { from } : {}), to })}`)
+})
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {

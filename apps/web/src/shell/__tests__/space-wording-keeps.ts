@@ -72,6 +72,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.benefit.people.shown': 'team',
   'web.benefit.people.told': 'team',
   'web.benefit.problem.peopleNotShown': 'team',
+  'web.groups.add.nobody': 'team',
+  'web.groups.delete.people_one': 'team',
+  'web.groups.delete.people_other': 'team',
   'web.notifications.email.benefit.people_shown.subject': 'team',
   'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
@@ -211,6 +214,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  // what somebody reads who cannot connect a source or a model themselves, or may not ask: the person of a personal space can do all of it
+  'companyMap.ask.waits.model.others': 'team',
+  'companyMap.ask.waits.right.others': 'team',
+  'companyMap.ask.waits.source.others': 'team',
   'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
@@ -376,6 +383,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
   'specs.members.peopleFailed': 'team',
+  'specs.members.peopleNotRead': 'team',
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
@@ -783,6 +791,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.people.column.signed_in.more': 'team',
   'web.settings.people.person.gone': 'team',
   'web.settings.people.shown.isOn': 'team',
+  // CTL-8 (#2388): what an organisation says to secrets of one person; the card is not in a personal space
+  'web.settings.ownSecrets.state.organizationWins': 'team',
+  'web.settings.ownSecrets.wins': 'team',
+  'web.settings.ownSecrets.winsOrganisation': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
@@ -1006,4 +1018,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.sharedChat.share.onlyRead': 'team',
   'cloud.sharedChat.share.problem.rule': 'team',
   'cloud.sharedChat.share.whom.nobody': 'team',
+  // CTL-10 (#2390): an installation for one organisation has no personal spaces
+  'web.company.single.line': 'organisations',
+  'web.settings.installation.one': 'team',
 }

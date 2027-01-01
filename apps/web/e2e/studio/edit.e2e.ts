@@ -13,7 +13,7 @@
  * - A tablet that is turned takes no words away that somebody was writing.
  * - A viewer sees the picture as before.
  */
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { copyElsewhere } from '../support/clipboard.ts'
 import { expect, test } from '../support/fixtures.ts'
@@ -21,6 +21,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
+import { lineBreaks } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -715,6 +716,59 @@ test('two people in one workflow see what the other does within seconds, and not
   } finally {
     await context.close()
   }
+})
+
+test('the answer to a save gets lost: what is written further, or taken back, is saved on top of it, and nobody is asked about their own words', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'invoice' }))
+  const title = field(form(page, 'invoice'), 'title').getByRole('textbox')
+  const write = async (words: string) => {
+    await title.fill(words)
+    await page.keyboard.press('Enter')
+  }
+  const isWaiting = () => expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'waiting')
+  const first = await lineBreaks(page, /\/versions$/)
+  await write('Find the')
+  await isWaiting()
+  await write('Find the invoice')
+  await isWaiting()
+  await first.back()
+  await isSaved(page)
+  await expect(page.locator('[data-to-decide]')).toHaveCount(0)
+  const written = await filesOf(page, org, project)
+  expect([first.done(), written.version, written.files.get(FLOW)!.match(/title: Find the.*/g)]).toEqual([1, 3, ['title: Find the invoice']])
+
+  const second = await lineBreaks(page, /\/versions$/)
+  await write('Find the letter')
+  await isWaiting()
+  await page.locator('[data-undo]').click()
+  await expect(title).toHaveValue('Find the invoice')
+  await isWaiting()
+  await second.back()
+  await isSaved(page)
+  await expect(title).toHaveValue('Find the invoice')
+  const back = await filesOf(page, org, project)
+  expect([second.done(), back.version, back.files.get(FLOW)]).toEqual([1, 5, written.files.get(FLOW)])
+
+  // The page goes before the answer comes, and is opened again
+  const third = await lineBreaks(page, /\/versions$/)
+  await write('Find a')
+  await isWaiting()
+  await write('Find a bill')
+  await isWaiting()
+  const noSave = (route: Route) => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback())
+  await page.route(/\/versions$/, noSave)
+  await third.back()
+  await page.reload()
+  const kept = page.locator('[data-kept-draft]')
+  await expect(kept).toBeVisible()
+  await page.unroute(/\/versions$/, noSave)
+  await kept.getByRole('button', { name: en('studio.code.kept.goOn') }).click()
+  await expect(title).toHaveValue('Find a bill')
+  await isSaved(page)
+  await expect(page.locator('[data-to-decide]')).toHaveCount(0)
+  expect((await filesOf(page, org, project)).files.get(FLOW)).toContain('title: Find a bill')
 })
 
 test('without a network for a minute the work goes on, and everything is saved when it is back', async ({ page, org, consoleGuard }) => {

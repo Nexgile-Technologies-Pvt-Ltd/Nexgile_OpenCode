@@ -240,6 +240,34 @@ describe('worker', () => {
     expect(entries().filter((e) => e.event === 'job_failed')).toHaveLength(1)
   })
 
+  test('the lock of a running job goes on: after a third of it, each second while the database is away, and it hears when another worker has the job', async () => {
+    const registry = new JobRegistry()
+    let heard: unknown
+    registry.register('long.job', {
+      handler: (_payload, { signal }) => new Promise((resolve) => signal.addEventListener('abort', () => resolve(void (heard = signal.reason)))),
+      samplePayload: {},
+    })
+    const answers: Array<boolean | null> = [true, null, null, true, false]
+    const beats: number[] = []
+    let given = false
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async () => (given ? [] : ((given = true), [{ id: 'a', kind: 'long.job', orgId: null, payload: {}, attempt: 1, maxAttempts: 8 }])),
+      extendLock: async () => {
+        beats.push(performance.now())
+        const answer = answers.shift()
+        if (answer === null) throw new DbUnavailableError('connection', 'The database connection failed')
+        return answer ?? true
+      },
+    }
+    const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 50, concurrency: 1, lockSeconds: 4.5 }, registry })
+    for (let i = 0; i < 2_000 && heard === undefined; i++) await Bun.sleep(5)
+    await w.stop()
+    expect(String(heard)).toContain('passed to another worker')
+    const between = beats.slice(1).map((at, i) => Math.round((at - beats[i]!) / 500))
+    expect(between).toEqual([3, 2, 2, 3])
+  }, 15_000)
+
   test('with nothing left to do it waits its full pause again', async () => {
     const { logger } = createCapturingLogger()
     const registry = new JobRegistry()

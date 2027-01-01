@@ -193,9 +193,10 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
   const { onChanged } = p
   const keep = () =>
     send(async () => {
-      await client.call('specs.drawings.keep', { params: { ...params, number: version.number } })
+      const kept = await unlessGone(client.call('specs.drawings.keep', { params: { ...params, number: version.number } }))
       await reload(true)
-      say(t('specs.drawings.draft.kept'))
+      // somebody else kept it or dropped it a moment before: the page shows which
+      if (kept) say(t('specs.drawings.draft.kept'))
       onChanged?.()
     })
   const drop = () =>

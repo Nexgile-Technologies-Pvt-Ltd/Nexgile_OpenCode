@@ -22,7 +22,7 @@ describe('rows with the same key', () => {
   const CITIES = ['Berlin', 'Hamburg', 'Kiel', 'Bonn', 'Essen', 'Graz', 'Wien']
   const things = Array.from({ length: 120 }, (_, at) => ({ key: [String(1_000 + at)], name: `Company ${at * 7 + 3}`, city: CITIES[next(7)]!, state: ['open', 'done', 'late'][next(3)]!, price: String(10 + next(900)) }))
   type Thing = (typeof things)[number]
-  const side = (columns: string[], values: (thing: Thing, at: number) => (string | null)[], of: readonly Thing[] = things) => ({ columns, rule: { steps: [] }, rows: of.map((thing, at) => ({ key: thing.key, values: values(thing, at).map(markOf) })) })
+  const side = (columns: string[], values: (thing: Thing, at: number) => (string | null)[], of: readonly Thing[] = things) => ({ columns, rule: {}, rows: of.map((thing, at) => ({ key: thing.key, values: values(thing, at).map(markOf) })) })
   const summary = ({ fields, differ, compared }: ReturnType<typeof compareRows>) => ({ fields: fields.map(({ lead, other, how }) => `${lead}=${other}${how === 'words' ? ' (words)' : ''}`).sort(), differ: differ.map(({ lead, other }) => `${lead}=${other}`), compared })
   const other = side(['NAME1', 'ORT01', 'GBSTK', 'NETPR'], ({ name, city, state, price }) => [name.toUpperCase(), city, { open: 'A', done: 'C', late: 'B' }[state]!, `${price}.00`])
 

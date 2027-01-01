@@ -118,7 +118,7 @@ function Head({ agent }: { agent: Agent }) {
     ['agents.head.release', `${visible(agent.packageTitle)} ${agent.release.version}${agent.release.isActive ? '' : ` · ${t('agents.release.old')}`}`],
     ['agents.head.level', t(agent.level === 'governed' ? 'agents.level.governed.more' : 'agents.level.native.more')],
     ['agents.head.model', model.name === null ? t('agents.model.none', { role: model.role }) : `${visible(model.name)} (${visible(model.connection ?? '')})`],
-    ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, calls: step.modelCalls })],
+    ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, count: step.modelCalls })],
   ]
   return (
     <section aria-label={t('agents.head')}>

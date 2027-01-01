@@ -38,10 +38,16 @@ export interface Matched {
  * These two are two things by themselves, whatever else agrees: a GmbH and an AG with one name in one house, a father and his son, two names of which no word agrees. A company can
  * change its form or its name and somebody can type a wrong day, so a person looks, and the program never takes such a pair by itself.
  */
-function speaksAgainst(pattern: number): boolean {
+function speaksAgainst(pattern: number, learned: Learned): boolean {
   const { name, kind, born, number } = outcomesOf(pattern)
-  return kind === 'other_form' || kind === 'other_age' || born === 'other' || number === 'other' || (name === 'other' && number !== 'same')
+  return kind === 'other_form' || kind === 'other_age' || (born === 'other' && isOneKind(learned, 'born')) || (number === 'other' && isOneKind(learned, 'number')) || (name === 'other' && number !== 'same')
 }
+
+/**
+ * Whether two numbers that differ say anything. Somebody can compare the number of a customer with the one for taxes, or two that are written in other ways: then they differ in nearly every
+ * pair in which all the rest agrees, and that is no reason to look at every one of them.
+ */
+const isOneKind = ({ same }: Learned, comparison: 'born' | 'number'): boolean => same[comparison].same! >= 0.5
 
 /**
  * Nothing but the name agrees. A rare name makes a pair likely, but whoever may write a record in one of the systems, such as a customer in a portal, can give it the name of
@@ -91,7 +97,7 @@ export function decide(left: readonly CleanRecord[], right: readonly CleanRecord
   // against strangers and neighbours together
   const chance = new Map([...kept.keys()].map((pattern) => { const of = final(pattern); return [pattern, of.same / (1 + of.neighbours)] as const }))
   const pairs: FoundPair[] = []
-  const neverSure = new Map([...kept.keys()].map((pattern) => [pattern, speaksAgainst(pattern) || hasOnlyItsName(pattern)] as const))
+  const neverSure = new Map([...kept.keys()].map((pattern) => [pattern, speaksAgainst(pattern, learned) || hasOnlyItsName(pattern)] as const))
   for (let at = 0; at < left.length; at++) {
     let [all, best, second] = [0, -1, 0]
     for (let pair = at === 0 ? 0 : ends[at - 1]!; pair < ends[at]!; pair++) {

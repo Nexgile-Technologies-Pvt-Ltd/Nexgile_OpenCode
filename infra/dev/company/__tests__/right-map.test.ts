@@ -34,9 +34,11 @@ const keysOf = ({ object, key, ...rule }: Record<string, any>): Array<string | n
 
 describe('the package', () => {
   const { ok, findings } = checkPackage(filesOfRightMap(), { cedar: createRequire(import.meta.url)('@cedar-policy/cedar-wasm/nodejs') })
-  test('is valid, and says itself which numbers nobody has one fixed answer for', () => {
-    expect({ ok, others: findings.filter(({ code }) => code !== 'NUMBER_WITHOUT_ANSWER') }).toEqual({ ok: true, others: [] })
-    expect(findings.map(({ file }) => file!.split('/').at(-1)!.replace('.yaml', '')).sort()).toEqual([...numbers].filter(([, { known }]) => known === undefined).map(([id]) => id).sort())
+  test('is valid, and says itself which numbers nobody has one fixed answer for, and what nobody has decided', () => {
+    const [without, others] = [findings.filter(({ code }) => code === 'NUMBER_WITHOUT_ANSWER'), findings.filter(({ code }) => code !== 'NUMBER_WITHOUT_ANSWER')]
+    // who looks after a customer stands in the CRM and in Salesforce, and nobody at Lumina Lamps has said which one counts: an answer shows both
+    expect({ ok, others: others.map(({ code, file, message }) => `${code} ${file}: ${message}`) }).toEqual({ ok: true, others: [expect.stringMatching(/^FIELD_UNDECIDED ontology\/things\/customer\.yaml: "person_in_charge" is in several parts/)] })
+    expect(without.map(({ file }) => file!.split('/').at(-1)!.replace('.yaml', '')).sort()).toEqual([...numbers].filter(([, { known }]) => known === undefined).map(([id]) => id).sort())
   })
   test('has things, tables, links, numbers and words, and each of them is approved', () => {
     expect(Object.fromEntries(KINDS.map((kind) => [kind, entries[kind].size]))).toEqual({ things: 6, objects: 22, links: 25, numbers: 31, words: 18 })
@@ -157,5 +159,5 @@ test('the right pairs say for each record whose it is, and which are hard', () =
   })
   for (const all of Object.values(pairs)) for (const { to, how } of all) expect({ how, hasPartner: to !== null, isThere: to === null || accounts.has(to) }).toEqual({ how, hasPartner: how !== 'stranger', isThere: true })
   expect(pairs['client-account'].map(({ from }) => from).sort()).toEqual(rowsOf('client', ['id']).map(([id]) => String(id)).sort())
-  expect(pairs['sellers-account-account'].map(({ from }) => from).sort()).toEqual(rowsOf('sellers-account', ['id']).map(([id]) => String(id)).sort())
+  expect(pairs['sellers-account-account'].map(({ from }) => from).sort()).toEqual(rowsOf('sellers-account', ['account_id']).map(([id]) => String(id)).sort())
 })

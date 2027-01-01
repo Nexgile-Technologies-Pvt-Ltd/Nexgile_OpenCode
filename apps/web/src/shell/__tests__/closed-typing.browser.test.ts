@@ -1,18 +1,20 @@
 /** In Chromium: the words of a form that closes without its person are given back, and none of a form that they closed themselves (`closed-typing.ts`, WLK-6). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Page } from '@playwright/test'
+import type { BrowserContextOptions, Page } from '@playwright/test'
 import { join } from 'node:path'
-import { SETTLED_MS } from '../closed-typing'
+import { LEFT_MS, SETTLED_MS } from '../closed-typing'
 import { browserPage } from './fixtures/browser-page'
 
 const fixture = await browserPage(join(import.meta.dir, 'fixtures/closed-typing-entry.tsx'))
 const WORDS = 'We decided this in May already.'
 const GONE = { page: '/o/acme/specs/SHOP/differences?sheet=difference:4', fields: [{ dialog: '', label: 'Reason of first', text: WORDS }] }
 
-const atForms = (work: (page: Page) => Promise<void>) => fixture.open(async (page) => {
+const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+
+const atForms = (work: (page: Page) => Promise<void>, options: BrowserContextOptions = {}) => fixture.open(async (page) => {
   await page.locator('#first-text').waitFor()
   await work(page)
-})
+}, options)
 async function type(page: Page, field: string, words = WORDS): Promise<void> {
   await page.locator(field).click()
   await page.keyboard.type(words)
@@ -70,6 +72,78 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
       await from(page, 'tell', 'second')
       expect(await page.locator('#told').textContent()).toBe(WORDS)
       expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
+  test('into a card that says itself what was not sent: nothing is said twice', async () => {
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.evaluate((words) => {
+        const card = document.createElement('p')
+        card.setAttribute('data-typed-words', '')
+        card.textContent = words
+        document.body.append(card)
+      }, WORDS)
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
+  test('because it was left, with Tab or for another window, as a title is that is stored then: nothing', async () => {
+    for (const leave of ['Tab', 'window'] as const) {
+      await atForms(async (page) => {
+        await page.evaluate(() => (window as unknown as { setTitle(how: string): void }).setTitle('waits'))
+        await type(page, '#title')
+        if (leave === 'Tab') await page.keyboard.press('Tab')
+        else await page.evaluate(() => { document.hasFocus = () => false; (document.activeElement as HTMLElement).blur() })
+        await page.locator('#title-shown').waitFor()
+        expect(await given(page)).toEqual([])
+      })
+    }
+  }, 60_000)
+
+  test('on a phone: nothing after the "Done" of its keyboard, which is no key for the page; the words when somebody else closes it', async () => {
+    await atForms(async (page) => {
+      await page.evaluate(() => (window as unknown as { setTitle(how: string): void }).setTitle('waits'))
+      await type(page, '#title')
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+      await page.locator('#title-shown').waitFor()
+      expect(await given(page)).toEqual([])
+      await type(page, '#first-text')
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([GONE])
+    }, PHONE)
+  }, 60_000)
+
+  test('a moment after it was left, by somebody else: its words are given back', async () => {
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.keyboard.press('Tab')
+      await page.evaluate((ms) => new Promise((done) => setTimeout(done, ms)), LEFT_MS + 50)
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([GONE])
+    })
+  }, 60_000)
+
+  test('and its words stand on the page now: nothing was lost', async () => {
+    await atForms(async (page) => {
+      await page.evaluate(() => (window as unknown as { setTitle(how: string): void }).setTitle('shown'))
+      await type(page, '#title')
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+      await page.locator('#title-shown').waitFor()
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
+  test('by the person, who went on to another page before it was refused: the form gives its words back itself, but no few letters and nothing that stands on the page', async () => {
+    await atForms(async (page) => {
+      const give = (text: string) => page.evaluate((text) => (window as unknown as { giveBack(page: string, fields: unknown[]): void }).giveBack('/o/acme/specs/SHOP/cart/requirements', [{ dialog: 'Reopen Requirements', label: 'Reason', text }]), text)
+      await give('Too late.')
+      await type(page, '#first-text', 'The law asks for ten days.')
+      await give('The law asks for ten days.')
+      expect(await given(page)).toEqual([])
+      await give(WORDS)
+      expect(await given(page)).toEqual([{ page: '/o/acme/specs/SHOP/cart/requirements', fields: [{ dialog: 'Reopen Requirements', label: 'Reason', text: WORDS }] }])
     })
   }, 60_000)
 

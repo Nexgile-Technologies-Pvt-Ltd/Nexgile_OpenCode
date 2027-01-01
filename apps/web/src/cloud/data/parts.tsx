@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DataConnection } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatNumber } from '../../format'
-import { dataProblem, hiddenNames, seenNames, sizeOf, systemTitle, type Said, type Tone } from './words'
+import { dataProblem, hiddenNames, seenNames, sizeOf, systemTitle, type DataProblem, type Said, type Tone } from './words'
 
 const TONES: Readonly<Record<Tone, string>> = {
   good: 'bg-success-tint text-success',
@@ -19,13 +19,15 @@ export function Pill({ said: { key, tone }, name }: { said: Said; name?: string 
   return <span className={`inline-block max-w-full shrink-0 rounded-full px-2.5 py-0.5 text-caption font-medium wrap-anywhere ${TONES[tone]}`} data-said={name ?? key.split('.').at(-1)} data-tone={tone}>{t(key)}</span>
 }
 
+/** What a page says of an error, when it is about something else than a database. */
+type Describe = (error: unknown) => DataProblem
 /** Why something that somebody pressed did not happen. */
-export const Refused = ({ error }: { error: unknown }): ReactNode => (error === null ? null : <div data-refused=""><RequestError problem={dataProblem(error)} /></div>)
+export const Refused = ({ error, describe = dataProblem }: { error: unknown; describe?: Describe }): ReactNode => (error === null ? null : <div data-refused=""><RequestError problem={describe(error)} /></div>)
 
 /** What could not be read, and a way to try again. */
-export function NotRead({ error, reading, onRetry }: { error: unknown; reading: boolean; onRetry(): void }) {
+export function NotRead({ error, reading, onRetry, describe = dataProblem }: { error: unknown; reading: boolean; onRetry(): void; describe?: Describe }) {
   const { t } = useTranslation()
-  const { key, values, silent } = dataProblem(error)
+  const { key, values, silent } = describe(error)
   if (silent) return null
   return (
     <Notice>
@@ -34,6 +36,38 @@ export function NotRead({ error, reading, onRetry }: { error: unknown; reading: 
         <SecondaryButton onClick={onRetry} disabled={reading} className="min-h-9" data-try-again="">{t('cloud.common.tryAgain')}</SecondaryButton>
       </span>
     </Notice>
+  )
+}
+
+interface SaveBarProps {
+  /** The parts that are not saved yet, for the page. */
+  unsaved: string
+  /** The same in words. */
+  what: string
+  /** Somebody else saved another choice since this one was begun. */
+  isOld: boolean
+  error: unknown
+  busy: boolean
+  isReady: boolean
+  name: string
+  onDiscard(): void
+  onSave(): void
+}
+/** At the bottom of a card whose choice is saved at once: what is not saved yet, and the two ways on. */
+export function SaveBar({ unsaved, what, isOld, error, busy, isReady, name, onDiscard, onSave }: SaveBarProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex min-w-0 flex-col gap-2 rounded-b-lg border-t border-border bg-raised px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6" data-unsaved={unsaved}>
+      {isOld && <Notice>{t('web.data.seen.overtaken')}</Notice>}
+      <Refused error={error} />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p role="status" className="min-w-0 text-label-sm text-secondary">{t('web.data.seen.unsaved', { what })}</p>
+        <span className="flex flex-wrap gap-2">
+          <SecondaryButton disabled={busy} onClick={onDiscard} data-discard="">{t('web.data.seen.discard')}</SecondaryButton>
+          <PrimaryButton disabled={busy || !isReady} onClick={onSave} {...{ [`data-${name}`]: '' }}>{t(busy ? 'web.data.form.saving' : 'web.data.form.save')}</PrimaryButton>
+        </span>
+      </div>
+    </div>
   )
 }
 
@@ -50,7 +84,7 @@ export function Fact({ label, name, children }: { label: string; name: string; c
 /** What a connection is: its system, what may be seen, what is hidden, and what one person may do there. */
 export function Facts({ connection }: { connection: DataConnection }) {
   const { t } = useTranslation()
-  const { account, seen, limits, relay } = connection
+  const { account, seen, limits, relay, rows } = connection
   const [seenSaid, hiddenSaid] = [seenNames(connection, t), hiddenNames(connection, t)]
   return (
     <div className="flex min-w-0 flex-col" data-facts={connection.name}>
@@ -65,6 +99,7 @@ export function Facts({ connection }: { connection: DataConnection }) {
         )}
         <Fact label={t('web.data.facts.seen')} name="seen">{seen.schemas.length + seen.tables.length === 0 ? <span className="text-secondary">{t('web.data.facts.nothingYet')}</span> : <bdi>{seenSaid}</bdi>}</Fact>
         <Fact label={t('web.data.facts.hidden')} name="hidden">{hiddenSaid === '' ? <span className="text-secondary">{t('web.data.facts.nothingHidden')}</span> : <bdi>{hiddenSaid}</bdi>}</Fact>
+        {rows.by !== 'everyone' && <Fact label={t('web.data.facts.rows')} name="rows">{t(`web.data.facts.rowsBy.${rows.by}`)}</Fact>}
         <Fact label={t('web.data.facts.person')} name="person">{t('web.data.facts.personValue', { size: sizeOf(limits.personDayBytes), seconds: formatNumber(limits.seconds) })}</Fact>
       </dl>
       <p className="pt-2.5 text-label-sm text-secondary">{t(relay?.signsIn ? 'web.data.facts.secretAtRelay' : 'web.data.facts.secretStays')}</p>

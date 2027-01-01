@@ -17,6 +17,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { savedAt } from '../support/downloads.ts'
 import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { tabRound } from '../support/keys.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
@@ -56,7 +57,7 @@ function keyboardOnly(page: Page): Hand {
     await expect(what).toBeVisible()
     for (let i = 0; i < 300; i++) {
       if (await what.evaluate((el) => el === document.activeElement)) return
-      await page.keyboard.press('Tab')
+      await tabRound(page)
     }
     throw new Error(`Tab does not come to ${String(what)}`)
   }

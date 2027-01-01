@@ -1709,6 +1709,7 @@ export const SPECS_TESTS_ROUTES = {
     params: ExecutionParams,
     body: UpdateTestExecutionBody,
     response: TestExecutionAnswer,
+    idempotency: 'supported',
     auth: 'session_or_token',
     scopes: ['specs:write'],
     scope: 'org',

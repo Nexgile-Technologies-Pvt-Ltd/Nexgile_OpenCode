@@ -141,7 +141,7 @@ import { syncFeatureRules } from './feature-rules.ts'
 import { fullDepthOf } from './full-depth.ts'
 import { DESCRIPTION_NAME, writtenForProduct, type Written } from './recovery/new-product.ts'
 import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
-import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
+import { changeJson, changesOf, lockFilesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { knownDifferences, type KnownDifference } from './source-changes/known-differences.ts'
 import { configChangesShown, frameChangesShown, knownDifferencesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
@@ -1537,6 +1537,7 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       const at = new Date(env.now())
       // what the lines are read beside is the text of now: the rules are not read up to it at once after a change
       if (isCode) await syncFeatureRules(tx, documentId, at)
+      if (named.kind === 'knowledge') await lockFilesOf(tx, sourceId)
       // two people say it at the same moment: the second reads what the first one said
       await tx.named('specs.sources.confirm_lock')`select id from requirement_sources where org_id = ${tx.orgId} and id = ${sourceId} for update`
       const row = await read()

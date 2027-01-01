@@ -40,10 +40,11 @@ import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '..
 import { DEEPSEEK_BASE_URL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
-import { enterTest, leaveTest } from './alone.ts'
+import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
+import { pressAgain, withPressAgain } from './press-again.ts'
 import { orgsGoneElsewhere, recordGoneOrg, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
@@ -135,6 +136,7 @@ export interface FakeGithubHelpers {
   installApp(org: TestOrg, options?: { account?: string; repositories?: string[] }): Promise<InstalledApp>
   /** WEB-04 step 10: Git smart HTTP for `owner/repo` answers `status` until `clearFaults`. */
   setFault(repository: string, status: number): Promise<void>
+  /** Those that this test set: another test beside it keeps its own. */
   clearFaults(): Promise<void>
 }
 
@@ -205,6 +207,8 @@ export interface RealModel {
 }
 
 interface Fixtures {
+  /** Something that only one test can have at a time (`test.use({ hasForItself: GITHUB_ACCOUNTS })`): the tests of the other workers that name it wait. */
+  hasForItself: string | null
   /** This test's share of the machine: it waits while another worker times something alone (support/alone.ts). */
   machineShare: void
   consoleGuard: ConsoleGuard
@@ -301,6 +305,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       rmSync(dir, { recursive: true, force: true })
     }
   }
+  const faults = new Set<string>()
   const helpers: FakeGithubHelpers = {
     url: stack.fakeGithub,
     inClone,
@@ -448,10 +453,12 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       }
     },
     async setFault(repository, status) {
+      faults.add(repository)
       await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'git', repository, status }) }), 'POST /_dev/faults')
     },
     async clearFaults() {
-      await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'DELETE' }), 'DELETE /_dev/faults')
+      for (const repository of faults) await json(await fetch(`${stack.fakeGithub}/_dev/faults?repository=${encodeURIComponent(repository)}`, { method: 'DELETE' }), 'DELETE /_dev/faults')
+      faults.clear()
     },
   }
   return { helpers, dispose: async () => { for (const c of contexts.splice(0)) await c.dispose().catch(() => {}) } }
@@ -506,15 +513,18 @@ export async function pageEnds(page: Page): Promise<void> {
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
-  browser: [async ({ browser }, use) => use(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing()))))))), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts)
+  browser: [async ({ browser }, use) => use(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing())))))), pressAgain())), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
-  machineShare: [async ({}, use) => {
+  machineShare: [async ({ hasForItself }, use) => {
+    const giveBack = hasForItself ? await takeTurn(hasForItself) : null
     await enterTest()
     await use()
     leaveTest()
+    giveBack?.()
   }, { auto: true, timeout: 0 }],
+  hasForItself: [null, { option: true }],
 
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
@@ -523,6 +533,8 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // and so does a tab that the page opens
     const onTab = (tab: Page) => { stops.push(rescueCutLoads(tab)) }
     page.context().on('page', onTab)
+    // the second press of something that is done already may be refused; the log of press-again.ts has it
+    if (pressAgain() !== null) guard.allow(/status of 4(04|09|12|22)\b/)
     await use(guard)
     page.context().off('page', onTab)
     for (const stop of stops) stop()

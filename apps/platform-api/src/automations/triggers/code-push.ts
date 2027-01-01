@@ -34,7 +34,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { anyDocumentLinks } from '../../specs/design-docs/linking.ts'
 import { releasesOfBranch, type ReleaseBranchSwitches } from '../../specs/release-fixes/watched.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
-import { readAutomation } from '../store.ts'
+import { lockLiveAutomation, readAutomation } from '../store.ts'
 import { firedIndex } from './activity.ts'
 import { watchesAsRelease, watchesBranch, type PushTrigger } from './branches.ts'
 import { enqueuePush } from './queue.ts'
@@ -166,7 +166,7 @@ export async function runPushJob(env: AutomationsEnv, db: Db, orgId: string, pay
   return db.withOrg(
     orgId,
     async (tx) => {
-      const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
+      const automation = await lockLiveAutomation(tx, payload.automationId)
       if (!automation || (await begunBySwitch(tx, automation.id, { deliveryId: payload.deliveryId }))) return 'gone'
       const of = pushTriggerOf(automation.triggers, payload)
       const repositoryId = payload.repositoryId ?? of?.trigger.repositoryId ?? null

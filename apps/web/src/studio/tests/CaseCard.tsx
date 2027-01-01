@@ -63,7 +63,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
       <Values values={one.input} fields={fields.input} />
       {one.start && (
         <details>
-          <summary className={SUMMARY}>{t('studio.tests.case.start')}</summary>
+          <summary aria-describedby={`${id}-title`} className={SUMMARY}>{t('studio.tests.case.start')}</summary>
           <div className="mt-2"><Values values={one.start} fields={[]} /></div>
         </details>
       )}

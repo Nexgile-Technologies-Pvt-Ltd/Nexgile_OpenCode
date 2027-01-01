@@ -52,7 +52,7 @@ export function RunTimes({ area, run, events, words }: { area: AreaOfMe; run: Ru
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-3">
         {numbersAtTop(texts, data).map(({ id, value, name }) => (
           // the number stands first for the eye, and its name for whoever hears it
-          <div key={id} data-number={id} className={`flex flex-col-reverse justify-end ${CARD}`}>
+          <div key={id} data-number={id} className={`flex flex-col-reverse justify-end ${CARD} px-3!`}>
             <dt className="text-label text-secondary">{name}</dt>
             <dd className="text-title font-semibold">{value}</dd>
           </div>

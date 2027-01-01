@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gotoReady } from './load.ts'
+import { gotoReady, rescueOwnWindow } from './load.ts'
 import { newRequestContext } from './platform.ts'
 import { stack } from './stack.ts'
 import { readStagingCookies, type StoredCookie } from './staging-state.ts'
@@ -162,6 +162,8 @@ async function leavePage(page: Page): Promise<void> {
  * the switches of all their organisations: a test that only needs the person signed in asks for `/unsubscribe`.
  */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
+  // A second person's window is the test's own, and a runner's network cuts its loads short as well (load.ts)
+  rescueOwnWindow(page)
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
   // and the browser would log the 401 or 404 they get as errors (consoleGuard)
   await leavePage(page)

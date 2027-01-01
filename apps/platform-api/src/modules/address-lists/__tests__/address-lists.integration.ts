@@ -287,6 +287,33 @@ describe('whom it refuses', () => {
     a.w.clock.now -= 61_000
   })
 
+  test('a list that is saved while the line of the listener is cut counts as soon as the platform listens again, and not ten seconds later', async () => {
+    await a.save({ mode: 'off' })
+    // the database, but what it tells arrives nowhere, and the test says when the line is there again
+    let isBack = () => {}
+    const db = new Proxy(a.w.t.db, {
+      get(target, key) {
+        if (key === 'listen') return async (_channel: string, _heard: unknown, { onListen }: { onListen?(): void } = {}) => { isBack = onListen ?? isBack; return { unlisten: async () => {} } }
+        const value = Reflect.get(target, key) as unknown
+        return typeof value === 'function' ? (value as (...of: unknown[]) => unknown).bind(target) : value
+      },
+    })
+    const lists = new AddressLists({ db, now: () => a.w.clock.now, logger: a.w.deps.logger, isOn: (orgId) => orgId === a.ctx.orgA.id })
+    const { editor } = people()
+    const fromHome = comesFrom({ kind: 'user', userId: editor.userId, sessionId: editor.sessionId, identityProviderId: null } as const, { address: readAddress(HOME)!, userAgent: null, written: new Set() } as never)
+    await lists.start()
+    try {
+      expect(lists.outside(fromHome, a.ctx.orgA.id)).toBe(false)
+      await a.save()
+      expect(lists.outside(fromHome, a.ctx.orgA.id)).toBe(false)
+      isBack()
+      for (const until = Date.now() + 3_000; !lists.outside(fromHome, a.ctx.orgA.id) && Date.now() < until; ) await Bun.sleep(10)
+      expect(lists.outside(fromHome, a.ctx.orgA.id)).toBe(true)
+    } finally {
+      await lists.stop()
+    }
+  })
+
   test('a copy that starts while the switches cannot be read keeps everybody out who is kept out, and nobody else', async () => {
     const { owner, viewer } = a.ctx.members.A
     expect((await a.save()).status).toBe(200)

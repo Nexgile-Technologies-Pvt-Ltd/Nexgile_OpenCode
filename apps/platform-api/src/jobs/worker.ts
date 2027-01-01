@@ -131,6 +131,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     else unshared.push(kind)
   }
 
+  const beatMs = Math.max(500, (lockSeconds * 1000) / 3)
   const running = new Map<string, Promise<void>>()
   const ran = createRanJobs()
   /** Jobs running now in each kind of shared places. */
@@ -199,8 +200,11 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
       // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
       const half = Math.ceil(concurrency / 2)
+      /** A line has more than the worker had room for. A place that gets free meanwhile is its, at the next look, and not one for work that may wait. */
+      let isFull = false
       const claim = async (kinds: string[], of: JobPlaces | null, places: number) => {
-        let free = Math.min(places, concurrency - running.size)
+        const room = concurrency - running.size
+        let free = Math.min(places, room)
         while (kinds.length > 0 && free > 0 && !stopping) {
           const ask = Math.min(free, half)
           const jobs = await queue.claim(workerId, kinds, ask, lockSeconds, ran.all())
@@ -210,11 +214,13 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
           free -= ask
         }
         others ||= free === 0
+        isFull ||= free === 0 && room <= places
       }
       // null: the kinds without places of their own
       const rank = (places: JobPlaces | null) => (places === null || places.isInTurn ? 1 : places.isFirst && places.most(concurrency) < concurrency ? 0 : 2)
       const inOrder = [null, ...shared.keys()].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (gotLast.get(a) ?? 0) - (gotLast.get(b) ?? 0) : 0))
       for (const places of inOrder) {
+        if (isFull && rank(places) === 2) break
         if (places) await claim(shared.get(places)!, places, places.most(concurrency) - (taken.get(places) ?? 0))
         else await claim(unshared, null, concurrency)
       }
@@ -274,17 +280,18 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     const places = def?.places
     if (places) taken.set(places, (taken.get(places) ?? 0) + 1)
     const lost = new AbortController()
-    const heartbeat = setInterval(
-      () => {
-        queue.extendLock(job.id, workerId, lockSeconds).then(
-          (held) => {
-            if (!held) lost.abort(new Error('the job lock passed to another worker'))
-          },
-          () => {},
-        )
-      },
-      Math.max(500, (lockSeconds * 1000) / 3),
-    )
+    let isOver = false
+    let heartbeat: ReturnType<typeof setTimeout> | undefined
+    const beatIn = (ms: number) => {
+      heartbeat = setTimeout(async () => {
+        const held = await queue.extendLock(job.id, workerId, lockSeconds).catch(() => null)
+        if (isOver) return
+        if (held === false) lost.abort(new Error('the job lock passed to another worker'))
+        // while the database is away it asks often: the lock is short, and another worker takes the job as soon as it has passed
+        else beatIn(held ? beatMs : Math.min(beatMs, 1_000))
+      }, ms)
+    }
+    beatIn(beatMs)
     const run = (async () => {
       const since = performance.now()
       let end: End = null
@@ -306,7 +313,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         metrics.failed.inc({ kind: job.kind })
         end = { err }
       }
-      clearInterval(heartbeat)
+      isOver = true
+      clearTimeout(heartbeat)
       try {
         await tell(job, log, end)
       } catch (err) {

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { matchClosed, MATCH_PROCESS, outcomesOf } from '@nexgile/data-across/match'
 import { ownProcess } from '@nexgile/agent-runtime/own-process'
+import { FIELDS } from '@nexgile/data-across/match'
 import { keptPairs, putPairs } from '../pairs.ts'
 import type { Reader } from '../lists.ts'
 import { digestOf } from '../resolve.ts'
@@ -11,6 +12,8 @@ import { lookForMatches, MATCH_JOB, type MatchEnv, orderMatch, pairsFor, readerN
 import { type ListsWorld, listsWorld, put } from './lists-world.ts'
 
 const ENTRY = 'clients-of-support'
+/** As the made-up lists write it. */
+const GERMAN = ['DE', 'D', 'Germany', 'Deutschland']
 const HOUR = 3_600_000
 let w: ListsWorld
 let env: MatchEnv
@@ -299,6 +302,29 @@ describe('each night', () => {
     w.x.w.clock.now += 2 * 24 * HOUR
     expect((await lookForMatches(env)).dropped).toBe(1)
   })
+
+  test('whoever gets only some rows gets pairs of these alone, made anew, and nobody keeps any (ACR-5)', async () => {
+    await keepIt()
+    await order()
+    await work()
+    const all = await pairs()
+    expect(all.length).toBeGreaterThan(70)
+    const mine = new Set(w.lists.right.filter((row) => GERMAN.includes(String(row[1 + FIELDS.indexOf('country')]))).map(([key]) => String(key)))
+    await w.bindRows(GERMAN)
+    try {
+      const { pairs: got, at } = (await forPerson())!
+      expect(at).toBeNull()
+      expect(got.length).toBeGreaterThan(5)
+      expect(got.length).toBeLessThan(all.length)
+      expect(got.filter(({ right }) => !mine.has(right))).toEqual([])
+      // at night they go, because their person does not see the whole list any more
+      expect(await night()).toMatchObject({ state: 'failed', reason: 'some_rows' })
+      expect(await keep()).toMatchObject({ paused: 'no_right', matchedAt: null })
+      expect((await counts()).pieces).toBe(0)
+    } finally {
+      await w.bindRows(null)
+    }
+  }, 60_000)
 })
 
 describe('a worker that is stopped', () => {

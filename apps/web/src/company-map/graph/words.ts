@@ -16,19 +16,23 @@ export const stateWord = (t: TFunction, state: GraphState): string => t(`company
 /** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
 export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
 
-/** The names of the people who are responsible, by `person:` and their id. */
-export type People = Readonly<Record<string, string>>
-/** `role:sales-head` as "Sales head": a role has no other name in an entry. */
-export function ownerWord(t: TFunction, owner: string | undefined, people: People = {}): string {
+/** What an entry names by an id: who is responsible (`person:<id>`), and where it stands (`source:crm`). */
+export type Names = Readonly<Record<string, string>>
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+/** `finance-head` is "Finance head": a role has no other name in an entry. */
+export const roleWord = (name: string): string => written(startSentence(name.replace(/[-_]+/g, ' ').trim()))
+export function ownerWord(t: TFunction, owner: string | undefined, names: Names = {}): string {
   if (!owner) return t('companyMap.graph.filter.noOwner')
   const [, kind, name] = /^(role|person):(.+)$/s.exec(owner) ?? []
   if (!name) return written(owner)
-  if (kind === 'person') return written(people[owner] ?? name)
-  return written(startSentence(name.replace(/[-_]+/g, ' ').trim()))
+  if (kind === 'person') return names[owner] ? written(names[owner]) : UUID.test(name) ? t('companyMap.card.ownerGone') : written(name)
+  return roleWord(name)
 }
-export function groupWord(t: TFunction, by: GroupBy, name: string, people?: People): string {
+/** What people call a source. A document is called as the entry calls it. */
+export const sourceWord = (source: string, names: Names = {}): string => written(names[`source:${source}`] ?? source)
+export function groupWord(t: TFunction, by: GroupBy, name: string, names?: Names): string {
   if (name === '') return t(by === 'source' ? 'companyMap.graph.filter.noSource' : by === 'area' ? 'companyMap.graph.filter.noArea' : 'companyMap.graph.filter.noOwner')
-  return by === 'owner' ? ownerWord(t, name, people) : written(name)
+  return by === 'owner' ? ownerWord(t, name, names) : by === 'source' ? sourceWord(name, names) : written(name)
 }
 export const shareWord = (share: number): string => numberFormat(activeLanguage(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(share)
 /** What stands on a line: the word of a link, and how sure it is as long as nobody has approved it. */

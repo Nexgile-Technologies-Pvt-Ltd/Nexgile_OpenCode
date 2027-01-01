@@ -39,6 +39,7 @@ describe('two keys that can be alike are left alone', () => {
     ['a text without a word about zeros', ', strip: "C-"', ', zeros: 10'],
     ['neither says anything', '', ''],
     ['a table of values makes anything of it', ', zeros: 4, values: [{ from: "0047", to: "0000000047" }]', ', zeros: 10'],
+    ['a match in place of a rule', '', ', match: account-debtor'],
     ['only the digits on one side', ', only: digits', ''],
   ] as const) test(name, () => expect(found(...rule(crm, erp)).filter(({ file }) => file === CUSTOMER)).toEqual([]))
 
@@ -49,6 +50,14 @@ describe('two keys that can be alike are left alone', () => {
     expect(codes(number, swap(CUSTOMER, ERP, 'kunnr'))).toEqual([])
     expect(codes(number, swap(CUSTOMER, ERP, 'kunnr'), swap(CUSTOMER, 'strip: "C-", zeros: none', 'strip: "C-", zeros: 10'))).toContain('KEYS_NOT_ALIKE')
   })
+  test('a whole number of which something is taken off can begin with a zero', () => {
+    const [number, ten] = [swap('ontology/objects/kna1.yaml', 'kunnr: { type: string,', 'kunnr: { type: integer,'), swap(CUSTOMER, 'strip: "C-", zeros: none', 'strip: "C-", zeros: 10')]
+    const ofCustomer = (erp: string) => found(number, ten, swap(CUSTOMER, ERP, erp)).filter(({ code, path }) => code === 'KEYS_NOT_ALIKE' && path[1] === 'erp')
+    expect(ofCustomer('kunnr')).toHaveLength(1)
+    expect(ofCustomer('kunnr, strip: "47"')).toEqual([])
+    // and a match compares nothing by a rule
+    expect(ofCustomer('kunnr, match: account-debtor')).toEqual([])
+  })
   test('a day is no number, and a piece of a day can be one', () => {
     const day = swap('ontology/objects/kna1.yaml', 'kunnr: { type: string,', 'kunnr: { type: string, format: date,')
     const digits = swap(CUSTOMER, CRM, 'account_no, only: digits')
@@ -56,6 +65,23 @@ describe('two keys that can be alike are left alone', () => {
     expect(codes(day, digits, swap(CUSTOMER, ERP, 'kunnr, strip_end: "-03-31"'))).toEqual([])
     expect(codes(day, digits, swap(CUSTOMER, ERP, 'kunnr, only: digits'))).toEqual([])
   })
+})
+
+test('nobody is asked to decide about a key, or about what nobody may see', () => {
+  const nobodySaid = (...changes: Change[]) => found(swap(CUSTOMER, 'name: crm, ', ''), ...changes).filter(({ code }) => code === 'FIELD_UNDECIDED')
+  expect(nobodySaid().map(({ message }) => message)).toEqual([expect.stringContaining('"name" is in several parts')])
+  // it stands in one part then, because nobody sees the two others
+  const hidden = ['kna1', 'client'].map((id) => swap(`ontology/objects/${id}.yaml`, /(  name: .*)agents_may: \[show, group\]/.exec(new TextDecoder().decode(good('one-customer').get(`ontology/objects/${id}.yaml`)))![0], `  name: { type: string, title: Name, agents_may: never`))
+  expect(nobodySaid(...hidden)).toEqual([])
+  // the key of two parts has one name in both, and it is the same value by its rule
+  expect(found(swap(CUSTOMER, ERP, 'kunnr, zeros: none, fields: { account_no: kunnr }')).map(({ code }) => code)).toEqual([])
+})
+
+test('a field has to say "join" only where somebody asks its table', () => {
+  const noJoin = swap('ontology/objects/kna1.yaml', "0000004711.', column: KUNNR, agents_may: [show, join]", "0000004711.', column: KUNNR, agents_may: [show]")
+  expect(codes(noJoin)).toContain('KEY_NOT_JOINED')
+  const questions = /questions:\n(?:  .*\n)+/.exec(new TextDecoder().decode(good('one-customer').get('ontology/objects/kna1.yaml')))![0]
+  expect(codes(noJoin, swap('ontology/objects/kna1.yaml', questions, ''))).not.toContain('KEY_NOT_JOINED')
 })
 
 describe('words', () => {
@@ -76,6 +102,16 @@ test('a mistake is said once, where it is', () => {
   expect(found(swap(CUSTOMER, 'name: account_name', 'name: nobody')).map(({ path }) => path)).toEqual([['in', 'crm', 'fields', 'name']])
   // an object that is not there says nothing about its keys
   expect(codes(swap(CUSTOMER, 'object: kna1', 'object: kna2'), swap(CUSTOMER, ', country: erp', ''), swap('ontology/links/customer-plant.yaml', 'fields: [delivering_plant]', 'fields: [name]'), swap('ontology/links/customer-plant.yaml', ', key_rule: { zeros: 4 }', ''))).not.toContain('KEYS_NOT_ALIKE')
+})
+
+test('the line ends of Windows and another order of the files change no finding', () => {
+  const windows = (bytes: Uint8Array) => new TextEncoder().encode(new TextDecoder().decode(bytes).replaceAll('\n', '\r\n'))
+  for (const example of MAP_EXAMPLES) {
+    const files = filesWith(good(example.base), example, example.changes)
+    const { findings } = checkPackage(files)
+    expect([example.name, checkPackage(new Map([...files].map(([path, bytes]) => [path, /\.(?:yaml|md)$/.test(path) ? windows(bytes) : bytes]))).findings]).toEqual([example.name, findings])
+    expect([example.name, checkPackage(new Map([...files].reverse())).findings]).toEqual([example.name, findings])
+  }
 })
 
 test('no broken file makes the checks fail', () => {

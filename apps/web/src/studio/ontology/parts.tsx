@@ -1,6 +1,6 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
-import { Blocks, Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, WholeWord, Zap, type LucideIcon } from 'lucide-react'
+import { Blocks, Box, Calculator, CircleHelp, Eye, Gavel, GitCompareArrows, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, WholeWord, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
 import { RequestError } from '../../notifications/RequestError'
@@ -11,7 +11,7 @@ import type { MapItem, MapKind } from './map-entry'
 import { useMapText } from './map-text'
 import { mapProblem } from './map-words'
 
-export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark, thing: Blocks, word: WholeWord }
+export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark, thing: Blocks, word: WholeWord, match: GitCompareArrows }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'

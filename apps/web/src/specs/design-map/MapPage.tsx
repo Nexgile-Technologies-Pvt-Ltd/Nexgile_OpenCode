@@ -419,7 +419,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
         tabsWithWords={TABS_WITHOUT_DOCUMENT}
         tree={
           <>
-            {system.map ? <MapTree at={at} system={system.map} current={boxOfSheet?.box ?? open?.id ?? null} isWhole={!open && !boxOfSheet} hrefOf={hrefOf} onBox={(box) => (box ? show(box) : go({ part: null, spot: null, view: view === 'text' ? 'text' : place.view }))} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />}
+            {system.map ? <MapTree at={at} system={system.map} current={boxOfSheet?.box ?? open?.id ?? null} isWhole={!open && !boxOfSheet} hrefOf={hrefOf} onBox={(box) => (box ? show(box) : go({ part: null, spot: null, view: view === 'text' ? 'text' : place.view }))} /> : !system.problem ? <SkeletonRows rows={6} label={t('specs.designMap.loading')} /> : view === 'text' && <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} />}
             <WaitingTreeLink client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />
           </>
         }

@@ -122,7 +122,9 @@ const HOLDS_NONE: Record<string, string> = {
   'the keys that sign commits, with the private halves encrypted': `commit_signing_keys`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the sign-ins of the browser at test environments that hold for the whole organisation, with the cookies and the test accounts encrypted, which workspace used them, and which addresses are production': `browser_sign_ins browser_sign_in_offers browser_production_places`,
+  'what an installation for one organisation lets out, and which newer versions of the product it heard of': `org_outgoing org_update_looks`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
+  'which plugins an organisation allows, the ones that it gives out with what they bring, and what is wrong with one in a workspace': `org_plugins org_plugin_marketplaces org_plugin_versions org_plugin_rules org_plugin_troubles`,
   'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,
   'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the settings files and the extensions that a person has in the editor in the browser, encrypted': `web_editor_profiles`,
@@ -158,8 +160,10 @@ const HOLDS_NONE: Record<string, string> = {
       pull_request_repairs`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
+  'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs`,
+    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
     `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
@@ -617,6 +621,10 @@ describe('what the report reads', () => {
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
+    // the title, the owner, the names of the sources and the words for the search are in the content too
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before meaning',
+    company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     // TOL-3: the id of the call is in what it said before too

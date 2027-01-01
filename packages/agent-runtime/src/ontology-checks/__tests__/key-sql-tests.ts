@@ -4,7 +4,9 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import type { ColumnDescription, SqlEngine } from '@nexgile/agent-ontology/from-sql'
+import { checkMap } from '@nexgile/agent-ontology/checks'
+import type { EntryContent, MapEntry } from '@nexgile/agent-ontology/entry'
+import type { AskedEngine, ColumnDescription, SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { commonKeySql, QUESTION_SQL, type KeyColumn } from '@nexgile/agent-ontology/questions'
 import { commonKeyMaker, type KeyReading, type KeyValue } from '@nexgile/agent-spec/key-rules'
 import { keyRules, keyTexts, randomFrom, tableOf } from '@nexgile/agent-spec/testing'
@@ -15,7 +17,7 @@ import type { MeaningsServer } from './meanings-tests.ts'
 interface Types { text: string; short: string; fixed: string; long: string; whole: string; exact: string; free: string; float: string; single: string; day: string; id?: string }
 const POSTGRES: Types = { text: 'varchar(400)', short: 'varchar(40)', fixed: 'char(12)', long: 'text', whole: 'bigint', exact: 'numeric(20, 4)', free: 'numeric', float: 'double precision', single: 'real', day: 'date', id: 'uuid' }
 const MYSQL: Types = { ...POSTGRES, long: 'longtext', whole: 'bigint(20) zerofill', exact: 'decimal(20, 4)', free: 'decimal(38, 0)', float: 'double', single: 'float', id: undefined }
-const TYPES: Record<SqlEngine, Types> = {
+const TYPES: Record<SqlEngine | 'dynamics', Types> = {
   postgresql: POSTGRES, mysql: MYSQL, mariadb: MYSQL,
   sqlserver: { ...POSTGRES, text: 'nvarchar(400)', short: 'nvarchar(40)', fixed: 'nchar(20)', long: 'nvarchar(max)', exact: 'money', free: 'decimal(38, 0)', float: 'float', id: 'uniqueidentifier' },
   oracle: { text: 'nvarchar2(400)', short: 'varchar2(40 char)', fixed: 'char(12 char)', long: 'nclob', whole: 'number(18)', exact: 'number(20, 4)', free: 'number', float: 'binary_double', single: 'binary_float', day: 'date' },
@@ -23,16 +25,18 @@ const TYPES: Record<SqlEngine, Types> = {
   databricks: { ...POSTGRES, text: 'string', short: 'varchar(40)', long: 'string', exact: 'decimal(20, 4)', free: 'decimal(38, 0)', float: 'double', single: 'float', id: undefined },
   bigquery: { text: 'string', short: 'string(40)', fixed: 'string(12)', long: 'string', whole: 'int64', exact: 'numeric', free: 'bignumeric', float: 'float64', single: 'float64', day: 'date' },
   redshift: { ...POSTGRES, text: 'varchar(1600)', short: 'varchar(160)', long: 'varchar(65535)', free: 'numeric(38, 0)', id: undefined },
+  // capitals do not count in a column of it, and in a key they do
+  dynamics: { ...POSTGRES, text: 'varchar collate nocase', short: 'varchar collate nocase', long: 'varchar', free: 'decimal(38, 0)', float: 'double', single: 'double' },
 }
 /** There a backslash in a text is written twice. */
-const DOUBLED: ReadonlySet<SqlEngine> = new Set(['mysql', 'mariadb', 'databricks', 'bigquery', 'snowflake', 'redshift'])
+const DOUBLED: ReadonlySet<AskedEngine> = new Set(['mysql', 'mariadb', 'databricks', 'bigquery', 'snowflake', 'redshift'])
 /** A text with the sign 0 in it, where a system can have one. */
-const WITH_NOTHING: Partial<Record<SqlEngine, string>> = { mysql: "concat('47', char(0 using utf8mb4), '11')", mariadb: "concat('47', char(0 using utf8mb4), '11')", sqlserver: "N'47' + nchar(0) + N'11'", oracle: "unistr('47\\000011')" }
+const WITH_NOTHING: Partial<Record<AskedEngine, string>> = { mysql: "concat('47', char(0 using utf8mb4), '11')", mariadb: "concat('47', char(0 using utf8mb4), '11')", sqlserver: "N'47' + nchar(0) + N'11'", oracle: "unistr('47\\000011')" }
 const KEYS = 2_000
 const SEED = Number(process.env.TEST_KEY_SEED ?? 1)
 const RULES = Number(process.env.TEST_KEY_RULES ?? 60)
 
-export function keySqlTests(engine: SqlEngine, start: () => Promise<MeaningsServer>, keys = KEYS): void {
+export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<MeaningsServer>, keys = KEYS): void {
   const types = TYPES[engine]
   const q = QUESTION_SQL[engine].quoted
   describe(`the key rules of the map in ${engine}`, () => {
@@ -142,6 +146,50 @@ export function keySqlTests(engine: SqlEngine, start: () => Promise<MeaningsServ
       const ours = Map.groupBy(texts.map((text) => make([text])), (one) => one)
       expect(new Map(rows.map(({ k, n }) => [k, Number(n)]))).toEqual(new Map([...ours].map(([one, all]) => [one, all.length])))
     }, 60_000)
+
+    test('the check of a thing: two keys that become one, keys of which nothing is left, and the partners in the other table', async () => {
+      const [crm, erp] = [`crm_${table}`, `erp_${table}`]
+      const put = async (name: string, type: string, rows: readonly (string | null)[]) => {
+        const into = `${q(server.schema)}.${q(name)}`
+        await server.run(`create table ${into} (${q('no')} ${type}, ${q('name')} ${types.short})`)
+        const lines = rows.map((value) => `${value ?? 'null'}, ${cell('Lumina')}`)
+        await server.run(engine === 'oracle' ? `insert into ${into} ${lines.map((row) => `select ${row} from dual`).join(' union all ')}` : `insert into ${into} values ${lines.map((row) => `(${row})`).join(', ')}`)
+      }
+      const numbers = Array.from({ length: 40 }, (_, at) => 4700 + at)
+      await put(crm, types.short, [...numbers.map((one) => cell(`C-00${one}`)), cell('C-7'), null])
+      await put(erp, types.short, [...numbers.slice(0, 30).map((one) => cell(String(one).padStart(10, '0'))), cell('007'), cell('7'), cell('9999'), cell('-')])
+      const entry = (kind: MapEntry['kind'], content: object): MapEntry => ({ kind, content: content as EntryContent, state: 'draft', writtenBy: { kind: 'program', name: 'test' }, writtenAt: '2027-01-01T00:00:00Z' })
+      const account = (id: string, name: string, ref: string, more: object = {}) => entry('object', { id, title: id, source: { kind: 'database', ref }, table: `${server.schema}.${name}`, key: ['no'], fields: { no: { type: 'string', nullable: true, ...more }, name: { type: 'string', nullable: true } } })
+      const thing = (crmRule: object, erpRule: object, more: object = {}) => entry('thing', { id: 'customer', title: 'Customer', source: { kind: 'person', ref: 'person:mia@acme.test' }, in: { crm: { object: 'account', key: 'no', ...crmRule }, erp: { object: 'debtor', key: 'no', ...erpRule } }, leading: 'crm', ...more })
+      const look = async (entries: MapEntry[], examples = true) => {
+        const databases = new Map([['crm', { reader: opened.reader, rows: opened.rows }], ['erp', { reader: opened.reader, rows: opened.rows }]])
+        const { results, thing: numbers } = (await checkMap({ map: { entries, removed: [] }, databases, today: '2027-01-02', examples, only: ({ kind }) => kind === 'thing' })).get('thing/customer')!
+        return { says: results.map(({ name, outcome, note }) => `${name}: ${outcome}${note === undefined ? '' : `. ${note}`}`), numbers }
+      }
+      const objects = [account('account', crm, 'crm'), account('debtor', erp, 'erp')]
+      const right = await look([...objects, thing({ strip: 'C-', zeros: 'none' }, { zeros: 'none', only: 'digits' })])
+      expect(right.numbers).toEqual({ crm: { rows: 42, empty: 1, keys: 41, lost: 0, same: 0, asked: null, found: null }, erp: { rows: 34, empty: 0, keys: 34, lost: 1, same: 2, asked: 32, found: 31 } })
+      expect(right.says[0]).toBe('common key: passed. In "crm", 1 of 42 rows has no key. Such a row belongs to nobody in an answer. In "erp", the rule makes 2 of 34 keys the same as another one: "007" and "7" both become "7". Each of them has a row of its own there. If two of them are not one and the same, the rule is the wrong one. In "erp", the rule leaves nothing of 1 of 34 keys, such as "-".')
+      expect(right.says[1]).toBe('partners: passed. 1 of 32 keys (3%) of "erp" is not in "crm", such as "9999".')
+      // the part that leads says which ones there are, and there no two rows are one
+      expect((await look([...objects, thing({ strip: 'C-', zeros: 'none' }, { zeros: 'none' }, { leading: 'erp' })])).says[0]).toStartWith('common key: failed. ')
+      // without the rule, no key of the one is in the other
+      const wrong = await look([...objects, thing({}, {})])
+      expect(wrong.says[1]).toStartWith('partners: failed. 34 of 34 keys (100%) of "erp" are not in "crm"')
+      expect(wrong.says[1]).toEndWith('Not one key is the same, so the rule or the key is the wrong one.')
+      // no key in a sentence, where nobody asked for them or where they are personal
+      for (const quiet of [await look([...objects, thing({ strip: 'C-', zeros: 'none' }, { zeros: 'none' })], false), await look([objects[0]!, account('debtor', erp, 'erp', { personal: true }), thing({ strip: 'C-', zeros: 'none' }, { zeros: 'none' })])]) {
+        expect(quiet.says.join(' ')).toContain('the same as another one.')
+        expect(quiet.says.join(' ')).not.toMatch(/007|9999/)
+      }
+
+      // a leading table with very many keys is asked which ones it has. What stands in a key is never a part of the question
+      const { tables: [described] } = await opened.reader.describe([{ schema: server.schema, name: crm }])
+      const odd = ["4701' or 1=1 --", '4701"; drop table x', '\\', '$1', '?', ' 4701', '04701', 'C-004701']
+      const have = async (keys: string[]) => { const answer = await opened.rows.keys!.have({ table: described!, fields: [{ field: 'no', column: 'no' }], reading: { strip: 'C-', zeros: 'none' } }, keys); return answer.ok ? [...answer.value].sort() : answer }
+      expect(await have([...odd, '4701', '7', ...Array.from({ length: 480 }, (_, at) => String(4730 + at))])).toEqual(['4701', ...Array.from({ length: 10 }, (_, at) => String(4730 + at)), '7'])
+      expect(await have(odd)).toEqual([])
+    }, 120_000)
 
     if (WITH_NOTHING[engine]) {
       test('a text with the sign 0 in it', async () => {

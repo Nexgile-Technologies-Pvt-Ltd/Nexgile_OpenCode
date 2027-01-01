@@ -13,6 +13,7 @@ import { useCurrentOrg, useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useStep } from '../release/parts'
+import { useSeen } from '../seen'
 import { Refused, useHasUnits } from './parts'
 import { Sight } from './Sight'
 import { askList, placeOf } from './store'
@@ -62,15 +63,15 @@ export interface BelongsProps {
   onPlaced(): void
 }
 
-export function PlaceDialog({ client, list, what, id, name, unit, isShut = false, onClose, onPlaced }: Omit<BelongsProps, 'mayPlace'> & { list: StudioUnitList; onClose(): void }) {
+export function PlaceDialog({ client, list, what, id, name, unit, isShut = false, onClose, onRefused, onPlaced }: Omit<BelongsProps, 'mayPlace'> & { list: StudioUnitList; onClose(): void; /** Reads it again. */ onRefused?(): void }) {
   const { t } = useTranslation()
   const { orgId, name: orgName } = useCurrentOrg()
-  const was = unit?.id ?? null
+  const [was, orTold] = useSeen(unit?.id ?? null, String)
   const theirs = new Set(mayPutInto(list.units).map((one) => one.id))
   const places = placesOf(list.units, orgName, { company: was !== null, fits: (one) => one.id !== was && theirs.has(one.id) })
   const [to, setTo] = useState<UnitId | undefined>(undefined)
   const [isMissing, setIsMissing] = useState(false)
-  const { busy, error, run } = useStep(undefined, unitProblem)
+  const { busy, error, run } = useStep(onRefused, unitProblem)
   const look = useCallback((signal: AbortSignal) => client.call('studio.units.sight', { params: { orgId }, query: { from: placeOf(was), to: placeOf(to ?? null) } }, { signal }), [client, orgId, was, to])
   const { value, error: unread, reading, again } = useRead(to === undefined || isShut ? null : look)
   return (
@@ -80,7 +81,7 @@ export function PlaceDialog({ client, list, what, id, name, unit, isShut = false
         setIsMissing(to === undefined)
         if (to === undefined || (!isShut && value === null)) return
         void run('place', async () => {
-          await PUT[what](client, orgId, id, { unitId: to, was })
+          await orTold<unknown>(PUT[what](client, orgId, id, { unitId: to, was }))
           onPlaced()
         })
       }}
@@ -111,7 +112,7 @@ export function Belongs({ mayPlace, ...props }: BelongsProps) {
       <Building2 aria-hidden="true" className="size-4 shrink-0 text-accent" />
       <p className="min-w-0 wrap-anywhere">{unit ? (unit.name === null ? t('studio.unit.belongs.other') : t('studio.unit.belongs.to', { name: written(unit.name) })) : t('studio.unit.belongs.to', { name: written(orgName) })}</p>
       {list && mayPlace && <SecondaryButton onClick={() => setIsMoving(true)} className="h-8 px-3 text-label-sm max-md:h-11" data-unit-place="">{t('studio.unit.belongs.move')}</SecondaryButton>}
-      {isMoving && list && <PlaceDialog {...props} list={list} onClose={() => setIsMoving(false)} onPlaced={() => { setIsMoving(false); onPlaced() }} />}
+      {isMoving && list && <PlaceDialog {...props} list={list} onClose={() => setIsMoving(false)} onRefused={onPlaced} onPlaced={() => { setIsMoving(false); onPlaced() }} />}
     </div>
   )
 }

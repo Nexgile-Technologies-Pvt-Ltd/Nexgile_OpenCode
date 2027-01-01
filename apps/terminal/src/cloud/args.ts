@@ -1,8 +1,10 @@
 /** What was written after `nexgile cloud`. These commands have options of their own: here `--mode` is a mode of a thread in the cloud. */
 import { amount, near, UsageError } from '../args'
 
-export const CLOUD_COMMANDS = ['run', 'list', 'watch', 'send', 'stop', 'open', 'diff', 'apply', 'logs', 'help'] as const
-export type CloudCommand = (typeof CLOUD_COMMANDS)[number]
+export const CLOUD_COMMANDS = ['run', 'list', 'watch', 'send', 'stop', 'open', 'diff', 'apply', 'logs', 'ssh', 'forward', 'ssh-config', 'help'] as const
+/** Not for people: ssh itself starts it (`ssh.ts`). */
+const OWN_COMMANDS = ['ssh-line'] as const
+export type CloudCommand = (typeof CLOUD_COMMANDS)[number] | (typeof OWN_COMMANDS)[number]
 
 /** What a thread may do without asking, as the app names it, and as the API does. Neither lets it do everything. */
 const MODES = { plan: 'safe', manual: 'ask', auto: 'guarded' } as const
@@ -11,6 +13,8 @@ export const STATES = ['queued', 'starting', 'working', 'needs_you', 'finished',
 export interface CloudArgs {
   command: CloudCommand
   rest: string[]
+  /** How many words of `rest` stood behind `--` */
+  behind: number
   isJson: boolean
   folder?: string
   org?: string
@@ -40,6 +44,9 @@ export interface CloudArgs {
   isAnswer: boolean
   isStat: boolean
   isCheck: boolean
+  // ssh, ssh-config
+  identity?: string
+  isRemove: boolean
 }
 
 interface Flag {
@@ -92,6 +99,8 @@ const FLAGS: readonly Flag[] = [
   { names: ['--answer'], of: ['send'], help: 'It is the answer to the question of the thread, and nothing else', set: (args) => { args.isAnswer = true } },
   { names: ['--stat'], of: ['diff'], help: 'Only the files, with their number of lines', set: (args) => { args.isStat = true } },
   { names: ['--check'], of: ['apply'], help: 'Only say what would happen', set: (args) => { args.isCheck = true } },
+  { names: ['-i', '--identity'], value: 'file', of: ['ssh', 'ssh-config', 'ssh-line'], help: 'An SSH key of your own, when the organisation allows it', set: (args, value) => { args.identity = value } },
+  { names: ['--remove'], of: ['ssh-config'], help: 'Take away what it wrote', set: (args) => { args.isRemove = true } },
   { names: ['--org'], value: 'name', help: 'The organisation, by its short name; NEXGILE_ORG does the same', set: (args, value) => { args.org = value } },
   { names: ['-C', '--folder'], value: 'path', help: 'In this folder', set: (args, value) => { args.folder = value } },
   { names: ['--json'], help: 'JSON instead of text', set: (args) => { args.isJson = true } },
@@ -100,16 +109,17 @@ const FLAGS: readonly Flag[] = [
 
 export function parseCloudArgs(argv: string[]): CloudArgs {
   const args: CloudArgs = {
-    command: 'help', rest: [], isJson: false, isHere: false, isPullRequest: false, isWatched: false, isPushed: false, isSent: false, isWithout: false, context: [], hasNoInput: false,
-    isWaiting: false, isEveryone: false, isAnswer: false, isStat: false, isCheck: false,
+    command: 'help', rest: [], behind: 0, isJson: false, isHere: false, isPullRequest: false, isWatched: false, isPushed: false, isSent: false, isWithout: false, context: [], hasNoInput: false,
+    isWaiting: false, isEveryone: false, isAnswer: false, isStat: false, isCheck: false, isRemove: false,
   }
   const words: string[] = []
   const used: Flag[] = []
   let isWords = false
+  let before = 0
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]!
     if (isWords || !word.startsWith('-') || word === '-') { words.push(word); continue }
-    if (word === '--') { isWords = true; continue }
+    if (word === '--') { isWords = true; before = words.length; continue }
     const [name = '', joined] = word.startsWith('--') && word.includes('=') ? [word.slice(0, word.indexOf('=')), word.slice(word.indexOf('=') + 1)] : [word]
     const flag = FLAGS.find((one) => one.names.includes(name))
     if (!flag) {
@@ -128,14 +138,14 @@ export function parseCloudArgs(argv: string[]): CloudArgs {
   }
   const [first, ...rest] = words
   if (used.some((flag) => flag.names.includes('--help')) || first === undefined) return { ...args, command: 'help' }
-  const command = CLOUD_COMMANDS.find((one) => one === first)
+  const command = [...CLOUD_COMMANDS, ...OWN_COMMANDS].find((one) => one === first)
   if (!command) {
     const close = near(first, [...CLOUD_COMMANDS])
     throw new UsageError(`There is no command nexgile cloud ${first}.${close ? ` Did you mean nexgile cloud ${close}?` : ''} nexgile cloud --help shows them all.`)
   }
   const wrong = used.find((flag) => flag.of && !flag.of.includes(command))
-  if (wrong) throw new UsageError(`${wrong.names.at(-1)!} goes with nexgile cloud ${wrong.of!.join(' and ')}.`)
-  return { ...args, command, rest }
+  if (wrong) throw new UsageError(`${wrong.names.at(-1)!} goes with nexgile cloud ${wrong.of!.filter((one) => one !== 'ssh-line').join(' and ')}.`)
+  return { ...args, command, rest, behind: before > 0 ? words.length - before : 0 }
 }
 
 const nameOf = (flag: Flag): string => `${flag.names.join(', ')}${flag.value ? ` <${flag.value}>` : ''}`
@@ -144,7 +154,7 @@ export function cloudHelp(): string {
   const left = Math.max(...FLAGS.map((flag) => nameOf(flag).length)) + 2
   const rows = (flags: readonly Flag[]) => flags.map((flag) => `  ${nameOf(flag).padEnd(left)}${flag.help}`)
   return [
-    'nexgile cloud: threads in Nexgile Cloud, which go on when this computer is off.',
+    'nexgile cloud: threads in Nexgile Cloud, which go on when this computer is off, and its workspaces in the terminal and the editor of this computer.',
     '',
     'nexgile cloud run "task" --here           Start one with the repository of this folder',
     'nexgile cloud run "task" --repo owner/name [--branch name]',
@@ -157,7 +167,12 @@ export function cloudHelp(): string {
     'nexgile cloud apply <thread>              Bring its change into this folder',
     'nexgile cloud logs <thread>               Everything that was written and done in it',
     '',
-    'A thread is named by the first characters of its id, four or more.',
+    'nexgile cloud ssh [workspace]             A shell in a workspace; -- npm test behind it runs one command',
+    'nexgile cloud forward [workspace] 5432    A port of a workspace as localhost:5432; 15432:5432 takes another one here',
+    'nexgile cloud ssh-config                  ssh, scp, rsync and your editor know each workspace as <workspace>.nexgile',
+    '',
+    'A thread is named by the first characters of its id, four or more. A workspace is named as in the app, and without a name it is the one that has the repository',
+    'of this folder, or your only one.',
     '',
     'For run',
     ...rows(FLAGS.filter((flag) => flag.of?.includes('run'))),
@@ -171,6 +186,7 @@ export function cloudHelp(): string {
     'What it ends with: 0 done · 1 failed · 2 wrong call · 3 the budget of the thread is spent · 4 the thread waits for a person, and nobody is here · 130 stopped',
     '',
     'Sign in once with nexgile login cloud. A build server uses a token instead: NEXGILE_TOKEN with NEXGILE_API, the address of the app.',
-    'The guide: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/terminal/cloud.md',
+    'The guides: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/terminal/cloud.md',
+    '            https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/ssh.md',
   ].join('\n')
 }

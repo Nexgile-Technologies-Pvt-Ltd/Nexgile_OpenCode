@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readCookie } from './session.ts'
 
-export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}button{font:inherit;font-weight:600;min-height:2.75rem;padding:.5rem 1rem;border:1px solid transparent;border-radius:.5rem;background:light-dark(#00857a,#03d6c6);color:light-dark(#fff,#0d0e10);cursor:pointer}button:hover{filter:brightness(.95)}button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}@media(forced-colors:active){button{border-color:ButtonText}}dt{font-size:.875rem}dd{margin:0 0 .75rem;overflow-wrap:anywhere}.code{font-size:2rem;font-weight:600;letter-spacing:.08em}'
+export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText;padding-block:.3rem}button{font:inherit;font-weight:600;min-height:2.75rem;padding:.5rem 1rem;border:1px solid transparent;border-radius:.5rem;background:light-dark(#00857a,#03d6c6);color:light-dark(#fff,#0d0e10);cursor:pointer}button:hover{filter:brightness(.95)}button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}@media(forced-colors:active){button{border-color:ButtonText}}dt{font-size:.875rem}dd{margin:0 0 .75rem;overflow-wrap:anywhere}.code{font-size:2rem;font-weight:600;letter-spacing:.08em}'
 const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action`
 
 const TEXTS = {

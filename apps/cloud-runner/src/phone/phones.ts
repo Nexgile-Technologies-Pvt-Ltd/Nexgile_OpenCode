@@ -26,7 +26,7 @@ import { logEvent } from '../log.ts'
 import type { ScreenFilmsOptions } from '../screen/film.ts'
 import { assertMayDrive } from '../screen/takeover.ts'
 import { Adb, ADB_PORT } from './adb.ts'
-import { AndroidPhone, makePatient } from './android.ts'
+import { AndroidPhone, hasStarted, makePatient } from './android.ts'
 import type { PhoneDevice } from './device.ts'
 import { linkTools, offerTools, preparePhoneFolder, withdrawTools, type PhoneFiles } from './folder.ts'
 import { EmulatorService } from './grpc.ts'
@@ -318,7 +318,7 @@ export class WorkspacePhones implements IPhonesHost {
     const adb = this.bridge(index)
     if (await adb.state() !== 'device') return null
     if (this.o.place.isSlow && !slot.isPatient) slot.isPatient = await makePatient(adb)
-    if ((await adb.shell('getprop sys.boot_completed', { limitMs: 10_000 })).out.trim() !== '1') return null
+    if (!(await hasStarted(adb))) return null
     const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
     const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
     await phone.prepare()

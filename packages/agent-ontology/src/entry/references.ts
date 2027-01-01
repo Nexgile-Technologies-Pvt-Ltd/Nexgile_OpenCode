@@ -2,12 +2,12 @@
  * The fields of an entry that name another entry, and how they follow when that one gets another id. "customer" of a second system becomes
  * `customer-2` in the map, and what was found with it has to mean this one and not the customer of the first system.
  */
-import type { EntryKind } from '../kinds.ts'
+import type { AnyKind, EntryKind } from '../kinds.ts'
 import type { EntryContent } from './entry.ts'
 import { fieldOf, type OpenPoint } from './open.ts'
 
 /** `*` is each part of a thing, whatever its name. */
-export const REFERENCES: Readonly<Record<EntryKind, readonly (readonly [field: string, to: EntryKind])[]>> = {
+export const REFERENCES: Readonly<Record<AnyKind, readonly (readonly [field: string, to: EntryKind])[]>> = {
   object: [],
   rule: [],
   variant: [['rule', 'rule']],
@@ -19,6 +19,7 @@ export const REFERENCES: Readonly<Record<EntryKind, readonly (readonly [field: s
   example: [],
   read: [['object', 'object']],
   action: [['object', 'object'], ['undo', 'action'], ['check.read', 'read']],
+  match: [['from.object', 'object'], ['to.object', 'object']],
 }
 
 /** `idOf` gives the id in the map for the id in the list of finds, or `undefined` when the list has no such entry. */
@@ -29,7 +30,7 @@ function withField(value: Record<string, unknown>, [name, ...rest]: readonly str
 }
 
 /** The fields of this content that name another entry, each with the way to it. */
-export function referencesIn(kind: EntryKind, content: Omit<EntryContent, 'id'>): (readonly [field: string, to: EntryKind])[] {
+export function referencesIn(kind: AnyKind, content: Omit<EntryContent, 'id'>): (readonly [field: string, to: EntryKind])[] {
   return REFERENCES[kind].flatMap(([field, to]) => {
     const [group, inside] = field.split('.*.')
     if (inside === undefined) return [[field, to] as const]

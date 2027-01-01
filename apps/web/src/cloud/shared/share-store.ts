@@ -87,10 +87,11 @@ export class ChatShareStore {
     const isDue = (after: number) => now() - (this.readAt.get(chatId) ?? -Infinity) >= after
     const look = () => { if (isVisible() && isDue(AGAIN_MS)) void this.load(chatId) }
     look()
+    // Counted from the last time it was read, whoever read it: a look every fifteen seconds would show what was true half a minute ago
     const timer = setInterval(() => {
       const known = this.of(chatId)
-      if ((known === null || (known !== 'refused' && known.share)) && isVisible() && isDue(READ_MS - 1_000)) void this.load(chatId)
-    }, READ_MS)
+      if (isDue(READ_MS) && (known === null || (known !== 'refused' && known.share)) && isVisible()) void this.load(chatId)
+    }, 1_000)
     const off = onSight(look)
     return () => {
       clearInterval(timer)

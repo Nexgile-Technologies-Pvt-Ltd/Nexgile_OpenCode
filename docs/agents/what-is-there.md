@@ -24,14 +24,14 @@ How much it carries, and what was broken on purpose meanwhile, stands in [How la
 
 ## What is off, and why
 
-A new area and a new organisation begin with nothing. An administrator turns on each of the 35 parts of an area on the page [New parts](new-parts.md#turn-a-part-on-and-off) of the Console, and reads there first what can leave the network. Nexgile opens each of the 17 groups of Studio for an organisation, and its owners turn them on.
+A new area and a new organisation begin with nothing. An administrator turns on each of the 36 parts of an area on the page [New parts](new-parts.md#turn-a-part-on-and-off) of the Console, and reads there first what can leave the network. Nexgile opens each of the 17 groups of Studio for an organisation, and its owners turn them on.
 
 | Why it is off | Parts of an area | Groups of Studio | What has to happen |
 | --- | --- | --- | --- |
 | Nothing is missing. It waits for the word of the owner | 12 | 5 | [Below](#what-only-the-owner-can-do), the first line |
 | The customer decides, because texts go somewhere or people may do something new | 16 | 10 | An administrator turns it on, with a reason |
 | Something has to be set up | 4 | 1 | The service of the [sealed boxes](sealed-box.md), or an index |
-| Nobody has tried it with a real system | 3 | 1 | A try with a real account, [below](#what-only-the-owner-can-do) |
+| Nobody has tried it with a real system | 4 | 1 | A try with a real account, [below](#what-only-the-owner-can-do) |
 
 Which part belongs where, what it needs, what can leave your network with it and how it was tried: [the parts of an area](runtime.md#new-parts-of-an-area) and [the groups of Studio](new-parts.md#the-switches-of-studio). These tables come out of the program, so they are never older than it.
 
@@ -42,7 +42,7 @@ Which part belongs where, what it needs, what can leave your network with it and
 | **With a real account** | The models of one vendor, on 28 to 30 December: whole conversations, sentences with their sources, questions to databases and over documents, judges, simulated users, an agent at a browser |
 | **With the real service, which needs no account** | arXiv and Hacker News, and skills out of public folders at GitHub, GitLab, Bitbucket and SourceHut |
 | **With the program itself**, on our own machine | 6 databases, 12 stores for a search, the sealed boxes in containers and in a cluster, a server for files, the kits of other makers of agents |
-| **With a copy of ours** that refuses what the documents of the maker say it refuses | The other 41 systems that stand ready, 5 databases and 5 stores in a cloud, Teams, Slack and Telegram, the services for models, checks of texts, memory, secrets and scans, the servers for code, the four registries for libraries, the place for hosted Runtimes |
+| **With a copy of ours** that refuses what the documents of the maker say it refuses | The other 41 systems that stand ready, 9 databases and 5 stores in a cloud (4 of the databases are [Salesforce, SAP, ServiceNow and Dynamics 365](app-sources.md), which are asked like one), Teams, Slack and Telegram, the services for models, checks of texts, memory, secrets and scans, the servers for code, the four registries for libraries, the place for hosted Runtimes |
 
 A copy shows that we do what the documents say. It does not show that the documents are right, that a limit is where they say, or how fast the real one is. So the first customer with a real account at one of them should [check the connection](check-a-connection.md) before an agent uses it: one press on its page, or one command. It takes minutes, takes away again what it has made, and says what differs. The [table there](check-a-connection.md#a-database-an-index-a-model-or-a-check-of-texts) has the last try of each database, store, model and check.
 

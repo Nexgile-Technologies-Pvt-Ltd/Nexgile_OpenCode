@@ -81,6 +81,8 @@ seconds.
 - **Two at once** in one workspace, with 3.2 GB of free memory for each start.
 - **720 × 1280.** The buttons beside the picture: back, home, the open apps, turn, dark theme, network off, language, and a
   place on the map.
+- **Another language** is for the whole phone. Android reads it while its services start, so they start again: what was open
+  closes, and the app that was in front opens again from its beginning.
 - **What is kept.** The apps, their data and the language are there again at the next start. An agent's `reset` makes a new phone.
   They lie in the hidden folder `.phones` of the workspace's volume, up to 8 GB for each, not in the workspace's files.
 - **The end.** Ten minutes after its last use it ends, and at once when the workspace sleeps. Use is somebody who looks at it,
@@ -115,8 +117,8 @@ taken over for itself.
 - **Gradle** fetches the platform and the build tools of the project itself, from `dl.google.com` and `maven.google.com`: both are
   in the network preset **Android builds** ([network-access.md](network-access.md)). A JDK is not in the image; the project's
   [setup](environment-setup.md) installs it, or an agent.
-- `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Maestro and Appium find it
-  by `adb`, when the repository brings them.
+- `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Other
+  tools that speak with a phone through `adb`, which a repository may bring, were not tried here.
 - **A server in the workspace.** An app finds a dev server that listens in the workspace at `10.0.2.2:<port>`, as with an
   emulator on a computer, and at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`.
 - Everything else the phone reaches goes through the workspace's [network rules](network-access.md), as everything in the workspace does.

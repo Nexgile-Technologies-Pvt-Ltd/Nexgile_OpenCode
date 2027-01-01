@@ -1,6 +1,6 @@
 /** Tries rules on the keys of two sides and counts what meets. */
 import { costOf } from './candidates.ts'
-import { keyBy, type KeyRule } from './rule.ts'
+import { keyBy, type SideRule } from './rule.ts'
 
 /** The texts of the columns of one key, as they stand in the source. */
 export type RawKey = readonly (string | null)[]
@@ -10,6 +10,10 @@ export interface KeySide {
   keys: readonly RawKey[]
   /** No two rows of its table have the same key. Then two keys that a rule makes the same are two customers that become one. */
   isKey: boolean
+  /** The rule that the map says for this side. Then no other one is tried. */
+  rule?: SideRule
+  /** Places of columns that hold numbers, and no texts. */
+  numbers?: readonly number[]
   /** The first day on which each key was written, `2026-03-31`, in the order of the keys. */
   days?: readonly (string | null)[]
 }
@@ -22,7 +26,7 @@ const STEP_IS_WORTH = 0.01
 export const FEW_KEYS = 5
 
 export interface Tried {
-  rule: KeyRule
+  rule: SideRule
   cost: number
   /** The common key of each raw key, in their order. */
   keys: (string | null)[]
@@ -32,7 +36,7 @@ export interface Tried {
 }
 
 /** Each rule of a side with what it makes of the keys. Of two rules that make the same, the plainer one. */
-export function tryAll({ keys, isKey }: KeySide, rules: readonly KeyRule[]): Tried[] {
+export function tryAll({ keys, isKey }: KeySide, rules: readonly SideRule[]): Tried[] {
   const different = new Map<string, Tried>()
   for (const rule of rules) {
     const made = keys.map((key) => keyBy(rule, key))

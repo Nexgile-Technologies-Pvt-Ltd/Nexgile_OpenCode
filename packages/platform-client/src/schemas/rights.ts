@@ -56,6 +56,9 @@ export const RIGHTS = {
   'knowledge.erase': { group: 'knowledge', actions: ['knowledge.erase'] },
   'data.ask': { group: 'knowledge', actions: ['data.ask'] },
   'data.manage': { group: 'knowledge', actions: ['data.manage'], takes: ['data.ask'] },
+  // CMP-1: the company map. Every member sees it; nobody approves what they wrote
+  'company_map.write': { group: 'knowledge', actions: ['company_map.write'] },
+  'company_map.approve': { group: 'knowledge', actions: ['company_map.approve'] },
   'skills.publish': { group: 'knowledge', actions: ['skills.publish'] },
   'skills.review': { group: 'knowledge', actions: ['skills.review'] },
   // Studio
@@ -65,10 +68,11 @@ export const RIGHTS = {
   'studio.store.approve': { group: 'studio', actions: ['studio.store.approve'] },
   'studio.skills.approve': { group: 'studio', actions: ['studio.skill.approve'] },
   'studio.runtimes.manage': { group: 'studio', actions: ['studio.git.manage', 'studio.runtime.manage'] },
-  'studio.people.manage': { group: 'studio', actions: ['studio.people.manage'] },
   // people
   'people.invite': { group: 'people', actions: ['member.invite'] },
   'people.manage': { group: 'people', actions: ['member.remove', 'member.role.update'] },
+  // groups; the action has its name from Studio, where groups began
+  'studio.people.manage': { group: 'people', actions: ['studio.people.manage'] },
   'guests.manage': { group: 'people', actions: ['guest.manage'] },
   'roles.manage': { group: 'people', actions: ['role.manage'] },
   // the organisation itself

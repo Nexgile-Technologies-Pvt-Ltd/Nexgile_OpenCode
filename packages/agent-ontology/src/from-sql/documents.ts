@@ -7,7 +7,7 @@
  */
 import type { NumberPipeline } from '../questions/number-pipeline.ts'
 import { orNull, type ServiceOf, type SqlConnection, type WhyOf } from './connection.ts'
-import { placeOf, type DatabaseReader, type DocumentEngine, type Found, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { type AppEngine, placeOf, type DatabaseReader, type DocumentEngine, type Found, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { SEARCHED, VALUES } from './limits.ts'
 
 /** What the session answers at each address, with what is sent there. */
@@ -53,7 +53,7 @@ export const isThere = (value: string | null | undefined): value is string => va
 /** As the other readers have it: letters and digits together, or an address. */
 const isTelling = (value: string): boolean => (value.length > 3 && /\d/.test(value) && /[a-z]/i.test(value)) || /.@./.test(value)
 
-export function documentsReader(connection: SqlConnection, name: string, engine: DocumentEngine): DatabaseReader {
+export function documentsReader(connection: SqlConnection, name: string, engine: DocumentEngine | AppEngine): DatabaseReader {
   const ask = askingDocuments(connection)
   /** Each different key once, of the rows that have all parts of it. */
   const keysOf = async (table: TableName, columns: readonly string[], when?: { column: string; equals: string }): Promise<{ keys: Cells[]; all: boolean }> => {

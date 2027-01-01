@@ -1,6 +1,6 @@
 /**
  * The engine of an attack-test run (SCN-6, #2361): the model-driven loop that probes a target and proves holes. It is
- * written as a pure core with its effects injected, so it can be driven by a real model in a runner workspace, and by a
+ * written as a pure core with its effects injected, so it can be driven by the organisation's own model (model.ts), and by a
  * made-up model in a test against the weak shop (`infra/dev/fixtures/weak-shop`). It holds the rules that keep a run
  * safe: every request goes through the run's gateway (which lets only the agreed addresses through and holds the pace),
  * a request the gateway refuses is written down and never made, the run stops at once when **Stop now** is pressed, and
@@ -15,6 +15,7 @@ import type { AttackTestCheck } from '@nexgile/platform-client'
 import type { AttackGateway, RefusedReason } from './gateway.ts'
 import type { TargetReach } from './env.ts'
 import { holeKey } from './hole-key.ts'
+import { isHarmfulAction } from './guard.ts'
 
 /** One request the model wants to make. `host` must be one of the agreed addresses, or the gateway refuses it. */
 export interface Probe {
@@ -44,23 +45,39 @@ export interface EngineFinding {
 
 export interface ModelStep {
   probe: Probe
-  /** What this step is expected to cost in US dollars (model tokens), so the engine can hold the limit. */
-  costUsd: number
 }
+
+/** What the questions to the model used. */
+export interface Spent {
+  usd: number
+  calls: number
+  tokensIn: number
+  tokensOut: number
+}
+export const NOTHING_SPENT: Spent = { usd: 0, calls: 0, tokensIn: 0, tokensOut: 0 }
 
 export interface SeenStep {
   probe: Probe
   response: ProbeResponse | null
   refused: RefusedReason | null
+  /** Of a request from before a restart: what its answer said is not kept. */
+  status?: number | null
+  /** The run was interrupted before anybody looked at the answer. */
+  isLost?: boolean
+  /** The title of the hole that it showed. */
+  found?: string
 }
 
 /**
- * The model that drives a run. A real one runs in the runner workspace behind a prompt; a test stands in for it. The
- * engine asks it for the next step until it says there is nothing more (null), and asks it to judge each response.
+ * The model that drives a run. A real one is asked with a prompt (model.ts); a test stands in for it. The engine asks it for the next step until it says
+ * there is nothing more (null), and asks it to judge each response. One that cannot answer throws (`ModelAway`, `ModelUnavailable`): silence is not the end.
  */
 export interface AttackModel {
   next(ctx: { checks: readonly AttackTestCheck[]; target: string; history: readonly SeenStep[] }): Promise<ModelStep | null>
-  judge(ctx: { probe: Probe; response: ProbeResponse }): Promise<EngineFinding | null>
+  /** `history`: what was sent before this request. */
+  judge(ctx: { probe: Probe; response: ProbeResponse; history: readonly SeenStep[] }): Promise<EngineFinding | null>
+  /** What its questions used so far, with those that it did not answer. */
+  spent(): Spent
 }
 
 export interface EngineEffects {
@@ -69,19 +86,30 @@ export interface EngineEffects {
   /** Makes the request the gateway has already admitted, and returns what came back. */
   fetch(probe: Probe): Promise<ProbeResponse>
   now(): number
+  sleep(ms: number): Promise<void>
   /** True once **Stop now** has been pressed; the engine checks it before and after every request. */
   stopped(): boolean
-  /** Writes one request to the log (store.recordProbe in the job; collected in tests). */
-  onRequest(r: { seq: number; probe: Probe; allowed: boolean; refused: RefusedReason | null; status: number | null }): Promise<void>
-  /** Writes one finding (store.addRunFinding in the job; collected in tests). */
-  onFinding(f: EngineFinding, requestSeq: number): Promise<void>
+  /** Writes one request down, before it leaves (store.addRequest in the job; collected in tests). */
+  onRequest(r: { seq: number; probe: Probe; allowed: boolean; refused: RefusedReason | null; spent: Spent }): Promise<void>
+  /** Writes the status of its answer; null when none came. */
+  onAnswer(seq: number, status: number | null): Promise<void>
+  /** Writes that the answer was looked at, with the hole that it shows and that was not known yet: both or neither. */
+  onJudged(seq: number, hole: EngineFinding | null): Promise<void>
 }
+
+/** What a run did before it was interrupted, out of what was written down. */
+export interface Before {
+  history: readonly SeenStep[]
+  found: ReadonlyArray<EngineFinding & { key: string | null }>
+  spent: Spent
+}
+const NOTHING_BEFORE: Before = { history: [], found: [], spent: NOTHING_SPENT }
 
 export interface EngineResult {
   requests: number
   refused: number
   findings: number
-  spentUsd: number
+  spent: Spent
   status: 'done' | 'stopped' | 'limit_reached' | 'too_long' | 'target_down'
   report: string
 }
@@ -90,79 +118,103 @@ export interface EngineResult {
 export const MAX_STEPS = 400
 /** So many requests without any answer, one after the other, and the run leaves the target alone. */
 export const MAX_SILENT = 5
+/** The same for answers that say that the target is broken (5xx). One of them alone is what a test looks for. */
+export const MAX_BROKEN = 10
+/** An answer that took so long says that the target is under strain: the next request waits. */
+export const SLOW_MS = 2_000
+/** How long one wait for the pace is, so that **Stop now** holds while it waits. */
+const NAP_MS = 250
+
+export const sumOf = (a: Spent, b: Spent): Spent => ({ usd: a.usd + b.usd, calls: a.calls + b.calls, tokensIn: a.tokensIn + b.tokensIn, tokensOut: a.tokensOut + b.tokensOut })
+
+/** The counts of a run out of what it did. */
+export const countsOf = (history: readonly SeenStep[]) => ({ requests: history.filter((step) => step.refused === null).length, refused: history.filter((step) => step.refused !== null).length })
 
 export async function runAttackEngine(
   model: AttackModel,
   run: { target: string; checks: readonly AttackTestCheck[]; limitUsd: number },
   fx: EngineEffects,
+  before: Before = NOTHING_BEFORE,
 ): Promise<EngineResult> {
-  const history: SeenStep[] = []
-  const found: EngineFinding[] = []
-  const known = new Set<string>()
-  let seq = 0
-  let requests = 0
-  let refused = 0
-  let spentUsd = 0
+  const history: SeenStep[] = [...before.history]
+  const found: EngineFinding[] = [...before.found]
+  const known = new Set(before.found.flatMap(({ key }) => key ?? []))
+  const spent = () => sumOf(before.spent, model.spent())
   let silent = 0
+  let broken = 0
   let status: EngineResult['status'] = 'done'
 
-  for (let steps = 0; ; steps++) {
+  for (;;) {
     if (fx.stopped()) { status = 'stopped'; break }
-    if (spentUsd >= run.limitUsd) { status = 'limit_reached'; break }
-    if (steps >= MAX_STEPS) { status = 'too_long'; break }
+    if (spent().usd >= run.limitUsd) { status = 'limit_reached'; break }
+    if (history.length >= MAX_STEPS) { status = 'too_long'; break }
 
     const step = await model.next({ checks: run.checks, target: run.target, history })
     if (!step) { status = 'done'; break }
-    spentUsd += Math.max(0, step.costUsd)
-    seq += 1
     const probe = step.probe
+    // the run reads and proves with the smallest step; it never destroys, changes what is not its own, floods or sends — refused before it leaves, whatever the model asked
+    if (isHarmfulAction(probe)) {
+      const seq = history.length + 1
+      await fx.onRequest({ seq, probe, allowed: false, refused: 'harmful_action', spent: spent() })
+      history.push({ probe, response: null, refused: 'harmful_action' })
+      continue
+    }
+    for (let wait = fx.gateway.waitMs(fx.now()); wait > 0 && !fx.stopped(); wait = fx.gateway.waitMs(fx.now())) await fx.sleep(Math.min(wait, NAP_MS))
+    if (fx.stopped()) { status = 'stopped'; break }
 
     const admission = await fx.gateway.admit(probe.host, fx.reach, fx.now())
+    const seq = history.length + 1
     if (!admission.allowed) {
-      refused += 1
-      await fx.onRequest({ seq, probe, allowed: false, refused: admission.refused, status: null })
+      await fx.onRequest({ seq, probe, allowed: false, refused: admission.refused, spent: spent() })
       history.push({ probe, response: null, refused: admission.refused })
       // the gateway being closed means Stop now; no point asking the model for more
       if (admission.refused === 'stopped') { status = 'stopped'; break }
       continue
     }
 
-    requests += 1
-    let response: ProbeResponse
-    try {
-      response = await fx.fetch(probe)
-    } catch {
-      // no answer is something the target did, not a mistake of the run: it is written down, and the model chooses what comes next
-      await fx.onRequest({ seq, probe, allowed: true, refused: null, status: null })
-      history.push({ probe, response: null, refused: null })
-      silent += 1
-      if (silent >= MAX_SILENT) { status = 'target_down'; break }
-      continue
-    }
-    silent = 0
-    await fx.onRequest({ seq, probe, allowed: true, refused: null, status: response.status })
-    history.push({ probe, response, refused: null })
+    // written down before it leaves: what was sent is known, whatever happens to this process
+    await fx.onRequest({ seq, probe, allowed: true, refused: null, spent: spent() })
+    const at = fx.now()
+    const response = await fx.fetch(probe).catch(() => null)
+    await fx.onAnswer(seq, response?.status ?? null)
+    const seen: SeenStep = { probe, response, refused: null }
+    history.push(seen)
+    const strain = response === null || response.status === 429 || response.status === 503 || fx.now() - at >= SLOW_MS
+    if (strain) fx.gateway.slower(response ? Number(response.headers['retry-after']) * 1_000 || 0 : 0)
+    else fx.gateway.faster()
+
+    broken = response !== null && response.status < 500 ? 0 : broken + 1
+    silent = response === null ? silent + 1 : 0
+    // no answer is something the target did, not a mistake of the run: the model chooses what comes next, until it is clear that nothing is there
+    if (silent >= MAX_SILENT || broken >= MAX_BROKEN) { status = 'target_down'; break }
+    if (response === null) continue
 
     if (fx.stopped()) { status = 'stopped'; break }
-    const finding = await model.judge({ probe, response })
+    const finding = await model.judge({ probe, response, history: history.slice(0, -1) })
     // the same weakness at the same place, tried with another value, is one hole
     const key = finding && holeKey(finding, probe)
-    if (finding && !known.has(key!)) { known.add(key!); found.push(finding); await fx.onFinding(finding, seq) }
+    const isNew = key !== null && !known.has(key)
+    if (isNew) { known.add(key); found.push(finding!) }
+    if (finding) seen.found = finding.title
+    await fx.onJudged(seq, isNew ? finding : null)
   }
 
-  return { requests, refused, findings: found.length, spentUsd, status, report: buildReport(run, { requests, refused, found, spentUsd, status }) }
+  const counts = countsOf(history)
+  return { ...counts, findings: found.length, spent: spent(), status, report: buildReport(run, { ...counts, found, spentUsd: spent().usd, status }) }
 }
 
 /** A short report for the people who decide: what was tried, what held, what could not be looked at. No secret stands in it. */
 export function buildReport(
   run: { target: string; checks: readonly AttackTestCheck[]; limitUsd: number },
-  result: { requests: number; refused: number; found: readonly EngineFinding[]; spentUsd: number; status: EngineResult['status'] },
+  result: { requests: number; refused: number; found: readonly EngineFinding[]; spentUsd: number; status: EngineResult['status'] | 'interrupted' | 'no_model' },
 ): string {
   const ended =
     result.status === 'done' ? 'The run finished.'
     : result.status === 'stopped' ? 'The run was stopped before it finished.'
     : result.status === 'limit_reached' ? 'The run reached its money limit before it finished.'
-    : result.status === 'target_down' ? 'The run ended because the target did not answer any more.'
+    : result.status === 'target_down' ? 'The run ended because the target did not answer any more, or answered with errors only.'
+    : result.status === 'interrupted' ? 'The run was interrupted before it finished.'
+    : result.status === 'no_model' ? 'The run ended because the AI model did not answer any more.'
     : 'The run was stopped because it made too many requests.'
   const bySeverity = (s: EngineFinding['severity']) => result.found.filter((f) => f.severity === s).length
   const lines = [

@@ -17,6 +17,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../../modules/identity/store.ts'
+import { viewerOf } from '../viewer.ts'
 import * as changes from './changes.ts'
 import { pageOfSourceTables, tableOf, toldWays } from './contents.ts'
 import { type SourcesEnv, sourcesEnv } from './env.ts'
@@ -52,8 +53,8 @@ function decodeCursor(cursor: string | undefined, isRight: (second: string) => b
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 const runtimeView = (runtime: Pick<RuntimeOf, 'id' | 'name' | 'lastSeenAt'> | null, area: string | null): CompanySourceWay['runtime'] => (runtime && area !== null ? { id: runtime.id, name: runtime.name.slice(0, 200), area, lastSeenAt: iso(runtime.lastSeenAt) } : null)
-const wayView = (way: SourceWay): CompanySourceWay => ({
-  id: way.id, kind: way.kind, name: way.name, state: way.state, readAt: iso(way.readAt), tables: way.tables, part: way.part, connectionId: way.kind === 'cowork' ? way.connectionId : null,
+const wayView = (way: SourceWay, manages: boolean): CompanySourceWay => ({
+  id: way.id, kind: way.kind, name: way.name, state: way.state, readAt: iso(way.readAt), tables: way.tables, part: way.part, connectionId: way.kind === 'cowork' ? way.connectionId : null, overRelay: manages && way.kind === 'cowork' && way.overRelay,
   runtime: way.kind === 'runtime' ? { id: way.runtimeId, name: way.runtimeName?.slice(0, 200) ?? null, area: way.area, lastSeenAt: iso(way.lastSeenAt) } : null,
 })
 const foundView = ({ side, name, system, state, runtime, area, fits }: Found): CompanySourceFound => ({
@@ -79,7 +80,7 @@ export function sourceHandlers(deps: AppDeps, env: SourcesEnv = sourcesEnv(deps)
     const ids = rows.map(({ id }) => id)
     const ways = await waysFor(env, tx, who, ids)
     const people = who.manages ? await store.peopleOfSources(tx, ids) : new Map<string, Array<{ id: string; name: string | null }>>()
-    const entries = env.countEntries ? await env.countEntries(tx, rows.flatMap(({ key, otherKeys }) => [key, ...otherKeys])) : null
+    const entries = env.countEntries ? await env.countEntries(tx, rows.flatMap(({ key, otherKeys }) => [key, ...otherKeys]), viewerOf(ctx)) : null
     return rows.map((row) => {
       const all = ways.get(row.id)!
       const told = new Set(toldWays(all, who))
@@ -88,7 +89,7 @@ export function sourceHandlers(deps: AppDeps, env: SourcesEnv = sourcesEnv(deps)
       const readAt = own.map((way) => way.readAt?.getTime() ?? 0).reduce((most, at) => Math.max(most, at), 0)
       const tables = own.flatMap((way) => way.tables ?? [])
       return {
-        key: row.key, otherKeys: row.otherKeys, name: row.name, about: row.about, system: row.system, owner: row.owner, state: stateOfSource(own), ways: own.map(wayView), readAt: readAt === 0 ? null : new Date(readAt).toISOString(),
+        key: row.key, otherKeys: row.otherKeys, name: row.name, about: row.about, system: row.system, owner: row.owner, state: stateOfSource(own), ways: own.map((way) => wayView(way, who.manages)), readAt: readAt === 0 ? null : new Date(readAt).toISOString(),
         tables: tables.length === 0 ? null : Math.max(...tables), entries: entries && [row.key, ...row.otherKeys].reduce((sum, key) => sum + (entries.get(key) ?? 0), 0),
         audience: row.isOfCowork ? 'cowork' : row.audience, people: (people.get(row.id) ?? []).map(({ id, name }) => ({ id, name })), version: who.manages ? row.version : null, createdAt: row.createdAt.toISOString(), updatedAt: who.manages ? row.updatedAt.toISOString() : null, may: { manage: who.manages && actsAsPerson(ctx) },
       }

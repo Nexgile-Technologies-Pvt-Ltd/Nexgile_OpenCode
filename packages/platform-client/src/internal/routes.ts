@@ -49,6 +49,7 @@
  * …    /internal/v1/runner/shared-chats…    runner.sharedChats.…         the session token (SHW-4; `shared-chats.ts` lists the six)
  * POST /internal/v1/runner/computers        runner.computers             the session token (CLI-7)
  * POST /internal/v1/runner/computers/call   runner.computerCall          the session token (CLI-7)
+ * POST /internal/v1/runner/tunnels          runner.tunnels               the session token (CLI-4)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -135,10 +136,11 @@ import {
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { IDENTITY_TOKENS_ROUTE, RunnerIdentityTokens, RunnerIdentityTokensRequest } from './cloud-sign-ins.ts'
 import { PERSONAL_SECRETS_ROUTE, RunnerPersonalSecrets, RunnerPersonalSecretsRequest } from './personal-secrets.ts'
-import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
+import { ORG_PLUGIN_BUNDLE_TYPE, ORG_PLUGIN_TROUBLES_ROUTE, RULES_ROUTE, RunnerPluginTroubles, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 import { COMPUTER_CALL_BYTES, COMPUTER_CALL_ROUTE, COMPUTER_LINES_TYPE, COMPUTERS_ROUTE, RunnerComputerCall, RunnerComputers, RunnerComputersRequest } from './computers.ts'
+import { RUNNER_TUNNELS_ROUTE, RunnerTunnelsRequest, RunnerTunnelsResponse } from './tunnel-calls.ts'
 import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
@@ -565,6 +567,17 @@ export const RUNNER_ROUTES = {
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // CLI-4: what people left running in the shells of their own computer (internal/tunnel-calls.ts).
+  'runner.tunnels': defineRoute({
+    id: 'runner.tunnels',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_TUNNELS_ROUTE}`,
+    body: RunnerTunnelsRequest,
+    response: RunnerTunnelsResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
   // PRQ-7: the signatures of commits (internal/commit-signing.ts).
   'runner.commitSigning': defineRoute({
     id: 'runner.commitSigning',
@@ -773,6 +786,27 @@ export const RUNNER_ROUTES = {
     method: 'POST',
     path: `/internal/v1/runner/${RULES_ROUTE}/held`,
     body: RunnerRulesHeld,
+    response: z.undefined(),
+    status: 204,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CTL-14: the copy of a plugin that the organisation gives out, and what is wrong with the ones that are here (internal/rules.ts).
+  'runner.orgPlugins.bundle': defineRoute({
+    id: 'runner.orgPlugins.bundle',
+    method: 'GET',
+    path: '/internal/v1/runner/plugins/:pluginId/versions/:number/bundle',
+    params: z.strictObject({ pluginId: z.uuid(), number: z.coerce.number().int().min(1).max(2_147_483_647) }),
+    response: { kind: 'stream', contentTypes: [ORG_PLUGIN_BUNDLE_TYPE] },
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.orgPlugins.troubles': defineRoute({
+    id: 'runner.orgPlugins.troubles',
+    method: 'POST',
+    path: `/internal/v1/runner/${ORG_PLUGIN_TROUBLES_ROUTE}`,
+    body: RunnerPluginTroubles,
     response: z.undefined(),
     status: 204,
     auth: 'runner',

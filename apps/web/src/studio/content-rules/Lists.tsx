@@ -123,14 +123,14 @@ function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rul
 }
 
 /** A field with several lines. */
-export function Lines({ id, name, label, hint, value, rows, maxLength, problem, onChange }: { id: string; name: string; label: string; hint: string; value: string; rows: number; maxLength?: number; problem: string | null; onChange(text: string): void }) {
+export function Lines({ id, name, label, hint, value, rows, maxLength, problem, isSecret, onChange }: { id: string; name: string; label: string; hint: string; value: string; rows: number; maxLength?: number; problem: string | null; isSecret?: boolean; onChange(text: string): void }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={LABEL}>{label}</label>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>
       <textarea
         id={id} rows={rows} dir="auto" value={value} maxLength={maxLength} aria-invalid={problem ? true : undefined} aria-describedby={`${id}-hint${problem ? ` ${id}-problem` : ''}`} spellCheck={false}
-        onChange={(event) => onChange(event.target.value)} className={`${FIELD} w-full py-1.5 text-label-sm`} data-rules-lines={name}
+        onChange={(event) => onChange(event.target.value)} className={`${FIELD} w-full py-1.5 text-label-sm`} data-rules-lines={name} data-is-secret={isSecret ? '' : undefined}
       />
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-rules-problem="">{problem}</p>}
     </div>
@@ -243,10 +243,10 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
       }}
     >
       <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} hint={t('studio.contentRules.own.nameHint')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!rule} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => type('name', event.target.value)} data-rules-name="" />
-      <Lines id={`${id}-words`} name="words" label={t('studio.contentRules.own.words')} hint={t('studio.contentRules.words.hint', { most: formatNumber(WORDS_MOST) })} value={text} rows={5} problem={isTouched ? wordsProblem : null} onChange={(value) => type('text', value)} />
+      <Lines id={`${id}-words`} name="words" label={t('studio.contentRules.own.words')} hint={t('studio.contentRules.words.hint', { most: formatNumber(WORDS_MOST) })} value={text} rows={5} problem={isTouched ? wordsProblem : null} isSecret={isSecret} onChange={(value) => type('text', value)} />
       <TextField
         id={`${id}-pattern`} dir="ltr" label={t('studio.contentRules.own.patternLabel')} hint={t('studio.contentRules.own.patternHint', { most: formatNumber(LONGEST_OWN) })} value={pattern} maxLength={2_000} autoComplete="off" spellCheck={false}
-        error={why === null ? null : t('studio.contentRules.own.patternWrong', { why })} className="w-full font-mono" onChange={(event) => type('pattern', event.target.value)} data-rules-pattern=""
+        error={why === null ? null : t('studio.contentRules.own.patternWrong', { why })} className="w-full font-mono" onChange={(event) => type('pattern', event.target.value)} data-rules-pattern="" data-is-secret={isSecret ? '' : undefined}
       />
       <SeverityChoice
         name="own-severity" severity={severity}

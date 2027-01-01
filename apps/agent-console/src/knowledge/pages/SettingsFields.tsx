@@ -8,6 +8,7 @@ import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Switch } from '../../ui/Switch.tsx'
+import { useFound } from '../../work/useFound.tsx'
 import { isRole, labelsIn, LONGEST_EXAMPLE, MOST_EXAMPLES, MOST_LABELS, type Written, type Wrong } from '../settings.ts'
 
 type Choice = Answer<'knowledge_bases.choices'>
@@ -217,20 +218,25 @@ function Packages({ label, chosen, choices, onChoose }: { label: string; chosen:
   const { t } = useTexts()
   // one that is not active here any more stays on the list until somebody takes it off
   const all = [...choices.packages, ...chosen.filter((name) => !choices.packages.some((one) => one.name === name)).map((name) => ({ name, title: name }))]
+  const { found, field } = useFound(all, { textsOf: ({ name, title }) => [name, title] })
   if (all.length === 0) return <p className="text-label text-secondary">{t('bases.form.agents.none')}</p>
   return (
-    <ul aria-label={label} className={`mt-1 ${BOX}`}>
-      {all.map(({ name, title }) => (
-        <li key={name}>
-          <label className={LINE}>
-            <input type="checkbox" checked={chosen.includes(name)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, name] : chosen.filter((one) => one !== name))} className="size-4 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">
-              {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-1 space-y-2">
+      {field}
+      {found.length === 0 && <p className="text-label">{t('shell.list.found', { count: 0 })}</p>}
+      <ul aria-label={label} className={`${BOX} empty:hidden`}>
+        {found.map(({ name, title }) => (
+          <li key={name}>
+            <label className={LINE}>
+              <input type="checkbox" checked={chosen.includes(name)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, name] : chosen.filter((one) => one !== name))} className="size-4 shrink-0" />
+              <span className="min-w-0 wrap-anywhere">
+                {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

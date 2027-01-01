@@ -29,10 +29,11 @@ export function WhatIsJudged(props: ConsolePageProps) {
 function WithSettings({ known, ...props }: ConsolePageProps & { known: Scores }) {
   const { known: ofSettings, settings, shared } = useSettings(props.area, props.me, () => void known.refresh())
   const isOurs = ({ name }: { name: string }): boolean => name.startsWith('quality.')
-  return <Entries {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(isOurs), proposals: shared.proposals.filter(isOurs) } : null} />
+  return <Entries {...props} known={known} settings={ofSettings.data ? { ...shared, settings: settings.filter(isOurs), proposals: shared.proposals.filter(isOurs) } : null} waits={!ofSettings.data} />
 }
 
-function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; settings: EntrySettings | null }) {
+/** `waits`: this person may change them, and what stands in the settings has not come. */
+function Entries({ area, known, settings, waits = false }: ConsolePageProps & { known: Scores; settings: EntrySettings | null; waits?: boolean }) {
   const texts = useTexts()
   const { t } = texts
   // what a judge costs is worked out from the words of the package, so it is asked once for the page
@@ -72,7 +73,7 @@ function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; 
           )}
           {judged.length === 0 ? (
             <Notice title={t('quality.none')} data-tour-at={mayChange ? 'first-judged' : 'none-judged'}>
-              <p>{t(mayChange ? 'quality.judged.none.you' : 'quality.judged.none.other')}</p>
+              {!waits && <p>{t(mayChange ? 'quality.judged.none.you' : 'quality.judged.none.other')}</p>}
             </Notice>
           ) : (
             <ul data-tour-at="judged" className="space-y-4">
@@ -147,7 +148,7 @@ function Samples({ one }: { one: EntryScore }) {
   const { t, language } = texts
   const columns = [{ id: 'kind', name: t('quality.samples.kind'), className: 'w-36' }, { id: 'judges', name: t('quality.entry.judges') }, { id: 'sample', name: t('quality.samples.sample'), className: 'w-44' }, { id: 'most', name: t('quality.samples.most'), className: 'w-32' }, { id: 'warn', name: t('quality.entry.warn'), className: 'w-28' }]
   return (
-    <Table label={t('quality.judged')} look="few" isInCard columns={columns}>
+    <Table label={t('quality.judged')} look="many" isInCard columns={columns}>
       {sampleRows(one).map(({ sample, ...row }) => (
         <Row key={row.kind}>
           <RowName>{kindText(t, row)}</RowName>

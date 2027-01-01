@@ -1232,7 +1232,8 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
 
 /** Unlink (the row stays with `unlinked_at`). 404 when the link is not an active one of the item. */
 export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, linkId: string): Promise<void> {
-  const row = await readItem(tx, itemId)
+  // the item before its link, as whoever deletes the item has them: the history below names the item
+  const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   const at = new Date(c.now())
   const rows = await tx.named('specs.work_items.link_unlink')<LinkRow>`

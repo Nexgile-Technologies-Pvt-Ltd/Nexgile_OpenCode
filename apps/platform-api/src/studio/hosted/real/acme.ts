@@ -3,6 +3,7 @@
  * the certificate. Nothing is kept here: domains.ts has the keys, and shows the answer to the proof.
  */
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, sign } from 'node:crypto'
+import { leave } from '../../../modules/installation/gate.ts'
 import { bitString, explicit, integer, octetString, oid, pem, sequence, setOf, tlv } from '../../../modules/runners/providers/der.ts'
 
 /** What the authority refused, by its own word for it, such as `unauthorized` or `rateLimited`. */
@@ -92,6 +93,7 @@ class Account {
     const { ca } = this.authority
     if (URL.parse(url)?.protocol !== 'https:') throw new AuthorityAway('It names an address without https')
     try {
+      leave('certificates')
       return await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(ANSWER_MS), ...(ca !== null && { tls: { ca } }) } as RequestInit)
     } catch (err) {
       throw new AuthorityAway('It does not answer', { cause: err })

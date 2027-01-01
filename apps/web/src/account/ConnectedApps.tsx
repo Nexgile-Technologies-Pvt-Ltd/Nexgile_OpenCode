@@ -10,7 +10,8 @@
  *   apps, until the person connects them again.
  * Organisation owners never see this page for other people: each person sees only their own grants.
  *
- * Above them, where an organisation has it (`cloud.personal_sign_ins`), the sources of its workspaces that ask for the person's own account (CTL-7).
+ * Above them, where an organisation has it, the sources of its workspaces that ask for the person's own account (CTL-7, `cloud.personal_sign_ins`), and the
+ * person's own secrets (CTL-8, `cloud.personal_secrets`).
  */
 import { formatDateTime } from '../format'
 import { useCallback, useEffect, useId, useState } from 'react'
@@ -29,6 +30,7 @@ import { useFlagInAny } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { useKnownSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
+import { OwnSecrets } from './own-secrets/OwnSecrets'
 import { clientOriginKey, endedNames, grantsProblem, loadGrants, revokeGrant, type GrantsProblem } from './oauth-grants'
 
 type ListState = { status: 'loading' } | { status: 'ready'; list: OAuthGrantsList } | { status: 'failed'; problem: GrantsProblem }
@@ -86,6 +88,7 @@ export default function ConnectedApps() {
   return (
     <div data-connected-apps="" className="flex min-w-0 flex-col gap-6">
       {hasOwnSources && <OwnSourcesCard client={platform} />}
+      <OwnSecrets quiet />
       <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
 
         {state.status === 'loading' && <SettingsTableSkeleton />}

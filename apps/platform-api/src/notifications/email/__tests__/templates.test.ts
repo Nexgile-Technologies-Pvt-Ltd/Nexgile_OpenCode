@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -282,6 +282,19 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
     for (const decision of ['approved', 'rejected'] as const) one('skills.version.decided', { ...SAMPLE_PAYLOADS['skills.version.decided'], decision }, { ...ctx, detail })
   }
+  // CMP-7: what became of an entry of the company map, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    const changed = SAMPLE_PAYLOADS['company_map.changed']
+    for (const became of COMPANY_MAP_BECAME) one('company_map.changed', { ...changed, became }, { ...ctx, detail })
+    for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
+  }
+  // CTL-14: plugins that wait, whose place cannot be read, and that a workspace cannot use, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    const waits = SAMPLE_PAYLOADS['plugins.version.waits']
+    for (const payload of [waits, { ...waits, more: 1, marketplace: null }, { ...waits, more: 0 }, { ...waits, more: 0, version: null }]) one('plugins.version.waits', payload, { ...ctx, detail })
+    for (const isMarketplace of [true, false]) for (const problem of ['not_read', 'gone', 'refused'] as const) one('plugins.place.problem', { ...SAMPLE_PAYLOADS['plugins.place.problem'], isMarketplace, problem }, { ...ctx, detail })
+    for (const what of PLUGIN_TROUBLES) one('plugins.trouble', { ...SAMPLE_PAYLOADS['plugins.trouble'], what }, { ...ctx, detail })
+  }
   // STU-8 (#1580): what became of a release, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
@@ -355,6 +368,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     const answer = SAMPLE_PAYLOADS['data.answer']
     for (const check of ['same', 'differs', 'none'] as const) for (const second of ['2850', null]) one('data.answer', { ...answer, check, second: check === 'differs' ? second : null, period: second }, { ...ctx, detail })
+    one('data.answer', { ...answer, ownRows: true }, { ...ctx, detail })
     for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
     for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
   }
@@ -501,6 +515,7 @@ describe('an answer from a database (WIS-5)', () => {
     expect(subject).toBe('Active customers last week: 2,847 customers')
     for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
     expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
+    expect([answer, { ...answer, ownRows: true as const }].map((one) => text('data.answer', one).said.includes('It counts only what you may see'))).toEqual([false, true])
     expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
   })
   test('says no name where there is none to say', () => {
@@ -513,6 +528,27 @@ describe('an answer from a database (WIS-5)', () => {
   test('holds no number, no title and no table where an organisation keeps names out of emails', () => {
     for (const { subject, said, html } of [text('data.answer', answer, 'minimal'), text('data.answer', { ...answer, value: null, rows: [{ label: 'North', value: '2847' }] }, 'minimal'), text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why: 'failed', message: 'There is no table "salaries" here.' }, 'minimal')]) {
       for (const secret of ['2,847', '2847', 'Active customers', 'salaries', 'sales', 'North']) expect([secret, `${subject}${said}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
+describe('a change of the company map (CMP-7)', () => {
+  const { ctx } = ctxRecording()
+  const changed = SAMPLE_PAYLOADS['company_map.changed']
+  const mail = (over: Partial<typeof changed>, detail: 'full' | 'minimal' = 'full') => renderEmail('company_map.changed', { ...changed, ...over }, { ...ctx, detail })
+  test('says what became of it, where the reader uses it, and links to both versions', () => {
+    const { subject, text } = mail({})
+    expect(subject).toBe('“Turnover” says something else now')
+    for (const words of ['And one more entry changed.', 'You use it in:', 'Weekly turnover', 'Board numbers', 'And 2 more places.', `/o/${SAMPLE_ORG.slug}/map/versions?from=2026-12-22T09%3A00%3A00.000Z&to=2026-12-23T14%3A05%3A00.000Z`]) expect(text).toContain(words)
+    const only = mail({ more: 0, morePlaces: 0, since: null }).text
+    expect(['more entr', 'more place', 'from='].filter((words) => only.includes(words))).toEqual([])
+    expect(new Set(COMPANY_MAP_BECAME.map((became) => mail({ became }).subject)).size).toBe(COMPANY_MAP_BECAME.length)
+    expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('names neither the entry nor a place where an organisation keeps names out of emails', () => {
+    for (const became of COMPANY_MAP_BECAME) {
+      const { subject, text, html } = mail({ became }, 'minimal')
+      for (const secret of ['Turnover', 'turnover', 'Weekly', 'Board']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
     }
   })
 })

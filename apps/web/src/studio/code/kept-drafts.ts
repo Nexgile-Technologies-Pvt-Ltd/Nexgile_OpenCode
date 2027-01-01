@@ -10,7 +10,7 @@
 import { STUDIO_DRAFTS_DATABASE } from '../../security/clear-browser-data'
 import type { TableDraft } from '@nexgile/agent-spec/tables'
 import type { TableRule } from '../tables/rule-file'
-import type { ToDecide } from './code-store'
+import type { SentSave, ToDecide } from './code-store'
 
 export interface KeptDraft {
   id: string
@@ -23,8 +23,10 @@ export interface KeptDraft {
   changes: [path: string, text: string | null][]
   /** What was still to decide between this and what somebody else wrote. */
   toDecide?: [path: string, about: ToDecide][]
+  /** A save of a part of it, whose answer never came. */
+  sent?: Pick<SentSave, 'key' | 'body'> & { changes: [path: string, text: string | null][] }
   /** Instead of `changes`: a decision table that somebody edits as a table (STU-9), with cells that may not be right yet. `text` is the file it was made on. */
-  table?: { rule: string; text: string; draft: TableDraft; /** For a table that no version has yet: what its rule says beside it. */ head?: TableRule }
+  table?: { rule: string; text: string; draft: TableDraft; /** For a table that no version has yet: what its rule says beside it. */ head?: TableRule; /** A save whose answer never came. */ sent?: { text: string; draft: TableDraft } }
   /** When it was last written to, in milliseconds. */
   at: number
 }

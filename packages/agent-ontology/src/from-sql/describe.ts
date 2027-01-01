@@ -11,7 +11,13 @@ export type SqlEngine = (typeof SQL_ENGINES)[number]
 /** Those that keep documents, each with fields of its own (documents.ts). */
 export const DOCUMENT_ENGINES = ['mongodb', 'dynamodb'] as const
 export type DocumentEngine = (typeof DOCUMENT_ENGINES)[number]
-export const DATABASE_ENGINES = [...SQL_ENGINES, ...DOCUMENT_ENGINES] as const
+/** They are no database: a program of ours makes their records look like tables, and asks the system (`apps.ts`). */
+export const APP_ENGINES = ['salesforce', 'sap', 'servicenow', 'dynamics'] as const
+export type AppEngine = (typeof APP_ENGINES)[number]
+/** All that are asked in SQL: the databases, and the systems for which our program works the answer out. */
+export type AskedEngine = SqlEngine | AppEngine
+export const isAppEngine = (engine: string): engine is AppEngine => (APP_ENGINES as readonly string[]).includes(engine)
+export const DATABASE_ENGINES = [...SQL_ENGINES, ...DOCUMENT_ENGINES, ...APP_ENGINES] as const
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number]
 
 export interface TableName {

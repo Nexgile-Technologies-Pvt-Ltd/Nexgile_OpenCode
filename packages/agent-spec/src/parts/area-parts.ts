@@ -32,6 +32,15 @@ export const AREA_PARTS = {
     tried: { with: 'account', on: '2026-12-29', how: { en: 'With two models of a vendor, over a real account.', de: 'Mit zwei Modellen eines Anbieters, über ein echtes Konto.' } },
     guide: 'sources-of-answers',
   },
+  app_sources: {
+    title: { en: 'Business systems as tables', de: 'Geschäftssysteme als Tabellen' },
+    does: { en: 'Salesforce, SAP, ServiceNow and Dynamics 365 are asked like a database: each object is a table, and nothing in them is changed. Each question says before how many calls it needs, and one that needs too many is refused.', de: 'Salesforce, SAP, ServiceNow und Dynamics 365 werden wie eine Datenbank gefragt: Jedes Objekt ist eine Tabelle, und darin wird nichts geändert. Jede Frage sagt vorher, wie viele Aufrufe sie braucht, und eine mit zu vielen wird abgelehnt.' },
+    under: ['connections'],
+    beside: ['settings', 'questions'],
+    leaves: { to: 'places', what: { en: 'The conditions of a question go to the system that an administrator connects.', de: 'Die Bedingungen einer Frage gehen an das System, das jemand mit der Rolle „Verwaltung“ verbindet.' } },
+    tried: { with: 'made_up', on: '2027-01-01', how: { en: 'With strict made-up copies of the four systems that refuse what the documents of their makers refuse. Not with a real account yet.', de: 'Mit den vier Systemen, streng nachgebaut: Sie lehnen ab, was die Dokumente ihrer Hersteller ablehnen. Noch nicht mit einem echten Konto.' } },
+    guide: 'app-sources',
+  },
   budgets: {
     title: { en: 'Limits', de: 'Limits' },
     does: { en: 'What the area, an agent, a person or a key may use in an hour, a day, a week or a month. At the limit, runs wait, go one at a time or are refused.', de: 'Was der Bereich, ein Agent, eine Person oder ein Schlüssel in einer Stunde, einem Tag, einer Woche oder einem Monat verbrauchen darf. Am Limit warten Läufe, gehen einer nach dem anderen oder werden abgesagt.' },

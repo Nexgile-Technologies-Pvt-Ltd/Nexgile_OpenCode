@@ -3,7 +3,7 @@
  * to read and to decide. It is made of the parts of Studio's business map, with the words and the calls of the company map.
  */
 import { Map as MapIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
@@ -20,7 +20,7 @@ import { EntryStore } from '../studio/ontology/entry-store'
 import { EntryView } from '../studio/ontology/EntryView'
 import { MapList } from '../studio/ontology/MapList'
 import type { MapKey } from '../studio/ontology/map-entry'
-import { MapStore } from '../studio/ontology/map-store'
+import { MapStore, waitingOf, waits } from '../studio/ontology/map-store'
 import { MapWords, useMapText } from '../studio/ontology/map-text'
 import { LINK, Problem } from '../studio/ontology/parts'
 import { keyText, sameKey } from '../studio/ontology/place'
@@ -31,12 +31,14 @@ import { AsFile } from './AsFile'
 import { Row } from './Chips'
 import { EntryCard, PlainWords } from './EntryCard'
 import { AreaFact } from './AreaFact'
+import { useSayFacts } from './facts'
 import { FiltersBar } from './FiltersBar'
 import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
+import { MatchOfEntry } from './matches/MatchOfEntry'
+import type { MatchClient } from './matches/use-match'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
 import { problemWords } from './problem-words'
-import { MapSources, type SourcesClient } from './sources'
 import { COMPANY_WORDS } from './words'
 import { EntryForm, type Writing } from './write/EntryForm'
 import { fromPerson } from './write/new'
@@ -47,18 +49,20 @@ const sourceKey = (source: string): string => source.replace(/^\S+ /, '')
 
 export interface EntriesTabProps {
   org: CurrentOrg
-  client: MapClient & EventsClient & SourcesClient & StudioClient
+  client: MapClient & EventsClient & StudioClient
+  /** What compares the lists of a match. The made-up company has none: nothing stands behind its sources. */
+  matches?: MatchClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
-  /** Something was written or decided here. */
-  onChanged?(): void
+  /** The made-up company, whose decisions stand in no audit log. */
+  isExample?: boolean
 }
 
 export function EntriesTab(props: EntriesTabProps) {
-  return <MapWords.Provider value={COMPANY_WORDS}><MapSources client={props.client} orgId={props.org.orgId}><Entries {...props} /></MapSources></MapWords.Provider>
+  return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
+function Entries({ org, client, matches, pathOf, isExample = false }: EntriesTabProps) {
   const t = useMapText()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
@@ -84,7 +88,6 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
     onOpen: (next) => navigateShell(pathOf(queryOf({ filters: placeOf(window.location.search).filters, entry: next, page: null, make: null })), { replace: true }),
     // whoever may not approve has nothing to decide next, and looks at what they wrote
     staysAfter: () => about?.may?.approve !== true,
-    onDecided: () => onChanged?.(),
   })
   /** The entry whose form is open. */
   const [writes, setWrites] = useState<string | null>(null)
@@ -108,14 +111,15 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
   const areas = useMemo(() => (about?.facets.areas ?? []).flatMap(({ value }) => value ?? []), [about])
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
-  const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
+  const waiting = about ? waitingOf(about) : 0
+  useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   const isBeside = openKey !== null || page !== null || isFinished
-  const first = entries.find(({ state }) => state === 'draft' || state === 'tested' || state === 'outdated') ?? entries[0]
+  const first = entries.find(waits) ?? entries[0]
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('companyMap.back')}</ShellLink>
   // whoever may decide has to know what their yes does, and whose yes it needs
   const isAlone = about?.settings.alone === true
   const decisionAbout = shown.entry && shown.entry.state !== 'approved' && shown.entry.state !== 'removed' && (
-    <p className="text-label-sm text-secondary wrap-anywhere" data-decision-about="">{[t(isAlone ? 'companyMap.decide.alone' : 'companyMap.decide.needs', { count: shown.entry.approvals.needed - shown.entry.approvals.given.length }), t(shown.entry.counts ? 'companyMap.decide.untilThenOld' : 'companyMap.decide.untilThen')].join(' ')}</p>
+    <p className="text-label-sm text-secondary wrap-anywhere" data-decision-about="">{[isExample ? t('companyMap.example.decide') : t(isAlone ? 'companyMap.decide.alone' : 'companyMap.decide.needs', { count: shown.entry.approvals.needed - shown.entry.approvals.given.length }), t(shown.entry.counts ? 'companyMap.decide.untilThenOld' : 'companyMap.decide.untilThen'), ...(isExample ? [] : [t('companyMap.decide.recorded')])].join(' ')}</p>
   )
   /** The person goes on by themselves: the note about the last decision is read. */
   const go = useRef(() => { move(); setDone(null) })
@@ -145,7 +149,16 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
         {openKey && isShown && (
           <EntryView
             ref={heading} isWriting={writes === openText} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={may.approve || may.write} hrefOf={hrefOf}
-            card={(ref) => <EntryCard entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />} {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })} />}
+            card={(ref) => {
+              const card = (chip: ReactNode = null, below: ReactNode = null) => (
+                <EntryCard
+                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip}
+                  area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />}
+                  {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })}
+                >{below}</EntryCard>
+              )
+              return shown.entry!.kind === 'match' && matches ? <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} /> : card()
+            }}
             uses={<p className="text-secondary">{t('companyMap.uses.notKnown')}</p>} sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
@@ -167,7 +180,7 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
         )}
         {page === 'together' && (
           <TogetherPage
-            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} said={(entry) => <PlainWords entry={entry} calls={calls} />} onTakeOut={(some) => choose(some, false)}
+            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} said={(entry) => <PlainWords entry={entry} calls={calls} />} sayProblem={({ kind, content }, problem) => problemWords(t, kind, content, problem)} onTakeOut={(some) => choose(some, false)}
             onApproved={({ approved }) => {
               choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
               setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
@@ -179,14 +192,13 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
             }}
           />
         )}
-        {page === 'new' && may.write && make === null && <ChooseKind hrefOf={(kind) => path({ page: 'new', make: kind })} />}
+        {page === 'new' && may.write && make === null && <ChooseKind without={matches ? null : 'match'} hrefOf={(kind) => path({ page: 'new', make: kind })} />}
         {page === 'new' && may.write && make !== null && (
           <NewEntry
             key={make} kind={make} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
             onCancel={() => navigateShell(path({}), { replace: true })}
             onMade={(entry, approve) => {
               setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
-              onChanged?.()
               void list.read(list.getSnapshot().filters)
               navigateShell(hrefOf(entry), { replace: true })
               if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })

@@ -98,8 +98,10 @@ jobs:
       - name: Load the AppArmor profile
         run: sudo infra/runner/security/load-apparmor.sh --require
 
+      # The app as people get it, built: a development server sends it as a thousand files, and each network that Docker makes for a runner cuts short what
+      # Chrome loads at that moment (apps/web/e2e/support/load.ts)
       - name: Start the local stack (runner containers)
-        run: bun run cloud:dev --detach
+        run: bun run cloud:dev --detach --web=dist
 
       - name: Build the Console
         run: bun run --cwd apps/agent-console build

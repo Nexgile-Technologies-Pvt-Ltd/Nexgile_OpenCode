@@ -2,9 +2,9 @@ id: sellers-account
 title: Accounts of Salesforce
 description: "Companies on which the sellers work. 520 of 5,200 have no customer number."
 table: Account
-key: [id]
+key: [account_id]
 fields:
-  id: { type: string, title: Number in Salesforce, column: Id, agents_may: [show, join] }
+  account_id: { type: string, title: Number in Salesforce, column: Id, agents_may: [show, join] }
   name: { type: string, title: Name, column: Name, agents_may: [show] }
   account_number: { type: string, nullable: true, title: Customer number, column: AccountNumber, description: "Such as C-004711, the one of the CRM. Empty for every tenth.", agents_may: [show, join] }
   street: { type: string, title: Street, column: BillingStreet, agents_may: [show] }

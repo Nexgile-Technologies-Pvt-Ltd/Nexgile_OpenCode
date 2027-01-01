@@ -30,6 +30,7 @@ import { getWorkspace } from '../src/modules/runners/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { guestRows } from './helpers/guests.ts'
+import { ownAnswer } from './helpers/own-rows.ts'
 import { addMember, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
@@ -870,6 +871,25 @@ async function notified(workspaceId: string, count: number): Promise<Array<Recor
 }
 
 describe('who may connect (D11)', () => {
+  test('nobody new is let in where an answer stands that only whoever asked may see, and who is in already keeps their place (ACR-5)', async () => {
+    const owner = ctx.members.A.owner
+    const [editor, late] = [await newMember('editor'), await newMember('editor', 'second')]
+    const ws = await newWorkspace(owner)
+    const put = (who: typeof editor, role: string) => app.call(owner, 'PUT', accessPath(A(), ws.id, who.userId), { role })
+    await ownAnswer(w.t.admin, { orgId: A(), workspaceId: ws.id, personId: owner.userId, chatId: 'chat-1', isOwn: false })
+    expect((await put(editor, 'viewer')).status).toBe(200)
+    await ownAnswer(w.t.admin, { orgId: A(), workspaceId: ws.id, personId: owner.userId, chatId: 'chat-1' })
+    const refused = await put(late, 'viewer')
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'own_rows', table: 'erp.invoices' }])
+    expect(refused.body.error.message).toContain('nobody else is let in. Make a new workspace')
+    expect(await roleFor(A(), ws.id, late.userId)).toBeNull()
+    expect((await auditOf(A(), 'workspace.access_granted', ws.id)).map(({ details }) => details.user_id)).toEqual([editor.userId])
+    // whoever is in reads it already, and can be given more or less
+    expect((await put(editor, 'editor')).status).toBe(200)
+    expect((await app.call(owner, 'DELETE', accessPath(A(), ws.id, editor.userId))).status).toBe(204)
+    expect((await put(editor, 'editor')).status).toBe(409)
+  })
+
   test('the owner adds an editor and a viewer: both get workspace.connect with that role, the list shows all three, and each change is audited and notified', async () => {
     const owner = ctx.members.A.owner
     const editor = await newMember('editor')

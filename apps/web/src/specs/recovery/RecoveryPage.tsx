@@ -30,7 +30,8 @@ import { rulesChecked } from './rules-model'
 import { isBeingWritten } from './run-work'
 import { RunView } from './RunView'
 import { START_SAYS, START_TITLE } from './start-words'
-import { StartForm, StartReader, useGoOnWords } from './StartForm'
+import { chosenInForm } from './start-model'
+import { StartedByOther, StartForm, StartReader, useGoOnWords, type RunOfOther } from './StartForm'
 import { runWords } from './tree-words'
 
 export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(id: string): string }) {
@@ -117,7 +118,19 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const isNew = runs.some((r) => r.id === shown && r.isNew === true)
   // OLD-3: the rules of pages that no run wrote can be checked beside the code too, so the page that starts the first run offers it
   const mayCheck = checksOn && !isNew && (!begins || (!shown && start !== null && start.hasPages && start.repositories.length > 0))
+  // somebody else may start a run while the form stands here, also in the moment of one's own press
+  const [other, setOther] = useState<RunOfOther | null>(null)
+  const own = useRef<string | null>(null)
+  const form = useRef<typeof start>(null)
+  const userId = session?.user.id ?? null
+  const going = runs.find((r) => !isOver(r))?.id ?? null
+  useEffect(() => {
+    if (form.current && going && userId && going !== own.current) setOther({ runId: going, ...chosenInForm({ userId, projectId: project.id }, form.current, project.name) })
+    form.current = begins ? start : null
+  }, [begins, start, going, userId, project.id, project.name])
   const planned = (run: { id: string }) => {
+    own.current = run.id
+    setOther(null)
     setPlanning(null)
     navigateShell(`${path}${recoverySearch({ run: run.id })}`)
     readAgain()
@@ -159,6 +172,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
           {mayPlan && <PrimaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.first')}</PrimaryButton>}
         </ProjectEmpty>
       )}
+      {data && !begins && session && other?.runId === shown && runs.filter((r) => r.id === shown && !isOver(r)).map((r) => <StartedByOther key={r.id} run={r} other={other} userId={session.user.id} maySetBudget={data.maySetBudget} />)}
       {data && shown && !begins && session && <RunView key={shown} org={org} project={project} client={client} runId={shown} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={readAgain} />}
       {data && <Runs runs={begins ? runs : others} hrefOf={(run) => `${path}${recoverySearch({ run })}`} />}
       {data && planning && <Dialog client={client} params={params} may={data} onClose={() => setPlanning(null)} onStale={readAgain} onPlanned={planned} />}

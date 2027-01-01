@@ -261,7 +261,9 @@ describe('what is not there', () => {
     expect(job.runAt.getTime() - world.w.clock.now).toBeGreaterThan(world.cfg.chatWorkflowTimeoutMs)
     const registry = new JobRegistry()
     registerStudioAssistantJobs(registry, 180, () => assistantEnvOf(world.app.deps))
-    const run = () => registry.get(STUDIO_WATCHDOG_JOB)!.handler(job.payload, { db: world.w.t.db, orgId: job.orgId, log: world.app.deps.logger, now: () => new Date(world.w.clock.now) } as unknown as JobContext)
+    // a minute after its time: an answer that stood in the line has its time from the moment it began
+    const now = () => new Date(job.runAt.getTime() + 60_000)
+    const run = () => registry.get(STUDIO_WATCHDOG_JOB)!.handler(job.payload, { db: world.w.t.db, orgId: job.orgId, log: world.app.deps.logger, now } as unknown as JobContext)
     await run()
     expect(await world.ended(editor, id, chatId, answerId)).toMatchObject({ status: 'failed', error: 'lost', text: 'One moment' })
     await run()

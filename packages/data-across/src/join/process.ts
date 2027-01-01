@@ -72,9 +72,15 @@ export interface ClosedOptions {
   mostRows?: number
   mostAnswerBytes?: number
 }
+export interface ClosedQuestion {
+  tables: readonly ClosedTable[]
+  statements: ClosedStatements
+  /** In which zone a day begins for a `timestamptz`, such as `Europe/Berlin`. UTC when nobody says it. */
+  zone?: string
+}
 export interface ClosedProcess {
   /** Rejects when the signal ends it, and with the error of a table whose rows do not come. */
-  ask(question: { tables: readonly ClosedTable[]; statements: ClosedStatements }, options?: { signal?: AbortSignal }): Promise<ClosedAnswer>
+  ask(question: ClosedQuestion, options?: { signal?: AbortSignal }): Promise<ClosedAnswer>
   /** Lets a process begin that waits for the next question. The first question does it too. */
   warm(): void
   /** Ends those that wait. */
@@ -109,11 +115,12 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
   })
 
   return {
-    async ask({ tables, statements }, { signal } = {}) {
+    async ask({ tables, statements, zone = 'UTC' }, { signal } = {}) {
       const named = tables.map(checked)
+      if (!isZone(zone)) throw new Error('This is no zone of the clock.')
       try {
         const answer = await workers.talk(async (talk): Promise<Extract<ClosedAnswer, { ok: true }>> => {
-          const begin: TablesFrame = { tables: named, mostAnswerBytes }
+          const begin: TablesFrame = { tables: named, mostAnswerBytes, zone }
           await talk.send(frame(FRAME.tables, encoder.encode(JSON.stringify(begin))))
           const given = { rows: 0, bytes: 0, mostRows }
           await Promise.all(tables.map((table, at) => sendRows(talk, table, at, given)))
@@ -148,6 +155,15 @@ const shared = closedProcess()
 export const askClosed: ClosedProcess['ask'] = (question, options) => shared.ask(question, options)
 
 const encoder = new TextEncoder()
+
+/** A name of the list of zones, and nothing else, because it stands in a statement there. */
+function isZone(zone: string): boolean {
+  try {
+    return /^[A-Za-z][\w+\-/]*$/.test(zone) && new Intl.DateTimeFormat('en', { timeZone: zone }) !== null
+  } catch {
+    return false
+  }
+}
 
 function checked({ name, columns }: ClosedTable): TablesFrame['tables'][number] {
   if (columns.length === 0) throw new Error('A table of a question has at least one column.')

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -1951,6 +1951,8 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** Only the rows that this person may see were counted (ACR-5). */
+      ownRows: z.literal(true).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
@@ -1962,6 +1964,17 @@ export const NOTIFICATION_TYPES = {
     owner: 'WIS-5',
     payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
     defaults: { inApp: true, email: true },
+  },
+  // CMP-7: an entry of the company map that somebody uses gives other numbers now, or none any more (docs/cloud/company-map-versions.md). `title`: what it is called, `more`: how many others changed
+  // as well, `places`: where this person uses them, `since` and `at`: the two versions that are compared.
+  'company_map.changed': {
+    category: 'agents',
+    owner: 'CMP-7',
+    payload: z.strictObject({
+      kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: Display, became: z.enum(COMPANY_MAP_BECAME), more: Counted, places: z.array(Display).min(1).max(3), morePlaces: Counted,
+      since: Moment.nullable(), at: Moment,
+    }),
+    defaults: { inApp: true, email: false },
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
@@ -2018,6 +2031,26 @@ export const NOTIFICATION_TYPES = {
     owner: 'SAG-03',
     payload: SkillVersionPayload.extend({ decision: z.enum(['approved', 'rejected']) }),
     defaults: { inApp: true, email: false },
+  },
+  // CTL-14: new versions of plugins wait for somebody to take them over, the place of one cannot be read, or a workspace cannot use one: to whoever may change the rules.
+  'plugins.version.waits': {
+    push: 'waits',
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ pluginId: z.uuid(), name: z.string().max(64), version: z.string().max(100).nullable(), more: z.number().int().min(0), marketplace: z.string().max(200).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'plugins.place.problem': {
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ name: z.string().max(200), isMarketplace: z.boolean(), problem: z.enum(['not_read', 'gone', 'refused']) }),
+    defaults: { inApp: true, email: false },
+  },
+  'plugins.trouble': {
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ pluginId: z.uuid(), name: z.string().max(64), what: z.enum(PLUGIN_TROUBLES), workspaceId: z.uuid(), workspace: z.string().max(200) }),
+    defaults: { inApp: true, email: true },
   },
   // STU-8 (#1580): somebody asked for a release of a project of Studio: to everybody who may approve exactly this one.
   'studio.release.waits': {

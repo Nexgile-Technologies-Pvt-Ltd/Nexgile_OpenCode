@@ -1,6 +1,6 @@
 id: refund-order
 title: is for
-from: { object: refund, fields: [order_no] }
+from: { object: refund, fields: [order_number] }
 to: { object: order, fields: [order_no] }
 many: from
 state: approved

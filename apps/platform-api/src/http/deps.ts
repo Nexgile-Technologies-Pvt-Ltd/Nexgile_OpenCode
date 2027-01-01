@@ -2,6 +2,7 @@
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
 import { Computers, COMPUTERS_FLAG } from '../modules/computers/index.ts'
+import { Tunnels, TUNNELS_FLAG } from '../modules/tunnels/index.ts'
 import { createHostedCodeSearch, type HostedCodeSearch } from '../code-index/hosted/search/index.ts'
 import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
 import { SOURCE_CALLBACK_PATH, SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
@@ -51,6 +52,7 @@ import { guestVisits } from '../specs/guests/visits.ts'
 import { memberDays, type MemberDays } from '../modules/orgs/people/days.ts'
 import { ADDRESS_LISTS_FLAG, AddressLists, createAddressListMetrics } from '../modules/address-lists/address-lists.ts'
 import { withAddresses } from '../modules/address-lists/came-from.ts'
+import { Installation } from '../modules/installation/installation.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { ThreadCopies } from '../modules/runners/threads/copies.ts'
 import { ThreadMachines } from '../modules/runners/threads/machines.ts'
@@ -132,6 +134,7 @@ import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts
 import { IDENTITY_FLAG, useIdentitySwitch } from '../modules/cloud-sign-ins/switch.ts'
 import { PERSONAL_SECRETS_FLAG, usePersonalSecretsSwitch } from '../modules/personal-secrets/switch.ts'
 import { MESSAGE_RULES_FLAG, useMessageRulesSwitch } from '../modules/message-rules/switch.ts'
+import { PLUGIN_RULES_FLAG, usePluginRulesSwitch } from '../modules/org-plugins/switch.ts'
 import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
 import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
@@ -189,6 +192,8 @@ export interface AppDeps {
   memberDays: MemberDays
   /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
   addressLists: AddressLists
+  /** CTL-10: an installation for one organisation: what may go out of it, and its versions (modules/installation). */
+  installation: Installation
   /** LST-3: the event streams that end once their caller has to sign in through the organisation (modules/sso/open-streams.ts). */
   openStreams: OpenStreams
   /**
@@ -242,6 +247,8 @@ export interface AppDeps {
   hostedCode: HostedCodeSearch
   /** CLI-7: the computers of people that let the cloud use a folder, and the lines that they open to this copy. */
   computers: Computers
+  /** CLI-4: SSH into workspaces, and their ports, from people's own computers. */
+  tunnels: Tunnels
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** DOR-2: the calls that wait for the next change of a thread. */
@@ -387,6 +394,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useIdentitySwitch((orgId) => flags.isEnabled(IDENTITY_FLAG, { orgId }))
   usePersonalSecretsSwitch((orgId) => flags.isEnabled(PERSONAL_SECRETS_FLAG, { orgId }))
   useMessageRulesSwitch((orgId) => flags.isEnabled(MESSAGE_RULES_FLAG, { orgId }))
+  usePluginRulesSwitch((orgId) => flags.isEnabled(PLUGIN_RULES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
@@ -700,6 +708,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
     ), config.trustProxyHops),
     addressLists,
+    installation: overrides.installation ?? new Installation({ config, db, auditSink, logger, now }),
     openStreams: overrides.openStreams ?? new OpenStreams({ db: ownDb, logger, ssoEnforcementOff: config.sso.enforcementOff }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
@@ -753,6 +762,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     computers:
       overrides.computers ??
       new Computers({ config, db, auditSink, logger, keys, rateLimitStore, registry: metrics.registry, now, enabled: (orgId) => flags.isEnabled(COMPUTERS_FLAG, { orgId }), isOutside: (from, orgId) => addressLists.strangerOutside(from, orgId) }),
+    tunnels:
+      overrides.tunnels ??
+      new Tunnels({ config, db, auditSink, logger, keys, rateLimitStore, runners, registry: metrics.registry, now, enabled: (orgId) => flags.isEnabled(TUNNELS_FLAG, { orgId }), isOutside: (principal, orgId) => addressLists.outside(principal, orgId) }),
     hostedCode: overrides.hostedCode ?? createHostedCodeSearch({ config, db, now, logger, metrics, objects, keys, flags, git }),
     packagePlaces,
     studioLink,

@@ -17,6 +17,7 @@ import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { connectSnyk, connectSonar, HOTSPOT, LODASH, MINIMIST, NO_FIX, order, readAgain, SONAR, snykFor, sonarFor, there, XSS } from './support/scanners.ts'
+import { runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { deleteWorkspaces } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -244,9 +245,12 @@ test('what one start repairs: chosen by severity and number, started once, no mo
   await expect(said(page)).toHaveText(words('batch.stopped'))
   await expect(batch).toContainText(words('batch.isStopped'))
   await expect(batch.locator('[data-batch-stop]')).toHaveCount(0)
-  const over = page.locator('[data-batches-ended="1"]')
-  await over.locator('summary').click({ timeout: 60_000 })
-  await expect(over.locator('[data-piece-why="stopped"]').first()).toBeVisible()
+  // the runner of the machine itself clones nothing: there the repair that has begun goes on, and its group with it
+  if (runnerContainers()) {
+    const over = page.locator('[data-batches-ended="1"]')
+    await over.locator('summary').click({ timeout: 60_000 })
+    await expect(over.locator('[data-piece-why="stopped"]').first()).toBeVisible()
+  } else await expect(batch.locator('[data-piece-state="working"]')).toHaveCount(1)
   await expect(groups(page).locator('[data-group="packages"] [data-group-start]')).toBeVisible()
   await inBothThemes(page, 'groups-stopped')
   await page.setViewportSize({ width: 390, height: 844 })

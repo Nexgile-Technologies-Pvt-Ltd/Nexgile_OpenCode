@@ -15,24 +15,8 @@
 name: Web end-to-end
 
 on:
-  pull_request:
-    paths:
-      - "apps/web/**"
-      - "packages/app-ui/**"
-      - "packages/ui/**"
-      - "packages/platform-client/**"
-      - "apps/platform-api/**"
-      - "apps/cloud-runner/**"
-      - "packages/server-core/**"
-      - "packages/shared/**"
-      - "packages/db/**"
-      - "infra/**"
-      - "scripts/cloud-dev.ts"
-      - "scripts/cloud-dev/**"
-      - "package.json"
-      - "bun.lock"
-      - ".github/workflows/web-e2e.yml"
-  # Not on a push to main: Cloud CI calls it there, and the same 38 jobs ran twice for each commit
+  # Not on a push to main and not on a pull request: Cloud CI calls it in both, for the same paths and more. Until 1 January
+  # 2027 a pull request ran its 38 jobs twice, and main waited behind them for hours
   workflow_call:
   workflow_dispatch:
 

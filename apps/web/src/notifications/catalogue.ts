@@ -37,9 +37,9 @@ export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['benefit.
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and the one about a list of single people only where the page Benefit is (CTL-11), those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; benefit?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.benefit === false && type === 'benefit.people_shown') && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && (type === 'studio.agents.nobody' || type.startsWith('studio.promotion.'))) && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and the one about a list of single people only where the page Benefit is (CTL-11), the one about the company map only where there is one (CMP-7), those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; benefit?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean; companyMap?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.benefit === false && type === 'benefit.people_shown') && !(space?.companyMap === false && type.startsWith('company_map.')) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && (type === 'studio.agents.nobody' || type.startsWith('studio.promotion.'))) && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
 /** Off in the app until somebody turns it on (EVA-8). */
@@ -495,6 +495,26 @@ const BROWSER_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['refused', 'web.notifications.inbox.browserSignIn.refused'],
 ])
 
+/** CMP-7: what became of an entry of the company map that the person uses. */
+const MAP_CHANGED_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['changed', 'web.notifications.inbox.mapChanged.changed'],
+  ['new', 'web.notifications.inbox.mapChanged.new'],
+  ['outdated', 'web.notifications.inbox.mapChanged.outdated'],
+  ['gone', 'web.notifications.inbox.mapChanged.gone'],
+])
+
+/** CTL-14: why the place of a plugin or a marketplace is not read, and what is wrong with one in a workspace. */
+const PLUGIN_PLACE_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['not_read', 'web.notifications.inbox.plugins.notRead'],
+  ['gone', 'web.notifications.inbox.plugins.gone'],
+  ['refused', 'web.notifications.inbox.plugins.refused'],
+])
+const PLUGIN_TROUBLE_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['not_here', 'web.notifications.inbox.plugins.notHere'],
+  ['changed', 'web.notifications.inbox.plugins.changed'],
+  ['program_missing', 'web.notifications.inbox.plugins.programMissing'],
+])
+
 const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['asked', 'web.notifications.inbox.gitAccount.asked'],
   ['several', 'web.notifications.inbox.gitAccount.several'],
@@ -564,6 +584,12 @@ const askDetail = ({ answer, amountUsd, askedUsd, grantedUsd, until, timeZone }:
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
   'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
+  'company_map.changed': ({ became, places, morePlaces }) => {
+    const key = MAP_CHANGED_KEYS.get(became)
+    if (!key || !Array.isArray(places)) return null
+    const names = places.filter((place): place is string => typeof place === 'string')
+    return { key, values: { places: [...names, ...(typeof morePlaces === 'number' && morePlaces > 0 ? [`+${morePlaces}`] : [])].join(', ') } }
+  },
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null
@@ -608,6 +634,19 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'browser.sign_in_stopped': ({ why }) => {
     const key = BROWSER_STOP_KEYS.get(why)
     return key ? { key, values: {} } : null
+  },
+  // CTL-14: the plugin is the item's subject
+  'plugins.version.waits': ({ version, more }): NotificationDetail => {
+    if (typeof more === 'number' && more > 0) return { key: 'web.notifications.inbox.plugins.waitsMore', values: { count: more } }
+    return typeof version === 'string' ? { key: 'web.notifications.inbox.plugins.waits', values: { version } } : { key: 'web.notifications.inbox.plugins.waitsNoVersion', values: {} }
+  },
+  'plugins.place.problem': ({ problem }) => {
+    const key = PLUGIN_PLACE_KEYS.get(problem)
+    return key ? { key, values: {} } : null
+  },
+  'plugins.trouble': ({ what, workspace }) => {
+    const key = PLUGIN_TROUBLE_KEYS.get(what)
+    return key && typeof workspace === 'string' ? { key, values: { workspaceName: workspace } } : null
   },
   // SCN-1: the repository is the item's subject
   'security.findings.new': ({ worst, count }) => {

@@ -513,6 +513,10 @@ export const RPC_CHANNELS = {
     UPDATE: 'plugins:update',
     /** (workspaceId, name, contentHash) → LoadedPlugin: accept the scan of an agent-registered plugin and turn it on (#66) */
     APPROVE_REVIEW: 'plugins:approveReview',
+    /** (workspaceId) → OrganizationPlugins | null: what the organisation allows, and its list (CTL-14) */
+    LIST_OF_ORGANIZATION: 'plugins:listOfOrganization',
+    /** (workspaceId, name, { overwrite? }?) → PluginInstallResult: one from that list (CTL-14) */
+    INSTALL_FROM_ORGANIZATION: 'plugins:installFromOrganization',
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
   },
@@ -1775,6 +1779,8 @@ export const RPC_CHANNELS = {
     SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
     /** How that sign-in stands; answers when it ends, or after a while */
     WAIT_FOR_CODE: 'cloudAccount:waitForCode',
+    /** A ticket for SSH into a cloud workspace, or for one of its ports, as the person who is signed in (CLI-4) */
+    OPEN_TUNNEL: 'cloudAccount:openTunnel',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */

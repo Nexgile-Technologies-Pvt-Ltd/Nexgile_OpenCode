@@ -92,7 +92,7 @@ export function Choice<T extends string>({ legend, name, value, options, busy, o
     <fieldset className="flex flex-col gap-2" disabled={busy}>
       <legend className="mb-1.5 text-label-sm font-medium">{legend}</legend>
       {options.map(option => (
-        <div key={option.value} className="flex items-start gap-2 text-label-sm">
+        <div key={option.value} className="relative flex items-start gap-2 text-label-sm max-sm:min-h-10 pointer-coarse:min-h-10">
           <input
             type="radio"
             id={`${id}-${option.value}`}
@@ -106,7 +106,8 @@ export function Choice<T extends string>({ legend, name, value, options, busy, o
             data-choice={`${name}:${option.value}`}
           />
           <span className="flex min-w-0 flex-col gap-0.5">
-            <label htmlFor={`${id}-${option.value}`} className="cursor-pointer">{option.label}</label>
+            {/* a thumb hits the whole row */}
+            <label htmlFor={`${id}-${option.value}`} className="cursor-pointer max-sm:after:absolute max-sm:after:inset-0 pointer-coarse:after:absolute pointer-coarse:after:inset-0">{option.label}</label>
             {option.hint && <span id={`${id}-${option.value}-hint`} className="text-secondary">{option.hint}</span>}
           </span>
         </div>

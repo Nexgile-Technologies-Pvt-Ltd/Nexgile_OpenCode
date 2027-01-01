@@ -69,9 +69,11 @@ interface ValueForm {
 const isDraft = (kept: unknown): kept is NoteDraft => isGroup(kept) && Array.isArray(kept.values) && kept.values.every(isText) && (kept.person === null || (isTyped(kept.person) && 'userId' in kept.person && 'displayName' in kept.person && 'email' in kept.person))
 const isValueForm = (kept: unknown): kept is ValueForm => isGroup(kept) && (kept.which === null || isText(kept.which)) && isText(kept.name) && isGroup(kept.drafts) && Object.values(kept.drafts).every(isDraft)
 
-export function ValueDialog({ client, orgId, title, targets, defs: given = [], offers, names = [], mayStayEmpty = false, onChanged, onDone, onClose }: ValueDialogProps) {
+export function ValueDialog({ client, orgId, title, targets: newest, defs: given = [], offers, names = [], mayStayEmpty = false, onChanged, onDone, onClose }: ValueDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  // The page reads its agents again by itself, and `there` below holds what somebody else wrote, once the person was told
+  const [targets] = useState(newest)
   const { form: { which, name, drafts }, change: keep, forget } = useUnsentForm<ValueForm>(
     `registry-value.${orgId}`, JSON.stringify([targets.map(({ of, now }) => [of, ...(offers ?? given).map(({ note }) => now[note]?.revision ?? 0)]), offers !== undefined, mayStayEmpty]),
     { which: offers && offers.length > 0 ? null : NEW, name: '', drafts: {} }, isValueForm,

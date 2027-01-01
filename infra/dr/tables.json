@@ -874,6 +874,21 @@
   "identity_names": {
     "optional": true
   },
+  "org_plugin_marketplaces": {
+    "optional": true
+  },
+  "org_plugin_rules": {
+    "optional": true
+  },
+  "org_plugin_troubles": {
+    "optional": true
+  },
+  "org_plugin_versions": {
+    "optional": true
+  },
+  "org_plugins": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },
@@ -1094,6 +1109,12 @@
     "optional": true
   },
   "talk_days": {
+    "optional": true
+  },
+  "tunnel_rules": {
+    "optional": true
+  },
+  "tunnel_visits": {
     "optional": true
   },
   "shared_chat_entries": {
@@ -2738,6 +2759,24 @@
   "cowork_tasks": {
     "optional": true
   },
+  "company_map_decisions": {
+    "optional": true
+  },
+  "company_map_entries": {
+    "optional": true
+  },
+  "company_map_texts": {
+    "optional": true
+  },
+  "company_map_uses": {
+    "optional": true
+  },
+  "company_map_versions": {
+    "optional": true
+  },
+  "company_maps": {
+    "optional": true
+  },
   "company_source_keys": {
     "optional": true
   },
@@ -2781,6 +2820,12 @@
     "optional": true
   },
   "data_pages": {
+    "optional": true
+  },
+  "data_people": {
+    "optional": true
+  },
+  "data_person_accounts": {
     "optional": true
   },
   "data_questions": {
@@ -2844,6 +2889,12 @@
     "optional": true
   },
   "benefit_threads": {
+    "optional": true
+  },
+  "org_outgoing": {
+    "optional": true
+  },
+  "org_update_looks": {
     "optional": true
   }
 }

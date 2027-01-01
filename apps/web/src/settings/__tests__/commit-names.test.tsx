@@ -66,4 +66,14 @@ describe('whose name stands on commits (PRQ-6)', () => {
     expect(takesAway(now('person', 0), 'bot')).toBeNull()
     expect(takesAway(now('person', 3), 'person')).toBeNull()
   })
+
+  test('nothing is taken while the accounts also say what each person may read, and our bot\'s hint says that they stay', () => {
+    const now: Commits = { identity: 'person', required: false, people: { linked: 3, total: 5 } }
+    expect(takesAway(now, 'bot', true)).toBeNull()
+    expect(takesAway(now, 'bot_with_person', true)).toBeNull()
+    expect(textOf(view())).toContain(w('botHint'))
+    const stays = textOf(view({}, { accountsStay: true }))
+    expect(stays).toContain(w('botHintStays'))
+    expect(stays).not.toContain(w('botHint'))
+  })
 })

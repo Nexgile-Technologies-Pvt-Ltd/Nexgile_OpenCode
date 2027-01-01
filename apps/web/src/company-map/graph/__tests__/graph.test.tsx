@@ -102,7 +102,7 @@ describe('what is in the picture', () => {
     const many = company(190)
     for (const wanted of [{}, { source: 'ERP' }, { states: ['draft'] }, { area: 'Sales', kinds: ['object'] }, { by: 'area' }, { isApart: true }, { owner: 'role:stock-head', by: 'source' }] satisfies Array<Partial<Wanted>>) {
       const { graph, folded, scene } = shown(many, wanted)
-      const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} people={undefined} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} nothing={null} /></I18nextProvider>)
+      const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapList graph={graph} folded={folded} by={(wanted as Partial<Wanted>).by ?? null} words="" all={many.length} chosen={null} names={undefined} hrefOf={(key) => `?entry=${key}`} onGroup={() => {}} nothing={null} /></I18nextProvider>)
       const rows = [...html.matchAll(/data-list-row="([^"]+)"/g)].map(([, key]) => key!)
       const drawn = [...keys(scene.boxes), ...keys(scene.lines.filter(({ key }) => key.startsWith('link/')))]
       expect([...new Set(rows)].sort()).toEqual([...new Set(drawn)].sort())
@@ -113,7 +113,7 @@ describe('what is in the picture', () => {
 describe('an entry beside the picture', () => {
   const html = (entries: readonly GraphEntry[], key: string, wanted: Partial<Wanted> = {}): string => {
     const { graph } = shown(entries, wanted)
-    return renderToStaticMarkup(<I18nextProvider i18n={i18n}><Beside at={whereIs(entries, graph, key)} entries={entries} isApart={false} people={undefined} hrefOf={(other) => `?entry=${other}`} onClose={() => {}} onFollow={() => {}} onShow={() => {}} /></I18nextProvider>)
+    return renderToStaticMarkup(<I18nextProvider i18n={i18n}><Beside at={whereIs(entries, graph, key)} entries={entries} isApart={false} names={undefined} hrefOf={(other) => `?entry=${other}`} onClose={() => {}} onFollow={() => {}} onShow={() => {}} /></I18nextProvider>)
   }
   const text = (from: string): string => from.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
   test('says what it goes with in both directions, as sentences', () => {

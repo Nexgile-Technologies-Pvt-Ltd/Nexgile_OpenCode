@@ -11,6 +11,7 @@ import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 import { read } from './support/talk.ts'
+import { walkTo } from './support/walk.ts'
 
 /** Of a mirror that nobody has. */
 const PASSWORD = 'pretend-mirror-password-4711'
@@ -182,10 +183,7 @@ test('with the keyboard alone, in two tabs, with slow answers, a fault and a sig
   await expect(limits(page)).toContainText('2 of 200 commands')
   const byKeys = async (name: string): Promise<void> => {
     const button = main(page).getByRole('button', { name, exact: true })
-    // forward or back, because Firefox goes on into its own window after the last button of a page
-    const wayTo = () => button.evaluate((one) => (one === document.activeElement ? null : one.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING ? 'Shift+Tab' : 'Tab'))
-    for (let nth = 0, way = await wayTo(); nth < 60 && way; nth++, way = await wayTo()) await page.keyboard.press(way)
-    await expect(button).toBeFocused()
+    await walkTo(page, button)
     // somebody sees where they are
     expect(await button.evaluate((one) => { const { outlineStyle, boxShadow } = getComputedStyle(one); return outlineStyle !== 'none' || boxShadow !== 'none' })).toBe(true)
   }
@@ -193,7 +191,7 @@ test('with the keyboard alone, in two tabs, with slow answers, a fault and a sig
   await page.keyboard.press('Enter')
   await expect(pill(page)).toHaveText('Olga Operator works on it')
   const command = main(page).getByRole('textbox', { name: 'Your command' })
-  for (let nth = 0; nth < 60 && !(await command.evaluate((one) => one === document.activeElement)); nth++) await page.keyboard.press('Tab')
+  await walkTo(page, command)
   const done = async () => (await events('workbench.did')).filter(({ actor }) => actor.kind === 'person').map(({ on }) => on)
   await page.keyboard.type('echo "Zoë 😀 <b>שלום</b>" >> note.txt; cat note.txt')
   await page.keyboard.press('Enter')

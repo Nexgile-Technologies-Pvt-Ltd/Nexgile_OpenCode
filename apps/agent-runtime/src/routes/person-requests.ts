@@ -6,6 +6,7 @@ import { REQUEST_ANSWERS, REQUEST_KINDS, REQUEST_LAWS, REQUEST_WHYS } from '@nex
 import { type About, BY_HAND, duesOf, heardBy, latestOf, MOST_TEXTS, needsProof, type RequestRefusal, RequestRefused, sendBy, type ShownFind, type ShownRequest, todayIn } from '@nexgile/agent-runtime/person-requests'
 import { CAME_BY, FIND_PLACES, FIND_STATES, PROVEN_HOW } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Day, Id, Name, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -396,6 +397,7 @@ export const personRequestRoutes = [
       const lines = new TransformStream<Uint8Array, Uint8Array>()
       const writer = lines.writable.getWriter()
       const encoder = new TextEncoder()
+      const told = whoHears()
       const begun = Promise.withResolvers<void>()
       const work = runtime.personRequests.copy(area, number, asker, actor, async (line) => {
         begun.resolve()
@@ -403,6 +405,8 @@ export const personRequestRoutes = [
       })
       work.then(() => writer.close(), (err: unknown) => (begun.reject(err), writer.abort(err))).catch(() => {})
       await asked(begun.promise)
+      // from here on nobody can be told otherwise
+      work.catch(told)
       return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${number}.jsonl"` } })
     },
   }),

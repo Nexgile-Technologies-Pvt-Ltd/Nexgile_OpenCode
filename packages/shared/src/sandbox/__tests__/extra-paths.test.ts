@@ -14,6 +14,7 @@ import { detectSandboxBackend } from '../backends.ts'
 import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv, type SessionSandboxOptions } from '../session-sandbox.ts'
 import { SESSION_GIT_ENV, sessionGitName } from '../session-git.ts'
 import { SESSION_IDENTITY_ENV, sessionIdentityFolder } from '../session-identity.ts'
+import { OWN_SECRETS_FILES, OWN_SECRETS_ROOT_ENV, ownSecretsFolder, ownSecretsGrant } from '../session-secrets.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 
 describe('sandboxExtrasFromEnv', () => {
@@ -229,6 +230,41 @@ linux('the runner\'s files in the sandbox (bubblewrap)', () => {
       if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
       else process.env[SESSION_IDENTITY_ENV] = before
       rmSync(cloudDir, { recursive: true })
+    }
+  })
+
+  it('CTL-8: a command sees the own secrets of the person it works for alone, and what somebody left running sees nothing of the next one', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const ownDir = join(runDir, 'own')
+    const lay = (id: string, person: string) => {
+      const grant = ownSecretsGrant(id, person)
+      mkdirSync(join(ownSecretsFolder(ownDir, id), grant), { recursive: true })
+      writeFileSync(join(ownSecretsFolder(ownDir, id), grant, OWN_SECRETS_FILES.shell), `export API_KEY='of ${person}'\n`)
+      writeFileSync(join(ownSecretsFolder(ownDir, id), OWN_SECRETS_FILES.now), grant)
+    }
+    lay('chat', 'anna')
+    lay('others', 'carl')
+    writeFileSync(join(ownDir, OWN_SECRETS_FILES.known), '[["API_KEY","of anna"]]')
+    const before = process.env[OWN_SECRETS_ROOT_ENV]
+    process.env[OWN_SECRETS_ROOT_ENV] = ownDir
+    const sandboxOf = (sessionId: string, more: Partial<SessionSandboxOptions> = { ownSecretsOf: () => sessionId }) => new SessionSandbox({ sessionId, homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings, extraBinds: () => [], extraHiddenPaths: hiddenPaths, ...more })
+    const look = `. "$NEXGILE_OWN_SECRETS/env.sh" 2>/dev/null; echo "key=[$API_KEY] all=[$(find ${ownDir} -type f 2>/dev/null | wc -l)]"`
+    const chat = sandboxOf('chat')
+    try {
+      const running = sh(chat, `${look}; (echo x >> "$NEXGILE_OWN_SECRETS/env.sh") 2>/dev/null && echo changed || echo unchanged; for i in $(seq 200); do [ -e "$PWD/next-is-there" ] && break; sleep 0.05; done; grep -rh "of ben" ${ownDir} || echo nothing-of-ben`)
+      await Bun.sleep(700)
+      lay('chat', 'ben')
+      const next = await sh(chat, `${look}; touch "$PWD/next-is-there"`)
+      expect(next.out).toContain('key=[of ben] all=[1]')
+      const { out } = await running
+      for (const line of ['key=[of anna] all=[1]', 'unchanged', 'nothing-of-ben']) expect(out).toContain(line)
+      // a session without, and everything that is started for all: tool servers, hooks, dev servers
+      for (const sandbox of [sandboxOf('nobody'), sandboxOf('chat', {})]) expect((await sh(sandbox, look)).out).toContain('key=[] all=[0]')
+    } finally {
+      if (before === undefined) delete process.env[OWN_SECRETS_ROOT_ENV]
+      else process.env[OWN_SECRETS_ROOT_ENV] = before
+      rmSync(ownDir, { recursive: true })
+      rmSync(join(root, 'next-is-there'), { force: true })
     }
   })
 

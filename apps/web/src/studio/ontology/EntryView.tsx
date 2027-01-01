@@ -189,7 +189,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   const userId = useKnownSession().session?.user.id
   // to whoever answers for a variant, the page says that the table comes first: with it they may decide
   const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
-  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right')
+  const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
   const name = entryName(entry)
   const checks = (
     <Section title={t('studio.map.part.checks')} name="checks">
@@ -277,13 +277,13 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
       {proposals.length > 0 && (
         <Section title={t('studio.map.part.proposals')} name="proposals">
           <p className="text-secondary">{t('studio.map.proposalsAbout')}</p>
-          {proposals.map(({ digest, at, lines, open }) => (
+          {proposals.map(({ digest, at, lines, open }, nth) => (
             <div key={digest} className="flex min-w-0 flex-col gap-2 rounded-md border border-[color:var(--border-control)] p-3" data-entry-proposal={digest}>
-              <p className={LABEL}>{formatDateTime(at)}</p>
+              <p id={`${id}-proposal-${nth}`} className={LABEL}>{formatDateTime(at)}</p>
               <Changes lines={lines} />
               {open.length > 0 && <Points points={open} entry={entry} />}
               {mayDecide && (
-                <div className="flex flex-wrap gap-2">
+                <div role="group" aria-labelledby={`${id}-proposal-${nth}`} className="flex flex-wrap gap-2">
                   <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'take', revision: entry.revision, proposal: digest })} data-decide="take">{t('studio.map.decide.take')}</SecondaryButton>
                   <SecondaryButton disabled={busy} onClick={() => onDecide({ decision: 'turn_down', revision: entry.revision, proposal: digest })} data-decide="turn_down">{t('studio.map.decide.turnDown')}</SecondaryButton>
                 </div>
@@ -324,7 +324,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           </div>
         )}
 
-        {entry.outdated && <Notice tone="info">{t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
+        {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
         {isOnlyUnsaid && <Notice tone="info">{t('studio.map.approvalNotInFile')}</Notice>}
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (

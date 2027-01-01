@@ -39,6 +39,7 @@ import {
   type SpecAgentWebOpenRequest,
   type SpecAgentWebPage,
 } from '@nexgile/shared/specs/agent-web'
+import { isClosed } from '../../modules/installation/gate.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { effectiveRole, findLiveProject } from '../../specs/authz.ts'
@@ -69,7 +70,7 @@ function turnOf(deps: McpToolDeps, ctx: McpToolContext): AgentTurnRef {
   const turn = agentTurnOf(ctx)
   if (!turn) throw new McpToolFailure('forbidden', NOT_A_PERSON)
   if (turn.automation) throw new McpToolFailure('forbidden', AUTOMATION)
-  if (!deps.app.flags.isEnabled('specs.agent_web_search', { orgId: turn.orgId, userId: ctx.principal.userId })) throw new McpToolFailure('feature_disabled', WEB_OFF)
+  if (isClosed('web_search') || !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: turn.orgId, userId: ctx.principal.userId })) throw new McpToolFailure('feature_disabled', WEB_OFF)
   return turn
 }
 

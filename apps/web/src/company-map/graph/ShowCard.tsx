@@ -5,11 +5,11 @@ import { type GraphEntry, FIRST_KINDS, GRAPH_KINDS, type GraphGroup, type GraphK
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { GROUPS, isFiltered, NOTHING_WANTED, STATES, type Wanted } from './address'
-import { KIND_ICON, ownerWord, type People, nameOf, stateWord } from './words'
+import { KIND_ICON, ownerWord, type Names, nameOf, sourceWord, stateWord } from './words'
 
 export interface ShowCardProps {
   entries: readonly GraphEntry[]
-  people: People | undefined
+  names: Names | undefined
   wanted: Wanted
   groups: readonly Pick<GraphGroup, 'name'>[]
   onChange(change: Partial<Wanted>): void
@@ -34,7 +34,7 @@ function counted(entries: readonly GraphEntry[], of: (entry: GraphEntry) => read
   return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => Number(a.value === '') - Number(b.value === '') || b.count - a.count || (a.value < b.value ? -1 : 1))
 }
 
-export function ShowCard({ entries, people, wanted, groups, onChange, end }: ShowCardProps) {
+export function ShowCard({ entries, names, wanted, groups, onChange, end }: ShowCardProps) {
   const { t } = useTranslation()
   const heading = useId()
   const { areas, sources, owners, kinds, states } = useMemo(() => ({
@@ -62,8 +62,8 @@ export function ShowCard({ entries, people, wanted, groups, onChange, end }: Sho
           {areas.map(({ value, count }) => <button key={value} type="button" className={CHIP} aria-pressed={wanted.area === value} onClick={() => onChange({ area: wanted.area === value ? null : value })} data-area={value}><span dir="auto" className="truncate">{areaWord(value)}</span> <span className="tabular-nums">{formatNumber(count)}</span></button>)}
         </Chips>
       ) : <Choice label={t('companyMap.graph.filter.area')} none={t('companyMap.graph.filter.allAreas')} value={wanted.area} options={areas} wordOf={areaWord} onChange={(area) => onChange({ area })} />)}
-      <Choice label={t('companyMap.graph.filter.source')} none={t('companyMap.graph.filter.allSources')} value={wanted.source} options={sources} wordOf={(source) => (source === '' ? t('companyMap.graph.filter.noSource') : nameOf({ title: source, id: source }))} onChange={(source) => onChange({ source })} />
-      <Choice label={t('companyMap.graph.filter.owner')} none={t('companyMap.graph.filter.allOwners')} value={wanted.owner} options={owners} wordOf={(owner) => ownerWord(t, owner, people)} onChange={(owner) => onChange({ owner })} />
+      <Choice label={t('companyMap.graph.filter.source')} none={t('companyMap.graph.filter.allSources')} value={wanted.source} options={sources} wordOf={(source) => (source === '' ? t('companyMap.graph.filter.noSource') : sourceWord(source, names))} onChange={(source) => onChange({ source })} />
+      <Choice label={t('companyMap.graph.filter.owner')} none={t('companyMap.graph.filter.allOwners')} value={wanted.owner} options={owners} wordOf={(owner) => ownerWord(t, owner, names)} onChange={(owner) => onChange({ owner })} />
       <div className="flex min-w-0 flex-col gap-2">
         <Choice label={t('companyMap.graph.filter.group')} none={t('companyMap.graph.filter.noGroups')} value={wanted.by} options={GROUPS.map((value) => ({ value, count: null }))} wordOf={(by) => t(by === 'source' ? 'companyMap.graph.filter.bySource' : by === 'area' ? 'companyMap.graph.filter.byArea' : 'companyMap.graph.filter.byOwner')} onChange={(by) => onChange({ by: GROUPS.find((one) => one === by) ?? null, folded: [] })} />
         {groups.length > 0 && <button type="button" className="self-start rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11" onClick={() => onChange({ folded: allFolded ? [] : groups.map(({ name }) => name) })} data-fold-all="">{t(allFolded ? 'companyMap.graph.filter.unfoldAll' : 'companyMap.graph.filter.foldAll')}</button>}

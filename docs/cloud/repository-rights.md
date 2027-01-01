@@ -97,6 +97,9 @@ To read a repository is not to write to it. With the rights of each person, what
 A refused push says who may not, at which host, and what to do: link the account, or ask somebody who manages the repository there for the right to push. Nothing was pushed then. The commits stay in
 the workspace, and the next `git push` asks again.
 
+A workspace whose program is older than this feature closes and opens like every other one, and its pushes still go out with our bot's access alone. It gets the new program at its next start. So
+restart the workspaces that run on the day on which you choose the rights of each person.
+
 Somebody whom an Owner let in by name can read and work, and what the host says of their pushes still counts. Only where the host can say nothing about a person is the Owner's word the answer
 for both.
 
@@ -112,6 +115,9 @@ for both.
 ## Switch it off
 
 The rule back to **The list that we choose** opens every place that was closed, within a minute. The operator's switch `cloud.repository_rights` does the same for everybody at once.
+
+A linked account that nothing else needs is unlinked in the same moment as the rule goes back, and what is kept of it is deleted. With "The person" on commits it
+stays, and with "Our bot, the person beside it" their name and address stay. The page says before you choose how many people it is.
 
 ## What is kept
 

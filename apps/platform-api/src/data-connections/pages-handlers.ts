@@ -1,14 +1,16 @@
 /** WIS-5 (#2367): the routes of kept answers and of what is asked by the clock (schemas: `@nexgile/platform-client` schemas/data-pages.ts). */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_PAGE_LIMITS, type DataAnswerLook, type DataNoAnswer, type DataPage, type DataPageEntry, type DataSchedule, type ROUTES } from '@nexgile/platform-client'
+import { DATA_PAGE_LIMITS, type CompanyMapVersionMark, type DataAnswerLook, type DataNoAnswer, type DataPage, type DataPageEntry, type DataSchedule, type ROUTES } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { memberAllows } from '../authz/policy.ts'
+import { openSources } from '../company-map/access.ts'
+import { marksAt, usedVersions } from '../company-map/versions/store.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { channelEnabled, preferencesFor } from '../notifications/preferences.ts'
-import { askForAnswer, notesNow } from './answers.ts'
-import { rulesOf } from './ask.ts'
+import { askForAnswer, lookFor, notesNow } from './answers.ts'
+import { rulesOf, whyNotForOthers } from './ask.ts'
 import { askNow } from './clock.ts'
 import type { DataEnv } from './env.ts'
 import type { NoteKit } from './notes-handlers.ts'
@@ -70,12 +72,18 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     version: row.version, schedules: row.mine, may: { change: mayChange(ctx, row) },
   })
 
-  async function schedulesView(tx: OrgTx, pageId: string, userId: string): Promise<DataSchedule[]> {
-    const rows = await pages.schedulesOf(tx, pageId, userId)
+  /** What each of these moments was a version of, for this person. Nothing while the company map is switched off. */
+  const mapVersions = async (ctx: RequestContext, tx: OrgTx, moments: readonly string[]) =>
+    moments.length === 0 || !env.mapIsOn(tx.orgId) ? new Map<string, CompanyMapVersionMark>() : marksAt(tx, await openSources(tx, { userId: person(ctx), standing: ctx.org!.standing }), moments)
+
+  async function schedulesView(ctx: RequestContext, tx: OrgTx, pageId: string): Promise<DataSchedule[]> {
+    const rows = await pages.schedulesOf(tx, pageId, person(ctx))
     const [goesTo, runs] = [await pages.goesToOf(tx, rows), await pages.runsOf(tx, rows.map(({ id }) => id), DATA_PAGE_LIMITS.runs)]
+    const versions = await mapVersions(ctx, tx, [...runs.values()].flat().flatMap(({ mapVersionAt }) => mapVersionAt?.toISOString() ?? []))
+    const withMap = ({ mapVersionAt }: pages.RunRow) => { const mapVersion = mapVersionAt && versions.get(mapVersionAt.toISOString()); return mapVersion ? { mapVersion } : {} }
     return rows.map((row) => ({
       id: row.id, when: pages.whenOf(row), time: pages.timeOf(row.minute), timeZone: row.timeZone, goesTo: goesTo.get(row.id)!, whenAway: row.whenAway, paused: row.paused, nextAt: row.nextAt?.toISOString() ?? null, version: row.version, createdAt: row.createdAt.toISOString(),
-      runs: (runs.get(row.id) ?? []).map((run) => ({ id: run.id, dueAt: run.dueAt.toISOString(), state: run.state, reason: run.reason, message: run.message, endedAt: run.endedAt?.toISOString() ?? null, nextTryAt: run.nextTryAt?.toISOString() ?? null })),
+      runs: (runs.get(row.id) ?? []).map((run) => ({ id: run.id, dueAt: run.dueAt.toISOString(), state: run.state, reason: run.reason, message: run.message, endedAt: run.endedAt?.toISOString() ?? null, nextTryAt: run.nextTryAt?.toISOString() ?? null, ...withMap(run) })),
     }))
   }
 
@@ -83,13 +91,18 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
   async function pageView(ctx: RequestContext, tx: OrgTx, id: string): Promise<DataPage> {
     const row = await pageRow(ctx, tx, id)
     const userId = person(ctx)
-    const rules = await rulesOf(tx, await connectionOf(ctx, tx, row.connection.id), statementsOf(row))
+    const connection = await connectionOf(ctx, tx, row.connection.id)
+    const rules = await rulesOf(tx, connection, statementsOf(row), { userId, manages: viewer(ctx).manages })
+    const look = lookFor(row.look, { ...connection, rules, keptRules: row.keptRules })
     const notes = await notesNow(tx, row.connection.id, row.noteIds)
     const isIn = row.workspaceId !== null && (await pages.seesWorkspace(tx, row.workspaceId, userId))
+    const madeWith = (await usedVersions(tx, 'answer', [id])).get(id)
+    const mapVersion = madeWith && (await mapVersions(ctx, tx, [madeWith])).get(madeWith)
     return {
-      ...entryView(ctx, row), statement: row.statement, checkStatement: row.checkStatement, look: row.look,
-      kept: rules === row.keptRules ? { ...row.kept, statement: row.statement, check: { ...row.kept.check, statement: row.checkStatement }, look: row.look, notes } : null,
-      workspaceId: isIn ? row.workspaceId : null, sessionId: isIn ? row.sessionId : null, mySchedules: await schedulesView(tx, id, userId), othersSchedules: mayChange(ctx, row) ? row.others : 0,
+      ...entryView(ctx, row), statement: row.statement, checkStatement: row.checkStatement, look,
+      kept: rules === row.keptRules ? { ...row.kept, statement: row.statement, check: { ...row.kept.check, statement: row.checkStatement }, look, notes } : null,
+      workspaceId: isIn ? row.workspaceId : null, sessionId: isIn ? row.sessionId : null, mySchedules: await schedulesView(ctx, tx, id), othersSchedules: mayChange(ctx, row) ? row.others : 0,
+      ...(mapVersion && { mapVersion }),
     }
   }
   const answer = async (ctx: RequestContext, tx: OrgTx, id: string) => ({ page: await pageView(ctx, tx, id) })
@@ -105,6 +118,11 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     const [room] = env.chatsOn(tx.orgId) ? await pages.roomsFor(tx, { seesPrivate: memberAllows(ctx.org!.standing, 'knowledge.connect'), id: goesTo.roomId, limit: 1 }) : []
     if (!room) throw invalid('body.goesTo.roomId', 'is no channel that an answer can be sent to')
     return { goesTo: 'channel', programId: null, roomId: room.id }
+  }
+  /** ACR-5: a channel is nobody in particular, so it gets no answer that depends on a person. */
+  const mayGoTo = async (ctx: RequestContext, tx: OrgTx, page: pages.PageRow, { goesTo }: Pick<pages.ScheduleRow, 'goesTo'>): Promise<void> => {
+    const why = goesTo === 'channel' ? await whyNotForOthers(tx, await connectionOf(ctx, tx, page.connection.id), statementsOf(page)) : null
+    if (why !== null) throw invalid('body.goesTo', `cannot be a channel. ${why}`)
   }
   const daysOf = (when: { days: number[] } | { monthDay: number }): Pick<pages.ScheduleRow, 'days' | 'monthDay'> => ('days' in when ? { days: [...new Set(when.days)].sort((a, b) => a - b), monthDay: null } : { days: null, monthDay: when.monthDay })
   const mySchedule = async (ctx: RequestContext, tx: OrgTx, pageId: string, id: string): Promise<pages.ScheduleRow> => {
@@ -147,7 +165,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
           if (body.workspaceId !== null && !(await pages.seesWorkspace(tx, body.workspaceId, person(ctx)))) throw invalid('body.workspaceId', 'is no workspace that you are in')
           const questions = await questionsOf(ctx, tx, body)
           if ((await pages.countPages(tx)) >= DATA_PAGE_LIMITS.pages) throw tooMany()
-          return { questions, rules: await rulesOf(tx, questions.connection, statementsOf(questions)) }
+          return { questions, rules: await rulesOf(tx, questions.connection, statementsOf(questions), { userId: person(ctx), manages: viewer(ctx).manages }) }
         })
         if ('page' in before) return { page: before.page!, no: null }
         const { questions, rules } = before
@@ -202,9 +220,9 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
           const found = await pageRow(ctx, tx, pageId)
           if (body.keep) mustChange(ctx, found)
           const of = await connectionOf(ctx, tx, found.connection.id)
-          return { row: found, connection: of, rules: await rulesOf(tx, of, statementsOf(found)) }
+          return { row: found, connection: of, rules: await rulesOf(tx, of, statementsOf(found), { userId: person(ctx), manages: viewer(ctx).manages }) }
         })
-        const answered = await askFor(ctx, orgId, { connection, statement: row.statement, checkStatement: row.checkStatement, at: row.keptAt }, { look: row.look, noteIds: row.noteIds, title: row.title, isAgain: true })
+        const answered = await askFor(ctx, orgId, { connection, statement: row.statement, checkStatement: row.checkStatement, at: row.keptAt }, { look: lookFor(row.look, { ...connection, rules, keptRules: row.keptRules }), noteIds: row.noteIds, title: row.title, isAgain: true })
         return inOrg(ctx, orgId, 'page_opened', async (tx) => {
           if ('no' in answered) return { page: await pageView(ctx, tx, pageId), card: null, no: answered.no }
           if (body.keep && rules !== null) {
@@ -238,6 +256,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
         if (ofPerson >= DATA_PAGE_LIMITS.schedulesOfPerson) throw full('data_schedules_of_person', DATA_PAGE_LIMITS.schedulesOfPerson, `One person can have at most ${DATA_PAGE_LIMITS.schedulesOfPerson} schedules. Delete one that you do not need.`)
         const times = { ...daysOf(body.when), minute: pages.minuteOf(body.time), timeZone: body.timeZone }
         const place = await placeOf(ctx, tx, body.goesTo)
+        await mayGoTo(ctx, tx, page, place)
         await pages.insertSchedule(tx, { id: body.id, pageId: page.id, personId, ...times, ...place, whenAway: body.whenAway, nextAt: pages.nextTime(times, now()) }, now())
         await noted(ctx, tx, 'data.schedule_added', page.connection.id, { connection: page.connection.name, page: page.id, schedule: body.id, to: place.goesTo, place: place.roomId ?? place.programId })
         return answer(ctx, tx, page.id)
@@ -253,6 +272,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
         const place = body.goesTo ? await placeOf(ctx, tx, body.goesTo) : { goesTo: row.goesTo, programId: row.programId, roomId: row.roomId }
         const whenAway = body.whenAway ?? row.whenAway
         const isPaused = body.isPaused ?? row.paused !== null
+        if (body.goesTo || (row.paused !== null && !isPaused)) await mayGoTo(ctx, tx, page, place)
         const isMoved = !isSame([times.days, times.monthDay, times.minute, times.timeZone], [row.days, row.monthDay, row.minute, row.timeZone])
         const fields = [
           ...(isMoved ? ['time' as const] : []), ...(isSame([place.goesTo, place.programId, place.roomId], [row.goesTo, row.programId, row.roomId]) ? [] : ['to' as const]), ...(whenAway === row.whenAway ? [] : ['when_away' as const]), ...(isPaused === (row.paused !== null) ? [] : ['paused' as const]),

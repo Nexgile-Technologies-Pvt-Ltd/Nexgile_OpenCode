@@ -187,7 +187,7 @@ export function State({ schedule: { state, paused, wrong } }: { schedule: Schedu
     )
   }
   if (state === 'on') return <Pill tone="good">{t('schedules.state.on')}</Pill>
-  if (state === 'paused') return <Pill tone="info">{paused?.by.name ? t('schedules.state.paused.by', { who: visible(paused.by.name) }) : t('schedules.state.paused')}</Pill>
+  if (state === 'paused') return <Pill tone="info" hasName>{paused?.by.name ? t('schedules.state.paused.by', { who: visible(paused.by.name) }) : t('schedules.state.paused')}</Pill>
   if (state === 'no_connection') return <Pill tone="bad">{t('schedules.state.noConnection')}</Pill>
   return state === 'stopped' ? <Pill tone="info">{t('schedules.state.stopped')}</Pill> : <Pill tone="bad">{t('schedules.state.gone')}</Pill>
 }

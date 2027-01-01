@@ -19,6 +19,7 @@ import {
 import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from '../backend/claude/task-notification.ts'
 import { promptSuggestionEvent } from '../backend/claude/prompt-suggestion.ts'
 import { LIVE_THINKING_UPDATE_TIMEOUT_MS, LIVE_MCP_UPDATE_TIMEOUT_MS, LIVE_MCP_IDLE_WAIT_MS } from './constants.ts'
+import { persistentPluginsKey } from './own-plugins.ts'
 import { claudeThinkingKey } from './thinking-options.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { DISABLE_1M_CONTEXT_ENV } from '../../config/context-1m.ts'
@@ -48,6 +49,7 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
   this.persistentFoldersKey = null;
   this.persistentToolsKey = null;
   this.persistentContextKey = null;
+  this.persistentPluginsKey = null;
   this.activeTurnChannel = null;
   this.activeTurnState = null;
   if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
@@ -104,6 +106,11 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
   if (this.persistentInput && this.currentQuery && typeof this.persistentContextKey === 'string' && this.persistentContextKey !== contextKey) {
     this.teardownPersistentQuery('context-window-changed');
   }
+  // Which plugins of its own the program may have (CTL-14)
+  const pluginsKey = persistentPluginsKey(options);
+  if (this.persistentInput && this.currentQuery && typeof this.persistentPluginsKey === 'string' && this.persistentPluginsKey !== pluginsKey) {
+    this.teardownPersistentQuery('plugin-rules-changed');
+  }
   if (!this.persistentInput || !this.currentQuery) {
     // First turn: create the persistent query + consumer.
     this.persistentInput = createPushableInputStream<SDKUserMessage>();
@@ -115,6 +122,7 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
     this.persistentFoldersKey = foldersKey;
     this.persistentToolsKey = toolsKey;
     this.persistentContextKey = contextKey;
+    this.persistentPluginsKey = pluginsKey;
     this.persistentIterator = this.currentQuery[Symbol.asyncIterator]();
     this.startPersistentConsumer();
   } else {

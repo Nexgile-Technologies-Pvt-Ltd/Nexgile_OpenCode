@@ -103,7 +103,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_REQUEST_TIMEOUT_MS` | `30000` | 1–600000; slower requests answer 503 `unavailable` (raw-body routes set their own, and a route that starts a sleeping workspace has 110 s) |
 | `PLATFORM_VALIDATE_RESPONSES` | on outside `production` | `1/0`, `true/false`, `yes/no`, `on/off`. Checks every JSON answer against its route's `response` schema |
 | `OTEL_SERVICE_NAME` | `nexgile-platform-api` | Service name in logs, metrics and traces |
-| `NEXGILE_OTEL_ENABLED` and the `OTEL_EXPORTER_OTLP_*` variables | off | OTLP traces, as in [OpenTelemetry](../opentelemetry.md) |
+| `NEXGILE_OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT` and the other `OTEL_EXPORTER_OTLP_*` variables | off | OTLP traces, as in [OpenTelemetry](../opentelemetry.md) |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | unset; `NEXGILE_ENV`; `nexgile-platform-api@<version>` | The error tracker's DSN (OPS-04 step 7): unexpected exceptions of requests go there scrubbed ([observability.md](observability.md#error-tracking)). https only (http on a loopback address); a DSN that cannot be used logs `error_tracking_misconfigured` and reports nothing. Never logged; `error_tracking_on` at startup says it is set |
 | `DATABASE_URL` (or `DATABASE_URL_FILE`) | required | `postgres://` URL of the app role `nexgile_app` (subject to row-level security). A secret: never logged; problems name the variable only. `sslmode=require` or `sslmode=verify-full` in `staging` and `production`. In `development` and `test` a superuser URL (the local container's) is accepted: tenant queries then run as `nexgile_app` with the local password |
 | `DATABASE_SYSTEM_URL` (or `DATABASE_SYSTEM_URL_FILE`) | `DATABASE_URL` in `development` and `test` | URL of `nexgile_system` (sees every row through the `platform_roles` policy, no `BYPASSRLS`), used only by `Db.system()`. Required in `staging` and `production`, with `sslmode` as above, and different from `DATABASE_URL` |
@@ -115,7 +115,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS` | `0` | 0–400; the privacy jobs (`privacy.deletion`, `privacy.retention`) and the restore deadline see the clock this many days ahead, so a deletion's 7-day grace period and the retention rules can be tried without waiting (OPS-07, `docs/privacy/data-inventory.md`). Refused in `staging` and `production` |
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
-| `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
+| `PLATFORM_JOBS_LOCK_SECONDS` | `60` | 1–86400; a claimed job's lock, extended every third of it while the job runs (every second while the database does not answer). A job whose worker was killed is claimed again when it passes; until then the work behind it waits, such as the next messages of a Cowork thread. A worker that is told to stop ends its jobs first |
 | `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test` |
 | `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production` only while `PLATFORM_EMAIL_SIGNIN` is off. Unset, people sign in by email alone (the startup line `identity_email_only`); unset with the sign-in by email off, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
 | `PLATFORM_EMAIL_SIGNIN` | `true` | The sign-in by email with an 8-digit code ([sign-in.md](sign-in.md#sign-in-by-email), ADR 0013): people sign in and sign up without the account server. `false` turns its routes off (404) |
@@ -177,6 +177,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SSO_DNS_SERVERS` | empty (the system's resolvers) | Comma list of DNS servers for `system` (`1.1.1.1,[2606:4700:4700::1111]:53`): an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. Anything else, or a list with `dev-test-tld`, stops startup naming the variable |
 | `PLATFORM_SSO_ENFORCEMENT_OFF` | `0` | `1` turns single sign-on enforcement off for every organisation (PLT-18's kill switch, [single-sign-on.md](single-sign-on.md#enforcement)): members who signed in through the default provider get in again while each organisation's `enforced` setting stays as it is, and single sign-on itself keeps working. platform-api logs `sso_enforcement_off` at `warn` when it starts with it |
 | `PLATFORM_SINGLE_ORG` | `0` | `1` runs this installation for one customer (CTL-10, [single-customer.md](single-customer.md)): a second organisation and a personal space cannot be made (403 `single_org`), and a first sign-in makes an account only for someone with an open invitation into the one organisation (members join it by invitation); people who already have an account still sign in. The one organisation is set up when the installation is built. Off is the hosted product, unchanged. platform-api logs `single_org_mode` when it starts with it |
+| `PLATFORM_OUTGOING_OFF` | empty | Comma list of the [outgoing connections](single-customer.md#nothing-goes-home) that this installation does not make (CTL-10), by the names of the table there, such as `push,web_search,public_code`. A call of such a kind is refused before it leaves, and no page opens it again. A name that is not in the table, or one of an always-on kind (`sign_in`, `own_cloud`), stops startup. With `packages`, `git_host` or `model` a workspace reaches only what the platform lists for it. The startup log line carries `outgoing_closed` |
+| `PLATFORM_UPDATES_URL` | the file of the hosted product | The list of versions of installations (CTL-10, [single-customer.md](single-customer.md#versions)): an `https` address without a user name, such as a copy in your own network; set to nothing, nobody is asked. Read once a day, and only with `PLATFORM_SINGLE_ORG=1` after an Owner or Admin switched **Our update service** on. The startup log line carries `updates_url` |
+| `PLATFORM_INSTALLED_VERSION` | unset | The name of the version that runs here, such as `2027.1.0` (CTL-10). Unset, the name is looked up by the commit of the image (`NEXGILE_VERSION`). The startup log line carries `installed_version` |
 | `OAUTH_ACCESS_TOKEN_TTL_SECONDS` | `3600` | 60–86400; how long an OAuth access token for `/mcp` or `/api` works (HND-06, [oauth.md](oauth.md)) |
 | `OAUTH_REFRESH_IDLE_DAYS` | `30` | 1–365; an OAuth refresh token unused this long stops working |
 | `OAUTH_REFRESH_ABSOLUTE_DAYS` | `90` | 1–365 and at least `OAUTH_REFRESH_IDLE_DAYS`; a token family ends this long after its code exchange, used or not |
@@ -505,7 +508,7 @@ the startup log shows every exception.
 1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts` (common pieces from
    `schemas/common.ts`: `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`), with `scope`, and
    `idempotency` on a create route (`'supported'`, or `{ refuse: '<why>' }` when the answer holds a secret); add the
-   area's routes to `ROUTES` in `src/routes.ts` (a route of Studio to `STUDIO_AREA_ROUTES` in `src/studio-routes.ts`).
+   area's routes to `ROUTES` in `src/routes.ts` (a route of Studio to `STUDIO_AREA_ROUTES` in `src/studio-routes.ts`, one of the company map to `COMPANY_MAP_AREA_ROUTES` in `src/company-map-routes.ts`).
    - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
      binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
      management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
@@ -742,7 +745,7 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
-`db_disk_full`, `db_unavailable`, `db_pool_replaced`, `db_plans_anew`, `db_plan_anew`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
+`db_disk_full`, `db_deadlock` (with `waited_at`, the table), `db_unavailable`, `db_pool_replaced`, `db_plans_anew`, `db_plan_anew`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
 `job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body), `idempotency_overtaken` (an attempt that

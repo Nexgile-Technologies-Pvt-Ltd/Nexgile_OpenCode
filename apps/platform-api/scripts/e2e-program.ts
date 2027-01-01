@@ -14,7 +14,7 @@ import { createInterface } from 'node:readline'
 import { createJobQueue } from '@nexgile/db'
 import { runAdmin } from '../src/admin/cli.ts'
 import { ADVISORY_ECOSYSTEMS } from '../src/security/packages/advisories.ts'
-import { PACKAGES_DUE_JOB } from '../src/security/packages/jobs.ts'
+import { ADVISORIES_READ_JOB, PACKAGES_DUE_JOB } from '../src/security/packages/jobs.ts'
 import { isTextCommand, TextArgumentsError, textsJob, withDatabase } from './spec-texts.ts'
 
 interface Said {
@@ -30,21 +30,35 @@ async function flag(args: readonly string[]): Promise<Said> {
   return { code, out: out.join('\n'), err: err.join('\n') }
 }
 
-/** The day of one file of weaknesses is over, and the job that looks for that runs now. */
-async function weaknesses(system: string | undefined): Promise<Said> {
+/**
+ * The day of one file of weaknesses is over, and the job that looks for that runs now. With an organisation the answer says whether the
+ * file was read since, and every repository of that organisation was compared with it.
+ */
+async function weaknesses(system: string | undefined, orgId: string | undefined): Promise<Said> {
   if (!ADVISORY_ECOSYSTEMS.some((one) => one === system)) return { code: 2, out: '', err: `the systems are ${ADVISORY_ECOSYSTEMS.join(', ')}` }
-  const due = await withDatabase(async (db) => {
+  const out = await withDatabase(async (db) => {
+    if (orgId !== undefined) {
+      const [row] = await db.withOrg(orgId, (tx) => tx.named('e2e.advisories_compared')<{ isCompared: boolean }>`
+        select exists (select 1 from advisory_reads where ecosystem = ${system!} and next_read_at > now() and reading_until is null)
+          and not exists (select 1 from security_package_places p where p.org_id = ${orgId} and p.kind = 'main' and p.first_read_at is not null and (p.advisories_at is null or p.advisories_at < (select max(changed_at) from advisory_reads)))
+          as "isCompared"`, { name: 'e2e.advisories_compared' })
+      const open = await db.system('security.findings', (tx) => tx.named('e2e.advisories_open')`select 1 from jobs where kind in (${PACKAGES_DUE_JOB}, ${ADVISORIES_READ_JOB}) and status in ('queued', 'running') and run_at <= now() limit 1`, { name: 'e2e.advisories_open' })
+      if (row!.isCompared && open.length === 0) return 'compared'
+      // the job looks every minute: a test does not wait for that
+      if (open.length === 0) await createJobQueue(db).enqueue({ kind: PACKAGES_DUE_JOB, payload: {}, isSoon: true })
+      return 'not yet'
+    }
     const rows = await db.system('security.findings', (tx) => tx.named('e2e.advisories_due')`update advisory_reads set next_read_at = 'epoch' where ecosystem = ${system!} returning ecosystem`, { name: 'e2e.advisories_due' })
     await createJobQueue(db).enqueue({ kind: PACKAGES_DUE_JOB, payload: {}, isSoon: true })
-    return rows.length
+    return rows.length > 0 ? 'due' : 'not read yet: it is read for the first time now'
   })
-  return { code: 0, out: due > 0 ? 'due' : 'not read yet: it is read for the first time now', err: '' }
+  return { code: 0, out, err: '' }
 }
 
 async function answer([command, ...args]: readonly string[]): Promise<Said> {
   try {
     if (command === 'flag') return await flag(args)
-    if (command === 'weaknesses') return await weaknesses(args[0])
+    if (command === 'weaknesses') return await weaknesses(args[0], args[1])
     if (isTextCommand(command)) return { code: 0, out: await withDatabase(textsJob(command, args)), err: '' }
     return { code: 2, out: '', err: `unknown command ${String(command).slice(0, 40)}` }
   } catch (error) {

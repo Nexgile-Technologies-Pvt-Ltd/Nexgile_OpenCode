@@ -58,15 +58,14 @@ export const DOORS = {
     title: 'Shared chat', asks: 'A person writes in a chat that somebody shared with them. They have no place in its workspace.', right: 'cowork.threads.start', sections: ['Chats that are shared one by one'],
   },
   terminal: { title: 'Terminal', asks: 'A person opens a terminal in a workspace, or the editor in the browser, and types.', right: 'cowork.terminal', sections: ['The channels of a runner', 'Commands in a workspace', 'VS Code in the browser'] },
+  ssh: { title: 'SSH', asks: 'A person types `ssh`, or brings a port of a workspace to their own computer, which is signed in as them.', right: 'cowork.terminal', sections: ['SSH and ports from the own computer'] },
   preview: { title: 'Preview', asks: 'A person opens the address of an app that runs in a workspace.', right: 'cowork.browser.use', sections: ['Previews of the apps in a workspace', 'Our domains'] },
 } as const satisfies Record<string, Door>
 export type DoorId = keyof typeof DOORS
 export const DOOR_IDS = Object.keys(DOORS) as readonly DoorId[]
 
 /** Doors that are being built. The guard asks for a column as soon as the code uses one of the names, or the list of doors has such a section. */
-export const DOORS_TO_COME: ReadonlyArray<{ title: string; issue: number; names: readonly string[]; section: RegExp }> = [
-  { title: 'SSH', issue: 2373, names: ['ssh'], section: /\bSSH\b/ },
-]
+export const DOORS_TO_COME: ReadonlyArray<{ title: string; issue: number; names: readonly string[]; section: RegExp }> = []
 
 /** The sections of docs/security/doors-of-cowork.md without a column, and why somebody whom a rule forbids something gets nothing there. */
 export const NO_COLUMN: Readonly<Record<string, string>> = {
@@ -128,9 +127,10 @@ export const RULES = {
   place: { title: 'Repository not readable', what: 'The person has no place in a workspace with the repository, and may make none.', set: [] },
   left: { title: 'Person has left', what: 'The person is no member any more. Their token, their app, their linked account and their open pages are still there.', set: ['members'] },
   'sign-in': { title: "Without the company's sign-in", what: 'Everybody signs in through the company, and the person did not.', set: ['single-sign-on', 'company-domain'] },
-  set: { title: 'A set of rules says no', what: 'The workspace, or the door, has a set of rules, and what it allows is used up or left out.', set: ['rule-sets', 'rule-places'], kinds: ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'sharing', 'size'] },
+  set: { title: 'A set of rules says no', what: 'The workspace, or the door, has a set of rules, and what it allows is used up or left out.', set: ['rule-sets', 'rule-places'], kinds: ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'sharing', 'size', 'plugins', 'givenPlugins'] },
   message: { title: 'A message with something forbidden', what: 'What the person sends holds something that a rule of the company keeps from models, such as a key.', set: ['message-rules', 'message-rules-for-all', 'personal-data'] },
   source: { title: 'Without an own sign-in', what: 'A source takes each person with their own account, and this one has none there. The agent asks it for something.', set: ['person-sources'] },
+  plugin: { title: 'A plugin that is not allowed', what: 'A plugin lies in the folder of the workspace, and the company does not allow it. It brings a program that runs before each command of the agent.', set: ['plugin-rules', 'plugins', 'plugin-marketplaces'] },
 } as const satisfies Record<string, Rule>
 export type RuleId = keyof typeof RULES
 export const RULE_IDS = Object.keys(RULES) as readonly RuleId[]
@@ -138,7 +138,6 @@ export const RULE_IDS = Object.keys(RULES) as readonly RuleId[]
 /** Rules that are being built. The guard asks for a row as soon as the API for settings has one of these kinds. */
 export const RULES_TO_COME: ReadonlyArray<{ title: string; issue: number; set: readonly string[] }> = [
   { title: 'Repository not readable at its host', issue: 2385, set: ['repository-rights'] },
-  { title: 'A plugin that is not allowed', issue: 2394, set: ['plugin-rules', 'plugins'] },
 ]
 
 /** The kinds of the API for settings that no row is about: each with what it is, by the reason why nobody is kept from work in Cowork by it. */
@@ -156,6 +155,7 @@ export const NO_ROW: ReadonlyArray<{ why: string; kinds: readonly string[] }> = 
   { why: 'It says which models and helpers there are. The same holds for every thread in the organisation, whichever door it came through.', kinds: ['ai-connections', 'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'helpers', 'web-search', 'agent-limits'] },
   { why: 'It says what the review and the search for weak points do with a pull request. They start work by themselves, and nobody asks them for it.', kinds: ['reviews', 'approval-rules', 'security', 'security-sources', 'security-projects', 'public-code', 'security-searches'] },
   { why: 'It says how far a chat may go on the computer of its own person, and starts nothing. `computers.integration.ts` tries each step of it with chats of others, of automations and of tasks.', kinds: ['own-computers'] },
+  { why: 'It closes this one door for everybody, or says which keys it takes. `tunnels.integration.ts` tries both, also while somebody is connected.', kinds: ['ssh-access'] },
   { why: 'It says who may see something that was shared. The kind "sharing" of a set of rules is the row for who may share.', kinds: ['previews', 'published-pages', 'shared-chats'] },
   { why: 'It lets people in, and takes nothing from anybody.', kinds: ['invitations', 'guests', 'git-sign-ins'] },
   { why: 'It gives a person more money for a while, on top of a budget. The row about budgets tries the end.', kinds: ['budget-raises'] },
@@ -198,51 +198,64 @@ const MAY_ASK: Recorded = { nobody: 'Nothing is refused yet: the page lets them 
 const NO_SUCH_APP: Recorded = { nobody: 'The set ended the sharing, so there is nothing at this address any more. Whoever shares an app against the set is in the record.' }
 const NOT_SENT = there('of this organisation does not let this go to a model, so nothing was sent', { nobody: 'It has a record of its own: the page of the rules about messages counts what was held back, without its words.' })
 const NOT_SIGNED_IN = there('has not signed in to Ticket desk with their own account yet', { nobody: 'Nothing is refused: the work waits until the person signs in there, and their chat leads them to it.' })
+const NOT_LOADED = there('plugin=absent', { nobody: 'Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it.' })
 
 export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> = {
   right: {
     page: there('(cowork.threads.start)', route('role')), api: here('403 forbidden', route('role')), program: here('403 forbidden', route('role')), mcp: here("The person's role in", tool('forbidden')), slack: here('viewer', door('rights')), teams: here('viewer', door('rights')), voice: here('403 forbidden', route('role')), comment: here('Your role in this organisation of Nexgile may not start work', door('rights')),
-    ticket: here('may start work in no workspace', door('rights')), finding: here('403 forbidden', route('role')), alert: here('no_right', door('rights')), address: here('waiting for rights', WAITS), schedule: there('they may not start work here now', inside('threads')), shared: here('do not have the right', route('role')), terminal: there('(cowork.terminal)', route('role')), preview: there('do not have the right "Use the browser"', route('role')),
+    ticket: here('may start work in no workspace', door('rights')), finding: here('403 forbidden', route('role')), alert: here('no_right', door('rights')), address: here('waiting for rights', WAITS), schedule: there('they may not start work here now', inside('threads')), shared: here('do not have the right', route('role')), terminal: there('(cowork.terminal)', route('role')), ssh: here('may change files and use the terminal', route('workspace_viewer')), preview: there('do not have the right "Use the browser"', route('role')),
   },
   merge: {
     page: NO_MERGE, api: NO_MERGE, program: NO_MERGE, mcp: NO_MERGE, slack: NO_MERGE, teams: NO_MERGE, voice: NO_MERGE, comment: NO_MERGE, ticket: NO_MERGE, finding: NO_MERGE, alert: NO_MERGE, address: NO_MERGE, schedule: NO_MERGE, shared: never(ONLY_TALK), terminal: NO_MERGE_TYPED,
+    ssh: NO_MERGE_TYPED,
     preview: never('A preview shows an app that runs. No agent works behind it, and it has no way to a pull request.'),
   },
   address: {
     page: there('address_refused', route('address_refused')), api: here('address_refused', route('address_refused')), program: here('address_refused', route('address_refused')), mcp: here('address_refused', tool('forbidden')), slack: never(CALLED), teams: never(CALLED), voice: here('address_refused', route('address_refused')), comment: never(CALLED), ticket: never(CALLED),
-    finding: here('address_refused', route('address_refused')), alert: never(CALLED), address: never(CALLED), schedule: never(FOR_SOMEBODY), shared: here('address_refused', route('address_refused')), terminal: there('address_refused', route('address_refused')), preview: there('address_refused', route('address_refused')),
+    finding: here('address_refused', route('address_refused')), alert: never(CALLED), address: never(CALLED), schedule: never(FOR_SOMEBODY), shared: here('address_refused', route('address_refused')), terminal: there('address_refused', route('address_refused')), ssh: here('address_refused', route('address_refused')), preview: there('address_refused', route('address_refused')),
   },
   budget: {
     page: there('budget of the person whom this work is for is used', IN_BUDGETS), api: here('"limitKey":"budget"', door('budget')), program: here('"limitKey":"budget"', door('budget')), mcp: here('Your budget is used up', door('budget')), slack: here('your budget in Nexgile is used up', door('budget')), teams: here('your budget in Nexgile is used up', door('budget')), voice: here('"limitKey":"budget"', door('budget')), comment: here('Your budget is used up', door('budget')),
     ticket: here('your budget in Nexgile is used up', door('budget')), finding: here('"limitKey":"budget"', door('budget')), alert: here('budget', door('budget')), address: here('waiting for budget', WAITS), schedule: there('budget of the person whom this work is for is used', IN_BUDGETS), shared: there('budget of the person whom this work is for is used', IN_BUDGETS),
     terminal: never('A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat.'),
+    ssh: never('A shell uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat.'),
     preview: never('A preview uses no model. It shows an app that runs already.'),
   },
   place: {
     page: there('You were not added to this workspace', route('resource')), api: here('This workspace was not found', door('workspace')), program: here('This workspace was not found', door('workspace')), mcp: here('The person has no workspace of this name or id', tool('not_found')), slack: here('I find no repository', door('workspace')), teams: here('I find no repository', door('workspace')),
     voice: never(NO_TALK), comment: here('No workspace of yours holds this repository', door('workspace')), ticket: here('may start work in no workspace', door('workspace')), finding: here('No workspace of yours holds this repository', door('workspace')), alert: here('no_right', door('workspace')), address: here('waiting for rights', WAITS),
-    schedule: never('A schedule belongs to its workspace, and whoever the workspace belongs to always has a place in it. Given to somebody else, it works for them.'), shared: never('Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`).'), terminal: there('You were not added to this workspace', route('resource')), preview: there('"state":"ask"', MAY_ASK),
+    schedule: never('A schedule belongs to its workspace, and whoever the workspace belongs to always has a place in it. Given to somebody else, it works for them.'), shared: never('Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`).'), terminal: there('You were not added to this workspace', route('resource')), ssh: here('You were not added to this workspace', route('resource')), preview: there('"state":"ask"', MAY_ASK),
   },
   left: {
     page: there('404 not_found', route('not_member')), api: here('404 not_found', route('not_member')), program: here('404 not_found', STRANGER), mcp: here('a member of no organisation', STRANGER), slack: here('Connect your account first', UNLINKED), teams: here('Connect your account first', UNLINKED), voice: here('404 not_found', STRANGER), comment: here('Nexgile does not know who you are', door('not_known')),
-    ticket: here('I cannot take work from you', door('not_member')), finding: here('404 not_found', STRANGER), alert: here('no_right', door('not_member')), address: here('waiting for rights', WAITS), schedule: there('owner_left', route('not_member')), shared: here('404 not_found', STRANGER), terminal: there('404 not_found', route('not_member')), preview: there('404 not_found', route('not_member')),
+    ticket: here('I cannot take work from you', door('not_member')), finding: here('404 not_found', STRANGER), alert: here('no_right', door('not_member')), address: here('waiting for rights', WAITS), schedule: there('owner_left', route('not_member')), shared: here('404 not_found', STRANGER), terminal: there('404 not_found', route('not_member')), ssh: here('404 not_found', STRANGER), preview: there('404 not_found', route('not_member')),
   },
   'sign-in': {
     page: there('sso_required', route('sso_required')), api: here('sso_required', route('sso_required')), program: here('sso_required', route('sso_required')), mcp: here('requires signing in through its single sign-on provider', tool('forbidden')), slack: never(NO_SIGN_IN), teams: never(NO_SIGN_IN), voice: here('sso_required', route('sso_required')), comment: never(NO_SIGN_IN), ticket: never(NO_SIGN_IN),
-    finding: here('sso_required', route('sso_required')), alert: never(NO_SIGN_IN), address: never(NO_SIGN_IN), schedule: never(NO_SIGN_IN), shared: here('sso_required', route('sso_required')), terminal: there('sso_required', route('sso_required')), preview: there('sso_required', route('sso_required')),
+    finding: here('sso_required', route('sso_required')), alert: never(NO_SIGN_IN), address: never(NO_SIGN_IN), schedule: never(NO_SIGN_IN), shared: here('sso_required', route('sso_required')), terminal: there('sso_required', route('sso_required')), ssh: here('sso_required', route('sso_required')), preview: there('sso_required', route('sso_required')),
   },
   set: {
     page: NOT_IN_THE_SET, api: NOT_IN_THE_SET, program: NOT_IN_THE_SET, mcp: NOT_IN_THE_SET, slack: NOT_IN_THE_SET, teams: NOT_IN_THE_SET, voice: NOT_IN_THE_SET, comment: NOT_IN_THE_SET, ticket: NOT_IN_THE_SET, finding: NOT_IN_THE_SET, alert: NOT_IN_THE_SET, address: NOT_IN_THE_SET, schedule: NOT_IN_THE_SET, shared: here('This chat is not shared with you, or not any more', NOT_SHARED), terminal: there('net=403', inside('network')),
+    ssh: there('net=403', inside('network')),
     preview: there('404 not_found', NO_SUCH_APP),
   },
   message: {
     page: NOT_SENT, api: NOT_SENT, program: NOT_SENT, mcp: NOT_SENT, slack: NOT_SENT, teams: NOT_SENT, voice: NOT_SENT, comment: NOT_SENT, ticket: NOT_SENT, finding: NOT_SENT, alert: NOT_SENT, address: NOT_SENT, schedule: NOT_SENT, shared: NOT_SENT,
     terminal: never('A terminal sends nothing to a model. What an agent reads there afterwards is looked at in its chat.'),
+    ssh: never('A shell sends nothing to a model. What an agent reads there afterwards is looked at in its chat.'),
     preview: never('A preview sends nothing to a model.'),
   },
   source: {
     page: NOT_SIGNED_IN, api: NOT_SIGNED_IN, program: NOT_SIGNED_IN, mcp: NOT_SIGNED_IN, slack: NOT_SIGNED_IN, teams: NOT_SIGNED_IN, voice: NOT_SIGNED_IN, comment: NOT_SIGNED_IN, ticket: NOT_SIGNED_IN, finding: NOT_SIGNED_IN, alert: NOT_SIGNED_IN, address: NOT_SIGNED_IN, schedule: NOT_SIGNED_IN, shared: never(ONLY_TALK),
     terminal: never('A terminal has no sources: they belong to agents. Whoever types there uses their own programs.'),
+    ssh: never('A shell has no sources: they belong to agents. Whoever types there uses their own programs.'),
     preview: never('A preview has no sources.'),
+  },
+  plugin: {
+    page: NOT_LOADED, api: NOT_LOADED, program: NOT_LOADED, mcp: NOT_LOADED, slack: NOT_LOADED, teams: NOT_LOADED, voice: NOT_LOADED, comment: NOT_LOADED, ticket: NOT_LOADED, finding: NOT_LOADED, alert: NOT_LOADED, address: NOT_LOADED, schedule: NOT_LOADED,
+    shared: never('A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat.'),
+    terminal: never('A terminal has no plugins: they belong to agents. Whoever types there uses their own programs.'),
+    ssh: never('A shell has no plugins: they belong to agents. Whoever types there uses their own programs.'),
+    preview: never('A preview has no plugins.'),
   },
 }

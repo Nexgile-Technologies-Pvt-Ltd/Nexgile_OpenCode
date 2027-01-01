@@ -93,7 +93,7 @@ function Card({ place, tables, studio }: { place: string; tables: readonly Descr
         <h2 className="min-w-0 text-title wrap-anywhere">
           <bdi>{visible(place)}</bdi>
         </h2>
-        <Pill tone="good">{t('asking.from', { package: visible(packageTitle), version: visible(version) })}</Pill>
+        <Pill tone="good" hasName>{t('asking.from', { package: visible(packageTitle), version: visible(version) })}</Pill>
       </div>
       <p className="break-words">
         <span className="font-medium">{visible(first!.title)}</span>

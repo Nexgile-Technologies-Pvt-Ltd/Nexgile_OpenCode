@@ -15,7 +15,7 @@ type EventHarness = {
 }
 
 /** What the chat stores and sends to its viewers for one tool result, without agents, disk writes or a config. */
-async function stored(toolName: string, result: string, isError = false): Promise<{ message: string; events: string }> {
+async function stored(toolName: string, result: string, isError = false, toolInput: Record<string, unknown> = { command: 'env' }): Promise<{ message: string; events: string }> {
   const manager = Object.create(SessionManager.prototype) as EventHarness
   const events: SessionEvent[] = []
   manager.sendEvent = event => { events.push(event) }
@@ -27,7 +27,7 @@ async function stored(toolName: string, result: string, isError = false): Promis
     id: 'workspace', slug: 'workspace', name: 'Test', rootPath: '/unused-secret-output', createdAt: Date.now(),
   })
   managed.envOverrides = { DB_PASSWORD: 'northwind-demo-2', [SECRET_ENV_NAMES_ENV]: 'DB_PASSWORD' }
-  managed.messages.push({ id: 'tool-msg', role: 'tool', content: '', timestamp: 1, toolName, toolUseId: 'tu-1', toolInput: { command: 'env' }, toolStatus: 'executing' })
+  managed.messages.push({ id: 'tool-msg', role: 'tool', content: '', timestamp: 1, toolName, toolUseId: 'tu-1', toolInput, toolStatus: 'executing' })
   await manager.processEvent(managed, { type: 'tool_result', toolUseId: 'tu-1', toolName, result, isError })
   return { message: JSON.stringify(managed.messages), events: JSON.stringify(events) }
 }
@@ -44,4 +44,17 @@ it("keeps a project secret's value out of the stored chat and what its viewers g
 
 it('shows the text of a file as it is', async () => {
   expect((await stored('Read', 'pw=northwind-demo-2')).message).toContain('pw=northwind-demo-2')
+})
+
+it('shows none in the text of a file that the engine wrote of a command in the cloud', async () => {
+  const before = process.env.NEXGILE_SANDBOX_REQUIRED
+  process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+  try {
+    const { message, events } = await stored('Read', 'pw=northwind-demo-2', false, { file_path: '~/.claude/projects/x/tool-results/1.txt' })
+    for (const text of [message, events]) expect(text).not.toContain('northwind-demo-2')
+    expect((await stored('Read', 'pw=northwind-demo-2', false, { file_path: '/data/workspace/a.txt' })).message).toContain('pw=northwind-demo-2')
+  } finally {
+    if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+    else process.env.NEXGILE_SANDBOX_REQUIRED = before
+  }
 })

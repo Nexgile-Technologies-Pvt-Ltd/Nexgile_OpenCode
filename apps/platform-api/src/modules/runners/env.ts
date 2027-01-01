@@ -24,7 +24,8 @@
  *   runner removes it from its environment before any agent command starts, the gateway reads it from its own
  *   (docker-egress.ts `gatewayEnv`), and neither logs it. Whether a person's question may search is decided here, by
  *   platform-api, before the runner is called (the organisation's setting and `specs.agent_web_search`).
- * - `NEXGILE_EGRESS_ONLY_LISTED` (SCN-2): in a `search_agent` workspace that list is all that the gateway lets through (search-workspace.ts).
+ * - `NEXGILE_EGRESS_ONLY_LISTED`: that list is all that the gateway lets through. In a `search_agent` workspace (SCN-2, search-workspace.ts), and in every
+ *   workspace of an installation for one organisation (CTL-10, modules/installation/workspaces.ts).
  * - `NEXGILE_RUNNER_COPY_OF` (MCH-1): the workspace whose disk the disk of a thread's machine is a copy of.
  *
  * `NEXGILE_RUNNER_ALLOWED_ORIGINS` stays unset (the gateway connects without an `Origin`); `NEXGILE_CONFIG_DIR`, `HOME`
@@ -38,6 +39,8 @@ import { type DiskStart, diskStartOf, volumeOf } from './disk-start.ts'
 import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { isClosed } from '../installation/gate.ts'
+import { isListWhole, startingHosts } from '../installation/workspaces.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RESOURCE_CLASSES, runnerLabels, type RunnerProvider, type RunnerSpec } from './provider.ts'
 import { endedInstances, getWorkspace, type WorkspaceRow } from './store.ts'
@@ -134,7 +137,7 @@ export interface RunnerEnvContext {
 const reachesOnlyItsOwn = (kind: WorkspaceKind): boolean => kind === 'search_agent' || kind === 'code_index'
 
 /** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. Of a search: its workspace's alone. */
-export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>): string[] {
+export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>, starting: readonly string[] = STARTING_EGRESS_HOSTS): string[] {
   const out: string[] = []
   const seen = new Set<string>()
   const add = (host: string) => {
@@ -143,7 +146,7 @@ export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEg
     seen.add(h)
     out.push(h)
   }
-  if (!reachesOnlyItsOwn(ctx.workspace.kind)) for (const h of [...STARTING_EGRESS_HOSTS, ...ctx.orgEgressHosts]) add(h)
+  if (!reachesOnlyItsOwn(ctx.workspace.kind)) for (const h of [...starting, ...ctx.orgEgressHosts]) add(h)
   // A thread's machine reaches what its workspace reaches.
   for (const hosts of kindHosts.get(ctx.workspace.kind === 'thread' ? 'interactive' : ctx.workspace.kind) ?? []) for (const h of hosts()) add(h)
   for (const h of ctx.workspaceEgressHosts) add(h)
@@ -178,22 +181,22 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}${SOURCE_CALLBACK_PATH}`,
     NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
     NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
-    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map((h) => reachableHost(provider, h)) }).join(','),
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map((h) => reachableHost(provider, h)) }, isListWhole(config) ? startingHosts(config).map((h) => reachableHost(provider, h)) : STARTING_EGRESS_HOSTS).join(','),
     GITHUB_API_URL: provider.reachableFromRunner(config.github.apiUrl),
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
-  if (reachesOnlyItsOwn(ctx.workspace.kind)) env.NEXGILE_EGRESS_ONLY_LISTED = '1'
+  if (reachesOnlyItsOwn(ctx.workspace.kind) || isListWhole(config)) env.NEXGILE_EGRESS_ONLY_LISTED = '1'
   // MCH-10: what lies in /dev besides the usual is its graphics card, and commands and terminals see it (cloud-runner's graphics.ts)
   if (ctx.workspace.resourceClass === 'gpu') env.NEXGILE_GRAPHICS_CARD = '1'
   if (ctx.workspace.threadOf) env.NEXGILE_RUNNER_COPY_OF = ctx.workspace.threadOf
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
   if (ctx.diskStart) env.NEXGILE_RUNNER_VOLUME_FROM = `${ctx.diskStart.buildId}/${ctx.diskStart.builderId}`
-  if (config.runners.otlpEndpoint && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
+  if (config.runners.otlpEndpoint && !isClosed('telemetry') && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
   if (config.runners.layersUrl) env.NEXGILE_RUNNER_LAYERS_URL = config.runners.layersUrl
   if (config.runners.phonesOnTrial) env.NEXGILE_RUNNER_PHONES_ON_TRIAL = config.runners.phonesOnTrial
   if (config.runners.extensionStoreUrl) env.NEXGILE_RUNNER_EXTENSION_STORE_URL = config.runners.extensionStoreUrl
-  if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
+  if (ctx.workspace.kind === 'specs_agent' && !isClosed('web_search')) Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && provider.name !== 'own-machines' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
     env.NEXGILE_EGRESS_PRIVATE_ALLOW = config.runners.egressPrivateAllow.join(',')
   }

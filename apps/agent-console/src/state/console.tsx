@@ -178,7 +178,9 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     () => answers.get(key),
     () => answers.get(key),
   ) as Known<Answer<Id>>
-  const every = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
+  const usual = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
+  // what seldom changes is asked for once an hour, but not when the Runtime made a mistake: a part of a page would be away as long
+  const every = (known.error?.status ?? 0) < 500 ? usual : Math.min(usual, EVERY_MS)
   useEffect(() => {
     if (waits) return
     // several parts of a page may show the same answer, and one question is enough for them. One that takes longer than others has its own time

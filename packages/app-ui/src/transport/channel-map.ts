@@ -256,6 +256,7 @@ export const CHANNEL_MAP = {
   signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
   signInToCloudWithCode: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE),
   waitForCloudCode: invoke(RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE),
+  openCloudTunnel: invoke(RPC_CHANNELS.cloudAccount.OPEN_TUNNEL),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
   lookAtSetup: invoke(RPC_CHANNELS.setupImport.LOOK),
   takeSetup: invoke(RPC_CHANNELS.setupImport.TAKE),
@@ -481,6 +482,8 @@ export const CHANNEL_MAP = {
   reviewClaudeCodeSyncItem: invoke(RPC_CHANNELS.claudeCodeSync.REVIEW),
   onClaudeCodeSyncChanged: listener(RPC_CHANNELS.claudeCodeSync.CHANGED),
   approvePluginReview: invoke(RPC_CHANNELS.plugins.APPROVE_REVIEW),
+  listOrganizationPlugins: invoke(RPC_CHANNELS.plugins.LIST_OF_ORGANIZATION),
+  installOrganizationPlugin: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_ORGANIZATION),
   // Catalog (#63)
   openMcpConfigFile: invoke(RPC_CHANNELS.mcpConfig.OPEN_FILE),
   previewMcpInstall: invoke(RPC_CHANNELS.mcpConfig.PREVIEW_INSTALL),

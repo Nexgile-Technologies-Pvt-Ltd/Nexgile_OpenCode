@@ -7,6 +7,7 @@
  * - there is one statement, which only reads, made of parts that stand in `vocabulary.ts` and functions that stand in `functions.ts`;
  * - each table has its whole name, and is one that the connection shows;
  * - in the place of a table with hidden columns stands a list of the others, so nothing in the statement can reach a hidden one, whatever it is called there;
+ * - where whoever asks may see only some rows, that list holds no others (rows.ts);
  * - a name of a `with` is one of ours (`nx1_…`), so it cannot be taken for a table.
  *
  * At the end the statement is read once more, and has to be exactly that (`proven`). The account that can only read is the second thing that
@@ -14,8 +15,11 @@
  */
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { isTangled, TANGLED } from '@nexgile/agent-ontology/from-sql'
+import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { givesRows, isCall, mayCall } from './functions.ts'
+import { conditionToCopy, copiesOf, listOfRows, type OnlyRows, ROWS, withoutCopies } from './rows.ts'
 import { WRITING, type SystemKind, type Writing } from './systems.ts'
+import { UNSEEN_SIGN } from './values.ts'
 import { EMPTY, FIELDS, NAMED_TYPES, STATEMENTS, TEXTS, TYPES, VARIANTS } from './vocabulary.ts'
 
 export type Shown = 'nothing' | 'last_four' | 'behind_at' | 'whether'
@@ -27,6 +31,10 @@ export interface ShownTable {
   hidden: ReadonlyMap<string, Shown>
   /** Its columns are listed also when none is hidden: a rule can hide a column that the table gets tomorrow. */
   isListed: boolean
+  /** Only some of its rows. Without it, all of them. */
+  rows?: OnlyRows
+  /** The types of its columns, by their names, as the catalogue writes them. */
+  types?: ReadonlyMap<string, string>
 }
 export interface Shows {
   system: SystemKind
@@ -41,7 +49,12 @@ export interface Shows {
 export type WhyNot = 'not_read' | 'several' | 'writes' | 'hidden_column' | 'no_table' | 'no_column' | 'function' | 'unknown_part' | 'too_long'
 export class StatementRefused extends Error {
   override readonly name = 'StatementRefused'
-  constructor(readonly code: WhyNot, message: string) {
+  constructor(
+    readonly code: WhyNot,
+    message: string,
+    /** With `no_table`: how the table was written. */
+    readonly table: readonly string[] | null = null,
+  ) {
     super(message)
   }
 }
@@ -55,6 +68,8 @@ export interface Checked {
 }
 
 export const MOST_LETTERS = 50_000
+/** The shortest limit of a warehouse is a million letters. */
+const MOST_TO_WAREHOUSE = 900_000
 const refuse = (code: WhyNot, message: string): never => { throw new StatementRefused(code, message) }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -71,7 +86,7 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
   await (ready ??= init())
   const writing = WRITING[shows.system]
   if (text.length > MOST_LETTERS) refuse('too_long', `The statement has more than ${MOST_LETTERS.toLocaleString('en-US')} letters.`)
-  if (!text.isWellFormed() || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text.replace(/[\n\r\t]/g, ''))) refuse('not_read', 'The statement has a sign in it that nobody sees. Write it without such signs.')
+  if (!text.isWellFormed() || UNSEEN_SIGN.test(text.replace(/[\n\r\t]/g, ''))) refuse('not_read', 'The statement has a sign in it that nobody sees. Write it without such signs.')
   // one that takes the reader's memory ends the questions of everybody
   if (isTangled(text)) refuse('too_long', TANGLED)
   // the texts are taken out first, so that nothing that follows has to know how one is written
@@ -84,6 +99,7 @@ export async function checkStatement(text: string, shows: Shows): Promise<Checke
   if (bare(query) !== bare(onlyOne(withoutTexts, writing))) refuse('unknown_part', 'Nexgile cannot write this statement again in the same words. Write it in a simpler way.')
   made.query(query, OUTSIDE)
   const sql = withTexts(edited(plain, made.edits), texts, writing)
+  if (sql.length > MOST_TO_WAREHOUSE) refuse('too_long', 'With the rows that you may see, this statement is too long for a warehouse. Ask about fewer tables at once.')
   proven(sql, shows, writing)
   return { sql, tables: [...made.used], notes: made.notes() }
 }
@@ -175,6 +191,8 @@ interface Scope {
   ctes: ReadonlyMap<string, string>
   tables: Named[]
   outer: Scope | null
+  /** Of the SELECT whose tables these are: its condition, where it is right for each of them alone. */
+  copied?: { condition: Json; isAlone: boolean }
 }
 const OUTSIDE: Scope = { ctes: new Map(), tables: [], outer: null }
 const low = (name: string): string => name.toLowerCase()
@@ -186,16 +204,18 @@ class Rewriting {
   private readonly names = new Set<string>()
   /** Names that the statement gives itself. */
   private readonly given = new Set<string>()
+  private readonly marks = new Map<string, string>()
   private count = 0
 
-  constructor(private readonly shows: Shows, private readonly writing: Writing, private readonly texts: readonly string[]) {}
+  constructor(private readonly shows: Shows, private readonly writing: Writing, private readonly texts: string[]) {}
 
   notes(): string[] {
-    return [...this.used].flatMap(({ path, hidden }) => {
+    const some = [...this.used].filter(({ rows }) => rows).map(({ path }) => path.at(-1)!)
+    return [...(some.length > 0 ? [`${OWN_ROWS}: ${some.join(', ')}. There can be others, and nothing here counts them.`] : []), ...[...this.used].flatMap(({ path, hidden }) => {
       const of = (is: (shown: Shown) => boolean) => [...hidden].filter(([, shown]) => is(shown)).map(([name]) => `"${name}"`).join(', ')
       const [gone, inPart] = [of((shown) => shown === 'nothing'), of((shown) => shown !== 'nothing')]
       return [...(gone ? [`Hidden in ${path.at(-1)!}: ${gone}.`] : []), ...(inPart ? [`Shown only in part in ${path.at(-1)!}: ${inPart}.`] : [])]
-    })
+    })]
   }
 
   query(query: Part, outer: Scope): void {
@@ -232,7 +252,7 @@ class Rewriting {
       case 'Select': {
         if ((inside.projection as Json[]).length === 0) refuse('not_read', 'Behind SELECT stands no column.')
         // the tables first: what the columns are called depends on them
-        const own: Scope = { ...scope, tables: scope.tables }
+        const own: Scope = { ...scope, tables: scope.tables, copied: { condition: conditionToCopy(inside), isAlone: (inside.from as Part[]).length === 1 && ((inside.from as Part[])[0]!.joins as Json[]).length === 0 } }
         for (const from of inside.from as Part[]) this.joined(from, own)
         const { from: _, ...rest } = inside
         // what an order behind the statement names stands in here too
@@ -340,8 +360,10 @@ class Rewriting {
       this.edits.push({ span, by: `${this.whole(found)}${as}` })
       return
     }
-    if (version !== null || sample !== null) return refuse('unknown_part', `Columns are hidden in this connection, so ${last.value} is read as it is now and whole: without a time and without a sample.`)
-    this.edits.push({ span, by: `${this.withoutHidden(found)}${as}` })
+    if (version !== null || sample !== null) return refuse('unknown_part', `${found.rows ? 'You see only some of its rows' : 'Columns are hidden in this connection'}, so ${last.value} is read as it is now and whole: without a time and without a sample.`)
+    const { copied } = scope
+    const copies = found.rows && copied && !isTurned ? copiesOf(copied.condition, found, (alias ?? last).value, copied.isAlone, this.shows.system, this.writing) : []
+    this.edits.push({ span, by: `(${projectionOf(found, this.shows.system, this.writing, (value) => this.marked(value), copies)})${as}` })
   }
 
   /** Only the one that waits for nobody. It changes nothing. */
@@ -368,16 +390,17 @@ class Rewriting {
     for (const some of [inSchema(exact), inSchema(ends), exact, ends]) if (some.length === 1) return some[0]!
     const name = written.join('.')
     if (ends.length > 1) return refuse('no_table', `There are several tables with the name ${name}: ${ends.slice(0, 5).map(({ path }) => path.slice(-2).join('.')).join(', ')}. Write the schema too.`)
-    return refuse('no_table', `This connection shows no table ${name}. Look at the list of its tables.`)
+    throw new StatementRefused('no_table', `This connection shows no table ${name}. Look at the list of its tables.`, written)
   }
 
   private whole({ path }: ShownTable): string {
     return path.map((part) => this.writing.quoted(part)).join('.')
   }
 
-  /** The other columns, and those that are shown in part as what is shown of them. */
-  private withoutHidden(table: ShownTable): string {
-    return `(${projectionOf(table, this.writing)})`
+  /** A text of ours, which goes into the statement as one of its own. */
+  private marked(value: string): string {
+    if (!this.marks.has(value)) this.marks.set(value, `'${markOf(this.texts.push(value) - 1)}'`)
+    return this.marks.get(value)!
   }
 
   private writtenAs({ value, quote_style: quote }: Ident): string {
@@ -564,7 +587,7 @@ const unknown = (part: string): string => `The statement has a part that Nexgile
 /** Where a list in a row can stand behind "from", as in "from orders o, o.items". */
 const hasLists = (system: SystemKind): boolean => system === 'redshift' || system === 'bigquery'
 const isSchema = ({ tables, schemas }: Shows, name: string): boolean => [...schemas, ...tables.flatMap(({ path }) => path.slice(0, -1))].some((one) => low(one) === low(name))
-const isInList = ({ hidden, isListed }: ShownTable): boolean => isListed || hidden.size > 0
+const isInList = ({ hidden, isListed, rows }: ShownTable): boolean => isListed || hidden.size > 0 || rows !== undefined
 const isNothing = (value: Json): boolean => value === null || value === false || value === 'None' || (Array.isArray(value) && value.length === 0)
 
 /** The names in the name of a table or a function. Null: a part of it is worked out, as with `identifier('…')`. */
@@ -573,32 +596,39 @@ function identsIn(name: Json[]): Ident[] | null {
   return all.length > 0 && all.every((one) => one !== null) ? all : null
 }
 
-/** What stands in the place of a table with hidden columns. */
-export function projectionOf({ path, columns, hidden }: ShownTable, { quoted, asText, lengthOf, behindAt }: Writing): string {
-  const shown = columns.flatMap((name) => {
-    const [column, how] = [quoted(name), hidden.get(name)]
-    if (how === undefined) return [column]
+/** What stands in the place of a table with hidden columns, or of which whoever asks sees some rows. `literal`: how a text of ours stands in it. */
+export function projectionOf({ path, columns, hidden, rows }: ShownTable, system: SystemKind, writing: Writing, literal: (value: string) => string = writing.text, copies: readonly string[] = []): string {
+  const { quoted, asText, lengthOf, behindAt } = writing
+  const listed = columns.flatMap((name) => {
+    const [as, how] = [quoted(name), hidden.get(name)]
+    const column = rows ? `${ROWS}.${as}` : as
+    if (how === undefined) return [{ by: column, as }]
     if (how === 'nothing') return []
     const text = asText(column)
     const is = how === 'whether' ? "'yes'" : how === 'last_four' ? `CASE WHEN ${lengthOf(text)} > 7 THEN concat('...', right(${text}, 4)) ELSE '...' END` : `coalesce(concat('...@', ${behindAt(text)}), '...')`
-    return [`CASE WHEN ${column} IS NULL THEN NULL ELSE ${is} END AS ${column}`]
+    return [{ by: `CASE WHEN ${column} IS NULL THEN NULL ELSE ${is} END`, as }]
   })
   // a table of which nothing is shown still has its rows
-  return `SELECT ${shown.length > 0 ? shown.join(', ') : '1 AS nothing_is_shown'} FROM ${path.map(quoted).join('.')}`
+  const all = listed.length > 0 ? listed : [{ by: '1 AS nothing_is_shown', as: null }]
+  const from = path.map(quoted).join('.')
+  if (rows) return listOfRows(from, all, rows, system, writing, literal, copies)
+  return `SELECT ${all.map(({ by, as }) => (as === null || by === as ? by : `${by} AS ${as}`)).join(', ')} FROM ${from}`
 }
 
 // --- the proof ---
 
-/** Reads what goes to the warehouse once more, without knowing how it was made. Each table is one of ours, and one with hidden columns stands only in the list of the others. */
+/** Reads what goes to the warehouse once more, without knowing how it was made. Each table is one of ours, and one with hidden columns or rows stands only in the list of the others. */
 function proven(sql: string, shows: Shows, writing: Writing): void {
-  const projections = new Map(shows.tables.filter(isInList).map((table) => [table.path.join('\0'), bare(onlyOne(projectionOf(table, writing), writing))]))
+  const projections = new Map(shows.tables.filter(isInList).map((table) => [table.path.join('\0'), { table, list: bare(onlyOne(projectionOf(table, shows.system, writing), writing)) }]))
+  // the list of one table, and with a condition of its own where it has to have one
+  const isList = (part: Part): boolean => [...projections.values()].some(({ table, list }) => bare(part) === list || (table.rows !== undefined && bare(withoutCopies(part, table, table.rows.column !== null)) === list))
   const known = new Set(shows.tables.map(({ path }) => path.join('\0')))
   const fail = (): never => { throw new Error('A statement that was checked is another one than it should be. It was not asked.') }
   const look = (part: Json, ctes: ReadonlySet<string>): void => {
     if (Array.isArray(part)) return part.forEach((one) => look(one, ctes))
     if (!isPart(part)) return
     if ('body' in part && 'locks' in part) {
-      if ([...projections.values()].includes(bare(part))) return
+      if (isList(part)) return
       if (!isNothing(part.locks!)) fail()
       const own = isPart(part.with) ? new Set([...ctes, ...(part.with.cte_tables as Part[]).map((cte) => (cte.alias as unknown as { name: Ident }).name.value)]) : ctes
       return Object.values(part).forEach((one) => look(one, own))

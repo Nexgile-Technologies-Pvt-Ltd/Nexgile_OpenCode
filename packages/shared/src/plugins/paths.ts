@@ -13,6 +13,9 @@ export const PLUGIN_STATE_FILE = '.installed.json';
 /** Temporary folder for installs in progress, inside the plugins folder */
 export const PLUGIN_STAGING_DIR = '.staging';
 
+/** In the config folder: the copies of the plugins that an organisation gives out (CTL-14, copies.ts), `<organisation>/<sha256>/<name>`, for reading only */
+export const ORG_PLUGINS_DIR = 'org-plugins';
+
 /** Manifest locations, in lookup order: Claude Code first, then Kiro-style root plugin.json */
 export const PLUGIN_MANIFEST_FILES = ['.claude-plugin/plugin.json', 'plugin.json'] as const;
 

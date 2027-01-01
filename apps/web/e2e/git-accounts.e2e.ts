@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
-import { LINK_ROUTE, unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, LINK_ROUTE, unlinkGithub } from './support/git-accounts.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 
@@ -22,6 +22,8 @@ async function expectNoSidewaysScroll(page: Page, width: number): Promise<void> 
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(scrollWidth).toBeLessThanOrEqual(width)
 }
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.describe('Git accounts (BRN-4)', () => {
   test.describe.configure({ mode: 'serial' })

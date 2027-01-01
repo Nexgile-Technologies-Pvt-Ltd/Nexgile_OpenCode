@@ -153,6 +153,9 @@ const isShort = (text: string): boolean => {
 }
 const TALKING: ReadonlySet<Phase> = new Set(['listening', 'thinking', 'speaking'])
 
+/** The words with a full stop, where they end without one: "Shall I?" follows them, on the page and in the voice. */
+const withItsEnd = (words: string): string => words.trimEnd().replace(/[\p{L}\p{M}\p{N})]$/u, (last) => `${last}${/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(last) ? '。' : '.'}`)
+
 export class Talk {
   readonly id = crypto.randomUUID()
   private state: TalkState = { phase: 'ready', isSilenced: false, isLoud: false, isHearing: false, isMute: false, entries: [], problem: null, asks: null, seconds: 0, secondsLeft: null, end: null }
@@ -588,7 +591,8 @@ export class Talk {
 
   private deedOf(proposal: TalkProposal): DeedEntry {
     const { deed, title, asked } = proposal
-    const text = deed.do === 'answer' ? ('text' in deed.answer ? deed.answer.text : asked ?? '') : deed.do === 'tell' ? deed.text : deed.task
+    // What is allowed or refused stands exactly as it is: a full stop could be read as a part of the command.
+    const text = deed.do === 'answer' ? ('text' in deed.answer ? withItsEnd(deed.answer.text) : asked ?? '') : withItsEnd(deed.do === 'tell' ? deed.text : deed.task)
     const key = deed.do === 'answer' ? ('text' in deed.answer ? 'answer' : deed.answer.isAllowed ? 'allow' : 'refuse') : deed.do
     return {
       kind: 'deed', id: crypto.randomUUID(), proposal, words: this.words(`talk.ask.${key}`, { title, text }), needsTap: proposal.needsTap, state: 'waits', outcome: null, thread: null,
@@ -800,6 +804,13 @@ export class Talk {
 export function textOf(answer: string): string {
   const { short, long } = partsOf(answer)
   return long ? `${short}\n\n${long}` : short
+}
+
+/** Where a thread is that was started just now: its own page, or its workspace as long as it has none there yet. */
+export function wayTo({ link, workspaceId }: NonNullable<TalkDone['thread']>, slug: string): string {
+  if (link === null) return `/o/${encodeURIComponent(slug)}/agents/w/${workspaceId}`
+  const { pathname, search } = new URL(link)
+  return pathname + search
 }
 
 /** One sentence for the state. */

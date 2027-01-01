@@ -25,6 +25,20 @@ test('a day ends at midnight in the area, wherever the reader sits', () => {
   expect(since('2027-06-15T21:30:00Z', '2027-06-15T22:30:00Z', 'Pacific/Auckland')).toBe('Today, 09:30')
 })
 
+test('whoever travels with the page open sees the clock of where they are, and not of where they opened it', () => {
+  const before = process.env.TZ
+  const clockOf = (zone: string): string => {
+    process.env.TZ = zone
+    return clockIn('en', Date.parse('2027-06-15T06:12:00Z'))
+  }
+  try {
+    expect([clockOf('Europe/Berlin'), clockOf('Asia/Tokyo'), clockOf('Europe/Berlin')]).toEqual(['08:12', '15:12', '08:12'])
+  } finally {
+    if (before === undefined) delete process.env.TZ
+    else process.env.TZ = before
+  }
+})
+
 test('a day of 23 or 25 hours is one day', () => {
   // the clocks go forward in the night of 28 March 2027, and back in that of 31 October
   expect([since('2027-03-27T23:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-27T22:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-28T21:30:00Z', '2027-03-28T22:10:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Yesterday'])

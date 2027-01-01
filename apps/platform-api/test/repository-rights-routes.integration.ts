@@ -93,6 +93,7 @@ const NAMES_NONE: Readonly<Record<string, string>> = {
   'git.installations.list': 'the connections, and whether all or chosen repositories come with them',
   'git.settings.get': 'the rule, and the hosts that cannot say what a person may read (repository-rights.integration.ts)',
   'workspaces.access.list': 'names one only while a place is closed, and only to who may read it (repository-rights.integration.ts)',
+  'companyMap.events': 'a stream that says which entry of the company map changed, and no repository',
   'environments.builds.list': OF_A_BUILD,
   'environments.builds.get': OF_A_BUILD,
   'environments.compare': OF_A_BUILD,

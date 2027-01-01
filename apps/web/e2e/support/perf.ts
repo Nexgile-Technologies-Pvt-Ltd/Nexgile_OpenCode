@@ -29,7 +29,7 @@ export async function isDevelopmentVersion(page: Pick<Page, 'request'>): Promise
   return /\/@vite\/client|<meta name="nexgile-build" content="tests"/.test(await (await page.request.get(`${stack.web}/`)).text())
 }
 
-/** Where the page finds a module of the tests in `apps/web`: Vite's server gives every file, the build for the tests has it in `tests/` (vite.config.ts). */
+/** Where the page finds a module of the tests in `apps/web`: Vite's server gives every file, the build for the tests has it in `tests/` (build/test-modules.ts). */
 export async function moduleForPage(page: Pick<Page, 'request'>, file: string): Promise<string> {
   const isFromVite = (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
   return isFromVite ? `/@fs${fileURLToPath(new URL(`../../${file}`, import.meta.url))}` : `/tests/${basename(file).replace(/\.tsx?$/, '.js')}`

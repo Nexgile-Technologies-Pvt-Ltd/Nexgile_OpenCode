@@ -507,6 +507,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.SIGN_IN,
   RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
+  RPC_CHANNELS.cloudAccount.OPEN_TUNNEL,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
@@ -868,6 +869,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.plugins.CHECK_UPDATES,
   RPC_CHANNELS.plugins.UPDATE,
   RPC_CHANNELS.plugins.APPROVE_REVIEW,
+  RPC_CHANNELS.plugins.LIST_OF_ORGANIZATION,
+  RPC_CHANNELS.plugins.INSTALL_FROM_ORGANIZATION,
   RPC_CHANNELS.plugins.CHANGED,
   RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED,
   // specs — the project's .nexgile/specs/ folder (per-workspace)

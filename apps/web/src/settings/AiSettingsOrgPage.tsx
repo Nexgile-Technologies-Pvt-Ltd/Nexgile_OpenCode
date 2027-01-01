@@ -35,6 +35,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { KnowledgeGuide } from '../cloud/KnowledgeGuide'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
 import { SettingsSwitch } from './components/SettingsSwitch'
@@ -702,6 +703,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             {t('web.settings.ai.allowLookBack')}
           </label>
           <p id={`${id}-look-back-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowLookBackHint')}</p>
+          <KnowledgeGuide part="lookBack" />
         </div>
       )}
 

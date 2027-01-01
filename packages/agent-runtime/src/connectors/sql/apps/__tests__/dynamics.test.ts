@@ -232,7 +232,7 @@ describe('what an account may see', () => {
     expect((await report(null)).canChange).toBeNull()
     // where nothing says what it may do, nobody takes it for one that only reads
     const silent = listening((address, answer) => (address.includes('RetrieveUserPrivileges') ? Response.json({ error: { code: '0x80040220', message: 'missing prvReadRole' } }, { status: 403 }) : answer))
-    expect((await of(w.another({ fetch: silent.fetch })).inspect(signal)).warnings).toHaveLength(1)
+    expect((await of(w.another({ fetch: silent.fetch })).inspect(signal))).toMatchObject({ isUnproven: true, warnings: [expect.stringContaining('does not say what this account may do')] })
     const none = listening((address, answer) => (address.includes('RetrieveUserPrivileges') ? again(answer, (body) => ({ ...body, RolePrivileges: [] })) : answer))
     expect((await of(w.another({ fetch: none.fetch })).inspect(signal)).refusal).toBe('The account may not read any table of Dynamics 365. Give its user a role that reads.')
   })

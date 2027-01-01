@@ -498,6 +498,9 @@ func (s *setting) takeOver(ctx context.Context, plan, config row, m *memory, dia
 	}
 	// also when nothing is another one: the page says from now on that it is kept in code
 	after, err := s.change(ctx, item.ID, value, item.Etag, config)
+	if api.Is(err, http.StatusPreconditionFailed) {
+		after, err = s.again(ctx, item.ID, value, was, config, m)
+	}
 	if err != nil {
 		s.refused(diags, err, "It was not changed")
 		return nil, nil
@@ -596,7 +599,7 @@ func (s *setting) Update(ctx context.Context, req resource.UpdateRequest, resp *
 	id := was.text(attrID)
 	s.client.Claim(s.kind.Kind, id)
 	item, err := s.change(ctx, id, value, m.Etag, config)
-	if api.Is(err, http.StatusPreconditionFailed) {
+	if api.Is(err, http.StatusPreconditionFailed) || api.Is(err, http.StatusNotFound) {
 		item, err = s.again(ctx, id, value, was, config, m)
 	}
 	if err != nil {
@@ -611,33 +614,41 @@ func (s *setting) Update(ctx context.Context, req resource.UpdateRequest, resp *
 	m.keep(ctx, resp.Private, &resp.Diagnostics)
 }
 
-// again: the setting is not the one that the plan saw. When nothing of what the file says is another one, such as after a person left all groups, it goes on;
-// otherwise somebody changed it since the plan, and that is not written over.
+// mostTries: how often a change is tried while others change the same setting. Blocks of one file that belong to one page are written side by side.
+const mostTries = 10
+
+// again: the setting is not the one that was read. When nothing of what the file says is another one, such as after a person left all groups or another block
+// changed its part of the page, it goes on; otherwise somebody changed it since the plan, and that is not written over.
 func (s *setting) again(ctx context.Context, id string, value map[string]any, was, config row, m *memory) (*api.Item, error) {
-	item, err := s.client.Get(ctx, s.kind.Kind, id)
-	if err != nil {
-		return nil, err
-	}
-	if item == nil {
-		return nil, errors.New("somebody deleted it since the plan. Plan again")
-	}
-	others := []string{}
-	for _, f := range readable(s.kind.Fields) {
-		if _, isSent := value[f.Name]; !isSent && !config.has(f.As) {
-			continue
-		}
-		is, err := shape.DecodeField(f, item.Value)
+	for tries := 2; ; tries++ {
+		item, err := s.client.Get(ctx, s.kind.Kind, id)
 		if err != nil {
 			return nil, err
 		}
-		if !m.stands(f, item) && !shape.Same(&f.Shape, is, was[f.As]) {
-			others = append(others, f.As)
+		if item == nil {
+			return nil, errors.New("somebody deleted it since the plan. Plan again")
+		}
+		others := []string{}
+		for _, f := range readable(s.kind.Fields) {
+			if _, isSent := value[f.Name]; !isSent && !config.has(f.As) {
+				continue
+			}
+			is, err := shape.DecodeField(f, item.Value)
+			if err != nil {
+				return nil, err
+			}
+			if !m.stands(f, item) && !shape.Same(&f.Shape, is, was[f.As]) {
+				others = append(others, f.As)
+			}
+		}
+		if len(others) > 0 {
+			return nil, fmt.Errorf("somebody changed %s since the plan. Plan again to see it", quoted(others))
+		}
+		after, err := s.change(ctx, id, value, item.Etag, config)
+		if tries == mostTries || !api.Is(err, http.StatusPreconditionFailed) {
+			return after, err
 		}
 	}
-	if len(others) > 0 {
-		return nil, fmt.Errorf("somebody changed %s since the plan. Plan again to see it", quoted(others))
-	}
-	return s.change(ctx, id, value, item.Etag, config)
 }
 
 // change sends what is another one now. Some secrets are written together with what belongs to them, since nobody can read them back: when the platform asks for

@@ -1,6 +1,6 @@
 /** What a key rule makes of a key (CMP-2). That each database makes the same of it: `key-sql-tests.ts` of the Runtime, on real servers. */
 import { expect, test } from 'bun:test'
-import { KeyReadingSchema, KeyRuleSchema, type KeyReading, type KeyRule } from '../../schema/key-rules.ts'
+import { keyReadingProblems, KeyReadingSchema, KeyRuleSchema, type KeyReading, type KeyRule } from '../../schema/key-rules.ts'
 import { keyRules, keyText, keyTexts, randomFrom, slowOn, tableOf } from '../../testing/index.ts'
 import { CAPITAL_LETTERS, commonKeyMaker, keyMaker, KEY_STEPS, LONGEST_KEY, readKey, sayKeyReading, sayKeyRule, SMALL_LETTERS, stepsOfKey, type KeyValue } from '../index.ts'
 
@@ -17,6 +17,9 @@ test('each step alone', () => {
     [{ capitals: true }, ['c-4711', 'größe', 'ÿß', 'ıi'], ['C-4711', 'GRÖßE', 'ÿß', 'ıI']],
     [{ strip: 'C-' }, ['C-1', 'C-C-1', 'XC-1', 'C-', 'C- 1'], ['1', 'C-1', 'XC-1', null, '1']],
     [{ strip_end: '.0' }, ['4711.0', '4711.0.0', '4711.00', '.0'], ['4711', '4711.0', '4711.00', null]],
+    // the blanks that stood before it go with it, and those behind the sign
+    [{ strip_end: '/01', zeros: 6 }, ['4711 /01', '4711/01'], ['004711', '004711']],
+    [{ after: '-', zeros: 6 }, ['DE - 4711', 'DE-4711'], ['004711', '004711']],
     [{ after: '-' }, ['DE-4711', 'DE-47-11', '4711', 'DE-', '-1'], ['4711', '47-11', '4711', null, '1']],
     [{ before: '/' }, ['4711/01', '4711/01/2', '4711', '/01'], ['4711', '4711', '4711', null]],
     [{ only: 'digits' }, ['c 47.11', 'Ä47٣', 'none', '-5'], ['4711', '473', null, '5']],
@@ -115,6 +118,23 @@ test('a rule that can never do what it says is refused, with what to write', () 
   expect(problems({ prefix: 'C-' })[0]).toContain('prefix')
   expect(problems(tableOf(200))).toEqual([])
   expect(problems(tableOf(201))).not.toEqual([])
+})
+
+test('what a table gives is a key as it is read, because "DE " is "DE" in some databases and not in others', () => {
+  const problems = (to: string) => KeyRuleSchema.safeParse({ values: [{ from: 'D', to }] }).error?.issues.map(({ path }) => path.join('.')) ?? []
+  for (const to of ['DE ', ' DE', 'D\u00a0E', 'D\u200bE', '\u0664', '\ufeffDE']) expect([to, problems(to)]).toEqual([to, ['values.0.to']])
+  for (const to of ['DE', 'D E', 'Ä', '4', '東京']) expect([to, problems(to)]).toEqual([to, []])
+})
+
+test('what stands between the fields of a key is none of their digits, and no sign that nobody sees', () => {
+  const problems = (join: string) => { const said: string[] = []; keyReadingProblems(['order', 'position'], { join }, { addIssue: (issue) => void said.push(typeof issue === 'string' ? issue : String(issue.message)) }); return said }
+  // the order 1 with the position 101 and the order 101 with the position 1
+  const make = commonKeyMaker(['order', 'position'], { join: '0' })
+  expect(make(['1', '101'])).toBe(make(['101', '1']))
+  expect(problems('0')).toEqual(['Nobody can tell "0" from the digits of the keys: "1" and "01" would be the same as "10" and "1". Write a sign that stands in none of them, such as join: "-".'])
+  for (const join of ['12', '007']) expect([join, problems(join).length]).toEqual([join, 1])
+  for (const join of ['\u200b', '-\u00ad', '\u00a0', '\u3000']) expect([join, problems(join)[0]]).toEqual([join, expect.stringContaining('a sign that no key has')])
+  for (const join of ['-', '/', ' ', ' - ', '-0', 'P', '|']) expect([join, problems(join)]).toEqual([join, []])
 })
 
 test('100,000 keys in under a second, and no key makes a rule slow', () => {

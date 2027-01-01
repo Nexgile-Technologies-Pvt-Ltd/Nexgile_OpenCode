@@ -13,6 +13,7 @@ import { useNameInTitle } from '../project/title'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { FIELD, LABEL, Refused } from './parts'
 import { testsProblem } from './problems'
+import { useOpened } from '../opened'
 
 interface SetFormProps {
   client: StudioClient
@@ -54,7 +55,7 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     keepUnsent(place, written)
   }
   /** As it was when the form opened. The page may have read it again since. */
-  const [opened] = useState(set)
+  const { opened, heard } = useOpened({ title: set?.title ?? '', ownerId: set?.owner?.id ?? null })
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -78,12 +79,13 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     try {
       if (set) {
         // only what the person changed: somebody else, or they themselves in another window, may have changed the other one meanwhile
-        const body = { ...(title.trim() !== opened?.title && { title }), ...(owner !== opened?.owner?.id && { ownerId: owner }) }
-        return done(Object.keys(body).length === 0 ? set : await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body }))
+        const body = { ...(title.trim() !== opened.title && { title }), ...(owner !== opened.ownerId && { ownerId: owner }) }
+        return done(Object.keys(body).length === 0 ? set : await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body: { ...body, was: opened } }))
       }
       const body = { title, tests: { kind: chosen!.kind, id: chosen!.id }, ownerId: owner }
       done(await once(body, (idempotencyKey) => client.call('studio.tests.createSet', { params, body }, { idempotencyKey })))
     } catch (caught) {
+      heard(caught)
       setError(caught)
       setBusy(false)
       failed(caught)

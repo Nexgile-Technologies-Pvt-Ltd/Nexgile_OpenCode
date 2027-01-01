@@ -24,6 +24,7 @@ import { insertCredential, newRunnerToken } from '../src/modules/runners/credent
 import { callWith, mintToken } from './helpers/api-tokens.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
 import { guestRows } from './helpers/guests.ts'
+import { ownAnswer } from './helpers/own-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(60_000)
@@ -181,6 +182,20 @@ describe('sharing one', () => {
     for (const [method, more] of [['GET', ''], ['GET', '/events?limit=10'], ['GET', '/shared-chats/chat-1'], ['POST', '/shared-chats/chat-1/look']] as const) {
       expect([403, 404]).toContain((await app.call(P.viewer, method, `/api/v1/orgs/${A}/workspaces/${ws}${more}`, method === 'POST' ? { hides: NOTHING_HIDDEN } : undefined)).status)
     }
+  })
+
+  test('a chat with an answer that only whoever asked may see is not shared, and the one beside it is (ACR-5)', async () => {
+    const ws = await workspace()
+    await ownAnswer(w.t.admin, { orgId: A, workspaceId: ws, personId: P.owner.userId, chatId: 'chat-2' })
+    await shared(ws, P.viewer, 'read')
+    await ownAnswer(w.t.admin, { orgId: A, workspaceId: ws, personId: P.owner.userId, chatId: 'chat-1' })
+    const refused = await give(P.owner, ws, to(P.vera))
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'own_rows', table: 'erp.invoices' }])
+    expect(refused.body.error.message).toContain('Start a new chat for what others can read')
+    const { share: now } = SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body)
+    expect(now!.people.map(({ to: whom }) => whom)).toEqual([to(P.viewer)])
+    // who is on it already reads it, and that can be changed and ended
+    await shared(ws, P.viewer, 'write', { was: { can: 'read', until: null } })
   })
 
   test('two people of the workspace share it at the same time: one chat, both on it, and the one who came later to the same person hears that', async () => {
@@ -395,6 +410,10 @@ describe('who reads', () => {
     // Out of the group, one is out; who works in the workspace has the chat there
     await w.t.admin`delete from org_group_members where org_id = ${A} and group_id = ${groupId} and user_id in (${P.vera.userId}, ${P.editor.userId})`
     expect([await status(P.vera, share.id), await status(P.editor, share.id)]).toEqual([404, 404])
+    // and hears which one it is, as whoever shared it does who tries the link. Nobody else hears that
+    const told = async (who: Person) => (await app.call(who, 'GET', path(`/${share.id}/entries`))).body.error.details
+    for (const who of [P.editor, P.owner]) expect(await told(who)).toEqual({ chat: { workspaceId: ws, chatId: 'chat-1' } })
+    for (const who of [P.vera, P.viewer, P.admin, P.outsider]) expect(await told(who)).toBeUndefined()
     expect((await app.call(P.editor, 'GET', chatPath(ws))).status).toBe(200)
     await w.t.admin`delete from org_groups where id = ${groupId}`
     await w.t.admin`delete from users where primary_email like ${`reads-%-${run}@many.test`}`

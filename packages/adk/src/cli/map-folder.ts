@@ -1,6 +1,7 @@
 /** The business map of a package in a folder, for the `map` commands. */
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { FILE_KINDS } from '@nexgile/agent-ontology'
 import { valueOfFile } from '@nexgile/agent-spec/files'
 import { joinFiles, MAP_FILE, mapFileText, readMapFile, sameFile, type MapOnDisk } from '../map/state.ts'
 import type { Surroundings } from './command.ts'
@@ -54,8 +55,8 @@ export function nameOf({ files, folder }: MapFolder): string {
   return typeof manifest?.name === 'string' ? manifest.name : basename(folder)
 }
 
-const ENTRY = /^(?:(object|link|number|example|read|rule|action)\/([a-z0-9-]+)|(variant)\/([a-z0-9-]+\.[a-z0-9-]+))$/
-const FILE = /(?:^|\/)ontology\/(object|link|number|example|read|rule|action)s\/([a-z0-9-]+)\.yaml$/
+const ENTRY = new RegExp(`^(?:(${FILE_KINDS.join('|')})/([a-z0-9-]+)|(variant)/([a-z0-9-]+\\.[a-z0-9-]+))$`)
+const FILE = new RegExp(`(?:^|/)ontology/(${FILE_KINDS.join('|')})s/([a-z0-9-]+)\\.yaml$`)
 
 /** `object/invoice`, `variant/refund.austria`, or the path of its file, as the shell completes it. */
 export function entryIn(word: string): string {

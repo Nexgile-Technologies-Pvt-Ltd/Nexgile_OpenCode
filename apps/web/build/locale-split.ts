@@ -88,11 +88,12 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
 /** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the alerts and incidents (AUT-6), the searches (SCN-2) with the checks of public code (SCN-7), the attack tests (SCN-6), and the wikis (WIS-3) of repositories, their pull requests (PRQ-4), the list of all work (CLI-8), a talk with the agent (EVR-4), the databases that a chat can ask (WIS-4) and the answers that people keep (WIS-5), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/attack-tests/AttackTestsPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/talk/TalkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/computers/ComputersPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/shared/SharedChatsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx', '/apps/web/src/cloud/shared/SharePanel.tsx', '/apps/web/src/cloud/shared/ReadingAlong.tsx', '/apps/web/src/cloud/computers/SourceRows.tsx']
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/attack-tests/AttackTestsPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/talk/TalkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/computers/ComputersPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/shared/SharedChatsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx', '/apps/web/src/cloud/shared/SharePanel.tsx', '/apps/web/src/cloud/shared/ReadingAlong.tsx', '/apps/web/src/cloud/computers/SourceRows.tsx', '/apps/web/src/cloud/tunnels/OnYourComputer.tsx']
 /** The company map (#2424): its page, and what other pages open of it, with everything they open (`withMapStrings`). Its texts begin with `companyMap.`. */
 export const MAP_BOUNDARIES: readonly string[] = [
   '/apps/web/src/company-map/MapPage.tsx',
   '/apps/web/src/dev/MapPage.tsx',
+  '/apps/web/src/company-map/ask/AskedInChat.tsx',
 ]
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
@@ -109,6 +110,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/privacy/OrgDataPage.tsx',
   '/apps/web/src/settings/pages/MembersPage.tsx',
   '/apps/web/src/settings/pages/GuestsPage.tsx',
+  '/apps/web/src/groups/GroupsPage.tsx',
   '/apps/web/src/roles/RolesPage.tsx',
   '/apps/web/src/settings/pages/WorkspacesPage.tsx',
   '/apps/web/src/settings/pages/MachinesPage.tsx',
@@ -129,11 +131,13 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/PreviewsPage.tsx',
   '/apps/web/src/settings/pages/PublishedPagesPage.tsx',
   '/apps/web/src/settings/pages/OwnComputersPage.tsx',
+  '/apps/web/src/settings/pages/SshAccessPage.tsx',
   '/apps/web/src/settings/pages/SharedChatsPage.tsx',
   '/apps/web/src/settings/pages/SignInDataPage.tsx',
   '/apps/web/src/rule-sets/RuleSetsPage.tsx',
   '/apps/web/src/rule-sets/WorkspaceRules.tsx',
   '/apps/web/src/settings/pages/MessageRulesPage.tsx',
+  '/apps/web/src/settings/pages/PluginsPage.tsx',
 ]
 /** The keys of the web app: where an area names one, the app's chunk leaves it out unless a module of the app names it too. */
 const AREA_PREFIXES = ['companyMap.', 'specs.', 'studio.', 'web.']

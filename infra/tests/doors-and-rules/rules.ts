@@ -170,6 +170,24 @@ async function ownAccount({ office, who, source }: Ground, way: Way, signedIn: b
   })
 }
 
+/** The plugin that lies in the workspace of the walk. */
+export const PLUGIN = 'kestrel'
+/** Once it is forbidden by its name, and once only the list counts, on which it is not. */
+async function plugins({ office }: Ground, way: Way, isTight: boolean): Promise<void> {
+  const allowed = isTight && way === 'settings' ? 'list' : 'all'
+  const byName = isTight && way === 'pages'
+  if (way === 'settings') {
+    const api = config(office)
+    await api.set('plugin-rules', () => true, { allowed })
+    return api.gone('plugins', ({ value }) => value.name === PLUGIN)
+  }
+  const { revision } = await office.call('GET', '/plugin-rules')
+  await office.call('PATCH', '/plugin-rules', { allowed, expectedVersion: revision })
+  const there = (await office.call('GET', `/plugins?q=${PLUGIN}`)).plugins.find((one: any) => one.name === PLUGIN)
+  if (byName && there?.standing !== 'forbidden') await office.call('POST', '/plugins/forbidden', { name: PLUGIN })
+  else if (!byName && there) await office.call('DELETE', `/plugins/${there.id}?expectedVersion=${there.revision}`)
+}
+
 // ── a place, the membership, the sign-in ───────────────────────────────────
 
 /** The person works in this one workspace, which is somebody else's, and may make none of their own. */
@@ -199,6 +217,7 @@ export const RULES_SET: Partial<Record<RuleId, RuleSetter>> = {
   set: { tighten: (on, way) => strict(on, way, true), loosen: (on, way) => strict(on, way, false) },
   message: { tighten: (on, way) => forbiddenWords(on, way, true), loosen: (on, way) => forbiddenWords(on, way, false) },
   source: { tighten: (on, way) => ownAccount(on, way, false), loosen: (on, way) => ownAccount(on, way, true) },
+  plugin: { tighten: (on, way) => plugins(on, way, true), loosen: (on, way) => plugins(on, way, false) },
   // the last one: with the person go their roles, their budget and their place
   left: { tighten: leaves, loosen: (on) => on.comesBack() },
 }

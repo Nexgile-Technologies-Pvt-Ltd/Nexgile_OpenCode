@@ -59,6 +59,28 @@ describe('the databases in a chat', () => {
     expect(seen).toEqual([{ what: 'list', personId: 'ana' }])
   })
 
+  it('hear for which chat a helper asks, and that its answer goes to a channel (ACR-5)', async () => {
+    const above = chat(['ana'], 'above')
+    const helper = Object.assign(chat(['ana'], 'helper'), { parentSessionId: 'above' })
+    const below = Object.assign(chat(['ana'], 'below'), { parentSessionId: 'helper' })
+    const all = new Map([above, helper, below].map((one) => [one.id, one]))
+    const ask = async (managed: ManagedSession, of: (id: string) => ManagedSession | undefined = (id) => all.get(id)) => {
+      await answerDatabases(host, managed, 'database_ask', { database: 'sales', sql: 'select 1' }, of)
+      const { sessionId, chatId, from } = questions.at(-1)!
+      return { sessionId, chatId, from }
+    }
+    expect(await ask(above)).toEqual({ sessionId: 'above', chatId: undefined, from: undefined })
+    expect(await ask(helper)).toEqual({ sessionId: 'helper', chatId: 'above', from: undefined })
+    expect(await ask(below)).toEqual({ sessionId: 'below', chatId: 'above', from: undefined })
+    // one whose chat is gone stands for itself, and one that names itself does not run for ever
+    expect(await ask(helper, () => undefined)).toEqual({ sessionId: 'helper', chatId: undefined, from: undefined })
+    expect(await ask(Object.assign(chat(['ana'], 'loop'), { parentSessionId: 'loop' }), () => helper)).toMatchObject({ sessionId: 'loop' })
+    // only where it came from outside of the app is said: who else is behind it the platform knows itself
+    above.work = { from: ['person:ben', 'door:slack'] } as never
+    expect(await ask(above)).toEqual({ sessionId: 'above', chatId: undefined, from: ['door:slack'] })
+    expect(await ask(below)).toEqual({ sessionId: 'below', chatId: 'above', from: ['door:slack'] })
+  })
+
   it('are described by a table and by words, and one that is not there is said', async () => {
     expect(await answerDatabases(host, chat(), 'database_describe', { database: ' sales ', table: null, query: 'paid' })).toContain('- sales.orders: 1 columns, about 3 rows')
     sees = { databases: [DATABASE], tables: null, named: [{ ...ORDERS, columns: [{ name: 'id', type: 'int', about: null, shown: 'all' }] }] }

@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'os'
 import { realpath } from 'fs/promises'
 import { getWorkspaceByNameOrId, type Workspace } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import type { PlatformServices } from '../runtime/platform'
 
 /**
@@ -68,7 +69,8 @@ export function getWorkspaceAllowedDirs(workspaceId?: string | null): string[] {
 /**
  * Validates that a file path is within allowed directories to prevent path traversal attacks.
  * Allowed directories: user's home directory, /tmp, and any additional dirs passed by the caller
- * (e.g. workspace root, workspace working directory).
+ * (e.g. workspace root, workspace working directory). In the cloud, what the runner keeps in them for itself or for one
+ * person is not theirs to open (`isClosedInCloud`).
  */
 export async function validateFilePath(
   filePath: string,
@@ -115,7 +117,7 @@ export async function validateFilePath(
     return normalizedReal.startsWith(normalizedDir + sep) || normalizedReal === normalizedDir
   })
 
-  if (!isAllowed) {
+  if (!isAllowed || isClosedInCloud(realFilePath)) {
     throw new Error('Access denied: file path is outside allowed directories')
   }
 

@@ -481,7 +481,7 @@ test('DRD-3: a workbook names its hidden sheets; search shows a row under its he
 
   await searchFor(page, 'France')
   const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
-  await expect(hit('excel-blanks.xlsx')).toContainText('| Row | Country | Limit | Days | Rate |')
+  await expect(hit('excel-blanks.xlsx')).toContainText('Row | Country | Limit | Days | Rate')
   await expect(hit('excel-hidden.xlsx').filter({ hasText: 'Hidden sheet: Rates 2025' })).toHaveCount(1)
   await searchFor(page, 'Oslo')
   await expect(hit('excel-empty-sheet.xlsx')).toContainText('Fees')
@@ -620,8 +620,8 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
 
   await searchFor(page, 'Iceland')
   const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'confluence-export.html' })
-  await expect(hit).toContainText('| Region | Country | Amount | Days |')
-  await expect(hit).toContainText('13,400 ISK | 21 |')
+  await expect(hit).toContainText('Region | Country | Amount | Days')
+  await expect(hit).toContainText('13,400 ISK | 21')
   await searchFor(page, 'Assistant trips approved')
   await expect(noHits(page)).toBeVisible()
 })

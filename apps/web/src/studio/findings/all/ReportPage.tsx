@@ -130,8 +130,8 @@ function Months({ report }: { report: StudioFindingsReport }) {
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
       <h2 id={id} className={SECTION_TITLE}>{t('studio.findings.report.byMonth')}</h2>
-      <div role="region" aria-labelledby={id} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border bg-raised shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent">
-        <table className="w-full border-collapse text-label-sm">
+      <div role="group" aria-labelledby={id} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border bg-raised shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <table aria-labelledby={id} className="w-full border-collapse text-label-sm">
           <thead><tr className="border-b border-border bg-sunken text-secondary"><th scope="col" className="sticky start-0 bg-sunken px-3 py-2 text-start font-medium">{t('studio.findings.report.month')}</th>{COLUMNS.map(([name, words]) => <th key={name} scope="col" className="px-3 py-2 text-end font-medium">{t(words)}</th>)}</tr></thead>
           <tbody>
             {[...report.months].reverse().map((one) => line(one.month, one.month === report.to ? t('studio.findings.report.notOver', { month: formatMonth(one.month) }) : formatMonth(one.month), one))}

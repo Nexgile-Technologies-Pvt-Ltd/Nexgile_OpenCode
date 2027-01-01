@@ -1,9 +1,10 @@
 /** The frame of a page: its heading, the age of what it shows, and what stands there while there is nothing, or no answer. */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Known } from '../state/answers.ts'
 import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from './Button.tsx'
 import { ErrorNotice } from './ErrorNotice.tsx'
+import { Notice } from './Notice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
 import { useHeldVoice } from './Voice.tsx'
@@ -64,8 +65,24 @@ export function Page({ title, of: own, open = null, part, known, above, actions,
         </h1>
         {actions}
       </div>
+      <Unsaid />
       {known ? <KnownPart known={known}>{children}</KnownPart> : children}
     </>
+  )
+}
+
+/** A part of the page did not come, and nothing on the page speaks about it: a card that is away would look as if there was none. */
+function Unsaid() {
+  const { t } = useTexts()
+  const { answers } = useConsole()
+  const error = useSyncExternalStore(answers.watch, answers.unsaid, answers.unsaid)
+  return (
+    error && (
+      <div role="alert" className="mb-4">
+        <Notice kind="bad">{t('shell.error.part')}</Notice>
+        <TryAgain error={error} />
+      </div>
+    )
   )
 }
 
@@ -94,21 +111,21 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
 }
 
 /** Why the Runtime said no, with a way to ask once more after a mistake of its own. Nothing while there is no error. */
-export function Failed({ error, refresh, isPage = false }: Pick<Known<unknown>, 'error'> & { refresh: Shown<unknown>['refresh'] | undefined; isPage?: boolean }) {
+export function Failed({ error, refresh, isPage = false }: Pick<Known<unknown>, 'error'> & { refresh?: Shown<unknown>['refresh'] | undefined; isPage?: boolean }) {
   return (
     error && (
       <>
         <ErrorNotice error={error} isPage={isPage} />
-        {error.status >= 500 && refresh ? <TryAgain error={error} refresh={refresh} /> : null}
+        {error.status >= 500 && <TryAgain error={error} refresh={refresh} />}
       </>
     )
   )
 }
 
 /** After a mistake of the Runtime. The page asks again by itself, but nobody has to wait for that. */
-export function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>['error']>; refresh(): Promise<void> }) {
+export function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>['error']>; refresh?: Shown<unknown>['refresh'] | undefined }) {
   const { t } = useTexts()
-  const { voice } = useConsole()
+  const { answers, voice } = useConsole()
   const [asks, setAsks] = useState(false)
   const now = useRef(error)
   now.current = error
@@ -119,7 +136,7 @@ export function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>
   }, [])
   const ask = async (): Promise<void> => {
     setAsks(true)
-    await refresh()
+    await Promise.all([refresh?.(), answers.askFailed()])
     if (!isThere.current) return
     setAsks(false)
     // the sentence above stays as it is, so nothing would be read out

@@ -53,6 +53,7 @@ import { useFlag } from '../../shell/flags'
 import { useNow } from '../../shell/use-now'
 import { useTaken } from '../../shell/use-taken'
 import { useAnswerOrder } from '../hooks/answer-order'
+import { useLastWords } from '../hooks/last-words'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
@@ -660,6 +661,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [now, setNow] = useNow()
   const read = useRef(0)
   const alive = useRef(true)
+  const { failed } = useLastWords()
   // Run with agent (TST-4.3): the run's latest agent run, read again every few seconds while it runs
   // (not for a guest: it works on a machine of the organisation)
   const agentOn = useFlag('specs.tests_agent', org.orgId) && !seesLess(project)
@@ -830,12 +832,15 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     if (stopping) return
     setStopping(true)
     setAgentProblem(null)
+    failed(null)
     try {
       const next = await client.call('specs.testRuns.agentRunStop', { params: { orgId: org.orgId, runId } })
       if (alive.current) setAgent(next)
     } catch (error) {
+      const found = agentRunProblem(error)
+      failed(found)
       if (!alive.current) return
-      setAgentProblem(agentRunProblem(error))
+      setAgentProblem(found)
       void loadAgent()
     } finally {
       if (alive.current) setStopping(false)
@@ -881,6 +886,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       return
     }
     setBusy(action)
+    failed(null)
     try {
       if (action === 'start') {
         await client.call('specs.testRuns.start', { params: { orgId: org.orgId, runId } })
@@ -892,8 +898,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         saveBlobAs(blob, exportFileName(res.headers.get('content-disposition')))
       }
     } catch (error) {
-      if (!alive.current) return
       const p = testsProblem(error)
+      failed(p.gone ? null : p)
+      if (!alive.current) return
       if (p.gone) setStatus('notFound')
       else setProblem(p)
       if (p.runCompleted) refresh()
@@ -907,14 +914,16 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     setAssignBusy(true)
     setProblem(null)
     setFlash(null)
+    failed(null)
     try {
       const done = await client.call('specs.testRuns.assign', { params: { orgId: org.orgId, runId }, body: { ids: [...selected], testerId } })
       if (!alive.current) return
       setFlash({ kind: 'assigned', count: done.changed })
       setSelected(new Set())
     } catch (error) {
-      if (!alive.current) return
       const p = testsProblem(error, (id) => list.items.find((e) => e.id === id)?.caseKey ?? null)
+      failed(p)
+      if (!alive.current) return
       setProblem(p)
       if (p.missing) setSelected((current) => new Set([...current].filter((id) => !p.missing!.includes(id))))
     } finally {

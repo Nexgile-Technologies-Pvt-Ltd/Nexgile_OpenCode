@@ -185,13 +185,19 @@ export async function caretAtEndOf(page: Page, text: string): Promise<void> {
   }
 }
 
-/** Selects the whole text with the keys for it. Just after it got the focus the editor can put its own selection back, as above (WebKit on a phone): then they are pressed again. */
+/**
+ * Selects the whole text with the keys for it. Just after it got the focus the editor can put its own selection back, as above: then they are pressed
+ * again. Playwright's WebKit with a finger is an iPad for Tiptap (its name says Mac, and it has a touch screen), where Ctrl+A goes to the start of the
+ * line, and no Mac for ProseMirror, which waits for Ctrl and not for Cmd: no keys are left for it. There the editor's own command stands in for Cmd+A.
+ */
 export async function selectWholeText(page: Page): Promise<void> {
   await editorContent(page).focus()
   await expect(async () => {
     await page.keyboard.press('ControlOrMeta+a')
     const [chosen, all] = await editorContent(page).evaluate((element) => {
-      const { doc, selection } = (element as unknown as { editor: { state: { doc: { textContent: string; textBetween(from: number, to: number): string }; selection: { from: number; to: number } } } }).editor.state
+      const { editor } = element as unknown as { editor: { commands: { selectAll(): boolean }; state: { doc: { textContent: string; textBetween(from: number, to: number): string }; selection: { from: number; to: number } } } }
+      if (navigator.userAgent.includes('Mac') && !/^(Mac|iP)/.test(navigator.platform) && 'ontouchend' in document) editor.commands.selectAll()
+      const { doc, selection } = editor.state
       return [doc.textBetween(selection.from, selection.to), doc.textContent]
     })
     expect(chosen).toBe(all)

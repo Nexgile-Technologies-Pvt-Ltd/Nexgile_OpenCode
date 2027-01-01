@@ -8,7 +8,7 @@
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
 import { isNever, rightsOf } from '../meanings/index.ts'
-import { commonField, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
+import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { hint } from './names.ts'
@@ -78,7 +78,8 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
   const lead = parts.find(([name]) => name === leadingPart(thing))
   if (lead === undefined) return
   for (const [name, part, object] of parts) {
-    if (name === lead[0]) continue
+    // a match finds its partners without a common key
+    if (name === lead[0] || part.match !== undefined) continue
     const why = notAlike(keyOf(lead[1], lead[2]), keyOf(part, object))
     if (why === null) continue
     add({
@@ -120,9 +121,9 @@ const given = (zeros: 'none' | number): string => `"${keyMaker({ zeros })(SAMPLE
 function notAlike(first: ReadKey | null, second: ReadKey | null): { what: string; first: string; second: string; at: ProblemPath } | null {
   if (first === null || second === null) return null
   if (first.pieces.length !== second.pieces.length) {
-    // a text can hold what the other one puts together, and a number cannot
+    // a text can hold what the other one puts together, and a number cannot: no digit stands between two fields
     const [one, several] = first.pieces.length < second.pieces.length ? [first, second] : [second, first]
-    if (one.pieces.length !== 1 || !sureOf(one.pieces[0]!).digits || /^\d*$/.test(several.join)) return null
+    if (one.pieces.length !== 1 || !sureOf(one.pieces[0]!).digits) return null
     const [single, joined] = ['only digits are left', `${several.pieces.length} fields are put together with "${several.join}"`]
     return { what: 'key', first: one === first ? single : joined, second: one === first ? joined : single, at: one === first ? [...second.at, 'join'] : [...one.at, 'key'] }
   }
@@ -141,11 +142,12 @@ function notAlike(first: ReadKey | null, second: ReadKey | null): { what: string
 function checkShared(known: Known, thing: MapThing, add: Add): void {
   const file = filePath('things', thing.id)
   const parts = partsOf(known, thing)
-  const keys = new Set(parts.flatMap(([, part]) => keyFields(part).map((own) => commonField(part, own))))
+  const keys = new Set(parts.flatMap(([, part]) => keyFields(part).map(commonNames(part))))
   const shared = new Map<string, { name: string; part: ThingPart; field: ObjectField }[]>()
   for (const [name, part, object] of parts) {
+    const nameOf = commonNames(part)
     for (const [own, field] of Object.entries(object.fields)) {
-      const common = commonField(part, own)
+      const common = nameOf(own)
       // what nobody may see makes no two values in an answer
       if (common === undefined || field.agents_may === 'never') continue
       shared.set(common, [...(shared.get(common) ?? []), { name, part, field }])
@@ -190,9 +192,23 @@ const kindOf = (field: ObjectField): string => {
   return kind === 'whole' || kind === 'decimal' || kind === 'money' ? 'number' : kind === 'time' ? 'date' : kind
 }
 
+const MOST_HINTS = 200
+
 /** A link to a thing: the fields of the object have to become its common key. */
 function checkThingLinks(known: Known, add: Add): void {
   const { pkg } = known
+  // a thing can have some thousand fields, and a thousand links go to it
+  const fieldsOf = new Map<string, Set<string>>()
+  const namesIn = (thing: MapThing): Set<string> => {
+    const before = fieldsOf.get(thing.id)
+    if (before !== undefined) return before
+    const names = new Set(partsOf(known, thing).flatMap(([, part, { fields }]) => { const nameOf = commonNames(part); return Object.keys(fields).flatMap((name) => nameOf(name) ?? []) }))
+    fieldsOf.set(thing.id, names)
+    return names
+  }
+  let hints = 0
+  /** Looking for a name that is nearly the same takes time with thousands of them, and nobody reads the thousandth one. */
+  const nearly = (name: string, names: ReadonlySet<string>): string => (++hints > MOST_HINTS ? '' : hint(name, [...names]))
   const thingOf = ({ thing }: LinkEnd): MapThing | undefined => (thing !== undefined && Object.hasOwn(pkg.things, thing) ? pkg.things[thing] : undefined)
   for (const link of Object.values(pkg.links)) {
     const file = filePath('links', link.id)
@@ -201,12 +217,12 @@ function checkThingLinks(known: Known, add: Add): void {
       const own = thingOf(end)
       const object = end.object !== undefined && Object.hasOwn(pkg.objects, end.object) ? pkg.objects[end.object] : undefined
       if (own !== undefined && end.fields !== undefined) {
-        const names = [...new Set(partsOf(known, own).flatMap(([, part, one]) => Object.keys(one.fields).flatMap((name) => commonField(part, name) ?? [])))]
+        const names = namesIn(own)
         end.fields.forEach((name, index) => {
-          if (names.length === 0 || names.includes(name)) return
+          if (names.size === 0 || names.has(name)) return
           add({
             code: 'UNKNOWN_OBJECT_FIELD', file, path: [side, 'fields', index],
-            message: `No part of the thing "${own.id}" has a field "${name}".${hint(name, names)}`,
+            message: `No part of the thing "${own.id}" has a field "${name}".${nearly(name, names)}`,
             fix: `Write a field of the thing ${HERE}, or say under "fields" of one of its parts in ${filePath('things', own.id)} how it is called there.`,
           })
         })

@@ -307,6 +307,13 @@ describe('a person', () => {
     expect(now().hasNetwork).toBe(true)
     await w.phones.act('phone-1', { do: 'language', language: 'de-DE' }, mia)
     expect(now().language).toBe('de-DE')
+    // Android speaks it after its services started again, and only then is the phone free again
+    const device = w.running.get(0)!
+    expect([device.language, device.isRestarting]).toEqual(['de-DE', false])
+    // the one it has already costs no start
+    const began = device.asRoot.length
+    await w.phones.act('phone-1', { do: 'language', language: 'de-DE' }, mia)
+    expect(device.asRoot.length).toBe(began)
     await w.phones.act('phone-1', { do: 'place', latitude: -33.86, longitude: 151.2 }, mia)
     expect(w.running.get(0)!.placeNow).toEqual({ latitude: -33.86, longitude: 151.2 })
     const frames: { width: number; height: number }[] = []
