@@ -21,12 +21,14 @@ import { RunnerTunnels, tunnelTokenVerifier } from '../../cloud-runner/src/tunne
 import type { Entered, PersonShells } from '../../cloud-runner/src/tunnels/shells.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
+import { worksHere } from '../src/cowork/access.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { refreshTokens, revokeToken } from '../src/modules/oauth/store.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { Tunnels, TUNNELS_FLAG } from '../src/modules/tunnels/index.ts'
+import { forgetVisits } from '../src/modules/tunnels/store.ts'
 import type { LinesDeps } from '../src/modules/tunnels/line.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
@@ -76,6 +78,8 @@ const there = {
   lines: 0,
   overs: [] as boolean[],
   sockets: new Set<Duplex>(),
+  /** Before the shell of somebody is there. */
+  onSsh: null as (() => Promise<void>) | null,
 }
 const servers: net.Server[] = []
 
@@ -226,6 +230,7 @@ beforeAll(async () => {
   const shells = {
     ssh: async ({ holder, person, host }, key) => {
       there.ssh.push({ holder, person, host, key })
+      await there.onSsh?.()
       return entered(sshAt, { hostKey: HOST_KEY, user: 'nexgile' })
     },
     port: async ({ holder }, port) => {
@@ -469,6 +474,74 @@ describe('the rule of the organisation', () => {
     expect((await asks(await signedIn(P.owner), { kind: 'port', port: 5432 })).body).toMatchObject({ error: { code: 'forbidden', details: { reason: 'rules' } } })
     await rules({ isOn: true, ownKeys: false })
     expect((await audits('workspace.tunnel_rules_changed')).slice(-2).map(({ details, actor_id }) => [details, actor_id])).toEqual([[{ is_on: false, takes_own: false }, P.admin.userId], [{ is_on: true, takes_own: false }, P.admin.userId]])
+  })
+})
+
+describe('whoever is there', () => {
+  const HOUR = 3_600_000
+  const visits = async (at: string) => (await w.t.admin`select user_id as id, last_at as at from tunnel_visits where org_id = ${A.id} and workspace_id = ${at}`) as Array<{ id: string; at: Date }>
+  const isThere = (at: string, person: Person) => w.t.db.withOrg(A.id, (tx) => worksHere(tx, at, person.userId, new Date(w.clock.now)))
+
+  test('counts as somebody who works there, from before the runner hears of them until a day after the line: then it gets what is theirs', async () => {
+    const desk = await workspace('Desk Demo')
+    await gives(desk, P.helper, 'editor')
+    expect([await isThere(desk, P.helper), await visits(desk)]).toEqual([false, []])
+
+    // a runner asks for what is theirs while the line still opens
+    const atCall: boolean[] = []
+    there.onSsh = async () => { atCall.push(await isThere(desk, P.helper)) }
+    const it = await carried(await signedIn(P.helper), SSH, { at: desk })
+    there.onSsh = null
+    expect(atCall).toEqual([true])
+    const [first] = await visits(desk)
+    expect(first).toEqual({ id: P.helper.userId, at: new Date(w.clock.now) })
+
+    // a line that is open for longer than a day is written down again, and not with each look at it
+    w.clock.now += HOUR / 2
+    await Bun.sleep(400)
+    expect((await visits(desk))[0]!.at).toEqual(first!.at)
+    w.clock.now += HOUR
+    await until(async () => (await visits(desk))[0]!.at.getTime() === w.clock.now)
+    it.end()
+    await it.ended
+    w.clock.now += 24 * HOUR - 1
+    expect(await isThere(desk, P.helper)).toBe(true)
+    w.clock.now += 1
+    expect(await isThere(desk, P.helper)).toBe(false)
+
+    // the list of the workspace comes first
+    await w.t.admin`update tunnel_visits set last_at = ${new Date(w.clock.now)} where workspace_id = ${desk}`
+    expect(await isThere(desk, P.helper)).toBe(true)
+    await copies[0]!.app.call(P.owner, 'DELETE', `/api/v1/orgs/${A.id}/workspaces/${desk}/access/${P.helper.userId}`)
+    expect(await isThere(desk, P.helper)).toBe(false)
+  })
+
+  test('at a port counts too; a token of the organisation is nobody, and not whoever made it; whoever is refused was not there', async () => {
+    const desk = await workspace('Port Demo')
+    await gives(desk, P.editor, 'editor')
+    await gives(desk, P.viewer, 'viewer')
+    const service = await mintToken(w, A.id, P.owner, ['workspaces:write'], { service: 'editor' })
+    const build = await carried(service, SSH, { at: desk })
+    expect(there.ssh.at(-1)).toMatchObject({ holder: service.id, person: null })
+    expect((await asks(await signedIn(P.viewer), SSH, { at: desk })).status).toBe(403)
+    expect(await visits(desk)).toEqual([])
+    build.end()
+    await build.ended
+    const { ticket } = await ticketFor(await signedIn(P.editor), { kind: 'port', port: 5432 }, desk)
+    expect(await line(ticket)).toMatchObject({ about: { what: 'postgres' } })
+    expect((await visits(desk)).map(({ id }) => id)).toEqual([P.editor.userId])
+  })
+
+  test('is forgotten after two days, and with the workspace', async () => {
+    const [old, late] = [await workspace('Old Demo'), await workspace('Late Demo')]
+    const now = w.clock.now
+    for (const [at, hours] of [[old, 48.1], [late, 47.9]] as const) {
+      await w.t.admin`insert into tunnel_visits (org_id, workspace_id, user_id, last_at) values (${A.id}, ${at}, ${P.helper.userId}, ${new Date(now - hours * HOUR)})`
+    }
+    expect(await forgetVisits(w.t.db, new Date(now), 1)).toBeGreaterThanOrEqual(1)
+    expect([await visits(old), (await visits(late)).length]).toEqual([[], 1])
+    await w.t.admin`delete from workspaces where id = ${late}`
+    expect(await visits(late)).toEqual([])
   })
 })
 

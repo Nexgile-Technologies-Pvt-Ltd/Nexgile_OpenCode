@@ -2743,6 +2743,8 @@ The base tables:
   workspaces with SSH from their own computers, and with keys of their own. Expand only: a new table.
 - `0788_company_map_places_group.sql` (GRF-1, [the company map as a graph](company-map-graph.md)) adds `within` to `company_map_places`, the group in which a box stands at its place, and
   to its key: a box that comes into another group finds a new place there. No release before this one reads or writes the table.
+- `0789_tunnel_visits.sql` (CLI-4 and CTL-8, [SSH into a workspace](ssh.md), [own secrets](personal-secrets.md)) adds `tunnel_visits` on the tenant convention with `guest_limit`:
+  when a person was last in a workspace from their own computer, so that its runner gets what is theirs as after a visit with the browser. Gone after two days. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

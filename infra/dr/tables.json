@@ -1099,6 +1099,9 @@
   "tunnel_rules": {
     "optional": true
   },
+  "tunnel_visits": {
+    "optional": true
+  },
   "shared_chat_entries": {
     "optional": true
   },

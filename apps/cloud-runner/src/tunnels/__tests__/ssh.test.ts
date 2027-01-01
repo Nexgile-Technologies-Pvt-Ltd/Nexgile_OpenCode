@@ -13,7 +13,9 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { SSH_DOOR_PORT } from '@nexgile/platform-client/internal'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox/backends'
+import { SANDBOX_BASH_ENV_ENV } from '@nexgile/shared/sandbox/settings'
 import { createSandboxLauncher, type SandboxLauncher } from '../../sandbox-launcher.ts'
+import { COMMANDS_BASH_ENV } from '../../tool-folders.ts'
 import { PersonShells, type Entered, type ShellLine } from '../shells.ts'
 
 const backend = process.platform === 'linux' ? await detectSandboxBackend('linux') : { kind: null }
@@ -78,6 +80,7 @@ describe.skipIf(!isThere)('a person with SSH', () => {
 
   beforeAll(async () => {
     process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    process.env[SANDBOX_BASH_ENV_ENV] = COMMANDS_BASH_ENV
     root = mkdtempSync('/var/tmp/cli4-')
     const data = join(root, 'data')
     paths = { dataDir: data, configDir: join(data, 'config'), homeDir: join(data, 'home'), workspaceRoot: join(data, 'workspace'), gitCredentialSocket: join(root, 'git.sock'), tokenFiles: [] }
@@ -131,6 +134,17 @@ s.on('error', () => process.exit(1)); s.on('end', () => setTimeout(() => process
     expect(ran.out).toMatch(/\/dev\/pts\/\d+/)
     expect(ran.out).toContain('xterm-256color 42')
     expect(readFileSync(join(paths.dataDir, '.nexgile-ssh', 'people', EDDIE.holder, 'own', 'bash_history'), 'utf8')).toContain('tty; echo')
+  }, 60_000)
+
+  it('starts a command as the commands of the workspace start: with its tools on the PATH, and then with the person\'s own ~/.bashrc', async () => {
+    writeFileSync(join(paths.homeDir, '.bashrc'), 'export FROM_BASHRC="after $PIP_BREAK_SYSTEM_PACKAGES"\n')
+    const tells = 'echo "$PATH"; echo "$FROM_BASHRC"; bash -c \'echo "$PATH"\''
+    const [own, from, inner] = (await ssh(tells)).out.trim().split('\n')
+    expect(own!.split(':')).toContain(join(paths.homeDir, '.local/bin'))
+    expect(from).toBe('after 1')
+    expect(inner).toBe(own!)
+    expect((await ssh(`bash -lc 'echo "$PATH"'`)).out.split(':')).toContain(join(paths.homeDir, '.local/bin'))
+    rmSync(join(paths.homeDir, '.bashrc'))
   }, 60_000)
 
   it('copies files both ways with scp, sftp and rsync', async () => {

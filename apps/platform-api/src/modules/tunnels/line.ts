@@ -38,6 +38,8 @@ const ASK_AGAIN_MS = 1_000
 const PING_MS = 30_000
 const WAKE_POLL_MS = 500
 const SAY_WAKING_MS = 2_000
+/** A line can be open for days, and whoever is there counts as being there (`TunnelService.visits`). */
+const VISIT_AGAIN_MS = 3_600_000
 /** One window that is under way, one that the other side has said it took while it still waits here, and room for what is small. */
 const MOST_WAITING = 2 * TUNNEL_LINE.windowBytes + 1024 * 1024
 
@@ -61,6 +63,8 @@ interface Door {
   ticket: Ticket | null
   runner: WebSocket | null
   began: number
+  /** When it was last written down that the person is there. */
+  visitAt: number
   up: number
   down: number
   requestId: string
@@ -94,7 +98,7 @@ export class TunnelLines {
       if (request.headers.has('origin')) return no(403, 'forbidden', 'This address is for the nexgile program, not for pages.')
       if (this.isClosed || this.strangers >= STRANGERS || !(await this.o.mayKnock(clientIp, PER_ADDRESS_MINUTE))) return no(429, 'rate_limited', 'Too many connections at this moment.', { 'Retry-After': '10' })
       const from = fromRequest(request, clientIp, this.o.config.trustProxyHops)
-      return { data: { door: { stage: 'waits', timer: null, from, ticket: null, runner: null, began: performance.now(), up: 0, down: 0, requestId, why: null } } }
+      return { data: { door: { stage: 'waits', timer: null, from, ticket: null, runner: null, began: performance.now(), visitAt: 0, up: 0, down: 0, requestId, why: null } } }
     },
     handlers: {
       open: (ws) => {
@@ -172,6 +176,9 @@ export class TunnelLines {
         if ('no' in may) return this.refuse(ws, may.no)
         askedAt = performance.now()
       }
+      // before the runner hears of them: it asks for what is theirs at once
+      if (!door.visitAt) await this.visits([ws], ticket, may)
+      if (!isHere()) return
       const came = await this.dial(ws, ticket, may, running, look === true)
       if (!isHere()) return
       if (came === 'open') break
@@ -340,11 +347,17 @@ export class TunnelLines {
       try {
         const may = await this.o.service.may(ticket!, from)
         if ('no' in may) for (const ws of lines) this.refuse(ws, may.no)
+        else if (this.o.now() - Math.max(...lines.map((ws) => ws.data.door.visitAt)) > VISIT_AGAIN_MS) await this.visits(lines, ticket!, may)
       } catch (err) {
         // the database is away for a moment: the lines stay
         this.o.logger.warn('The lines into a workspace could not be looked at', { event: 'tunnels.look_failed', ...about(ticket!), error_message: err instanceof Error ? err.message.slice(0, 300) : String(err) })
       }
     }))
+  }
+
+  private async visits(lines: readonly Socket[], ticket: Ticket, { person }: Allowed): Promise<void> {
+    if (person !== null) await this.o.service.visits(ticket, person)
+    for (const ws of lines) ws.data.door.visitAt = this.o.now()
   }
 
   /** This copy stops: the programs connect to another one. */

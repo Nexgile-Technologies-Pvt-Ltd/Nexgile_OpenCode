@@ -934,6 +934,7 @@ describe('bun run db:migrate', () => {
       'tracker_sync',
       'tracker_writers',
       'tunnel_rules',
+      'tunnel_visits',
       'uncovered_code',
       'unused_code_kept',
       'unused_code_looks',

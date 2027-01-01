@@ -45,7 +45,7 @@ The platform decides at each question, from its own database, and a workspace ge
 
 - is on the list of people of the workspace, with a role with which they work there (somebody who looks on gets nothing),
 - is a member of the organisation and can sign in,
-- owns the workspace, or was there in the last 24 hours.
+- owns the workspace, or was there in the last 24 hours: with the browser, the app, or [SSH from their own computer](ssh.md).
 
 Every workspace hears with its next word to the platform, every 30 seconds, that something is different, and asks again. So an ended secret, a changed value, a
 person who left and a choice of the organisation count within a minute for each command that starts from then on. **A program that runs already keeps what it began with**:

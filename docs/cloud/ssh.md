@@ -114,6 +114,7 @@ Under **Settings, SSH access**:
 
 The [audit log](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/audit-log.md) has an entry for each SSH connection and each port that was forwarded (`workspace.tunnel_opened`): who, which workspace, which port, and whether with a key of their own.
 What they typed is not written down. `workspace.tunnel_rules_changed` says who changed these settings. A refused try is there as `authz.denied`.
+When somebody was last in a workspace this way is kept for two days: for 24 hours after it the workspace gets what is theirs, as after a visit with the browser.
 
 People can copy files to their computer this way, as they can with Git and the app. Where that is not wanted, switch it off.
 

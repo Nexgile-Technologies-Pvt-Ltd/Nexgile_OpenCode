@@ -23,7 +23,7 @@ import { type CameFrom, comesFrom } from '../address-lists/came-from.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { placeFor } from '../runners/access.ts'
 import { getWorkspace, type WorkspaceRow } from '../runners/store.ts'
-import { lockRules, readRules, type SignIn, wantedState, whoIsIt, writeRules } from './store.ts'
+import { lockRules, noteVisit, readRules, type SignIn, wantedState, whoIsIt, writeRules } from './store.ts'
 
 export const TUNNELS_FLAG = 'cloud.tunnels'
 
@@ -161,6 +161,11 @@ export class TunnelService {
       const isService = principal.kind === 'api_token' && principal.tokenKind === 'service'
       return { holder: isService ? principal.tokenId : userId, person: isService ? null : userId, host: tunnelHost(ws.name), name: ws.name }
     }, { name: 'tunnels.may' })
+  }
+
+  /** They come in now, or are still there. */
+  async visits({ org, ws }: Pick<Ticket, 'org' | 'ws'>, person: string): Promise<void> {
+    await this.deps.db.withOrg(org, (tx) => noteVisit(tx, ws, person, new Date(this.deps.now())), { name: 'tunnels.visit' })
   }
 
   // ---- the rule ----

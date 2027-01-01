@@ -1,4 +1,7 @@
-/** The rule of an organisation about SSH into its workspaces (CLI-4, migration 0786_tunnel_rules.sql), and whether a sign-in still holds. */
+/**
+ * The rule of an organisation about SSH into its workspaces (CLI-4, migration 0786_tunnel_rules.sql), who was there (0789_tunnel_visits.sql), and whether a sign-in
+ * still holds.
+ */
 import type { Db, OrgTx } from '@nexgile/db'
 import { TUNNEL_RULES, type TunnelRules } from '@nexgile/platform-client'
 import { ownRolesOn } from '../../authz/own-roles.ts'
@@ -21,6 +24,30 @@ export async function writeRules(tx: OrgTx, { isOn, ownKeys }: TunnelRules, by: 
   await tx.named('tunnels.rules_save')`
     insert into tunnel_rules (org_id, is_on, own_keys, updated_at, updated_by) values (${tx.orgId}, ${isOn}, ${ownKeys}, ${at}, ${by})
     on conflict (org_id) do update set is_on = excluded.is_on, own_keys = excluded.own_keys, revision = tunnel_rules.revision + 1, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+}
+
+/**
+ * A person has a line into a workspace: what its runner asks for in their name is answered from now on (`worksHere`), as for somebody who came with the browser.
+ */
+export async function noteVisit(tx: OrgTx, workspaceId: string, userId: string, at: Date): Promise<void> {
+  await tx.named('tunnels.visit')`
+    insert into tunnel_visits (org_id, workspace_id, user_id, last_at)
+    select m.org_id, ${workspaceId}, m.user_id, ${at} from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId}
+    on conflict (org_id, workspace_id, user_id) do update set last_at = greatest(tunnel_visits.last_at, excluded.last_at)`
+}
+
+/** Nobody asks for a visit of more than a day ago. */
+const VISIT_DAYS = 2
+
+/** The daily clean-up (system task `retention.sweep`): visits of more than {@link VISIT_DAYS} days ago, over all organisations. */
+export async function forgetVisits(db: Db, now: Date, batchRows = 5_000): Promise<number> {
+  const before = new Date(now.getTime() - VISIT_DAYS * 86_400_000)
+  for (let deleted = 0; ;) {
+    const rows = await db.system('retention.sweep', (tx) => tx.named('tunnels.forget_visits')`
+      delete from tunnel_visits where (org_id, workspace_id, user_id) in (select org_id, workspace_id, user_id from tunnel_visits where last_at < ${before} limit ${batchRows}) returning 1`, { name: 'tunnels.forget_visits' })
+    deleted += rows.length
+    if (rows.length < batchRows) return deleted
+  }
 }
 
 /** What somebody wants of the workspace. `running`: it runs, or starts, also again after its container died. */
