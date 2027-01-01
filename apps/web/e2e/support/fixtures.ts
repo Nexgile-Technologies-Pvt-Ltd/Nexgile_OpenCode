@@ -50,7 +50,7 @@ import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
-import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
+import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
 import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
@@ -525,6 +525,7 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
  * by itself now and then, and such an answer that was on its way when the page closed failed a test that had passed.
  */
 export async function pageEnds(page: Page): Promise<void> {
+  if (process.env.NEXGILE_E2E_CONTRAST_THEME || process.env.NEXGILE_E2E_PALE_PARTS) isOnlyLookedAt(page)
   await looksAtEnd([page], base.info().title)
   await page.goto('about:blank').catch(() => {})
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})

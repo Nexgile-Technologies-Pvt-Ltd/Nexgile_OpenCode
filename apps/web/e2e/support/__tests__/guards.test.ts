@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, NIGHTLY_GITHUB_ORIGINS, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
+import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
 import { stackFromEnv } from '../stack.ts'
 
 const message = (type: string, text: string, url?: string) => ({ type: () => type, text: () => text, location: () => ({ url }) })
@@ -17,6 +17,18 @@ function page(): EventEmitter & { on: any } {
 }
 
 describe('ConsoleGuard', () => {
+  it('a page that is only looked at after its test may be refused what the test deleted, and its own errors count', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const refused = message('error', 'Failed to load resource: the server responded with a status of 404 (Not Found)', 'http://localhost:5180/api/v1/orgs/o/spec-projects/p/specs')
+    p.emit('console', refused)
+    isOnlyLookedAt(p)
+    p.emit('console', refused)
+    p.emit('console', message('error', 'the page is broken'))
+    p.emit('pageerror', new Error('so is this'))
+    expect(guard.problems().map(({ text }) => text)).toEqual([refused.text(), 'the page is broken', 'so is this'])
+  })
+
   it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {
     const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
     const at = (orgId: string, rest = '/flags') => `http://localhost:5180/api/v1/orgs/${orgId}${rest}`

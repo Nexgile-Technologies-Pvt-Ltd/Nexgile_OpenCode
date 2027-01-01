@@ -284,6 +284,13 @@ export interface ConsoleProblem {
   where?: string
 }
 
+const looked = new WeakSet<object>()
+/**
+ * From here on no guard notes an answer that this page is refused: its test has ended, and a program looks at it (`looksAtEnd`). Meanwhile the
+ * page goes on asking, for half a minute and more, also for what the test has just deleted. An error of its own is noted as before.
+ */
+export const isOnlyLookedAt = (page: object): void => void looked.add(page)
+
 export class ConsoleGuard {
   private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => a.where === undefined).map(a => a.pattern)
   /** Default notes that are allowed only about one address, or about none: text and address must both match. */
@@ -300,7 +307,7 @@ export class ConsoleGuard {
 
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
-      if (message.type() !== 'error') return
+      if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })

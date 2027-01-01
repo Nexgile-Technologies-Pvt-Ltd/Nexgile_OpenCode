@@ -57,6 +57,8 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     const cell = (value: string) => `<input style="border-color: transparent" aria-label="Labels" data-cell-edit="labels" value="${value}">`
     expect(await found(cell('checkout'))).toEqual([])
     expect(await found(cell(''))).toEqual(['the edge of a field is too pale (1.0 on #ffffff): input "Labels" (.)'])
+    // the browser writes how a day is typed
+    expect(await found('<input type="date" style="border-color: transparent" aria-label="Due date" data-cell-edit="dueDate">')).toEqual([])
   })
 
   test('a box to tick that is a sign has the edge of that sign, also while the mouse makes its ground darker', async () => {

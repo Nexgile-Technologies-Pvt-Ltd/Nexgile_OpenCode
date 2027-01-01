@@ -248,6 +248,9 @@ test.describe('the page bar on the settings of a project', () => {
     await expect(question).toHaveCount(0)
     await expect(dots(page)).toBeFocused()
 
+    // the Viewer's page is still open: it hears that the project went, asks once more, and says so
+    team.people[VIEWER]!.consoleGuard.allow(new RegExp(`/spec-projects/(by-key/${project.key}$|${project.id}/)`))
+
     // Every answer takes three seconds, and the person presses twice: archived once
     let sent = 0
     await page.route(`**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}`, async (route) => {
@@ -263,6 +266,7 @@ test.describe('the page bar on the settings of a project', () => {
     await expect(question).toContainText(en('specs.project.archive.archiving'))
     await expect(page).toHaveURL(new RegExp(`${specsPaths.home(team.orgSlug)}$`), { timeout: 15_000 })
     expect(sent).toBe(1)
+    await expect(viewer.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 20_000 })
   })
 
   test('the answer about switches fails: the bar is there; late: a waiting state first', async ({ page, browser, consoleGuard, specsTeam }) => {
