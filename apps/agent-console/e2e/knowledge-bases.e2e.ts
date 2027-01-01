@@ -243,7 +243,7 @@ test('the list of five hundred finds one by its name, its owner and its state, a
   await dialog(page).getByLabel('Name', { exact: true }).fill('One too many')
   await dialog(page).getByLabel('Owner', { exact: true }).selectOption('administrator')
   await dialog(page).getByRole('button', { name: 'Make it' }).click()
-  await expect(dialog(page)).toContainText('This area has as many knowledge bases as it can have.')
+  await expect(dialog(page)).toContainText('This area has 500 knowledge bases, and no more fit.')
 })
 
 test('a name with a sign that nobody sees: the window says that it does not fit, and what was written stays (#2215)', async ({ page, context, bench }) => {

@@ -594,6 +594,8 @@ export async function getRunView(tx: AreaTx, id: string, personId: string): Prom
 
 /** Keeps a new view. `name_taken`: this person has one of this name. `too_many`: they have `MOST_VIEWS`. */
 export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
+  // one after the other, so that two pages of a person do not go over the most together
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`run_views ${tx.area} ${view.personId}`}, 0))`
   const [{ n }] = (await sqlOf(tx)<{ n: number }>`select count(*)::int as n from run_views where area_id = ${tx.area} and person_id = ${view.personId}`) as [{ n: number }]
   if (n >= MOST_VIEWS) return 'too_many'
   const rows = await sqlOf(tx)`

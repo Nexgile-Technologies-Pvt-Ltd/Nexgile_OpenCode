@@ -138,6 +138,11 @@ export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors'
 /** No package writes into a new one, and it is in no group, unless somebody says so. */
 export type NewBaseSettings = Omit<BaseSettings, 'writers' | 'labels' | 'examples' | 'reading'> & Partial<Pick<BaseSettings, 'writers' | 'labels' | 'examples' | 'reading'>>
 
+/** One after the other adds, so that nobody passes the most that an area may have. */
+export async function lockBases(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`knowledge_bases ${tx.area}`}, 0))`
+}
+
 /** False: there is one with this name. */
 export async function addBase(tx: AreaTx, base: NewBaseSettings & { id: string; madeBy: MadeBy; /** Null: it is searched as a base was before there were any. */ settings: SearchSettings | null }, at: Date): Promise<boolean> {
   const sql = sqlOf(tx)

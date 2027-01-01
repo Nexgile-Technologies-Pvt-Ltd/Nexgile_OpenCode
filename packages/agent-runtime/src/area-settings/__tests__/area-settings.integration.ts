@@ -319,6 +319,32 @@ describe('the desk', () => {
     expect(await t.store.inArea('finance', (tx) => listSettingChanges(tx, {}))).toHaveLength(1)
   })
 
+  test('two changes at the same moment that are right alone and not together: one of them, on one copy of the program and on two', async () => {
+    for (let round = 0; round < 5; round++) {
+      await sql`truncate area_setting_proposals, area_settings`
+      await sql`update areas set settings_number = 0`
+      const program = await start({ finance: { doors: { side: 'garden' } } })
+      const other = round % 2 === 0 ? program : await start({ finance: { doors: { side: 'garden' } } })
+      // the wall and the door may not be the same
+      const same = await Promise.all([change(program, 'colours.wall', 'red'), change(other, 'colours.door', 'red', null, 'bo')])
+      expect(same.map(codeOf).toSorted()).toEqual(['changed', 'not_usable'])
+      expect(same.find(({ kind }) => kind === 'refused')).toMatchObject({ problems: [{ message: expect.stringContaining('makes the wall and the door the same') }] })
+      const [{ name }] = (await sql`select name from area_settings`) as [{ name: string }]
+      // one takes away what the other begins to name, and what was asked for together is looked at together
+      await write(program, 'doors.back', 'yard')
+      await Promise.all([program.live.look(), other.live.look()])
+      const gone = await Promise.all([
+        program.desk.goBack('finance', { name: 'doors.back', to: 0, replaces: 2, by: 'ada', reason: 'no door' }),
+        other.desk.changeTogether('finance', [{ name: 'colours.roof', value: 'blue', replaces: null }, { name: 'colours.window', value: 'as back', replaces: null }], { by: 'bo', reason: 'why not' }),
+      ])
+      await Promise.all([program.live.look(), other.live.look()])
+      // whoever was first has it. A door that goes leaves what names it without a value, as always, and nobody names one that is gone already
+      const isFirst = codeOf(gone[0]) === 'changed' && gone[1][0]!.answer.kind === 'refused'
+      expect(gone[1].map(({ name: what, answer }) => [what, codeOf(answer)])).toEqual(isFirst ? [['colours.window', 'not_usable']] : [['colours.roof', 'changed'], ['colours.window', 'changed']])
+      expect(Object.keys(other.live.of('finance', 'colours')).toSorted()).toEqual([name.split('.')[1]!, ...(isFirst ? [] : ['roof'])].toSorted())
+    }
+  })
+
   test('the same request ten times at the same moment is one change with one line in the record', async () => {
     const program = await start()
     const before = (await events()).length
