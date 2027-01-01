@@ -25,6 +25,9 @@ const LINGERS_MS = 1_500
 /** A command without a sign that an editor may take for Markdown, short enough to be read at once */
 const PLAIN = /^[\p{L}\p{N} ./:=@,+-]{1,80}$/u
 
+/** Editors may sort the fields of a form by these names (Zed does): the own words stay beside their question, and the tenth question comes after the second. */
+const fieldOf = (question: number, part: 'answer' | 'words'): string => `q${String(question + 1).padStart(2, '0')}_${part}`
+
 export interface AsksPlace {
   talk: Talk
   peer: Peer
@@ -250,11 +253,11 @@ export class Asks {
       const options = one.options.map((option) => ({ const: option.label, title: clean(option.label), ...(option.description ? { description: clean(option.description) } : {}) }))
       const standard = one.options.some((option) => option.label === one.default) ? one.default : undefined
       if (options.length) {
-        properties[`answer_${i + 1}`] = one.multiple
+        properties[fieldOf(i, 'answer')] = one.multiple
           ? { type: 'array', title, description: clean(one.question), items: { anyOf: options }, ...(standard ? { default: [standard] } : {}) }
           : { type: 'string', title, description: clean(one.question), oneOf: options, ...(standard ? { default: standard } : {}) }
       }
-      properties[`words_${i + 1}`] = { type: 'string', title: options.length ? `${title}: something else` : title, ...(options.length ? {} : { description: clean(one.question) }) }
+      properties[fieldOf(i, 'words')] = { type: 'string', title: options.length ? `${title}: something else` : title, ...(options.length ? {} : { description: clean(one.question) }) }
     })
     const result = await this.place.peer.request<ElicitationAnswer | null>('elicitation/create', {
       sessionId: this.place.sessionId, mode: 'form',
@@ -263,11 +266,12 @@ export class Asks {
     }, signal)
     const content = result?.action === 'accept' ? result.content ?? {} : null
     const answers = request.questions.map((one, i) => {
-      const own = content?.[`words_${i + 1}`]
-      if (typeof own === 'string' && own.trim()) return [own.trim()]
-      const picked = content?.[`answer_${i + 1}`]
+      const typed = content?.[fieldOf(i, 'words')]
+      const own = typeof typed === 'string' && typed.trim() ? [typed.trim()] : []
+      if (own.length && !one.multiple) return own
+      const picked = content?.[fieldOf(i, 'answer')]
       const names = Array.isArray(picked) ? picked : [picked]
-      return one.options.map((option) => option.label).filter((label) => names.includes(label))
+      return [...one.options.map((option) => option.label).filter((label) => names.includes(label)), ...own]
     })
     return () => chat.answer(request.requestId, answers.some((one) => one.length) ? { action: 'answer', answers } : { action: 'dismiss' })
   }

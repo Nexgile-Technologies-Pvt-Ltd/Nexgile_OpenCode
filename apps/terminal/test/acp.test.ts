@@ -240,6 +240,10 @@ describe('a turn', () => {
     await turn
     expect(shown.steps.get('e')).toMatchObject({ kind: 'edit', status: 'completed', content: [{ type: 'diff', path: inFolder(at, 'total.ts'), oldText: 'one\ntwo\nthree\n', newText: 'one\nzwei\nthree\n' }] })
     expect(shown.steps.get('n')!.content).toEqual([{ type: 'diff', path: inFolder(at, 'new.ts'), oldText: null, newText: 'new\n' }])
+    // Each message says what kind of step it is about: one editor shows a step without it as something else
+    const told = shown.updates.filter((one) => one.sessionUpdate === 'tool_call' || one.sessionUpdate === 'tool_call_update')
+    expect(told.length).toBeGreaterThan(4)
+    expect(told.filter((one) => !('kind' in one) || !('title' in one))).toEqual([])
   })
 
   it('shows what helpers do, what failed, and what the program itself says', async () => {
@@ -566,16 +570,26 @@ describe('what else waits for the person', () => {
   const form = (request: Record<string, unknown>) => ({ type: 'elicitation_request', request: { requestId: 'f', sessionId: 'chat-1', server: 'wiki', serverName: 'Wiki', message: 'Which space?', ...request } })
 
   it('asks a set of questions as one form, where the editor shows forms', async () => {
-    const { engine, editor, turn } = await waits({ hasForms: true, onForm: () => ({ action: 'accept', content: { answer_1: 'SQLite', words_2: 'Only the basket', answer_2: ['Cart'], more: 'x' } }) }, question(questions))
+    const { engine, editor, turn } = await waits({ hasForms: true, onForm: () => ({ action: 'accept', content: { q01_answer: 'SQLite', q02_words: ' Only the basket ', q02_answer: ['Cart'], more: 'x' } }) }, question(questions))
     await until('the answer', () => engine.called('respondToUserQuestion').length)
-    expect(editor.forms[0]!.fields).toMatchObject({ answer_1: { type: 'string', default: 'Postgres', oneOf: [{ const: 'Postgres', title: 'Postgres', description: 'as today' }, { const: 'SQLite' }] }, words_1: { type: 'string' }, answer_2: { type: 'array' } })
-    expect(engine.called('respondToUserQuestion')).toEqual([['chat-1', 'q', { action: 'answer', answers: [['SQLite'], ['Only the basket']] }]])
+    expect(editor.forms[0]!.fields).toMatchObject({ q01_answer: { type: 'string', default: 'Postgres', oneOf: [{ const: 'Postgres', title: 'Postgres', description: 'as today' }, { const: 'SQLite' }] }, q01_words: { type: 'string' }, q02_answer: { type: 'array' } })
+    // Sorted by name, each pair stays together
+    expect(Object.keys(editor.forms[0]!.fields).sort()).toEqual(['q01_answer', 'q01_words', 'q02_answer', 'q02_words'])
+    expect(engine.called('respondToUserQuestion')).toEqual([['chat-1', 'q', { action: 'answer', answers: [['SQLite'], ['Cart', 'Only the basket']] }]])
+    done(engine)
+    await turn
+  })
+
+  it('takes own words instead of a choice where only one answer counts', async () => {
+    const { engine, turn } = await waits({ hasForms: true, onForm: () => ({ action: 'accept', content: { q01_answer: 'Postgres', q01_words: 'A file', q02_answer: ['Search', 'Cart', 'nothing we offered'] } }) }, question(questions))
+    await until('the answer', () => engine.called('respondToUserQuestion').length)
+    expect(engine.called('respondToUserQuestion')).toEqual([['chat-1', 'q', { action: 'answer', answers: [['A file'], ['Cart', 'Search']] }]])
     done(engine)
     await turn
   })
 
   it('dismisses them when the person does, or leaves everything empty', async () => {
-    for (const given of [{ action: 'decline' }, { action: 'cancel' }, { action: 'accept', content: { words_1: '  ' } }, { action: 'accept' }]) {
+    for (const given of [{ action: 'decline' }, { action: 'cancel' }, { action: 'accept', content: { q01_words: '  ' } }, { action: 'accept' }]) {
       const { engine, turn } = await waits({ hasForms: true, onForm: () => given }, question(questions))
       await until('the answer', () => engine.called('respondToUserQuestion').length)
       expect(engine.called('respondToUserQuestion')).toEqual([['chat-1', 'q', { action: 'dismiss' }]])

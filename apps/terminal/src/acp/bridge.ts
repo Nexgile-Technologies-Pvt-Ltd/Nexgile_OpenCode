@@ -262,7 +262,7 @@ export class Bridge {
       ...(step.toolName ? { name: step.toolName } : {}), ...this.locations(step), ...(step.toolInput ? { rawInput: step.toolInput } : {}),
     }
     this.send(before === undefined ? { sessionUpdate: 'tool_call', ...told } : { sessionUpdate: 'tool_call_update', ...told })
-    if (step.status === 'completed' && !this.isReplaying && isChange(step)) this.lookUp(step, id)
+    if (step.status === 'completed' && !this.isReplaying && isChange(step)) this.lookUp(step, told)
   }
 
   private title(step: ActivityItem): string {
@@ -323,7 +323,7 @@ export class Bridge {
   }
 
   /** The whole file before and after, as the protocol wants it: an editor then has the right numbers of the lines, and what stood there before. */
-  private lookUp(step: ActivityItem, id: string): void {
+  private lookUp(step: ActivityItem, told: ToolCallUpdate): void {
     const { chat, api } = this.place.talk
     if (!chat || !step.toolUseId) return
     const look = async () => {
@@ -333,7 +333,8 @@ export class Bridge {
       const oldText = file.baselineExisted ? file.baselineContent : null
       const newText = typeof step.toolInput?.content === 'string' ? step.toolInput.content : replayEdit(file.baselineContent, step.toolInput)
       if (newText === null || newText.length + (oldText?.length ?? 0) > MOST_FILE) return
-      this.place.send({ sessionUpdate: 'tool_call_update', toolCallId: id, content: [{ type: 'diff', path: file.filePath, oldText, newText }] })
+      // The rest is as before. It goes along, because a plugin of Neovim takes a step without a kind for another kind of step
+      this.place.send({ sessionUpdate: 'tool_call_update', ...told, content: [{ type: 'diff', path: file.filePath, oldText, newText }] })
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     // Without it the changed lines are there already
