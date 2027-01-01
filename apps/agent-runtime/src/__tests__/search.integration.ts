@@ -332,3 +332,50 @@ test('an administrator names the model in the Console: the documents are read at
     await vendors.close()
   }
 })
+
+test('a stop of the model of the search, or of its connection, holds the questions and the documents, and both go on when it is over', async () => {
+  await program?.stop()
+  const vendors = startEmbeddingVendors()
+  const own = await createInstallation(
+    (text) => `${text}models:
+  connections:
+    house: { kind: openai-compatible, address: "${vendors.address}/v1", key: { env: VECTOR_KEY } }
+  areas:
+    finance: { embedding: { connection: house, model: text-embedding-3-small, dimensions: 512 } }
+`,
+  )
+  try {
+    const settings = own.settings()
+    program = await own.start({ env: { VECTOR_KEY: 'made-up-key' }, fetch: (url, init) => (String(url).startsWith(vendors.address) ? fetch(url, init) : quietSignInService(url, init)) }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: ['knowledge'] })) })
+    olga = await addPerson(program, 'Olga', { finance: ['operator'] })
+    await activated()
+    const stops = `${AREA}/stops`
+    const told = async () => (await program!.runtime.store.inArea('finance', (tx) => listTroubles(tx))).filter(({ code }) => code === 'search.model_away').map(({ message }) => message)
+    for (const [covers, id, parcels] of [['model', 'text-embedding-3-small', 'Der Versand kostet 7 Euro.'], ['connection', 'house', 'Der Versand kostet 9 Euro.']] as const) {
+      const asked = `When is the Erstattung of the ${covers}?`
+      const stopped = await call(program, olga, 'POST', stops, { covers, id, form: 'pause', reason: 'It costs too much.' })
+      expect(stopped).toMatchObject({ status: 201, body: { covered: true } })
+      vendors.reset()
+      const { found, notes } = await ask(asked)
+      expect(found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+      expect(notes).toEqual([expect.stringContaining('because somebody has stopped the model that does it')])
+      const next = await installed({ documents: { ...HANDBOOK, parcels: `---\nid: parcels\ntitle: Parcels\n---\n\n# Parcels\n\n${parcels}\n` } }, `2.0.${covers.length}`)
+      await until('the operators read why', async () => (await told()).length > 0)
+      expect(await told()).toEqual([expect.stringContaining(`gives no vectors. Somebody has stopped the ${covers} "${id}".`)])
+      expect(await program.runtime.search.indexer.untilReady('finance', next.digest, 500)).toBe(false)
+      expect(vendors.seen).toEqual([])
+      expect(await call(program, olga, 'DELETE', `${stops}/${stopped.body.stop.stopId}`, { reason: 'It may go on.' })).toMatchObject({ status: 204 })
+      // it looks again by itself, without anybody who rings
+      await until('the new documents are read', async () => (await program!.runtime.search.indexer.states('finance')).every(({ readyAt }) => readyAt !== null), 30_000)
+      await until('nothing is told any more', async () => (await told()).length === 0)
+      expect((await ask(asked)).notes.join()).not.toContain('Only words were compared')
+      expect(vendors.seen.length).toBeGreaterThan(1)
+    }
+    // the log says it once for each stop, however long it lasts
+    expect(own.lines.filter(({ event, code }) => event === 'search_model_away' && code === 'stopped').length).toBeLessThanOrEqual(4)
+  } finally {
+    await own.drop()
+    await vendors.close()
+    program = null
+  }
+}, 120_000)

@@ -628,7 +628,7 @@ public sealed record MemoryFound
 {
     [JsonPropertyName("entries")] public IReadOnlyList<MemoryHit> Entries { get; init; } = null!;
     [JsonPropertyName("more")] public bool More { get; init; }
-    /// <summary>no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away</summary>
+    /// <summary>no_model, not_ready, away, stopped, late, kept, no_vector, only_codes, too_many, service_away</summary>
     [JsonPropertyName("without")] public string? Without { get; init; }
 }
 

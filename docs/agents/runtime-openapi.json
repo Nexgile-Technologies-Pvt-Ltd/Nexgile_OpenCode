@@ -115339,6 +115339,7 @@
                                           "enum": [
                                             "no_model",
                                             "away",
+                                            "stopped",
                                             "late",
                                             "kept",
                                             "no_vector"
@@ -151144,6 +151145,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -157276,6 +157278,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -160128,6 +160131,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",

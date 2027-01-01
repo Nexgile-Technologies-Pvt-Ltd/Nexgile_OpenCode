@@ -620,7 +620,7 @@ class MemoryFound(TypedDict):
 
     entries: list[MemoryHit]
     more: bool
-    without: Literal["no_model", "not_ready", "away", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
+    without: Literal["no_model", "not_ready", "away", "stopped", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
 
 
 class MemoryVersion(TypedDict):

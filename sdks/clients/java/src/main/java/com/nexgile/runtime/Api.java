@@ -691,7 +691,7 @@ public final class Api {
 
     /**
      * Of {@code memory_entries.find}.
-     * @param without no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away; can be null
+     * @param without no_model, not_ready, away, stopped, late, kept, no_vector, only_codes, too_many, service_away; can be null
      */
     public record MemoryFound(List<MemoryHit> entries, Boolean more, String without) {
         static MemoryFound of(Object json) {
