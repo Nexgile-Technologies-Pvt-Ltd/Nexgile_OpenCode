@@ -125,13 +125,17 @@ test('a part of a document arrives in another program as it is seen, in another 
   await seedDocuments(team, [{ document: target.documents.requirements!, markdown: REQUIREMENTS }, { document: target.documents.design!, markdown: '# Design\n\nBefore\n' }], { links: true })
   const { page } = team.people[EDITOR]!
   await openDocument(page, team, target, 'requirements')
-  // the row of a link says where it leads once the links are read
   await expect(editorContent(page).locator('a', { hasText: 'the design' })).toBeVisible()
 
   // from the second criterion on: it keeps its number
   await selectFrom(page, 'WHEN the basket', 'select 2;')
-  await page.keyboard.press('ControlOrMeta+c')
-  const found = await elsewhere(page)
+  let found!: Found
+  // the page knows where a link to another document leads once its links are read: until then the copy has the words alone
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+c')
+    found = await elsewhere(page)
+    expect(found.links).toHaveLength(2)
+  }).toPass({ timeout: 30_000 })
   expect(found.text).toBe('2. WHEN the basket is older than 21 days THE SYSTEM SHALL ~~keep~~ empty it, see the contract.\n3. WHEN it is empty THE SYSTEM SHALL say so, as the design and an old page have it.\n\nField\tRule\nAmount\tmore than 0\nSign | x\tany\n\nselect 1;\nselect 2;')
   expect(found.lists).toEqual([['2', 2]])
   expect(found.marked).toEqual(['older'])
