@@ -31,6 +31,17 @@ export const until = async (isDone: () => boolean, what: string) => {
   if (!isDone()) throw new Error(`timed out: ${what}`)
 }
 
+/**
+ * The Thursday on which a world begins, one that is still to come: a thread notes the clock of this machine when it is made, and the commits of its work, which
+ * have the time of the world, are looked for from then on.
+ */
+const THURSDAY = (() => {
+  const soon = Math.floor(Date.now() / DAY) + 7
+  return soon + ((4 - new Date(soon * DAY).getUTCDay() + 7) % 7)
+})()
+/** So many days after it, such as `2027-01-08`. */
+export const day = (after: number): string => new Date((THURSDAY + after) * DAY).toISOString().slice(0, 10)
+
 export class World {
   readonly root: string
   readonly folder: string
@@ -38,7 +49,7 @@ export class World {
   slug = ''
   projectId = ''
   /** Thursday, 07:00 in UTC: `days` later it is 08:30. */
-  time = Date.parse('2027-01-07T07:00:00Z')
+  time = Date.parse(`${day(0)}T07:00:00Z`)
   may: 'yes' | 'no' | 'later' = 'yes'
   isOn = true
   /** What the coordinator does; without one it says that it has read it. */
