@@ -30,7 +30,7 @@ interface Source {
   engine: SqlEngine
   name: string
   asked: string[]
-  table(name: string, columns: Record<string, string>, rows: readonly (readonly (string | number | null)[])[], days?: readonly string[]): Promise<void>
+  table(name: string, columns: Record<string, string>, rows: readonly (readonly (string | number | bigint | null)[])[], days?: readonly string[]): Promise<void>
   end(table: string, columns: string[], more?: Partial<KeyEnd>): Promise<KeyEnd>
   run(text: string): Promise<unknown>
   schema: string
@@ -41,7 +41,7 @@ function sourceOf(engine: SqlEngine, name: string, server: MeaningsServer, opene
   const connection: SqlConnection = { query: (text, values) => { asked.push(text); return opened.connection.query(text, values) } }
   const q = QUESTION_SQL[engine].quoted
   const place = (table: string) => `${q(server.schema)}.${q(table)}`
-  const cell = (value: string | number | null) => (value === null ? 'null' : typeof value === 'number' ? String(value) : `${engine === 'sqlserver' ? 'N' : ''}'${(DOUBLED.has(engine) ? value.replaceAll('\\', '\\\\') : value).replaceAll("'", engine === 'bigquery' || engine === 'databricks' ? "\\'" : "''")}'`)
+  const cell = (value: string | number | bigint | null) => (value === null ? 'null' : typeof value !== 'string' ? String(value) : `${engine === 'sqlserver' ? 'N' : ''}'${(DOUBLED.has(engine) ? value.replaceAll('\\', '\\\\') : value).replaceAll("'", engine === 'bigquery' || engine === 'databricks' ? "\\'" : "''")}'`)
   return {
     engine, name, asked, schema: server.schema, run: (text) => server.run(text),
     async table(table, columns, rows, days = []) {
@@ -158,6 +158,17 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       const mixed = await erp.end(t('whole_2'), ['no'])
       expect(await mixed.ask.joined(mixed, { strip: 'C-', zeros: 'none' })).toEqual({ ok: true, value: { rows: 902, same: 1 } })
       expect(await mixed.ask.joined(mixed, { zeros: 'none' })).toEqual({ ok: true, value: { rows: 902, same: 0 } })
+    }, 60_000)
+
+    test('numbers of 38 digits, 0 and less than 0, and the days of 1900 and 9999', async () => {
+      const long = [...customers.slice(0, 100).map((n) => 10n ** 37n + BigInt(n) * 10n ** 20n + BigInt(n)), 0n, -4_711n]
+      const days = ['1900-01-01', '9999-12-31', ...customers.slice(0, 100).map((n) => new Date(Date.UTC(1990, 0, n)).toISOString().slice(0, 10))]
+      await crm.table(t('long'), { no: 'varchar(60)', day: 'varchar(20)' }, long.map((n, at) => [`C-${n}`, days[at]!.replaceAll('-', '')]))
+      await erp.table(t('LONG'), { no: engine === 'oracle' ? 'number(38)' : engine === 'bigquery' ? 'bignumeric' : 'decimal(38, 0)', day: types.day }, long.map((n, at) => [n, days[at]!]), ['day'])
+      const numbers = expectRule(await findKeyRule(await crm.end(t('long'), ['no']), await erp.end(t('LONG'), ['no'])))
+      expect([keyBy(numbers.lead, [`C-${long[99]}`]), numbers.proof.lead.one, numbers.proof.other.one]).toEqual([String(long[99]), 102, 102])
+      const moments = expectRule(await findKeyRule(await crm.end(t('long'), ['day']), await erp.end(t('LONG'), ['day'])))
+      expect([moments.proof.lead.one, moments.proof.other.one]).toEqual([102, 102])
     }, 60_000)
 
     test('no rows, one row, and a column that is empty nearly everywhere', async () => {

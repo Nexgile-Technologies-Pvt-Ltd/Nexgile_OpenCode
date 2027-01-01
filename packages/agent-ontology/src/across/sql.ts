@@ -7,6 +7,7 @@ import { tableIn, type ColumnSort, type PlainSql } from '../from-sql/plain.ts'
 import { redshiftSql } from '../from-sql/redshift.ts'
 import { snowflakeSql } from '../from-sql/snowflake.ts'
 import type { SqlEngine } from '../from-sql/describe.ts'
+import { isDayOfOracle } from '../questions/key-sql.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 
 export interface KeySql {
@@ -60,7 +61,8 @@ export const KEY_SQL: Readonly<Record<SqlEngine, KeySql>> = {
   sqlserver: { ...usual((name, sort) => `ltrim(rtrim(cast(${text('sqlserver')(name, sort)} as nvarchar(4000)))) collate Latin1_General_100_BIN2`, 'len', (key, place) => `charindex(${place}, ${key})`, (key) => `hashbytes('SHA2_256', ${key})`), plain: (key) => `patindex(N'%[^!-~]%', ${key}) = 0` },
   mysql, mariadb: mysql,
   oracle: {
-    key: (name, sort) => `trim(${text('oracle')(name, sort)}) collate binary`,
+    // its days have an hour too, and only one without an hour is the key of a row
+    key: (name, sort) => (isDayOfOracle(sort) ? `case when ${name} = trunc(${name}) then to_char(${name}, 'YYYY-MM-DD') end collate binary` : `trim(${text('oracle')(name, sort)}) collate binary`),
     // an empty text is nothing there
     filled: (key) => `${key} is not null`,
     letters: (key) => `length(${key})`,

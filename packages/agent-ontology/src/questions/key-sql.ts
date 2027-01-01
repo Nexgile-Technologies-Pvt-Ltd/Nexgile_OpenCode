@@ -31,7 +31,7 @@ export interface KeyColumn {
 /** What can be a key. A time, a yes or no and a document are none, and a number with a floating point only where it is a whole one. */
 const KEY_KINDS: ReadonlySet<ColumnKind> = new Set(['text', 'integer', 'decimal', 'uuid', 'date'])
 /** Oracle has no type for a day alone: a `DATE` has a time too, which is midnight when somebody meant a day. */
-const isDayOfOracle = ({ kind, type }: ColumnSort): boolean => kind === 'moment' && type.toUpperCase() === 'DATE'
+export const isDayOfOracle = ({ kind, type }: ColumnSort): boolean => kind === 'moment' && type.toUpperCase() === 'DATE'
 export const canBeKey = (sort: ColumnSort): boolean => KEY_KINDS.has(sort.kind) || isDayOfOracle(sort)
 
 /** A column that is no key. The check of the map says so before a question does. */
