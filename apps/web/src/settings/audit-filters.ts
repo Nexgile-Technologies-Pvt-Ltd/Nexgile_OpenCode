@@ -95,6 +95,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'browser_project_file',
   'ai_connection',
   'ai_dictation',
+  'ai_talk',
   'ai_model_words',
   'ai_use',
   'ai_policy',
