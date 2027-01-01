@@ -18,7 +18,7 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
@@ -1157,10 +1157,15 @@ export class OrgStore {
         a.ends, a.made_at as "madeAt", a.last_heard_at as "lastHeardAt"
       from feedback_alarm_addresses a where a.org_id = ${tx.orgId} and a.made_by = ${userId} and a.enabled = true
       order by a.made_at desc limit 1000`
+    const handovers = await tx.named('orgs.leftovers_handovers')<{ id: string; step: SetupHandoverStepName; email: string; createdAt: Date; expiresAt: Date }>`
+      select id, step, email::text as email, created_at as "createdAt", expires_at as "expiresAt"
+      from setup_handovers where org_id = ${tx.orgId} and handed_by = ${userId} and revoked_at is null and expires_at > ${now}
+      order by created_at desc, id limit 1000`
     return {
       taskStarts: taskStarts.map((r) => ({ workspaceId: r.workspaceId, taskId: r.taskId, ends: r.ends, madeAt: iso(r.madeAt), lastUsedAt: niso(r.lastUsedAt) })),
       invitations: invitations.map((r) => ({ id: r.id, email: r.email, role: r.role, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })),
       alarms: alarms.map((r) => ({ projectId: r.projectId, projectName: r.projectName, ends: r.ends, madeAt: iso(r.madeAt), lastHeardAt: niso(r.lastHeardAt) })),
+      handovers: handovers.map((r) => ({ id: r.id, step: r.step, email: r.email, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })),
     }
   }
 
@@ -1178,6 +1183,10 @@ export class OrgStore {
     } else if (ref.kind === 'invitation') {
       changed = await tx.named('orgs.withdraw_invitation')<{ id: string }>`
         update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${ref.invitationId} and invited_by = ${userId} and accepted_at is null and revoked_at is null returning id`
+    } else if (ref.kind === 'handover') {
+      // what the step opened stops at once, also for a colleague who came in with it
+      changed = await tx.named('orgs.withdraw_handover')<{ id: string }>`
+        update setup_handovers set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${ref.handoverId} and handed_by = ${userId} and revoked_at is null and expires_at > ${now} returning id`
     } else {
       changed = await tx.named('orgs.withdraw_alarm')<{ id: string }>`
         update feedback_alarm_addresses set enabled = false, updated_at = ${now} where org_id = ${tx.orgId} and project_id = ${ref.projectId} and made_by = ${userId} and enabled = true returning project_id::text as id`
