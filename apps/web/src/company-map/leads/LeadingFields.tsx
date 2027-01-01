@@ -25,8 +25,8 @@ export interface LeadingFieldsProps {
   busy: boolean
   /** The organisation lets whoever writes also approve. */
   mayApprove: boolean
-  /** Saves the entry with this text, and approves it when the person wants that. */
-  onDecide(content: Record<string, unknown>, approve: boolean): void
+  /** Saves the entry with this text, and approves it when the person wants that. False: it was not saved. */
+  onDecide(content: Record<string, unknown>, approve: boolean): Promise<boolean>
 }
 export function LeadingFields({ entry, client, orgId, ...props }: LeadingFieldsProps) {
   return <LeadingCard entry={entry} orgId={orgId} state={useLeading(client, orgId, entry.id, entry.revision)} {...props} />
@@ -125,7 +125,7 @@ export function LeadingCard({ entry, orgId, state, busy, mayApprove, onDecide }:
       {about && view && open.what === 'decide' && (
         <DecideLeads
           key={about.field} place={`map.${orgId}.leads.${entry.id}.${about.field}`} field={about} systems={view.systems} content={entry.content} busy={busy} mayApprove={mayApprove} onClose={() => setOpen(null)}
-          onDecide={(content, approve) => { setOpen(null); onDecide(content, approve) }}
+          onDecide={(content, approve) => { setOpen(null); return onDecide(content, approve) }}
         />
       )}
       {about && view && open.what === 'list' && <Differences key={about.field} field={about} read={state.differences} onClose={() => setOpen(null)} />}

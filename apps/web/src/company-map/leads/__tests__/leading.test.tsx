@@ -33,7 +33,7 @@ const view = (over: object = {}): MapThingFields => MapThingFields.parse({
 })
 const never = async () => { throw new Error('not in this test') }
 const stateOf = (fields: MapThingFields | null, more: Partial<LeadingState> = {}): LeadingState => ({ fields, error: null, isReading: false, isAsking: false, refused: null, read: never, count: never, differences: never, ...more })
-const card = (fields: MapThingFields | null, more?: Partial<LeadingState>) => html(<LeadingCard entry={{ id: 'customer', revision: 1, state: 'approved', content: {} }} orgId="o" state={stateOf(fields, more)} busy={false} mayApprove={false} onDecide={() => {}} />)
+const card = (fields: MapThingFields | null, more?: Partial<LeadingState>) => html(<LeadingCard entry={{ id: 'customer', revision: 1, state: 'approved', content: {} }} orgId="o" state={stateOf(fields, more)} busy={false} mayApprove={false} onDecide={async () => true} />)
 /** The row of a field. */
 const row = (markup: string, name: string) => textOf(new RegExp(`<tr[^>]*data-leading-field="${name}".*?</tr>`).exec(markup)![0])
 

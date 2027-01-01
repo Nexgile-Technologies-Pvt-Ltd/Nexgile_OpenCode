@@ -22,7 +22,8 @@ export interface DecideLeadsProps {
   busy: boolean
   mayApprove: boolean
   onClose(): void
-  onDecide(content: Record<string, unknown>, approve: boolean): void
+  /** False: it was not saved. */
+  onDecide(content: Record<string, unknown>, approve: boolean): Promise<boolean>
 }
 
 export function DecideLeads({ place, field: { field, title, parts, state, proposal }, systems, content, busy, mayApprove, onClose, onDecide }: DecideLeadsProps) {
@@ -35,8 +36,12 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
   // somebody else may have decided since: whoever is here hears it before they put their own choice in its place
   const { chosen, from, isOther } = choiceNow(kept, { opened, now, proposed: proposal?.part ?? null, parts })
   const choose = (part: string | null): void => { const next = { part, from }; setKept(next); keepUnsent(place, next) }
-  const end = (then: () => void): void => { keepUnsent(place, null); then() }
-  const save = (approve: boolean): void => end(() => onDecide(withLead(content, field, chosen), approve))
+  const leave = (): void => { keepUnsent(place, null); onClose() }
+  // whoever has to sign in again, or hears that it could not be saved, finds the choice when they come back
+  const save = async (approve: boolean): Promise<void> => {
+    keepUnsent(place, { part: chosen, from })
+    if (await onDecide(withLead(content, field, chosen), approve)) keepUnsent(place, null)
+  }
   const reasonOf = (part: string) => (proposal?.part === part ? proposal.reason : proposal?.but?.part === part ? proposal.but.reason : null)
   const isSame = chosen === now
   const choice = (part: string | null, name: string, means: string | null, chips: readonly string[]) => (
@@ -54,11 +59,11 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
   return (
     <SettingsDialog
       title={<span dir="auto" className="wrap-anywhere">{t('companyMap.leading.dialog.title', { field: written(title) })}</span>} description={t('companyMap.leading.dialog.what')} wide scrollBody name="map-leads" busy={busy}
-      onClose={() => end(onClose)} onSubmit={() => { if (!isSame) save(false) }}
+      onClose={leave} onSubmit={() => { if (!isSame) void save(false) }}
       actions={(
         <>
-          <SecondaryButton onClick={() => end(onClose)}>{t('common.cancel')}</SecondaryButton>
-          {mayApprove && <SecondaryButton disabled={busy || isSame} onClick={() => save(true)} data-lead-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
+          <SecondaryButton onClick={leave}>{t('common.cancel')}</SecondaryButton>
+          {mayApprove && <SecondaryButton disabled={busy || isSame} onClick={() => void save(true)} data-lead-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
           <PrimaryButton type="submit" disabled={busy || isSame} data-lead-save="draft">{t('companyMap.write.save')}</PrimaryButton>
         </>
       )}

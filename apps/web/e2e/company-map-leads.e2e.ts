@@ -2,6 +2,7 @@
  * ONE-5 (#2445): which system leads for a field, on the local stack (docs/agents/who-counts.md): the card below the key rules with its numbers, a decision that somebody else approves, the records
  * that differ and their file. The rows are made up (support/two-clients.ts), so each number that the page shows is counted there.
  */
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { setCompanyMap } from './support/company-map-ask.ts'
@@ -10,7 +11,7 @@ import { change, checked, closeShop, inShop, setDatabases } from './support/data
 import { dialog, inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { savedAt } from './support/downloads'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { STAGING_DIR } from './support/people.ts'
+import { signInEnds, STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { CLIENTS, PLANTED as P, THING, twoClients, type TwoClients } from './support/two-clients.ts'
@@ -234,4 +235,56 @@ test('on a phone and with the keyboard alone, with a long name, after an answer 
   await checked(page.request, org, clients.ids.erp)
   await list.getByRole('button', { name: en('common.retry') }).click()
   await expect(list.locator('[data-difference]')).toHaveCount(P.country, { timeout: 60_000 })
+})
+
+test('a space of one person: what was chosen is there again after a sign-in that ended, one press decides, and it fits at 200 % zoom', async ({ org, browser, consoleGuard }) => {
+  test.setTimeout(240_000)
+  consoleGuard.allow(/Failed to load resource: the server responded with a status of 401/)
+  const context = await browser.newContext({ viewport: { width: 640, height: 400 } })
+  const page = await context.newPage()
+  const email = `sam@alone-${randomUUID().slice(0, 8)}.test`
+  await signInAs(page, email)
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, userId: (await platformClient(page.request).call('me.get', {})).user.id, email } }
+  let own: TwoClients | undefined
+  const speaksOfNobodyElse = async (where: string) =>
+    expect(await page.locator('[data-leading-fields], [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|somebody else|who can decide/i)
+  try {
+    own = await twoClients(page, space, email)
+    await page.goto(pathOf(space))
+    await expect(row(page, 'in_charge')).toContainText(of(P.inCharge))
+    await speaksOfNobodyElse('the card')
+    await expectNoSidewaysScroll(page, 'the card at 200 %')
+    await shot(page, 'zoom')
+    await row(page, 'in_charge').locator('[data-leading-decide]').click()
+    const decide = dialog(page, 'map-leads')
+    await decide.locator('[data-lead-choice="erp"]').click()
+    await speaksOfNobodyElse('the dialog')
+    await expectNoSidewaysScroll(page, 'the dialog at 200 %')
+    await shot(page, 'zoom-decide', false)
+    const entry = () => platformClient(page.request).call('companyMap.get', { params: { orgId: space.id, kind: 'thing', entryId: THING } as never })
+    const before = await entry()
+
+    await signInEnds(page, decide.locator('[data-lead-save="approve"]'))
+    await signInAs(page, email, pathOf(space))
+    expect((await entry()).revision).toBe(before.revision)
+    await row(page, 'in_charge').locator('[data-leading-decide]').click()
+    await expect(decide.locator('[data-lead-choice="erp"] input')).toBeChecked()
+
+    await decide.locator('[data-lead-save="approve"]').click()
+    await expect(page.getByText('You approved')).toBeVisible()
+    await page.goto(pathOf(space))
+    await expect(row(page, 'in_charge')).toHaveAttribute('data-leading-is', 'decided')
+    await expect(row(page, 'in_charge').locator('[data-leading-waits]')).toHaveCount(0)
+    expect((await entry()).content.leads).toEqual({ name: 'crm', country: 'erp', in_charge: 'erp' })
+  } finally {
+    if (own) {
+      const client = platformClient(page.request)
+      await signInAs(page, email, '/account')
+      for (const connectionId of Object.values(own.ids)) await client.call('data.delete', { params: { orgId: space.id, connectionId } })
+      await closeShop(own.shop)
+    }
+    await Promise.all([setDatabases(page.request, space, false), setCompanyMap(page, space, false)])
+    await context.close()
+  }
 })

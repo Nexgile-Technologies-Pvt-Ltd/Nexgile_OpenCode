@@ -54,9 +54,10 @@ export interface Review<Entry extends MapEntry> {
   /** Entries that the person chose, by `kind/id`, to approve them together. */
   chosen: ReadonlyMap<string, MapItem>
   choose(items: readonly MapItem[], isChosen: boolean): void
-  decide(about: Entry, body: MapDecide): Promise<void>
-  /** Saves a change of the entry that is open, and approves it when the person wants that. */
-  change(content: Record<string, unknown>, approve: boolean): Promise<void>
+  /** False: it was not taken, and the page says why. */
+  decide(about: Entry, body: MapDecide): Promise<boolean>
+  /** Saves a change of the entry that is open, and approves it when the person wants that. False: it was not saved. */
+  change(content: Record<string, unknown>, approve: boolean): Promise<boolean>
   later(): void
   /** The page is still there. */
   isOpen(): boolean
@@ -122,10 +123,10 @@ export function useReview<Entry extends MapEntry>({ list, one, openKey, hasPage,
   /** The person may be at another entry by the time of the answer, so what is decided about is said with it. */
   const send = (about: Entry, body: MapDecide) =>
     one.decide({ kind: about.kind, id: about.id }, body, (error) => tellElsewhere(t, error, { what: about.title.trim() || about.id, to: hrefOf(about), problemOf: mapProblem }))
-  const decide = async (about: Entry, body: MapDecide, focus = focusLater()) => {
+  const decide = async (about: Entry, body: MapDecide, focus = focusLater()): Promise<boolean> => {
     move(focus)
     const decided = await send(about, body)
-    if (!decided) return
+    if (!decided) return false
     const { entry } = decided
     const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
     say({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
@@ -133,21 +134,26 @@ export function useReview<Entry extends MapEntry>({ list, one, openKey, hasPage,
     if (goesOn) await goOn(entry, focus)
     took(entry, decided.version, isWaiting)
     if (!goesOn && isAt(entry)) arrive(heading.current)
+    return true
   }
-  const change = async (content: Record<string, unknown>, approve: boolean) => {
+  const change = async (content: Record<string, unknown>, approve: boolean): Promise<boolean> => {
     const { entry } = shown
-    if (!entry) return
+    if (!entry) return false
     if (!approve) return decide(entry, { decision: 'change', revision: entry.revision, content })
     const focus = focusLater()
     move(focus)
     const changed = await send(entry, { decision: 'change', revision: entry.revision, content })
-    if (!changed) return
+    if (!changed) return false
     const { blocks, digest, revision, title, id } = changed.entry
-    if (blocks.length === 0 && digest) return decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus)
+    if (blocks.length === 0 && digest) {
+      await decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus)
+      return true
+    }
     // It is saved, and the page says what is still in the way
     say({ words: t('studio.map.done.change', { title: title.trim() || id }), key: null })
     took(changed.entry, changed.version)
     if (isAt(entry)) arrive(heading.current)
+    return true
   }
   const later = () => {
     if (!shown.entry) return
