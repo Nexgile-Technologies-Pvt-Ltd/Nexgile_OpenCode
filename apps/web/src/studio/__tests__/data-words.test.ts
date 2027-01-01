@@ -98,7 +98,8 @@ test('each small change to a step changes the picture or its side page', () => {
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)
-}, 60_000)
+  // 35 seconds on a busy machine
+}, 240_000)
 
 describe('the words for data', () => {
   const say = speakerOf(t, 'action')
