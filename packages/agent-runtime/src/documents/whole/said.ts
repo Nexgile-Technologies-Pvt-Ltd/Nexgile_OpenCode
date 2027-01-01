@@ -1,7 +1,7 @@
 /** What the readers noticed in a file, in sentences for the agent that reads it (FIL-3): what of the file is not in its text, and what a person would not see at once. */
 import type { ReadingNote } from '@nexgile/file-readers/notes'
 
-/** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: drawn from cells, and not read. */
+/** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: without numbers beside their look, so nobody knows what they show. */
 /** `files_…`: of an archive, an email or a PDF, those that nobody has read. */
 /** `recognised`: pictures of which a program has read the text, and `unsure_words` in them. */
 export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const

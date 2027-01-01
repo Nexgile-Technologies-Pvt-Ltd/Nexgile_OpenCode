@@ -62,6 +62,10 @@ export interface WorkbookFacts {
   names: NamedRange[]
   /** The names of the other files that formulas point to, by their number: `[1]Rates!B2`. */
   otherFiles: string[]
+  /** Sheets that hold a chart and no cells. */
+  chartSheets: Array<{ name: string; path: string; hidden: boolean }>
+  /** The cells of every name, also of those that Excel makes for itself, as for the newer charts (`_xlchart.v1.0`). */
+  cellsOf: ReadonlyMap<string, string>
   /** Whether days are counted from 1904, as old versions for the Mac did. */
   since1904: boolean
   /** A program wrote it that calculates nothing, and stands a 0 in each cell with a formula until Excel opens the file. */
@@ -108,7 +112,7 @@ export function openWorkbook(bytes: FileBytes): WorkbookParts {
     const name = attribute(el, 'name')
     const own = tablesOf(parts, target.target, name)
     tables.push(...own.map(({ table }) => table))
-    return [{ name, path: target.target, hidden: /hidden$/i.test(attribute(el, 'state')), remarks: remarksOf(parts, target.target), tables: own.map(({ area }) => area) }]
+    return [{ name, path: target.target, hidden: isHidden(el), remarks: remarksOf(parts, target.target), tables: own.map(({ area }) => area) }]
   })
   const [styles, theme] = ['styles', 'theme'].map((kind) => {
     const part = related.find((r) => r.kind === kind)
@@ -118,6 +122,11 @@ export function openWorkbook(bytes: FileBytes): WorkbookParts {
   return {
     path: main,
     sheets,
+    chartSheets: children(child(workbook, 'sheets')).flatMap((el) => {
+      const target = named.get(relationshipId(el))
+      return target?.kind === 'chartsheet' ? [{ name: attribute(el, 'name'), path: target.target, hidden: isHidden(el) }] : []
+    }),
+    cellsOf: new Map(children(child(workbook, 'definedNames')).map((el) => [attribute(el, 'name'), (el.textContent ?? '').trim()])),
     names: [...namesOf(workbook), ...tables],
     otherFiles: otherFilesOf(parts, workbook, named),
     since1904: isOn(attribute(child(workbook, 'workbookPr'), 'date1904')),
@@ -128,6 +137,7 @@ export function openWorkbook(bytes: FileBytes): WorkbookParts {
   }
 }
 
+const isHidden = (sheet: XmlElement): boolean => /hidden$/i.test(attribute(sheet, 'state'))
 export const isOn = (value: string) => value === '1' || value === 'true'
 
 /** The names a person gave; Excel keeps some of its own among them, and hides those that programs made. */

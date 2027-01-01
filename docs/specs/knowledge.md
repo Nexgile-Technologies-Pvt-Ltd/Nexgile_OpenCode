@@ -935,6 +935,7 @@ the project's `Decision log` note.
   nobody has opened the file in Word since.
 - **A web page or another document that a program put into the text** for Word to take in, as report programs do, is read in its
   place. One that is not read, such as RTF, is named in the note about attached files.
+- **A chart** is its title and a table of its numbers, after the paragraph it hangs on ([below](#how-charts-are-read)).
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 
@@ -951,8 +952,8 @@ the project's `Decision log` note.
 - **A hidden slide** is read too, marked `(hidden slide)`, and the file names it ([below](#what-a-file-says-about-itself)).
   A box that somebody hid on its slide is left out, and the file says so.
 - **Footers, and words behind every slide** such as "DRAFT", stand once at the top. Slide numbers and dates that PowerPoint
-  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself. Charts are
-  not read.
+  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself.
+- **A chart** is its title and a table of its numbers ([below](#how-charts-are-read)).
 - **The arrows between boxes** follow the slide's text as steps ([below](#how-drawings-and-pictures-are-read)).
 
 ## How an Excel file is read
@@ -989,7 +990,8 @@ the project's `Decision log` note.
   [Reply: Agreed]`. The names of the people who wrote them are left out.
 - **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read.
 - **What is drawn on a sheet** follows its tables under "Drawn on this sheet": the words of text boxes, the arrows as steps,
-  and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
+  a mark for each picture ([below](#how-drawings-and-pictures-are-read)), and for each chart which cells it shows
+  ([below](#how-charts-are-read)). A sheet that is only a chart has a section of its own.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
 
@@ -1313,8 +1315,29 @@ password**; the file is then read with it and becomes Ready, or the row says tha
   ([below](#what-a-file-says-about-itself)). Icons (shown smaller than 100 pixels) and further copies of the same picture,
   such as a logo on each slide, are left out. The same holds for the pictures on the pages of a PDF, which are looked for
   in at most 10 seconds. People and the agent can say what a picture shows ([below](#describe-the-pictures-in-a-file)).
-- **Not read**: charts, drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
+- **Not read**: drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
   shapes that hang on different paragraphs.
+
+## How charts are read
+
+A chart that Word, Excel or PowerPoint has drawn keeps its numbers in the file, and they are its text:
+
+```text
+Chart "Fees by region" (bars; EUR thousand):
+
+| Region | 2025 | 2026 |
+| --- | --- | --- |
+| North | 1,200.50 | 1,310.00 |
+| South | 840.00 | 905.50 |
+```
+
+- Behind the title stand its kind and what its axes say. Numbers, percentages and days look as in the chart.
+- Names in two rows, such as the year and its quarters, are one: `2026, Q1`. A chart of points has a table for each series.
+- **On a sheet** the cells have the numbers already, so the chart says which ones it shows: `Chart "Fees" (bars) shows Fee =
+  Fees!$B$2:$B$9 by Fees!$A$2:$A$9`. Where the cells stand in another workbook, the numbers of the chart are its text.
+- **The first 500 points** of a chart are read, and the text says how many there are.
+- **Not read**: a word that somebody wrote onto the chart by hand, the line of a trend, a chart that stands in the file as a
+  picture or belongs to another program, and the charts on the pages of a PDF.
 
 ## Describe the pictures in a file
 
