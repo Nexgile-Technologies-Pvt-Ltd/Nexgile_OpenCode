@@ -166,6 +166,19 @@ describe('when there is no answer', () => {
     expect((await told()).map(({ type }) => type)).toEqual(['data.answer_missing', 'data.answer'])
     expect(await runs(one.id)).toEqual(['sent'])
   })
+  test('whichever of its two ways is asked first, it says what the database said, and not that the other one was not asked', async () => {
+    for (const later of [0, 1]) {
+      const one = await order()
+      await to(MONDAY, later * 7 * 86_400_000)
+      const env = away()
+      let nth = 0
+      const turns = new Proxy(env.turns, { get: (target, key) => (key === 'take' ? async (...wants: Parameters<DataEnv['turns']['take']>) => { if (nth++ === later) await Bun.sleep(700); return target.take(...wants) } : typeof Reflect.get(target, key) === 'function' ? Reflect.get(target, key).bind(target) : Reflect.get(target, key)) })
+      expect(await work({ ...env, turns })).toBe(1)
+      expect(nth).toBe(2)
+      expect((await now(one.id)).runs[0]).toMatchObject({ state: 'waiting', reason: 'away', message: 'The database did not answer.' })
+      await x.w.t.admin`delete from data_schedules`
+    }
+  })
   test('of a database that stays away, it is left out after some hours and never comes into the next time', async () => {
     const one = await order()
     await to(MONDAY)
