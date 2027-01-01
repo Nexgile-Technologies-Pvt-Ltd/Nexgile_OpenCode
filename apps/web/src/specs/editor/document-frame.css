@@ -1137,11 +1137,13 @@
 
 .tree-name {
   display: flex;
-  min-width: 0;
   flex: 1;
   gap: .375rem;
   padding-block: .25rem;
   outline: none;
+
+  /* twice its name: thumb.css has the weight of one class, and either file can be the one loaded last */
+  &.tree-name { min-width: 0; }
 
   & > span:last-child { min-width: 0; overflow: hidden; }
   & > span:last-child:not(.tree-name-parts) {
