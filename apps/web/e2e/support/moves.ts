@@ -8,8 +8,11 @@ const MARK = '[moved] '
 const late = (address: string, order: number): number =>
   150 + [...address.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '#')].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, order) % 900
 
-/** What moved up, down or, within `asideIn`, to the side on a page that the person of `page` opened, until nothing comes any more. */
-export async function moves(page: Page, path: string, order: number, asideIn?: string): Promise<string[]> {
+/**
+ * What moved up, down or, within `asideIn`, to the side on a page that the person of `page` opened, until nothing comes any more. `madeUp`: answers
+ * by the end of their address, for a part of the page that has something to say only now and then; `part` is there in the end.
+ */
+export async function moves(page: Page, path: string, order: number, asideIn?: string, madeUp: Readonly<Record<string, object>> = {}, part?: string): Promise<string[]> {
   const moved: Jump[] = []
   const open = new Set<unknown>()
   let last = Date.now()
@@ -27,9 +30,11 @@ export async function moves(page: Page, path: string, order: number, asideIn?: s
     // what is told over a stream never ends
     await other.route((url) => url.pathname.includes('/api/') && !/\/(events|stream)\b/.test(url.pathname), async (route) => {
       open.add(route)
-      await new Promise((done) => setTimeout(done, late(new URL(route.request().url()).pathname, order)))
+      const { pathname } = new URL(route.request().url())
+      await new Promise((done) => setTimeout(done, late(pathname, order)))
+      const json = Object.entries(madeUp).find(([end]) => pathname.endsWith(end))?.[1]
       // the page is closed while the last ones are on their way
-      await route.continue().catch(() => undefined)
+      await (json ? route.fulfill({ json }) : route.continue()).catch(() => undefined)
       open.delete(route)
       last = Date.now()
     })
@@ -37,6 +42,7 @@ export async function moves(page: Page, path: string, order: number, asideIn?: s
     await expect(other.locator('main :is(h1, h2):visible').first()).toBeVisible()
     await expect(other.locator('main [data-answer-waits]')).toHaveCount(0, { timeout: 15_000 })
     await expect.poll(() => open.size === 0 && Date.now() - last > 700, { message: `what ${path} still waits for`, timeout: 30_000 }).toBe(true)
+    if (part) await expect(other.locator(part), `${part} on ${path}`).toBeVisible()
     await expect(other.locator('[data-comes-below]'), `what nobody sees on ${path} with every answer there`).toHaveCount(0)
   } finally {
     await other.close()

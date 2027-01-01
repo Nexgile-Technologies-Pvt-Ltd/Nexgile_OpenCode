@@ -440,7 +440,7 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
 
   if (!on) return null
   if (unread && !answer) return <SpecsProblemNotice problem={unread} onRetry={() => void read()} />
-  if (!answer) return null
+  if (!answer) return <div data-answer-waits="" />
 
   const done = (now: FeatureRetirement, words: string) => {
     // an answer that is under way was asked for before this

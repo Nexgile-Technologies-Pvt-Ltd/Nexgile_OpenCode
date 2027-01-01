@@ -40,7 +40,9 @@ function Door({ client, at, of }: WhatFollowsProps) {
   const { state, reload } = useQuietRead(read, orgId, null)
   useProjectEventsOf(orgId, projectId, isOfLists, () => void reload(true))
   const { busy, problem, send } = useSendOf(outsideProblem, () => void reload(true))
-  // nothing depends on it: while it is read, and when it cannot be, the page is as it always was
+  // it says nothing while it is read: what comes together with it stands below it already
+  if (state.status === 'loading') return <div data-answer-waits="" />
+  // nothing depends on it: when it cannot be read, the page is as it always was
   if (state.status !== 'ready') return null
   const { lists, kinds, canLook } = state.value
   const list = lists.find((l) => isOf(l, of))

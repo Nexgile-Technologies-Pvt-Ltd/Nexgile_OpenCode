@@ -346,7 +346,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.feedback.desk.drag.hint') } }}
       >
         <div ref={root} className="flex min-w-0 flex-col gap-4" data-feedback-desk={hasRoom === false ? 'narrow' : 'wide'}>
-          {senders && <CannotSend senders={senders} orgSlug={org.slug} projectKey={project.key} now={now} />}
+          {senders ? <CannotSend senders={senders} orgSlug={org.slug} projectKey={project.key} now={now} /> : canTriage && <div data-answer-waits="" />}
           {sent && <Notice tone="info">{t('specs.feedback.new.sent', { key: sent })} <ShellLink href={feedbackItemPath(org.slug, project.key, sent)} className="underline underline-offset-2" data-feedback-sent-open="">{t('specs.feedback.new.addFiles')}</ShellLink></Notice>}
           {composing === 'feedback' && (
             <NewFeedbackForm

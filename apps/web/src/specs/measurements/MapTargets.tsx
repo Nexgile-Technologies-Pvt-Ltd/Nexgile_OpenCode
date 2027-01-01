@@ -53,7 +53,8 @@ function Inside({ org, projectId, projectKey, client }: { org: CurrentOrg; proje
 
   const { value, error } = state
   if (error) return <SpecsProblemNotice problem={specsProblem(error)} onRetry={() => setRound((n) => n + 1)} />
-  if (!value || value.items.length === 0) return null
+  if (!value) return <div data-answer-waits="" />
+  if (value.items.length === 0) return null
   const asks = memberAllows(org, 'data.ask')
   const at = { orgSlug: org.slug, projectKey }
   return (

@@ -61,3 +61,29 @@ test('the buttons at the end of a bar, and what stands in a line above a list, d
   }
   expect(found).toEqual([])
 })
+
+/** What these parts say only now and then, and not in this project: made up, in the form of their routes. */
+const SAID_LATE = (documentId: string) => {
+  const at = new Date(Date.now() - 3_600_000).toISOString()
+  const counts = { serves: 2, open: 0, change: 0, dropped: 0, proposed: 0 }
+  return {
+    '/automation-offers': { offers: [{ offer: 'sort', number: 0, cause: { kind: 'feedback', at, count: 3 }, cost: { each: null, runs: 30, usd: null, basis: 'usual', mostUsd: 20, withoutPrice: true }, first: { runs: 3, documents: 0, usd: null } }], outcomes: [] },
+    '/goals': { enabled: true, goals: [{ id: crypto.randomUUID(), number: 1, words: 'Half of the baskets come back', isGone: false, document: { id: documentId, name: 'vision', title: 'Vision', line: 3 }, isRepeated: false, counts, changes: [] }], requirements: 12, withoutGoal: 10, open: 0, proposed: 0, change: 0, dropped: 0, work: 0 },
+  }
+}
+
+test('a part that has something to say only now and then does not push away what stands below it', async ({ browserName, bigProject }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const shop = await bigProject()
+  const { page } = shop.team.owner
+  const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  const answers = SAID_LATE(Object.values(shop.documents)[0]!)
+  const found: string[] = []
+  await page.setViewportSize(COMPUTER)
+  // it comes before, between and after the others
+  for (const [path, part] of [[project, '[data-offer="sort"]'], [`${project}/product`, '[data-goals-link]']] as const) {
+    for (const order of [7, 8, 9]) await test.step(`${path}, order ${order}`, async () => found.push(...(await moves(page, path, order, undefined, answers, part))))
+  }
+  expect(found).toEqual([])
+})

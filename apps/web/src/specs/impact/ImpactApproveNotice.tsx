@@ -43,5 +43,6 @@ export function ImpactApproveNotice({ client, orgId, specId, ...view }: Omit<Imp
 function Notice({ client, orgId, specId, ...view }: Omit<ImpactApproveViewProps, 'impact'> & { client: Pick<SpecsClient, 'call'>; orgId: string; specId: string }) {
   const { state, reload } = useImpact(client, orgId, specId)
   if (state.status === 'error') return <WarningNotRead of="impact" error={state.error} again={() => void reload(false)} />
-  return state.status === 'ready' ? <ImpactApproveView impact={state.value} {...view} /> : null
+  // the button that it warns of stands below it
+  return state.status === 'ready' ? <ImpactApproveView impact={state.value} {...view} /> : <div data-answer-waits="" />
 }
