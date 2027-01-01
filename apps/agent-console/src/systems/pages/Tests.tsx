@@ -10,7 +10,7 @@ import { Checked, StatePill } from '../parts.tsx'
 import { type Connected, stateOf } from '../state.ts'
 import { mayTest, problemWords, TestConnection } from '../TestConnection.tsx'
 import { NoConnection } from './NoConnection.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 
 export function Tests({ area, app, connections, known, timeZone }: OfSystemProps) {
   const { t } = useTexts()
