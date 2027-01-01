@@ -86,7 +86,9 @@ export function mysqlBytes(steps: readonly MysqlStep[], sizes: ReadonlyMap<strin
     if (rows === null) continue
     if (size) {
       const all = Math.max(size.bytes, 1)
-      const once = type === 'ALL' || type === 'index' ? all : Math.min(all, rows * (all / Math.max(size.rows, 1)))
+      // who takes the first rows of an index ends early. `rows` are then those that are wanted, and not those that are looked at to find them
+      const looked = type === 'index' ? rows / (Math.max(filtered ?? 100, 0.01) / 100) : rows
+      const once = type === 'ALL' ? all : Math.min(all, looked * (all / Math.max(size.rows, 1)))
       // a table that is gone through whole for each row of the one before is kept in the memory of the join
       sum += type === 'ALL' || type === 'index' ? once : Math.min(once * before, Math.max(all, once))
     }

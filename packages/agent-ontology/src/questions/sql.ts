@@ -71,6 +71,11 @@ export interface QuestionSql {
   anyOrder: string
   /** A text as the order of letters of a language sees it, for a system that has none of its own. Where two are the same there, the texts themselves decide. */
   inOrder?(text: string): string
+  /**
+   * For a system that takes the first rows of an order from an index of the company: where the rows without a value stand when it counts up, or null when an index does not
+   * have them, and the condition that leaves them out. `hasZeroDays`: also a column that always holds a day can hold "0000-00-00", which is none.
+   */
+  byIndex?: { empty: 'first' | 'last' | null; filled(name: string, sort: ColumnSort): string; hasZeroDays?: true }
 }
 
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
@@ -108,6 +113,7 @@ const postgres: QuestionSql = {
   anyCase: (text) => `lower(${text})`,
   limited: (query, rows) => `${query} limit ${rows}`,
   anyOrder: '',
+  byIndex: { empty: 'last', filled: (name, sort) => postgres.hasValue(name, sort) },
 }
 
 /** The letters of a text without their size, one by one. Both ways, because "ı" is "I" in capitals and "İ" is "i" in small letters. */
@@ -145,6 +151,7 @@ const mysql: QuestionSql = {
   anyCase: (text) => text,
   limited: (query, rows) => `${query} limit ${rows}`,
   anyOrder: '',
+  byIndex: { empty: 'first', filled: (name, sort) => (sort.kind === 'date' || sort.kind === 'moment' ? `${name} >= date '1000-01-01'` : mysql.hasValue(name, sort)), hasZeroDays: true },
 }
 
 const wide = (text: string): string => `cast(${text} as nvarchar(max)) collate Latin1_General_100_CI_AS`
@@ -179,6 +186,7 @@ const sqlserver: QuestionSql = {
   anyCase: (text) => text,
   limited: (query, rows) => `${query} offset 0 rows fetch next ${rows} rows only`,
   anyOrder: 'order by (select null)',
+  byIndex: { empty: 'first', filled: (name, sort) => sqlserver.hasValue(name, sort) },
 }
 
 const isClob = (type: string): boolean => /^N?CLOB/i.test(type)
@@ -211,6 +219,7 @@ const oracle: QuestionSql = {
   anyCase: (text) => `lower(${text})`,
   limited: (query, rows) => `${query} fetch first ${rows} rows only`,
   anyOrder: '',
+  byIndex: { empty: null, filled: (name, sort) => (sort.kind === 'text' ? `${name} is not null and ${oracle.hasValue(name, sort)}` : `${name} is not null`) },
 }
 
 const snowflake: QuestionSql = {

@@ -340,6 +340,11 @@ What is refused, each time with a sentence that says what to write instead:
    when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
 4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
    what would make the question smaller: a shorter time, fewer tables, one group of rows.
+
+   **The first lines of an order come from your index.** "The newest 20 orders", "the 10 largest invoices" or "when was the last order" are there in a few thousandths of a second, also in
+   a table with millions of rows, when PostgreSQL, MySQL, MariaDB, SQL Server or Oracle has an index on this column. Without one the database reads the whole table, and a large one is then too much
+   (`too_expensive` or `timeout`). So make an index for each column by which people ask for the newest or the largest: the day of the order, its amount. Where nearly no row fits the
+   condition of the question, the index is the long way; the Runtime ends it after half of the time and asks without it.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
    for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
    100, and the person sees them all.

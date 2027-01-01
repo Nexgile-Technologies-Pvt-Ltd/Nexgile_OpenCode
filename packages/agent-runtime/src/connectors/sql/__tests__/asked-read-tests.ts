@@ -150,6 +150,44 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
       if (system === 'postgresql') expect(used!.readBytes).toBe(used!.statedBytes!)
     }, 60_000)
 
+    test.skipIf(!grows)('of very many rows an index gives the first ones, also where the whole table is more than the connection allows', async () => {
+      const [table, price] = [shop.t(`shop.${nameOf('product')}`), shop.q((objects.product!.fields.list_price as { column?: string }).column ?? 'list_price')]
+      const dearest = operationOf('select list_price, product_no from product order by list_price desc limit 5')
+      expect(await ask(dearest, 'small')).toMatchObject({ kind: 'refused', code: 'too_expensive' })
+      await shop.run(`create index by_price on ${table} (${price})`)
+      await shop.run(`analyze ${system === 'postgresql' ? '' : 'table '}${table}`)
+      const outcome = await done(dearest, 'small')
+      expect([outcome.more, linesOf(outcome).map(([price]) => price)]).toEqual([true, Array.from({ length: 5 }, () => byHand(dearest.asks)[0]![0])])
+      expect(outcome.used!.statedBytes).toBeLessThan(1_000_000)
+    }, 60_000)
+
+    test('the first lines of an order are followed by those without a value, and by all of them when there is room', async () => {
+      for (const query of ['desc', 'asc'].map((way) => `select shipped_day, order_no from order where order_day >= '2027-01-01' order by shipped_day ${way}`).concat('select city, customer_no from customer order by city')) for (const limit of [3, 1000]) {
+        const operation = operationOf(`${query} limit ${limit}`)
+        const [lines, wanted] = [linesOf(await done(operation)), byHand(operation.asks).slice(0, limit)]
+        if (limit === 1000) expect([query, sorted(lines), wanted.at(-1)![0]]).toEqual([query, sorted(wanted), null])
+        // where capitals and accents stand in the order of a text, says the database
+        if (!query.includes('city')) expect([query, limit, lines.map(([first]) => first)]).toEqual([query, limit, wanted.map(([first]) => first!)])
+      }
+    }, 60_000)
+
+    test.skipIf(system !== 'postgresql')('where the way of an index takes too long, there is time for the other one', async () => {
+      const [table, name] = [`shop.${nameOf('complaint')}`, nameOf('complaint')]
+      const operation = operationOf('select opened, complaint_no from complaint order by opened desc limit 5')
+      await shop.run(shop.rename(table, 'asked_slow'))
+      // as with a condition that fits nearly no row: each row that is looked at in this order takes its time
+      await shop.run(`create view ${shop.t(table)} as select * from ${shop.t('shop.asked_slow')} where not exists (select 1 from pg_cursors where statement like '%in_order%') or pg_sleep(0.3) is not null`)
+      await shop.grant(table)
+      const began = performance.now()
+      const outcome = await done(operation)
+      expect(linesOf(outcome).map(([first]) => first)).toEqual(byHand(operation.asks).slice(0, 5).map(([first]) => first!))
+      expect(outcome.asked!.sql).not.toContain('in_order')
+      expect(performance.now() - began).toBeGreaterThan(2_400)
+      await shop.run(`drop view ${shop.t(table)}`)
+      await shop.run(shop.rename('shop.asked_slow', name))
+      expect((await done(operation)).asked!.sql).toContain('in_order')
+    }, 60_000)
+
     acrossReadTests(system, (own) => ordersIn(shop, own))
   })
 }
