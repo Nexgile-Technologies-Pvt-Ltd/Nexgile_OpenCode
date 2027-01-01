@@ -9,7 +9,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { basketDifference, basketShop, decideDifference, found, reopenDifference } from './support/differences.ts'
-import { expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const WHY = 'The voucher of May says ninety days, and customers were told so in a letter.'
@@ -72,4 +72,22 @@ test('the reason for an answer that somebody else gave first stands there to cop
   await expect(page.locator('[data-difference-result]')).toBeVisible()
   await expect(field).toHaveCount(0)
   await holds(() => card.count(), 0, 1_000, 'the cards after an answer that was sent')
+})
+
+test('the title of a work item is stored when its field is left with Tab: nobody is told that it was not sent', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Sort the basket' } })
+  const { page } = team.people[EDITOR]!
+  const title = page.locator('[data-item-field-open="title"]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items/SHOP-1`, title)
+  await title.click()
+  await page.locator('input[data-item-field="title"]').fill(WHY)
+  const stored = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.ok())
+  await page.keyboard.press('Tab')
+  await stored
+  await expect(title).toHaveText(WHY)
+  await holds(() => page.locator('[data-kept-typing]').count(), 0, 1_000, 'the cards after Tab')
 })

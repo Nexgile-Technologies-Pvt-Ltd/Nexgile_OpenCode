@@ -1,11 +1,10 @@
-/** Browser fixture of ../closed-typing.browser.test.ts: two forms that close by their own buttons, by a key, and without the person. */
+/** Browser fixture of ../closed-typing.browser.test.ts: two forms that close by their own buttons, by a key, and without the person, and a title that is stored and closes when it is left. */
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { watchClosed } from '../../closed-typing'
 import { typedNow, watchTyping } from '../../kept-typing'
 import { noteAnswer } from '../../refused-request'
 import { navigateShell } from '../../router'
-
 
 function Form({ name, onClose }: { name: string; onClose(): void }) {
   const [text, setText] = useState('')
@@ -28,6 +27,13 @@ function Form({ name, onClose }: { name: string; onClose(): void }) {
   )
 }
 
+/** `isShown`: the page says the new title at once; without it the title is on its way. */
+function Title({ isShown }: { isShown: boolean }) {
+  const [text, setText] = useState('')
+  const [isOpen, setOpen] = useState(true)
+  return isOpen ? <input id="title" aria-label="Title" value={text} onChange={(event) => setText(event.target.value)} onBlur={() => setOpen(false)} /> : <h1 id="title-shown">{isShown ? text : 'On its way'}</h1>
+}
+
 function Gone({ name }: { name: string }) {
   const [typed] = useState(() => typedNow(true, (field) => field.closest('form')?.id === name))
   return <p id="told">{typed.map(({ text }) => text).join()}</p>
@@ -35,11 +41,13 @@ function Gone({ name }: { name: string }) {
 
 function Page() {
   const [forms, setForms] = useState(['first', 'second'])
+  const [title, setTitle] = useState<'shown' | 'waits' | null>(null)
   useEffect(() => {
-    Object.assign(window, { close: (name: string) => setForms((now) => now.filter((one) => one !== name)), tell: (name: string) => setForms((now) => now.map((one) => (one === name ? `gone:${name}` : one))) })
+    Object.assign(window, { setTitle, close: (name: string) => setForms((now) => now.filter((one) => one !== name)), tell: (name: string) => setForms((now) => now.map((one) => (one === name ? `gone:${name}` : one))) })
   }, [])
   return (
     <>
+      {title && <Title isShown={title === 'shown'} />}
       {forms.map((name) => (name.startsWith('gone:') ? <Gone key={name} name={name.slice(5)} /> : <Form key={name} name={name} onClose={() => setForms((now) => now.filter((one) => one !== name))} />))}
     </>
   )
