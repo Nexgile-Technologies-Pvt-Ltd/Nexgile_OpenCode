@@ -325,3 +325,18 @@ describe('HomeStore', () => {
     expect(store.getSnapshot().home?.recent).toHaveLength(3)
   })
 })
+
+describe('a question for a number (USE-10)', () => {
+  const member = { ...ORG, role: 'viewer' as const }
+  test('where nobody can ask, the page is as it was', () => {
+    expect(render()).not.toContain('You can also ask for a number')
+    expect(render({ org: member })).not.toContain('data-home-box')
+  })
+  test('where somebody can, the box says so; whoever may start nothing has a box for that alone', () => {
+    expect(render({ home: home({ asks: true }) })).toContain('You can also ask for a number')
+    const html = render({ home: home({ asks: true }), org: member })
+    expect(html).toContain('What do you want to know?')
+    expect(html).not.toContain('data-home-products')
+    expect(html).not.toContain('data-home-code')
+  })
+})

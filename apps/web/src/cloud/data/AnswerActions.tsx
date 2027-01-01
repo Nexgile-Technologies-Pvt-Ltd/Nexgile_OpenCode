@@ -1,4 +1,4 @@
-/** What can be done with an answer in a chat (WIS-5, docs/cloud/data-questions.md): keep it as a page, have it asked by the clock, and ask it again. */
+/** What can be done with an answer in a chat (WIS-5, docs/cloud/data-questions.md): keep it as a page, have it asked by the clock, and ask it again. Ask (USE-10) has the first of them. */
 import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ExternalLink, FileChartColumn, RotateCw } from 'lucide-react'
@@ -17,11 +17,18 @@ import { ScheduleDialog } from './ScheduleDialog'
 
 const TITLE_CHARS = 120
 
-type Props = ComponentProps<HostDatabases['AnswerActions']> & { place: DataPlace }
+type Props = ComponentProps<HostDatabases['AnswerActions']> & {
+  /** `workspaceId` null: it was asked without a workspace. */
+  place: Omit<DataPlace, 'workspaceId'> & { workspaceId: string | null }
+  /** Only to keep it, with these words on the button: its page has the clock, and is asked again when it is opened. */
+  onlyKeep?: string
+}
 
-export default function AnswerActions({ place, card, first, onCard, chat, onKept }: Props) {
+export default function AnswerActions({ place, card, first, onCard, chat, onKept, onlyKeep }: Props) {
   const { t } = useTranslation()
   const { client, orgId, slug, workspaceId } = place
+  // beside Ask, the line to ask is the strong one
+  const strong = onlyKeep ? ANSWER_BUTTON : ANSWER_BUTTON_STRONG
   const userId = sessionStore.snapshot().session?.user.id ?? ''
   const { busy, error, run, clear } = useStep()
   const [doing, setDoing] = useState<'keep' | 'again'>('keep')
@@ -70,10 +77,10 @@ export default function AnswerActions({ place, card, first, onCard, chat, onKept
   return (
     <>
       {isNumber && (page
-        ? <ShellLink href={keptPagesPath(slug, page.id)} className={`${ANSWER_BUTTON_STRONG} no-underline`} data-open-page=""><ExternalLink aria-hidden="true" />{t('web.data.answer.open')}</ShellLink>
-        : <button type="button" className={ANSWER_BUTTON_STRONG} disabled={busy} onClick={() => step('keep', keep)} data-keep-page=""><FileChartColumn aria-hidden="true" />{t(busy && doing === 'keep' ? 'web.data.answer.keeping' : 'web.data.answer.keep')}</button>)}
-      {isNumber && <button type="button" className={ANSWER_BUTTON} disabled={busy} aria-haspopup="dialog" onClick={() => { clear(); setOrdering(true) }} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
-      <button type="button" className={ANSWER_BUTTON} disabled={busy} onClick={again} data-ask-again=""><RotateCw aria-hidden="true" className={busy && doing === 'again' ? 'motion-safe:animate-spin' : ''} />{t(busy && doing === 'again' ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>
+        ? <ShellLink href={keptPagesPath(slug, page.id)} className={`${strong} no-underline`} data-open-page=""><ExternalLink aria-hidden="true" />{t('web.data.answer.open')}</ShellLink>
+        : <button type="button" className={strong} disabled={busy} onClick={() => step('keep', keep)} data-keep-page=""><FileChartColumn aria-hidden="true" />{busy && doing === 'keep' ? t('web.data.answer.keeping') : onlyKeep ?? t('web.data.answer.keep')}</button>)}
+      {isNumber && !onlyKeep && <button type="button" className={ANSWER_BUTTON} disabled={busy} aria-haspopup="dialog" onClick={() => { clear(); setOrdering(true) }} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
+      {!onlyKeep && <button type="button" className={ANSWER_BUTTON} disabled={busy} onClick={again} data-ask-again=""><RotateCw aria-hidden="true" className={busy && doing === 'again' ? 'motion-safe:animate-spin' : ''} />{t(busy && doing === 'again' ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>}
       <div role="status" className="order-last basis-full text-label-sm text-secondary empty:hidden" data-answer-said="">
         {busy ? t(doing === 'keep' ? 'web.data.answer.keepingAbout' : 'web.data.answer.askingAbout')
           : schedule ? t('web.data.answer.ordered', { when: whenWords(schedule, t), where: placeWords(schedule, t) })

@@ -71,6 +71,8 @@ export const notesMark = (notes: readonly KeptNote[]): string =>
 
 export interface Offer extends MapAskExample {
   score: number
+  /** Of a word that people explained: the table whose name, or a column of which, has it. What a word such as "week" counts is not to be seen, so it is no good example. */
+  near?: string | null
 }
 /**
  * What this person can ask, without a model: the pages that people kept, the words that they explained, and the tables. Each of them has an answer today. Those that share words
@@ -79,11 +81,20 @@ export interface Offer extends MapAskExample {
 export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'notes' | 'tables'>>, question = ''): Promise<Offer[]> {
   if (sources.length === 0) return []
   const words = wordsOf(question)
-  const score = (text: string): number => { const own = wordsOf(text); return words.length === 0 ? 0 : words.filter((word) => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))).length }
+  const isShared = (word: string, own: readonly string[]): boolean => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))
+  const score = (text: string): number => { const own = wordsOf(text); return words.length === 0 ? 0 : words.filter((word) => isShared(word, own)).length }
   const open = new Set(sources.map(({ row }) => row.id))
   const pages = (await pageOfPages(tx, { asker, limit: 100 })).filter(({ connection }) => open.has(connection.id))
   const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
-  for (const { row, notes } of sources) for (const { term } of notes) if (term !== null) offers.push({ kind: 'term', text: term, connection: row.name, score: score(term) })
+  for (const { row, notes, tables } of sources) {
+    const named = tables.map(({ schema, name, columns }) => ({ table: `${schema}.${name}`, own: wordsOf(name), columns: columns.flatMap((column) => wordsOf(column.name)) }))
+    for (const { term } of notes) {
+      if (term === null) continue
+      const own = wordsOf(term)
+      const near = named.find((table) => own.some((word) => isShared(word, table.own))) ?? named.find((table) => own.some((word) => isShared(word, table.columns)))
+      offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null })
+    }
+  }
   for (const { row, tables, notes } of sources) {
     // a table that people warn of is no example
     for (const table of tables) {
@@ -97,9 +108,11 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
 }
 export const exampleOf = ({ kind, text, connection }: Offer): MapAskExample => ({ kind, text: text.slice(0, 600), connection })
 
-/** A few of each kind, so that somebody sees what there is. Of tables only when people wrote down nothing better. */
+/** A few of each kind, so that somebody sees what there is: words about different tables first, and last the ones that no table has. Of tables only when people wrote down nothing better. */
 export function examplesOf(offers: readonly Offer[]): MapAskExample[] {
-  const of = (kind: Offer['kind'], most: number) => offers.filter((offer) => offer.kind === kind).slice(0, most)
+  const seen = new Set<string>()
+  const rank = new Map(offers.map((offer) => [offer, offer.kind !== 'term' ? 0 : !offer.near ? 2 : seen.has(offer.near) ? 1 : (seen.add(offer.near), 0)]))
+  const of = (kind: Offer['kind'], most: number) => offers.filter((offer) => offer.kind === kind).sort((a, b) => rank.get(a)! - rank.get(b)!).slice(0, most)
   const better = [...of('page', 3), ...of('term', 4)]
   return [...better, ...of('table', Math.max(0, 4 - better.length))].slice(0, MAP_ASK_LIMITS.examples).map(exampleOf)
 }

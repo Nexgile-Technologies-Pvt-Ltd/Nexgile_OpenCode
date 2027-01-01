@@ -17,4 +17,5 @@ export interface MapTab {
 
 export const MAP_TABS: readonly MapTab[] = [
   { id: 'graph', label: 'companyMap.tabs.graph', page: lazy(() => import('./graph/GraphPage')) },
+  { id: 'ask', label: 'companyMap.tabs.ask', page: lazy(() => import('./ask/AskPage')) },
 ]

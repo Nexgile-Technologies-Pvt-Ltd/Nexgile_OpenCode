@@ -588,6 +588,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'builtIn.*': 'packages/shared/src/i18n/built-in.ts',
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
+  // USE-10: Ask of the company map: an example by its kind, a step by what it does, what is missing before one can ask, and why there is no answer.
+  'companyMap.ask.example.*': 'apps/web/src/company-map/ask/ask-words.ts',
+  'companyMap.ask.step.*': 'apps/web/src/company-map/ask/ask-words.ts',
+  'companyMap.ask.why.*': 'apps/web/src/company-map/ask/ask-words.ts',
+  'companyMap.ask.waits.*': 'apps/web/src/company-map/ask/AskPage.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // CTL-3: the name of a right, and what it opens, by the id of the right.

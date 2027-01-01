@@ -226,12 +226,36 @@ describe('who may ask, and what a request has to say', () => {
     expect(await start()).toMatchObject({ waits: 'source', sources: [], examples: [] })
     await w.w.t.admin`update data_connections set audience = 'everyone'`
   })
+  test('the first page offers Ask only to who has an answer there, and says nothing of it to anybody else', async () => {
+    const offered = async (who = w.P.editor) => {
+      const { status, body } = await w.app.call(who, 'GET', `/api/v1/orgs/${w.A}/home`)
+      expect(status).toBe(200)
+      return 'asks' in body ? body.asks : 'not said'
+    }
+    expect([await offered(), await offered(w.P.owner)]).toEqual([true, true])
+    expect(await offered(w.P.viewer)).toBe('not said')
+    for (const key of ['cloud.company_map', 'cloud.data_agent']) {
+      await w.flag(key, false)
+      try { expect([key, await offered(w.P.owner)]).toEqual([key, 'not said']) } finally { await w.flag(key, true) }
+    }
+    for (const [off, on] of [["is_paused = true", "is_paused = false"], ["audience = 'people'", "audience = 'everyone'"]] as const) {
+      await w.w.t.admin.unsafe(`update data_connections set ${off}`)
+      try { expect([off, await offered()]).toEqual([off, 'not said']) } finally { await w.w.t.admin.unsafe(`update data_connections set ${on}`) }
+    }
+    // without a model nobody would answer
+    await w.w.t.admin`update org_ai_connections set preset_id = 'nowhere' where org_id = ${w.A}`
+    try { expect(await offered()).toBe('not said') } finally { await w.w.t.admin`update org_ai_connections set preset_id = 'deepseek' where org_id = ${w.A}` }
+    expect(await offered()).toBe(true)
+  })
   test('examples are what fits this person: kept pages and words first, then tables that nobody warns of', async () => {
     expect((await start()).examples.map(({ kind }) => kind)).toEqual(['table', 'table', 'table', 'table'])
     const note = (about: object, text: string) => w.x.call(w.P.editor, 'POST', `${w.x.at(w.sales.id)}/notes`, { about, note: text }, 201)
     await note({ term: 'turnover' }, 'Paid orders, without tax.')
     for (const table of ['big', 'contact_list', 'totals']) await note({ schema: 'sales', table }, 'Never use this one.')
     expect((await start()).examples).toEqual([{ kind: 'term', text: 'turnover', connection: 'shop' }, { kind: 'table', text: 'sales.customers', connection: 'shop' }, { kind: 'table', text: 'sales.orders', connection: 'shop' }])
+    // what a word counts that no table has is not to be seen: it comes after the words about different tables
+    for (const term of ['late', 'order value', 'open orders', 'customers from Berlin']) await note({ term }, 'Made up for this test.')
+    expect((await start()).examples.map(({ text }) => text)).toEqual(['customers from Berlin', 'open orders', 'order value', 'late'])
   })
   test.each([
     ['question', { question: '' }], ['question', { question: '   ' }], ['question', { question: 'x'.repeat(4_001) }], ['question', { question: null }], ['question', { question: 7 }], ['id', { id: 'not-an-id' }], ['id', { id: undefined }], ['follows', { follows: 'x' }], ['timeZone', { timeZone: 'Mars/Base' }],

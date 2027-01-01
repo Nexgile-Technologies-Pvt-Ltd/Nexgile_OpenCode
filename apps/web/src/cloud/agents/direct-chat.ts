@@ -1,4 +1,5 @@
 import type { MessageUnderRules } from '@nexgile/core/types'
+import { MAP_ASK_LIMITS } from '@nexgile/platform-client'
 import type { CoworkCodeAsk, CoworkCodeDepth, CoworkCodeSaid, CoworkCodeStep, CoworkRulesKnown, CoworkRulesLine } from '@nexgile/platform-client'
 import { budgetEndWords } from '../../budgets/refusal'
 import { askOf, foundFor, keepDepth, readDepth, type Look } from './code-chat/code-chat'
@@ -25,6 +26,8 @@ export type Turn = {
   code?: CoworkCodeSaid
   depth?: CoworkCodeDepth
   steps?: CoworkCodeStep[]
+  /** Ask of the company map answers it (USE-10): the id of its question there, and of the one before it in this chat. The answer itself is not kept in the browser. */
+  asked?: { id: string; follows: string | null }
 }
 /** `looksIn`: the repositories that the person chose for the questions of this chat; left out: all. */
 export type Thread = { id: string; updated: number; turns: Turn[]; rules?: ChatRules; looksIn?: Look['repositories'] }
@@ -78,15 +81,19 @@ export function allowAnswersInWorkspace(owner: string) {
   try { localStorage.setItem(workspaceKey(owner), '1') } catch { /* Asked again next time. */ }
 }
 
+/** What a model is told of an answer that stands on a card: that it is there. Its number was counted after the model had ended, so the model cannot repeat it. */
+const ON_A_CARD = 'The app answered this with a card from the sources of the organisation, which you cannot see: the number, or why there is none.'
+
 /** The API validates the same turn limits. Never send tools, links or system instructions from history. */
 export function contextFor(thread?: Thread) {
   const turns: { question: string; answer: string }[] = []
   let remaining = MAX_CONTEXT
   for (const turn of (thread?.turns ?? []).slice(-20).reverse()) {
-    if (!turn.answer || (turn.scope && !turn.session)) continue
-    remaining -= turn.question.length + turn.answer.length
+    const answer = turn.asked ? ON_A_CARD : turn.answer
+    if (!answer || (turn.scope && !turn.session)) continue
+    remaining -= turn.question.length + answer.length
     if (remaining < 0) break
-    turns.unshift({ question: turn.question, answer: turn.answer })
+    turns.unshift({ question: turn.question, answer })
   }
   return turns
 }
@@ -172,6 +179,7 @@ export async function receive(response: Response, update: Update) {
           kept = line
         }
         if (event.done) {
+          if (event.data === true) return { isForMap: true, model, kept } as const
           const scope: Scope | undefined = event.scope === 'personal' || event.scope === 'repository' ? event.scope : undefined
           if (!scope && !answer.trim()) throw new Error('Empty reply')
           return { answer, model, scope, kept, ...(event.cut === true && { cut: true }), ...(event.code && { code: event.code as CoworkCodeSaid }), ...(steps.length > 0 && { steps }) } as const
@@ -210,7 +218,7 @@ async function history(owner: string, write?: Thread): Promise<Thread[]> {
   })
 }
 
-type Send = (input: { message: string; modelId?: string; turns: ReturnType<typeof contextFor>; rules?: CoworkRulesKnown; code?: CoworkCodeAsk }, signal: AbortSignal) => Promise<Response>
+type Send = (input: { message: string; modelId?: string; turns: ReturnType<typeof contextFor>; rules?: CoworkRulesKnown; code?: CoworkCodeAsk; data?: true }, signal: AbortSignal) => Promise<Response>
 
 /** Owned by the signed-in web tab so switching products never repeats a turn. */
 export class ChatBook {
@@ -222,8 +230,11 @@ export class ChatBook {
   private readonly ready: Promise<void>
   focus?: () => void
 
-  /** `mayLook`: whether this chat can read the code of the organisation (`cloud.platform_code_index`). */
-  constructor(private owner: string, private send: Send, private mayLook: () => boolean | Promise<boolean> = () => false) {
+  /** Asked of the company map since this page was loaded; what was asked before is opened by its id. */
+  private readonly newlyAsked = new Set<string>()
+
+  /** `mayLook`: whether this chat can read the code of the organisation (`cloud.platform_code_index`). `mayAsk`: whether it can show an answer of the company map (`cloud.company_map`). */
+  constructor(private owner: string, private send: Send, private mayLook: () => boolean | Promise<boolean> = () => false, private mayAsk: () => boolean | Promise<boolean> = () => false) {
     this.state = { ...this.state, look: { depth: readDepth(owner), repositories: null } }
     // What was not sent before this page was loaded: the way to the settings and back loads it twice
     const kept = readDraft(owner)
@@ -339,6 +350,32 @@ export class ChatBook {
     await history(this.owner, thread).catch(() => this.set({ storageFailed: true }))
   }
 
+  /** A chat that begins with what was asked and answered elsewhere (Ask of the company map, USE-10). What stands in the box of Cowork stays there. */
+  async begin(turn: Pick<Turn, 'question' | 'answer'>) {
+    await this.ready
+    // what is being answered there now ends, and its words are in the box again
+    if (this.controller) this.stop()
+    const { draft, lost, repository } = this.state
+    this.select(null)
+    await this.save(turn, false)
+    this.set({ draft, lost, repository })
+  }
+
+  isNewlyAsked = (id: string): boolean => this.newlyAsked.has(id)
+  private asked(): NonNullable<Turn['asked']> {
+    const asked = { id: crypto.randomUUID(), follows: this.current()?.turns.findLast(turn => turn.asked)?.asked?.id ?? null }
+    this.newlyAsked.add(asked.id)
+    return asked
+  }
+  /** A question for the company map itself, such as one that a card offers. What stands in the box stays there. */
+  async askMap(question: string, follows: string | null) {
+    if (this.controller || !question.trim()) return
+    await this.ready
+    const { draft, lost } = this.state
+    await this.save({ question: question.trim(), answer: '', asked: { ...this.asked(), follows } }, false)
+    this.set({ draft, lost })
+  }
+
   /** What the person says to a rule that asks first: the message goes on as it is, or with signs in the place of what the rule found. */
   async answerRule(goesOn: boolean) {
     const { asks } = this.state
@@ -375,12 +412,13 @@ export class ChatBook {
         return
       }
       const code = (await this.mayLook()) ? this.state.look : null
+      const data = draft.files.length === 0 && message.length <= MAP_ASK_LIMITS.questionChars && await this.mayAsk()
       if (ctrl.signal.aborted) return
       const { modelId } = this.state
       const thread = this.current()
       const rules = said ?? thread?.rules
       const known = rules && { ...rules, through: rules.through.slice(-MAX_LET_THROUGH) }
-      const response = await this.send({ message, turns: contextFor(thread), ...(modelId && { modelId }), ...(known && { rules: known }), ...(code && { code: askOf(code) }) }, ctrl.signal)
+      const response = await this.send({ message, turns: contextFor(thread), ...(modelId && { modelId }), ...(known && { rules: known }), ...(code && { code: askOf(code) }), ...(data && { data: true as const }) }, ctrl.signal)
       const result = await receive(response, ({ answer, model, kept, steps }) => {
         if (!ctrl.signal.aborted) this.set({ pending: { text: kept === undefined ? draft.text : ownWords(kept), answer, model, ...(steps.length > 0 && { steps }) } })
       })
@@ -388,12 +426,14 @@ export class ChatBook {
       if ('asks' in result && result.asks) this.set({ asks: result.asks })
       else if ('refused' in result && result.refused) this.set({ error: result.refused })
       else if ('error' in result && result.error) this.set({ error: result.error })
-      else if ('answer' in result && typeof result.answer === 'string') {
+      else if ('isForMap' in result || ('answer' in result && typeof result.answer === 'string')) {
         const { kept } = result
         const through = [...(known?.through ?? []), ...(kept?.through ?? [])]
+        const underRules = kept && { underRules: { did: kept.did, rules: kept.rules, ...(kept.contact && { contact: kept.contact }) } }
+        if ('isForMap' in result) return await this.save({ question: kept?.message ?? message, answer: '', asked: this.asked(), ...underRules }, false, kept ? { key: kept.key, through } : rules)
         await this.save({
           question: kept?.message ?? message, answer: result.answer, scope: result.scope, model: result.model, ...(result.cut && { cut: true }),
-          ...(kept && { underRules: { did: kept.did, rules: kept.rules, ...(kept.contact && { contact: kept.contact }) } }),
+          ...underRules,
           ...(code && result.code && { code: result.code, depth: code.depth, steps: result.steps }),
         }, false, kept ? { key: kept.key, through } : rules)
       }
