@@ -458,6 +458,8 @@ export class DraftNumbers {
         if (!(key in this.kept.currencies)) {
           const { quoted } = WRITING[counts.system]
           try {
+            // the names are those of the customer's own table as its database gave them, each quoted as that database does. No value is in the text
+            // nosemgrep: sql-built-from-strings
             const [row] = await counts.query(`select count(distinct ${quoted(name)}) as ${quoted('n')} from ${[table.schema, table.name].filter(Boolean).map(quoted).join('.')}`)
             this.kept.currencies[key] = Number(row?.n ?? 0)
           } catch (error) { if (!(error instanceof SqlFailed)) throw error; this.kept.currencies[key] = null }

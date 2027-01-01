@@ -19,7 +19,7 @@ variables {
   certificate_id    = "arn:aws:acm:us-east-1:111111111111:certificate/33333333-3333-3333-3333-333333333333"
   api_origin_url    = "https://api-origin.nexgile.shop.example"
   api_load_balancer = { id = "arn:aws:elasticloadbalancing:eu-central-1:111111111111:loadbalancer/app/nexgile-custabc12-api/0123456789abcdef" }
-  api_cdn_origin_id = "vo_0123456789abcdefghijkl"
+  api_cdn_origin_id = "vo_0123456789abcdefghijkl" # gitleaks:allow
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "customer"

@@ -62,12 +62,19 @@ export class MongoPool implements Database<CommandLine> {
   }
 }
 
+/**
+ * What a server answers that starts, stops or hands over, and while it has no line to its program that searches: that one is a program of its own, which also starts again
+ * by itself. The driver asks once more for some of them; what is left passes in a moment.
+ */
+const PASSES = new Set([6, 7, 89, 90, 91, 133, 134, 189, 9001, 10107, 11600, 11602, 13435, 13436])
+
 function mongoProblem(error: unknown, title: string): Error {
   if (error instanceof StoreProblem || error instanceof IndexAway || !(error instanceof Error)) return error as Error
   const { code, name, message } = error as Error & { code?: unknown }
   if (code === 18 || code === 8000 || /auth/i.test(name) || /authentication failed|bad auth/i.test(message)) return new IndexAway('sign_in_needed', `${title} does not accept the account or its password.`, false)
   if (code === 13) return new StoreProblem('strange', `The account may not do this in ${title}. It needs the right to read the collection.`)
   if (code === 50 || code === 262) return new IndexAway('timeout', `${title} took too long for the search, and ended it.`, true)
+  if (error instanceof MongoServerError && PASSES.has(Number(code))) return new IndexAway('not_reachable', `${title} or its part that searches is just starting or stopping.`, true)
   if (error instanceof MongoServerError) return new StoreProblem('strange', `${title} refused the question (number ${typeof code === 'number' ? code : 'unknown'}). Its own log says why.`)
   if (/ServerSelection|Network|Timeout|Topology/i.test(name)) return new IndexAway('not_reachable', `${title} cannot be reached.`, true)
   return error

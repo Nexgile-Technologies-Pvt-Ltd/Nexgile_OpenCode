@@ -18,7 +18,7 @@ interface Certificate {
 /** What can be wrong with it, each as the end of a sentence ("This text …"). */
 export const CERTIFICATE_PROBLEMS = {
   noCertificate: 'has no certificate in it, which begins with "-----BEGIN CERTIFICATE-----"',
-  noKey: 'has no private key in it, which begins with "-----BEGIN PRIVATE KEY-----"',
+  noKey: 'has no private key in it, which begins with "-----BEGIN PRIVATE KEY-----"', // gitleaks:allow
   password: 'has a key with a password. Give it without one: it is stored encrypted here',
   weak: `is not made with an RSA key of ${LEAST_BITS} bits or more, which Microsoft needs`,
   notOne: 'has a certificate and a key that do not belong together',

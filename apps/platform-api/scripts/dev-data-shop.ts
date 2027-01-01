@@ -150,10 +150,19 @@ else if (command === 'make') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
   await withClient(platform.toString(), async (client) => {
+    // Nothing of these texts comes from outside: the words stand here, and the connection is a parameter
     const ofMap = 'from company_maps m join data_connections c on c.org_id = m.org_id where c.id = $1'
     // every version together, so that each moment still means the same one
-    for (const [table, moment] of [['company_maps', 'version_at'], ['company_map_versions', 'made_at']]) await client.query(`update ${table} set ${moment} = ${moment} - interval '3 minutes' where org_id = (select m.org_id ${ofMap})`, [given])
-    for (const until = Date.now() + 100_000; !(await client.query(`select m.told_version >= m.version as told ${ofMap}`, [given])).rows[0]?.told; await Bun.sleep(1_000)) if (Date.now() > until) throw new Error('Nobody was told within 100 seconds.')
+    for (const [table, moment] of [['company_maps', 'version_at'], ['company_map_versions', 'made_at']]) {
+      // nosemgrep: sql-built-from-strings
+      await client.query(`update ${table} set ${moment} = ${moment} - interval '3 minutes' where org_id = (select m.org_id ${ofMap})`, [given])
+    }
+    for (const until = Date.now() + 100_000; ; await Bun.sleep(1_000)) {
+      // nosemgrep: sql-built-from-strings
+      const { rows } = await client.query(`select m.told_version >= m.version as told ${ofMap}`, [given])
+      if (rows[0]?.told) break
+      if (Date.now() > until) throw new Error('Nobody was told within 100 seconds.')
+    }
   })
 } else if (command === 'pages') {
   const platform = new URL(adminUrl)
