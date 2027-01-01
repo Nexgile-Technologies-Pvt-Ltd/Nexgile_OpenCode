@@ -54,7 +54,8 @@ describe('the files for the sandboxes', () => {
     expect(statSync(folder).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o700)
   })
 
-  test('the bwrap of the Claude CLI puts the devices of the workspace\'s graphics card into the new /dev (MCH-10), and for a session that is kept apart it does not', () => {
+  // Bubblewrap is there on Linux alone, and what stands in for it here is a script
+  test.skipIf(process.platform === 'win32')('the bwrap of the Claude CLI puts the devices of the workspace\'s graphics card into the new /dev (MCH-10), and for a session that is kept apart it does not', () => {
     const dir = mkdtempSync(join(tmpdir(), 'nx-systems-'))
     const folder = join(dir, 'systems')
     const bwrap = join(dir, 'bwrap')
@@ -67,7 +68,7 @@ describe('the files for the sandboxes', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  test('the bwrap of the Claude CLI puts the workspace\'s own system folders right after the image (MCH-5), and for a session that is kept apart it does not', () => {
+  test.skipIf(process.platform === 'win32')('the bwrap of the Claude CLI puts the workspace\'s own system folders right after the image (MCH-5), and for a session that is kept apart it does not', () => {
     const dir = temp()
     const [folder, system] = [join(dir, 'systems'), join(dir, 'system')]
     mkdirSync(system)

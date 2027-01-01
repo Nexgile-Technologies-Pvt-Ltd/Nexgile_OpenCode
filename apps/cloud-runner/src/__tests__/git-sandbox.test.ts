@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { detectSandboxBackend, overlapsAny } from '@nexgile/shared/sandbox'
 import { addOwnOrgSkillsRepository, syncOrgSkills, type OrgSkillsEnvironment } from '@nexgile/shared/skills'
 import { evaluateSkillsPolicy, NO_SKILLS_POLICY } from '@nexgile/shared/skills/skills-policy'
@@ -243,8 +243,9 @@ describe.skipIf(NOT_ON_WINDOWS)('planGitCall', () => {
 
 describe('environment and settings', () => {
   it('takes the shim\'s folder out of PATH', () => {
-    expect(pathWithout('/run/nexgile/git-sandbox/bin:/opt/nexgile/bin::/usr/bin', ['/run/nexgile/git-sandbox/bin'])).toBe('/opt/nexgile/bin:/usr/bin')
-    const env = commandEnv({ PATH: '/x/bin:/usr/bin', HOME: '/h' }, 'other', { dropped: new Set(), workspaceSecrets: () => ({}), pathDropped: () => ['/x/bin'] })
+    const path = (...folders: string[]) => folders.join(delimiter)
+    expect(pathWithout(path('/run/nexgile/git-sandbox/bin', '/opt/nexgile/bin', '', '/usr/bin'), ['/run/nexgile/git-sandbox/bin'])).toBe(path('/opt/nexgile/bin', '/usr/bin'))
+    const env = commandEnv({ PATH: path('/x/bin', '/usr/bin'), HOME: '/h' }, 'other', { dropped: new Set(), workspaceSecrets: () => ({}), pathDropped: () => ['/x/bin'] })
     expect(env).toEqual({ PATH: '/usr/bin', HOME: '/h' })
   })
 

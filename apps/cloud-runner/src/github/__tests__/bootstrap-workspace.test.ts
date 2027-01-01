@@ -267,8 +267,11 @@ describe('~/.gitconfig', () => {
   test('Git runs the helper from a folder whose path has a space and a quote, through the file and the command line (DSK-06 step 6)', () => {
     const helpers = join(dir, "git helpers' folder")
     mkdirSync(helpers)
-    // A stand-in for git-credential-nexgile that answers any host
-    writeFileSync(join(helpers, 'git-credential-nexgile'), '#!/bin/sh\n[ "$1" = get ] && printf "username=x-access-token\\npassword=from-the-helper\\n"\n', { mode: 0o755 })
+    // A stand-in for git-credential-nexgile that answers any host. On Windows Bun runs the helper, and not its first line
+    const standIn = process.platform === 'win32'
+      ? "if (process.argv[2] === 'get') console.log('username=x-access-token\\npassword=from-the-helper')\n"
+      : '#!/bin/sh\n[ "$1" = get ] && printf "username=x-access-token\\npassword=from-the-helper\\n"\n'
+    writeFileSync(join(helpers, 'git-credential-nexgile'), standIn, { mode: 0o755 })
     const home = join(dir, 'home-spaced')
     mkdirSync(home)
     const restore = setLogWriters({ info: () => {}, warn: () => {} })
@@ -284,11 +287,11 @@ describe('~/.gitconfig', () => {
     })
     expect(fill([], { HOME: home })).toContain('password=from-the-helper')
     expect(fill(runnerGitTransportArgs({ helpersDir: helpers, allowHttp: false }), { HOME: join(dir, 'no-home') })).toContain('password=from-the-helper')
-    // A plain path stays as it was written before. Windows' backslashes are quoted: the shell Git runs an absolute
-    // helper with reads them as escapes (Windows unit, run 48829404574)
-    expect(credentialHelperValue('/opt/nexgile/bin')).toBe(process.platform === 'win32'
-      ? "!'\\opt\\nexgile\\bin\\git-credential-nexgile'"
-      : '/opt/nexgile/bin/git-credential-nexgile')
+    // A plain path stays as it was written before
+    if (process.platform !== 'win32') expect(credentialHelperValue('/opt/nexgile/bin')).toBe('/opt/nexgile/bin/git-credential-nexgile')
+    // On Windows Bun is named, and no backslash is left: the shell of Git reads one as an escape
+    const onWindows = credentialHelperValue("C:\\Nexgile's\\bin", 'win32', "C:\\Program Files\\it's\\bun.exe")
+    expect(onWindows).toBe(`!'C:/Program Files/it'\\''s/bun.exe' '--no-env-file' '--config=NUL' 'C:/Nexgile'\\''s/bin/git-credential-nexgile'`)
   })
 
   test("the image's /etc/gitconfig names no host and has the same transport rules", () => {

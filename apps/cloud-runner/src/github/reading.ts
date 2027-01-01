@@ -27,7 +27,8 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, rmSync, statfsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { lstat, readdir } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
 import type { RunnerRepository } from '@nexgile/platform-client/internal'
 import type { HeldSearch } from '@nexgile/server-core/services/code-index'
 import { queryTerms } from '@nexgile/shared/codebase-index'
@@ -138,8 +139,20 @@ export function readingLimitBytes(size: number | null): number {
   return size === null ? CODE_READING_LIMITS.minFreeBytes : Math.min(CODE_READING_LIMITS.cacheMaxBytes, Math.floor(size * CODE_READING_LIMITS.cacheShare))
 }
 
+/** The bytes of all files in a folder, one after the other: Windows has no `du` (MCH-11). */
+async function bytesOfFiles(path: string): Promise<number> {
+  let sum = 0
+  for (const entry of await readdir(path, { withFileTypes: true }).catch(() => [])) {
+    const below = join(path, entry.name)
+    // one that went away meanwhile takes no room
+    sum += entry.isDirectory() ? await bytesOfFiles(below) : (await lstat(below).catch(() => null))?.size ?? 0
+  }
+  return sum
+}
+
 /** The bytes a folder takes on disk (`du`), 0 when it cannot be read. */
-export function folderBytes(path: string): Promise<number> {
+export function folderBytes(path: string, platform: NodeJS.Platform = process.platform): Promise<number> {
+  if (platform === 'win32') return bytesOfFiles(path)
   return new Promise(done => {
     let out = ''
     const child = spawn('du', ['-sk', '--', path], { stdio: ['ignore', 'pipe', 'ignore'] })
@@ -749,7 +762,7 @@ export class ReadingRepositories {
       const data = JSON.parse(readFileSync(this.opts.stateFile, 'utf8')) as { repositories?: Kept[] }
       for (const k of data.repositories ?? []) {
         // Only paths below the workspace's folder: what is kept here is removed from the disk later
-        if (typeof k?.id !== 'string' || typeof k.path !== 'string' || !resolve(k.path).startsWith(`${resolve(this.opts.workspaceRoot)}/`)) continue
+        if (typeof k?.id !== 'string' || typeof k.path !== 'string' || !resolve(k.path).startsWith(`${resolve(this.opts.workspaceRoot)}${sep}`)) continue
         const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
         const at = k.indexed && typeof k.indexed.commit === 'string' ? n(k.indexed.at) : null
         this.kept.set(k.id, { id: k.id, path: k.path, ms: n(k.ms), files: n(k.files), filesTotal: n(k.filesTotal), bytes: n(k.bytes), usedAt: n(k.usedAt) ?? 0, commit: typeof k.commit === 'string' ? k.commit : null, indexed: at !== null ? { commit: k.indexed!.commit, at } : null })

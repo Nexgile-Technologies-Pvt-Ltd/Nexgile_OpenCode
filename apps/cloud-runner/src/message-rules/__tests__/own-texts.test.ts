@@ -1,6 +1,6 @@
 /** CTL-13 (#2393): what Nexgile and the engine say to a model themselves stays whole under every rule, and the texts of a customer between it are looked at. */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureConfigDir } from '@nexgile/shared/config'
@@ -16,7 +16,9 @@ import { MESSAGE_FOUND_KINDS } from '@nexgile/platform-client'
 
 // the instructions read what is set by default from the (temporary) folder of the settings
 ensureConfigDir()
-const dir = mkdtempSync(join(tmpdir(), 'nx-own-'))
+// numbers alone: the end that `mkdtemp` makes up, such as "Pj", can look like the initials of a person, and the folder stands in the instructions
+const dir = join(tmpdir(), `nx-own-${process.pid}`)
+mkdirSync(dir)
 const checker = new MessageChecker({ secret: 'x'.repeat(43) })
 afterAll(() => {
   checker.close()

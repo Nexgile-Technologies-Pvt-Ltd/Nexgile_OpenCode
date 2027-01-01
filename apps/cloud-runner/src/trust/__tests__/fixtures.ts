@@ -4,7 +4,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { addTrustedFolder, listTrustedFolders, removeTrustedFolder } from '@nexgile/shared/config'
 
 export function git(cwd: string, ...args: string[]): string {
@@ -73,5 +73,5 @@ export function restoreTrustedFolders(saved: string[]): void {
 
 /** Takes every folder inside `base` off the engine's list. */
 export function untrustAllIn(base: string): void {
-  for (const f of listTrustedFolders()) if (f.path === base || f.path.startsWith(`${base}/`)) removeTrustedFolder(f.path)
+  for (const f of listTrustedFolders()) if (f.path === base || f.path.startsWith(`${base}${sep}`)) removeTrustedFolder(f.path)
 }

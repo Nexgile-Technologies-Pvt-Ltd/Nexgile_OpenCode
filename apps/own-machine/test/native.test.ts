@@ -14,7 +14,7 @@ import { REGION } from '../src/machine.ts'
 import { Disks, DiskSnapshots } from '../src/native/disks.ts'
 import { familyOf, straysOf } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
-import { LOG } from '../src/native/keeper.ts'
+import { LOG, startFileIn } from '../src/native/keeper.ts'
 import { accountFor, closeFolder, removeNative, startKeeper } from '../src/native/native.ts'
 import { packageIn } from '../src/native/packages.ts'
 import { NativeRunners } from '../src/native/runners.ts'
@@ -45,7 +45,7 @@ const packageWith = (id: string) => (id === IMAGE ? { ...packageIn(PACKAGE, id),
 const disks = new Disks(folder, account)
 const doors = new Doors(doorsIn(folder), { begin: () => null, log: quiet }, 'port')
 const certificates = RunnerCertificates.in(join(folder, 'tls'))
-const made = () => new NativeRunners({ folder, system: isWhole ? (systemHere() as NativeSystem) : null, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
+const made = (system = isWhole ? (systemHere() as NativeSystem) : null) => new NativeRunners({ folder, system, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
 const runners = made()
 /** What each runner and its keeper said, kept over the end of both: nobody can look at a computer of GitHub afterwards. */
 const said = new Map<string, string>()
@@ -127,6 +127,16 @@ describe('a runner without a container', () => {
   test('a socket in its home folder is short enough for macOS, also with the folder of an installed program', () => {
     const { disk } = foldersIn('/opt/nexgile-machine')
     expect(join(disk(spec.workspaceId), 'home/.nexgile/git.sock').length).toBeLessThan(100)
+  })
+
+  test('asks for a token of Git at a socket in its home folder, and on Windows, which has none in folders, at a pipe that it names itself', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
+    }
   })
 
   test('the network goes through its gateway, which refuses what nobody allowed', async () => {

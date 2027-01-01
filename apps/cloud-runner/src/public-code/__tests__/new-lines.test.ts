@@ -12,6 +12,8 @@ setDefaultTimeout(30_000)
 let dir: string
 let repo: string
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.test', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.test' } }).trim()
+/** A path as the shell of Git reads it: on Windows a backslash would be lost there. */
+const inShell = (...parts: string[]) => join(...parts).replaceAll('\\', '/')
 const write = (path: string, text: string | Buffer) => { mkdirSync(dirname(join(repo, path)), { recursive: true }); writeFileSync(join(repo, path), text) }
 const commit = (message = 'x') => { git('add', '-A'); git('commit', '-qm', message); return git('rev-parse', 'HEAD') }
 
@@ -105,7 +107,8 @@ describe('the new code of a branch', () => {
   })
 
   it('names with spaces, umlauts, quotes and line breaks, and lines that look like a patch', async () => {
-    const names = ['a b/größe "x".ts', "it's.ts", 'new\nline.ts', '日本.ts']
+    // Windows has no names with a double quote or a line break
+    const names = process.platform === 'win32' ? ["a b/größe 'x'.ts", "it's.ts", '日本.ts'] : ['a b/größe "x".ts', "it's.ts", 'new\nline.ts', '日本.ts']
     for (const name of names) write(name, `${QUEUE}\n--- a/other.ts\n+++ b/other.ts\n@@ -1,2 +1,9 @@\n`)
     write('app.ts', `export const a = 1\n@@ -1 +1,9 @@\ndiff --git a/x b/x\n${PARSER}`)
     expect((await paths()).toSorted()).toEqual([...names, 'app.ts'].toSorted())
@@ -177,7 +180,7 @@ describe('limits and foreign settings', () => {
   })
 
   it("the repository's own settings run no program", async () => {
-    const mark = join(dir, 'ran')
+    const mark = inShell(dir, 'ran')
     git('config', 'diff.external', `touch ${mark}`)
     git('config', 'core.fsmonitor', `touch ${mark}`)
     git('config', 'diff.evil.textconv', `touch ${mark}; cat`)
@@ -194,9 +197,9 @@ describe('limits and foreign settings', () => {
     commit()
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
     write('.git/info/attributes', 'app.ts filter=a=b.c\nparser.ts filter=Long\nold.ts filter=Long\n')
-    writeFileSync(join(dir, 'more'), `[filter "a=b.c"]\n\tclean = "touch ${join(dir, 'clean')}; cat"\n\trequired\n`)
+    writeFileSync(join(dir, 'more'), `[filter "a=b.c"]\n\tclean = "touch ${inShell(dir, 'clean')}; cat"\n\trequired\n`)
     git('config', 'include.path', join(dir, 'more'))
-    git('config', 'filter.Long.process', `touch ${join(dir, 'process')}; cat`)
+    git('config', 'filter.Long.process', `touch ${inShell(dir, 'process')}; cat`)
     git('config', 'filter.Long.required', 'true')
     write('app.ts', QUEUE)
     write('parser.ts', `${PARSER}\n${QUEUE}`)

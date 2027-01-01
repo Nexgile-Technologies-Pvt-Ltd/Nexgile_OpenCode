@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { claimVolume, VOLUME_IDENTITY_FILE, VOLUME_LEASE_FILE, VolumeClaimError } from '../../volume.ts'
 import { ENVIRONMENT_MARKER, readMarker, writeMarker } from '../marker.ts'
 import { environmentOf, leaveForCopy, volumeFrom } from '../start.ts'
@@ -173,7 +173,7 @@ describe('what the description gives to the commands of the workspace', () => {
     const data = built()
     const d = dirs(data)
     const e = environmentOf(d, { newDisk: true })!
-    expect(e.variables).toEqual({ NODE_ENV: 'development', NEXGILE_ENV_PATH_BEFORE: `${d.homeDir}/bin:/opt/x`, NEXGILE_ENV_PATH_AFTER: `${d.homeDir}/.local/bin` })
+    expect(e.variables).toEqual({ NODE_ENV: 'development', NEXGILE_ENV_PATH_BEFORE: [join(d.homeDir, 'bin'), '/opt/x'].join(delimiter), NEXGILE_ENV_PATH_AFTER: join(d.homeDir, '.local', 'bin') })
     const path = join(d.workspaceRoot, 'acme-dev', 'shop')
     expect(e.prepared.commitOf(path)).toBe('a'.repeat(40))
     expect(e.prepared.commitOf(join(d.workspaceRoot, 'acme-dev', 'web'))).toBeNull()
