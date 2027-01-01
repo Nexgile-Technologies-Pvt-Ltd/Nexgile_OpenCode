@@ -396,6 +396,28 @@ test('no such line without the switch, on a design, a product page and a work it
   await expect(page.locator('[data-depth-link]')).toHaveCount(0)
 })
 
+test('numbers that could not be read when the page was opened come by themselves, in the bar, the panel and the card of the agent', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  await office(team)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  team.owner.consoleGuard.allow(/status of 500/)
+  const lost = /\/spec-documents\/[^/]+\/(cases|depth-check)$/
+  const asked: string[] = []
+  await page.route(lost, (route) => {
+    asked.push(new URL(route.request().url()).pathname.split('/').at(-1)!)
+    return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } })
+  })
+  await open(page, team, 'SHOP')
+  await openPanel(page, 'agent-chat')
+  await expect.poll(() => asked).toContain('cases')
+  await expect(page.locator('button[data-depth-mark], [data-complete-card]')).toHaveCount(0)
+  await page.unroute(lost)
+  // nobody types, and nothing happens in the project
+  await says(page, { open: 6 }, 20_000)
+  await expect(page.locator('[data-complete-card] [data-complete-fill]')).toBeVisible({ timeout: 20_000 })
+})
+
 test('the Approve dialog names the cases without an answer, leads to them, and keeps nobody from approving', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [])

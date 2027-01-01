@@ -796,6 +796,38 @@ test('#2288: a change that stands in the text before the list of changes has it:
   await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 1 accepted', { timeout: 10_000 })
 })
 
+test('the list of changes cannot be read: the bar and the panel say so, not that nothing waits or that it is still being read, and Retry brings it', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'LOST')
+  const { saved } = shop.documents
+  team.people[ANA]!.consoleGuard.allow(/status of 503/)
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  let isAway = true
+  await ana.route(new RegExp(`/documents/${saved}/suggestions\\?`), (route) => (isAway ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Away.' } }) }) : route.continue()))
+  await open(ana, team, shop, 'saved')
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  await expect(words(ana).locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 30_000 })
+  const lost = dock(ana).locator('[data-dock-not-read]')
+  await expect(lost).toContainText(en('specs.suggestions.dock.notRead'), { timeout: 20_000 })
+  await expect(dock(ana).locator('[data-dock-reading], [data-dock-all-decided]')).toHaveCount(0)
+  await showPanel(ana)
+  const panel = ana.locator('[data-suggestions-panel]')
+  await expect(panel.locator('[data-suggestions-not-read]')).toContainText(en('specs.suggestions.panel.notRead'), { timeout: 20_000 })
+  await expect(panel).not.toContainText(en('specs.suggestions.panel.empty'))
+  // pressed while the server is still away: it stays, with the keyboard on it
+  const again = lost.locator('[data-dock-read-again]')
+  await again.focus()
+  await ana.keyboard.press('Enter')
+  await expect(again).not.toHaveAttribute('aria-busy', 'true')
+  await expect(again).toBeFocused()
+  isAway = false
+  await ana.keyboard.press('Enter')
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 15_000 })
+  await expect.poll(() => dock(ana).evaluate((bar) => bar.contains(document.activeElement))).toBe(true)
+  await expect(panel.locator('[data-suggestions-not-read]')).toHaveCount(0)
+  await expect(panel.locator('[data-suggestions-pending] [data-suggestion-id]')).toHaveCount(1)
+})
+
 test('two people decide the same change at once: whoever is second hears that it was decided, not that it was rejected', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(180_000)
   const { team, shop, ana, ben } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'SEC')

@@ -424,6 +424,18 @@ describe('the bar as drawn', () => {
     expect(textOf(html)).not.toContain('All changes are decided')
   })
 
+  test('changes that could not be read: neither "all decided" nor "reading", and a way to try again', () => {
+    const html = bar({ index: -1, total: 0, isReading: true, notRead: { isTrying: false, onTryAgain: () => {} } })
+    expect(textOf(html)).toContain('The changes could not be read. Retry')
+    expect(textOf(html)).not.toContain('Reading the changes…')
+    expect(textOf(html)).not.toContain('decided')
+    expect(html).toMatch(/role="alert"[^>]*data-dock-not-read/)
+    expect(button(html, 'close')).toBeNull()
+    expect(button(bar({ index: -1, total: 0, isReading: true, notRead: { isTrying: true, onTryAgain: () => {} } }), 'read-again')).toContain('aria-busy="true"')
+    // what was read before stays on the screen
+    expect(bar({ notRead: { isTrying: false, onTryAgain: () => {} } })).not.toContain('data-dock-not-read')
+  })
+
   test('a failure stays with Retry where trying again helps; a note can be closed and may lead to its document', () => {
     const html = bar({ problem: 'specs.suggestions.errors.unavailable', canRetry: true, note: { words: ['2 changes in Checkout service (design) wait again.'], link: { href: '/there', documentId: OTHER, words: 'Open Checkout service (design)' } } })
     expect(html).toContain('role="alert"')

@@ -123,6 +123,10 @@ export interface RunHistoryProps {
   projectKey: string
   runs: readonly AutomationRun[]
   status: AutomationRunStatus | ''
+  /** Whether `runs` are those of `status`: before, and when they could not be read, nobody knows whether there are any. */
+  isRead?: boolean
+  problem?: SpecsProblem | null
+  onRetry?: () => void
   hasMore: boolean
   busy: boolean
   now: number
@@ -148,7 +152,11 @@ export function RunHistory(p: RunHistoryProps) {
           </select>
         </div>
       </div>
-      {p.runs.length === 0 ? (
+      {p.isRead === false && p.problem ? (
+        <SpecsProblemNotice problem={p.problem} onRetry={p.onRetry} />
+      ) : p.isRead === false && p.runs.length === 0 ? (
+        <SkeletonRows rows={2} label={t('specs.automations.loading')} />
+      ) : p.runs.length === 0 ? (
         <p className="text-label-sm text-foreground/70" data-automation-runs-empty="">{t('specs.automations.runs.empty')}</p>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border" data-automation-runs-list="">
@@ -169,7 +177,7 @@ export function RunHistory(p: RunHistoryProps) {
           ))}
         </ul>
       )}
-      {p.hasMore && (
+      {p.hasMore && !(p.isRead === false && p.problem) && (
         <SecondaryButton className="self-start" disabled={p.busy} onClick={p.onMore} data-automation-runs-more="">
           {t('specs.automations.runs.more')}
         </SecondaryButton>
@@ -361,19 +369,25 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const wantedRuns = useRef(status)
   wantedRuns.current = status
   const runsOrder = useAnswerOrder()
+  const runsOf = `${automationId} ${status}`
+  const [runsRead, setRunsRead] = useState<{ of: string; problem: SpecsProblem | null } | null>(null)
   const loadRuns = useCallback(
     async (more: string | null, again = false) => {
       if (!automationId) return
       const counts = more ? () => true : runsOrder.ask()
       const page = await client.call('specs.automations.runs', { params: { orgId: org.orgId, automationId }, query: { limit: RUNS_PAGE_SIZE, ...(status ? { status } : {}), ...(more ? { cursor: more } : {}) } })
       if (wantedRuns.current !== status || !counts()) return
+      setRunsRead((was) => (was?.of === runsOf && !was.problem ? was : { of: runsOf, problem: null }))
       setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : again ? runsReadAgain(r, page) : { items: page.items, nextCursor: page.nextCursor }))
     },
-    [automationId, client, org.orgId, runsOrder, status],
+    [automationId, client, org.orgId, runsOf, runsOrder, status],
   )
-  useEffect(() => {
-    void loadRuns(null).catch(() => undefined)
-  }, [loadRuns])
+  // what was read before stays when it can only not be read again
+  const readRuns = useCallback(
+    () => loadRuns(null).catch((error: unknown) => setRunsRead((was) => (wantedRuns.current !== status || (was?.of === runsOf && !was.problem) ? was : { of: runsOf, problem: specsProblem(error) }))),
+    [loadRuns, runsOf, status],
+  )
+  useEffect(() => void readRuns(), [readRuns])
   const going = runs.items.some(runIsGoing)
   useEffect(() => {
     if (!going) return
@@ -639,6 +653,9 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       projectKey={project.key}
       runs={runs.items}
       status={status}
+      isRead={runsRead?.of === runsOf && !runsRead.problem}
+      problem={runsRead?.of === runsOf ? runsRead.problem : null}
+      onRetry={() => void readRuns()}
       hasMore={runs.nextCursor !== null}
       busy={busy}
       now={now}

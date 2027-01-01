@@ -733,6 +733,21 @@ describe('Take over and the run history', () => {
     for (const status of ['queued', 'running', 'succeeded', 'failed', 'skipped', 'canceled']) expect(html).toContain(`value="${status}"`)
     expect(html).toMatch(/<label for="[^"]+-filter"/)
   })
+
+  test('the runs before they are read, and when they cannot be read: not "No runs yet"', () => {
+    const none = () => undefined
+    const history = (more: Partial<Parameters<typeof RunHistory>[0]>) => render(<RunHistory orgSlug={ORG_SLUG} projectKey="NEX" runs={[]} status="" hasMore={false} busy={false} now={NOW} onStatus={none} onMore={none} {...more} />)
+    expect(history({})).toContain('data-automation-runs-empty')
+    expect(history({ isRead: false })).not.toContain('data-automation-runs-empty')
+    const problem = { key: 'specs.project.errors.generic' } as never
+    const lost = history({ isRead: false, problem, onRetry: none })
+    expect(lost).toContain('data-specs-problem')
+    expect(textOf(lost)).toContain('Retry')
+    expect(lost).not.toContain('data-automation-runs-empty')
+    // those of another state do not stand under the one that could not be read
+    const other = history({ isRead: false, problem, onRetry: none, runs: [run({ requestedBy: { userId: ANN, name: 'Ann Editor' } })], status: 'failed', hasMore: true })
+    expect(other).not.toMatch(/data-automation-runs-(list|more)/)
+  })
 })
 
 describe('the editor form', () => {

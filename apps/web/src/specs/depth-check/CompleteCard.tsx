@@ -43,15 +43,18 @@ function CardOfPage({ ctx, client }: { ctx: SpecDocumentContext; client: Client 
 export function useDocumentLook(client: Client, ctx: LookedDocument) {
   const { orgId, documentId } = ctx
   const [said, setSaid] = useState<DocumentDepthCheck | null>(null)
+  /** The first reading failed: without it the card has no button, and nobody would know why. */
+  const [isMissing, setMissing] = useState(false)
   const read = useCallback(async () => {
     const now = await client.call('specs.depthCheck.ofDocument', { params: { orgId, documentId } })
     setSaid(now)
+    setMissing(false)
     return now.check !== null && isAtWork(now.check)
   }, [client, orgId, documentId])
-  useEffect(() => void read().catch(() => {}), [read])
+  useEffect(() => void read().catch(() => setMissing(true)), [read])
   // also one that somebody else asked for, or that began by itself after the agent suggested something
   useProjectEventsOf(orgId, eventsProjectOf(ctx), (event) => isJobEventOf(event, documentId), () => void read().catch(() => {}))
-  useAskAgain(said?.check && isAtWork(said.check) ? said.check.id : null, read)
+  useAskAgain(said?.check && isAtWork(said.check) ? said.check.id : isMissing ? documentId : null, read)
   const put = (check: DepthCheck) => setSaid((before) => before && { ...before, check, mayStop: isAtWork(check) && before.mayStop, mayStart: before.mayStart })
   return { said, read, put }
 }
