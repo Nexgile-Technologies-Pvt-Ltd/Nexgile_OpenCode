@@ -64,7 +64,7 @@ test('with the keyboard: the name and the description', async ({ page, org }) =>
 
   await name.fill(' ')
   await page.keyboard.press('Enter')
-  await expect(dialog.getByText(en('studio.projects.titleMissing'))).toBeVisible()
+  await expect(dialog.getByText(en('studio.projects.titleMissing')).first()).toBeVisible()
   await expect(name).toBeFocused()
   await name.fill('Refund a guest')
   await dialog.getByLabel(en('studio.project.about.description'), { exact: true }).fill('For the hotels in Graz')
