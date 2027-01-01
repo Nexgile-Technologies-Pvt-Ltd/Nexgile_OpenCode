@@ -99,7 +99,7 @@ export class Desk {
   private readonly place: string
 
   /** `onSaved`: reads the picture again. `wait`: for the tests. */
-  constructor(private readonly calls: EditCalls, private readonly onSaved: () => Promise<void>, private readonly wait = (ms: number): Promise<void> => new Promise((go) => { setTimeout(go, ms) })) {
+  constructor(private readonly calls: EditCalls, private readonly onSaved: (keys: readonly string[]) => Promise<void>, private readonly wait = (ms: number): Promise<void> => new Promise((go) => { setTimeout(go, ms) })) {
     this.place = `map.${calls.name}.graph`
     const kept = unsentOf(this.place, isKept)
     this.known = new Map((kept?.base ?? []).map((one) => [keyOf(one.text), one]))
@@ -278,7 +278,7 @@ export class Desk {
       if (body !== null && !isOnlyBefore) outcome = await this.send({ key: createIdempotencyKey(), body, steps: inForce(this.snapshot.work).map(({ id }) => id) })
       this.set({ saving: null, outcome })
       // the picture is read again; until it is there, what was saved stays over it
-      await this.onSaved().then(this.caughtUp, () => undefined)
+      await this.onSaved(outcome?.saved.entries.map(({ kind, id }) => `${kind}/${id}`) ?? []).then(this.caughtUp, () => undefined)
     } catch (error) {
       await this.refused(error)
     }

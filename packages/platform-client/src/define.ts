@@ -116,6 +116,8 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
    * sleeps, or reads a whole package of Studio. The client waits 5 s more than that. At most 110: a connection that is silent for 120 s is closed.
    */
   answerSeconds?: number
+  /** The answer of a `GET` can be megabytes: it goes out as gzip to whoever takes that. Nothing secret may stand in it beside something that the caller sends. */
+  packed?: true
   /**
    * `'any'`: every origin may call it from a browser. Answers carry `Access-Control-Allow-Origin: *` without
    * credentials, and the preflight answers any origin. Only for `auth: 'public'` routes, which read no cookie (the

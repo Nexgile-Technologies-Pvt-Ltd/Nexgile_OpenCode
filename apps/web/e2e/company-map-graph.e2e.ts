@@ -73,8 +73,8 @@ test('somebody finds the customer, follows a line to the order, goes back, group
   await expect(page.getByRole('button', { name: 'Fold ERP' })).toBeVisible()
   await page.getByRole('button', { name: 'Fold all' }).click()
   // the customer stands in three sources, and is in the group of the one that leads
-  await expect(page.getByRole('button', { name: /^Unfold ERP, 4 entries/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Unfold CRM, 2 entries/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Unfold ERP, 8 entries/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Unfold CRM, 6 entries/ })).toBeVisible()
   await expect(page.locator('[data-stop]')).toHaveCount(3)
   // the address keeps all of it: somebody else sees the same
   await page.reload()

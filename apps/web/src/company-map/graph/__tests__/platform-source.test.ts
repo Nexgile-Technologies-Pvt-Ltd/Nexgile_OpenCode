@@ -43,3 +43,23 @@ test('places go in one order, as whole numbers, 2,000 at once, and what no reque
   expect(sent.map(({ view, places: { length } }) => [view, length])).toEqual([['none', 2_000], ['none', 500]])
   expect(sent[0]!.places.slice(0, 2)).toEqual([{ key: 'object/o-0000', x: 0, y: 7 }, { key: 'object/o-0001', x: 1, y: 6 }])
 })
+
+test('of a large map the answer is short; the rest is asked for by its keys, with what stands around it, and words are looked for by the service', async () => {
+  const asked: Array<{ id: string; query: unknown }> = []
+  const { people, sources, places, entries } = GRAPH
+  const call = (id: keyof typeof COMPANY_MAP_GRAPH_ROUTES, { query }: { query?: unknown }): Promise<unknown> => {
+    asked.push({ id, query })
+    if (id === 'companyMapGraph.find') return Promise.resolve(COMPANY_MAP_GRAPH_ROUTES[id].response.parse({ keys: ['object/order'] }))
+    if (id === 'companyMapGraph.parts') return Promise.resolve(COMPANY_MAP_GRAPH_ROUTES[id].response.parse({ entries, places, people, sources, more: true }))
+    return Promise.resolve(COMPANY_MAP_GRAPH_ROUTES['companyMapGraph.get'].response.parse({ ...GRAPH, short: true }))
+  }
+  const [source, { signal }] = [platformSource({ call } as unknown as GraphClient, ORG), new AbortController()]
+  expect((await source.read(signal)).isShort).toBe(true)
+  const part = await source.parts!(['object/order', 'number/sales'], true, signal)
+  expect([part.entries, part.isMore, part.names?.['source:erp'], part.places.none.get('object/order')]).toEqual([entries, true, 'ERP of Cologne', { x: 8, y: -16 }])
+  await source.parts!(['object/order'], false, signal)
+  expect(await source.find!('net amount', signal)).toEqual(['object/order'])
+  // what is asked goes through the schemas of the routes: nothing that the service would refuse
+  for (const { id, query } of asked.slice(1)) (COMPANY_MAP_GRAPH_ROUTES[id as 'companyMapGraph.parts'].query).parse(query)
+  expect(asked.slice(1).map(({ query }) => query)).toEqual([{ of: 'object/order,number/sales', near: 'true' }, { of: 'object/order' }, { words: 'net amount' }])
+})

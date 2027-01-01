@@ -33,7 +33,7 @@ const Dialogs = lazyPart(() => import('./Dialogs'))
 export interface EditingAt {
   answer: MapAnswer
   /** Reads the map again, and is done when the picture has it. */
-  again(): Promise<void>
+  again(keys?: readonly string[]): Promise<void>
   /** The open entry. */
   open: string | null
   /** Null: closes what is open. */
@@ -86,7 +86,7 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   const { t } = useTranslation()
   const reads = useRef(again)
   reads.current = again
-  const desk = useMemo(() => (edit ? new Desk(edit, () => reads.current()) : null), [edit])
+  const desk = useMemo(() => (edit ? new Desk(edit, (keys) => reads.current(keys)) : null), [edit])
   const store = desk ?? NO_DESK
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { work, nets, lag, saving, outcome } = state

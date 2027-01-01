@@ -36,14 +36,17 @@ const listed = <T extends string>(text: string | null, known: readonly T[], else
 }
 const isSame = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((one) => b.includes(one))
 
-/** Whatever stands in the address: what it does not know it leaves out. */
-export function wantedOf(search: string): Wanted {
+/**
+ * Whatever stands in the address: what it does not know it leaves out. `usual`: the groups of this map as long as nobody has chosen any: thousands of boxes on one ground are nothing that
+ * somebody finds their way in.
+ */
+export function wantedOf(search: string, usual: GroupBy | null = null): Wanted {
   const given = new URLSearchParams(search)
   const entry = given.get('entry')
   const by = given.get('by')
   return {
     entry: entry && KEY.test(entry) ? entry : null,
-    by: GROUPS.find((one) => one === by) ?? null,
+    by: by === 'none' ? null : (GROUPS.find((one) => one === by) ?? usual),
     folded: given.getAll('fold'),
     kinds: listed(given.get('kinds'), GRAPH_KINDS, FIRST_KINDS),
     states: listed(given.get('states'), STATES, STATES),
@@ -56,11 +59,11 @@ export function wantedOf(search: string): Wanted {
   }
 }
 /** The same as text, without what is as at the beginning. */
-export function searchOf(wanted: Wanted): string {
+export function searchOf(wanted: Wanted, usual: GroupBy | null = null): string {
   const to = new URLSearchParams()
   const { entry, by, folded, kinds, states, source, area, owner, isApart, isList, words } = wanted
   if (isList) to.set('view', 'list')
-  if (by) to.set('by', by)
+  if (by !== usual) to.set('by', by ?? 'none')
   if (by) for (const name of folded) to.append('fold', name)
   if (!isSame(kinds, FIRST_KINDS)) to.set('kinds', GRAPH_KINDS.filter((kind) => kinds.includes(kind)).join(','))
   if (!isSame(states, STATES)) to.set('states', STATES.filter((state) => states.includes(state)).join(','))

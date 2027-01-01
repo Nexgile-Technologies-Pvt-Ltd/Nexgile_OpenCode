@@ -352,6 +352,7 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (route.answerSeconds !== undefined && (!Number.isInteger(route.answerSeconds) || route.answerSeconds < 1 || route.answerSeconds > 110)) {
     throw new RouteBindingError(id, 'answerSeconds must be a whole number from 1 to 110')
   }
+  if (route.packed && (route.method !== 'GET' || responseKind(route) !== 'json')) throw new RouteBindingError(id, 'only the JSON answer of a GET goes out packed')
   if (route.cors !== undefined) {
     if (route.cors !== 'any') throw new RouteBindingError(id, "cors must be 'any' when it is set")
     // A route every origin may call must not act on the caller's cookie: only public routes read none.
@@ -728,6 +729,14 @@ function replayResponse(replay: Extract<BeginResult, { kind: 'replay' }>, ctx: R
   return new Response(replay.bodyText, { status: replay.status, headers })
 }
 
+/** A short answer is not worth it. */
+const PACKED_FROM = 20_000
+/** Whether an `Accept-Encoding` takes gzip. `gzip;q=0` says that it does not. */
+export const takesGzip = (takes: string | undefined): boolean => (takes ?? '').split(',').some((one) => {
+  const [name, ...more] = one.toLowerCase().split(';').map((part) => part.trim())
+  return name === 'gzip' && !more.some((part) => /^q\s*=\s*0(?:\.0*)?$/.test(part))
+})
+
 function buildResponse(
   route: AnyRouteDef,
   handler: AnyHandlerDef,
@@ -737,6 +746,7 @@ function buildResponse(
   redirectOrigins: ReadonlySet<string>,
   /** What stays open ends when its caller may not be here any more (CTL-4). */
   until?: (body: ReadableStream) => ReadableStream,
+  takes?: string,
 ): Response {
   const headers = new Headers()
   mergeHeaders(headers, ctx.responseHeaders)
@@ -802,6 +812,13 @@ function buildResponse(
         throw new ApiError('internal', undefined, { cause: err })
       }
       headers.set('Content-Type', 'application/json; charset=utf-8')
+      if (route.packed) {
+        headers.append('Vary', 'Accept-Encoding')
+        if (json.length > PACKED_FROM && takesGzip(takes)) {
+          headers.set('Content-Encoding', 'gzip')
+          return sent(new Response(Bun.gzipSync(Buffer.from(json), { level: 1 }), { status, headers }), json)
+        }
+      }
       return sent(new Response(json, { status, headers }), json)
     }
   }
@@ -1115,7 +1132,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
                 if (err instanceof ReadersToCheck) await release()
                 throw err
               }
-              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
+              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until, c.req.header('accept-encoding'))
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {
                 await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
@@ -1156,7 +1173,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     await audit('success', route.status ?? 200)
     let res: Response
     try {
-      res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
+      res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until, c.req.header('accept-encoding'))
     } catch (err) {
       await release()
       throw err

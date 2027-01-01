@@ -219,7 +219,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.sourceChanges` (GET /api/v1/orgs/:orgId/company-map/source-changes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.try` (POST /api/v1/orgs/:orgId/company-map/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.tryEntry` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMapGraph.find` (GET /api/v1/orgs/:orgId/company-map/graph/find) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-5 |
 | `companyMapGraph.get` (GET /api/v1/orgs/:orgId/company-map/graph) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
+| `companyMapGraph.parts` (GET /api/v1/orgs/:orgId/company-map/graph/parts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-5 |
 | `companyMapGraph.place` (PUT /api/v1/orgs/:orgId/company-map/graph/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
 | `companyMapGraph.save` (POST /api/v1/orgs/:orgId/company-map/graph/changes) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
 | `companyMapGraph.texts` (GET /api/v1/orgs/:orgId/company-map/graph/texts) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
@@ -4761,6 +4763,8 @@ CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes,
 | Changes that an open page is told one by one | moment | 100 | — | it is told to read the map again | CMP-1 |
 | The length of a reason, of the name of an area and of a search | request | 1,000, 60 and 200 characters | — | 400 `validation_failed` | CMP-1 |
 | Boxes of the graph that are moved at once | request | 2,000 | — | 400 `validation_failed` | GRF-1 |
+| Entries of which the graph says at once what is in them | request | 2,000 | — | with more it comes short, and `…/graph/parts` says it of the ones that are asked for | GRF-5 |
+| Entries that are asked for in `…/graph/parts`, and those of one answer | request | 40 and 1,000 | — | 400 `validation_failed`; `more`: read the graph | GRF-5 |
 | Entries that somebody changed in the graph and saves at once | request | 300 | — | 400 `validation_failed` | GRF-2 |
 | What hangs on an entry that somebody changes in the graph | request | 3,000 entries and 16 MiB | — | 422 `limit_reached` (`details.limit`: `company_map_texts`) | GRF-2 |
 

@@ -9,7 +9,7 @@ import { svgOf } from '../svg.ts'
 
 /** About as wide as the letters of the app. */
 const measure: Measure = (text, size) => [...text].length * size * 0.56
-const LOOK: MapLook = { ground: '#f4f5f6', dot: '#ccc', box: '#fff', edge: '#888', text: '#111', second: '#555', accent: '#066', glow: '#cee', draft: '#a60', draftText: '#850', outdated: '#c00', outdatedText: '#a00', group: '#def', groupEdge: '#ddd', font: 'Inter' }
+const LOOK: MapLook = { ground: '#f4f5f6', dot: '#ccc', box: '#fff', edge: '#888', text: '#111', second: '#555', accent: '#066', glow: '#cee', draft: '#a60', draftText: '#850', outdated: '#c00', outdatedText: '#a00', group: '#def', groupEdge: '#ddd', hues: ['#090'], font: 'Inter' }
 const box = (key: string, more: Partial<MapBox> = {}): MapBox => ({ key, icon: 'box', title: key, under: 'ERP', state: 'plain', ...more })
 const line = (from: string, to: string, word?: string, more: Partial<MapLine> = {}): MapLine => ({ key: `${from}-${to}-${word}`, from, to, ...(word !== undefined && { word }), state: 'plain', nth: 0, of: 1, ...more })
 const SIZE = { width: 1090, height: 820 }

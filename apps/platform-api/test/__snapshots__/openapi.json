@@ -23222,6 +23222,11 @@
                               "additionalProperties": false
                             }
                           },
+                          "fieldCount": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 40
+                          },
                           "from": {
                             "type": "string",
                             "minLength": 3,
@@ -23367,6 +23372,10 @@
                         "approve"
                       ],
                       "additionalProperties": false
+                    },
+                    "short": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -23375,6 +23384,428 @@
                     "people",
                     "sources",
                     "may"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/company-map/graph/find": {
+      "get": {
+        "operationId": "companyMapGraph.find",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "words",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "maxItems": 2000,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 300,
+                        "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                      }
+                    },
+                    "more": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/company-map/graph/parts": {
+      "get": {
+        "operationId": "companyMapGraph.parts",
+        "security": [
+          {
+            "bearerAuth": [
+              "company_map:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "company_map:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 12000
+            }
+          },
+          {
+            "name": "near",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "places": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "source",
+                          "area",
+                          "owner"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "maxItems": 40000,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "maxLength": 300,
+                              "pattern": "^(?:group\\/|[a-z]+\\/.)"
+                            },
+                            "x": {
+                              "type": "integer",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            },
+                            "y": {
+                              "type": "integer",
+                              "minimum": -1000000,
+                              "maximum": 1000000
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "none",
+                        "source",
+                        "area",
+                        "owner"
+                      ]
+                    },
+                    "people": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "sources": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "entries": {
+                      "maxItems": 1000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "thing",
+                              "object",
+                              "link",
+                              "number",
+                              "word",
+                              "rule",
+                              "read",
+                              "action",
+                              "example"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "tested",
+                              "approved",
+                              "outdated"
+                            ]
+                          },
+                          "owner": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "area": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "sources": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 300
+                            }
+                          },
+                          "papers": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 300
+                            }
+                          },
+                          "also": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 300
+                            }
+                          },
+                          "place": {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          "fields": {
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                },
+                                "isKey": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "isPersonal": {
+                                  "type": "boolean",
+                                  "const": true
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "fieldCount": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 40
+                          },
+                          "from": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 300,
+                            "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 300,
+                            "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                          },
+                          "many": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "parts": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 300,
+                              "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                            }
+                          },
+                          "about": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 300,
+                              "pattern": "^[a-z]+\\/[^\\n\\r]+$"
+                            }
+                          },
+                          "unit": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "share": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "leaving": {
+                            "type": "boolean",
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "title",
+                          "state",
+                          "sources"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "more": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "places",
+                    "people",
+                    "sources",
+                    "entries"
                   ],
                   "additionalProperties": false
                 }

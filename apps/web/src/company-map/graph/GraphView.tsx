@@ -18,12 +18,13 @@ import { FindField } from './FindField'
 import { MapList } from './MapList'
 import { MapPicture, type PictureHandle, STEP } from './MapPicture'
 import './map-print.css'
-import { underOf, useShown, whereIs } from './picture'
+import { rowsIn, underOf, useShown, whereIs } from './picture'
 import { EVERYTHING, ShowCard } from './ShowCard'
 import type { MapAnswer, MapRead, MapView } from './source'
 import type { GraphEditing } from './edit/editing'
 import { type Editing, useEditing } from './edit/use-editing'
 import { printSvg, savePng, saveSvg } from './take'
+import { useMoreFound } from './use-more-found'
 import { kindWord, nameOf, sourceWord, stateWord } from './words'
 
 export interface GraphViewProps {
@@ -44,6 +45,9 @@ export interface GraphViewProps {
   /** What stands here while the map has no entry. */
   empty?: ReactNode
 }
+/** From here on a map begins in groups: thousands of boxes on one ground are nothing that somebody finds their way in. */
+const MANY = 1_500
+const usualGroups = (entries: readonly GraphEntry[]): Wanted['by'] => (entries.length <= MANY ? null : entries.some(({ area }) => area !== undefined) ? 'area' : 'source')
 const changesTitle = (): HTMLElement | null => document.querySelector('[data-changes-title]')
 /** Beside the picture there is room for what is open. */
 const WIDE = '(min-width: 64rem)'
@@ -53,11 +57,12 @@ const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 roun
 
 export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waitingHref = '', empty }: GraphViewProps) {
   const { t } = useTranslation()
-  const { answer, error, isReading, again, keep } = read
-  const { mayWrite } = answer
-  const wanted = useMemo(() => wantedOf(search), [search])
-  const change = useCallback((to: Partial<Wanted>, isStep = false): void => go(searchOf({ ...wanted, ...to }), isStep), [wanted, go])
-  const hrefOfEntry = useCallback((key: string): string => hrefOf(searchOf({ ...wanted, entry: key })), [wanted, hrefOf])
+  const { answer, error, isReading, details, again, keep, look, find: findWords } = read
+  const { mayWrite, isShort = false } = answer
+  const usual = useMemo(() => usualGroups(answer.entries), [answer.entries])
+  const wanted = useMemo(() => wantedOf(search, usual), [search, usual])
+  const change = useCallback((to: Partial<Wanted>, isStep = false): void => go(searchOf({ ...wanted, ...to }, usual), isStep), [wanted, usual, go])
+  const hrefOfEntry = useCallback((key: string): string => hrefOf(searchOf({ ...wanted, entry: key }, usual)), [wanted, usual, hrefOf])
   /** Opened with the keyboard, by looking for it, or by a link of the entry that was open and is gone: the focus goes to the entry. */
   const withKeys = useRef(false)
   /** What somebody pressed in the picture is under their hand: it moves only when the entry would lie over it. What they came to by a link, by looking for it or by Back is brought to them. */
@@ -86,7 +91,10 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const waiting = useMemo(() => answer.entries.filter(({ state, leaving }) => state !== 'approved' || leaving).length, [answer.entries])
   useSayFacts({ entries: answer.entries.length, waiting: mayWrite ? waiting : null, mayWrite })
 
-  const at = useMemo(() => (wanted.entry === null ? null : whereIs(entries, graph, wanted.entry)), [entries, graph, wanted.entry])
+  const at = useMemo(() => (wanted.entry === null ? null : whereIs(entries, graph, wanted.entry, own.keys.has(wanted.entry) ? undefined : details)), [entries, graph, wanted.entry, details, own])
+  useEffect(() => { if (wanted.entry !== null) look([wanted.entry]) }, [wanted.entry, look, answer])
+  const rows = useMemo(() => (isShort ? rowsIn(t, details) : undefined), [isShort, details, t])
+  const more = useMoreFound(isShort ? findWords : undefined, wanted.words)
   // in a folded group, the group is what is seen of it
   const group = at?.key == null ? undefined : folded.groups.find(({ isFolded, boxes }) => isFolded && boxes.some(({ key }) => key === at.key))
   const marked = at?.key == null ? null : (group?.key ?? at.key)
@@ -163,7 +171,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   const title = t('companyMap.title')
   const foot = (): string[] => [
     `${title}, ${t('companyMap.graph.take.foot', { org: name, date: formatDate(new Date(serverNow()).toISOString()) })}`,
-    [...(isFiltered(wanted) ? [t('companyMap.graph.take.shows', { shown: formatNumber(shownCount), all: formatNumber(entries.length) })] : []), ...(graph.boxes.some(({ state }) => state !== 'approved') || graph.lines.some(({ state }) => state !== 'approved') ? [t('companyMap.graph.take.broken')] : [])].join('. '),
+    [...(picture.current?.isWhole() === false ? [t('companyMap.graph.take.part')] : []), ...(isFiltered(wanted) ? [t('companyMap.graph.take.shows', { shown: formatNumber(shownCount), all: formatNumber(entries.length) })] : []), ...(graph.boxes.some(({ state }) => state !== 'approved') || graph.lines.some(({ state }) => state !== 'approved') ? [t('companyMap.graph.take.broken')] : [])].join('. '),
   ].filter(Boolean)
   const fileName = `${t('companyMap.graph.take.fileName')}-${new Date(serverNow()).toISOString().slice(0, 10)}`
   const take = async (as: 'png' | 'svg' | 'print'): Promise<void> => {
@@ -238,7 +246,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   /** On a tablet with an entry open there is room for the signs of the buttons above the list, beside the field. */
   const words = wanted.isList && sheet && isRoomy ? 'sr-only' : ''
 
-  const find = <FindField names={names} all={everything} shown={shownKeys} words={wanted.words} onWords={(words) => change({ words })} onFound={wanted.isList ? null : (one) => findOne(graphKey(one))} className="w-60 max-w-full" />
+  const find = <FindField names={names} all={everything} shown={shownKeys} words={wanted.words} more={more} onWords={(words) => change({ words })} onFound={wanted.isList ? null : (one) => findOne(graphKey(one))} className="w-60 max-w-full" />
   const end = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><button type="button" className={BUTTON} aria-label={t('companyMap.graph.take.label')} title={t('companyMap.graph.take.label')} data-map-take=""><Download aria-hidden="true" className="size-4" /></button></DropdownMenuTrigger>
@@ -283,11 +291,12 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
             </div>
           </div>
           {wanted.isList ? (
-            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} all={entries.length} chosen={wanted.entry} names={names} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
+            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} names={names} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
           ) : (
             <MapPicture
               handle={picture} scene={scene} chosen={marked} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayWrite && !isFiltered(wanted)}
               labelOf={labelOf} tipOf={tipOf} onChoose={choose} onGroup={toGroup} onMoved={(key, to) => void keepPlaces(new Map([[key, to]]))}
+              {...(rows && { rows, onNear: look })}
               {...(editing.mayChange && { canDraw: editing.canDraw, onDrawn: editing.onDrawn, onMenu: editing.onMenu })}
             >
               {scene.boxes.length === 0 && <div className="absolute inset-0 grid place-items-center">{nothing}</div>}

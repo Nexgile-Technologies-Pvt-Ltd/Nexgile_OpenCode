@@ -2,3 +2,4 @@
 export * from './entry.ts'
 export * from './graph.ts'
 export * from './fold.ts'
+export * from './short.ts'

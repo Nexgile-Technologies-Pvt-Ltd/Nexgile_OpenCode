@@ -34,6 +34,8 @@ export interface GraphEntry {
   /** Of an object: where it stands in its source, and what is in it. */
   place?: string
   fields?: GraphField[]
+  /** How many fields there are, where they were left out: a large map comes without them. */
+  fieldCount?: number
   /** Of a link: the keys of what it joins (`object/order`), and on which side there are many. */
   from?: string
   to?: string
@@ -123,7 +125,9 @@ function aboutOf(content: EntryContent): string[] {
 }
 
 /** Of a number that counts a number, and so on: no further than this, and a circle ends too. */
-const FAR = 4
+export const FAR = 4
+/** The keys that an entry names. */
+export const namedIn = ({ from, to, parts, about }: Pick<GraphEntry, 'from' | 'to' | 'parts' | 'about'>): string[] => [...(about ?? []), ...(parts ?? []), ...[from, to].flatMap((key) => key ?? [])]
 /**
  * The same entries, each with the sources that it stands in. What only a person or a document has said stands where that stands about which it speaks: the
  * number "Turnover" in the ERP, when it counts the orders of the ERP.
@@ -132,8 +136,7 @@ export function placed(entries: readonly GraphEntry[]): GraphEntry[] {
   const all = new Map(entries.map((entry) => [graphKey(entry), entry]))
   const standsIn = (entry: GraphEntry, far: number): string[] => {
     if (entry.sources.length > 0 || far === 0) return entry.sources
-    const named = [...(entry.about ?? []), ...(entry.parts ?? []), ...[entry.from, entry.to].flatMap((key) => key ?? [])]
-    return [...new Set(named.flatMap((key) => { const other = all.get(key); return other && other !== entry ? standsIn(other, far - 1) : [] }))]
+    return [...new Set(namedIn(entry).flatMap((key) => { const other = all.get(key); return other && other !== entry ? standsIn(other, far - 1) : [] }))]
   }
   return entries.map((entry) => { const sources = standsIn(entry, FAR); return sources === entry.sources ? entry : { ...entry, sources } })
 }

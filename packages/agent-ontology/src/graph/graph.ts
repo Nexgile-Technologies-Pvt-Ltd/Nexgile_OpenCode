@@ -133,6 +133,11 @@ export function groupsOf({ boxes }: Graph, by: GroupBy): GraphGroup[] {
 // --- Finding, and what belongs to a box ----------------------------------------------------------------------------------------------------------
 
 const plain = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replaceAll('ß', 'ss')
+/** Whether an entry has these letters anywhere, as `findIn` reads them. For whoever has all of what is in it. */
+export const hasWords = (query: string): ((entry: GraphEntry) => boolean) => {
+  const asked = plain(query.trim())
+  return (entry) => asked !== '' && fits(entry, asked) > 0
+}
 /** How well an entry fits what somebody typed. 0: not at all. */
 function fits(entry: GraphEntry, asked: string): number {
   const title = plain(entry.title)
@@ -151,8 +156,8 @@ export interface Found {
   /** Of a part: the thing in whose box it stands. */
   box?: GraphBox
 }
-/** Everything in the picture that fits these letters, the best first. */
-export function findIn({ boxes, lines }: Graph, query: string): Found[] {
+/** Everything in the picture that fits these letters, the best first. `also`: keys of entries that fit because of something in them that the picture does not have. */
+export function findIn({ boxes, lines }: Graph, query: string, also?: ReadonlySet<string>): Found[] {
   const asked = plain(query.trim())
   if (asked === '') return []
   const all: Found[] = [
@@ -160,7 +165,7 @@ export function findIn({ boxes, lines }: Graph, query: string): Found[] {
     ...lines.flatMap((line): Found[] => (line.entry ? [{ key: line.key, entry: line.entry, line }] : [])),
   ]
   return all
-    .map((found) => ({ found, how: fits(found.entry, asked) }))
+    .map((found) => ({ found, how: fits(found.entry, asked) || Number(also?.has(graphKey(found.entry)) ?? false) }))
     .filter(({ how }) => how > 0)
     .sort((a, b) => b.how - a.how || Number(a.found.line !== undefined) - Number(b.found.line !== undefined) || a.found.entry.title.length - b.found.entry.title.length || (a.found.entry.title < b.found.entry.title ? -1 : 1))
     .map(({ found }) => found)

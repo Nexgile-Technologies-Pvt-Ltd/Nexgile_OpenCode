@@ -5,7 +5,9 @@ import { textList } from '../../studio/lists.ts'
 import { namesOfPeople, personIdIn } from '../people.ts'
 import type { KeptPlace } from './places.ts'
 
-export const readPlaces = (tx: OrgTx): Promise<KeptPlace[]> => tx.sql<KeptPlace>`select view, within, key, x, y from company_map_places order by view, within, key`
+/** `keys`: only of these boxes. */
+export const readPlaces = (tx: OrgTx, keys: readonly string[] | null = null): Promise<KeptPlace[]> =>
+  tx.sql<KeptPlace>`select view, within, key, x, y from company_map_places where ${keys === null ? tx.fragment`true` : tx.fragment`key = any(${textList(tx, keys)})`} order by view, within, key`
 
 /** Whoever comes last is right: it is a place in a picture, and the others see it with their next look. In one order, so that two at once do not wait for each other. */
 export async function keepPlaces(tx: OrgTx, view: CompanyMapGraphView, places: readonly Omit<KeptPlace, 'view'>[]): Promise<void> {

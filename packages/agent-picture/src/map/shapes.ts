@@ -35,6 +35,8 @@ export interface MapLook {
   outdatedText: string
   group: string
   groupEdge: string
+  /** `SceneBox.hue` and `SceneGroup.hue` name one of them. */
+  hues: readonly string[]
   font: string
 }
 export interface MapMarked {
@@ -70,7 +72,7 @@ const FEW_NAMES = 40
 /** Boxes that are nearer to each other than this were put there by somebody: the picture itself leaves more room. */
 const ONTO = 24
 /** From here on a box shows what is in it. */
-const OPENS = 1.25
+export const OPENS = 1.25
 const ROW = 17
 const HEAD = 62
 
@@ -195,7 +197,8 @@ class Room {
  */
 export function wordsOf(scene: Scene, zoom: number, marked: MapMarked, measure: Measure): WordPlace[] {
   const isStrong = ({ key, from, to }: SceneLine): boolean => key === marked.chosen || from === marked.chosen || to === marked.chosen || marked.way.has(key) || key === marked.pointed
-  const isNear = zoom >= NEAR
+  // from far away only a few lines are left, and their word is a number
+  const isNear = zoom >= NEAR || scene.isFar === true
   const size = Math.max(Math.min(WORD * zoom, WORD), 10)
   // a word has its size on the screen, so from far away it covers much of the picture: the cells grow with it, and it always lies in a few of them
   const room = new Room(160 / Math.min(zoom, 1))
@@ -318,7 +321,7 @@ function textsOf(scene: Scene, zoom: number, marked: MapMarked, measure: Measure
   const name = `${zoom} ${marked.chosen} ${marked.pointed} ${marked.held ? `${marked.held.at.x} ${marked.held.at.y}` : ''} ${marked.way.size}`
   const before = kept.get(scene)
   if (before?.name === name) return before
-  const now = { name, words: wordsOf(scene, zoom, marked, measure), names: zoom < NAMES ? namesOf(scene, zoom, measure) : [] }
+  const now = { name, words: wordsOf(scene, zoom, marked, measure), names: zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure) : [] }
   kept.set(scene, now)
   return now
 }
@@ -346,7 +349,8 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     const stroke = line.state === 'plain' ? (isMarked ? look.accent : look.edge) : edgeOf(line.state, look)
     const to = isMarked ? strong : shapes
     const dash = DASH[line.state]
-    to.push({ is: 'line', points, stroke, wide: (line.isQuiet ? 1 : 1.5) * (isMarked ? 1.6 : 1) * Math.min(Math.max(zoom, 0.45), 1.2), ...(dash && { dash }) })
+    const wide = line.count === undefined ? (line.isQuiet ? 1 : 1.5) * Math.min(Math.max(zoom, 0.45), 1.2) : 0.6 + Math.log10(line.count) * (line.word === undefined ? 0.7 : 1)
+    to.push({ is: 'line', points, stroke, wide: wide * (isMarked ? 1.6 : 1), ...(dash && { dash }) })
     if (!line.isQuiet && zoom >= 0.35) to.push({ is: 'head', at: points[2], angle: Math.atan2(points[2].y - points[1].y, points[2].x - points[1].x), size: 7 * Math.min(Math.max(zoom, 0.6), 1.2), fill: stroke })
   }
   shapes.push(...strong)
@@ -367,7 +371,7 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     const rect = rectOf(box, camera, size, marked)
     if (!isSeen(rect)) continue
     const isOnTop = box.key === marked.chosen || box.key === marked.held?.key
-    ;(isOnTop ? last : shapes).push(...boxShapes(box, rect, zoom, look, marked, measure))
+    ;(isOnTop ? last : shapes).push(...(scene.isFar && box.holds !== undefined ? farShapes(box, rect, look, marked, measure) : boxShapes(box, rect, zoom, look, marked, measure)))
   }
   shapes.push(...last)
   for (const { box, aside, text, size: letters, width, height } of names) {
@@ -445,12 +449,38 @@ function groupShapes(group: SceneGroup, camera: Camera, size: Size, look: MapLoo
   const { pad, letters, title, note } = headTexts(group, camera.zoom, measure)
   const isLit = marked.pointed === group.key
   const middle = y + head / 2 + 2 * near
+  const hue = group.hue === undefined ? undefined : look.hues[group.hue]
   return [
     { is: 'rect', x, y, width, height: group.height * camera.zoom + over(camera.zoom), r: Math.max(18 * near, 4), fill: look.group, stroke: isLit ? look.accent : look.groupEdge, wide: 1 },
+    ...(hue ? [{ is: 'rect', x: x + 1, y: middle - letters / 2 - 2, width: 3, height: letters + 4, r: 1.5, fill: hue } as const] : []),
     { is: 'icon', x: x + pad - 2, y: middle - letters / 2 - 1, size: letters + 2, name: 'fold', stroke: isLit ? look.accent : look.second },
     { is: 'text', x: x + pad + letters + 4, y: middle, text: title.text, size: letters, weight: 600, fill: look.text, align: 'left' },
     ...(note.text ? [{ is: 'text', x: x + pad + letters + 4 + title.width + 10, y: middle, text: note.text, size: letters, weight: 400, fill: look.second, align: 'left' } as const] : []),
   ]
+}
+
+/** One that stands for many: its name in the middle, and under it how many there are. */
+function farShapes(box: SceneBox, rect: Rect, look: MapLook, marked: MapMarked, measure: Measure): Shape[] {
+  const isChosen = box.key === marked.chosen
+  const isLit = isChosen || box.key === marked.pointed || marked.way.has(box.key)
+  // a whole group says its name louder than a neighbourhood
+  const size = Math.max(Math.min(rect.height * 0.2, rect.width * 0.09, rect.width > 260 ? 18 : 14), SMALL)
+  const r = Math.min(14, rect.height / 4)
+  const shapes: Shape[] = []
+  if (isChosen) shapes.push({ is: 'rect', x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6, r: r + 3, stroke: look.glow, wide: 4 })
+  shapes.push({ is: 'rect', ...rect, r, fill: look.box, stroke: isLit ? look.accent : look.edge, wide: isLit ? 1.8 : 1 })
+  const hue = box.hue === undefined ? undefined : look.hues[box.hue]
+  if (hue) shapes.push({ is: 'rect', x: rect.x + 1, y: rect.y + r, width: 4, height: Math.max(rect.height - 2 * r, 4), r: 2, fill: hue })
+  const room = rect.width - 20
+  const under = Math.max(size * 0.8, 10)
+  const title = inTwo(box.title, 12).map((part) => cut(part, room, (one) => measure(one, size, 600)))
+  const lines = rect.height >= title.length * size * 1.2 + under + 8 ? title : [cut(box.title, room, (one) => measure(one, size, 600))]
+  const hasUnder = rect.height >= lines.length * size * 1.2 + under + 6
+  const high = lines.length * size * 1.2 + (hasUnder ? under * 1.3 : 0)
+  const [x, top] = [rect.x + rect.width / 2, rect.y + (rect.height - high) / 2]
+  lines.forEach((text, i) => text && shapes.push({ is: 'text', x, y: top + (i + 0.5) * size * 1.2, text, size, weight: 600, fill: look.text, align: 'center' }))
+  if (hasUnder) shapes.push({ is: 'text', x, y: top + lines.length * size * 1.2 + under * 0.65, text: cut(box.under, room, (one) => measure(one, under, 400)), size: under, weight: 400, fill: look.second, align: 'center' })
+  return shapes
 }
 
 function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marked: MapMarked, measure: Measure): Shape[] {
@@ -465,6 +495,9 @@ function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marke
   // a folded group looks like a stack
   if (box.holds !== undefined) for (const by of [6, 3]) shapes.push({ is: 'rect', x: rect.x + by * scale, y: rect.y + by * scale, width: rect.width, height: rect.height, r, fill: look.box, stroke, wide: 1 })
   shapes.push({ is: 'rect', ...rect, r, fill: look.box, stroke, wide: isLit ? 1.8 : 1.3 * Math.max(scale, 0.6), ...(dash && { dash: dash.map((part) => part * Math.max(scale, 0.5)) }) })
+  const hue = box.hue === undefined ? undefined : look.hues[box.hue]
+  const strip = Math.max(4 * scale, 2)
+  if (hue) shapes.push({ is: 'rect', x: rect.x + 1, y: rect.y + Math.min(r, rect.height / 4), width: strip, height: rect.height - 2 * Math.min(r, rect.height / 4), r: strip / 2, fill: hue })
   const dot = 11 * Math.max(scale, 0.6)
   if (box.isMine) shapes.push({ is: 'rect', x: rect.x + rect.width - dot * 0.6, y: rect.y - dot * 0.4, width: dot, height: dot, r: dot / 2, fill: look.accent, stroke: look.box, wide: 2 })
   const pad = 11 * Math.min(zoom, 1.1)
@@ -494,7 +527,8 @@ function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marke
 
 // --- What lies under a point ------------------------------------------------------------------------------------------------------------------
 
-export type MapMark = { is: 'box'; key: string } | { is: 'line'; key: string } | { is: 'group'; key: string }
+/** `far`: it stands for many, and a press on it comes closer. */
+export type MapMark = { is: 'box'; key: string } | { is: 'far'; key: string } | { is: 'line'; key: string } | { is: 'group'; key: string }
 export const isSameMark = (a: MapMark | null, b: MapMark | null): boolean => a?.is === b?.is && a?.key === b?.key
 
 /** `slack`: so many pixels beside it still mean it. */
@@ -511,12 +545,12 @@ export function markAt(scene: Scene, camera: Camera, size: Size, at: Point, slac
   for (const box of scene.boxes) {
     const height = heightAt(box, camera.zoom)
     const far = Math.max(Math.abs(point.x - box.x) - box.width / 2, Math.abs(point.y - box.y) - height / 2, 0)
-    if (far <= wide && (!best || far < best.far)) best = { mark: { is: 'box', key: box.key }, far }
+    if (far <= wide && (!best || far < best.far)) best = { mark: { is: scene.isFar && box.holds !== undefined ? 'far' : 'box', key: box.key }, far }
   }
   if (best) return best.mark
   const near = (slack + 4) / camera.zoom
   for (const line of scene.lines) {
-    if (line.isQuiet) continue
+    if (line.isQuiet || line.count !== undefined) continue
     const way = wayOf(line, camera.zoom)
     if (!way) continue
     if (point.x < Math.min(way[0].x, way[1].x, way[2].x) - near || point.x > Math.max(way[0].x, way[1].x, way[2].x) + near || point.y < Math.min(way[0].y, way[1].y, way[2].y) - near || point.y > Math.max(way[0].y, way[1].y, way[2].y) + near) continue
