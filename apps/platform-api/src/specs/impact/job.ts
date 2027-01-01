@@ -27,7 +27,7 @@ import { reachAnswer, type Reach } from './answer.ts'
 import { filesTouched, joinCode, type AskedRepository, type TouchedFiles } from './join.ts'
 import { nexgileGroups, rulesTouched } from './nexgile.ts'
 import { evidenceOf, startsOf, type PlannedStart, type Starts } from './starts.ts'
-import { designSha, openReport, setStatus, writeReport, type AskedReport, type Missing } from './store.ts'
+import { designSha, holdUnreadSpecOf, openReport, setStatus, writeReport, type AskedReport, type Missing } from './store.ts'
 
 export const IMPACT_FLAG = 'specs.impact'
 export const IMPACT_JOB = 'specs.impact.report'
@@ -131,6 +131,7 @@ export async function makeReport(env: ImpactEnv, orgId: string, reportId: string
   const read = await env.db.withOrg(
     orgId,
     async (tx) => {
+      await holdUnreadSpecOf(tx, reportId)
       const report = await openReport(tx, reportId)
       const spec = report && (await getSpecRow(tx, report.specId))
       if (!report) return null

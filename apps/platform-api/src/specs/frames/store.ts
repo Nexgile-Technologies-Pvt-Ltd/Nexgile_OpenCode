@@ -192,11 +192,21 @@ export interface Followed {
 }
 
 /**
+ * The file of a frame, locked before the frame. Who names a frame changes the file as well, and who reads the frames of a file ends with the file: the other way
+ * round, two sources that are named in one step and a reading wait for each other.
+ */
+async function holdFileOf(tx: OrgTx, frameId: string): Promise<void> {
+  await tx.named('specs.figma.file_of_frame')`
+    select 1 from figma_files where org_id = ${tx.orgId} and id = (select file_id from figma_frames where org_id = ${tx.orgId} and id = ${frameId}) for no key update`
+}
+
+/**
  * Stores what a frame shows, and what became of each source that names it. `now`: when Figma was asked; what was asked
  * before the last reading that is stored says nothing new.
  */
 export async function storeFrame(tx: OrgTx, frameId: string, read: { content: FrameContent; ready: boolean } | 'gone', now: Date): Promise<Followed> {
   const out: Followed = { isNew: false, changed: 0, gone: 0, same: 0 }
+  await holdFileOf(tx, frameId)
   const [frame] = await tx.named('specs.figma.frame_to_store')<{ state: FrameRow['state']; version: number; readAt: Date | null }>`select state, version, read_at as "readAt" from figma_frames where org_id = ${tx.orgId} and id = ${frameId} for update`
   if (!frame || (frame.readAt && frame.readAt > now)) return out
   const sources = await tx.named('specs.figma.frame_sources')<SourceState>`
@@ -302,6 +312,7 @@ export async function pictureOf(tx: OrgTx, projectId: string, frameId: string, v
 
 /** What the row of a new source of the kind `frame` stores beside its place: what the frame shows now is what it rests on. */
 export async function insertSourceFrame(tx: OrgTx, sourceId: string, projectId: string, frameId: string, now: Date): Promise<void> {
+  await holdFileOf(tx, frameId)
   const [frame] = await tx.named('specs.figma.frame_to_rest_on')<{ state: FrameRow['state']; version: number; fileId: string; drawn: boolean }>`
     select f.state, f.version, f.file_id as "fileId", coalesce((select v.picture <> 'waiting' from figma_frame_versions v where v.org_id = f.org_id and v.frame_id = f.id and v.version = f.version), false) as drawn
     from figma_frames f where f.org_id = ${tx.orgId} and f.id = ${frameId} for share`

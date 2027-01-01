@@ -29,6 +29,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
@@ -934,6 +935,24 @@ describe('asking', () => {
     expect(await work()).toEqual([null, null])
     expect(reachCalls()).toHaveLength(1)
     expect(await read(P.vic, spec)).toMatchObject({ looking: null, failedAt: null, report: { names: [{ name: 'employees' }], askedByName: expect.any(String) } })
+  })
+
+  test('the first report of a spec begins while somebody asks for another one: neither waits for the other', async () => {
+    const fresh = await aSpec(pay, P.ann, 'Asked about twice', { files: ['db/payroll_api.pkb'] })
+    // its design was not read yet, so the report writes that down at the spec
+    await w.t.admin`update specs set design_files_at = null where id = ${fresh.id}`
+    await look(P.ann, fresh)
+    let working: Promise<Array<Error | null>> | undefined
+    await w.t.admin.begin(async (asks) => {
+      // whoever asks for another report holds the spec, and then lets the one before go
+      await asks`select 1 from specs where id = ${fresh.id} for no key update`
+      working = work()
+      expect(await answeredOrWaiting(w, working)).toBe('waiting')
+      await asks`set local lock_timeout = '2s'`
+      await asks`update spec_impact_reports set asked_at = asked_at where spec_id = ${fresh.id}`
+    })
+    expect(await working!).toEqual([null])
+    expect((await read(P.ann, fresh)).report!.starts).toHaveLength(1)
   })
 
   test('names are checked', async () => {

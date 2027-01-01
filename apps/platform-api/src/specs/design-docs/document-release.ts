@@ -72,7 +72,7 @@ export async function releaseOfDocument(tx: OrgTx, documentId: string): Promise<
 export async function setDocumentRelease(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, releaseId: string | null): Promise<{ projectId: string; release: DocumentRelease | null }> {
   const [doc] = await tx.named('specs.design_docs.release_lock')<{ projectId: string; kind: string; specId: string | null; releaseId: string | null }>`
     select project_id as "projectId", kind, spec_id as "specId", code_release_id as "releaseId"
-    from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for update`
+    from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`
   if (!doc) throw new ApiError('not_found')
   if (doc.specId !== null || !KINDS.has(doc.kind)) throw new ApiError('conflict', 'Only a product, steering, system design or feature document can describe a release.', { details: { reason: 'not_project_document' } })
   if (doc.releaseId === releaseId) return { projectId: doc.projectId, release: await documentReleaseOf(tx, documentId) }

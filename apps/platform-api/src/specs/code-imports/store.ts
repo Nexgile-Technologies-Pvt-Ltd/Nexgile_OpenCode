@@ -111,15 +111,19 @@ export async function importsOfProject(tx: OrgTx, projectId: string): Promise<Im
     where i.org_id = ${tx.orgId} and i.project_id = ${projectId} order by i.created_at, i.id`
 }
 
-export async function getImport(tx: OrgTx, importId: string, opts: { lock?: boolean } = {}): Promise<ImportRow | null> {
-  if (opts.lock) await tx.named('specs.code_imports.lock')`select 1 from code_imports where org_id = ${tx.orgId} and id = ${importId} for update`
+/** `lock`: what is going to happen to it. One that changes keeps nobody waiting who only names it, such as a comparison with a repository that is taken off. */
+export async function getImport(tx: OrgTx, importId: string, opts: { lock?: 'change' | 'delete' } = {}): Promise<ImportRow | null> {
+  if (opts.lock) {
+    const how = opts.lock === 'delete' ? tx.fragment`for update` : tx.fragment`for no key update`
+    await tx.named('specs.code_imports.lock')`select 1 from code_imports where org_id = ${tx.orgId} and id = ${importId} ${how}`
+  }
   const [row] = await tx.named('specs.code_imports.get')<ImportRow>`
     select ${IMPORT_COLUMNS(tx)} from code_imports i left join repositories r on r.org_id = i.org_id and r.id = i.repository_id
     where i.org_id = ${tx.orgId} and i.id = ${importId}`
   return row ?? null
 }
 
-export async function requireImport(tx: OrgTx, importId: string, opts: { lock?: boolean } = {}): Promise<ImportRow> {
+export async function requireImport(tx: OrgTx, importId: string, opts: { lock?: 'change' | 'delete' } = {}): Promise<ImportRow> {
   const row = await getImport(tx, importId, opts)
   if (!row) throw new ApiError('not_found')
   return row

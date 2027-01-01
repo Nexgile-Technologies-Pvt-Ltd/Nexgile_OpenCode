@@ -93,6 +93,8 @@ export interface PutFromServerInput {
   createdBy: string | null
   ownerRef?: string
   workspaceId?: string
+  /** As of an upload in parts. */
+  lock?: FinishServerUploadInput['lock']
 }
 
 /** A server upload in parts: the object's id (its key is built from it) and the store's upload id. */
