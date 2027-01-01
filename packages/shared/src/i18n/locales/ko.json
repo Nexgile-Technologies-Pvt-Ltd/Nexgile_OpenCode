@@ -22347,7 +22347,7 @@
   "web.notifications.push.kinds.name": "받는 알림",
   "web.notifications.push.kinds.named": "누군가 항목을 공유하거나 회원님을 언급함",
   "web.notifications.push.kinds.own": "아래에 별도 설정이 있는 항목: {{orgs}}",
-  "web.notifications.push.kinds.some": "스위치 한 줄: 일부가 켜져 있습니다. 각 항목은 아래 목록에 있습니다.",
+  "web.notifications.push.kinds.some": "스위치 안의 가로줄: 일부만 켜져 있습니다. 각 항목은 아래 목록에 있습니다.",
   "web.notifications.push.kinds.waits": "질문이나 단계가 대기 중",
   "web.notifications.push.kinds.what": "내용",
   "web.notifications.push.loadFailed": "기기를 불러오지 못했습니다.",

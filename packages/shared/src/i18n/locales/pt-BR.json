@@ -24450,7 +24450,7 @@
   "web.notifications.push.kinds.name": "O que chega para você",
   "web.notifications.push.kinds.named": "Alguém compartilhou algo ou mencionou você",
   "web.notifications.push.kinds.own": "Configurações próprias, mais abaixo: {{orgs}}",
-  "web.notifications.push.kinds.some": "Uma linha em um interruptor: algumas estão ligadas. Cada uma está nas listas abaixo.",
+  "web.notifications.push.kinds.some": "Um traço em um interruptor: algumas estão ligadas. Cada uma está nas listas abaixo.",
   "web.notifications.push.kinds.waits": "Uma pergunta ou uma etapa está esperando",
   "web.notifications.push.kinds.what": "O que",
   "web.notifications.push.loadFailed": "Não foi possível carregar seus dispositivos.",

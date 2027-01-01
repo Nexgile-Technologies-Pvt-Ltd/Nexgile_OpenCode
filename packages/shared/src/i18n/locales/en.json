@@ -79453,7 +79453,7 @@
   "web.notifications.push.kinds.name": "What reaches you",
   "web.notifications.push.kinds.named": "Somebody shared something or named you",
   "web.notifications.push.kinds.own": "Settings of its own, further down: {{orgs}}",
-  "web.notifications.push.kinds.some": "A line in a switch: some of them are on. Each one is in the lists below.",
+  "web.notifications.push.kinds.some": "A dash in a switch: some of them are on. Each one is in the lists below.",
   "web.notifications.push.kinds.waits": "A question or a step waits",
   "web.notifications.push.kinds.what": "What",
   "web.notifications.push.loadFailed": "Your devices could not be loaded.",

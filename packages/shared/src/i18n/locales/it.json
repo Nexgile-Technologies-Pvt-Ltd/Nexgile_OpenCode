@@ -24450,7 +24450,7 @@
   "web.notifications.push.kinds.name": "Cosa ti arriva",
   "web.notifications.push.kinds.named": "Qualcuno ha condiviso qualcosa o ti ha nominato",
   "web.notifications.push.kinds.own": "Impostazioni proprie, più sotto: {{orgs}}",
-  "web.notifications.push.kinds.some": "Una riga in un interruttore: alcune sono attive. Ognuna è negli elenchi qui sotto.",
+  "web.notifications.push.kinds.some": "Un trattino in un interruttore: alcune sono attive. Ognuna è negli elenchi qui sotto.",
   "web.notifications.push.kinds.waits": "Una domanda o un passaggio è in attesa",
   "web.notifications.push.kinds.what": "Cosa",
   "web.notifications.push.loadFailed": "Non è stato possibile caricare i tuoi dispositivi.",

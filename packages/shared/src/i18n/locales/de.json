@@ -27953,7 +27953,7 @@
   "web.notifications.push.kinds.name": "Was dich erreicht",
   "web.notifications.push.kinds.named": "Jemand hat etwas geteilt oder dich genannt",
   "web.notifications.push.kinds.own": "Eigene Einstellungen, weiter unten: {{orgs}}",
-  "web.notifications.push.kinds.some": "Eine Zeile in einem Schalter: einige sind an. Jede steht in den Listen unten.",
+  "web.notifications.push.kinds.some": "Ein Strich im Schalter: einige davon sind an. Jede einzelne steht in den Listen unten.",
   "web.notifications.push.kinds.waits": "Eine Frage oder ein Schritt wartet",
   "web.notifications.push.kinds.what": "Was",
   "web.notifications.push.loadFailed": "Deine Geräte konnten nicht geladen werden.",

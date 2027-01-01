@@ -22348,7 +22348,7 @@
   "web.notifications.push.kinds.name": "你会收到什么",
   "web.notifications.push.kinds.named": "有人分享了内容或提到了你",
   "web.notifications.push.kinds.own": "下方有各自的设置：{{orgs}}",
-  "web.notifications.push.kinds.some": "开关中的一行：其中一些已开启。每一项都在下方的列表中。",
+  "web.notifications.push.kinds.some": "开关中的短横线：其中一些已开启。每一项都在下方的列表中。",
   "web.notifications.push.kinds.waits": "有提问或步骤在等待",
   "web.notifications.push.kinds.what": "内容",
   "web.notifications.push.loadFailed": "无法加载你的设备。",

@@ -22346,7 +22346,7 @@
   "web.notifications.push.kinds.name": "届く通知",
   "web.notifications.push.kinds.named": "誰かが何かを共有したか、あなたを指名しました",
   "web.notifications.push.kinds.own": "さらに下に、独自の設定: {{orgs}}",
-  "web.notifications.push.kinds.some": "スイッチの行: 一部がオンです。それぞれ下のリストにあります。",
+  "web.notifications.push.kinds.some": "スイッチの中の横線: 一部だけがオンです。それぞれ下のリストにあります。",
   "web.notifications.push.kinds.waits": "質問またはステップが待っています",
   "web.notifications.push.kinds.what": "内容",
   "web.notifications.push.loadFailed": "デバイスを読み込めませんでした。",

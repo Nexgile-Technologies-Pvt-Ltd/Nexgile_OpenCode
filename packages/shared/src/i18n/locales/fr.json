@@ -29055,7 +29055,7 @@
   "web.notifications.push.kinds.name": "Ce qui vous parvient",
   "web.notifications.push.kinds.named": "Quelqu’un a partagé quelque chose ou vous a nommé",
   "web.notifications.push.kinds.own": "Paramètres propres, plus bas : {{orgs}}",
-  "web.notifications.push.kinds.some": "Un interrupteur : certaines options sont activées. Chacune figure dans les listes ci-dessous.",
+  "web.notifications.push.kinds.some": "Un tiret dans un interrupteur : certaines sont activées. Chacune figure dans les listes ci-dessous.",
   "web.notifications.push.kinds.waits": "Une question ou une étape attend",
   "web.notifications.push.kinds.what": "Quoi",
   "web.notifications.push.loadFailed": "Vos appareils n’ont pas pu être chargés.",
