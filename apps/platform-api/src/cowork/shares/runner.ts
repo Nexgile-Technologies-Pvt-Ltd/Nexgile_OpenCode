@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto'
 import { ApiError } from '../../http/errors.ts'
 import { bodyBytesMoved } from '../../modules/storage/body-gc.ts'
 import { SHARED_CHAT_FILE_CLASS } from './object-class.ts'
-import { SHARED_CHATS_FLAG, type SharesDeps, SWEEP, wordsTaken } from './service.ts'
-import { chatsOfWorkspace, copyForRunner, countFiles, deleteChat, dropFiles, findOne, insertFile, placeOf, type SharedChatRow, takeCopy, tellReaders, waitingWords } from './store.ts'
+import { SHARED_CHATS_FLAG, type SharesDeps, SWEEP, wordsTaken, writesNow } from './service.ts'
+import { chatsOfWorkspace, copyForRunner, countFiles, deleteChat, dropFiles, findOne, insertFile, type SharedChatRow, takeCopy, tellReaders, waitingWords } from './store.ts'
 
 interface Teller { orgId: string; workspaceId: string }
 /** A file comes before the entry that shows it. */
@@ -27,17 +27,22 @@ async function own(tx: OrgTx, runner: Teller, id: string, isLocked = false): Pro
 /** The shared chats, and the messages that wait for them. While the switch is off there are none, and the runner sends nothing. */
 export async function listForRunner(deps: SharesDeps, runner: Teller): Promise<RunnerSharedChats> {
   if (!isOn(deps, runner)) return { chats: [], words: [] }
-  return deps.db.withOrg(runner.orgId, async (tx) => {
-    const at = new Date(deps.now())
-    const chats = await chatsOfWorkspace(tx, runner.workspaceId, at)
-    const words: SharedChatWords[] = []
-    for (const { id, sharedChatId, chatId, userId, name, text } of await waitingWords(tx, deps.keys, runner)) {
-      // whoever may not write there any more is asked for again here: the message may have waited for days
-      const place = await placeOf(tx, sharedChatId, userId, at)
-      if (place?.can === 'write') words.push({ id, sharedChatId, chatId, text, from: { id: userId, name: name ?? '' }, mayChange: place.mayChange })
+  const { chats, waiting } = await deps.db.withOrg(runner.orgId, async (tx) => ({
+    chats: [...(await chatsOfWorkspace(tx, runner.workspaceId, new Date(deps.now())))],
+    waiting: await waitingWords(tx, deps.keys, runner),
+  }), { name: 'shared_chats.runner_list' })
+  if (waiting.length === 0) return { chats, words: [] }
+  // The message may have waited for days: whoever may not write there any more is asked for again here, as at the door (`opened`), and so is the Git host (CTL-5)
+  for (const userId of new Set(waiting.map((one) => one.userId))) await deps.rights.beforeWork({ orgId: runner.orgId, userId }, { workspaceId: runner.workspaceId })
+  const words = await deps.db.withOrg(runner.orgId, async (tx) => {
+    const go: SharedChatWords[] = []
+    for (const { id, sharedChatId, chatId, userId, name, text } of waiting) {
+      const place = await writesNow(deps, tx, { sharedChatId, workspaceId: runner.workspaceId, userId })
+      if (place) go.push({ id, sharedChatId, chatId, text, from: { id: userId, name: name ?? '' }, mayChange: place.mayChange })
     }
-    return { chats: [...chats], words }
-  }, { name: 'shared_chats.runner_list' })
+    return go
+  }, { name: 'shared_chats.runner_words' })
+  return { chats, words }
 }
 
 export async function copyFor(deps: SharesDeps, runner: Teller, id: string): Promise<RunnerSharedChatCopy> {
