@@ -3125,6 +3125,10 @@ Channels in use:
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Two transactions that each wait for a row that the other holds: PostgreSQL ends one of them (SQLSTATE `40P01`), and that is
+  `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
+  with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The
+  cure is the order: whoever changes several rows takes them in the order in which everybody else does.
 - Each transaction sets `jit` to `off`, whatever the server's setting is. PostgreSQL has it on by default and then
   compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
   `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
@@ -3258,6 +3262,8 @@ database copied from the template in about 50 ms, `withOrg` overhead about 0.4 m
 - **`db_pool_waiting` above 0** for minutes: requests queue for connections. Look for slow queries
   (`db_slow_query`, `db_query_duration_seconds` by name), then raise `DATABASE_POOL_MAX` within the connection budget.
 - **`db_statement_timeout` lines**: the named query needs an index or a smaller batch.
+- **`db_deadlock` lines**: two changes take the same rows in opposite orders. One line in a day harms nobody; the same query name again and
+  again is a mistake in the code. Look for the other one in PostgreSQL's own log, which has both statements.
 - **A migration exits 1 with `lock timeout`**: a long transaction holds a lock on the table. Find it in
   `pg_stat_activity` and run the migration again when it is gone.
 - **`/readyz` `database` failing**: check PostgreSQL, the network, and `database_unavailable` lines.

@@ -8,7 +8,7 @@ import { docOf, loadDocumentInTx } from '../../specs/collab/persistence.ts'
  * Null when the document is gone.
  */
 export async function liveText(tx: OrgTx, documentId: string, lock: boolean): Promise<string | null> {
-  if (lock) await tx.named('knowledge.private.lock_document')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for update`
+  if (lock) await tx.named('knowledge.private.lock_document')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
   const loaded = await loadDocumentInTx(tx, documentId)
   if (!loaded) return null
   const doc = docOf(loaded)

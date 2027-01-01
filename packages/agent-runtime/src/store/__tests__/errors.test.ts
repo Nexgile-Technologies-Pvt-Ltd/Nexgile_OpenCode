@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { awayCode } from '../../engine/outage.ts'
+import { mapDbError } from '@nexgile/db/src/errors.ts'
 import { encryptionProblem, isDown, openingError, StoreError, storeError } from '../errors.ts'
 
 describe('a first connection that does not begin', () => {
@@ -50,6 +51,11 @@ describe('what PostgreSQL says about itself and not about the statement', () => 
     const problem = said(state)
     expect([problem.code, isDown(problem), problem.message]).toEqual([code, true, expect.stringContaining(text)])
     expect(problem.message).not.toContain('4111')
+  })
+
+  test('a transaction that ended for another one is as busy when it comes from the layer above the driver', () => {
+    const problem = storeError(mapDbError(Object.assign(new Error('of a row with 4111'), { code: '40P01' }), 'save'), 'save') as StoreError
+    expect([problem.code, isDown(problem), problem.message]).toEqual(['busy', true, said('40P01').message])
   })
 
   test.each(['28000', '28P01', '3D000'])('%s, a login that is refused: a program that works waits for the new one, and one that starts has a wrong setting', (state) => {

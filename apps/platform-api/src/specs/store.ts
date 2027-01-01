@@ -240,7 +240,7 @@ export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate
   return rows[0] ?? null
 }
 
-async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow> {
+export async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow> {
   const project = await getProject(tx, projectId, opts)
   if (!project) throw new ApiError('not_found')
   return project
