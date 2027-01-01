@@ -1,6 +1,6 @@
 /** What a key rule of the map cannot do in a statement (PRV-3). That each database makes the same key as our program is tested on real ones: `key-sql-tests.ts` of the Runtime. */
 import { describe, expect, test } from 'bun:test'
-import { commonKeySql, NoKeyColumn, type KeyEngine } from '../key-sql.ts'
+import { canBeKey, commonKeySql, NoKeyColumn, type KeyEngine } from '../key-sql.ts'
 
 const ENGINES: readonly KeyEngine[] = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'duckdb']
 /** Each of them would end the text or the statement that it stands in. */
@@ -38,4 +38,12 @@ describe('a rule as a way to write SQL', () => {
       expect(ask).toThrow('The field "paid" cannot be a part of a key')
     }
   })
+})
+
+test('a yes, a document, some bytes or a point in time is no key, and the sentence says which field it is', () => {
+  const sorts = (['boolean', 'json', 'binary', 'list', 'moment', 'time', 'text', 'integer', 'decimal', 'uuid', 'date'] as const).map((kind) => ({ kind, type: kind }))
+  expect(sorts.filter(canBeKey).map(({ kind }) => kind)).toEqual(['text', 'integer', 'decimal', 'uuid', 'date'])
+  // a day of Oracle has a time, and no other system has one in its type "date"
+  expect(canBeKey({ kind: 'moment', type: 'DATE' })).toBe(true)
+  expect(() => commonKeySql('postgresql', [{ field: 'active', name: '"active"', sort: { kind: 'boolean', type: 'boolean' } }], {}, String)).toThrow('The field "active" cannot be a part of a key: its column holds yes or no')
 })
