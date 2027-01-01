@@ -2941,7 +2941,10 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
 - Each file runs in its own transaction that starts with `set local lock_timeout = '5s'`. A migration that cannot get
   its lock gives up with exit 1 instead of queueing behind a long query while every request queues behind it. A caller
   of `runMigrations` may ask for more `tries`, as the Agent Runtime does: then a file that ended for a lock or a
-  deadlock begins again after a pause, as a whole (`migration_waits`).
+  deadlock begins again after a pause, as a whole (`migration_waits`). While those who held the lock are still in the
+  same transaction, it does not ask for it again, for up to 30 seconds each time, so nobody queues behind it.
+- Both lines say who held the lock (`in-the-way.ts`), for example `In its way: "pg_dump" (process 4711, login backup,
+  since 2027-01-01T02:00:04Z)`: a backup, a long report or a console that somebody left open in a transaction.
 - A file that fails part-way is rolled back whole: no table from its first statements and no `schema_migrations` row.
   The run prints `failed <file>: <PostgreSQL's message> (SQLSTATE …)`, exits 1, and the next run retries the file.
 - Each applied file is recorded with its sha256. An applied file that was edited stops the run with exit 2 naming the
