@@ -117,7 +117,7 @@ export class Platform {
     if (status === 0 && text.startsWith('Timeout')) this.hung.add(as)
     // a limit is no mistake; no answer and 5xx are
     this.book.asked(side.isLarge ? 'product' : 'neighbour', as, from, status === 0 || status >= 500 ? `${status} ${text.slice(0, 160)}` : null)
-    if (status >= 400 && !isSentence(body)) this.wordless.add(`${as}: ${status}`, text.slice(0, 160))
+    if (status >= 400 && !isSentence(body, text)) this.wordless.add(`${as}: ${status}`, text.slice(0, 160))
     this.look(side, as, text)
   }
 
@@ -153,8 +153,8 @@ const parsed = (text: string): unknown => {
   }
 }
 
-/** `{ error: { message } }` with words in it. A page is for people and says it in its own way. */
-export function isSentence(body: unknown): boolean {
-  const message = (body as { error?: { message?: unknown } } | null)?.error?.message
-  return typeof message === 'string' && /\S+ \S+ \S+/.test(message)
+/** `{ error: { message } }` with words in it, or a page for people that says it. */
+export function isSentence(body: unknown, text = ''): boolean {
+  const message = (body as { error?: { message?: unknown } } | null)?.error?.message ?? /<body\b[^>]*>(.*)<\/body>/is.exec(text)?.[1]?.replace(/<(script|style)\b.*?<\/\1>|<[^>]*>/gis, ' ')
+  return typeof message === 'string' && /\p{L}+\s+\p{L}+\s+\p{L}+/u.test(message)
 }

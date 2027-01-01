@@ -260,6 +260,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
 | A7 Agent Runtime, everything at once | 200 people talk with an agent, a shop sends 50 events a second, 20 programs are at work in sealed boxes, 10 reports are written, and a refund a second goes on beside them, for 5 minutes. Meanwhile somebody opens one page of the Console after the other | `--scale 0.1` | 95 of 100 answers of the Console are there within a second; no event, answer, sum, report or payment is lost or there twice |
 | S1 Specs, a very large product | 40 people work in a product with 1,000 features, 1,000 designs, 1,000 files and 5,000 items, beside 3 people of another organisation and three long runs that write 160 pages; then the API, the worker and the database are taken away, by hand for an hour with `--duration 1h` | `--scale 1`, 3 min | each page is there within a second for 95 of 100, errors < 0.1%, memory at the end < 5% above a sixth of the time, nothing that was written is lost or there twice, nobody of another organisation gets anything |
+| C1 Cowork, many at once | 2,000 people have the app open, 400 threads are at work, alarms send 50 messages a second to the addresses of tasks, 200 pull requests an hour get a review, 100 apps are shared and 1,000 programs wait for a change of their thread; one organisation of ten makes nine tenths of it. Then ten things break, alone and together, and at the end the load rises until something gives way | `--scale 0.02 --duration 1m`: 40 people, 10 threads, 2 messages a second | without trouble under 0.1% of the requests fail and an answer takes p95 ≤ 1 s, also for the organisations beside the large one; after each trouble the platform and the workspaces say the same within 5 min; nothing lost, doubled or stuck; no word of another organisation in any answer |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -337,6 +338,19 @@ result shows it as "not checked locally".
   7,200 an hour per client): the run refuses to start where they would be measured instead of the endpoint. Locally
   `PLATFORM_RATE_LIMIT_FACTOR` (100) lifts them; staging needs the `MCP_*` settings raised for the run and the
   generators spread over 20 addresses or more (#580 A).
+- **C1** starts all that it needs by itself (`cowork/`), so it wants no running stack, only Docker on Linux: a database of its own whose disk lies in
+  memory, platform-api as three programs (two that answer, one that does the jobs), a store for files, the fake GitHub, a Prometheus with our own
+  alarm rules, and one program that plays the workspaces (`cowork/runner.ts`: it registers, gives signs of life, takes messages, runs threads and
+  answers reviews as a runner does, without a container and without a model). Three more workspaces are real (`cowork/real.ts`): containers of the runner
+  image of this machine (`bun run runner:image`; without it the walk says so and has none), with the size of a small workspace and a made-up model, in an
+  organisation of their own. At full size it wants about 14 GB of memory, and five minutes until it begins: it keeps to the limits for addresses and reviews too.
+  Bun lets 256 requests go at once unless told otherwise, and the open streams alone are more:
+  `BUN_CONFIG_MAX_HTTP_REQUESTS=16384 bun infra/load/run.ts --scenario C1 --env local --scale 1 --duration 30m`.
+  After the quiet time and after each trouble (`cowork/troubles.ts`) it compares what the made-up outside knows with what the platform and the
+  workspaces hold (`cowork/compare.ts`): every message that was taken, every thread, review, file and job, once and in the same state.
+  `COWORK_TROUBLES='clock;api,git'` picks troubles (`none`: only the quiet time), `COWORK_STEPS=2,3` the steps of the load at the end, and `COWORK_LOGS` names a
+  folder for the logs of all programs. Beside the result lies a page with everything it found (`cowork/page.ts`). A small walk is part of the platform's
+  integration tests (`cowork/walk.integration.ts`). What it found and what gives way first: [limits under load](../../docs/cloud/limits-under-load.md).
 
 ## The fake model
 

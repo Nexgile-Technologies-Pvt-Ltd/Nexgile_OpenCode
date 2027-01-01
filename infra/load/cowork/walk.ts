@@ -2,6 +2,7 @@
  * The walk with many at once (LST-4): the load without trouble, then each trouble under the load, alone and together, and after each one the comparison
  * of both sides. At the end the load in steps, until the first part gives way.
  */
+import { cpus } from 'node:os'
 import { slowQueries, timesOf, type Query, type Times } from '../specs/measure.ts'
 import type { Usage } from '../agents/measure.ts'
 import { compare, type Comparison } from './compare.ts'
@@ -23,14 +24,19 @@ export interface Quiet {
   large: Times
   /** Milliseconds from the message at an address to its run in the workspace. */
   toTheRun: Times
-  programs: Record<string, { processors: number; memoryMb: number }>
+  /** What each program used, and beside them the database and the whole machine, with what makes the load. */
+  programs: Record<string, { processors: number; memoryMb: number | null }>
+  /** Transactions of one program that waited for a connection to the database at the same time, at most. */
+  waited: number
+  /** Threads from outside that were at work at the end of it. */
+  threadsAtWork: number
   streams: number
   /** Messages a second that were taken. */
   messagesPerSecond: number
   comparison: Comparison
 }
 export interface After { ids: TroubleId[]; what: string; comparison: Comparison; hung: number; failed: number; wordless: string[]; alarms: Rang[] }
-export interface Step { factor: number; requestsPerSecond: number; p95: number; failedShare: number; toTheRunP95: number; processors: Record<string, number>; gaveWay: string | null }
+export interface Step { factor: number; requestsPerSecond: number; p95: number; failedShare: number; toTheRunP95: number; processors: Record<string, number>; waited: number; gaveWay: string | null }
 export interface CoworkRun {
   size: Size
   quiet: Quiet
@@ -66,9 +72,15 @@ export interface WalkOptions {
 
 const usageOfAll = (world: CoworkWorld): Record<string, Usage | null> => ({ 'api-1': world.api[0]!.usage(), 'api-2': world.api[1]!.usage(), worker: world.worker.usage() })
 
-/** Processors that each program used between two looks. */
-const processors = (from: Record<string, Usage | null>, to: Record<string, Usage | null>, ms: number): Record<string, number> =>
-  Object.fromEntries(Object.keys(to).map(name => [name, Math.round(((to[name]?.processorSeconds ?? 0) - (from[name]?.processorSeconds ?? 0)) / (ms / 100_000)) / 100]))
+/** Seconds of a processor that each part used so far; `machine` is everything that runs here. */
+const usedSoFar = async (world: CoworkWorld): Promise<Record<string, number>> => ({
+  ...Object.fromEntries(Object.entries(usageOfAll(world)).map(([name, usage]) => [name, usage?.processorSeconds ?? 0])), database: await world.database.processorSeconds(),
+  machine: cpus().reduce((sum, { times: { idle: _, ...busy } }) => sum + Object.values(busy).reduce((all, ms) => all + ms, 0), 0) / 1_000,
+})
+/** Processors that each part used between two looks. */
+const processors = (from: Record<string, number>, to: Record<string, number>, ms: number): Record<string, number> =>
+  Object.fromEntries(Object.keys(to).map(name => [name, Math.round(((to[name] ?? 0) - (from[name] ?? 0)) / (ms / 100_000)) / 100]))
+const waitedFor = async (world: CoworkWorld, since: number): Promise<number> => (await world.alarms.number(`max(max_over_time(db_pool_waiting[${Math.max(10, Math.ceil((Date.now() - since) / 1000))}s]))`)) ?? 0
 
 /** From the message to its run, of those that came after `since`. */
 async function toTheRun(world: CoworkWorld, since: number): Promise<Times> {
@@ -97,10 +109,11 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
     await Bun.sleep(Math.min(60_000, quietMs / 2))
     platform.book.startAgain()
     const reads = await tableReads(world.sql)
-    const [from, before, taken] = [Date.now(), usageOfAll(world), load.messages.size]
+    const before = await usedSoFar(world)
+    const [from, taken] = [Date.now(), load.messages.size]
     await Bun.sleep(quietMs)
-    const after = usageOfAll(world)
     const passed = Date.now() - from
+    const [memory, after] = [usageOfAll(world), await usedSoFar(world)]
     const { book } = platform
     // a heartbeat that fails without trouble is a mistake as well
     const beats = Object.entries((await world.held()).beats).filter(([status]) => Number(status) === 0 || Number(status) >= 500)
@@ -109,10 +122,11 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
       routes: [...book.routes].filter(([name]) => !name.startsWith('neighbour: ')).map(([name, values]) => ({ name, ...timesOf(values) })).sort((a, b) => b.p95 - a.p95),
       large: timesOf(all(book.routes, name => !name.startsWith('neighbour: '))), neighbours: timesOf(all(book.routes, name => name.startsWith('neighbour: '))),
       toTheRun: await toTheRun(world, from), streams: load.streams, messagesPerSecond: Math.round((load.messages.size - taken) / (passed / 10_000)) / 10,
-      programs: Object.fromEntries(Object.entries(processors(before, after, passed)).map(([name, used]) => [name, { processors: used, memoryMb: Math.round((after[name]?.memoryBytes ?? 0) / 2 ** 20) }])),
+      programs: Object.fromEntries(Object.entries(processors(before, after, passed)).map(([name, used]) => [name, { processors: used, memoryMb: memory[name] ? Math.round(memory[name].memoryBytes / 2 ** 20) : null }])),
+      waited: await waitedFor(world, from), threadsAtWork: (await world.sql<Array<{ n: number }>>`select count(*)::int as n from cowork_threads where state in ('starting', 'working')`)[0]!.n,
       comparison: await compare(world, load, log),
     }
-    log(`without trouble: ${quiet.requests} requests, ${quiet.failed} failed, 95 of 100 within ${quiet.large.p95} ms, to the run ${quiet.toTheRun.p95} ms, ${quiet.streams} streams; both sides say the same after ${quiet.comparison.afterMs} ms${quiet.failures.map(({ what, count, example }) => `\n  failed: ${what}, ${count} times, such as ${example}`).join('')}`)
+    log(`without trouble: ${quiet.requests} requests, ${quiet.failed} failed, 95 of 100 within ${quiet.large.p95} ms, to the run ${quiet.toTheRun.p95} ms, ${quiet.streams} streams, ${quiet.threadsAtWork} threads at work, ${quiet.waited} waited for a connection, processors ${JSON.stringify(processors(before, after, passed))}; both sides say the same after ${quiet.comparison.afterMs} ms${quiet.failures.map(({ what, count, example }) => `\n  failed: ${what}, ${count} times, such as ${example}`).join('')}`)
     const tables = await fullTables(world.sql, reads, await world.database.log(new Date(from)))
     const queries = [...new Map((await Promise.all([...world.api, world.worker].map(program => program.metrics()))).flatMap(text => (text ? slowQueries(text) : [])).map(one => [one.name, one])).values()].sort((a, b) => b.seconds - a.seconds).slice(0, 15)
 
@@ -140,14 +154,14 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
       load.factor = factor
       await Bun.sleep(15_000)
       book.startAgain()
-      const [at, used] = [Date.now(), usageOfAll(world)]
+      const [used, at] = [await usedSoFar(world), Date.now()]
       await Bun.sleep(stepMs)
       const ms = Date.now() - at
       const [own, run] = [timesOf(all(book.routes, () => true)), await toTheRun(world, at)]
-      const step: Step = { factor, requestsPerSecond: Math.round(book.requests / (ms / 1000)), p95: own.p95, failedShare: book.failed() / Math.max(1, book.requests), toTheRunP95: run.p95, processors: processors(used, usageOfAll(world), ms), gaveWay: null }
+      const step: Step = { factor, requestsPerSecond: Math.round(book.requests / (ms / 1000)), p95: own.p95, failedShare: book.failed() / Math.max(1, book.requests), toTheRunP95: run.p95, processors: processors(used, await usedSoFar(world), ms), waited: await waitedFor(world, at), gaveWay: null }
       step.gaveWay = step.failedShare > 0.001 ? `${(step.failedShare * 100).toFixed(2)} % of the requests failed: ${examples(book.failures)[0]?.what}` : step.p95 > 2_000 ? `95 of 100 answers took up to ${step.p95} ms` : step.toTheRunP95 > 30_000 || run.count === 0 ? `a message came to its run after ${Math.round(step.toTheRunP95 / 1000)} s` : null
       stepped.push(step)
-      log(`${factor} times the load: ${step.requestsPerSecond} requests a second, 95 of 100 within ${step.p95} ms, to the run ${step.toTheRunP95} ms, processors ${JSON.stringify(step.processors)}${step.gaveWay ? `; it gave way: ${step.gaveWay}` : ''}`)
+      log(`${factor} times the load: ${step.requestsPerSecond} requests a second, 95 of 100 within ${step.p95} ms, to the run ${step.toTheRunP95} ms, processors ${JSON.stringify(step.processors)}, ${step.waited} waited for a connection${step.gaveWay ? `; it gave way: ${step.gaveWay}` : ''}`)
       if (step.gaveWay) break
     }
     load.factor = 1

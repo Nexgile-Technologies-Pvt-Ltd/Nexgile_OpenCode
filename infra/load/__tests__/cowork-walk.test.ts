@@ -33,6 +33,9 @@ test('each trouble comes alone, and then two and three together', () => {
 test('a sentence is an answer with words in it', () => {
   expect(isSentence({ error: { code: 'rate_limited', message: 'Too many messages. Try again in 3 seconds.' } })).toBe(true)
   for (const none of [null, 'Bad gateway', {}, { error: 'oops' }, { error: { message: 'internal_error' } }, { error: { message: 42 } }]) expect(isSentence(none)).toBe(false)
+  // a visitor of a shared app gets a page
+  expect(isSentence(null, '<!doctype html><html><head><title>This app is closed</title></head>\n<body class="a"><h1>Not now</h1>\n<p>Try again in a minute.</p></body></html>')).toBe(true)
+  for (const none of ['<!doctype html><html><body><script>const some = words in here</script><p>503</p></body></html>', '<html><body class="these are no words"></body></html>']) expect(isSentence(null, none)).toBe(false)
 })
 
 describe('the way in front of a program', () => {
@@ -76,7 +79,7 @@ describe('the page', () => {
   const right = { afterMs: 1_200, differences: [], looked: { messages: 90_000, threads: 700, threadMessages: 4_000, pullRequests: 101, jobs: 0 } }
   const run = (): CoworkRun => ({
     size: FULL,
-    quiet: { minutes: 30, requests: 120_000, failed: 12, failures: [], routes: [], neighbours: times, large: times, toTheRun: times, programs: { 'api-1': { processors: 0.8, memoryMb: 700 } }, streams: 2_000, messagesPerSecond: 50, comparison: right },
+    quiet: { minutes: 30, requests: 120_000, failed: 12, failures: [], routes: [], neighbours: times, large: times, toTheRun: times, programs: { 'api-1': { processors: 0.8, memoryMb: 700 }, database: { processors: 1.1, memoryMb: null } }, waited: 0, threadsAtWork: 391, streams: 2_000, messagesPerSecond: 50, comparison: right },
     troubles: [{ ids: ['database'], what: TROUBLES.database.what, comparison: { ...right, afterMs: 40_000 }, hung: 0, failed: 9, wordless: [], alarms: [] }],
     steps: [], limits: [{ sentence: 'a message: 429 <b>Too many</b>', count: 3 }], leaks: [], answersRead: 10_000, hung: 0, hungAt: [], wordless: [], givenUp: [], queries: [], fullTables: [], alarms: [], brokenAlarms: [],
   })
@@ -89,18 +92,21 @@ describe('the page', () => {
 
     const bad = run()
     bad.leaks.push('a page of mark1xa says mark2xb')
+    bad.quiet.threadsAtWork = 101
     bad.quiet.failed = 121
     bad.quiet.neighbours = { ...times, p95: 1_500 }
     bad.quiet.comparison = { ...right, differences: [{ kind: 'lost', what: 'a message that was taken is not in the database', count: 2, example: 'x' }] }
     bad.troubles[0]!.comparison = { ...right, afterMs: null, differences: [{ kind: 'hangs', what: 'a review did not end', count: 4, example: 'y' }] }
-    expect(linesOf(bad).filter(({ isOk }) => !isOk).map(({ number }) => number)).toEqual(['p95 1,500 ms', '2 lost, 0 double', '121 of 120,000', '1 of 10,000', '4 things are wrong'])
+    expect(linesOf(bad).filter(({ isOk }) => !isOk).map(({ number }) => number)).toEqual(['p95 1,500 ms', '101 at work, 700 MB', '2 lost, 0 double', '121 of 120,000', '1 of 10,000', '4 things are wrong'])
     bad.troubles[0]!.comparison = right
     bad.troubles[0]!.hung = 3
     expect(linesOf(bad).at(-1)).toMatchObject({ number: '3 requests hung', isOk: false })
   })
 
   test('is one file, and shows as text what came from outside', () => {
-    const page = pageOf(run(), new Date('2026-12-31T21:00:00Z'))
+    const step = { factor: 3, requestsPerSecond: 588, p95: 2_261, failedShare: 0, toTheRunP95: 42_174, processors: { 'api-1': 0.44, 'api-2': 0.44, worker: 0.14, database: 1.2, machine: 3.91 }, waited: 31, gaveWay: '95 of 100 answers took up to 2261 ms' }
+    const page = pageOf({ ...run(), steps: [step] }, new Date('2026-12-31T21:00:00Z'))
+    expect(page).toContain('<td>1.0, 1.2, 3.9</td><td>31</td>')
     expect(page).toContain('run of 2026-12-31, 21:00 UTC')
     expect(page).toContain('&lt;b&gt;Too many&lt;/b&gt;')
     expect(page).not.toMatch(/<script|https?:\/\//)

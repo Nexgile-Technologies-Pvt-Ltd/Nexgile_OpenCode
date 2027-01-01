@@ -57,6 +57,8 @@ export const SHARE_OF_THE_LARGE = 0.9
 /** Threads and runs of one workspace. */
 const THREADS_PER_WORKSPACE = 10
 const TASKS_PER_WORKSPACE = 2
+/** So many calls of one token wait at the same time. */
+const CALLS_PER_TOKEN = 30
 /** So many workspaces have a chat that is shared, with files in it. */
 const SHARES = 10
 /** The disk of the database. It lies in the memory of the machine, so that the walk can fill it. */
@@ -233,9 +235,9 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     const real = realSide && await RealWorkspaces.prepare(realSide, size.real, n => makeSpace(realSide, workspaces + n, 'bootstrap'))
     if (real) ends.push(() => real.close())
     for (const side of everySide) {
-      // a caller may let 200 calls wait at the same time
+      // a token may ask 300 times in a minute, and a call that waits comes back with each change of its thread
       const waiting = Math.ceil(size.waitingCalls * (side.isLarge ? SHARE_OF_THE_LARGE : (1 - SHARE_OF_THE_LARGE) / others.length))
-      for (let n = 0; n < Math.ceil(waiting / 150) + 1; n++) {
+      for (let n = 0; n < Math.ceil(waiting / CALLS_PER_TOKEN) + 1; n++) {
         const { row, token } = await w.t.db.withOrg(side.org.id, tx => insertToken(tx, {
           kind: 'service', userId: null, name: `build ${n} ${side.mark}`, scopes: ['threads:read', 'threads:write'], serviceRole: 'editor', createdBy: side.owner.userId, createdAt: now, expiresAt: new Date(now.getTime() + 30 * 86_400_000),
         } as never))
@@ -271,7 +273,8 @@ export async function coworkWorld(input: { size: Size; log: (line: string) => vo
     const env = {
       NEXGILE_TEST_RUNNER_URL: rpc, NEXGILE_TEST_REAL_RUNNERS: JSON.stringify(real?.endpoints ?? {}), PLATFORM_PUBLIC_URL: BASE, PLATFORM_TRUST_PROXY_HOPS: '1', PLATFORM_VALIDATE_RESPONSES: '0', PLATFORM_RATE_LIMIT_STORE: 'postgres',
       DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '20', PLATFORM_PREVIEWS_ADDRESS: 'http://previews.localhost', ...githubEnvOf(github),
-      HND_CLOUD_RUNS_ACTIVE_PER_ORG: '1000', PLATFORM_MAX_RUNNING_RUNNERS: '5000',
+      // an organisation that lets so much go on at once has these larger than they come
+      HND_CLOUD_RUNS_ACTIVE_PER_ORG: '1000', HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD: '1000000', COWORK_THREADS_PER_TOKEN_PER_HOUR: '10000', COWORK_THREADS_PER_TOKEN_PER_DAY: '100000', PLATFORM_MAX_RUNNING_RUNNERS: '5000',
       // as the image of platform-api sets it
       BUN_CONFIG_MAX_HTTP_REQUESTS: '16384',
       OBJECT_STORAGE_DRIVER: 's3', OBJECT_STORAGE_ENDPOINT: objects.way.address, OBJECT_STORAGE_BUCKET: objects.store.bucket, OBJECT_STORAGE_EXPORTS_BUCKET: objects.store.exportsBucket,

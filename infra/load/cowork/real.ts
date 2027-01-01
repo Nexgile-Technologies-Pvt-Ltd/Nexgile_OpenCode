@@ -15,7 +15,7 @@ import type { SQL } from 'bun'
 import { outsideThreadChange } from '@nexgile/shared/threads/outside'
 import { projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
 import { connectRpc, type RpcConn } from '../../../apps/cloud-runner/src/__tests__/helpers/rpc-client.ts'
-import { devEndpointEnv, freePort } from '../../../apps/cloud-runner/src/__tests__/helpers/runner-process.ts'
+import { devEndpointEnv } from '../../../apps/cloud-runner/src/__tests__/helpers/runner-process.ts'
 import { lastMessageRole, offeredToolName, startFakeLlmServer, type FakeLlmServer } from '../../../apps/electron/e2e/support/fake-llm-server.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../../apps/platform-api/src/modules/runners/control.ts'
 import { RESOURCE_CLASSES, type RunnerEndpoint } from '../../../apps/platform-api/src/modules/runners/provider.ts'
@@ -66,6 +66,22 @@ function docker(...args: string[]): { isOk: boolean; out: string; err: string } 
   return { isOk: status === 0, out: stdout ?? '', err: stderr ?? '' }
 }
 
+/**
+ * A port that nobody has now, and that the system gives to none of the thousands of connections that are opened until the workspace starts: those get
+ * one from 32,768 on.
+ */
+function quietPort(): number {
+  for (;;) {
+    const port = 12_000 + Math.floor(Math.random() * 18_000)
+    try {
+      Bun.listen({ hostname: '127.0.0.1', port, socket: { data() {} } }).stop(true)
+      return port
+    } catch {
+      // somebody has it
+    }
+  }
+}
+
 /** Whether this machine has the runner image. */
 export const hasRunnerImage = (): boolean => docker('image', 'inspect', '-f', '{{.Id}}', IMAGE).isOk
 
@@ -84,7 +100,7 @@ export class RealWorkspaces {
     for (let n = 0; n < count; n++) {
       const one = await make(n)
       side.spaces.push(one.space)
-      all.push({ ...one, rpcPort: await freePort(), healthPort: await freePort(), container: `cowork-load-real-${one.instance}` })
+      all.push({ ...one, rpcPort: quietPort(), healthPort: quietPort(), container: `cowork-load-real-${one.instance}` })
     }
     return new RealWorkspaces(side, all)
   }
@@ -125,7 +141,8 @@ export class RealWorkspaces {
     if (!started.isOk) throw new Error(`a real workspace does not start: ${started.err.trim()}`)
     this.follow(one)
     for (const end = from + READY_MS; !(await fetch(`http://127.0.0.1:${one.healthPort}/ready`).then(answer => answer.ok, () => false));) {
-      if (performance.now() > end) throw new Error(`a real workspace is not ready after ${READY_MS / 1_000} s: ${this.lastWords(one)}`)
+      const isOver = docker('inspect', '-f', '{{.State.Status}}', one.container).out.trim() === 'exited'
+      if (isOver || performance.now() > end) throw new Error(`a real workspace ${isOver ? 'ended before it was ready' : `is not ready after ${READY_MS / 1_000} s`}: ${this.lastWords(one)}`)
       await Bun.sleep(250)
     }
 
