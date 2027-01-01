@@ -7,6 +7,7 @@
  *   in the organisation alone.
  * - The same for a change between the page's reading of the project and the opening of its event stream.
  * - A page whose event stream is refused, because too many are open, finds out by itself.
+ * - An approved document, whose text nobody can write in: it takes no more suggestions, and the tree beside it offers nothing that is refused.
  * - In the middle of writing the page stays as it is, says that nothing can be saved, and follows when the person says so: a comment on a
  *   work item and one on a test case.
  * - A page that the role does not open says who opens it and whom to ask, and not that there is no such page. It opens by itself once the
@@ -20,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { editorSpec, lockDocument, openDocument, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -187,6 +189,31 @@ test('the role goes in the middle of a comment: the words stay to be copied unti
   await become('editor')
   await expect(note(page)).toHaveCount(0)
   await expect(box).toHaveValue('Once more')
+})
+
+test('an approved document is open when an Editor becomes a Viewer: it takes no more suggestions, and nothing beside it is offered that is refused', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDDIE]: 'editor' }, 'SHOP')
+  await seedDocument(team, target.documents.requirements, '# Requirements\n\nA basket is kept for 90 days.\n')
+  await lockDocument(team, target.documents.requirements, 'approved')
+  const { page } = team.people[EDDIE]!
+  const become = (role: 'viewer' | 'editor') => clientOf(team).call('specs.members.put', { params: { orgId: team.orgId, projectId: target.project.id, userId: userIdOf(team, EDDIE) }, body: { role } })
+  const text = page.locator('[data-editor-ready="true"] [contenteditable]').first()
+  const actions = page.getByRole('button', { name: /^Actions for/ })
+  // wide enough that the tree of specs stands beside the document
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openDocument(page, team, target, 'requirements')
+  await expect(text).toHaveAttribute('contenteditable', 'true')
+  await expect(actions.first()).toBeVisible()
+  for (const _ of ['once', 'and again']) {
+    await become('viewer')
+    await expect(text).toHaveAttribute('contenteditable', 'false')
+    await expect(actions).toHaveCount(0)
+    await become('editor')
+    await expect(text).toHaveAttribute('contenteditable', 'true')
+    await expect(actions.first()).toBeVisible()
+  }
 })
 
 test('the address of a page that the role does not open says who opens it; it opens once the person may', async ({ browser, specsTeam }) => {

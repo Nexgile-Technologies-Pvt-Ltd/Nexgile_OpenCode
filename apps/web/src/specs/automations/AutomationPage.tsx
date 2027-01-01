@@ -624,6 +624,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const notes = automation && (
     <AutomationNotesPanel
       orgId={org.orgId}
+      projectId={project.id}
       orgSlug={org.slug}
       projectKey={project.key}
       automationId={automation.id}

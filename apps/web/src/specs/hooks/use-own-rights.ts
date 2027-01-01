@@ -82,12 +82,16 @@ export function useHeldRights<T>(now: T): T {
 /** The open texts that are written live: they hear at once what the reader may do, and let the page follow when no word is at risk. */
 let liveTexts = 0
 
-/** Called by the editor of such a text. */
-export function useTellsRights(): void {
+/**
+ * Called by the editor of such a text. `isTold`: the server says there what the reader may do. It says nothing new of a text that nobody can write
+ * in now (approved, or writing together is off), whatever becomes of the reader's role: then the page finds out as the others do.
+ */
+export function useTellsRights(isTold: boolean): void {
   useEffect(() => {
+    if (!isTold) return
     liveTexts++
     return () => void liveTexts--
-  }, [])
+  }, [isTold])
 }
 
 export interface OwnRights {

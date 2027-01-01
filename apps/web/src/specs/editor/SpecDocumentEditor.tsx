@@ -208,7 +208,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
-  useTellsRights()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
@@ -245,6 +244,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
   const locked = documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked'
   // nobody approves these two: a design document that is locked is the record of a switch-over (RPL-5), a feature is retired (IMP-11)
+  useTellsRights(!locked && !featureOff)
   const record = locked && (documentInfo.kind === 'system_design' || documentInfo.kind === 'feature')
   const facts: ModeFacts = {
     allowed,
