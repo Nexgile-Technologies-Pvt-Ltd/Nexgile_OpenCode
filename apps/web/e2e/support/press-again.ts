@@ -55,19 +55,25 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands }
   let last: Press | null = null
   let isOurs = false
-  const begins = (on: EventTarget | null, isKey: boolean): void => {
+  const begins = (on: EventTarget | null, isKey: boolean, saves: KeyboardEventInit | null = null): void => {
     if (isOurs || !(on instanceof HTMLElement)) return
-    last = { at: now(), on, isKey, first: null, second: [], isAgain: false, meanwhile: 'pressed' }
+    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed' }
   }
   document.addEventListener('click', ({ target }) => begins((target as Element).closest('button, a, label, input, [role=button], [role=menuitem], [role=option], [role=switch]'), false), true)
-  document.addEventListener('keydown', ({ key }) => { if (key === 'Enter' || key === ' ') begins(document.activeElement, true) }, true)
+  document.addEventListener('keydown', ({ key, code, ctrlKey, metaKey }) => {
+    const on = document.activeElement
+    if (key.toLowerCase() === 's' && (ctrlKey || metaKey)) return begins(on, true, { key, code, ctrlKey, metaKey, bubbles: true, cancelable: true })
+    // in a text they are letters of it; only Enter in a field may send its form
+    const isText = on instanceof HTMLElement && (on.isContentEditable || (key === ' ' && on.matches('textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit])')))
+    if ((key === 'Enter' || key === ' ') && !isText) begins(on, true)
+  }, true)
 
   /** The button that Enter in a field of a form presses. */
-  const buttonOf = ({ on, isKey }: Press): HTMLElement => {
-    if (!isKey || on instanceof HTMLButtonElement || on.closest('[role=button], [role=menuitem], a')) return on
+  const buttonOf = ({ on, isKey, saves }: Press): HTMLElement => {
+    if (!isKey || saves !== null || on instanceof HTMLButtonElement || on.closest('[role=button], [role=menuitem], a')) return on
     const form = on.closest('form')
     return [...(form?.elements ?? [])].find((one): one is HTMLButtonElement => one instanceof HTMLButtonElement && one.type === 'submit') ?? on
   }
@@ -76,7 +82,7 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   const pressOnceMore = async (press: Press): Promise<void> => {
     const on = buttonOf(press)
     const before = how === 'lost' ? says() : []
-    const words = (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again
     const isByItself = how === 'lost' && press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null
     const stands = isByItself ? 'itself' : standsNow(on)
@@ -85,7 +91,8 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
       // what it sends belongs to this press, also when the test has pressed something else meanwhile
       last = press
       isOurs = true
-      on.click()
+      if (press.saves) (on.isConnected ? on : document.body).dispatchEvent(new KeyboardEvent('keydown', press.saves))
+      else on.click()
       isOurs = false
     }
     // told as soon as it has an answer: the test may open another page

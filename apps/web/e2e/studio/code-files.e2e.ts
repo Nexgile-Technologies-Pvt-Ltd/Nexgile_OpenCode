@@ -126,7 +126,8 @@ test('the questions before a new file: names that cannot be, the longest one, an
   await expect(newButton(page)).toBeFocused()
   await expect(bar(page)).toHaveCount(0)
   await page.keyboard.press('Enter')
-  await expect(name).toHaveValue('')
+  // a moment later the long name of before stands in it again (`shell/left-typing.ts`)
+  await expect(name).toBeVisible()
   await name.fill('second-reader')
   // The keys of the page do nothing behind a question
   await page.keyboard.press('ControlOrMeta+Shift+f')
