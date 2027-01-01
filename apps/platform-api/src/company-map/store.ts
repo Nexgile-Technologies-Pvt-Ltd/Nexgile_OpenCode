@@ -278,7 +278,7 @@ async function readNodes(tx: OrgTx, table: MapTable, names: readonly string[]): 
 
 /** The objects that parts of things and queries of examples name: a part is in the source of its object, and a word in a query can be a column. */
 const objectsOf = (tx: OrgTx, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Map<string, Node>> =>
-  readNodes(tx, table, [...new Set(entries.filter(({ kind }) => kind === 'thing' || kind === 'example').flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
+  readNodes(tx, table, [...new Set(entries.filter(({ kind }) => kind === 'thing' || kind === 'example' || kind === 'match').flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
 
 /** What the objects need that the parts of things are of, to say which parts somebody sees. */
 export const nodesOfObjects = (tx: OrgTx, table: MapTable, names: readonly string[]): Promise<Map<string, Node>> => readNodes(tx, table, [...new Set(names)])
@@ -328,7 +328,7 @@ async function spreadNeeds(tx: OrgTx, write: Write, tables: readonly MapTable[],
 export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRow[]): Promise<void> {
   if (rows.length === 0) return
   const objects = await objectsOf(tx, 'entries', rows.map(({ entry }) => entry))
-  // things and examples that come in together with their objects
+  // things, examples and matches that come in together with their objects
   for (const [name, node] of asNodes(rows.flatMap(({ entry }) => (entry.kind === 'object' ? [entry] : [])))) objects.set(name, node)
   const spread: string[] = []
   for (const part of inParts(rows)) {

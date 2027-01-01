@@ -134,6 +134,6 @@ export async function closureOf(start: Node & { name: string }, read: (names: re
 export function sourceNames(kind: CompanyMapKind, content: EntryContent, objects: ReadonlyMap<string, Node> = new Map()): string[] {
   const clip = (value: string) => [...value.toWellFormed().replaceAll('\0', '')].slice(0, 1_100).join('')
   const said = sourcesIn(content.source).flatMap(({ kind: from, ref }) => (from === 'person' || text(from) === undefined || text(ref) === undefined ? [] : [clip(`${String(from)} ${String(ref)}`)]))
-  const asked = [...keysIn(content), ...(kind === 'thing' ? partsIn(content).flatMap((part) => keysOfPart(part, objects)) : [])].map((key) => `${DATABASE}${key}`)
+  const asked = [...keysIn(content), ...(kind === 'thing' ? partsIn(content).flatMap((part) => keysOfPart(part, objects)) : kind === 'match' ? namesIn(kind, content).flatMap((one) => objects.get(nameOf(one))?.own ?? []) : [])].map((key) => `${DATABASE}${key}`)
   return [...new Set([...said, ...asked])].slice(0, 20)
 }
