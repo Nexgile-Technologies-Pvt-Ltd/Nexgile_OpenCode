@@ -39,6 +39,8 @@ import { companyMap, isCompanyKind, type MapClient } from './map'
 import { MatchOfEntry } from './matches/MatchOfEntry'
 import type { MatchClient } from './matches/use-match'
 import { GivenFrom } from './GivenFrom'
+import { LeadingFields } from './leads/LeadingFields'
+import type { LeadsClient } from './leads/use-leading'
 import { FromNotes, useNotesOf } from './notes/FromNotes'
 import type { NotesClient } from './notes/words'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
@@ -64,6 +66,8 @@ export interface EntriesTabProps {
   client: MapClient & EventsClient & StudioClient
   /** What compares the lists of a match. The made-up company has none: nothing stands behind its sources. */
   matches?: MatchClient
+  /** What counts where the systems of a thing differ, and lists these records. The made-up company has none. */
+  leads?: LeadsClient
   /** What knows who uses an entry, and what a change does to a number. The made-up company has none. */
   versions?: VersionsClient
   /** What knows the notes and terms that people wrote about the same words. The made-up company has none. */
@@ -80,7 +84,7 @@ export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, matches, versions, notes, numbers, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf, isExample = false }: EntriesTabProps) {
   const leadOn = useWayFromHere()
   const t = useMapText()
   const search = useShellSearch()
@@ -202,6 +206,9 @@ function Entries({ org, client, matches, versions, notes, numbers, pathOf, isExa
               )
               const { kind, id, revision, state, counts } = shown.entry!
               if (kind === 'match' && matches) return <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
+              if (kind === 'thing' && leads && state !== 'removed') {
+                return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => void change(content, approve)} /></>
+              }
               return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}</>
             }}
             uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (

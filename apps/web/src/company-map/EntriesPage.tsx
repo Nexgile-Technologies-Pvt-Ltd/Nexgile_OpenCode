@@ -4,6 +4,7 @@ import { platform } from '../shell/platform'
 import { EntriesTab } from './EntriesTab'
 import type { EventsClient } from './live'
 import type { MapClient } from './map'
+import type { LeadsClient } from './leads/use-leading'
 import type { MatchClient } from './matches/use-match'
 import type { NotesClient } from './notes/words'
 import { mapPath } from './paths'
@@ -15,6 +16,6 @@ const searchOf = (query: Record<string, string | null>): string => new URLSearch
 
 export default function EntriesPage() {
   const org = useCurrentOrg()
-  const client = platform as typeof platform & MapClient & EventsClient & MatchClient & VersionsClient & NotesClient & NumbersClient
-  return <EntriesTab org={org} client={client} matches={client} versions={client} notes={client} numbers={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
+  const client = platform as typeof platform & MapClient & EventsClient & MatchClient & LeadsClient & VersionsClient & NotesClient & NumbersClient
+  return <EntriesTab org={org} client={client} matches={client} leads={client} versions={client} notes={client} numbers={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
 }

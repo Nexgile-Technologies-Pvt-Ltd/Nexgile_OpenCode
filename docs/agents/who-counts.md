@@ -24,6 +24,9 @@ without a word in `leads` has the value of the first system in the order of the 
 
 A decision is a change of the entry like every other one: somebody who may write makes it, on the page of the thing with **Decide**, and somebody else approves it. Until then the text before it counts.
 
+On the page of the thing, below its key rules, the card **Which system leads for a field** shows each field with the system that leads, in how many records the systems differ, and what an answer does
+then. Fields that only one system has stand there with "only there", the first three of them. While a decision waits for its approval, both stand there: what counts, and what is written.
+
 ### What the program proposes
 
 Beside each field stands a proposal with its reason. It is worked out of numbers alone (`proposeLeading` in `packages/agent-ontology/src/across/leading.ts`):

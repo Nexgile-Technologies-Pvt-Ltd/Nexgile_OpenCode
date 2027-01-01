@@ -25,11 +25,11 @@ export function csvCell(value: unknown): string {
   return written(value, /[",\n\r]/)
 }
 
-function written(value: unknown, quoted: RegExp, isDay?: RegExp): string {
+function written(value: unknown, quoted: RegExp, isDay?: RegExp, keepsNumbers = false): string {
   if (value === undefined || value === null) return ''
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   // Neutralize spreadsheet formulas (CSV injection) and quote when needed
-  const safe = FORMULA.test(text) || isDay?.test(text) ? `'${text}` : text
+  const safe = (FORMULA.test(text) && !(keepsNumbers && PLAIN_NUMBER.test(text))) || isDay?.test(text) ? `'${text}` : text
   return quoted.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
@@ -46,17 +46,22 @@ export type CsvSeparator = 'comma' | 'semicolon' | 'semicolon_point'
  */
 const DAYS: Record<CsvSeparator, RegExp | undefined> = { comma: undefined, semicolon: /^\d{1,2}\.\d{1,2}(?:\.\d{0,3})?$/, semicolon_point: /^\d{1,2}\.\d{1,2}\.\d{0,3}$/ }
 
+export interface CsvOptions {
+  /** The cells are values of a database and not names or ids: "-12.5" is a number there, and no formula. */
+  keepsNumbers?: boolean
+}
+
 /** Lines of a table for a spreadsheet, each with CRLF at its end. A text stays a text. */
-export function csvLines(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma'): string {
+export function csvLines(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma', { keepsNumbers }: CsvOptions = {}): string {
   const [between, quoted] = separator === 'comma' ? [',', /[",\n\r]/] as const : [';', /[";,\n\r]/] as const
-  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator])).join(between)}\r\n`).join('')
+  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator], keepsNumbers)).join(between)}\r\n`).join('')
 }
 
 /** The byte order mark at the beginning of such a file: without it, Excel reads "Zoë" as "ZoÃ«". */
 export const CSV_BEGIN = '\uFEFF'
 
 /** A whole table for a spreadsheet. */
-export const csvFile = (rows: readonly (readonly unknown[])[], separator?: CsvSeparator): string => CSV_BEGIN + csvLines(rows, separator)
+export const csvFile = (rows: readonly (readonly unknown[])[], separator?: CsvSeparator, options?: CsvOptions): string => CSV_BEGIN + csvLines(rows, separator, options)
 
 /** A number of such a table as the spreadsheet reads it, also one that came as text ("4.50"): where people write 4,5 Excel takes `4.5` for the 4th of May. */
 export const csvNumber = (value: number | string, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))

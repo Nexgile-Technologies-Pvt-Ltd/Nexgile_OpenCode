@@ -85,7 +85,7 @@ describe('the records', () => {
   }, 60_000)
   test('a source that is away: no list, and why', async () => {
     await w.a.set(w.a.erp, { isPaused: true })
-    expect(await list('in_charge')).toMatchObject({ items: [], all: 0, why: { reason: 'away', said: expect.any(String) } })
+    expect(await list('in_charge')).toMatchObject({ items: [], all: 0, why: { reason: 'away', said: expect.stringMatching(/^"ERP" gave no answer\. .+/) } })
     await w.a.set(w.a.erp, { isPaused: false })
   })
 })
