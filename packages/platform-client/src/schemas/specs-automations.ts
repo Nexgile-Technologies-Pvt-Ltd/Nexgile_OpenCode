@@ -98,8 +98,8 @@ const RecommendedParams = z.strictObject({ orgId: Id, projectId: Id, entryId: Re
 /** A member as an automation shows them (null `name` for a deleted account). */
 export const AutomationPerson = z.strictObject({ userId: Id, name: z.string().max(200).nullable() })
 
-/** Why an automation does not run now: disabled, paused (`pausedReason`), or the organisation paused them all. */
-export const AUTOMATION_STATES = ['active', 'disabled', 'paused', 'org_paused'] as const
+/** Why an automation does not run now: disabled, paused (`pausedReason`), the organisation paused them all, or its project is read only (RPL-9). */
+export const AUTOMATION_STATES = ['active', 'disabled', 'paused', 'org_paused', 'project_read_only'] as const
 export type AutomationState = (typeof AUTOMATION_STATES)[number]
 
 export const AutomationRunSummary = z.strictObject({

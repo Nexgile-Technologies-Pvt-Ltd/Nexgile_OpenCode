@@ -457,7 +457,7 @@ describe('project events', () => {
 
 // ---- an archived project ----
 
-describe('an archived project (part of #2231)', () => {
+describe('a project that rests: archived, or read only (part of #2231)', () => {
   const actor = () => ({ userId: P.owner.userId, source: 'person' as const })
   const archive = (id: string) => w.t.db.withOrg(A, (tx) => archiveProject(tx, sctx, actor(), id), { userId: P.owner.userId })
   const restore = (id: string) => w.t.db.withOrg(A, (tx) => restoreProject(tx, sctx, actor(), id), { userId: P.owner.userId })
@@ -514,6 +514,30 @@ describe('an archived project (part of #2231)', () => {
     await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(7_003))
     expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
     expect((await runsOf(onPush.id)).map((r) => [r.status, r.summary.commit])).toEqual([['queued', SHA(7_003)]])
+  })
+
+  test('a project whose system was switched off is read only: its automations rest too, say so, and go on when it is opened again (RPL-9)', async () => {
+    const p = await project()
+    const repo = await repository(p.id)
+    const trigger = { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' }
+    const daily = await automation(p.id, trigger)
+    const onPush = await automation(p.id, { type: 'code_push', repositoryId: repo.id })
+    const [plan, closing] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into parity_plans (id, org_id, project_id, name, old_project_name) values (${plan}, ${A}, ${p.id}, 'The old shop', 'Shop')`
+    await w.t.admin`insert into parity_closings (id, org_id, project_id, plan_id, read_only_project_id, switched_off_on, closed_at) values (${closing}, ${A}, ${p.id}, ${plan}, ${p.id}, '2026-12-01', now())`
+    const shown = await view(daily.id)
+    expect([shown.state, shown.pausedReason]).toEqual(['project_read_only', null])
+    const first = new Date(daily.nextRunAt)
+    await runAt(SCHEDULE_JOB, daily.id, first.getTime() + 2_000)
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(7_101))
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    for (const auto of [daily, onPush]) expect([await runsOf(auto.id), await told(auto.id)]).toEqual([[], 0])
+    await w.t.admin`delete from parity_closings where id = ${closing}`
+    const second = nextRunTime(trigger as never, first)!
+    const back = await view(daily.id)
+    expect([back.state, back.nextRunAt]).toEqual(['active', second.toISOString()])
+    await runAt(SCHEDULE_JOB, daily.id, second.getTime() + 2_000)
+    expect((await runsOf(daily.id)).map((r) => r.status)).toEqual(['queued'])
   })
 })
 

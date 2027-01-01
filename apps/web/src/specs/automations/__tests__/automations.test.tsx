@@ -215,6 +215,7 @@ describe('state, status and reasons', () => {
     expect(en(stateWords({ state: 'paused', pausedReason: 'run_as_left' }).key)).toBe('Paused: its person left')
     expect(en(stateWords({ state: 'paused', pausedReason: null }).key)).toBe('Paused after five failures in a row')
     expect(en(stateWords({ state: 'org_paused', pausedReason: null }).key)).toBe('Paused for the organisation')
+    expect(stateWords({ state: 'project_read_only', pausedReason: 'failing' })).toEqual({ key: 'specs.automations.state.projectReadOnly', tone: 'muted' })
   })
 
   test('a run says why it was skipped, failed or canceled; a code the app does not know shows as the code', () => {
@@ -233,6 +234,8 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 500 })))).toBe('The endpoint refused the webhook (500).')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_unreachable' })))).toBe('The endpoint could not be reached in time.')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused' })))).toContain('paused')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'project_archived' })))).toBe('Canceled: the project was archived.')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'project_read_only' })))).toBe('Canceled: the system of this project was switched off, so the project can only be read.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'budget_reached' })))).toContain('cost limit')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'specs.agent.daily_cost' })))).toContain("reached today's cost limit")
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'job_running' })))).toBe('The agent is already working on this document. Wait for that job to finish or cancel it.')

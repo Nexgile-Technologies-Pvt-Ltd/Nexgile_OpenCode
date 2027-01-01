@@ -19,7 +19,7 @@ import type {
   AutomationTrigger,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
-import { isArchived, runsProjectRow } from '../specs/authz.ts'
+import { readOnlyRow, runsProjectRow } from '../specs/authz.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -118,12 +118,20 @@ export async function readAutomation(tx: OrgTx, id: string, opts: { forUpdate?: 
 }
 
 /**
- * The automation of a live project, locked; null when it is gone or its project is archived: an archived project starts nothing, and what
- * happened in it starts nothing later either. Its automations stay as they are, and go on when the project is restored.
+ * Why the automations of a project rest, null when they may work: it is archived, or read only since its system was switched off (RPL-9), and
+ * nobody could turn them off there. They start nothing then, and what happens meanwhile starts nothing later either. They stay as they are
+ * (on, off, paused), and go on when the project is restored or opened again.
  */
+export async function restReason(tx: OrgTx, projectId: string): Promise<'project_archived' | 'project_read_only' | null> {
+  const [p] = await tx.named('automations.rests')<{ archived: boolean; readOnly: boolean }>`
+    select p.archived_at is not null as archived, ${readOnlyRow(tx)} as "readOnly" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+  return !p || p.archived ? 'project_archived' : p.readOnly ? 'project_read_only' : null
+}
+
+/** An automation that may start something, locked; null when it is gone or its project rests (`restReason`). */
 export async function lockLiveAutomation(tx: OrgTx, id: string): Promise<AutomationRow | null> {
   const row = await readAutomation(tx, id, { forUpdate: true })
-  return row && !(await isArchived(tx, row.projectId)) ? row : null
+  return row && (await restReason(tx, row.projectId)) === null ? row : null
 }
 
 /** A project's automations, oldest first (at most `limit`). */

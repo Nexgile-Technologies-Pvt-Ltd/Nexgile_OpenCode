@@ -89,6 +89,7 @@ import {
   readAutomation,
   readOrgPause,
   repositoryOfProject,
+  restReason,
   saveAutomation,
   skippedForLimitSince,
   specOfProject,
@@ -516,7 +517,7 @@ export async function orgPauseView(tx: OrgTx): Promise<{ row: OrgPauseRow | null
 
 const runSummaryJson = (r: RunRow) => ({ id: r.id, status: r.status, skippedReason: r.skippedReason, createdAt: iso(r.createdAt), finishedAt: r.finishedAt ? iso(r.finishedAt) : null })
 
-/** Automations as the API shows them (with names, last runs and state; `catalogue` tells whether an update waits). */
+/** Automations of one project as the API shows them (with names, last runs and state; `catalogue` tells whether an update waits). */
 export async function automationsJson(
   tx: OrgTx,
   rows: readonly AutomationRow[],
@@ -525,6 +526,7 @@ export async function automationsJson(
 ): Promise<Array<z.input<typeof Automation>>> {
   const names = await peopleNames(tx, rows.flatMap((r) => [r.runAsUserId, r.pendingRunAsUserId, r.createdBy]))
   const last = await lastRuns(tx, rows.map((r) => r.id))
+  const readOnly = rows[0] !== undefined && (await restReason(tx, rows[0].projectId)) === 'project_read_only'
   const person = (id: string | null) => (id ? { userId: id, name: names.get(id)?.name ?? null } : null)
   return rows.map((r) => {
     const lastRun = last.get(r.id)
@@ -533,7 +535,7 @@ export async function automationsJson(
       projectId: r.projectId,
       name: r.name,
       enabled: r.enabled,
-      state: automationState(r, orgPaused),
+      state: automationState(r, orgPaused, readOnly),
       pausedReason: r.pausedReason,
       trigger: r.trigger,
       triggers: r.triggers,
