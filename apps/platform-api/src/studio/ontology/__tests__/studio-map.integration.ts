@@ -542,7 +542,7 @@ describe('an action that cannot be taken back', () => {
     expect((await set(admin, 3, 2)).body).toEqual({ peopleForFinal: 3 })
     // whoever knows it replaces it
     expect((await set(admin, 1, 3)).body).toEqual({ peopleForFinal: 1 })
-    expect((await auditOf(id))['studio.map.settings_changed']!.map(({ details }) => details.peopleForFinal).sort((a, b) => b.from - a.from)).toEqual([{ from: 3, to: 1 }, { from: 2, to: 3 }])
+    expect((await auditOf(id))['studio.map.settings_changed']!.map(({ details }) => details.peopleForFinal as { from: number; to: number }).sort((a, b) => b.from - a.from)).toEqual([{ from: 3, to: 1 }, { from: 2, to: 3 }])
   })
 })
 
