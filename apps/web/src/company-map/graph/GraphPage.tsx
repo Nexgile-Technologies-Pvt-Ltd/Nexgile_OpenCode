@@ -2,6 +2,7 @@
 import { useCallback } from 'react'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { FirstSteps } from '../FirstSteps'
 import { mapPath } from '../paths'
 import { GraphScreen } from './GraphScreen'
 import type { GraphSource } from './source'
@@ -17,5 +18,5 @@ export default function GraphPage() {
   const search = useShellSearch()
   const hrefOf = useCallback((to: string) => mapPath(slug, 'graph', to), [slug])
   const go = useCallback((to: string, isStep: boolean) => navigateShell(hrefOf(to), { replace: !isStep }), [hrefOf])
-  return <GraphScreen source={NOTHING_YET} name={name} search={search} go={go} hrefOf={hrefOf} />
+  return <GraphScreen source={NOTHING_YET} name={name} search={search} go={go} hrefOf={hrefOf} empty={<FirstSteps />} />
 }

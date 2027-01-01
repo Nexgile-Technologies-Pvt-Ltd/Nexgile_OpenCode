@@ -34,6 +34,8 @@ export interface GraphViewProps {
   hrefOf(search: string): string
   /** More about the open entry. */
   aboutOf?(entry: GraphEntry): ReactNode
+  /** What stands here while the map has no entry. */
+  empty?: ReactNode
 }
 /** Beside the picture there is room for what is open. */
 const WIDE = '(min-width: 64rem)'
@@ -41,7 +43,7 @@ const ROOMY = '(min-width: 40rem)'
 const LOW = '(max-height: 32rem)'
 const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium shadow-lift-1 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:min-w-11 aria-pressed:bg-accent-tint aria-pressed:text-accent'
 
-export function GraphView({ read, name, search, go, hrefOf, aboutOf }: GraphViewProps) {
+export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: GraphViewProps) {
   const { t } = useTranslation()
   const { answer, error, isReading, again, keep } = read
   const { entries, people, mayWrite } = answer
@@ -152,7 +154,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf }: GraphView
 
   const shownKeys = useMemo(() => new Set([...graph.boxes.flatMap(({ key, parts }) => [key, ...parts.map(graphKey)]), ...graph.lines.flatMap(({ key, entry }) => (entry ? [key] : []))]), [graph])
   const shownCount = shownKeys.size
-  if (entries.length === 0) return <EmptyMap />
+  if (entries.length === 0) return empty ?? <EmptyMap />
 
   const boxes = new Map(graph.boxes.map((box) => [box.key, box]))
   const groups = new Map(scene.boxes.filter(({ holds }) => holds !== undefined).map((box) => [box.key, box]))

@@ -36,7 +36,6 @@ import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
 import { problemWords } from './problem-words'
-import { MapSources, type SourcesClient } from './sources'
 import { COMPANY_WORDS } from './words'
 import { EntryForm, type Writing } from './write/EntryForm'
 import { fromPerson } from './write/new'
@@ -47,7 +46,7 @@ const sourceKey = (source: string): string => source.replace(/^\S+ /, '')
 
 export interface EntriesTabProps {
   org: CurrentOrg
-  client: MapClient & EventsClient & SourcesClient & StudioClient
+  client: MapClient & EventsClient & StudioClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** Something was written or decided here. */
@@ -55,7 +54,7 @@ export interface EntriesTabProps {
 }
 
 export function EntriesTab(props: EntriesTabProps) {
-  return <MapWords.Provider value={COMPANY_WORDS}><MapSources client={props.client} orgId={props.org.orgId}><Entries {...props} /></MapSources></MapWords.Provider>
+  return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
 function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {

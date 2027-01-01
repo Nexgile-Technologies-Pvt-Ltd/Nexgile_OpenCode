@@ -133,6 +133,7 @@ describe("prefix registry", () => {
       "companyMap.ask.step.*": "apps/web/src/company-map/ask/ask-words.ts",
       "companyMap.ask.waits.*": "apps/web/src/company-map/ask/AskPage.tsx",
       "companyMap.ask.why.*": "apps/web/src/company-map/ask/ask-words.ts",
+      "companyMap.first.*": "apps/web/src/company-map/FirstSteps.tsx",
       "companyMap.graph.beside.*": "apps/web/src/company-map/graph/Beside.tsx",
       "companyMap.graph.legend.*": "apps/web/src/company-map/graph/GraphView.tsx",
       "companyMap.kind.*": "apps/web/src/company-map/graph/words.ts",

@@ -51,17 +51,19 @@ export interface Sources {
 const Known = createContext<Sources>({ all: null, calls: null })
 export const useSources = (): Sources => useContext(Known)
 
-export function MapSources({ client, orgId, children }: { client: SourcesClient; orgId: string; children: ReactNode }) {
+/** `mayAsk`: whoever may ask no source sees none, and nobody has to look. */
+export function MapSources({ client, orgId, mayAsk = true, children }: { client: SourcesClient; orgId: string; mayAsk?: boolean; children: ReactNode }) {
   const calls = useMemo(() => sourceCalls(client, orgId), [client, orgId])
   const [read, setRead] = useState<{ of: SourceCalls; all: KnownSource[] | null } | null>(null)
   useEffect(() => {
+    if (!mayAsk) return
     const stop = new AbortController()
     calls.list(stop.signal).then(
       (all) => { if (!stop.signal.aborted) setRead({ of: calls, all }) },
       () => { if (!stop.signal.aborted) setRead({ of: calls, all: null }) },
     )
     return () => stop.abort()
-  }, [calls])
+  }, [calls, mayAsk])
   const now = read?.of === calls ? read : null
   return <Known.Provider value={useMemo(() => ({ all: now?.all ?? null, calls }), [now, calls])}><NamesForParts>{children}</NamesForParts></Known.Provider>
 }

@@ -4,15 +4,18 @@
  */
 import { Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { memberAllows } from '@nexgile/platform-client'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { platform } from '../shell/platform'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { ShellLink } from '../shell/ShellLink'
 import { type MapFacts, MapFactsOf } from './facts'
 import { mapPath } from './paths'
+import { MapSources } from './sources'
 import { MAP_TABS, type MapTab } from './tabs'
 
 const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current=page]:bg-background aria-[current=page]:font-semibold'
@@ -44,7 +47,8 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS }: { tab: MapTab; rest: st
 }
 
 export default function MapPage({ params }: ShellPageProps) {
-  const { orgId, slug } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const [name = '', ...rest] = (params['*'] ?? '').split('/')
   const tab = MAP_TABS.find(({ id }) => id === name)
   const first = MAP_TABS[0]!
@@ -53,5 +57,5 @@ export default function MapPage({ params }: ShellPageProps) {
     if (name === '') navigateShell(mapPath(slug, first.id), { replace: true })
   }, [name, slug, first.id])
   if (!tab && name !== '') return <NotFoundPage />
-  return <MapFrame key={orgId} tab={tab ?? first} rest={rest.join('/')} />
+  return <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} /></MapSources>
 }
