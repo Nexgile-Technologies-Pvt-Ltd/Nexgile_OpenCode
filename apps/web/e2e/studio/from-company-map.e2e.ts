@@ -141,7 +141,7 @@ test('the whole way: an offer, a number with its table, a newer version with its
 
   // whoever gave it wrote it, and somebody else approves it in the map
   const mine = await readEntry(page, org, 'number/discount')
-  expect([mine.state, mine.counts, mine.may.approve, mine.blocks.includes('own_work')]).toEqual(['draft', false, true, mine.blocks.includes('own_work')])
+  expect([mine.state, mine.counts, mine.blocks.includes('you_wrote')]).toEqual(['draft', false, true])
   await asPerson(browser, org, ADMIN, async (hers) => {
     await openEntry(hers, org, 'number/discount')
     await expect(hers.locator('[data-given-from]')).toHaveText('Project “Sales desk” in Studio')

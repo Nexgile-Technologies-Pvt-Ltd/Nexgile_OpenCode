@@ -77,9 +77,9 @@ function saidBy(kind: SharedKind, entry: SharedEntry): JsonGroup {
 /** Whether both say the same, whoever is responsible for them and whether somebody has approved them. */
 export const isSameEntry = (kind: SharedKind, one: SharedEntry, other: SharedEntry): boolean => same(saidBy(kind, one), saidBy(kind, other))
 
-/** The words of a document stay where they are: not everybody on the other side may open it. Which document it is, and where in it, goes along. */
-function withoutWords(source: unknown): unknown {
-  const bare = listOf(source).map((one) => (isGroup(one) && one.kind === 'document' ? without(one, (name) => name === 'quote') : one))
+/** The words of a document stay where they are: not everybody on the other side may open it. Which document it is, and where in it, goes along. `known`: documents of which the other side knows who may read them. */
+function withoutWords(source: unknown, known?: ReadonlySet<string>): unknown {
+  const bare = listOf(source).map((one) => (isGroup(one) && one.kind === 'document' && !known?.has(String(one.ref)) ? without(one, (name) => name === 'quote') : one))
   return Array.isArray(source) ? bare : bare[0]
 }
 const unread = (source: unknown): unknown => listOf(source).map((one) => (isGroup(one) ? without(one, (name) => name === 'read_at') : one))
@@ -114,11 +114,11 @@ export const withApproval = (copy: SharedEntry, here: SharedEntry): SharedEntry 
 
 /**
  * An entry of a project as the map gets it. `keys`: the source of the map that each connection of the project is, by the name of the connection. Over a text that is there already, who is responsible, from when it holds and who sees
- * which rows is for the people of the map to say.
+ * which rows is for the people of the map to say. `known`: documents whose words go along, because the map asks who may read them.
  */
-export function forCompanyMap(kind: SharedKind, entry: SharedEntry, keys: Readonly<Record<string, string>>, there: SharedEntry | null): SharedEntry {
+export function forCompanyMap(kind: SharedKind, entry: SharedEntry, keys: Readonly<Record<string, string>>, there: SharedEntry | null, known?: ReadonlySet<string>): SharedEntry {
   const { state: _state, approved: _approved, company_map: _from, ...all } = withSources(kind, entry, keys)
-  const said: SharedEntry = { ...all, ...(all.source !== undefined && { source: withoutWords(all.source) }) }
+  const said: SharedEntry = { ...all, ...(all.source !== undefined && { source: withoutWords(all.source, known) }) }
   if (!there) return said
   const { owner: _owner, valid: _valid, ...words } = said
   return isGroup(words.questions) && isGroup(there.questions) ? { ...words, questions: { ...words.questions, rows: there.questions.rows } } : words

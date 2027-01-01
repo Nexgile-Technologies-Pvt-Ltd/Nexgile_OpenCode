@@ -2,8 +2,7 @@
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_SHARED_KINDS, type CompanyMapVersionMark, type StudioMapCopy, type StudioMapProject, type StudioSharedKey, type StudioSharedKind, type StudioTakeEffect } from '@nexgile/platform-client'
-import { shortVersion } from '../../company-map/versions/words'
-import { formatList, formatNumber } from '../../format'
+import { formatDateTime, formatList, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 
@@ -14,8 +13,12 @@ export const counted = (count: number) => ({ count, number: formatNumber(count) 
 export const nameOfKey = ({ kind, id }: StudioSharedKey): string => `${kind}/${id}`
 export const sameKeys = (one: StudioSharedKey, other: StudioSharedKey): boolean => one.kind === other.kind && one.id === other.id
 
-/** A version has a number for whoever sees all of them, and its moment for everybody else: each text about one has two wordings. */
-const versionOf = (mark: CompanyMapVersionMark) => ({ version: shortVersion(mark) })
+/** A version has a number for whoever sees all of them, and its moment for everybody else: each text about one has two wordings. The page of the map has words of its own, which Studio does not load. */
+const versionOf = ({ number, at }: CompanyMapVersionMark) => ({ version: number === null ? formatDateTime(at) : formatNumber(number) })
+/** In the middle of a sentence. */
+export const versionInText = (t: TFunction, mark: CompanyMapVersionMark): string => t(mark.number === null ? 'studio.companyMap.versionInTextOfTime' : 'studio.companyMap.versionInText', versionOf(mark))
+/** The page of an entry in the map. */
+export const pageInMap = (slug: string, key: StudioSharedKey): string => `/o/${encodeURIComponent(slug)}/map/entries?${new URLSearchParams({ entry: nameOfKey(key) })}`
 export const copyOfWords = (t: TFunction, mark: CompanyMapVersionMark): string => t(mark.number === null ? 'studio.companyMap.copyOfTime' : 'studio.companyMap.copyOf', versionOf(mark))
 export const takeWords = (t: TFunction, mark: CompanyMapVersionMark): string => t(mark.number === null ? 'studio.companyMap.takeOfTime' : 'studio.companyMap.takeVersion', versionOf(mark))
 

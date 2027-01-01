@@ -9,14 +9,16 @@ import { textList, uuidList } from '../lists.ts'
 export interface ProjectEntry extends StudioSharedKey {
   title: string
   content: SharedEntry
+  /** The documents that it names and that are kept here: from the name to the file in Knowledge. */
+  documents: Record<string, string>
 }
 
 /** The things, objects, links, numbers and words of the package, as the map of the project has read them. The caller has brought that map to the newest version (`currentMap`). */
 export async function entriesOf(tx: OrgTx, projectId: string): Promise<ProjectEntry[]> {
-  const rows = await tx.named('studio.company_map.entries')<{ kind: StudioSharedKind; id: string; title: string; content: string }>`
-    select e.kind, e.entry_id as id, e.title, e.content::text as content from studio_map_entries e
+  const rows = await tx.named('studio.company_map.entries')<{ kind: StudioSharedKind; id: string; title: string; content: string; documents: Record<string, string> | null }>`
+    select e.kind, e.entry_id as id, e.title, e.content::text as content, e.about::jsonb -> 'documents' as documents from studio_map_entries e
     where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.in_package and e.state <> 'removed' and e.kind = any(${textList(tx, STUDIO_SHARED_KINDS)}) order by e.title, e.kind, e.entry_id`
-  return rows.map(({ content, ...row }) => ({ ...row, content: JSON.parse(content) as SharedEntry }))
+  return rows.map(({ content, documents, ...row }) => ({ ...row, content: JSON.parse(content) as SharedEntry, documents: documents ?? {} }))
 }
 
 /** Everybody who can open the project and is in the organisation. */

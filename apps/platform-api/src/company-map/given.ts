@@ -12,7 +12,9 @@ import { COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapKey, type Studi
 import { ApiError } from '../http/errors.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { askerOf, isOpen, openSources, type OpenSources, type Viewer } from './access.ts'
+import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { asNodes, keyOfName, nameOf, namesIn, ownNeeds, partsBehind, type Node } from './needs.ts'
+import { papersIn, withPapersOf } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { memberNamed } from './people.ts'
 import { bare, begin, closedAsk, mapIsFull, me, record, type Decider, type MapEnv } from './service.ts'
@@ -23,6 +25,8 @@ import { asEntry, countEntries, endWrite, fromEntry, insertDecisions, readEntrie
 export interface ToGive {
   kind: SharedKind
   content: SharedEntry
+  /** The documents that it names and that are kept here: from the name to the file in Knowledge. */
+  documents: Readonly<Record<string, string>>
 }
 /** The source of the map that a connection of a project is, by the name of the connection. */
 export type SourceKeys = Readonly<Record<string, string>>
@@ -34,6 +38,10 @@ export interface Looked {
   content: EntryContent
   /** What the map has now, when this person sees all of it. */
   there: MapRow | null
+  /** The documents whose words go along: the map asks who may read them. */
+  documents: Record<string, string>
+  /** Documents of both that this person may not open. */
+  closed: ReadonlySet<string>
 }
 
 /** So many entries a refusal and the audit log name. */
@@ -50,20 +58,26 @@ export async function lookAtGiven(tx: OrgTx, viewer: Viewer, entries: readonly T
   // what this person does not see all of is not told, and neither is what somebody took out
   const whole = new Map(rows.flatMap((row, index) => (!row.removed && isOpen(open, row.needs) && !cut[index]!.more ? [[nameOf({ kind: row.entry.kind, id: row.entry.content.id }), row] as const] : [])))
   const kept = new Set(rows.map(({ entry }) => nameOf({ kind: entry.kind, id: entry.content.id })))
+  const files = [...new Set(entries.flatMap(({ documents }) => Object.values(documents)))]
+  const readable = files.length === 0 || viewer.userId === null ? null : await readableKnowledgeFiles(tx, viewer.userId, files)
   const looked: Looked[] = []
-  for (const [index, { kind, content: said }] of entries.entries()) {
+  for (const [index, { kind, content: said, documents: named }] of entries.entries()) {
     const key = keys[index]!
     const there = whole.get(nameOf(key)) ?? null
-    const content = forCompanyMap(kind, said, sources, there && (there.entry.content as SharedEntry)) as EntryContent
-    const becomes = !(await isReadable(kind, content)) ? 'broken' : !there && kept.has(nameOf(key)) ? 'taken' : there && says(there, kind, content) ? 'same' : there ? 'beside' : 'new'
-    looked.push({ key, becomes, content, there })
+    // one name can be another file in the map
+    const documents = Object.fromEntries(Object.entries(named).filter(([ref, file]) => papersIn(said as unknown as EntryContent).includes(ref) && (there?.documents?.[ref] ?? file) === file))
+    const given = forCompanyMap(kind, said, sources, there && (there.entry.content as SharedEntry), new Set(Object.keys(documents))) as EntryContent
+    const content = withPapersOf(given, there && there.entry.content, open.closed)
+    const closed = new Set([...open.closed, ...Object.entries(documents).flatMap(([ref, file]) => (readable?.has(file) ? [] : [ref]))])
+    const becomes = !(await isReadable(kind, content)) ? 'broken' : !there && kept.has(nameOf(key)) ? 'taken' : there && says(there, kind, (text) => withPapersOf(given, text, open.closed)) ? 'same' : there ? 'beside' : 'new'
+    looked.push({ key, becomes, content, there, documents, closed })
   }
   return withStops(tx, viewer, open, looked)
 }
 
-/** Whether the map says this already: in the text that counts, in the draft, or in a proposal. */
-function says({ entry }: MapRow, kind: SharedKind, content: EntryContent): boolean {
-  return [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map((one) => one.content)].some((one) => isSameEntry(kind, one as SharedEntry, content as SharedEntry))
+/** Whether the map says this already: in the text that counts, in the draft, or in a proposal. `beside`: what is given, as it is beside one of these. */
+function says({ entry }: MapRow, kind: SharedKind, beside: (text: EntryContent) => EntryContent): boolean {
+  return [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map((one) => one.content)].some((one) => isSameEntry(kind, one as SharedEntry, beside(one) as SharedEntry))
 }
 
 async function isReadable(kind: SharedKind, content: EntryContent): Promise<boolean> {
@@ -122,18 +136,18 @@ export async function putGiven(env: MapEnv, tx: OrgTx, act: Decider, entries: re
   if (fresh.length > 0 && (await countEntries(tx)) + fresh.length > L.entries) throw mapIsFull()
   const written: NewRow[] = []
   const decided: Array<{ key: CompanyMapKey; digest: string | null }> = []
-  for (const { key, becomes, content, there } of looked) {
+  for (const { key, becomes, content, there, documents } of looked) {
     const from: GivenFrom = { project, writers: [...new Set([giver, ...(writers.get(nameOf(key)) ?? [])])] }
     if (becomes === 'new') {
       const entry = newEntry(key.kind as MapEntry['kind'], await complete(tx, content, giver, at), me(now), at)
-      written.push({ entry: fromEntry(entry), area: null, restart: true, writers: [...from.writers], from })
+      written.push({ entry: fromEntry(entry), area: null, restart: true, writers: [...from.writers], from, ...(Object.keys(documents).length > 0 && { documents }) })
       decided.push({ key, digest: await digestOf(entry) })
     } else if (becomes === 'beside') {
       const row = there!
       const proposal: Proposal = { content, digest: await textDigest(contentText(content)), at }
       // what the same project gave before is out of date with this
       const others = (row.entry.proposals ?? []).filter(({ digest }) => digest !== proposal.digest && row.given?.[digest]?.project !== project)
-      written.push({ ...bare(row), entry: fromEntry({ ...asEntry(row.entry), proposals: [...others, proposal] }), putBy: { ...row.putBy, [proposal.digest]: giver }, given: { ...row.given, [proposal.digest]: from } })
+      written.push({ ...bare(row), entry: fromEntry({ ...asEntry(row.entry), proposals: [...others, proposal] }), putBy: { ...row.putBy, [proposal.digest]: giver }, given: { ...row.given, [proposal.digest]: from }, documents: { ...row.documents, ...documents } })
     }
   }
   if (written.length === 0) return looked

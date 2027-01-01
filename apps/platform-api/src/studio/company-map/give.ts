@@ -5,7 +5,7 @@
  * An entry brings along what it names and what the map does not have, such as the table of a number. What the map has already stays out unless somebody chose it: another formula for the same
  * number is something to say on purpose.
  */
-import { diffContents, withKnown } from '@nexgile/agent-ontology/entry'
+import { diffContents, withKnown, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { databasesIn, pathOfShared } from '@nexgile/agent-spec/library'
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -22,6 +22,7 @@ import { changesJson } from '../ontology/view.ts'
 import { openProject } from '../projects/service.ts'
 import type { ProjectRow } from '../projects/store.ts'
 import { besideMap, mapNow } from './copies.ts'
+import { forProject } from './papers.ts'
 import * as db from './store.ts'
 import { linksOfNumbers } from './take.ts'
 
@@ -67,7 +68,7 @@ async function readyTo(tx: OrgTx, viewer: Viewer, project: ProjectRow, asked: As
     sources: Object.fromEntries([...keys].map(([name, key]) => [name, faces.has(key) ? key : `?${name}`])),
   }
 }
-const toGive = (entries: readonly db.ProjectEntry[]) => entries.map(({ kind, id, title, content }) => ({ kind, content: { ...content, id, title } }))
+const toGive = (entries: readonly db.ProjectEntry[]) => entries.map(({ kind, id, title, content, documents }) => ({ kind, content: { ...content, id, title }, documents }))
 
 /** What is given of them: what somebody chose, and of the rest what the map does not have. */
 const isPart = ({ chosen }: Ready, { key, becomes }: Looked): boolean => chosen.has(nameOf(key)) || (becomes !== 'same' && becomes !== 'beside')
@@ -80,10 +81,13 @@ export async function givenOf(tx: OrgTx, viewer: Viewer, projectId: string, body
   const sources = await pageOfSources(tx, askerOf(viewer), { limit: L.sources })
   return {
     projectVersion: project.version, connections: ready.connections, sources: sources.map(({ key, name }) => ({ key, name })),
-    entries: looked.map(({ key, becomes, content, there }): StudioGivenEntry => ({
-      ...key, title: content.title, becomes, chosen: ready.chosen.has(nameOf(key)),
-      changes: becomes === 'beside' ? changesJson(diffContents(there!.entry.content, withKnown(content, there!.entry.content))).slice(0, L.changes) : [],
-    })),
+    entries: looked.map(({ key, becomes, content, there, closed }): StudioGivenEntry => {
+      const shown = (text: EntryContent) => forProject(text, closed, null).content
+      return {
+        ...key, title: content.title, becomes, chosen: ready.chosen.has(nameOf(key)),
+        changes: becomes === 'beside' ? changesJson(diffContents(shown(there!.entry.content), shown(withKnown(content, there!.entry.content)))).slice(0, L.changes) : [],
+      }
+    }),
   }
 }
 

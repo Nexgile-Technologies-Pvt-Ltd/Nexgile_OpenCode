@@ -25,16 +25,18 @@ export async function papersAreRead(tx: OrgTx, papers: readonly ReadPaper[], at:
 
 /**
  * The documents that one of these people may not open, or that nobody can open any more, by what the entries call them. `people` null: nobody in particular, who may open none. A label that keeps a
- * document from the model of the transaction counts as well.
+ * document from the model of the transaction counts as well. `among`: only these are asked about.
  */
-export async function closedPapers(tx: OrgTx, people: readonly string[] | null): Promise<Set<string>> {
-  const papers = await tx.named('company_map.papers')<{ ref: string; fileId: string }>`select ref, file_id as "fileId" from company_map_papers where org_id = ${tx.orgId}`
+export async function closedPapers(tx: OrgTx, people: readonly string[] | null, among?: ReadonlySet<string>): Promise<Set<string>> {
+  const all = await tx.named('company_map.papers')<{ ref: string; fileId: string }>`select ref, file_id as "fileId" from company_map_papers where org_id = ${tx.orgId}`
+  const papers = among ? all.filter(({ ref }) => among.has(ref)) : all
   if (papers.length === 0 || people === null) return new Set(papers.map(({ ref }) => ref))
-  const ids = papers.map(({ fileId }) => fileId)
   const closed = new Set<string>()
   for (const userId of new Set(people)) {
-    const open = await readableKnowledgeFiles(tx, userId, ids)
-    for (const { ref, fileId } of papers) if (!open.has(fileId)) closed.add(ref)
+    const left = papers.filter(({ ref }) => !closed.has(ref))
+    if (left.length === 0) break
+    const open = await readableKnowledgeFiles(tx, userId, left.map(({ fileId }) => fileId))
+    for (const { ref, fileId } of left) if (!open.has(fileId)) closed.add(ref)
   }
   return closed
 }

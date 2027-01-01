@@ -18,6 +18,8 @@ import { askableFrom } from '../../company-map/across/map.ts'
 import type { Viewer } from '../../company-map/access.ts'
 import type { CountingEntry } from '../../company-map/counting.ts'
 import { asNodes, nameOf, namesIn } from '../../company-map/needs.ts'
+import { papersIn } from '../../company-map/papers/hide.ts'
+import { closedPapers } from '../../company-map/papers/store.ts'
 import { personIdIn } from '../../company-map/people.ts'
 import { facesOfKeys } from '../../company-map/sources/store.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -27,6 +29,7 @@ import { filesOf, readFiles, type ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { ASKED_KIND, askedConnections, besideMap, mapNow, sourceNames, type Beside, type MapEntryNow } from './copies.ts'
 import type { TakeFromMapTask } from './reading.ts'
+import { forProject } from './papers.ts'
 import * as db from './store.ts'
 
 const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
@@ -134,6 +137,8 @@ async function inPackageWords(tx: OrgTx, entries: readonly MapEntryNow[]): Promi
 
 interface Ready extends Chosen, Connected {
   beside: Beside
+  /** So many of them rest on a document that is left out. */
+  withoutPaper: number
   task: Omit<TakeFromMapTask, 'files'>
 }
 async function readyTo(tx: OrgTx, viewer: Viewer, project: ProjectRow, asked: Asked, now: number): Promise<Ready> {
@@ -143,12 +148,18 @@ async function readyTo(tx: OrgTx, viewer: Viewer, project: ProjectRow, asked: As
   const connections = await connected(tx, viewer, project, beside, chosen.taken, asked.connections)
   const all = [...chosen.taken.values()].map(({ entry }) => entry)
   const words = await inPackageWords(tx, all)
+  // the files are for everybody who can open the project: a document that one of them may not open stays in the map
+  const papers = new Set(all.flatMap(({ whole }) => papersIn(whole)))
+  const closed = new Set([...beside.map.closed, ...(papers.size === 0 ? [] : await closedPapers(tx, await db.readersOf(tx, project.id), papers))])
+  let withoutPaper = 0
   const entries = all.map((entry): Omit<EntryToTake, 'here'> => {
-    const old = beside.copies.get(nameOf(entry))?.text.content ?? null
-    return { kind: entry.kind, id: entry.id, newest: words(entry.content as SharedEntry), at: entry.since, old: old as SharedEntry | null }
+    const old = beside.copies.get(nameOf(entry))?.old ?? null
+    const { content, isWithout } = forProject(entry.whole, closed, old)
+    if (isWithout) withoutPaper++
+    return { kind: entry.kind, id: entry.id, newest: words(content as SharedEntry), at: entry.since, old: old as SharedEntry | null }
   })
   const decisions = asked.decisions.map(({ take, nth, ...place }): Decision => ({ ...place, ...(nth !== undefined && { nth }), take: take === 'here' ? 'theirs' : 'mine' }))
-  return { ...chosen, ...connections, beside, task: { entries, names: connections.names, decisions, add: connections.add, ...(asked.rowsFor !== undefined && { rowsFor: asked.rowsFor }) } }
+  return { ...chosen, ...connections, beside, withoutPaper, task: { entries, names: connections.names, decisions, add: connections.add, ...(asked.rowsFor !== undefined && { rowsFor: asked.rowsFor }) } }
 }
 
 /** An object that agents may ask, and the map gives all its rows to everybody who may ask the source: which role sees them is for the project to say. */
@@ -162,7 +173,7 @@ function isOpenInMap({ kind, content: { questions } }: MapEntryNow): boolean {
 /** What would become of the project. Nothing changes. */
 export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, body: z.output<typeof StudioTakeEffectBody>, now: number): Promise<StudioTakeEffect> {
   const project = await openProject(tx, projectId)
-  const { taken, refused, sources, beside, task } = await readyTo(tx, viewer, project, body, now)
+  const { taken, refused, sources, beside, withoutPaper, task } = await readyTo(tx, viewer, project, body, now)
   const people = await db.readersOf(tx, projectId)
   const open = people.length === 0 || sources.length === 0 ? null : new Set((await facesOfKeys(tx, { userId: null, manages: false, readers: people }, sources.map(({ key }) => key))).map(({ key }) => key))
   const files = (await readFiles(tx, projectId, project.version)).map(({ path, content }): [string, string] => [path, content])
@@ -180,7 +191,7 @@ export async function effectOf(tx: OrgTx, viewer: Viewer, projectId: string, bod
     sources: sources.map((one) => (effect.added.includes(one.connection) || one.is === 'there' ? one : { ...one, is: 'there' as const })),
     rows: { tables: effect.taken.filter(({ kind, id, becomes }) => becomes === 'new' && isOpenInMap(taken.get(nameOf({ kind, id }))!.entry)).length, roles: effect.roles },
     readers: { people: people.length, closed: open === null ? [] : sources.flatMap(({ key, name }) => (open.has(key) ? [] : [name])) },
-    tests: effect.tests, findings: effect.findings, moreFindings: effect.moreFindings,
+    withoutPaper, tests: effect.tests, findings: effect.findings, moreFindings: effect.moreFindings,
   }
 }
 

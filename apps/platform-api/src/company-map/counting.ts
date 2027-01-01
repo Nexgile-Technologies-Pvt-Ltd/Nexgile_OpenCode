@@ -152,18 +152,23 @@ export interface CopiedEntry extends CountingEntry {
   since: string
   /** Everybody who wrote it. None of them approves the copy. */
   writers: readonly string[]
+  /** The same as `content`, with what it has from documents that this person may not open. To compare it with a copy, and never to show it. */
+  whole: EntryContent
 }
-/** What counts for this person today, as `countingEntries` gives it, for a copy. */
-export async function countingForCopies(tx: OrgTx, viewer: Viewer, asked: Asked): Promise<Omit<Counting, 'entries'> & { entries: CopiedEntry[] }> {
-  const { counting: { version, entries }, rows } = await counting(tx, viewer, asked)
+/** What counts for this person today, as `countingEntries` gives it, for a copy. `closed`: the documents that they may not open. */
+export async function countingForCopies(tx: OrgTx, viewer: Viewer, asked: Asked): Promise<Omit<Counting, 'entries'> & { entries: CopiedEntry[]; closed: ReadonlySet<string> }> {
+  const { counting: { version, entries }, rows, open } = await counting(tx, viewer, asked)
   const moments = await momentsOf(tx, rows.map(({ fromVersion }) => fromVersion))
-  return { version, entries: entries.map((entry, index) => ({ ...entry, since: moments.get(rows[index]!.fromVersion)!, writers: rows[index]!.writers })) }
+  const whole = await withPapersIn(tx, open, rows)
+  return { version, closed: open.closed, entries: entries.map((entry, index) => ({ ...entry, since: moments.get(rows[index]!.fromVersion)!, writers: rows[index]!.writers, whole: whole?.[index]!.content ?? entry.content })) }
 }
+/** The same texts without the parts that somebody may not see, but with the documents. Null: they may open every document. */
+const withPapersIn = (tx: OrgTx, open: OpenSources, rows: readonly TextRow[]) => (open.closed.size === 0 ? Promise.resolve(null) : withoutClosedParts(tx, { ...open, closed: new Set() }, 'texts', rows))
 
 /** The text that a copy was made from. */
 export interface CopiedText extends CompanyMapKey {
-  /** What it said, without parts in sources that this person may not ask. Null: it is not for them. */
-  content: EntryContent | null
+  /** What it said, without parts in sources that this person may not ask. Null: it is not for them. It has what it says out of a document also for somebody who may not open it: to compare it with a copy, and never to show it. */
+  whole: EntryContent | null
   more: boolean
   digest: string | null
   /** The last moment at which it counted, as a mark that this person may hear. Null: it counts still, or it is not for them. */
@@ -174,13 +179,13 @@ export interface CopiedText extends CompanyMapKey {
 export async function copiedTexts(tx: OrgTx, viewer: Viewer, copies: ReadonlyArray<CompanyMapKey & { at: string }>): Promise<Map<string, CopiedText>> {
   const open = await openSources(tx, viewer)
   const found = await textsFrom(tx, open, copies)
-  const cut = await withoutClosedParts(tx, open, 'texts', found.flatMap(({ text }) => (text ? [text] : [])))
+  const cut = await withoutClosedParts(tx, { ...open, closed: new Set() }, 'texts', found.flatMap(({ text }) => (text ? [text] : [])))
   const before = await momentsOf(tx, found.flatMap(({ until, text }) => (until !== null && text ? [until - 1] : [])))
   const marks = await marksAt(tx, open, [...before.values()])
   let place = 0
   return new Map(found.map(({ key, text, until }) => {
-    const { content = null, more = false } = text ? cut[place++]! : {}
-    return [nameOf(key), { ...key, content, more, digest: text?.digest ?? null, counts: until === null, last: text && until !== null ? (marks.get(before.get(until - 1)!) ?? null) : null }]
+    const { content: whole = null, more = false } = text ? cut[place++]! : {}
+    return [nameOf(key), { ...key, whole, more, digest: text?.digest ?? null, counts: until === null, last: text && until !== null ? (marks.get(before.get(until - 1)!) ?? null) : null }]
   }))
 }
 

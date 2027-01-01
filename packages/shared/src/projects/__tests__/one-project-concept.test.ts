@@ -204,6 +204,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isBuiltInText = (key: string) => key.startsWith('builtIn.');
   // CMP-7 (#2439): a project of Studio that uses an entry of the company map stands in its list as what Studio calls it; only the web app has the page
   const isMapUseKey = (key: string) => key === 'companyMap.uses.part.studio';
+  // CMP-5 (#2437): from which project of Studio somebody gave an entry to the company map; only the web app has the page
+  const isMapGivenKey = (key: string) => key.startsWith('companyMap.card.givenFrom');
   // CMP-6 (#2438): in which project of Specs a term stands that somebody wrote; only the web app has the pages
   const isMapNoteKey = (key: string) => key.startsWith('companyMap.notes.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
@@ -233,7 +235,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !isModelFileKey(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isMapUseKey(key) && !isMapNoteKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !isModelFileKey(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isMapUseKey(key) && !isMapGivenKey(key) && !isMapNoteKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

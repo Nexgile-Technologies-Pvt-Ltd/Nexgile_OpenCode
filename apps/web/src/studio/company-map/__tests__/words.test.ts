@@ -5,7 +5,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { asksNothing } from '../Newer'
 import { NOTHING_SAID, saidBody } from '../use-project-map'
-import { companyMapProblem, copyOfWords, isOld, kindsInWords, kindsOf, messageWords, newerWords, takeWords, testWords, totalOf } from '../words'
+import { companyMapProblem, copyOfWords, isOld, kindsInWords, kindsOf, messageWords, newerWords, pageInMap, takeWords, testWords, totalOf, versionInText } from '../words'
 
 setupI18n()
 const t = i18n.t
@@ -60,9 +60,16 @@ describe('when the service says no', () => {
   })
 })
 
+describe('a version and an entry of the map', () => {
+  test('have words and an address of Studio, without the page of the map', () => {
+    expect([versionInText(t, { at: AT, number: 32 }), versionInText(t, { at: AT, number: null }).startsWith('the version of ')]).toEqual(['version 32', true])
+    expect(pageInMap('a b', { kind: 'number', id: 'turnover' })).toBe('/o/a%20b/map/entries?entry=number%2Fturnover')
+  })
+})
+
 describe('what one press takes', () => {
   const entry = { kind: 'number', id: 'turnover', title: 'Turnover', becomes: 'newer', chosen: true, at: AT, changes: [], moreChanges: 0, approveAgain: false } as const
-  const effect = { map: MAP, projectVersion: 3, entries: [entry], refused: [], conflicts: [], sources: [], rows: { tables: 0, roles: [] }, readers: { closed: [] } } as unknown as StudioTakeEffect
+  const effect = { map: MAP, projectVersion: 3, entries: [entry], refused: [], conflicts: [], sources: [], rows: { tables: 0, roles: [] }, readers: { closed: [] }, withoutPaper: 0 } as unknown as StudioTakeEffect
   test('only what asks nobody anything', () => {
     expect(asksNothing(effect)).toBe(true)
     const others: Record<string, Partial<StudioTakeEffect>> = {
@@ -71,6 +78,7 @@ describe('what one press takes', () => {
       'a table whose rows nobody has given to a role': { rows: { tables: 1, roles: [] } },
       'somebody who works on the project and may not ask the source': { readers: { closed: [{ key: 'erp' }] } as never },
       'a source that the project does not connect': { sources: [{ key: 'erp', is: 'new' }] as never },
+      'a document that somebody of the project may not open': { withoutPaper: 1 },
       'nothing at all': { entries: [{ ...entry, becomes: 'same' }] as never },
     }
     for (const [what, more] of Object.entries(others)) expect([what, asksNothing({ ...effect, ...more })]).toEqual([what, false])

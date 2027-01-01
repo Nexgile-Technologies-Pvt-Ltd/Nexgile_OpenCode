@@ -5,6 +5,7 @@
  * Everything about the map goes through its one door (`company-map/counting.ts`), by what this person may see of it. Of a copy whose text is not for them the page knows what the files of the
  * project say, and nothing else: not whether there is a newer one, and not whether it still counts.
  */
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { copyForProject, isSameHere, namesInCopies, type SharedEntry, type SourceNames } from '@nexgile/agent-spec/library'
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -22,6 +23,7 @@ import { currentMap } from '../ontology/catch-up.ts'
 import { openProject } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
+import { forProject, leftOut } from './papers.ts'
 import * as db from './store.ts'
 
 /** An entry of the map for a project. */
@@ -30,16 +32,20 @@ export type MapEntryNow = Omit<CopiedEntry, 'kind'> & { kind: StudioSharedKind }
 export interface MapNow {
   version: CompanyMapVersionMark | null
   entries: ReadonlyMap<string, MapEntryNow>
+  /** The documents that they may not open. */
+  closed: ReadonlySet<string>
 }
 export async function mapNow(tx: OrgTx, viewer: Viewer, now: number): Promise<MapNow> {
-  const { version, entries } = await countingForCopies(tx, viewer, { now, kinds: STUDIO_SHARED_KINDS })
-  return { version, entries: new Map(entries.map((entry) => [nameOf(entry), entry as MapEntryNow])) }
+  const { version, entries, closed } = await countingForCopies(tx, viewer, { now, kinds: STUDIO_SHARED_KINDS })
+  return { version, closed, entries: new Map(entries.map((entry) => [nameOf(entry), entry as MapEntryNow])) }
 }
 
 export interface Copy extends db.ProjectEntry {
   /** Since when its text counted in the map. */
   at: string
   text: CopiedText
+  /** What the map said then, as far as the project was given it. Null: it is not for this person. */
+  old: EntryContent | null
   state: StudioMapCopy['state']
   changed: boolean
 }
@@ -60,15 +66,17 @@ function momentIn(value: unknown): string | null {
 }
 
 /** How a copy stands beside what counts today. `names`: what the project calls the sources. */
-function stateOf(entry: db.ProjectEntry, at: string, text: CopiedText, newest: MapEntryNow | undefined, names: SourceNames): Pick<Copy, 'state' | 'changed'> {
-  if (text.content === null) return { state: 'closed', changed: false }
-  const old = text.content as SharedEntry
-  const start = copyForProject(entry.kind, old, at, entry.content, names)
+function stateOf(entry: db.ProjectEntry, at: string, text: CopiedText, { entries, closed }: MapNow, names: SourceNames): Pick<Copy, 'old' | 'state' | 'changed'> {
+  if (text.whole === null) return { old: null, state: 'closed', changed: false }
+  const old = forProject(text.whole, leftOut(entry.content, text.whole), null).content
+  const start = copyForProject(entry.kind, old as SharedEntry, at, entry.content, names)
   const changed = !text.more && !isSameHere(entry.content, start)
-  if (!newest) return { state: 'gone', changed }
-  if (text.more || newest.more) return { state: 'part', changed }
-  const isSame = newest.digest === text.digest || isSameHere(copyForProject(entry.kind, newest.content as SharedEntry, newest.since, entry.content, names), start)
-  return { state: isSame ? 'same' : 'newer', changed }
+  const newest = entries.get(nameOf(entry))
+  if (!newest) return { old, state: 'gone', changed }
+  if (text.more || newest.more) return { old, state: 'part', changed }
+  if (newest.digest === text.digest) return { old, state: 'same', changed }
+  const { content, isLess } = forProject(newest.whole, closed, old)
+  return { old, state: isLess ? 'part' : isSameHere(copyForProject(entry.kind, content as SharedEntry, newest.since, entry.content, names), start) ? 'same' : 'newer', changed }
 }
 
 /** The project as its files are now. Its map is brought to them first. */
@@ -77,21 +85,21 @@ export async function besideMap(tx: OrgTx, viewer: Viewer, project: ProjectRow, 
   const here = await db.entriesOf(tx, project.id)
   const moments = new Map(here.flatMap((entry) => { const at = momentIn(entry.content.company_map); return at === null ? [] : [[nameOf(entry), at] as const] }))
   const texts = await copiedTexts(tx, viewer, here.flatMap(({ kind, id }) => { const at = moments.get(nameOf({ kind, id })); return at === undefined ? [] : [{ kind, id, at }] }))
-  const names = namesInCopies(here.flatMap(({ kind, id, content }) => { const old = texts.get(nameOf({ kind, id }))?.content; return old ? [{ kind, here: content, old: old as SharedEntry }] : [] }))
+  const names = namesInCopies(here.flatMap(({ kind, id, content }) => { const old = texts.get(nameOf({ kind, id }))?.whole; return old ? [{ kind, here: content, old: old as SharedEntry }] : [] }))
   const copies = new Map<string, Copy>()
   const own = new Map<string, db.ProjectEntry>()
   for (const entry of here) {
     const name = nameOf(entry)
     const [at, text] = [moments.get(name), texts.get(name)]
     if (at === undefined || !text) own.set(name, entry)
-    else copies.set(name, { ...entry, at, text, ...stateOf(entry, at, text, map.entries.get(name), names) })
+    else copies.set(name, { ...entry, at, text, ...stateOf(entry, at, text, map, names) })
   }
   return { map, copies, own, names }
 }
 
 /** The last version of the map in which all of these texts counted, as far as somebody may compare them: the one that counts now, or the first after which one of them was another text. */
 function copyOf(copies: Iterable<Copy>, map: MapNow): CompanyMapVersionMark | null {
-  const open = [...copies].filter(({ text }) => text.content !== null)
+  const open = [...copies].filter(({ old }) => old !== null)
   if (open.length === 0) return null
   const over = open.flatMap(({ text, state }) => (state === 'newer' || state === 'gone' ? (text.last ?? []) : []))
   return over.length === 0 ? map.version : over.reduce((first, one) => (one.at < first.at ? one : first))

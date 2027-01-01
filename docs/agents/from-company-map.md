@@ -34,6 +34,9 @@ does, so it changes no approval, and the Runtime does not look at it.
   the connection is called. Taking never writes a password or an address: whoever runs the project enters them in the Runtime.
 - **Who may see which rows** is a rule of the project. Where the map lets everybody who may ask the source see all rows, you choose a role of the project
   that sees them. Without one the agents get no row of the table, so a release opens it for nobody by accident.
+- **What a document says stays with the people who may open it.** An entry can rest on a document of Knowledge. The sentence itself never comes along.
+  The copy names the document and its page, and has words that the entry took out of it, only when whoever takes it and everybody who can open the
+  project may open the document. Otherwise the copy says that there is a document, and not which, and Studio says so before you take it.
 - **It is a draft in the project.** Somebody who answers for the map of the project approves it there, as every other entry ([who decides](#who-may-do-what)).
 - **Nothing is taken that you did not see.** When somebody approves another text while you look, Studio says so and shows the new one (409 `newer_map`).
 
@@ -63,6 +66,9 @@ does, it opens **See the difference** first.
 - When both changed the same place, you say what holds: what the project says, or what the map says. Until you did, nothing is taken.
 - What only the project says stays in it: who is responsible there, from when it is valid, and its rule about rows.
 
+**You may not open the document of an entry.** When its words in the map are others now, you hear that you see only a part of it: somebody who may open
+the document takes it. Everything else that is new you take as always, and the words that the project has stay.
+
 **An entry was taken out of the map.** The project goes on with its copy and says so. Nothing is taken out of the project.
 
 **A branch** has its own copies, and can be older than its project. It says what it has, and brings a newer text in like every other change.
@@ -80,8 +86,9 @@ An entry that a project wrote itself, or a copy that it changed, can be given to
 Nothing counts in the map before somebody there approves it. **Whoever wrote it in the project cannot be the one who approves it in the map**, and
 neither can whoever gave it: for the map they are its writers. A later press gives the newer text in place of the older proposal of the same project.
 
-Rows, results of tests and documents never go along. A quotation from a document stays in the project, because the people of the map may not be allowed
-to read the document.
+Rows, results of tests and documents never go along. The sentence of a document goes along only when the document is in Knowledge: there the map asks for
+every reader whether they may open it. Every other quotation stays in the project. What the map has out of a document that the copy is without is still
+there when the copy comes back.
 
 ## Who may do what
 

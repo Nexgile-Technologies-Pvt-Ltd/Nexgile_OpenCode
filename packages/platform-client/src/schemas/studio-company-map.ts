@@ -177,6 +177,8 @@ export const StudioTakeEffect = z.strictObject({
   rows: z.strictObject({ tables: Count, roles: z.array(RoleSchema).max(L.named) }),
   /** Everybody in the project reads what is taken. `closed`: the names of the sources that not all of them may ask. */
   readers: z.strictObject({ people: Count, closed: z.array(z.string()) }),
+  /** Entries that rest on a document which not everybody in the project may open: its name and its words stay in the map. */
+  withoutPaper: Count,
   tests: z.strictObject({
     count: Count,
     /** Over their own rows a number that they ask for comes out differently. */

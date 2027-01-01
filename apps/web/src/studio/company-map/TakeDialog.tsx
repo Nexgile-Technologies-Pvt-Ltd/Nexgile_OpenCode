@@ -7,7 +7,6 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioSaved, StudioSharedKey, StudioTakeDecision, StudioTakeEffect } from '@nexgile/platform-client'
-import { versionInText } from '../../company-map/versions/words'
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -21,7 +20,7 @@ import { FIELD } from '../release/parts'
 import { Refused } from '../skills/parts'
 import { Changed, Entry, Lines, useFolded } from './parts'
 import { NOTHING_SAID, saidBody, useTake, type Said } from './use-project-map'
-import { companyMapProblem, counted, takeWords, testWords } from './words'
+import { companyMapProblem, counted, takeWords, testWords, versionInText } from './words'
 
 const SIDES: BothSides = [['theirs', 'studio.companyMap.both.project'], ['mine', 'studio.companyMap.both.map']]
 type Taken = StudioTakeEffect['entries'][number]
@@ -130,6 +129,7 @@ export function TakeDialog({ client, project, keys, mayTake, onClose, onBack, on
           {effect.readers.closed.length > 0 && (
             <Notice tone="info"><p data-take-readers={effect.readers.people}>{t('studio.companyMap.readers', { ...counted(effect.readers.people), sources: formatList(effect.readers.closed.map((name) => written(name))) })}</p></Notice>
           )}
+          {effect.withoutPaper > 0 && <Notice tone="info"><p data-take-paper={effect.withoutPaper}>{t('studio.companyMap.withoutPaper', counted(effect.withoutPaper))}</p></Notice>}
           <Tests tests={effect.tests} />
           {effect.findings.length > 0 && (
             <Lines name="findings" title={t('studio.companyMap.findings', counted(effect.findings.length + effect.moreFindings))} more={effect.moreFindings}>

@@ -2,8 +2,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CompanyMapVersionMark, STUDIO_SHARED_KINDS, type StudioSharedKey, type StudioSharedKind, type StudioTakeEffect } from '@nexgile/platform-client'
-import { entryPath } from '../../company-map/paths'
-import { versionInText } from '../../company-map/versions/words'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
@@ -14,7 +12,7 @@ import { Section } from '../ontology/parts'
 import { MapDialogs, type OpenDialog } from './MapDialogs'
 import { Newer } from './Newer'
 import { useProjectMap } from './use-project-map'
-import { counted, sameKeys, TOUCH } from './words'
+import { counted, pageInMap, sameKeys, TOUCH, versionInText } from './words'
 
 const isShared = ({ kind }: MapKey): boolean => STUDIO_SHARED_KINDS.includes(kind as StudioSharedKind)
 
@@ -67,7 +65,7 @@ function Part({ client, project, version, entry, onReload, of: { copies, own, ma
         {buttons}
         {mine?.inMap === true && <SecondaryButton className={TOUCH} onClick={look} data-entry-difference="">{t('studio.companyMap.difference')}</SecondaryButton>}
         {may.give && (mine !== undefined || (copy!.changed && copy!.state !== 'closed')) && <SecondaryButton className={TOUCH} onClick={() => setOpen({ is: 'give', keys: [key] })} data-entry-give="">{t('studio.companyMap.give.title')}</SecondaryButton>}
-        {isInMap && <ShellLink href={entryPath(slug, key)} className={`${LINK} inline-flex min-h-8 items-center px-1 pointer-coarse:min-h-11`} data-entry-in-map="">{t('studio.companyMap.entry.open')}</ShellLink>}
+        {isInMap && <ShellLink href={pageInMap(slug, key)} className={`${LINK} inline-flex min-h-8 items-center px-1 pointer-coarse:min-h-11`} data-entry-in-map="">{t('studio.companyMap.entry.open')}</ShellLink>}
       </div>
     </div>
   )
