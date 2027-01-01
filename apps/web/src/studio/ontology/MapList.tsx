@@ -157,7 +157,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
             {next !== null && <MoreButton onMore={onMore} reading={reading} className="mt-3 w-full" data-map-more="">{t('studio.map.more', { number: formatNumber(about.total - entries.length) })}</MoreButton>}
           </div>
           {onChoose && (together.length > 1 || chosen.size > 0) && (
-            <div ref={barRef} data-kept-bar="" className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-background px-3 py-2 sm:px-4 max-[49.99rem]:sticky max-[49.99rem]:bottom-0" data-map-chosen={chosen.size}>
+            <div ref={barRef} data-kept-bar="" className="kept-bar flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-background px-3 py-2 sm:px-4 max-[49.99rem]:sticky max-[49.99rem]:bottom-0" data-map-chosen={chosen.size}>
               {chosen.size > 0 && <SecondaryButton onClick={onLookAtChosen} data-look-at-chosen="">{t('studio.map.together.lookAt', { count: chosen.size })}</SecondaryButton>}
               {/* One button that changes its words, so that it keeps the focus */}
               <button

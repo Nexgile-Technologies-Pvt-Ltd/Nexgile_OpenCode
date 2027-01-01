@@ -207,7 +207,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     </div>
   )
   return (
-    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
+    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`kept-bar flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
       {open === null && buttons}
       {open === null && below}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
