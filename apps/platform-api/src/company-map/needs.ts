@@ -5,7 +5,7 @@
  * systems, and whoever may ask one of them sees the thing with the parts that are theirs.
  */
 import type { CompanyMapKey, CompanyMapKind } from '@nexgile/platform-client'
-import { fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
+import { currenciesElsewhere, fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { type AskedExpr, type AskedQuery, calledIn, parseQuery } from '@nexgile/agent-spec/asked'
 import { DATABASE } from './access.ts'
 
@@ -123,6 +123,13 @@ export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: Rea
   for (const id of inNumber?.numbers ?? []) add('number', id)
   return [...found.values()]
 }
+
+/**
+ * The tables in which the currency of an amount of this object stands, such as `order` for the lines of an order: the thing with this name, and the object. The object is there without them, so
+ * nobody has to write or approve them first, and only the amount is added up by nobody until then. But whoever changes one of them or takes it out hears who rests on it.
+ */
+export const leansOn = (kind: CompanyMapKind, content: EntryContent): CompanyMapKey[] =>
+  kind !== 'object' ? [] : [...new Set(currenciesElsewhere(content).map(({ id }) => id))].flatMap((id) => (id === content.id || id === '' || id.length > 64 ? [] : [{ kind: 'thing', id }, { kind: 'object', id }]))
 
 /** In a query an object goes before a thing of the same name, as in `askableOf`. */
 const isThing = (id: string, known: ReadonlyMap<string, Node>): boolean => known.has(`thing/${id}`) && !known.has(`object/${id}`)

@@ -30,7 +30,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
-import { asksOfThings, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
+import { asksOfThings, asNodes, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
@@ -890,7 +890,7 @@ async function countTogether(before: Situation, { keys, going, isOne, note }: { 
     }
   }
   const approvals = outcomes.length
-  const waits = mayApprove(now.viewer) ? await stillNeeded(now, going.filter((key) => isApproved(rows.get(nameOf(key))!)), counting) : new Set(going.map(nameOf))
+  const waits = mayApprove(now.viewer) ? await stillNeeded(now, going.filter((key) => isApproved(rows.get(nameOf(key))!)), counting, became) : new Set(going.map(nameOf))
   for (const key of going) {
     const row = rows.get(nameOf(key))!
     const isWaiting = isApproved(row) && waits.has(nameOf(key))
@@ -905,9 +905,10 @@ async function countTogether(before: Situation, { keys, going, isOne, note }: { 
 }
 
 /** Those of them that something names which counts from now on. One that stays keeps what it names itself. */
-async function stillNeeded({ tx, open }: Situation, going: readonly CompanyMapKey[], counting: ReadonlyMap<string, EntryContent>): Promise<Set<string>> {
+async function stillNeeded({ tx, open }: Situation, going: readonly CompanyMapKey[], counting: ReadonlyMap<string, EntryContent>, written: { has(name: string): boolean }): Promise<Set<string>> {
   const goes = new Set(going.map(nameOf))
-  const namers = (await namersOf(tx, open, 'texts', [...goes])).filter(({ key }) => key.kind !== 'example').map(({ key, names }) => ({ name: nameOf(key), names: counting.has(nameOf(key)) ? namesIn(key.kind, counting.get(nameOf(key))!).map(nameOf) : names }))
+  // an object that only has the currency of an amount there goes on without it, when this step has written how
+  const namers = (await namersOf(tx, open, 'texts', [...goes])).filter(({ key }) => key.kind !== 'example' && (key.kind !== 'object' || goes.has(nameOf(key)) || written.has(nameOf(key)))).map(({ key, names }) => ({ name: nameOf(key), names: counting.has(nameOf(key)) ? [namesIn, leansOn].flatMap((of) => of(key.kind, counting.get(nameOf(key))!)).map(nameOf) : names }))
   const stays = new Set<string>()
   for (let more = true; more;) {
     more = false

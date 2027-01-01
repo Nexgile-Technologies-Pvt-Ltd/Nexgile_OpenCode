@@ -4,11 +4,13 @@
  * in the answer alone. Nothing is approved here.
  */
 import type { OrgTx } from '@nexgile/db'
-import { checkNumberEntry, fieldsAt, withPersonalMarks, type Checked } from '@nexgile/agent-ontology/checks'
+import { checkNumberEntry, comparedWith, fieldsAt, withPersonalMarks, type Checked } from '@nexgile/agent-ontology/checks'
 import { describedFrom } from '@nexgile/agent-ontology/from-models'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { exactOf } from '@nexgile/agent-ontology/questions'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { COMPANY_MODEL_LIMITS as L, DATA_LIMITS, type CompanyModelNotTried, type CompanyModelTried, type DataReason } from '@nexgile/platform-client'
+import type { PackageNumber } from '@nexgile/agent-spec/schema'
+import { COMPANY_MODEL_LIMITS as L, DATA_LIMITS, type CompanyModelNotTried, type CompanyMapNoValue, type CompanyModelTried, type DataReason } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask } from '../../data-connections/ask.ts'
@@ -17,10 +19,12 @@ import { connectionFor, tablesCalled, type ConnectionRow } from '../../data-conn
 import { askerOf, openSources } from '../access.ts'
 import { lookAt, recordResults } from '../checks.ts'
 import { isGroup } from '../needs.ts'
+import { NoNumber } from '../numbers/value.ts'
 import type { Decider, MapEnv } from '../service.ts'
 import { ofCowork } from '../sources/contents.ts'
 import { waysTo } from '../sources/ways.ts'
 import { readEntry, type MapRow } from '../store.ts'
+import { askSide, sideOf } from '../versions/side.ts'
 import { numberThrough } from './number-question.ts'
 import { placesOf } from './tables.ts'
 
@@ -90,6 +94,7 @@ function closedIn({ number: { entry: { content } }, object, closed }: Ready): st
 const REASONS: Partial<Record<DataReason, CompanyModelNotTried>> = { not_ready: 'not_ready', hidden_column: 'closed', no_table: 'no_table', look_at_view: 'closed', lost_rule: 'closed' }
 const whyOf = (state: string, reason: DataReason | null): CompanyModelNotTried => (reason !== null ? REASONS[reason] : undefined) ?? (whyNoAnswer(reason) === 'limit' ? 'limit' : state === 'refused' ? 'refused' : 'failed')
 
+const OWN_ROWS = 'Worked out over the rows that one person may see.'
 interface Outcome {
   why: CompanyModelNotTried | null
   note: string | null
@@ -120,8 +125,31 @@ async function workOut(env: DataEnv, orgId: string, act: Decider, ready: Ready, 
   // a sum over the rows of a few people says something about them
   const used = checkNumber({ formula: String(content.formula), ...(typeof content.where === 'string' && { where: content.where }) }, { fields: groupIn(object.fields) as never }).columns
   const note = results.find(({ outcome }) => outcome === 'failed')?.note ?? null
-  const kept = ownRows ? results.map((one) => (one === formula ? { ...one, note: ['Worked out over the rows that one person may see.', one.note].filter(Boolean).join(' ') } : one)) : results
+  const kept = ownRows ? results.map((one) => (one === formula ? { ...one, note: [OWN_ROWS, one.note].filter(Boolean).join(' ') } : one)) : results
   return { why: null, note, value: used.some((name) => personal.has(name)) ? null : numbers.value, ownRows, results: kept }
+}
+
+const NO_VALUE: Readonly<Record<CompanyMapNoValue, CompanyModelNotTried>> = { not_there: 'cannot', not_complete: 'cannot', no_day: 'cannot', closed: 'closed', too_long: 'limit', away: 'failed', other: 'failed' }
+/** One over a thing can lie in several sources: it is asked as every question over several sources, with its map as it is written now. */
+async function workOutOverThing(env: DataEnv, orgId: string, act: Decider, { entry: { content }, revision }: MapRow, signal: AbortSignal): Promise<Outcome> {
+  const { known } = content as Partial<Pick<PackageNumber, 'known'>>
+  const reader = { orgId, userId: act.person.userId, manages: askerOf(act.viewer).manages }
+  const numberEnv = { ...env, isDataOn: env.isOn }
+  const saidAs = (error: unknown, other: CompanyModelNotTried): never => { throw error instanceof NoNumber ? new NotTried(error.why === 'other' ? other : NO_VALUE[error.why], error.message) : error }
+  const side = await env.db.withOrg(orgId, (tx) => sideOf(numberEnv, tx, { reader, viewer: act.viewer }, content.id, { revision }), { userId: reader.userId, name: 'company_models.try_side' }).catch((error: unknown) => saidAs(error, 'not_connected'))
+  const isLate = (): boolean => signal.aborted && signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError'
+  // a known answer for some rows only is held against the number by the check of the map, which can ask for these rows
+  const days = known?.from !== undefined && known.to !== undefined && known.where === undefined ? { from: known.from, to: known.to } : null
+  if (days !== null && side.noDays !== null) throw new NotTried('cannot', side.noDays)
+  const title = `Company map: ${side.title}`.slice(0, DATA_LIMITS.titleChars)
+  const value = await askSide(numberEnv, reader, { ...side, title }, days, { signal, isLate, isAway: () => undefined }).catch((error: unknown) => saidAs(error, 'failed'))
+  // what is kept beside the entry has no value in its words
+  const { results, numbers } = comparedWith(known?.where === undefined ? known : undefined, value === null ? null : exactOf(value), { unit: side.unit, isShown: false })
+  const all: Checked[] = known?.where === undefined ? results : [{ name: 'formula', outcome: 'passed' }, { name: 'known answer', outcome: 'not_run', note: 'It is about some rows only. The check of the map looks at it.' }]
+  return {
+    why: null, note: all.find(({ outcome }) => outcome === 'failed')?.note ?? null, value: side.isPersonal() ? null : numbers.value, ownRows: side.isOwnRows,
+    results: side.isOwnRows ? all.map((one, at) => (at === 0 ? { ...one, note: [OWN_ROWS, one.note].filter(Boolean).join(' ') } : one)) : all,
+  }
 }
 
 /** What is worth keeping beside the entry. Whether a source can be asked at this moment says nothing about it. */
@@ -136,7 +164,7 @@ async function tryOne(env: DataEnv, map: MapEnv, orgId: string, act: Decider, id
   const { content } = number.entry
   let outcome: Outcome
   try {
-    outcome = await workOut(env, orgId, act, await inOrg('try_place', (tx) => readyFor(env, tx, act, number)), signal)
+    outcome = content.thing !== undefined ? await workOutOverThing(env, orgId, act, number, signal) : await workOut(env, orgId, act, await inOrg('try_place', (tx) => readyFor(env, tx, act, number)), signal)
   } catch (error) {
     if (!(error instanceof NotTried)) throw error
     const said = [SAID[error.why] ?? error.note, error.why in SAID && error.note ? `: ${error.note}` : ''].join('')

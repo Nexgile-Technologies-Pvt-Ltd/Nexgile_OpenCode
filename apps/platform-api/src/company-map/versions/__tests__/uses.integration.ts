@@ -56,6 +56,17 @@ describe('the places that use an entry', () => {
     expect(ofUses(await m.uses('number/turnover'))).toEqual({ uses: [], more: 0, hasOthers: false, others: 0 })
   })
 
+  test('a table whose amount gets its currency from another one is one of them, for a thing of that name as for the table, and nobody has to write that one first', async () => {
+    const fields = { line_no: { type: 'integer', agents_may: ['show'] }, net: { type: 'string', format: 'decimal', currency_field: 'sale.currency', agents_may: ['show', 'add_up'] } }
+    await m.add('object/sale-line', { title: 'Lines of a sale', key: ['line_no'], fields, source: from('crm', 'crm.sale_lines') })
+    await m.addApproved('object/sale', { title: 'Sale', source: from('crm', 'crm.sales') })
+    await m.addApproved('thing/sale', { title: 'Sale', in: { crm: { object: 'sale', key: 'number' } }, source: undefined })
+    const ofLines = { part: 'map' as const, title: 'Lines of a sale', about: null, path: '/map/entries?entry=object%2Fsale-line', isBehind: false }
+    for (const key of ['object/sale', 'thing/sale']) expect(named(await m.uses(key)).filter(({ path }) => path === ofLines.path)).toEqual([{ ...ofLines, entries: [key] }])
+    // of a table that has no currency of it, nobody hears
+    expect((await m.uses('object/invoice')).uses.map(({ title }) => title)).not.toContain('Lines of a sale')
+  })
+
   test('with the version of then it is behind as soon as the entry, or what it rests on, says something else', async () => {
     const then = await m.now()
     const [page, always] = [await m.place('answer', 'Turnover of October'), await m.place('answer', 'Turnover today')]

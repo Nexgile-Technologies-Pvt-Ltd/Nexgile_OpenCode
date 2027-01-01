@@ -15,7 +15,7 @@ import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
 import { closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
+import { asNodes, closureOf, isGroup, keyOfName, leansOn, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
 import { notePapers } from './papers/store.ts'
 import { newVersion } from './quality/gate-store.ts'
 
@@ -369,12 +369,12 @@ function columnsOf(entry: CompanyEntry, objects: ReadonlyMap<string, Node>) {
 }
 /** What each change that waits beside the entry rests on by itself: whoever may see one of them is told that there is one. */
 function besideOf({ kind, proposals = [] }: CompanyEntry): { own: string[]; names: string[] }[] | null {
-  const rests = proposals.map(({ content }) => ({ own: [...ownNeeds(kind, content)].sort(), names: [...new Set(namesIn(kind, content).map(nameOf))].sort() }))
+  const rests = proposals.map(({ content }) => ({ own: [...ownNeeds(kind, content)].sort(), names: [...new Set([...namesIn(kind, content), ...leansOn(kind, content)].map(nameOf))].sort() }))
   return rests.length === 0 ? null : [...new Map(rests.map((one) => [JSON.stringify(one), one])).values()]
 }
 
 const namesOf = (kind: CompanyMapKind, contents: readonly EntryContent[], known: ReadonlyMap<string, Node>): string[] =>
-  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...tablesBehind(kind, one, known)].map(nameOf)))]
+  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...tablesBehind(kind, one, known), ...leansOn(kind, one)].map(nameOf)))]
 
 /** The columns of an object, for the queries that name it. */
 const fieldsOf = (tx: OrgTx, kind: SqlFragment, content: SqlFragment) => tx.fragment`case when ${kind} = 'object' and json_typeof(${content}->'fields') = 'object' then (select jsonb_agg(lower(f)) from json_object_keys(${content}->'fields') f) end as fields`
