@@ -75,9 +75,10 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
   // the address of a closed workspace answers 403, and the page says why
   consoleGuard.allow(/status of 403 \(Forbidden\)/)
   // what an earlier run left behind when it was stopped in the middle
-  await signInAs(page, EDITOR, '/account/git-accounts')
-  await unlinkGithub(page)
-  await signInAs(page, org.owner.email, '/')
+  for (const email of [EDITOR, org.owner.email]) {
+    await signInAs(page, email, '/account/git-accounts')
+    await unlinkGithub(page)
+  }
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
@@ -238,6 +239,7 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   // back to the list: it is asked first too, and everything is open again
   await rule(page, 'list').click()
   await expect(ask).toContainText(words('beforeListOpens_one', { number: 1 }))
+  await expect(ask.locator('[data-takes="accounts"]'), 'the account of its owner, which nothing else needs').toContainText(en('web.settings.git.commitNames.takesAccounts_one'))
   await ask.getByRole('button', { name: en('web.settings.git.commitNames.takeAway') }).click()
   await expect(card(page)).toHaveAttribute('data-repository-rule', 'list')
   await expect(page.locator('[data-closed-workspaces]')).toHaveCount(0)

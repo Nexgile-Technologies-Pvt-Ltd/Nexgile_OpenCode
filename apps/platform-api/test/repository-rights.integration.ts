@@ -346,6 +346,29 @@ describe('places in workspaces', () => {
     }
   })
 
+  test('accounts are kept for as long as something needs them: this rule, or a person’s name on commits', async () => {
+    const { admin } = x.g.w.t
+    const identity = async (one: 'bot' | 'bot_with_person' | 'person') =>
+      expect((await x.call(p.adam, 'PUT', `/api/v1/orgs/${x.org.id}/git/settings`, { commits: { identity: one } })).status).toBe(200)
+    const kept = async () => (await admin`select tokens_encrypted is not null as access from person_git_accounts where org_id = ${x.org.id} and user_id = ${p.olivia.userId}`).map((row: { access: boolean }) => row.access)
+    await admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.person_commits', '{"enabled":true,"percent":100}'::jsonb, now(), 'ops@nexgile.test') on conflict (key) do update set rules = excluded.rules`
+    await x.app.deps.flags.refresh()
+    try {
+      for (const [one, after] of [['bot', []], ['bot_with_person', [false]], ['person', [true]]] as const) {
+        await byPerson()
+        await x.link(p.olivia, 'GitLab')
+        for (const name of ['person', 'bot_with_person', 'bot', one] as const) await identity(name)
+        expect(await kept(), 'each choice of a name leaves the accounts that this rule asks for').toEqual([true])
+        await x.choose('list')
+        expect(await kept(), one).toEqual([...after])
+      }
+    } finally {
+      await identity('bot')
+      await admin`delete from feature_flags where key = 'cloud.person_commits'`
+      await x.app.deps.flags.refresh()
+    }
+  })
+
   test('a host that is away closes nothing for an hour, and nothing for good', async () => {
     const id = await x.workspace(p.rita, [at('GitLab').pay])
     await byPerson()

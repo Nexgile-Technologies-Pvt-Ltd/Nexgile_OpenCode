@@ -19,7 +19,6 @@ import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
-import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const FLAG = 'cloud.repository_rights'
@@ -172,9 +171,9 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
   await expect.poll(async () => (await messages()).filter(one => one === LINES[3]!).length, { timeout: 60_000 }).toBeGreaterThan(0)
   expect(await messages()).toContain(LINES[2]!)
 
+  // nothing needs the account with the rule back, so it is not kept
   await rule(org, 'list')
   await accounts.reload()
-  await account(accounts, org).locator('[data-commit-unlink]').click()
-  await accounts.getByRole('dialog').getByRole('button', { name: en('web.account.gitAccounts.unlink') }).click()
+  await expect(account(accounts, org)).toHaveCount(0)
   await unlinkGithub(accounts)
 })

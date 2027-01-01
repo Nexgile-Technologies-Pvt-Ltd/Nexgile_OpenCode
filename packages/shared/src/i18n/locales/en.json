@@ -82492,6 +82492,7 @@
   "web.settings.git.commands.switchOf": "Take commands from the pull request comments of {{name}}",
   "web.settings.git.commitNames.bot": "Our bot",
   "web.settings.git.commitNames.botHint": "As today. Nothing of a person is kept.",
+  "web.settings.git.commitNames.botHintStays": "As today. Linked accounts stay, so that we can ask what each person may read.",
   "web.settings.git.commitNames.botWithPerson": "Our bot, the person beside it",
   "web.settings.git.commitNames.botWithPersonHint": "“Co-authored-by” in each commit.",
   "web.settings.git.commitNames.linkAccount": "Your Git accounts",
