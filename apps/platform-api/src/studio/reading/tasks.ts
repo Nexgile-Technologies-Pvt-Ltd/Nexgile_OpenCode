@@ -1,11 +1,11 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
-import { bytesOfWords, type FileProblem, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import { joinPackages, type Decision, type JoinedPackage, type Single, type Words } from '@nexgile/agent-spec/merge'
+import { bytesOfWords, type FileProblem } from '@nexgile/agent-spec/files'
+import type { Decision, JoinedPackage, Single, Words } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
-import { partsSay, type PartSays } from '../agents/parts.ts'
-import { agentsSay, type AgentSays } from '../agents/says.ts'
+import type { PartSays } from '../agents/parts.ts'
+import type { AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
@@ -18,6 +18,7 @@ import { keepSingles, putSingle, readSingles, settingsOf, type FoundSettings, ty
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
+import { readLight } from './light.ts'
 
 export type Texts = Array<[path: string, content: string]>
 
@@ -126,19 +127,15 @@ export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
 export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> {
   switch (task.task) {
     case 'problems':
-      return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
     case 'values':
-      return task.files.map(([path, content]) => valueOfFile(path, bytesOfWords(content)) ?? null)
     case 'agents':
-      return agentsSay(task.files)
     case 'parts':
-      return partsSay(task.files)
+    case 'join':
+      return readLight(task)
     case 'valuesTable':
       return readValuesTable(task.content)
     case 'templates':
       return templateWords(task.files)
-    case 'join':
-      return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine), task.prefer)
     case 'compare':
       return compareVersions(task)
     case 'pack': {

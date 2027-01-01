@@ -39,3 +39,13 @@ test('no task loads every schema of the platform for the sake of one limit', asy
     expect([file, loaded.size > 100, heavyIn(loaded).filter((one) => one.startsWith('every schema'))]).toEqual([file, true, []])
   }
 })
+
+test('a thread that reads files one by one starts without the other tasks: whoever opens the list of agents first after a start waits for it', async () => {
+  const loaded = await loadedBy(Bun.resolveSync('../worker.ts', import.meta.dir))
+  expect(loaded.size).toBeGreaterThan(50)
+  expect(heavyIn(loaded)).toEqual([])
+  const others = /\/studio\/(reading\/tasks|(assistant|comparison|decision-tables|given|programs|projects|promotions|registry|store|texts|ways)\/)|\/src\/specs\//
+  expect([...loaded].filter(([file]) => others.test(file))).toEqual([])
+  const bytes = async (files: Iterable<string>) => [...files].reduce((sum, file) => sum + Bun.file(file).size, 0)
+  expect(await bytes(loaded.keys())).toBeLessThan(0.6 * (await bytes((await loadedBy(Bun.resolveSync('../tasks.ts', import.meta.dir))).keys())))
+})
