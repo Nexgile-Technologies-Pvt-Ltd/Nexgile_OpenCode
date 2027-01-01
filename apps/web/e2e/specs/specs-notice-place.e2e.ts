@@ -81,10 +81,11 @@ test('on a phone the ways at the foot, the answers to a change and the bar for c
     let before = Number.NaN
     await expect.poll(async () => {
       const top = await card.evaluate((one) => Math.round(one.getBoundingClientRect().top))
-      if (top !== 480 && top === before) await readOn()
+      const left = Math.abs(top - 480)
+      if (left > 1 && top === before) await readOn()
       before = top
-      return top
-    }).toBe(480)
+      return left
+    }, { message: 'the change stands at 480, to the pixel that its half one is drawn on' }).toBeLessThanOrEqual(1)
     await staysFree(page, answers, 'the answers to the change that was scrolled there')
     await shot(page, '2-change-read')
     await gone(page)
