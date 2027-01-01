@@ -137,15 +137,29 @@ export function dayBefore(now: number): number {
   return at.getTime()
 }
 
-/** "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. */
+/** By how much clocks go back when summer time ends: an hour, and half of one on Lord Howe Island. */
+const CLOCKS_GO_BACK = [3_600_000, 1_800_000]
+
+/**
+ * "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. In the hour that comes twice when summer
+ * time ends, it says which of the two it is: "25 Oct 2026, 02:30 (GMT+1)".
+ */
 export function formatDateTime(d: Date | number | string, options: FormatOptions = {}): string {
   const at = toDate(d)
-  return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).format(at) : ''
+  if (!at) return ''
+  const locale = options.locale ?? activeLanguage()
+  const format = dateTimeFormat(locale, zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone))
+  const shown = format.format(at)
+  if (!CLOCKS_GO_BACK.some(ms => format.format(at.getTime() - ms) === shown || format.format(at.getTime() + ms) === shown)) return shown
+  const offset = dateTimeFormat(locale, zoned({ timeZoneName: 'shortOffset' }, options.timeZone)).formatToParts(at).find(part => part.type === 'timeZoneName')
+  return offset ? `${shown} (${offset.value})` : shown
 }
 
 /** "1 Dec 2026, 14:05 – 14:31": what both have in common stands there once. Empty when one of them does not parse. */
 export function formatDateTimeRange(from: Date | number | string, to: Date | number | string, options: FormatOptions = {}): string {
   const [start, end] = [toDate(from), toDate(to)]
+  const [first, last] = [formatDateTime(from, options), formatDateTime(to, options)]
+  if (start && end && (first.endsWith(')') || last.endsWith(')'))) return `${first} – ${last}`
   return start && end ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).formatRange(start, end) : ''
 }
 

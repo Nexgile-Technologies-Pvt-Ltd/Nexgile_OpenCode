@@ -1,9 +1,9 @@
 /**
  * Moments as a person reads them, in their own time zone. An hour that comes twice, when summer time ends, must not look the same twice:
- * when the clock changed while the run was going, each time says how far it is from UTC.
+ * when the clock changed while the run was going, each time says how far it is from UTC, and so does a moment in that hour.
  */
 import type { Language } from '../i18n/index.ts'
-import { dayIn, isOnlyDay } from '../ui/time.ts'
+import { clearly, dayIn, isOnlyDay } from '../ui/time.ts'
 import { tagOf } from './lengths.ts'
 
 export interface Times {
@@ -25,7 +25,9 @@ export const isDay = (text: string): boolean => text.length === 10
 /** `25–31 Dec 2026`, or `24 Dec 2026, 09:00 – 10:00` for a part of a day, in the time zone of the area. */
 export function spanIn(language: Language, timeZone: string, from: string, to: string): string {
   if (isDay(from) && isDay(to)) return new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(Date.parse(from), Date.parse(to))
-  return new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).formatRange(Date.parse(from), Date.parse(to))
+  const format = new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone })
+  const [first, last] = [clearly(format, Date.parse(from)), clearly(format, Date.parse(to))]
+  return first.endsWith(')') || last.endsWith(')') ? `${first} – ${last}` : format.formatRange(Date.parse(from), Date.parse(to))
 }
 
 /** `first` and `last` are the ends of what is shown together. */
@@ -44,14 +46,14 @@ export function timesIn(language: Language, timeZone: string, first: string, las
   // a run of more than half a year can begin and end with the same offset
   for (let at = from + 30 * DAY_MS; !changes && at < to; at += 30 * DAY_MS) changes = offsetAt(at) !== usual
 
-  const withOffset = (text: string, at: number): string => {
+  const shown = (format: Intl.DateTimeFormat, at: number): string => {
     const offset = offsetAt(at)
-    return changes || offset !== usual ? `${text} (${offset})` : text
+    return changes || offset !== usual ? `${format.format(at)} (${offset})` : clearly(format, at)
   }
-  const atMoment = (at: string): string => withOffset(moment.format(Date.parse(at)), Date.parse(at))
+  const atMoment = (at: string): string => shown(moment, Date.parse(at))
   return {
     timeZone,
-    time: (at) => withOffset(clock.format(Date.parse(at)), Date.parse(at)),
+    time: (at) => shown(clock, Date.parse(at)),
     day: (at) => day.format(Date.parse(at)),
     moment: atMoment,
     asOf: (at) => (isOnlyDay(at) ? dayIn(language, at.slice(0, 10)) : atMoment(at)),

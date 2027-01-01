@@ -5,7 +5,7 @@ import { dollarsIn } from '../agents/words.ts'
 import { roleTitle } from '../alerts/shared.ts'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
-import { clockIn, dayOf } from '../ui/time.ts'
+import { clearly, clockIn, dayOf } from '../ui/time.ts'
 import { visible } from '../ui/outside.ts'
 import { type Part, share } from './bar.ts'
 
@@ -64,7 +64,7 @@ export const waitingIn = (budget: Budget): number => partsOf(budget).reduce((sum
 export const shortDay = (language: Texts['language'], at: string, timeZone: string): string => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', timeZone }).format(Date.parse(at))
 
 /** `30 Dec, 14:05`, in the time zone of the area. */
-export const momentOfDay = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+export const momentOfDay = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string => clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 
 /** Until when something that was given on top is there: `18:00` today, `2 Jan, 18:00` on another day. Without a time of its own, it goes with the time that runs. */
 export function whenGivenEnds(texts: Texts, { end }: Pick<Budget, 'end'>, { until }: { until: string | null }, timeZone: string, now = Date.now()): string {
