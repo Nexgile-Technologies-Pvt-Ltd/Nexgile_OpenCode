@@ -36,7 +36,7 @@ import { GOOD, STILL } from '../trial-words'
 import { Days } from './Days'
 import { LimitsCard } from './LimitsCard'
 import { ToldCard } from './ToldCard'
-import { DOOR_ENDS, minutesOf, NOWS, percentOf, seesOf, spanOf, uptimeOfDays, WHATS, whyOf } from './words'
+import { asShown, DOOR_ENDS, minutesOf, NOWS, percentOf, seesOf, spanOf, uptimeOfDays, WHATS, whyOf } from './words'
 import { useMoreAgain } from '../../kept-place'
 
 const FLAG = 'studio.gaps.hst'
@@ -127,7 +127,7 @@ function Breaks({ client, orgId, orgSlug, now }: { client: StudioClient; orgId: 
   const asked = new URLSearchParams(useShellSearch()).get('find') ?? ''
   const [words, setWords] = useTypedSearch(asked, (find) => navigateShell(`${studioHostedStatePath(orgSlug)}${find ? `?${new URLSearchParams({ find })}` : ''}`, { replace: true }))
   const [{ items, status, error, hasMore, loadingMore, page }, list] = usePagedList<StudioHostedBreak, { items: readonly StudioHostedBreak[]; nextCursor: string | null; total: number }>(`hosted-breaks:${orgId}:${asked}`, async (after) => {
-    const { breaks, next, total } = await client.call('studio.hosted.breaks', { params: { orgId }, query: { find: asked, ...(after && { after }) } })
+    const { breaks, next, total } = await client.call('studio.hosted.breaks', { params: { orgId }, query: { find: asked, ...asShown(), ...(after && { after }) } })
     return { items: breaks, nextCursor: next, total }
   }, { keyOf: (one) => one.id })
   useMoreAgain('breaks', status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)

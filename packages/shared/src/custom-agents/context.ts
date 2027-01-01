@@ -8,6 +8,7 @@ import { homedir } from 'os';
 import { isAbsolute, relative, resolve } from 'path';
 import { globSync } from 'glob';
 import { placeOutsideProject } from '../config/project-boundary.ts';
+import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';
 import { readInside } from '../utils/read-inside.ts';
 import { escapePromptXmlAttr, sanitizePromptBody } from '../prompts/prompt-sanitize.ts';
 import type { CustomAgentDefinition } from './types.ts';
@@ -57,7 +58,7 @@ export function resolveAgentResources(resources: readonly string[] | undefined, 
 
   const seen = new Set<string>();
   let totalBytes = 0;
-  const isOutside = options.anywhere ? () => false : placeOutsideProject(projectRoot);
+  const isOutside = options.anywhere ? isClosedInCloud : placeOutsideProject(projectRoot);
 
   for (const entry of resources) {
     const { pattern, isGlob } = expandEntry(entry);

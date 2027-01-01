@@ -18,6 +18,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useKeptLength } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_LINK, SPECS_LINK_ACTION, SPECS_SECTION, SPECS_SELECT } from '../components/specs-styles'
 import { useOwnRoleChange } from '../design-docs/links-store'
@@ -62,7 +63,7 @@ export function AutomationNotesPanel(p: AutomationNotesPanelProps) {
   const [versions, setVersions] = useState<Versions | null>(null)
   /** Read again after a change as many as are shown: a run that writes a note does not take a reader back to the first page. */
   const versionsShown = useRef(0)
-  versionsShown.current = versions?.items.length ?? 0
+  versionsShown.current = useKeptLength('note-versions', versions && versions.items.length)
   const latest = useRef(0)
   const { client, orgId, automationId } = p
 

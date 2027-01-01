@@ -12,6 +12,7 @@ import { formatMonth, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { platform } from '../../shell/platform'
@@ -88,6 +89,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
       if (mine === asked.current) setMore({ busy: false, error })
     }
   }
+  useMoreAgain('runs', state.status === 'ready' ? state.items.length : null, state.status === 'ready' && state.next && !more.busy && more.error === null ? () => void onMore() : null)
   const choices = useChoices<Pick<Automation, 'id' | 'name'>>('automations', useCallback(async () => {
     const { items } = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
     return byName(Array.from(datesApart(items, (a) => a.name, 'created', (a) => a.createdAt), ([id, name]) => ({ id, name })), (a) => a.name)

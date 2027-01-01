@@ -16,7 +16,7 @@ import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { join } from 'path'
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { writeFile, mkdir } from 'fs/promises'
 import { randomUUID } from 'node:crypto'
 import {
   type AgentEvent,
@@ -115,6 +115,7 @@ import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
 import { editorCallbacks } from './editor'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -475,7 +476,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Image resize callback — prevents oversized images from entering conversation history
       onImageResize: async (filePath: string, maxSizeBytes: number): Promise<string | null> => {
         try {
-          const buffer = await readFile(filePath)
+          const buffer = await readProjectFile(filePath)
           const result = await resizeImageForAPI(buffer, { maxSizeBytes })
           if (!result) return null
 
@@ -1157,7 +1158,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       sessionLog.info(`Plan submitted for session ${managed.id}:`, planPath)
       try {
         // Read the plan file content
-        const planContent = await readFile(planPath, 'utf-8')
+        const planContent = (await readProjectFile(planPath)).toString('utf-8')
 
         // Mark the SubmitPlan tool message as completed (it won't get a tool_result due to forceAbort)
         const submitPlanMsg = managed.messages.find(

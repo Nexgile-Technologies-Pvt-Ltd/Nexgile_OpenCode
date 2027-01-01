@@ -79,6 +79,7 @@ function LaneCell(props: BoardColumnBoxProps & { scroll: boolean; label: string 
     <div
       ref={drop.setNodeRef}
       className={`flex min-h-16 flex-1 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'} ${props.scroll ? 'max-h-[65vh] overflow-y-auto' : ''}`}
+      data-keeps-place={props.scroll ? `column.${column.id}` : undefined}
       data-column-cards={column.id}
       data-lane-cards={lane.id}
     >

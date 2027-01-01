@@ -783,6 +783,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const { page, link } = paginate(list, url)
       return json({ total_count: list.length, installations: page }, 200, link ? { link } : {})
     }
+    if (method === 'GET' && path === '/user/memberships/orgs') {
+      if (actor.kind !== 'user') return forbidden()
+      const list = state.memberships(actor.user.login).map(({ account, role }) => ({
+        url: `${b.api}/orgs/${account.login}/memberships/${actor.user.login}`, state: 'active', role, organization_url: `${b.api}/orgs/${account.login}`,
+        organization: { login: account.login, id: account.id, url: `${b.api}/orgs/${account.login}` }, user: loginJson(state, actor.user.login, b),
+      }))
+      const { page, link } = paginate(url.searchParams.get('state') === 'pending' ? [] : list, url)
+      return json(page, 200, link ? { link } : {})
+    }
     // CTL-5: "The authenticated user has explicit permission to access repositories they own, repositories where they are a collaborator, and repositories that they can access through an organization membership."
     if (method === 'GET' && seg[0] === 'user' && seg[1] === 'installations' && seg[3] === 'repositories' && seg.length === 4) {
       if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')

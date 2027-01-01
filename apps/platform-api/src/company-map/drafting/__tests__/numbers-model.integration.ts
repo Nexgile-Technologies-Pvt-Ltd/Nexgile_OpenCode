@@ -142,6 +142,42 @@ describe('what nobody has written down', () => {
     expect(byTitle(next, 'Customers for 100 orders')).toMatchObject({ state: 'proposed', where: 'state != "cancelled"' })
   }, 110_000)
 
+  const withOrders = async () => [...(await w.w.t.admin`select entry_id as id from company_map_entries where org_id = ${w.A} and kind = 'number' and state <> 'removed' and entry_id like '%for-100-orders%' order by 1`)].map(({ id }) => id as string)
+  const BUYERS: Said = { ...SELLERS, name: 'buyers', title: 'Buyers for 100 orders', where: 'state != "cancelled"' }
+  /** As if this run had written another number before somebody answered: the same as "Buyers for 100 orders", under this name. */
+  const wroteBefore = async (run: CompanyMapDraftRun, of: string, id: string, title: string): Promise<void> => {
+    const sql = w.w.t.admin
+    await sql`insert into company_map_entries select (jsonb_populate_record(e, ${{ entry_id: id, title }}::jsonb)).* from company_map_entries e where e.org_id = ${w.A} and e.entry_id = 'buyers-for-100-orders'`
+    await sql`update company_map_entries set content = (replace(content::text, 'Buyers for 100 orders', ${title})::jsonb || ${{ id }}::jsonb)::json, about = replace(about::text, 'Buyers for 100 orders', ${title})::json where org_id = ${w.A} and entry_id = ${id}`
+    await sql`insert into company_draft_entries select (jsonb_populate_record(d, ${{ entry_id: id }}::jsonb)).* from company_draft_entries d where d.run_id = ${run.id} and d.entry_id = 'buyers-for-100-orders'`
+    await sql`update company_draft_work set data = jsonb_set(data, '{made}', data -> 'made' || ${{ [of]: { id, as: 'before the answer' } }}::jsonb) where run_id = ${run.id} and part = 'numbers'`
+  }
+  const leaveOut = (run: CompanyMapDraftRun) => goOn(run, run.questions.find(({ asks }) => asks === 'limit')!.id, 'out')
+
+  test('the answer makes two of them one: only one of their two drafts stays, and the other one can be brought back', async () => {
+    w.model.says = model(() => [SELLERS, BUYERS])
+    const run = await drafted()
+    expect(await withOrders()).toEqual(['buyers-for-100-orders'])
+    await wroteBefore(run, 'erp model sellers sellers', 'customers-for-100-orders', 'Customers for 100 orders')
+    expect(await withOrders()).toEqual(['buyers-for-100-orders', 'customers-for-100-orders'])
+    const after = await leaveOut(run)
+    expect(await withOrders()).toEqual(['customers-for-100-orders'])
+    expect(after.groups.flatMap(({ entries }) => entries).filter(({ id }) => id.endsWith('-for-100-orders'))).toMatchObject([{ id: 'customers-for-100-orders', state: 'draft' }])
+    expect(after.numbers.filter(({ title }) => title.endsWith('for 100 orders'))).toMatchObject([{ state: 'proposed', entry: { id: 'customers-for-100-orders' } }])
+    const rows = await w.w.t.admin`select state, about -> 'removed' -> 'by' as by, (select count(*)::int from audit_events a where a.action = 'company_map.entry_taken_out' and a.details::text like '%buyers-for-100-orders%') as told from company_map_entries where org_id = ${w.A} and entry_id = 'buyers-for-100-orders'`
+    expect([...rows]).toEqual([{ state: 'removed', by: { kind: 'program', name: 'agent' }, told: 1 }])
+  }, 110_000)
+
+  test('one that the model read before under the same name goes too, and what a person has looked after stays', async () => {
+    w.model.says = model(() => [SELLERS, { ...BUYERS, over: 'delivery', formula: 'count()', where: '', day: 'delivered_on' }])
+    const run = await drafted()
+    await wroteBefore(run, 'erp model older older', 'older-customers-for-100-orders', 'Customers for 100 orders')
+    await wroteBefore(run, 'erp model oldest oldest', 'oldest-customers-for-100-orders', 'Customers for 100 orders')
+    await w.w.t.admin`update company_map_entries set about = (about::jsonb || ${{ writers: [w.P.editor.userId] }}::jsonb)::json where entry_id = 'oldest-customers-for-100-orders'`
+    await leaveOut(run)
+    expect(await withOrders()).toEqual(['buyers-for-100-orders', 'customers-for-100-orders', 'oldest-customers-for-100-orders'])
+  }, 110_000)
+
   test('the share of cancelled orders stays one of all orders, also when a person says that they do not count in the orders', async () => {
     w.model.says = model(() => [
       { name: 'orders', title: 'Orders', over: 'sales_order', formula: 'count()', day: 'ordered_on', unit: 'orders' },

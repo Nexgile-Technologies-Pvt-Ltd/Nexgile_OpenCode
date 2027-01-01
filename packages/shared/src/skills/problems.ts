@@ -9,7 +9,7 @@
  * `.nexgile/skills` (trusted folders only, NAM-06). After them the copies of the organisation's repositories (SKL-06).
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
@@ -19,6 +19,7 @@ import { listOrgSkillFolders } from './org-skills.ts';
 import { globalSkillsDirs, isSkillForbiddenByPolicy, loadOrgSkills, projectSkillsDirs, withModeSkillsDirs } from './storage.ts';
 import type { SkillSource } from './types.ts';
 import type { SkillProblem } from './settings-view.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export type { SkillProblem, SkillProblemReason } from './settings-view.ts';
 
@@ -75,7 +76,7 @@ function folderProblem(folder: string, name: string, source: SkillSource): Skill
   const base = { name, folder, file, source, severity: 'error' } as const;
   try {
     if (statSync(file).isDirectory()) return { ...base, reason: 'isFolder' };
-    const problem = checkSkillFileContent(readFileSync(file, 'utf-8'));
+    const problem = checkSkillFileContent(readProjectText(file));
     return problem ? { ...base, ...problem } : null;
   } catch (error) {
     return { ...base, reason: 'unreadable', details: { message: error instanceof Error ? error.message : String(error) } };

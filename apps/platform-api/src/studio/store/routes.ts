@@ -27,7 +27,7 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 const callerOf = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: memberAllows(orgScope(ctx).standing, 'studio.store.approve') })
 
 export function studioStoreHandlers(deps: AppDeps): Handlers<typeof STUDIO_STORE_ROUTES> {
-  const env = studioEnv(deps)
+  const env = { ...studioEnv(deps), notifier: deps.notifier }
   const besideOf = (ctx: RequestContext): Beside => {
     const who = { orgId: orgScope(ctx).orgId, userId: callerOf(ctx).userId }
     return { industries: deps.flags.isEnabled('studio.gaps.lib', who), given: givenIsOn(deps, who) }

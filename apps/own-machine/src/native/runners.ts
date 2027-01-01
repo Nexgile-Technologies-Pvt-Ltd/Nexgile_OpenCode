@@ -11,7 +11,7 @@ import { MACHINE_PLATFORM_URL } from '../../../platform-api/src/modules/own-mach
 import { BOOTSTRAP_FILE_NAME, CONTAINER_PREFIX, containerName, volumeName } from '../../../platform-api/src/modules/runners/providers/docker.ts'
 import type { ManagedRunner, RunnerProvider, RunnerSpec, RunnerStatus } from '../../../platform-api/src/modules/runners/provider.ts'
 import { gatewayEnv } from '../../../../infra/runner/security/docker-egress.ts'
-import { OWN_SYSTEM_ENV } from '@nexgile/shared/sandbox/own-system'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV, OWN_SYSTEM_ENV } from '@nexgile/shared/sandbox/own-system'
 import { removeFolder, removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import type { Doors } from '../doors.ts'
 import { gatewayVariables } from '../egress.ts'
@@ -125,7 +125,7 @@ export class NativeRunners implements RunnerProvider {
       ...(runner.browsers && { PLAYWRIGHT_BROWSERS_PATH: runner.browsers }),
       ...(trusted && { NODE_EXTRA_CA_CERTS: trusted, SSL_CERT_FILE: trusted, REQUESTS_CA_BUNDLE: trusted, PIP_CERT: trusted }),
       // programs on Windows ask for these in place of HOME and TMPDIR
-      ...(isWindows && { USERPROFILE: at('home'), APPDATA: at('home', 'AppData', 'Roaming'), LOCALAPPDATA: at('home', 'AppData', 'Local'), TEMP: at('tmp'), TMP: at('tmp') }),
+      ...(isWindows && { [NO_PROGRAM_OF_THE_FOLDER_ENV]: '1', USERPROFILE: at('home'), APPDATA: at('home', 'AppData', 'Roaming'), LOCALAPPDATA: at('home', 'AppData', 'Local'), TEMP: at('tmp'), TMP: at('tmp') }),
       // Windows has no sockets in folders: there the runner takes a pipe with a name of its own (`defaultSocketPath`)
       ...(!isWindows && { SHELL: '/bin/zsh', NEXGILE_GIT_CREDENTIAL_SOCKET: at('home', '.nexgile', 'git.sock') }),
     }

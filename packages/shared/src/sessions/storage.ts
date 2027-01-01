@@ -15,7 +15,6 @@
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
   readdirSync,
   rmSync,
@@ -45,6 +44,7 @@ import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl, settleSess
 import { mapWithConcurrency } from '../utils/async.ts';
 import { removeFolderNow } from '../utils/remove-folder.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // Re-export types for convenience
 export type { SessionConfig } from './types.ts';
@@ -1108,7 +1108,7 @@ export function loadPlanFromFile(
   }
 
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readProjectText(filePath);
     return parsePlanFromMarkdown(content, fileName);
   } catch {
     return null;
@@ -1124,7 +1124,7 @@ export function loadPlanFromPath(filePath: string): Plan | null {
   }
 
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readProjectText(filePath);
     const fileName = basename(filePath).replace('.md', '') || 'unknown';
     return parsePlanFromMarkdown(content, fileName);
   } catch {

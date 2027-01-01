@@ -30,6 +30,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
+import { openedPath, realPlace } from '../../utils/file-place.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, wrapperFolders, type ShellCommand } from './shell-commands.ts';
 
 /** `rules`: a set of rules of the chat asks (CTL-6, `rule-checks.ts`). */
@@ -123,6 +124,20 @@ function segments(path: string): string[] {
  * and for the settings page that lists the protected paths.
  */
 export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext = {}): string | null {
+  return reasonOf(absolutePath, ctx, path => path);
+}
+
+/**
+ * The same for a file that is about to be written: also of where its links lead. A repository can bring `tools`, a link to `.git/hooks`,
+ * and a file that is made in there is a hook.
+ */
+function protectedPlaceReason(absolutePath: string, ctx: AlwaysAskContext): string | null {
+  const place = realPlace(absolutePath);
+  return protectedPathReason(absolutePath, ctx) ?? (place === absolutePath ? null : reasonOf(place, ctx, realPlace));
+}
+
+/** `place`: how the app's own folders are written, to compare them with the path. */
+function reasonOf(absolutePath: string, ctx: AlwaysAskContext, place: (path: string) => string): string | null {
   // `.GIT/config` is the same file on most disks of Windows and macOS. Where it is another one, the question does no harm
   const parts = segments(absolutePath.toLowerCase());
   if (parts.includes('.git')) return 'git internals (.git)';
@@ -142,7 +157,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
   const name = basename(absolutePath).toLowerCase();
   if (name === '.mcp.json') return 'MCP server configuration (.mcp.json)';
 
-  const configDir = resolve(resolveConfigDir());
+  const configDir = place(resolve(resolveConfigDir()));
   if (isInside(configDir, absolutePath)) {
     const rel = segments(relative(configDir, absolutePath));
     if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
@@ -154,7 +169,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (rel[0] === 'permissions') return 'permission rules';
   }
   // A workspace's own rules and hooks (and its sources' rules)
-  const workspaceRoots = [ctx.workspaceRootPath, configDir && resolve(configDir, 'workspaces')].filter((p): p is string => !!p);
+  const workspaceRoots = [ctx.workspaceRootPath && place(resolve(ctx.workspaceRootPath)), resolve(configDir, 'workspaces')].filter((p): p is string => !!p);
   for (const root of workspaceRoots) {
     if (!isInside(root, absolutePath)) continue;
     if (name === 'permissions.json') return 'permission rules (permissions.json)';
@@ -164,7 +179,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
   }
   // A workspace's own config.json sets the default permission mode of every new chat, so an
   // agent must not change it unasked (it could raise its own future permission level).
-  if (name === 'config.json' && isWorkspaceConfigFile(absolutePath, configDir, ctx)) return 'workspace configuration (config.json)';
+  if (name === 'config.json' && isWorkspaceConfigFile(absolutePath, configDir, ctx, place)) return 'workspace configuration (config.json)';
   return null;
 }
 
@@ -182,9 +197,9 @@ function registeredWorkspaceRoots(configDir: string): string[] {
 }
 
 /** Whether `absolutePath` is the config.json at the root of a workspace (this session's, a registered one, or one under `<config>/workspaces`). */
-function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: AlwaysAskContext): boolean {
+function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: AlwaysAskContext, place: (path: string) => string): boolean {
   const dir = resolve(dirname(absolutePath));
-  const roots = [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => resolve(p));
+  const roots = [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => place(resolve(p)));
   if (roots.includes(dir)) return true;
   // <config>/workspaces/<id>/config.json or <config>/workspaces/<id>/.nexgile/config.json
   const workspacesDir = resolve(configDir, 'workspaces');
@@ -285,7 +300,7 @@ function readsItsProgram(args: readonly string[]): boolean {
 function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, folders: readonly string[], found: Array<{ path: string; reason: string }>): void {
   const check = (word: string, folder: string) => {
     const abs = shellWordToAbsolute(word, { ...ctx, workingDirectory: folder });
-    const reason = abs ? protectedPathReason(abs, ctx) : null;
+    const reason = abs ? protectedPlaceReason(abs, ctx) : null;
     if (abs && reason) found.push({ path: abs, reason });
   };
   for (const redirect of cmd.redirects) {
@@ -428,8 +443,8 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
   try {
     if (FILE_WRITE_TOOLS.has(toolName)) {
       const raw = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
-      const abs = raw ? toAbsolute(raw, ctx) : null;
-      const reason = abs ? protectedPathReason(abs, ctx) : null;
+      const abs = raw.trim() ? openedPath(raw, ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd()) : null;
+      const reason = abs ? protectedPlaceReason(abs, ctx) : null;
       if (abs && reason) {
         return { kind: 'protected_path', description: `Writes to a protected path, ${reason}: ${abs}`, targets: [abs] };
       }

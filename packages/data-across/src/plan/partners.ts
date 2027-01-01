@@ -37,6 +37,8 @@ export interface ToFind {
   parts: number
   /** The names of the tables that stand in the question as it was asked. */
   named: ReadonlySet<string>
+  /** A row without a partner in one of these is in the answer all the same, because only what was found there is taken out of it. */
+  stays?: ReadonlySet<string>
   groups: readonly Group[]
   divided: Divided
   /** Who is asked for the keys of whom. */
@@ -54,7 +56,7 @@ const NO_TIME: ReadonlySet<string> = new Set()
 type Pairs = ReadonlyArray<readonly [partner: string, many: string]>
 const turned = (pairs: Pairs): Pairs => pairs.map(([own, other]) => [other, own] as const)
 
-export function partnersOf({ named, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts, parts: known }: ToFind): Found {
+export function partnersOf({ named, stays, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts, parts: known }: ToFind): Found {
   const found: Found = { partners: [], also: [], extra: [], instead: [] }
   const [groupAt, partAt] = [new Map(groups.map((one) => [one.id, one])), new Map(parts.map((one) => [one.group.id, one]))]
   const inLast = new Map(everyTableOf(last).map((table) => [table.as, table]))
@@ -84,7 +86,7 @@ export function partnersOf({ named, groups, divided: { last, parts }, keys, rows
     const isOwn = on.finds === 'own' && thing === null
     const [of, partner, looking, sought] = isOwn ? [parent, own, other, own.tables[0]!] : [own, parent, own.tables[0]!, thing?.table ?? other]
     // a row that is there only together with its partner is gone without it
-    const kind = isOwn && own.isOptional && !own.isWith ? 'empty' : 'lost'
+    const kind = isOwn && ((own.isOptional && !own.isWith) || own.tables.some(({ as }) => stays?.has(as))) ? 'empty' : 'lost'
     const side = (group: Group, table: UsedTable): PartnerSide => {
       const asked = table.called === undefined && !thing ? (group.tables.find(({ as }) => named.has(as)) ?? table) : table
       return { connection: group.connection, object: asked.table.id, title: asked.called ?? asked.table.title }

@@ -1,7 +1,7 @@
 /** Findings, their days and their history in the database (EVA-7; migration 0601_studio_findings.sql says what each column is). Rules are in findings.ts. */
 import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import type { DayOfCases, Finding } from '@nexgile/agent-spec/improve'
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { STUDIO_FINDING_LIMITS as L, STUDIO_OPEN_FINDINGS, STUDIO_SEVERITIES, type StudioFindingEvent, type StudioFindingQuery, type StudioFindingState, type StudioAgentFinding } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { runsStudio } from '../access/store.ts'
@@ -124,12 +124,11 @@ export async function findingsOfGroups(tx: OrgTx, { projectId, runtimeId, area }
 
 // ── the list ─────────────────────────────────────────────────────────────────
 
-/** Enough to choose the ones of a page: of a question without a word to look for, nothing has to be decrypted. */
+/** Enough to choose the ones of a page that have a word: the sentence of a finding is encrypted. */
 export interface ListedFinding {
   id: string
   state: StudioFindingState
-  /** Null: nobody looks for a word. */
-  name: Uint8Array | null
+  name: Uint8Array
   /** It stands behind the one where the reader has stopped. */
   isBehind: boolean
 }
@@ -140,20 +139,19 @@ export interface ListedFinding {
 export const isBehind = (tx: OrgTx, after: string | undefined) => tx.fragment`(${after === undefined} or coalesce((
   select (array_position(array['critical', 'high', 'medium', 'low'], f.severity), a.last_at, f.id) > (array_position(array['critical', 'high', 'medium', 'low'], a.severity), f.last_at, a.id)
   from studio_findings a where a.org_id = f.org_id and a.id = ${after ?? null}::uuid), true))`
-const MOST_LISTED = 10_000
+/** So many sentences are read for one search: the findings of 50 projects with as many as a project can have. */
+export const MOST_NAMES = 100_000
 const orAll = (values: readonly string[] | undefined, all: readonly string[]) => textArray([...(values ?? all)])
 
-export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'limit' | 'timeZone'> {
+export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'limit' | 'timeZone' | 'q'> {
   /** Who asks, and the day where they are. */
   reader: string
   today: string
 }
-/** Whatever its state is, the worst first, then the newest. What was found in a branch stands with its project too (BLD-8). */
-export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal, late, q, reader, today, unitId, owner, after, ...of }: FindingsAsked): Promise<ListedFinding[]> {
+/** Whatever its state is. What was found in a branch stands with its project too (BLD-8). */
+function those(tx: OrgTx, { severity, kind, needs, mine, proposal, late, reader, today, unitId, owner, ...of }: FindingsAsked): SqlFragment {
   const [projectId, runtimeId, agent] = [of.projectId ?? null, of.runtimeId ?? null, of.agent ?? null]
-  return tx.named('studio.findings.list')<ListedFinding>`
-    with proposals as materialized (${proposalWaits(tx)})
-    select f.id, f.state, case when ${q !== undefined && q !== ''} then f.name_encrypted end as name, ${isBehind(tx, after)} as "isBehind"
+  return tx.fragment`
     from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id and p.deleted_at is null
     where f.org_id = ${tx.orgId} and f.joined_into is null and (${projectId}::uuid is null or f.project_id = ${projectId}::uuid or p.branch_of = ${projectId}::uuid) and (${runtimeId}::uuid is null or f.runtime_id = ${runtimeId}::uuid)
       and (${agent}::text is null or f.agent = ${agent}) and f.severity = any(${orAll(severity, STUDIO_SEVERITIES)}::text[]) and (${kind === undefined} or f.kind = any(${orAll(kind, [])}::text[])) and (${needs === undefined} or f.needs_encrypted is not null)
@@ -163,8 +161,25 @@ export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal,
         select case when n.owner_id is not null then 'person:' || n.owner_id when n.owner_role is not null then 'role:' || n.owner_role end from studio_registry_notes n
         where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), 'nobody'))
       and (${mine === undefined} or ${isFor(tx, reader)}) and (${late === undefined} or f.until < ${today}::date)
-      and (${proposal === undefined} or (f.project_id, f.runtime_id, f.area, f.group_id) in (select project_id, runtime_id, area, group_id from proposals))
-    order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${MOST_LISTED}`
+      and (${proposal === undefined} or (f.project_id, f.runtime_id, f.area, f.group_id) in (select project_id, runtime_id, area, group_id from proposals))`
+}
+
+/** How many of them there are in each state, and the ids of those in these states that come next: the worst first, then the newest. */
+export async function listFindings(tx: OrgTx, asked: FindingsAsked, states: readonly StudioFindingState[], limit: number): Promise<{ counts: Partial<Record<StudioFindingState, number>>; next: string[] }> {
+  const [row] = await tx.named('studio.findings.list')<{ counts: Partial<Record<StudioFindingState, number>> | null; next: string[] }>`
+    with proposals as materialized (${proposalWaits(tx)}), those as materialized (select f.org_id, f.id, f.state, f.severity, f.last_at ${those(tx, asked)})
+    select (select jsonb_object_agg(s.state, s.n) from (select state, count(*)::int as n from those group by state) s) as counts,
+      to_jsonb(array(select f.id from those f where f.state = any(${textArray([...states])}::text[]) and ${isBehind(tx, asked.after)}
+        order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${limit})) as next`
+  return { counts: row!.counts ?? {}, next: row!.next }
+}
+
+/** All of them with their sentences, in the same order, for a word that somebody looks for. */
+export function namedFindings(tx: OrgTx, asked: FindingsAsked): Promise<ListedFinding[]> {
+  return tx.named('studio.findings.named')<ListedFinding>`
+    with proposals as materialized (${proposalWaits(tx)})
+    select f.id, f.state, f.name_encrypted as name, ${isBehind(tx, asked.after)} as "isBehind" ${those(tx, asked)}
+    order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${MOST_NAMES}`
 }
 
 /** In the order of `ids`. */

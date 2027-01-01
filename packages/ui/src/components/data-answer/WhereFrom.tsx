@@ -59,10 +59,10 @@ export function WhereFrom({ card: { from = [], missing = [], notCounted = [], sa
       </div>
       {from.length > 0 && (
         <ul role="list" className="!m-0 grid min-w-0 list-none grid-cols-1 gap-x-6 gap-y-1 p-0 text-label @sm:grid-cols-[fit-content(45%)_minmax(0,1fr)]">
-          {from.map((one) => (
-            <li key={`${one.source} ${one.about}`} className="grid min-w-0 grid-cols-subgrid !ps-0 @sm:col-span-2" data-source-of-answer={one.source}>
-              <span className="min-w-0 wrap-anywhere"><bdi>{one.source}</bdi>, <time dateTime={one.at}>{timeOfDay(one.at, language, t)}</time></span>
-              <span className="min-w-0 text-secondary wrap-anywhere">{say(fromWords(one, language), behindWords(one, language))}</span>
+          {[...Map.groupBy(from, (one) => JSON.stringify([one.source, timeOfDay(one.at, language, t)]))].map(([key, all]) => (
+            <li key={key} className="grid min-w-0 grid-cols-subgrid !ps-0 @sm:col-span-2" data-source-of-answer={all[0]!.source}>
+              <span className="min-w-0 wrap-anywhere"><bdi>{all[0]!.source}</bdi>, <time dateTime={all[0]!.at}>{timeOfDay(all[0]!.at, language, t)}</time></span>
+              <span className="flex min-w-0 flex-col gap-0.5 text-secondary">{all.map((one) => <span key={one.about} className="min-w-0 wrap-anywhere">{say(fromWords(one, language), behindWords(one, language))}</span>)}</span>
             </li>
           ))}
         </ul>

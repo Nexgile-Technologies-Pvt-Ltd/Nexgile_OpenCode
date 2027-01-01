@@ -11,6 +11,7 @@ import { STUDIO_SKILL_LIMITS as L, STUDIO_TEXT_LIMITS, type StudioSkillRef, type
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { StudioEnv } from '../projects/service.ts'
+import { type TellEnv, tellKeptWaits } from '../second-person.ts'
 import type { Writer } from '../texts/service.ts'
 import * as texts from '../texts/store.ts'
 import type { UnitId } from '../units/store.ts'
@@ -33,6 +34,10 @@ export interface Given {
   source: StudioSkillSource
   /** Null: from a hand or a zip. */
   came: Came | null
+}
+/** Whoever brings in several with one step says so, and tells of all of them together (`tellKeptWaits`). */
+interface Told {
+  tellsLater?: boolean
 }
 
 export const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
@@ -81,7 +86,7 @@ export async function followThem(env: StudioEnv, tx: OrgTx, skills: ReadonlyArra
   }
 }
 
-export interface NewSkill extends Given {
+export interface NewSkill extends Given, Told {
   title: string
   note: string
   unitId: UnitId
@@ -92,7 +97,7 @@ export interface NewSkill extends Given {
   name: string | null
 }
 /** `taken`: the names of the library, which the caller holds. */
-export async function insertNew(env: StudioEnv, tx: OrgTx, by: Writer, taken: Set<string>, { title, note, unitId, owner, named, ...given }: NewSkill): Promise<{ id: string; name: string }> {
+export async function insertNew(env: StudioEnv & TellEnv, tx: OrgTx, by: Writer, taken: Set<string>, { title, note, unitId, owner, named, tellsLater = false, ...given }: NewSkill): Promise<{ id: string; name: string }> {
   if (taken.size >= L.skills) throw new ApiError('limit_reached', `An organisation can have at most ${L.skills} skills. Delete one that nobody needs.`, { details: { limit: 'studio_texts', max: L.skills } })
   const name = given.name ?? idFrom(title, 'skill', taken)
   const folder = await named(name)
@@ -101,10 +106,11 @@ export async function insertNew(env: StudioEnv, tx: OrgTx, by: Writer, taken: Se
   await texts.insertText(tx, { id, name, unitId, owner }, { ...folder, title, version: 1, state: 'waits', source: given.source, from: given.came && { sum: given.came.sum, upstream: null }, note, userId: by.userId, at: new Date(env.now()) })
   await record(env, tx, by, 'studio.text.written', id, writtenDetails(1, folder, given))
   taken.add(name)
+  if (!tellsLater) await tellKeptWaits(env, tx, by.userId, 'skill', [id])
   return { id, name }
 }
 
-export interface NextVersion extends Given {
+export interface NextVersion extends Given, Told {
   title: string
   note: string
   /** The version that was changed. What is not from a repository stands where that one does. */
@@ -113,7 +119,7 @@ export interface NextVersion extends Given {
   upstream?: ReadonlyArray<{ path: string; content: string | null }> | null
 }
 /** `held`: the caller holds it, and has seen that its newest version is the one that the person saw. */
-export async function insertNext(env: StudioEnv, tx: OrgTx, by: Writer, id: string, held: Pick<texts.HeldText, 'name' | 'newest'>, folder: Incoming, { title, note, from, upstream = null, ...given }: NextVersion): Promise<number> {
+export async function insertNext(env: StudioEnv & TellEnv, tx: OrgTx, by: Writer, id: string, held: Pick<texts.HeldText, 'name' | 'newest'>, folder: Incoming, { title, note, from, upstream = null, tellsLater = false, ...given }: NextVersion): Promise<number> {
   if (held.newest >= STUDIO_TEXT_LIMITS.versionNumber) throw new ApiError('limit_reached', 'This skill was changed too often. Make a new one.', { details: { limit: 'studio_text_versions', max: STUDIO_TEXT_LIMITS.versionNumber } })
   if (folder.files.length > 0) await texts.namesInUse(tx)
   await requireRoom(tx, folder, await db.sumsAt(tx, id, held.newest))
@@ -122,5 +128,6 @@ export async function insertNext(env: StudioEnv, tx: OrgTx, by: Writer, id: stri
   await record(env, tx, by, 'studio.text.written', id, writtenDetails(version, folder, given))
   // a newer version was compared with the one before
   if (!given.came) await lookSoon(tx, id, new Date(env.now()))
+  if (!tellsLater) await tellKeptWaits(env, tx, by.userId, 'skill', [id])
   return version
 }

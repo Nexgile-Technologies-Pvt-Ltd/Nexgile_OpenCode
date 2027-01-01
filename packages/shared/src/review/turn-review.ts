@@ -21,6 +21,7 @@ import { missingCharacters, readTextBytes, UTF8, writeTextBytes, type TextForm }
 import { readFileBaseline, toolCallIdToFileName, type FileBaseline } from './file-baselines.ts'
 import { acceptHunk, computeHunks, hunkStats, revertHunk, type ReviewHunk } from './line-diff.ts'
 import { seenReview, type SeenReview } from './seen.ts'
+import { mustNotLeadOut, readProjectFile } from '../agent/core/project-files.ts'
 
 export type ReviewFileStatus = 'added' | 'modified' | 'deleted' | 'unchanged'
 
@@ -102,6 +103,7 @@ async function readReviewState(path: string): Promise<ReviewStateFile> {
 }
 
 async function writeReviewState(path: string, state: ReviewStateFile): Promise<void> {
+  mustNotLeadOut(path)
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, JSON.stringify(state), 'utf-8')
 }
@@ -118,7 +120,7 @@ export interface CurrentFile {
 /** A file as it is on disk now, in the character set it is in. */
 export async function readCurrent(filePath: string): Promise<CurrentFile> {
   try {
-    const read = readTextBytes(await readFile(filePath))
+    const read = readTextBytes(await readProjectFile(filePath))
     if (!read) return { exists: true, content: '', unreadable: 'binary' }
     return {
       exists: true,
@@ -229,6 +231,7 @@ function formAfter(file: ReviewFile, content: string): TextForm {
 }
 
 async function restoreFile(file: ReviewFile, content: string, existed: boolean, form: TextForm = UTF8): Promise<void> {
+  mustNotLeadOut(file.filePath)
   if (!existed) {
     await unlink(file.filePath).catch((error: NodeJS.ErrnoException) => {
       if (error?.code !== 'ENOENT') throw error

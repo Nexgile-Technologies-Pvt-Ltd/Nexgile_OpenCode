@@ -1,7 +1,8 @@
 /** ACR-5: what a try as somebody says. */
 import { expect, test } from 'bun:test'
 import type { DataRowsTry } from '@nexgile/platform-client'
-import { doesNotAnswer, inOrder, linesOf, openAndClosed, type Tried } from '../try-rows'
+import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
+import { doesNotAnswer, inOrder, linesOf, openAndClosed, uncounted, type Tried } from '../try-rows'
 
 const tried = (name: string, found: DataRowsTry | null): Tried => ({ connection: { id: name, name, rows: { by: 'column', tables: [] } }, found })
 const found = (over: Partial<DataRowsTry>): DataRowsTry => ({ state: 'counted', message: null, tables: [], more: 0, ...over }) as DataRowsTry
@@ -16,6 +17,11 @@ test('one line for each table with what holds there, and one for a database with
   expect((['same', 'may_not', 'not_ready', 'own_account'] as const).map((state) => linesOf(tried('CRM', found({ state })))[0]).map((one) => [one!.holds.is, one!.rows])).toEqual([['same', null], ['may_not', 0], ['not_ready', null], ['own_account', null]])
   expect(linesOf(tried('CRM', null))).toMatchObject([{ table: null, rows: null, holds: { is: 'not_tried' } }])
   expect(new Set([...linesOf(tried('A', found({ tables: [table('b.c')] }))), ...linesOf(tried('A', found({ tables: [table('c', { schema: 'erp.b' })] })))].map(({ key }) => key)).size).toBe(2)
+})
+test('a database that gives everybody the same rows gives this person all of them, never "none"', () => {
+  const said = ({ state }: { state: DataRowsTry['state'] }) => en[uncounted(linesOf(tried('Warehouse', found({ state })))[0]!.holds)]
+  expect((['same', 'not_ready', 'own_account'] as const).map((state) => said({ state }))).toEqual(['all', 'not counted', 'not counted'])
+  expect(en[uncounted(linesOf(tried('Warehouse', null))[0]!.holds)]).toBe('not counted')
 })
 test('a question over one that is open and one that is closed is refused; what could not be tried is neither', () => {
   const all = [tried('ERP', found({ tables: [table('invoices')] })), tried('Support', found({ state: 'may_not' })), tried('Plans', found({ tables: [table('a'), table('b', { rows: null })] })), tried('Away', found({ state: 'not_ready' })), tried('Lost', null), tried('Free', found({ state: 'same' }))]

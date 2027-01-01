@@ -159,12 +159,15 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
 /** "Names of people and Phone numbers": what a step hides. */
 export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
   if (text === 'outside') return say.t('studio.changes.value.somebodyOutside')
   if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
-  return text.startsWith('person:') ? text.slice(7) : text
+  if (!text.startsWith('person:')) return text
+  // nobody reads the id of a person
+  return UUID.test(text.slice(7)) ? say.t('studio.changes.value.person') : text.slice(7)
 }
 /** One person outside the company: the address, with the name for the greeting. */
 export const outsidePerson: Phrase = (value, say) => {

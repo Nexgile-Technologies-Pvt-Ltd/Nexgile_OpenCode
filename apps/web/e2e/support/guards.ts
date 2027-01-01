@@ -418,11 +418,15 @@ export class RequestGuard {
     return this.outside.filter(url => !this.isAllowed(url))
   }
 
+  /** Throws naming every request that saves the signs around a name: also for the page of another person of the test, which may go where it likes. */
+  checkSigns(): void {
+    if (this.unseen.length === 0) return
+    throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
+  }
+
   /** Throws naming every request outside the allowed origins, and every one that saves the signs around a name. */
   check(): void {
-    if (this.unseen.length > 0) {
-      throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
-    }
+    this.checkSigns()
     const refused = [...new Set(this.refused())]
     if (refused.length === 0) return
     const origins = [...new Set(refused.map(url => { try { return originOf(url) } catch { return url } }))]

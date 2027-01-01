@@ -7,6 +7,7 @@
  * The platform compares after each new version, after a push and after a repository was connected or disconnected; the
  * last result stays while a new one is made. **Compare again** is for everyone who reads the project.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useId, useState, type ReactNode } from 'react'
@@ -32,8 +33,8 @@ const LINK = 'font-medium text-accent underline underline-offset-4'
 export function OpenList<T>({ name, title, note, total, items, open: opened = false, row }: { name: string; title: string; note?: string; total: number; items: readonly T[]; open?: boolean; row(item: T): ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(opened)
-  const [all, setAll] = useState(false)
+  const [open, setOpen] = useKeptOpen(`database.${name}`, opened)
+  const [all, setAll] = useKeptOpen(`database-all.${name}`)
   if (total === 0) return null
   const shown = all ? items : items.slice(0, LIST_FIRST)
   const Chevron = open ? ChevronDown : ChevronRight

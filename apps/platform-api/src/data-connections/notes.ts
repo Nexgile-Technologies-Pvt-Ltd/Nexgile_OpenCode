@@ -124,10 +124,14 @@ export interface KeptNote extends DataNoteParts {
   at: Date
   /** CMP-6: it stands in the company map, as this entry (`word/active-customer`), for which `person` is responsible. */
   entry?: string
+  /** What a word of the map stands for (`thing customer`): "customer" and "Kunde" say the same. */
+  stands?: string
   /** The notes that it is given for, by their ids. */
   of?: string[]
   /** Somebody wrote something else about the same, and its text says so. */
   isDisputed?: true
+  /** Of the company map: one source of each of these lists has to answer, by their keys there. */
+  needs?: readonly (readonly string[])[]
   /** CMP-8: it was approved and gives no answer now. This is why, and its text says it too. */
   stopped?: string
 }

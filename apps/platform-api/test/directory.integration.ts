@@ -393,6 +393,34 @@ describe('somebody who joins the company', () => {
     expect((await settingsOf(c)).people).toEqual({ member: 2, waiting: 1, off: 1, removed: 0 })
   })
 
+  test('an account that somebody opened elsewhere with an address of ours, which nobody proved, never comes in by the word of the directory', async () => {
+    const c = await company()
+    const stranger = await app.signIn(`boss@${c.domain}`)
+    await w.t.admin`update users set email_verified = false where id = ${stranger.userId}`
+    await w.t.admin`update user_identities set provider = 'nexgile' where user_id = ${stranger.userId}`
+    const id = await person(c, 'boss')
+    expect(await roleOf(c, stranger.userId)).toBeNull()
+    for (const change of [off, on]) expect((await scim(c, 'PATCH', `/Users/${id}`, change)).status).toBe(200)
+    expect(await roleOf(c, stranger.userId)).toBeNull()
+
+    const boss = (await ssoSignIn(`boss@${c.domain}`))!
+    expect(boss.userId).not.toBe(stranger.userId)
+    expect([await roleOf(c, boss.userId), await roleOf(c, stranger.userId)]).toEqual([['viewer', null], null])
+  })
+
+  test('a guest of another company whose provider gives them an address of ours gets neither the place nor the role of that person', async () => {
+    const c = await company({ groupRoles: [{ group: 'admins', role: 'admin' }] })
+    const guest = await app.signIn(uniqueEmail('guest', 'partner.test'))
+    await addMember(w, c.org.id, guest, 'viewer')
+    await w.t.admin`update users set primary_email = ${`chief@${c.domain}`}, email_verified = false where id = ${guest.userId}`
+    const id = await person(c, 'chief')
+    expect((await scim(c, 'POST', '/Groups', { displayName: 'admins', externalId: `g-${c.org.slug}`, members: [{ value: id }] })).status).toBe(201)
+    expect(await roleOf(c, guest.userId)).toEqual(['viewer', null])
+    const chief = (await ssoSignIn(`chief@${c.domain}`))!
+    expect(chief.userId).not.toBe(guest.userId)
+    expect([await roleOf(c, chief.userId), await roleOf(c, guest.userId)]).toEqual([['admin', 'admins'], ['viewer', null]])
+  })
+
   test('whom an administrator removed stays out until the directory switches them off and on again', async () => {
     const c = await company({ jitEnabled: true })
     const kim = (await ssoSignIn(`kim@${c.domain}`))!

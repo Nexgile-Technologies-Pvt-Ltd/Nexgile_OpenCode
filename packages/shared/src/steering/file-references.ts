@@ -34,6 +34,7 @@ import { homedir } from 'os';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference';
 import { placeOutsideProject } from '../config/project-boundary.ts';
+import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';
 import { readInside } from '../utils/read-inside.ts';
 import type { SteeringFileReference } from './types.ts';
 
@@ -107,7 +108,7 @@ function isExcluded(path: string, projectRoot: string, isIgnored?: (rel: string)
 export function findSteeringReferences(content: string, projectRoot: string, options: Pick<ExpandSteeringOptions, 'isIgnored' | 'anywhere'> = {}): SteeringReference[] {
   const refs: SteeringReference[] = [];
   const root = resolve(projectRoot);
-  const isOutside = options.anywhere ? () => false : placeOutsideProject(root);
+  const isOutside = options.anywhere ? isClosedInCloud : placeOutsideProject(root);
   for (const match of content.matchAll(STEERING_REFERENCE_PATTERN)) {
     const { ref } = locate(match[1] as 'file' | 'folder', match[2]!.trim(), root);
     const left = !ref.found ? {} : isOutside(ref.path) ? { outside: true } : isExcluded(ref.path, root, options.isIgnored) ? { ignored: true } : {};
@@ -266,7 +267,7 @@ export function expandSteeringReferences(content: string, options: ExpandSteerin
   const budget = new Budget(limits.maxTotalBytes);
   const references: SteeringReference[] = [];
   const projectRoot = resolve(options.projectRoot);
-  const isOutside = options.anywhere ? () => false : placeOutsideProject(projectRoot);
+  const isOutside = options.anywhere ? isClosedInCloud : placeOutsideProject(projectRoot);
 
   const expanded = content.replace(STEERING_REFERENCE_PATTERN, (_whole, kind: 'file' | 'folder', rawTarget: string) => {
     const { ref, inRepository } = locate(kind, rawTarget.trim(), projectRoot);

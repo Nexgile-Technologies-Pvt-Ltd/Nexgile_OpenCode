@@ -154,7 +154,7 @@ async function askFor(env: DataEnv, reader: Reader, { list, source }: OpenList, 
   signal.throwIfAborted()
   if (question.reason !== null && AGAIN_SMALLER.has(question.reason)) return null
   const said = question.message ?? 'The question was asked, and its answer was lost on the way.'
-  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, source, said })
+  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, source, said }, { connectionId: list.connectionId, reason: question.reason })
 }
 
 const ZONED = /with time zone|^timestamptz|_(?:tz|ltz)\b|^datetimeoffset/i

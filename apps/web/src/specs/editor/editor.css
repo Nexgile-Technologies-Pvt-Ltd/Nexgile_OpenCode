@@ -1189,7 +1189,8 @@
  * text. Kept on the line's baseline and out of the selection; the words of "No test" are muted, not red: a criterion
  * without a test is a gap to see, not an error.
  */
-.spec-editor .spec-criterion-tests {
+.spec-editor .spec-criterion-tests,
+.spec-editor [data-criterion-room] li.spec-numbered > p:first-of-type::after {
   display: inline-block;
   margin-left: 0.375rem;
   border-radius: 0.25rem;
@@ -1202,6 +1203,11 @@
   white-space: nowrap;
   user-select: none;
   vertical-align: baseline;
+}
+/* #2500: the room of a count that is on its way, so the lines stand where they will stand with it. */
+.spec-editor [data-criterion-room] li.spec-numbered > p:first-of-type::after {
+  content: var(--criterion-room);
+  visibility: hidden;
 }
 .spec-editor a.spec-criterion-tests:hover,
 .spec-editor a.spec-criterion-tests:focus-visible { text-decoration: underline; }

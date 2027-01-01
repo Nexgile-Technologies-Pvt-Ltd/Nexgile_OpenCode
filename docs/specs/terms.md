@@ -116,6 +116,18 @@ reader of the report gets only what is about an entry that they may see.
 | The agent, and both together (`deepseek-flash`, thinking as the product has it) | 15 of 15 in each of three runs | 0 | 1 January 2027 |
 | Both together, the same model without thinking | 14 or 15 of 15 in seven of eight runs, 9 in one | 0 to 4 | 1 January 2027 |
 
+### In the brief of a work item
+
+An agent that builds a work item reads the brief of the item, and not the map. So while the map is on, the brief says right behind its criteria what its words mean: those of the item, and those of the documents of its
+specification. "An active customer" in a criterion comes with the 90 days of the map, and nobody has to guess a period or to be asked for one. The project's own terms stand there too, and go first. Where a criterion
+says something else than the map, the agent is asked to name both and not to settle it.
+
+- A brief goes into a workspace that several people can open, and from there into code. So it has what every colleague may see of the map, whoever asked for the work, as `glossary.md` has: nothing that rests on a source
+  which is open for some people alone, and no line that names a source.
+- No value of a number is in it. Code and tests cannot show that a number is reached, so the agent leaves that to people: they see it under **What was measured**, and can
+  [watch the number](../cloud/company-map-watched-numbers.md) on its page.
+- Another AI tool gets these words with `get_work_item` when its sign-in has `company_map:read` and no administrator keeps other tools out of the map.
+
 ### Beside the company map
 
 While the map is on, **Project settings > Terms** has a column **In the map**:

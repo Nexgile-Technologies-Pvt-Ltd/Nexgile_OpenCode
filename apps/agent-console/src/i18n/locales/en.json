@@ -168,6 +168,7 @@
   "a2a.way.no": "Not used",
   "a2a.way.reads": "Only reads",
   "a2a.what": "Agents that ours may ask, and ours that others may ask, over the open protocol A2A. What comes from outside is a text: it never changes a right, a limit or an approval here.",
+  "access.addressTaken": "Somebody else signs in with this address since {{at}}, and {{name}} was not here since then. So this account gets no emails. If {{name}} has left, an administrator says it here with “Has left”.",
   "access.day": "On this day",
   "access.find": "Find",
   "access.find.email": "Email address of the person",

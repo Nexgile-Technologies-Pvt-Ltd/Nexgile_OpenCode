@@ -1,4 +1,5 @@
 /** The pieces of the page of a program whose source is lost (DBR-10): the agent's session, what is still to be looked at, a screen, the questions. */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LIST as LIST } from '../components/specs-styles'
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -125,7 +126,7 @@ export function WantedPanel({ program, busy, onDo, onAside, onWish, onNote, onBa
   onBack(note: ProgramNote): void
 }) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('lost-wanted')
   const names = new Map(program.screens.map((s) => [s.id, s.name]))
   const wishes = program.notes.filter((n) => n.kind === 'wish')
   const open = wishes.filter((n) => n.doneAt === null)

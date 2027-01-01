@@ -198,6 +198,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   toolbar: 'shared',
   toolNames: 'shared',
   transport: 'shared',
+  // Only apps/electron/src/main/open-outside.ts uses it.
+  openOutside: 'desktop',
   // Only apps/electron/src/main/tray-menu.ts uses it.
   tray: 'desktop',
   turnCard: 'shared',

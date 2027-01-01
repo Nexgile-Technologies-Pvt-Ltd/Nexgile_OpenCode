@@ -163,7 +163,7 @@ If sending is turned off for a while (an operator's switch), a message says so a
 
 ## Building a project
 
-The agent's commands and your terminal have the same programs. Ready to use are Node.js 22 with `npm`, `npx`, `yarn` and
+The agent's commands and your terminal have the same programs. Ready to use are Node.js 24 with `npm`, `npx`, `yarn` and
 `pnpm`, Bun, Python 3.12 with `pip` and `uv`, a C and C++ compiler with `make`, Git and `gh`. Nothing else needs an
 administrator: what you or the agent install goes into the workspace's home folder and is there again after a stop.
 Of the home folder, only the folders of such tools can be written (`~/.local`, `~/.cache`, `~/.m2`, `~/.cargo`, `~/.dotnet`
@@ -172,6 +172,9 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
 - **Python**: `pip install` works in a virtual environment and outside one, where it writes to `~/.local`. An old project
   that asks for `distutils` needs `pip install setuptools`, since Python 3.12 no longer has it. For another version of
   Python, `uv python install 3.11` puts it in the workspace, and `uv venv --python 3.11` uses it.
+- **Node.js** is version 24 since January 2027. Before, it was 22, which gets no repairs after April 2027. A package with a part in C or C++
+  that was built before the change says "was compiled against a different Node.js version": delete `node_modules` and install the packages again. A project that
+  needs another version names it, and the agent installs it into the home folder.
 - **Java, .NET, Go, Rust, PHP, Ruby**: ask the agent to install the version your project needs. An owner or admin first
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
   next starts. Two threads may build with Gradle at the same time: the second build gets a folder of its own beside

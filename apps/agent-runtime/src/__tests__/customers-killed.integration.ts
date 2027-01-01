@@ -12,7 +12,7 @@ import { DEV_SALESFORCE } from '../../../../infra/dev/fake-apps/salesforce.ts'
 import { CUSTOMER_FILES, SYSTEM_NAMES, type SystemName } from './customer-files.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 const KILLS = Number(process.env.KILLS ?? 52)
 /** So many for each system. */
@@ -59,7 +59,7 @@ function thereAre(name: SystemName, title: string): { tickets: number; notes: nu
 
 test(`two programs are killed ${KILLS} times while they open tickets in six systems and write notes on them: each is there once, and each run is done`, async () => {
   const orders = SYSTEM_NAMES.flatMap((name) => Array.from({ length: ORDERS }, (_, at) => ({ name, title: `${name} ${String(at).padStart(2, '0')}`, customer: customerOf[name](at) })))
-  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ name, title, customer }) => (await Bun.sleep(Math.random() * KILLS * 600), programs.order(name, { title, customer })))))
+  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ name, title, customer }) => (await programs.amongTheFalls(KILLS), programs.order(name, { title, customer })))))
   const wanted = Object.fromEntries(orders.map(({ title }) => [title, 'done']))
   const states = await programs.whenOver(orders.map(({ title }) => title))
   const unknown = await programs.unknown()

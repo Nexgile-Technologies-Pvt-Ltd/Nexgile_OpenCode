@@ -228,7 +228,7 @@ describeHost('C16: when the host cannot run', () => {
 
   it('the host started under Bun (the image\'s node shim) is refused', async () => {
     const t = setup({ nodePath: process.execPath })
-    await expect(t.client.ready()).rejects.toThrow(/is Bun, and the terminal needs Node\.js 22\./)
+    await expect(t.client.ready()).rejects.toThrow(/is Bun, and the terminal needs Node\.js 22 or later\./)
   })
 
   // Hosts that exit at once and whose stdout another process still holds: Node and Bun can report a host's exit before

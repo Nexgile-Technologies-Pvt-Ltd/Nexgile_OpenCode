@@ -13,6 +13,7 @@ import type { SkillProposalSummary } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
 import { SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
+import { useMoreAgain } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
@@ -128,6 +129,7 @@ function Before({ orgId, projectId, client, at, now, proposals, onCard, canDecid
     [client, orgId, projectId, setBefore],
   )
   useEffect(() => () => void newest.current++, [])
+  useMoreAgain('proposals-before', state.status === 'ready' ? items.length : null, cursor !== null ? () => void read(cursor) : null)
   // another role has other buttons
   useOwnRoleChange(orgId, projectId, () => void (isOpen && read(null)))
   // what was decided on this page a moment ago stands above

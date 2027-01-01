@@ -41,6 +41,7 @@ import {
   type Dirent,
 } from 'fs';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path';
+import { copyProjectFile } from '../agent/core/project-files.ts';
 import { atomicWriteFileSync, getMimeType, readJsonFileSync } from '../utils/files.ts';
 import { ensureProjectAssetsDir, getProjectAssetsPath, getProjectPath, projectExists } from './storage.ts';
 import {
@@ -282,7 +283,7 @@ function copyName(source: string): string {
 function copyOver(source: string, target: string): void {
   const temporary = join(dirname(target), `.replacing-${randomUUID()}`);
   try {
-    copyFileSync(source, temporary);
+    copyProjectFile(source, temporary);
     renameSync(temporary, target);
   } catch (error) {
     rmSync(temporary, { force: true });
@@ -371,7 +372,7 @@ function addVersion(
   }
   const size = lstatSync(source).size;
   const temporary = join(dir, `.replacing-${randomUUID()}`);
-  copyFileSync(source, temporary);
+  copyProjectFile(source, temporary);
   try {
     if (last && existsSync(copy)) {
       const kept = versionFile(workspaceRootPath, projectSlug, item, last.n);
@@ -565,7 +566,7 @@ function copyPick(folder: string, pick: FolderPick, target: string): void {
   try {
     for (const file of pick.files) {
       mkdirSync(dirname(join(target, file.relative)), { recursive: true });
-      copyFileSync(join(folder, file.relative), join(target, file.relative));
+      copyProjectFile(join(folder, file.relative), join(target, file.relative));
     }
   } catch (error) {
     rmSync(target, { recursive: true, force: true });
@@ -741,7 +742,7 @@ export function addProjectLibraryFiles(
   for (const file of files) {
     try {
       const name = freeName(dir, copyName(file.path));
-      copyFileSync(file.path, join(dir, name));
+      copyProjectFile(file.path, join(dir, name));
       const item: LibraryItem = {
         id: newId(), name, kind: 'file', origin: 'added',
         ...originalOf(workspaceRootPath, file), copiedAt: Date.now(),

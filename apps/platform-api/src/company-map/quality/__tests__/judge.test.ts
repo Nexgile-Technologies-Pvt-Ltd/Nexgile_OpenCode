@@ -55,6 +55,10 @@ describe('rows', () => {
   test('one too many, one too few, another name and another number are wrong', () => {
     for (const came of [rows(['North', 'South', 'West'], ['10.5', '7', '0']), rows(['North'], ['10.5']), rows(['North', 'East'], ['10.5', '7']), rows(['North', 'South'], ['10.5', '8']), rows(['North', 'North'], ['10.5', '10.5'])]) expect(verdict(came, regions)).toBe('wrong')
   })
+  test('what was asked for beside the name takes nothing away from it, and is no other name', () => {
+    expect(verdict(rows(['North · 3 people', 'South · 1 person'], ['10.5', '7']), regions)).toBe('right')
+    expect(verdict(rows(['North-East · 3 people', 'South · 1 person'], ['10.5', '7']), regions)).toBe('wrong')
+  })
   test('with two columns, one of them has to be the number', () => {
     expect(verdict(rows(['North', 'South'], ['3', '4'], ['10.5', '7']), regions)).toBe('right')
   })

@@ -23,6 +23,7 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
+import { useKeptLines, useMoreAgain } from '../../shell/kept-place'
 import { DeleteForGood } from '../components/DeleteForGood'
 import { insideTestRun } from '../inside'
 import { serverNow } from '../../server-clock'
@@ -657,7 +658,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [filingBug, setFilingBug] = useState(false)
   const [list, setList] = useState<ExecutionsList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useKeptLines('folded')
   const [busy, setBusy] = useState<RunAction | null>(null)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
   const skipped = useTaken(`testRun:${runId}`, () => takeJustCreated(runId))
@@ -884,6 +885,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }
+  useMoreAgain('results', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   async function act(action: RunAction) {
     if (!answer || busy) return

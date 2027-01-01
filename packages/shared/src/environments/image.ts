@@ -14,7 +14,7 @@ const VERSIONS: Readonly<Record<string, RegExp>> = Object.freeze({
   'common-utils': /.*/,
   git: /.*/,
   'github-cli': /.*/,
-  node: /^(?:|none|lts|latest|22|22\.x|lts\/\*|lts\/jod)$/i,
+  node: /^(?:|none|lts|latest|24|24\.x|lts\/\*|lts\/krypton)$/i,
   python: /^(?:|none|latest|os-provided|3|3\.12)$/i,
 })
 

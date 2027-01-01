@@ -4,8 +4,9 @@
  * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
@@ -141,6 +142,28 @@ describe('a runner without a container', () => {
       await runners.delete(providerRef)
       expect<unknown>([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
     }
+  })
+
+  test('the runner calls no program of a folder that it works in, which Windows would take before the one of PATH', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect<unknown>([system, env[NO_PROGRAM_OF_THE_FOLDER_ENV]]).toEqual([system, system === 'windows' ? '1' : undefined])
+    }
+    if (!isWindows) return
+    // A repository with a git.exe of its own, which is another program: without the variable Windows takes that one
+    const repository = join(folder, 'with-a-git')
+    mkdirSync(repository)
+    copyFileSync(`${process.env.SystemRoot}\\System32\\hostname.exe`, join(repository, 'git.exe'))
+    const said = (more: Record<string, string>) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== NO_PROGRAM_OF_THE_FOLDER_ENV.toLowerCase()))
+      const asked = `const { spawnSync } = require('node:child_process'); console.log(Bun.spawnSync(['git', '--version'], { cwd: ${JSON.stringify(repository)} }).stdout + spawnSync('git', ['--version'], { cwd: ${JSON.stringify(repository)} }).stdout)`
+      return Bun.spawnSync([process.execPath, '-e', asked], { env: { ...env, ...more } }).stdout.toString()
+    }
+    expect(said({})).not.toMatch(/git version/)
+    expect(said({ [NO_PROGRAM_OF_THE_FOLDER_ENV]: '1' }).match(/git version/g)).toHaveLength(2)
   })
 
   test('the network goes through its gateway, which refuses what nobody allowed', async () => {

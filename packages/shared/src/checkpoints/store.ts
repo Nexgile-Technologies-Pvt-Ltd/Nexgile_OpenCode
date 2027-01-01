@@ -19,6 +19,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { mustNotLeadOut, readProjectFile } from '../agent/core/project-files.ts'
 
 export const CHECKPOINTS_DIR = 'checkpoints'
 export const CHECKPOINT_MANIFEST_FILE = 'manifest.json'
@@ -234,7 +235,7 @@ export function captureFileBeforeEdit(
         entry.skipped = 'too_large'
       } else {
         try {
-          const content = await readFile(absPath)
+          const content = await readProjectFile(absPath)
           const blob = `${manifest.files.length}.bin`
           await writeFileAtomic(join(turnDir(sessionPath, turnId), 'blobs', blob), content)
           entry.blob = blob
@@ -290,7 +291,7 @@ async function readBaseline(sessionPath: string, turnId: string, entry: Checkpoi
   if (!entry.existed) return { existed: false }
   if (entry.skipped || !entry.blob) return { existed: true, skipped: entry.skipped ?? 'unreadable' }
   try {
-    return { existed: true, content: await readFile(join(turnDir(sessionPath, turnId), 'blobs', entry.blob)) }
+    return { existed: true, content: await readProjectFile(join(turnDir(sessionPath, turnId), 'blobs', entry.blob)) }
   } catch {
     return { existed: true, skipped: 'unreadable' }
   }
@@ -393,6 +394,7 @@ export async function applyCheckpointRestore(sessionPath: string, plan: Checkpoi
           result.skipped.push(item.path)
           continue
         }
+        mustNotLeadOut(item.path)
         await mkdir(dirname(item.path), { recursive: true })
         await writeFile(item.path, baseline.content)
         result.written.push(item.path)

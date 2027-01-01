@@ -161,9 +161,12 @@ const link: Sentences = ({ t, content, named, isShort }) => {
   const [hasFrom, hasTo] = [from, to].map((side) => textsOf(side.fields).length > 0)
   const byKey = hasFrom !== hasTo && textOf((hasFrom ? to : from).thing) !== null
   const many = (['from', 'to', 'both', 'none'] as const).find((which) => which === content.many)
+  // "each Account belongs to one Account" says nothing: one row leads to another one of the same table
+  const isOfItself = !isShort && hasFrom && hasTo && textOf(from.object) !== null && textOf(from.object) === textOf(to.object)
   return [
-    !isShort && many !== undefined && t(`companyMap.plain.link.${many}`, { from: one, to: other }),
-    textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t(isShort ? 'companyMap.plain.linkByShort' : 'companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
+    isOfItself && t('companyMap.plain.linkOfItself', { name: one, fromFields: columns(from), toFields: columns(to) }),
+    !isShort && !isOfItself && many !== undefined && t(`companyMap.plain.link.${many}`, { from: one, to: other }),
+    !isOfItself && textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t(isShort ? 'companyMap.plain.linkByShort' : 'companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
     byKey && t(isShort ? 'companyMap.plain.linkByKeyShort' : 'companyMap.plain.linkByKey', hasFrom ? { fields: columns(from), one, thing: other } : { fields: columns(to), one: other, thing: one }),
     ...(byKey ? v.keyRuleLines((hasFrom ? from : to).key_rule, speakerOf(t, 'action')) : []),
     textOf(field) !== null && equals !== undefined && t('companyMap.plain.linkWhen', { object: one, field: titlesOf(from).get(String(field)) ?? String(field), value: String(equals) }),

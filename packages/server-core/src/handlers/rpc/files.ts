@@ -24,6 +24,7 @@ import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/prot
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { cardAsRead, chatOfCard, keyIn } from '../../sessions/own-answers'
 import { addFileToFolder, writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.EXISTS,
@@ -61,7 +62,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const bytes = await readFile(safePath)
+      const bytes = await readProjectFile(safePath)
       // A source that is not UTF-8 is read in its own character set, as in the editor
       const text = readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
       // The card of an answer: what the app did not write says nothing that only the app can know (USE-1)
@@ -85,7 +86,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const buffer = await readFile(safePath)
+      const buffer = await readProjectFile(safePath)
       const ext = safePath.split('.').pop()?.toLowerCase() ?? ''
 
       // Map previewable image extensions to MIME types.
@@ -137,7 +138,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
       const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const buffer = await readFile(safePath)
+      const buffer = await readProjectFile(safePath)
       // Return as Uint8Array (serializes to ArrayBuffer over IPC)
       return new Uint8Array(buffer)
     } catch (error) {

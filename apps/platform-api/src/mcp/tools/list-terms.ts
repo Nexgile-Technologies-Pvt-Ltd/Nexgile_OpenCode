@@ -30,7 +30,7 @@ export const termsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string):
 
 /** USE-5: what the company map says is for our own agent, which works for the person, and for another program with the scope of the map, unless an administrator keeps other AI tools out of it (USE-8). */
 const isOurAgent = ({ principal }: McpToolContext): boolean => principal.kind === 'oauth' && principal.clientId === SPECS_AGENT_CLIENT_ID
-const readsMap = async (tx: OrgTx, ctx: McpToolContext): Promise<boolean> => isOurAgent(ctx) || (ctx.principal.scopes.includes('company_map:read') && (await readHead(tx)).otherTools)
+export const readsMap = async (tx: OrgTx, ctx: McpToolContext): Promise<boolean> => isOurAgent(ctx) || (ctx.principal.scopes.includes('company_map:read') && (await readHead(tx)).otherTools)
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 

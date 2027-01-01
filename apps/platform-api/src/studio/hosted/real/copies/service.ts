@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  STUDIO_HOSTED_COPIES as C, type StudioHostedAskRestore, type StudioHostedCopies, type StudioHostedCopy, type StudioHostedExport, type StudioHostedHistory, type StudioHostedHistoryOf, type StudioHostedRestore, type StudioHostedTakeaway,
+  type AppLanguageCode, STUDIO_HOSTED_COPIES as C, type StudioHostedAskRestore, type StudioHostedCopies, type StudioHostedCopy, type StudioHostedExport, type StudioHostedHistory, type StudioHostedHistoryOf, type StudioHostedRestore, type StudioHostedTakeaway,
   type StudioHostedUpdate, type StudioHostedWindowTime,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../../../http/errors.ts'
@@ -111,11 +111,11 @@ export async function lookAtCopies({ config, reach, now }: Pick<HostedServiceEnv
   }
 }
 
-export async function historyOf({ reach }: Pick<HostedServiceEnv, 'reach'>, tx: OrgTx, looks: Looks, { of, find, after }: { of: StudioHostedHistoryOf; find: string; after?: string | undefined }): Promise<StudioHostedHistory> {
+export async function historyOf({ reach }: Pick<HostedServiceEnv, 'reach'>, tx: OrgTx, looks: Looks, { of, after, ...looked }: { of: StudioHostedHistoryOf; find: string; language: AppLanguageCode; timeZone: string; after?: string | undefined }): Promise<StudioHostedHistory> {
   const row = await findHosted(tx)
   if (!row) throw none()
   const all: StudioHostedHistory = { copies: [], restores: [], updates: [], exports: [], next: null, total: 0 }
-  const page = { find, after: readCursor(after), most: C.list }
+  const page = { ...looked, after: readCursor(after), most: C.list }
   const paged = <T extends { id: string }>({ rows, total }: { rows: T[]; total: number }, at: (one: T) => Date): T[] => {
     const shown = rows.slice(0, C.list)
     Object.assign(all, { total, next: rows.length > C.list ? cursorOf(at(shown.at(-1)!), shown.at(-1)!.id) : null })

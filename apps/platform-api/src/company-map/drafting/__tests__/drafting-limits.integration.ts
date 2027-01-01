@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
 import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
+import { afterDayPause } from '../work.ts'
 import { type Call, CRM_TABLES, type DraftWorld, draftWorld, MODEL, steps } from './draft-world.ts'
 
 let w: DraftWorld
@@ -111,6 +112,26 @@ describe('a source', () => {
     await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
     expect(await w.work(run.id)).toBe('done')
     expect(await w.get(run.id)).toMatchObject({ pause: null, why: null, drafts: EVERYTHING })
+  }, 90_000)
+
+  test('that has answered as much as it may in one day makes the draft wait until the next day, or until somebody raised the limit', async () => {
+    const limit = async (bytes: number) => { await w.w.t.admin`update data_connections set person_day_bytes = ${bytes} where id = ${w.erp.id}` }
+    const before = (await w.w.t.admin`select person_day_bytes::bigint as bytes from data_connections where id = ${w.erp.id}`)[0]!.bytes as number
+    const run = await w.start()
+    await limit(1)
+    try {
+      expect(await w.work(run.id)).toBe('waiting')
+      const { pause } = await w.get(run.id)
+      expect(pause).toMatchObject({ why: 'day', source: 'erp' })
+      expect(pause!.next).toBe(afterDayPause(w.w.clock.now).toISOString())
+    } finally { await limit(before) }
+    // it is no new day: somebody raised the limit, and it looks again within an hour
+    await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
+    expect(await w.work(run.id)).toBe('done')
+    expect(await w.get(run.id)).toMatchObject({ pause: null, why: null })
+    // and when midnight is nearer than an hour, it goes on at midnight
+    expect(['2027-01-01T19:20:00.000Z', '2027-01-01T23:20:00.000Z', '2027-01-02T00:00:00.000Z'].map((at) => afterDayPause(Date.parse(at)).toISOString()))
+      .toEqual(['2027-01-01T20:20:00.000Z', '2027-01-02T00:00:00.000Z', '2027-01-02T01:00:00.000Z'])
   }, 90_000)
 
   // #2507: what was not compared is no "nothing in common"

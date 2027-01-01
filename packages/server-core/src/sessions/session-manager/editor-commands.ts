@@ -35,6 +35,7 @@ import { generateMessageId } from '@nexgile/shared/protocol'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { mustNotLeadOut } from '@nexgile/shared/agent/project-files'
 
 const GOAL_FILE = 'goal.json'
 
@@ -94,6 +95,7 @@ function writeSessionGoal(managed: ManagedSession, goal: SessionGoal | null): vo
       rmSync(path, { force: true })
       return
     }
+    mustNotLeadOut(path)
     mkdirSync(join(path, '..'), { recursive: true })
     writeFileSync(path, `${JSON.stringify(goal, null, 2)}\n`)
   } catch (error) {

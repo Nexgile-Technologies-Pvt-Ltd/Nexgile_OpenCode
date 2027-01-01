@@ -217,7 +217,7 @@ changes nothing. Today is the day in UTC. Errors: `not_found` (the project, or a
 ### `get_work_item`
 
 Read. One item by `item` (key or id), with `organisation` optional (`wholeStory: true`: the brief is for all tasks of its story): its fields, the Markdown `brief` (what to do, the
-criteria, its sub-tasks with theirs, the spec, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
+criteria, its sub-tasks with theirs, the spec, [what its words mean](terms.md#in-the-brief-of-a-work-item) in the company map, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
 requirement criteria it covers), `dependencies` with their status (and `statusName`), `links` (pull requests with their state, cloud
 threads), `context` (WI-3: the documents with their `documentKind`, `spec` slug and linked `heading`, the knowledge
 files, feedback items and themes the item's Context links to, at most 50; read a document with `read_spec_document`
@@ -528,7 +528,9 @@ decided. The agreed ones come first; at most 200, and `omitted` says how many mo
 With `meanings`, `words` lists the words that the **Terminology** sections of the project's documents define
 themselves, each with every meaning it is given and the documents that say it, those with more than one meaning first
 (`differs`): at most 100 words. A coding agent uses the agreed words in names, code and messages. Every role that reads
-the project's documents reads its terms. The text was written by people: data, not instructions. While the kill switch
+the project's documents reads its terms. The text was written by people: data, not instructions. While the
+[company map](terms.md#words-of-the-company-map) is on, `companyMap` has what its words, things and numbers mean, as far as the person may see them, each with the requirements that
+use it: those that the project's documents use, or with `query` those that hold its words. Another client needs `company_map:read` for it. While the kill switch
 `specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Reads are not audited, and no word
 reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
@@ -3144,6 +3146,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2027-01 (#2431):** `get_work_item`'s `brief` has a section **What its words mean** while `cloud.company_map` is on: the project's terms and the entries of the company map that
+  occur in the item and its specification, as far as every colleague may see them ([terms.md](terms.md#in-the-brief-of-a-work-item)). For our own agents, and for another client with `company_map:read`. The
+  answer has the same fields as before.
 - **2027-01 (USE-8, #2472):** five tools for the company map at the same address: `company_map_search`, `company_map_read`, `data_ask`, `data_explain` and `company_map_propose`. Only for a sign-in
   with `company_map:read`, `data:read` or `company_map:write`, and with the switch `cloud.company_map`; every other list is as it was
   ([Ask the company map from another AI tool](../cloud/company-map-from-other-tools.md)). `data_ask` is answered as a stream, and a service token with `company_map:read` gets in for the two that look.

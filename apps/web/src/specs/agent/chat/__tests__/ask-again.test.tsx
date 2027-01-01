@@ -126,6 +126,10 @@ describe('Ask again', () => {
     const both = draftToAskAgain('Get started', 'In German, please')
     expect(both).toBe('Get started\n\nIn German, please')
     expect(draftToAskAgain('Get started', both)).toBe(both)
+    // the box holds no signs for the eyes: a sentence of ours with a name in Arabic is found in it all the same
+    const held = draftToAskAgain('What does \u2068سلة\u2069 need?', 'In German, please')
+    expect(held).toBe('What does سلة need?\n\nIn German, please')
+    expect(draftToAskAgain('What does \u2068سلة\u2069 need?', held)).toBe(held)
   })
 })
 

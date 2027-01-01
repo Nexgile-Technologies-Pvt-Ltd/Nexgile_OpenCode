@@ -9,7 +9,7 @@ import { allDone, names, runsOf, untilSame } from './falling-programs.ts'
 import { type Decided, entry, filesOfOffice, FREE } from './google-office.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(480_000)
+setDefaultTimeout(600_000)
 /** Nobody hears any more what a killed program was told. The next one asks again a minute later, at most three times, and may fall as well. */
 const AFTER_FALLS_MS = 330_000
 
@@ -106,7 +106,7 @@ const lookNow = () => programs.t.owner`update app_starts set next_at = now()`
 
 test(`two programs are killed ${KILLS} times while ${ISSUES} issues come: each has one branch, one whole commit, one pull request and one comment`, async () => {
   const [titles, before] = [names('R-', ISSUES), state().branches[SHOP].main]
-  const falls = await programs.fallWhile(KILLS, () => Promise.all(titles.map(async (title) => (await Bun.sleep(Math.random() * KILLS * 550), writes(title)))))
+  const falls = await programs.fallWhile(KILLS, () => Promise.all(titles.map(async (title) => (await programs.amongTheFalls(KILLS), writes(title)))))
   await lookNow()
   await untilSame('the runs', () => runsOf(programs.t, 'repair', 'R-'), allDone(titles), AFTER_FALLS_MS)
   expect(await there('R-')).toEqual(wanted(titles))

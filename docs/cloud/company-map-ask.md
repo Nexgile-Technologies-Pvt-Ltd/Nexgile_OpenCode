@@ -103,7 +103,7 @@ one of its other words. The model hears the same of every other question. When i
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
-| 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
+| 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days, and also when it is counted with a statement of one source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
 | Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
 | A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |
 | A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
@@ -119,9 +119,15 @@ Two numbers in one row, such as the turnover of this year and of the year before
 **How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
 
+**What stands beside a name.** "Which ten customers bring the most, and in which city are they?" has one row for each customer. The city stands behind the name, as in "North Bakery · Berlin", and is no
+colour of the chart, because each row has it once. Of two different numbers a card shows the one that was named first, and says which one it left out.
+
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
 model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
+
+When five customers are listed and four lines come, because the fifth has sent no claim, the card says for whom nothing was found. It says so where a column shows others of the same list and no line was
+cut off.
 
 What can be wrong with one question is said to the model all at once, so that its nine questions are left for the answer.
 

@@ -147,7 +147,7 @@ const costOf = (t: ShownThread): string => (t.costUnknown ? 'cost not known' : t
 
 /** Blocks of code are left out where a place shows none, also one that the end of a cut text left open. Words between single marks stay: names of files stand there. */
 export function withoutCode(text: string): string {
-  return text.replace(/^([ \t>]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\2[`~]*[ \t]*$|$(?![\s\S]))/gm, '$1_(Code is in the app.)_')
+  return text.replace(/^([ \t>]*)(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^[ \t>]*\2[`~]*[ \t]*$|$(?![\s\S]))/gm, '$1_(Code is in the app.)_')
 }
 
 const openIn = (link: string, isMain = false): Button => ({ label: 'Open in Cowork', link, ...(isMain ? { isMain } : {}) })
@@ -431,7 +431,7 @@ const NAME = /^[\w.-]+(?:\/[\w.-]+){1,5}$/
 
 /** A command stands alone in its message: "stop the timer when the page closes" is a task. */
 export function commandIn(text: string): Command | null {
-  const words = text.trim().replace(/^\//, '').replace(/[.!?]+$/, '').split(/\s+/)
+  const words = text.trim().replace(/^\//, '').replace(/(?<![.!?])[.!?]+$/, '').split(/\s+/)
   const [first = '', second = '', third = '', ...rest] = words
   const name = SIMPLE.get(first.toLowerCase())
   if (!name) return null

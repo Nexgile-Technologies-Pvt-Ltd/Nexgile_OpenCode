@@ -9,6 +9,7 @@ import type { EntryKind } from '@nexgile/agent-ontology'
 import { aloneBecause, canonicalText, entryDigest, reviewRank, riskOf, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import { STUDIO_MAP_LIMITS as L, STUDIO_MAP_STATES, type StudioMapAlone, type StudioMapDecision, type StudioMapDecisionKind, type StudioMapItem, type StudioMapKey, type StudioMapReviewers, type StudioMapRisk, type StudioMapState } from '@nexgile/platform-client'
 import type { Source } from '@nexgile/agent-spec/schema'
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 
@@ -324,7 +325,7 @@ const filtered = (tx: OrgTx, projectId: string, f: ListFilter) => tx.fragment`
   and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
   and (${f.source}::text is null or ${f.source}::text = any(e.sources))
-  and (${f.search} = '' or position(lower(${f.search}) in lower(e.title)) > 0 or position(lower(${f.search}) in e.entry_id) > 0)`
+  and (${f.search === ''} or e.title ~ ${lookedForIn(f.search)} or e.entry_id ~ ${lookedForIn(f.search)})`
 
 export const itemJson = ({ rank: _rank, updatedAt, ...row }: ItemRow): StudioMapItem => ({ ...row, updatedAt: updatedAt.toISOString() })
 

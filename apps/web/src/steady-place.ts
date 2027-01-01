@@ -45,7 +45,7 @@ function placeIn(list: HTMLElement, one: HTMLElement): { at: number; least: numb
 }
 
 /** What sticks to the edge around this, or stands there for good: it says nothing about the rows. */
-function stuckAround(one: Element, list: Element): Element | null {
+export function stuckAround(one: Element, list: Element): Element | null {
   for (let at: Element | null = one; at && at !== list; at = at.parentElement) if (/sticky|fixed/.test(getComputedStyle(at).position)) return at
   return null
 }

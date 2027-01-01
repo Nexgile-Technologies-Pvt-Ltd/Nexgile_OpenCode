@@ -4,7 +4,7 @@
  */
 
 import { currentSkillsPolicy } from './policy-state.ts';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { getSkillListBudget, getSkillShellEnabled, getSkillSuggestionsEnabled } from '../config/storage/preferences.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
@@ -30,6 +30,7 @@ import { recordSkillScan } from './scans.ts';
 import { SKILL_UNUSED_DAYS, dayBefore, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
 import type { SkillSource } from './types.ts';
 import { setSkillModesInFrontMatter } from './mode-availability.ts';
+import { mustNotLeadOut, readProjectText } from '../agent/core/project-files.ts';
 
 export interface SkillsSettingsInput {
   workspaceRoot: string;
@@ -201,8 +202,9 @@ export function updateSkillModes(input: { slug: string; source: SkillSource; wor
   if (!skill) return false;
   const file = join(skill.path, 'SKILL.md');
   // A `skills-<mode>` folder's skill (SKL-09) says Any mode in its front matter, over its folder
-  const next = setSkillModesInFrontMatter(readFileSync(file, 'utf-8'), input.modeSlugs, { explicitAnyMode: isInModeSkillsDir(skill.path) });
+  const next = setSkillModesInFrontMatter(readProjectText(file), input.modeSlugs, { explicitAnyMode: isInModeSkillsDir(skill.path) });
   if (next === null) return false;
+  mustNotLeadOut(file);
   writeFileSync(file, next, 'utf-8');
   invalidateSkillsCache();
   return true;

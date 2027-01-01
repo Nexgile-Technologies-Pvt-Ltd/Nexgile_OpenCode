@@ -11,7 +11,7 @@ import type { RowsPart } from '../../../data-connections/ask.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
-import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
+import { accountNo, type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
 import { keepChoice } from '../../across/chosen.ts'
 import { countAgain } from '../../quality/known.ts'
 import { askTheMap, type MapAsking } from '../answer.ts'
@@ -72,6 +72,20 @@ describe('a question over two systems', () => {
     await w.x.halfAMinute()
     expect((await ask(QUESTION, { id })).answer).toMatchObject({ result: 'card', card: { value: openTurnover() } })
   })
+  test('a number that needs both is not offered while one of them is away, and is offered when nothing is', async () => {
+    await w.write('number/billed-north', { title: 'Billed in the North', description: 'What customers of the North were billed.', thing: 'customer', formula: 'sum(invoice.amount)', where: "region == 'North'", day: 'invoice.sent_on', unit: 'EUR' })
+    await w.approve('number/billed-north')
+    onTestFinished(async () => { await w.map(w.admin, 'POST', '/entries/number/billed-north', { decision: 'stop', revision: (await w.map(w.admin, 'GET', '/entries/number/billed-north')).revision, note: 'Made up' }) })
+    const offers = async (sourceAway: string | null) => {
+      model.reset(first(sourceAway === null ? [['cannot_answer', { reasons: [{ why: 'future' }], closest: [] }]] : [withMap({ unit: 'EUR' })]))
+      const by: DataEnv = sourceAway === null ? env : { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
+        ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(sourceAway)) throw new SqlFailure('refused', 'no_table', 'relation "sales.rates" does not exist', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }
+        : Reflect.get(target, key)) }) }
+      return (await ask('What was billed in the North to customers with an open complaint?', { by })).answer!.closest.map(({ text }) => text)
+    }
+    expect(await offers(null)).toContain('Billed in the North')
+    for (const away of [w.erp.id, w.crm.id]) expect(await offers(away)).not.toContain('Billed in the North')
+  })
   test('a table that one of the two needs was renamed: nothing of that source is offered in the place of the number, also when the same is asked again', async () => {
     const renamed: DataEnv = { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
       ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(w.erp.id)) throw new SqlFailure('refused', 'no_table', 'relation "sales.invoices_of_2026" does not exist', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }
@@ -112,6 +126,19 @@ describe('a question over two systems', () => {
     expect(await closest(at('sales.debtors'), at('sales.debtors'))).toEqual(['table Debtor'])
     // nobody asks for the old copy of a thing, and what the map has no word for stays what it is called
     expect(await closest(at('sales.old_customers'), at('sales.carriers'))).toEqual(['table Customer', 'table sales.carriers'])
+  })
+  test('of two words that stand for the same only the one in the words of the person is offered', async () => {
+    for (const [id, title, more] of [['buyer', 'Customer of ours', {}], ['kunde', 'Kunde', { language: 'de', also: ['Kunden'] }]] as const) {
+      await w.write(`word/${id}`, { title, description: 'Somebody who buys from us.', stands_for: { thing: 'customer' }, ...more })
+      await w.approve(`word/${id}`)
+    }
+    const offers = async (question: string) => {
+      model.reset(first([['cannot_answer', { reasons: [{ why: 'future' }], closest: [] }]]))
+      await ask(question)
+      return [.../WHAT CAN BE ANSWERED[\s\S]*/.exec(model.asked[0]!.instructions)![0].matchAll(/^\d+\. (Customer of ours|Kunde) \(/gm)].map(([, word]) => word)
+    }
+    expect(await offers('How many customers will leave us next year?')).toEqual(['Customer of ours'])
+    expect(await offers('Wie viele Kunden werden uns verlassen?')).toEqual(['Kunde'])
   })
   test('two numbers in one question: the card has one of them, and says which one and what is not on it', async () => {
     const query = 'SELECT c.region, turnover, count(DISTINCT i.customer_no) AS buyers FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region'
@@ -211,6 +238,20 @@ describe('a question over two systems', () => {
     expect(points!.labels.toSorted()).toEqual(['North', "South's"])
     const of = (region: string, state: string): string => points!.series.find(({ name }) => name === state)!.values[points!.labels.indexOf(region)]!
     for (const region of ['North', "South's"]) for (const state of ['open', 'closed']) expect(of(region, state)).toBe(String(COMPLAINTS.filter((one) => regionOf(one.customer) === region && one.state === state).length))
+  })
+
+  test('each customer with its region: what stands once in each row is no colour, it stands beside the name, also when a model takes one for the other', async () => {
+    const most = [...new Set(INVOICES.map(({ customer }) => customer))].map((customer) => ({ customer, cents: INVOICES.filter((one) => one.customer === customer).reduce((sum, { cents }) => sum + cents, 0) })).sort((a, b) => b.cents - a.cents || a.customer - b.customer).slice(0, 12)
+    const query = `SELECT c.account_no, c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.account_no IN (${most.map(({ customer }) => `'${accountNo(customer)}'`).join(', ')}) GROUP BY c.account_no, c.region ORDER BY turnover DESC`
+    for (const named of [{}, { series_column: 'region' }, { label_column: 'region', series_column: 'account_no' }]) {
+      model.reset(first([withMap({ query, row: 'all', ...named })]))
+      const { points } = (await ask('Which 12 customers bring the most, and in which region are they?')).answer!.card!
+      expect([points!.series.length, points!.labels.toSorted()]).toEqual([1, most.map(({ customer }) => `${accountNo(customer)} · ${regionOf(customer)}`).toSorted()])
+      for (const { customer, cents } of most) expect(Number(points!.series[0]!.values[points!.labels.findIndex((label) => label.startsWith(accountNo(customer)))])).toBe(cents / 100)
+    }
+    // the largest one alone: its name says both
+    model.reset(first([withMap({ query: `${query} LIMIT 1`, row: 'first', label_column: 'account_no' })]))
+    expect((await ask('Which customer brings the most, and in which region?')).answer!.card).toMatchObject({ value: euros(most[0]!.cents), points: { labels: [`${accountNo(most[0]!.customer)} · ${regionOf(most[0]!.customer)}`] } })
   })
 
   test('a value of a system has the word of the map, where each of them has one', async () => {
@@ -415,6 +456,16 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([unknown('loyal customers')]))
     expect((await ask('What did our loyal customers buy?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'list' }, { why: 'meaning', of: 'loyal customers' }] })
     expect(model.asked).toHaveLength(1)
+  })
+  test('a question that names a table of the map is about what stands there, and a greeting is not', async () => {
+    model.reset(first([cannot('other')], [withMap()]))
+    expect((await ask('How much did customers with an open complaint pay?')).answer!.card).toMatchObject({ kind: 'number' })
+    expect(told()).toMatch(/The question names what stands in the sources: (customer|complaint) is in the map/)
+    for (const [question, rounds] of [['Write a poem about our customers', 2], ['Hello', 1]] as const) {
+      model.reset(first([cannot('other')], [cannot('other')]))
+      expect((await ask(question)).answer).toMatchObject({ result: 'none', reasons: [{ why: 'other' }], closest: [] })
+      expect(model.asked).toHaveLength(rounds)
+    }
   })
   test('hears once that the query never looks at what the question chooses', async () => {
     const withoutThem = withMap({ query: 'SELECT turnover FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no' })
@@ -1011,6 +1062,28 @@ test('0, because a text of the query stands in no row: the model looks how it is
     const { card } = (await ask(`How many complaints are of kind ${'ABCD'[n]}?`)).answer!
     expect([where, card?.value, (card?.says ?? []).filter((one) => one.startsWith('No row of'))]).toEqual([where, '0', []])
   }
+})
+
+test('of several names that a question lists, the one without a line is named beside the others', async () => {
+  let part = 0
+  const says = async (query: string, more: object = {}) => {
+    const count = withMap({ query, row: 'all', label_column: null, value_column: null, no_check: 'One way.', ...more })
+    model.reset(first([count], [count]))
+    const card = (await ask(`What is there of each, part ${++part}?`)).answer?.card
+    if (!card) throw new Error(JSON.stringify(model.asked.map((one) => told(one))).slice(0, 2_000))
+    return [card.points?.labels.length ?? card.value, (card.says ?? []).filter((one) => one.startsWith('Nothing was found for'))]
+  }
+  const states = (list: string, end = '') => `SELECT state, count(*) AS n FROM complaint WHERE ${list} GROUP BY state${end}`
+  const of = { label_column: 'state', value_column: 'n' }
+  expect(await says(states("state IN ('open', 'closed', 'lost', 'sold')"), of)).toEqual([2, ['Nothing was found for "lost", "sold".']])
+  expect(await says(states("(state = 'open' OR state = 'lost')"), of)).toEqual([1, ['Nothing was found for "lost".']])
+  // a number of the company over two sources
+  expect(await says("SELECT region, turnover FROM customer WHERE region IN ('North', 'West') GROUP BY region", { label_column: 'region', value_column: 'turnover' })).toEqual([1, ['Nothing was found for "West".']])
+  // all of them are there, or the lines do not show which they are, or some were cut off, or it is what nobody wants
+  expect(await says(states("state IN ('open', 'closed')"), of)).toEqual([2, []])
+  expect(await says("SELECT count(*) AS n FROM complaint WHERE state IN ('open', 'lost')", { row: 'only', value_column: 'n' })).toEqual([String(COMPLAINTS.filter(({ state }) => state === 'open').length), []])
+  expect(await says(states("state IN ('closed', 'lost', 'open')", ' ORDER BY n DESC LIMIT 1'), of)).toEqual([1, []])
+  expect(await says(states("state NOT IN ('closed', 'lost')"), of)).toEqual([1, []])
 })
 
 test('amounts of one currency: the model hears once what has all of them, and the card says what is left out', async () => {

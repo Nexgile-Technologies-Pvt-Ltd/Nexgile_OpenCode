@@ -74,6 +74,19 @@ export async function setGaps(request: APIRequestContext, org: StudioOrg, group:
   if (group === 'lib' && on && !tours) await noTour(request, org)
 }
 
+/** The newest message of Studio in this person's inbox, with its link, for this organisation. `about`: what it says it is about. */
+export async function openNotice(page: Page, org: { name: string }, about?: string): Promise<Locator> {
+  await page.goto('/inbox')
+  const notices = page.locator('[data-inbox-item]').filter({ has: page.locator('[data-inbox-link]') })
+  await expect(notices.first()).toBeVisible()
+  // whoever belongs to one organisation has nothing to choose
+  const choose = page.locator('select[data-inbox-org]')
+  if (await choose.count() > 0) await choose.selectOption({ label: org.name })
+  const notice = (about === undefined ? notices : notices.filter({ hasText: about })).first()
+  await expect(notice).toBeVisible()
+  return notice
+}
+
 /**
  * Turns Studio off when a test is over. The page goes first: an open page asks for its project again every few seconds,
  * and a 403 in this moment would fail a test that had passed.

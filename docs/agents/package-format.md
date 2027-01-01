@@ -996,7 +996,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24. |
 | `script` | yes | text | A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | The shape of what the script gets. Without it, it gets nothing. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the script gives. Fields that are not named here are left out. |
@@ -3099,7 +3099,7 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
 | `code` |  | fields | A program of this package decides. It runs in the sealed box and asks no model. |
-| `code.language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `code.language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24. |
 | `code.script` | yes | text | A file in scripts/: "sums" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function "judge" that gets what the judge sees, and gives "mark", "reason" and "places". |
 | `code.values` |  | by name: text or whole number or `true`, `false` or list: text | What can be set without changing the program, with the names that the function has for it: "tolerance: "0.01"". A number with a point is written as text. |
 | `code.limits` |  | fields | What the program may have at most. One that needs more is ended, and the answer is not judged. |

@@ -49,6 +49,7 @@ import { releaseWorkspaceUpload } from './workspace-uploads.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
 import { normalizeProjectSessionDefaults } from './session-defaults.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Directory Utilities
@@ -180,7 +181,7 @@ export function loadProjectMemory(
 
   let content: string;
   try {
-    content = readFileSync(memoryPath, 'utf-8');
+    content = readProjectText(memoryPath);
   } catch (error) {
     debug('[loadProjectMemory] Failed to read MEMORY.md:', projectSlug, error);
     return null;
@@ -223,7 +224,7 @@ export function appendProjectMemoryEntry(
   mkdirSync(getProjectPath(workspaceRootPath, projectSlug), { recursive: true });
   const cleanHeading = heading.replace(/\s+/g, ' ').trim();
   // Reading only to pick the blank line before the heading; the write itself never rewrites.
-  const existing = existsSync(path) ? readFileSync(path, 'utf-8') : '';
+  const existing = existsSync(path) ? readProjectText(path) : '';
   const separator = existing === '' ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
   const chunk = `${separator}## ${cleanHeading}\n\n${projectMemoryNoteText(note)}\n`;
   appendFileSync(path, chunk, 'utf-8');

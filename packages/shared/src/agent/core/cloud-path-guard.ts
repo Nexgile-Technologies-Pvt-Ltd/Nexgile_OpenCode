@@ -23,14 +23,16 @@
  * This is a guard, not a boundary: the agent process is not in bubblewrap, and the container is the boundary (D2).
  */
 
-import { lstatSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { engineTempRoot } from '../../sandbox/engine-output.ts';
 import { ORG_PLUGINS_DIR } from '../../plugins/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
+import { realPlace } from '../../utils/file-place.ts';
 import { isSessionKeptApart } from '../session-scoped-tool-callback-registry.ts';
+import { filesHandedOver, placesOf } from './handed-over.ts';
 
 /** What a refused path was, for the metric and the log line (never the path itself). */
 export type CloudPathClass = 'proc' | 'sys' | 'run' | 'config' | 'volume' | 'home';
@@ -88,7 +90,7 @@ export function keptApartDenyEntry(configDir: string, sessionPath: string | unde
     ...folders(join(config, 'org-skills')).map(id => join(config, 'org-skills', id, 'checkouts')),
     join(config, ORG_PLUGINS_DIR),
   ];
-  return { path: config, pathClass: 'config', kind: 'tree', except: [...new Set(except.flatMap(path => [path, canonical(path)]))] };
+  return { path: config, pathClass: 'config', kind: 'tree', except: [...new Set(except.flatMap(path => [path, realPlace(path)]))] };
 }
 
 let configured: CloudDenyEntry[] | null = null;
@@ -106,27 +108,6 @@ export function getCloudDenyList(env: NodeJS.ProcessEnv = process.env): CloudDen
 
 function inside(path: string, root: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
-}
-
-/**
- * `path` with symbolic links resolved, also a link whose target does not exist (yet) and a path below one; for a
- * path that does not exist, its nearest existing folder's.
- */
-export function canonical(path: string, depth = 0): string {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    // Not there, or a link to something that is not there
-  }
-  if (depth < 40) {
-    try {
-      if (lstatSync(path).isSymbolicLink()) return canonical(resolve(dirname(path), readlinkSync(path)), depth + 1);
-    } catch {
-      // Not there at all: its folder decides
-    }
-  }
-  const parent = dirname(path);
-  return parent === path || depth >= 40 ? path : join(canonical(parent, depth + 1), basename(path));
 }
 
 function isConfigTopFile(path: string, configDir: string): boolean {
@@ -148,7 +129,7 @@ function classOf(path: string, list: readonly CloudDenyEntry[]): CloudPathClass 
  */
 function withRealPlaces(list: readonly CloudDenyEntry[]): CloudDenyEntry[] {
   return list.flatMap((entry) => {
-    const real = canonical(entry.path);
+    const real = realPlace(entry.path);
     return real === entry.path ? [entry] : [entry, { ...entry, path: real }];
   });
 }
@@ -157,13 +138,13 @@ function withRealPlaces(list: readonly CloudDenyEntry[]): CloudDenyEntry[] {
 export function classifyCloudPath(path: string, list: readonly CloudDenyEntry[] = getCloudDenyList()): CloudPathClass | null {
   const lexical = resolve(path);
   const closed = withRealPlaces(list);
-  return classOf(lexical, closed) ?? classOf(canonical(lexical), closed);
+  return classOf(lexical, closed) ?? classOf(realPlace(lexical), closed);
 }
 
 /** The class of a deny-list path a search from `root` would reach (the root inside one, or one inside the root), or null. */
 export function classifyCloudSearchRoot(root: string, list: readonly CloudDenyEntry[] = getCloudDenyList()): CloudPathClass | null {
   const closed = withRealPlaces(list);
-  for (const candidate of new Set([resolve(root), canonical(resolve(root))])) {
+  for (const candidate of new Set([resolve(root), realPlace(resolve(root))])) {
     const within = classOf(candidate, closed);
     if (within) return within;
     for (const entry of closed) if (inside(entry.path, candidate)) return entry.pathClass;
@@ -199,25 +180,6 @@ const FILE_TOOLS: Record<string, { field: 'file_path' | 'notebook_path' | 'path'
   Ls: { field: 'path', search: true },
   Find: { field: 'path', search: true },
 };
-
-/** Tools that send the files they are given to a model or to another session, and the field that lists them. */
-const ATTACHING_TOOLS: Record<string, 'attachments' | 'from_file'> = {
-  // the file of the workspace that goes to the person's own computer (CLI-7)
-  mcp__session__computer_write: 'from_file',
-  mcp__session__call_llm: 'attachments',
-  mcp__session__spawn_session: 'attachments',
-  mcp__session__send_agent_message: 'attachments',
-};
-
-/** The paths in a list of attachments, each a path or `{ path }`; or the one path. */
-function attachedPaths(value: unknown): string[] {
-  if (typeof value === 'string') return attachedPaths([value]);
-  if (!Array.isArray(value)) return [];
-  return value.flatMap(item => {
-    const path = typeof item === 'string' ? item : (item as { path?: unknown } | null)?.path;
-    return typeof path === 'string' && path.trim() ? [path.trim()] : [];
-  });
-}
 
 export function expandHome(path: string, home: string): string {
   if (path === '~') return home;
@@ -271,14 +233,14 @@ export function cloudFileToolRefusal(toolName: string, input: Record<string, unk
   try {
     if (!isSandboxForced(ctx.env ?? process.env)) return null;
     const tool = FILE_TOOLS[toolName];
-    const attaching = ATTACHING_TOOLS[toolName];
-    if (!tool && !attaching) return null;
+    const attached = tool ? null : filesHandedOver(toolName, input);
+    if (!tool && !attached) return null;
     const home = ctx.homeDir ?? ctx.env?.HOME ?? process.env.HOME ?? homedir();
     const temp = engineTempRoot();
     const ownTemp = ctx.sessionId ? join(temp, ctx.sessionId) : null;
     const list = getCloudDenyList(ctx.env ?? process.env)
-      .map(entry => (ownTemp && tool && entry.path === temp ? { ...entry, except: [ownTemp, canonical(ownTemp)] } : entry));
-    if (attaching) list.push(engineChats(home));
+      .map(entry => (ownTemp && tool && entry.path === temp ? { ...entry, except: [ownTemp, realPlace(ownTemp)] } : entry));
+    if (attached) list.push(engineChats(home));
     if (isSessionKeptApart(ctx.sessionId)) {
       const config = list.find(entry => entry.kind === 'config-top')?.path ?? resolveConfigDir(ctx.env ?? process.env);
       list.push(keptApartDenyEntry(config, ctx.sessionPath));
@@ -288,9 +250,8 @@ export function cloudFileToolRefusal(toolName: string, input: Record<string, unk
     let pathClass: CloudPathClass | null = null;
     if (!tool) {
       // From the session's folder, as `call_llm` reads a relative path, and from the working directory
-      const bases = [ctx.sessionPath, ctx.cwd].filter((base): base is string => !!base);
-      for (const path of attachedPaths(input[attaching!])) {
-        for (const base of bases) pathClass ??= classifyCloudPath(resolve(base, expandHome(path, home)), list);
+      for (const path of attached ?? []) {
+        for (const place of placesOf(expandHome(path.trim(), home), [ctx.sessionPath, ctx.cwd])) pathClass ??= classifyCloudPath(place, list);
       }
     } else if (tool.search) {
       const root = given ?? resolve(ctx.cwd);

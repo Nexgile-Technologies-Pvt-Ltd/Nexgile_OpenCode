@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
 import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecDifferenceState, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
+import { useKeptMost } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { DeleteForGood } from '../components/DeleteForGood'
 import { insideOldSpecs } from '../inside'
@@ -81,7 +82,7 @@ export function FileRow({ file: f, at, hrefOf, busy, onReplaced }: { file: OldSp
 function Files({ plan, at, query, hrefOf, ...actions }: { plan: OldSpecPlan; at: Place; query: OldSpecsQuery; hrefOf(query: Partial<OldSpecsQuery>): string } & FileActions) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
-  const [shown, setShown] = useState(FILES_AT_ONCE)
+  const [shown, setShown] = useKeptMost('old-specs-files', FILES_AT_ONCE)
   const files = useMemo(() => filesShown(plan.files, query.verdict), [plan.files, query.verdict])
   const number = (count: number) => formatNumber(count, { locale })
   const all = filesOf(plan)

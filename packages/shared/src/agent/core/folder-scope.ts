@@ -34,6 +34,7 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
+import { isNetworkPath, openedPath } from '../../utils/file-place.ts';
 import { matchesAllowedWritePath } from '../mode-manager.ts';
 import { shippedModeFiles } from '../../modes/prompt-placeholders.ts';
 import { builtinSkillsDir } from '../../skills/builtin-skills.ts';
@@ -129,11 +130,8 @@ function foldersAboveHome(path: string, home: string): number | null {
   return at.includes('**') ? 0 : Math.max(0, to.length - at.length);
 }
 
-function toAbsolute(word: string, base: string): string | null {
-  if (!word || word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(') || word.includes('`')) return null;
-  const expanded = expandHome(word);
-  return isAbsolute(expanded) ? resolve(expanded) : resolve(base, expanded);
-}
+/** The path of a file tool: no shell reads it, so `$(x)`, `-x` and `a://b` are names of files there, which `..` can leave as every other. */
+const toAbsolute = (path: string, base: string): string | null => (path.trim() ? openedPath(path, base) : null);
 
 /**
  * A word of a shell command as an absolute path, or null when it is no path or a
@@ -223,6 +221,12 @@ export function connectedFolders(ctx: FolderScopeContext): string[] {
  */
 export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: FolderScopeContext, folders = connectedFolders(ctx), below = 0): boolean {
   if (HARMLESS_TARGETS.has(absPath)) return true;
+  // Another computer: who only looks there has signed in at it, so the folders are compared as they are written
+  if (isNetworkPath(absPath) && !folders.some(folder => isPathInside(folder, absPath))) {
+    return access === 'write'
+      ? !!ctx.allowedWritePaths?.length && matchesAllowedWritePath(absPath, ctx.allowedWritePaths)
+      : !!ctx.readableFolders?.some(folder => isPathInside(folder, absPath));
+  }
   const target = normalizeFolderPath(absPath);
   if (folders.some(folder => isPathInside(folder, target))) return true;
   if (hostHome && (access === 'read' ? [hostHome.home] : hostHome.writable).some(folder => isPathInside(folder, target))) return true;
@@ -343,7 +347,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       // `cp` reads what it copies and writes only its destination
       const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) || readByOption?.has(index)
         ? 'read' : 'write';
-      if (!abs) continue;
+      if (!abs || (index === pattern && isNetworkPath(abs, platform))) continue;
       const goesBelow = access === 'read' && below > 0 && index !== pattern;
       namesFolder ||= goesBelow;
       found.push(goesBelow ? { path: abs, access, below } : { path: abs, access });

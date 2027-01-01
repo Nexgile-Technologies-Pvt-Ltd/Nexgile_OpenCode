@@ -2,7 +2,7 @@
 import type { MapAnswer } from '@nexgile/platform-client'
 import type { CompanyMapNumberOffer, CompanyMapNumberValue } from '@nexgile/platform-client/schemas/company-map-numbers'
 import { CSV_BEGIN, csvLines, csvNumber } from '@nexgile/shared/audit/csv'
-import { changeOf, checkOf, isSafe, numberInWords, otherOf, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, checkOf, isSafe, lineName, numberInWords, otherOf, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import type { Tone } from '../screen/colors'
 import { clean, fit, lineWidth, pad, width, wrap, type Line, type Piece } from '../screen/text'
@@ -64,7 +64,7 @@ export function ofCard(answer: MapAnswer, at: { organisation: string; as: string
       ...(card.differs ?? []),
       ...(card.why === null ? [] : [card.why]),
       ...(other === null ? [] : [t(other.key, other.values)]),
-      ...(check.state !== 'same' && check.because !== null ? [check.because] : []),
+      ...(check.state !== 'same' && check.because ? [check.because] : []),
       ...rests.below,
       ...card.notes.filter(({ entry }) => !counted.some(({ kind, id }) => entry === `${kind}/${id}`)).map(({ about, note, by, entry }) => t(entry !== undefined ? 'dataAnswer.noteOfMap' : by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })),
     ],
@@ -108,7 +108,7 @@ const GAP = '   '
 const MOST_LINES = 60
 
 function rowsOf({ heads, columns, rows, isCut }: NonNullable<Shown['table']>, unit: string | null, cells: number, most: number): Line[] {
-  const written = rows.slice(0, most).map(({ of, values }) => ({ of: of.map((one) => (one === null ? NOTHING : line(one))), values: values.map((value) => amount(value, unit)), numbers: values.map((value) => (value === null ? null : Number(value))) }))
+  const written = rows.slice(0, most).map(({ of, values }) => ({ of: of.map((one) => lineName(line(one ?? ''), t)), values: values.map((value) => amount(value, unit)), numbers: values.map((value) => (value === null ? null : Number(value))) }))
   const names = columns.map(line)
   const isWide = names.length > 1 || (heads.length > 1 && written[0]?.of.length === heads.length)
   // The head has a line of its own only where one value is not clear by itself

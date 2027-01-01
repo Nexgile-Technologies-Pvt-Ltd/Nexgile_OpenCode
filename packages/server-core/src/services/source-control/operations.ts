@@ -5,7 +5,7 @@
  * series of clicks never trips over git's index lock.
  */
 
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { isAbsolute, join, posix } from 'node:path'
 import type {
   SourceControlBranch,
@@ -20,6 +20,7 @@ import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { workTreesBelow } from '../coding-repos/discover'
 import { git, gitError, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
 import { parsePorcelainV2, toStatus } from './status'
+import { readAsInGit } from '@nexgile/shared/agent/project-files'
 
 /** Largest file side the diff view shows */
 export const MAX_DIFF_FILE_BYTES = 2 * 1024 * 1024
@@ -260,10 +261,10 @@ async function blob(root: string, spec: string): Promise<Side> {
 
 async function workingFile(root: string, path: string): Promise<Side> {
   try {
-    const info = await stat(join(root, path))
-    if (!info.isFile()) return { text: '' }
+    const info = await lstat(join(root, path))
+    if (!info.isFile() && !info.isSymbolicLink()) return { text: '' }
     if (info.size > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
-    return side(await readFile(join(root, path)))
+    return side(readAsInGit(join(root, path)).bytes)
   } catch {
     return { text: '' }
   }

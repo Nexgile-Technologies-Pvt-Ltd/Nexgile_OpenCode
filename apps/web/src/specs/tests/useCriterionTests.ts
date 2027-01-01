@@ -8,6 +8,7 @@
  * Nothing is shown while the counts are not read, and none once the server refuses them (the kill switch `specs.tests`
  * off: 403 `feature_disabled`; no right to read tests, or the spec gone: 403 or 404). A failed or slow read keeps the
  * counts shown (the next event or focus reads them again); an answer older than one that came back first is dropped.
+ * While the first read is on its way, the room for "No test" is kept behind each criterion.
  */
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +19,7 @@ import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testsPath } from '../paths'
 import { onProjectEvent } from '../versions/store'
-import { COUNTED_KINDS, criterionTestsKey, setCriterionCounts, type CriterionCounts } from './criterion-tests'
+import { COUNTED_KINDS, criterionTestsKey, holdCriterionRoom, setCriterionCounts, type CriterionCounts } from './criterion-tests'
 import { filtersSearch, NO_FILTERS } from './model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -128,6 +129,7 @@ export function startCriterionTests(editor: CriterionTestsEditor, target: Criter
   })
   const onFocus = () => soon()
   win?.addEventListener('focus', onFocus)
+  if (!editor.isDestroyed && criterionTestsKey.getState(editor.state)) editor.view.dispatch(holdCriterionRoom(editor.state.tr, deps.t('specs.tests.criterion.none')))
   void load()
 
   return () => {

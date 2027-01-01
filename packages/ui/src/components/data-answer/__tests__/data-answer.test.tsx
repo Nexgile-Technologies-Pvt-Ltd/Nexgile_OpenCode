@@ -203,12 +203,22 @@ describe('where an answer comes from (ACR-6)', () => {
     // one of before says it as it did
     expect([html(made()).includes('dataAnswer.askedAt'), html(made()).includes('dataAnswer.from.title')]).toEqual([true, false])
   })
+  it('names a source once for all that it was asked at that time, and once more for another time', () => {
+    const [one, other] = [from[0]!, from[1]!]
+    const text = html(card({ from: [other, one, { ...other, about: 'Rates' }, { ...other, about: 'Old', at: '2026-12-29T23:00:00.000Z' }] }))
+    expect(text.match(/data-source-of-answer="(?:ERP|Support)"/g)).toEqual(['data-source-of-answer="ERP"', 'data-source-of-answer="Support"', 'data-source-of-answer="ERP"'])
+    expect([text.match(/<bdi>ERP<\/bdi>/g)?.length, text.match(/dataAnswer\.from\.(?:addedUp|one|rows)/g)?.length]).toEqual([2, 4])
+  })
   it('says a few without a partner below, and many beside the number', () => {
     const [few, many] = [html(card({ missing: [missing('below')] })), html(card({ missing: [missing('beside', { without: 40, keys: 2 }), missing('below', { partnerIn: 'CRM' })] }))]
     expect([few.includes('data-answer-missing="below"'), few.includes('data-answer-missing="beside"'), few.includes('dataAnswer.missing.lost'), few.includes('dataAnswer.missing.keys')]).toEqual([true, false, true, false])
     expect(many.indexOf('data-answer-missing="beside"')).toBeGreaterThan(many.indexOf('data-answer-number'))
     expect(many.indexOf('data-answer-missing="beside"')).toBeLessThan(many.indexOf('dataAnswer.from.title'))
     expect([many.match(/data-missing=/g)?.length, many.includes('dataAnswer.missing.keys'), many.includes('data-answer-missing="below"')]).toEqual([2, true, true])
+  })
+  it('leaves no room for a reason that nobody gave', () => {
+    const check = { state: 'none' as const, statement: null, value: null, how: null }
+    expect(['one list', '', null].map((because) => html(card({ check: { ...check, because } })).includes('data-answer-because'))).toEqual([true, false, false])
   })
   it('says what nobody could count, and shows how it was worked out only where there is a place for it', () => {
     const not = { of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', why: 'rights' as const }

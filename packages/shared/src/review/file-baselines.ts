@@ -15,6 +15,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { getSessionPath } from '../sessions/storage.ts'
 import { readTextBytes, type TextForm } from '../utils/text-file.ts'
+import { readProjectFile } from '../agent/core/project-files.ts'
 
 /** Tools whose calls change a file named in their input. */
 export const REVIEWABLE_FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
@@ -74,7 +75,7 @@ async function snapshotFile(filePath: string): Promise<Pick<FileBaseline, 'exist
     const info = await stat(filePath)
     if (!info.isFile()) return { existed: true, content: null, skipped: 'unreadable' }
     if (info.size > MAX_BASELINE_BYTES) return { existed: true, content: null, skipped: 'too-large' }
-    const read = readTextBytes(await readFile(filePath))
+    const read = readTextBytes(await readProjectFile(filePath))
     if (!read) return { existed: true, content: null, skipped: 'binary' }
     if (!read.exact) return { existed: true, content: null, skipped: 'characters' }
     return { existed: true, content: read.text, ...(read.form.charset !== 'utf-8' || read.form.mark ? { form: read.form } : {}) }

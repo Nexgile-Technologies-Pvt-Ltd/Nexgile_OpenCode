@@ -22,7 +22,7 @@ import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/ag
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapDraftNumber, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
-import { type CompanyFind, mapSeenBy, putFinds } from '../../drafts.ts'
+import { type CompanyFind, mapSeenBy, putFinds, takeBack } from '../../drafts.ts'
 import { lockMap } from '../../store.ts'
 import type { DraftWork } from '../run.ts'
 import * as store from '../store.ts'
@@ -122,6 +122,7 @@ export class DraftNumbers {
     this.isAsking = rows.some(({ state }) => state === 'asks')
     await work.save('numbers', async (tx) => {
       await this.write(tx, toWrite, looked, all)
+      await this.takeDoublesBack(tx, groups, rows, known)
       for (const one of news) await store.putQuestion(tx, work.run.id, one)
       await store.putNumbers(tx, work.run.id, rows.toSorted((a, b) => ORDER[a.state] - ORDER[b.state]).slice(0, L.numbers))
       await store.putWork(tx, work.run.id, KEPT, this.kept)
@@ -574,6 +575,28 @@ export class DraftNumbers {
       }
       await store.putEntries(tx, run.id, placed.flatMap((key) => (key && written.has(key) && now.has(key) && (key.startsWith('number/') || things.some(({ id, isNew }) => isNew && key === entryKey('thing', id))) ? [{ kind: key.slice(0, key.indexOf('/')) as 'number' | 'thing', id: key.slice(key.indexOf('/') + 1), ...PART }] : [])), at)
     }
+  }
+  /**
+   * The answer of a person can make two numbers one, and it can make the model read one of them anew. What this run wrote before the answer then stands in the map beside the same number under another
+   * name, or beside another one of the same name, and a person would have to decide on both. The older draft goes, as long as nobody has looked after it.
+   */
+  private async takeDoublesBack(tx: OrgTx, groups: readonly NumberGroup[], rows: readonly NumberRow[], known: ReadonlyMap<string, InMapAlready>): Promise<void> {
+    const made = Object.entries(this.kept.made)
+    const now = new Set(groups.map(({ id }) => id))
+    const written = new Map(rows.flatMap((row) => (row.state === 'proposed' && row.entry !== null ? [[row.id, { entry: row.entry, name: calledIn(row.title, null).name }] as const] : [])))
+    const stay = new Set([...written.values()].map(({ entry }) => entry))
+    const isDouble = (of: string, entry: string): boolean => {
+      const own = groups.find((group) => group.places.some((place) => idOfPlace(place) === of))
+      if (own) return written.has(own.id)
+      const names = known.get(entry)?.names
+      return names !== undefined && [...written.values()].some(({ name }) => name !== '' && names.has(name))
+    }
+    const old = made.filter(([of, { id }]) => !now.has(of) && !stay.has(id) && isDouble(of, id))
+    if (old.length === 0) return
+    const { env } = this.work
+    const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    await takeBack(env, tx, act, await this.work.rights(tx), { from: 'agent', keys: old.map(([, { id }]) => ({ kind: 'number', id })), note: '' })
+    for (const [of] of old) delete this.kept.made[of]
   }
   /** The number of the map that stands for this one. */
   private entryOf({ id }: NumberGroup): string | null { return this.kept.made[id]?.id ?? this.there.get(id) ?? null }

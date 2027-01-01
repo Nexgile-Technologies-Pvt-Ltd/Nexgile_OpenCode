@@ -364,7 +364,9 @@ Conventions for web pages, on top of the desktop's above:
   with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
 - **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
   with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
-  were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
+  were asked for), `useKeptLength` (a list that reads itself again as long as it is), and `useKeptOpen`, `useKeptLine`, `useKeptLines` and `useKeptTurned`
+  (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`; a list with `usePagedList` has it already, and a
+  part of the page that scrolls by itself, also to the side, such as a board, gets a name of its own in `data-keeps-place`. In the
   Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`, for what somebody looks for in a list and ticks there too. A `<details>` is
   open again without more.
 - **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document

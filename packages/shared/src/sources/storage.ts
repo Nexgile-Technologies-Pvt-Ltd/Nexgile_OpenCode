@@ -10,7 +10,7 @@
 
 import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { isMcpServersEnabled } from '../mcp-config/servers-enabled.ts';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'fs';
 import { join, basename } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
@@ -40,6 +40,7 @@ import {
   needsIconDownload,
   isIconUrl,
 } from '../utils/icon.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Directory Utilities
@@ -259,7 +260,7 @@ export function loadSourceGuide(workspaceRootPath: string, sourceSlug: string): 
   if (!existsSync(guidePath)) return null;
 
   try {
-    const raw = readFileSync(guidePath, 'utf-8');
+    const raw = readProjectText(guidePath);
     return parseGuideMarkdown(raw);
   } catch {
     return null;

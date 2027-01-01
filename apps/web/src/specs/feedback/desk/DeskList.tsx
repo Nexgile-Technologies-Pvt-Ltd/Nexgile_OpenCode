@@ -12,6 +12,7 @@ import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import type { PagedListSnapshot } from '../../../settings/components/paged-list'
+import { useKeptOpen } from '../../../shell/kept-place'
 import type { RowAction } from '../../components/ListRow'
 import { useKeptRoom } from '../../components/kept-room'
 import { ShellLink, SkeletonRows } from '../../components/parts'
@@ -138,7 +139,7 @@ const SORTS_KEYS: Readonly<Record<'on' | 'paused' | 'off', string>> = {
 export function DeskList(props: DeskListProps) {
   const { place, news, openKey, canTriage, sorts, sortsWaiting = 0 } = props
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('desk-themes')
   // the boxes stand in every row before the first one is ticked; they go with the last one that is let go or moved
   const [isChoosing, setChoosing] = useState(false)
   const hadChosen = useRef(false)

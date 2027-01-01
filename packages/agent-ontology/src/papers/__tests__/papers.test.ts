@@ -168,6 +168,25 @@ describe('an older and a newer paper', () => {
     expect(open!.map(({ code }) => code)).toEqual(['papers_disagree'])
     expect(MapWordSchema.safeParse({ ...content, state: 'draft', owner: 'role:sales', valid: { from: '2026-10-01', until: null } }).error).toBeUndefined()
   })
+  test('the meaning is a sentence that says what it is, also when a newer paper says something about it', () => {
+    const about = says('Turnover', 'What a customer bought before still counts in the turnover of that time.')
+    const meant = says('Turnover', 'The net amount of all orders that were not cancelled.')
+    const meaning = (first: Meaning, second: Meaning) => { const two: FromPaper[] = [{ paper: 0, meaning: first }, { paper: 1, meaning: second }]; return wordFind(two, origins, groupsOf(two, [], new Map()).groups[0]!, [], AT).content }
+    expect(meaning(about, meant).description).toBe(meant.sentences[0]!.text)
+    expect((meaning(about, meant).source as { ref: string }[]).map(({ ref }) => ref)).toEqual(['new.md', 'old.md'])
+    expect(meaning(says('Turnover', 'Turnover is what we sent an invoice for.'), meant).description).toBe('Turnover is what we sent an invoice for.')
+    // none of them says what it is: the newest one
+    expect(meaning(about, says('Turnover', 'The bonus of the year is paid out of the turnover of a team.')).description).toBe(about.sentences[0]!.text)
+  })
+  test('a sentence that stands in a longer quote is said once', () => {
+    const one = 'Every company has one account.'
+    const both = `${one} Its number begins with a C.`
+    for (const quotes of [[one, both], [both, one]]) {
+      const two: FromPaper[] = quotes.map((text) => ({ paper: 0, meaning: says('Account', text) }))
+      const { content } = wordFind(two, origins, groupsOf(two, [], new Map()).groups[0]!, [], AT)
+      expect([content.description, [content.source].flat().length]).toEqual([both, 1])
+    }
+  })
   test('the same words with another number are seen without a model, and one paper is never against itself', () => {
     const two: FromPaper[] = [{ paper: 0, meaning: says('Payback', 'Returns are paid back within 5 days after they arrived.') }, { paper: 1, meaning: says('Payback', 'Returns are paid back within 14 days after they arrived.') }, { paper: 1, meaning: says('Payback', 'Returns are paid back within 20 days after they arrived.') }]
     const { groups } = groupsOf(two, [], new Map())

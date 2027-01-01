@@ -17,8 +17,9 @@ person may see is not in the question.
 4. **Each part is asked the one way to a database** (`data-connections/ask.ts`), as a question of this person: their right, hidden columns, whose rows they see, the limits, the record
    and the audit log are those of a question that they typed. There is no second way.
 5. **Where two lists have no number in common, an approved [match](../agents/matching.md) of the map says which records are the same.** Both lists are read in the name of this person, with
-   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed, and when it gave
-   no pairs, and why.
+   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed. Where there can be
+   no pairs, such as for lists that are too long, the answer comes without them and says why. When there are none only at this moment, because a source broke or the machine has no room, there
+   is no answer: it would be another number than a minute before.
 6. **The parts are put together in a closed process**, which keeps nothing.
 7. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
    in the meantime, there is no answer, and the sentence says so.
@@ -47,7 +48,8 @@ A refusal says what has an answer in its place, and a program finds it, not a mo
   (Support) and Account (CRM)."
 - **Too many rows have no partner**: how many, and that the same about the one thing alone has a number. "40 of 100 rows of Complaint in Support (40 %) have no Customer in ERP. That is too many for a
   number: it would look right and be wrong. What can be answered is the same about Complaint (Support) alone."
-- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them.
+- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them, also
+  no number that needs rows of it beside those of another source.
 
 Only somebody who may still ask all of these sources hears their names. In a channel of Slack or Teams the reason stands without the name of a source, because others read it too. A program gets the
 same in words in the message of the refusal, and the pages get it as fields (`instead` and `closest`).
@@ -90,7 +92,8 @@ counted again the same way, without a model, as long as the map says the same an
 
 A program counts all of this, and no model has a say in it. It is the same on a card in a chat, in Ask, in Slack and Teams, in an email, in the terminal and in the answer of a tool.
 
-- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. Of a copy, how far it is behind.
+- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. A source that was asked several times at the same time is named once, with
+  a line for each part. Of a copy, how far it is behind.
 - **What found no partner**: "3 of 1,204 rows of Complaint in Support (0.2 %) have no Customer in ERP, so they are not in this answer." Up to 2 % it stands below the answer, above that
   beside the number. Above 20 % there is no number. Each link of the map can have [other borders](../agents/package-format.md).
 - **Who was chosen and has no partner.** "Claims of customers with a service contract": most customers with a contract never had a claim, so that Support does not know them says nothing. A claim is
@@ -98,6 +101,8 @@ A program counts all of this, and no model has a say in it. It is the same on a 
   of 366 customers with a contract whom Support does not know, and 12 clients whom the CRM does not know, at most 12 can be missing, and these 12 decide whether there is a number. The card names
   both. That second count is asked only then.
 - **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
+- **Inside one source nobody counts it.** An order whose customer is missing in the same database is left out in silence, as in every question to one database. To count them, a source would be asked
+  once more for each of its own links, and a database that looks after its links has none.
 - **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
   the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
 - **A share that looks into a second source for each row.** "Returns that were paid back on time" has every return of the warehouse, and the money of the north alone: nearly all the others look
@@ -107,6 +112,7 @@ A program counts all of this, and no model has a say in it. It is the same on a 
 - **Whether it was counted in two ways, and in which other system.** "Counted in two ways, also in CRM": the customers with an invoice were counted in the ERP and once more in the CRM, and both say
   the same. The model is told to begin in another source that holds the same, where there is one, and a program compares the two. When they differ there is no number. A number that people approved is
   used as it is, and is not counted again.
+- **A line without a name.** Customers without a region have a line of their own, called "(empty)" in the table, in the drawing, in a chat program and in the terminal.
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

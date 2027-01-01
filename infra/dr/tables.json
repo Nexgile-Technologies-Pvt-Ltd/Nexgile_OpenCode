@@ -2949,7 +2949,8 @@
     "optional": true
   },
   "data_turns": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "environments": {
     "optional": true

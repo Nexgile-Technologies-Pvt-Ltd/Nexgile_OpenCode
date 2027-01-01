@@ -1,5 +1,5 @@
 import { existsSync, watch } from 'fs'
-import { readFile, writeFile, stat } from 'fs/promises'
+import { writeFile, stat } from 'fs/promises'
 import { join } from 'path'
 import { CodedError, RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
@@ -21,6 +21,7 @@ import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { SENT_MEANWHILE } from '../../sessions/session-manager/checkpoints'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
 import { loadExportArtifacts } from '../../artifacts/export-cards'
+import { mustNotLeadOut, readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** The versions a chat's artifact cards show, for its export (ART-21); none when its workspace is unknown. */
 async function exportArtifactsFor(session: { workspaceId?: string; messages: Array<{ artifact?: { id: string; version: number; action: string } }> }) {
@@ -881,7 +882,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     try {
       const notesPath = join(sessionPath, 'notes.md')
-      const content = await readFile(notesPath, 'utf-8')
+      const content = (await readProjectFile(notesPath)).toString('utf-8')
       return content
     } catch {
       // File doesn't exist yet - return empty string
@@ -898,6 +899,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     try {
       const notesPath = join(sessionPath, 'notes.md')
+      mustNotLeadOut(notesPath)
       await writeFile(notesPath, content, 'utf-8')
     } catch (error) {
       log.error('Failed to save session notes:', error)

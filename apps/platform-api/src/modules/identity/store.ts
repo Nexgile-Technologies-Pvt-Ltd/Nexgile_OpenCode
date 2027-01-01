@@ -26,7 +26,7 @@ import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
 import { runUserDisabledHooks } from './hooks.ts'
-import { accountOfDirectory, type CompanyWord, hasNumber, isSomebodyElse, othersWith, takeAddress } from './whose-address.ts'
+import { accountOfDirectory, type CompanyWord, hasNumber, isSomebodyElse, onlySaid, othersWith, takeAddress } from './whose-address.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
@@ -407,8 +407,9 @@ export class IdentityStore {
     const result = await this.db.system(
       'identity.lookup',
       async (tx) => {
-        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
-          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at
+        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null; domain_moved: boolean }>`
+          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at,
+            u.email_verified and exists (select 1 from org_domains d where d.domain = split_part(u.primary_email::text, '@', 2)::citext and d.state = 'verified' and d.org_id <> ${input.org?.orgId ?? null}::uuid) as domain_moved
           from user_identities i join users u on u.id = i.user_id
           where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
         let userId: string
@@ -437,7 +438,7 @@ export class IdentityStore {
           await tx.sql`
             insert into user_identities (id, user_id, provider, subject, email, issued_by, created_at)
             values (${identityId}, ${person.id}, ${identity.provider}, ${identity.subject}, ${email}, ${input.org?.issuedBy ?? null}, ${now})`
-          existing = { user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at }
+          existing = { user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at, domain_moved: false }
           linked = true
         }
         if (!existing && word) {
@@ -461,13 +462,16 @@ export class IdentityStore {
           // OPS-13: an operator suspended the account; no session is made until `unsuspend`.
           if (existing.suspended_at) return { kind: 'account_suspended', userId } as FinishResult
           if (!domainAllowed) return { kind: 'domain_not_allowed', userId } as FinishResult
+          // Another organisation has proved the domain of their address since: this one's provider speaks for it no longer.
+          if (existing.domain_moved) return { kind: 'domain_not_allowed', userId } as FinishResult
           await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
           await tx.sql`update user_identities set email = ${email}, issued_by = ${input.org?.issuedBy ?? null} where id = ${existing.identity_id}`
-          // The email follows the provider unless another person already has it.
+          // The email follows the provider unless another person already has it. What was proved once stays proved where the provider of an
+          // organisation says the same address without a domain that counts, as after a mistake in the DNS.
           if (email) {
             await tx.sql`
               update users set primary_email = ${email}, email_verified = ${identity.emailVerified}
-              where id = ${userId} and (primary_email is distinct from ${email} or email_verified <> ${identity.emailVerified})
+              where id = ${userId} and (primary_email is distinct from ${email} or email_verified <> ${identity.emailVerified} and (${identity.emailVerified} or ${!input.org}))
                 and not exists (select 1 from users o where o.primary_email = ${email} and o.id <> ${userId} and o.deleted_at is null)`
           }
         } else {
@@ -883,7 +887,7 @@ export class IdentityStore {
 
   /**
    * The account of somebody whom the directory of an organisation sends: under the number that it gave them before, or with this address. Not one that
-   * the directory had under another number: the address is somebody else's now.
+   * the directory had under another number: the address is somebody else's now. Nor one whose address was only said (`onlySaid`).
    */
   async personOfDirectory(orgId: string, { number, address }: { number: string | null; address: string | null }): Promise<string | null> {
     const directory = directoryOf(orgId)
@@ -894,11 +898,16 @@ export class IdentityStore {
           ? await tx.sql<{ id: string }>`select u.id from user_identities i join users u on u.id = i.user_id where i.provider = ${directory} and i.subject = ${number} and u.deleted_at is null`
           : await tx.sql<{ id: string }>`
             select u.id from users u where u.primary_email = ${address} and u.deleted_at is null
-              and not exists (select 1 from user_identities i where i.user_id = u.id and i.provider = ${directory} and i.subject <> ${number}) limit 1`
+              and not exists (select 1 from user_identities i where i.user_id = u.id and i.provider = ${directory} and i.subject <> ${number}) and not ${onlySaid(tx, orgId)} limit 1`
         return person?.id ?? null
       },
       { name: 'identity.person_lookup' },
     )
+  }
+
+  /** Whether the address of a member or guest of the organisation was only said, by somebody whom it does not know (`onlySaid`). */
+  async isAddressOnlySaid(orgId: string, userId: string): Promise<boolean> {
+    return this.db.system('identity.lookup', async (tx) => (await tx.sql`select 1 from users u where u.id = ${userId} and ${onlySaid(tx, orgId)}`).length > 0, { name: 'identity.person_lookup' })
   }
 
   /** The directory deletes somebody, and its entry goes. Under which number it had them stays: their address can come again, with them or with somebody else. */

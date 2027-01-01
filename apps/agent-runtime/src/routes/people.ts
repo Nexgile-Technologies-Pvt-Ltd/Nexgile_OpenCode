@@ -96,7 +96,7 @@ export const peopleRoutes = [
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     answer: z.object({
-      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, ...RoleReason })) })),
+      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), /** Since when somebody else signs in with this address, when this person was not here since then. They get no email any more. */ addressTakenAt: Time.nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, ...RoleReason })) })),
       /** There are more people than this list has. */
       more: z.boolean(),
       next: Id.nullable(),

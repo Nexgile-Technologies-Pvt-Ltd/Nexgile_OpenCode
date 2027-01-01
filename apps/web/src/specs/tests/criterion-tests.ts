@@ -14,6 +14,10 @@
  *   and again when a test case of the project changes. Until they are read, or when they cannot be (the kill switch
  *   `specs.tests` off, no right to read tests, a shared document), nothing is shown.
  *
+ * Both come about a second after the text (#2500). Until then each numbered item keeps room for "No test" behind its words
+ * (`holdCriterionRoom`; drawn by editor.css from the two attributes here), so a line that is nearly full does not grow by a line, and push
+ * down what somebody reads, when the count comes.
+ *
  * Between the two, the counts are mapped through every edit; a criterion whose line someone else rewrites loses its
  * count until the next run (a fraction of a second after the typing stops), never showing it on the wrong line.
  */
@@ -47,13 +51,17 @@ export interface CriterionCounts {
 
 export interface CriterionTestsState {
   anchors: readonly CriterionAnchor[]
+  /** Whether the checks have said where the criteria are. */
+  isPlaced: boolean
   counts: CriterionCounts | null
+  /** The words that room is kept for while the counts, or their places, are on their way. */
+  room: string | null
   decorations: DecorationSet
   /** The last edits: the document each started from and its mapping (for anchors that arrive late). */
   history: Array<{ before: ProseMirrorNode; mapping: Mapping }>
 }
 
-type CriterionTestsMeta = { anchors: readonly CriterionAnchor[]; doc: ProseMirrorNode } | { counts: CriterionCounts | null } | { clear: true }
+type CriterionTestsMeta = { anchors: readonly CriterionAnchor[]; doc: ProseMirrorNode } | { counts: CriterionCounts | null } | { room: string } | { clear: true }
 
 /** Edits remembered for mapping anchors that arrive late (as the checks' underlines do). */
 export const CRITERION_HISTORY_EDITS = 500
@@ -128,8 +136,9 @@ function applyCriterionTests(tr: Transaction, value: CriterionTestsState, state:
   }
   const meta = tr.getMeta(criterionTestsKey) as CriterionTestsMeta | undefined
   if (!meta) return next
-  if ('clear' in meta) return { ...next, anchors: [], decorations: DecorationSet.empty }
-  if ('counts' in meta) return { ...next, counts: meta.counts, decorations: criterionDecorations(state.doc, next.anchors, meta.counts, navigate) }
+  if ('clear' in meta) return { ...next, anchors: [], isPlaced: false, room: null, decorations: DecorationSet.empty }
+  if ('room' in meta) return { ...next, room: next.counts ? null : meta.room }
+  if ('counts' in meta) return { ...next, counts: meta.counts, room: meta.counts && !next.isPlaced ? next.room : null, decorations: criterionDecorations(state.doc, next.anchors, meta.counts, navigate) }
   const mapping = mappingFrom(next, meta.doc, state.doc)
   if (!mapping) return next
   const anchors: CriterionAnchor[] = []
@@ -137,7 +146,7 @@ function applyCriterionTests(tr: Transaction, value: CriterionTestsState, state:
     const pos = endAfter(mapping, anchor.pos)
     if (pos !== null && pos >= 0 && pos <= state.doc.content.size) anchors.push({ id: anchor.id, pos })
   }
-  return { ...next, anchors, decorations: criterionDecorations(state.doc, anchors, next.counts, navigate) }
+  return { ...next, anchors, isPlaced: true, room: next.counts ? null : next.room, decorations: criterionDecorations(state.doc, anchors, next.counts, navigate) }
 }
 
 /** The plugin of a requirements or bugfix document's editor; `navigate` follows a count's link. */
@@ -145,11 +154,15 @@ export function criterionTestsPlugin(navigate: (path: string) => void): Plugin<C
   return new Plugin<CriterionTestsState>({
     key: criterionTestsKey,
     state: {
-      init: () => ({ anchors: [], counts: null, decorations: DecorationSet.empty, history: [] }),
+      init: () => ({ anchors: [], isPlaced: false, counts: null, room: null, decorations: DecorationSet.empty, history: [] }),
       apply: (tr, value, _old, state) => applyCriterionTests(tr, value, state, navigate),
     },
     props: {
       decorations: (state) => criterionTestsKey.getState(state)?.decorations ?? DecorationSet.empty,
+      attributes: (state): Record<string, string> => {
+        const room = criterionTestsKey.getState(state)?.room
+        return room ? { 'data-criterion-room': '', style: `--criterion-room: ${JSON.stringify(room)}` } : {}
+      },
     },
   })
 }
@@ -157,6 +170,11 @@ export function criterionTestsPlugin(navigate: (path: string) => void): Plugin<C
 /** The transaction that places the criteria (`doc`: the document of the run that found them). */
 export function setCriterionAnchors(tr: Transaction, anchors: readonly CriterionAnchor[], doc: ProseMirrorNode): Transaction {
   return tr.setMeta(criterionTestsKey, { anchors, doc } satisfies CriterionTestsMeta).setMeta('addToHistory', false)
+}
+
+/** The transaction that keeps room for `words` behind each numbered item, until the counts stand there or none will come. */
+export function holdCriterionRoom(tr: Transaction, words: string): Transaction {
+  return tr.setMeta(criterionTestsKey, { room: words } satisfies CriterionTestsMeta).setMeta('addToHistory', false)
 }
 
 /** The transaction that shows `counts` (null: show none). */

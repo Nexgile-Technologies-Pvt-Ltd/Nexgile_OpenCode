@@ -15,6 +15,7 @@ import { browserTimeZone, formatList, formatNumber } from '../../../format'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { useLoaded } from '../../../settings/components/use-loaded'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { useKeptTurned } from '../../../shell/kept-place'
 import { platform } from '../../../shell/platform'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../../components/AtFoot'
 import type { OwnInBar } from '../../components/FrameBar'
@@ -86,7 +87,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   }, [start, past, setAddress])
 
   // ── the phases that are open ────────────────────────────────────────────────
-  const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [folds, setFolds] = useKeptTurned('phases')
   const phases = past?.phases ?? []
   const last = phases.at(-1)?.id
   const isOpen = (phaseId: string) => folds.get(phaseId) ?? phaseId === last

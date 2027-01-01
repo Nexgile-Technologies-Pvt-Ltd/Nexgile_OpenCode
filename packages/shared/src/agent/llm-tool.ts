@@ -16,13 +16,13 @@
 
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { readProjectFile } from './core/project-files.ts';
 
 // Tool result type - matches what the SDK expects
 type ToolResult = {
   content: Array<{ type: 'text'; text: string }>;
   isError?: boolean;
 };
-import { readFile } from 'fs/promises';
 import { existsSync, statSync } from 'fs';
 import path from 'node:path';
 import { getModelById, getDefaultSummarizationModel, MODEL_REGISTRY } from '../config/models.ts';
@@ -467,7 +467,7 @@ export async function processAttachment(
     }
 
     try {
-      const imageData = await readFile(filePath);
+      const imageData = await readProjectFile(filePath);
       const base64 = imageData.toString('base64');
       const mediaType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
       return { type: 'image', base64, mediaType };
@@ -494,7 +494,7 @@ Tip: Try reading a smaller section first to understand the file structure.`,
   }
 
   try {
-    const content = await readFile(filePath, 'utf-8');
+    const content = (await readProjectFile(filePath)).toString('utf-8');
 
     // Check for binary content (null bytes indicate binary)
     if (isBinaryContent(content)) {

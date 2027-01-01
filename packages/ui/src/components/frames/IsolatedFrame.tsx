@@ -3,7 +3,8 @@
  * previews, HTML previews, HTML blocks in Markdown, SVG pictures and Office previews.
  *
  * - No host set (the desktop app): `<iframe srcDoc={html} sandbox={sandbox} …>`, exactly as each
- *   component rendered it before. The app window's own policy and the page's frame policy apply.
+ *   component rendered it before. The app window's own policy and the page's frame policy apply. Where the
+ *   page's scripts run, `WITHOUT_CALLS_SCRIPT` goes first.
  * - A host set (the web app, `setIsolatedFrameHost({ framesOrigin })`): a frame of
  *   `<frames origin>/frame.html#id=<id>&app=<this page's origin>`, a separate site with no
  *   session, no API and no app code.
@@ -24,7 +25,7 @@ import { useTranslation } from 'react-i18next'
 import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
 import { MAX_FRAME_HTML_LENGTH, newFrameId } from '@nexgile/shared/artifacts/frame-protocol'
 import { ArtifactState } from '../artifacts/ArtifactState'
-import { createFrameSession, frameRunsScripts, framesOriginSandbox, type FrameProblem } from './frame-session'
+import { createFrameSession, frameRunsScripts, framesOriginSandbox, WITHOUT_CALLS_SCRIPT, type FrameProblem } from './frame-session'
 
 export type { FrameProblem } from './frame-session'
 
@@ -103,7 +104,7 @@ export const IsolatedFrame = React.forwardRef<HTMLIFrameElement, IsolatedFramePr
     // The element as the caller wrote it, `html` back in `srcDoc`'s place: the same markup as before
     const attributes: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(props)) {
-      if (key === 'html') attributes.srcDoc = value
+      if (key === 'html') attributes.srcDoc = frameRunsScripts(scripts, sandbox) ? WITHOUT_CALLS_SCRIPT + html : html
       else if (!OWN_PROPS.has(key)) attributes[key] = value
     }
     return <iframe ref={ref} {...attributes} />

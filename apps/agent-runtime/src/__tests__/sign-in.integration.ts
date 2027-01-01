@@ -145,6 +145,32 @@ describe('the way in', () => {
     expect(await me(other)).toMatchObject({ status: 200, email: null, roles: {} })
   })
 
+  test('a new colleague with the address of somebody who has left does not get the roles that the settings give to it', async () => {
+    const as = async (sub: string) => {
+      claims = { sub, email: 'owner@acme.test' }
+      const browser = newBrowser()
+      await signIn(browser, 'OWNER@acme.test')
+      return { browser, ...(await me(browser)) }
+    }
+    const before = await as('owner-before')
+    expect(before.roles).toEqual({ finance: ['administrator'] })
+    const [{ id }] = await t.owner`select id from people where subject = 'owner-before'`
+    await t.owner`update people set deactivated_at = ${clock.now()}, closed_by_service = true where id = ${id}`
+    try {
+      await pass(MINUTE)
+      const after = await as('owner-after')
+      expect(after).toMatchObject({ status: 200, email: 'owner@acme.test', roles: {} })
+      expect(t.lines.filter(({ event }) => event === 'address_of_who_left')).toEqual([expect.objectContaining({ area: 'finance', role: 'administrator', before: id })])
+      // nor while they are signed in
+      await pass(15 * MINUTE)
+      expect((await me(after.browser)).roles).toEqual({})
+      // the one before comes back: the address was theirs in the settings, and is
+      expect((await as('owner-before')).roles).toEqual({ finance: ['administrator'] })
+    } finally {
+      await t.owner`update people set deactivated_at = null, closed_by_service = false where id = ${id}`
+    }
+  })
+
   test('signing in again makes no second person, ends the old session of the browser, and takes the new name', async () => {
     const browser = newBrowser()
     await signIn(browser, 'max@acme.test')

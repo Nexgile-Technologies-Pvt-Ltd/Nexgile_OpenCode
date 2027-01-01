@@ -3571,6 +3571,7 @@ export interface ApiRoutes {
         name: string
         shownName: string
         email: string | null
+        addressTakenAt: string | null
         lastSeenAt: string | null
         roles: Array<{
           role: string

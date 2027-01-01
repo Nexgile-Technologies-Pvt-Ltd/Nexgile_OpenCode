@@ -1,4 +1,4 @@
-/** Reads a script in JavaScript, as Node.js 22 reads a module. */
+/** Reads a script in JavaScript, as Node.js 24 reads a module. */
 import { parse, type AnyNode, type Function as FunctionNode, type Pattern, type Program } from 'acorn'
 import { DEEPEST, type FunctionName, type NamedValues, unread, type RunFunction, type ScriptReading, type UsedField, type Written } from './reading.ts'
 import { longest } from './python.ts'
@@ -6,7 +6,7 @@ import { longest } from './python.ts'
 export function readJavaScript(text: string, name: FunctionName): ScriptReading {
   let program: Program
   try {
-    program = parse(text, { ecmaVersion: 2025, sourceType: 'module' })
+    program = parse(text, { ecmaVersion: 2026, sourceType: 'module' })
   } catch (error) {
     // deep brackets go deeper than the engine follows
     if (!(error instanceof SyntaxError)) return unread({ at: 0, says: 'Brackets stand too deep in each other' })

@@ -9,7 +9,7 @@
  */
 
 import { execFile } from 'child_process'
-import { readFileSync, statSync } from 'fs'
+import { lstatSync } from 'fs'
 import { join } from 'path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import {
@@ -28,6 +28,7 @@ import { PLAIN_NAMES } from '../../services/git'
 import { resetSecurityScanCount } from './security-scan-tool'
 import { translated } from './project-usage'
 import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '@nexgile/shared/skills'
+import { readAsInGit } from '@nexgile/shared/agent/project-files'
 
 /** Diff text the prompt carries at most; the agent runs the commands for the rest */
 export const REVIEW_DIFF_MAX = 60_000
@@ -87,15 +88,16 @@ function untrackedDiff(root: string, files: string[], budget: number): string {
     if (out.length >= budget) break
     try {
       const full = join(root, file)
-      const stat = statSync(full)
-      if (!stat.isFile() || stat.size > UNTRACKED_FILE_MAX) {
+      const stat = lstatSync(full)
+      if ((!stat.isFile() && !stat.isSymbolicLink()) || stat.size > UNTRACKED_FILE_MAX) {
         out += `diff --git a/${file} b/${file}\nnew file (${stat.size} bytes, not shown)\n`
         continue
       }
-      const text = readFileSync(full, 'utf-8')
+      const { mode, bytes } = readAsInGit(full)
+      const text = bytes.toString('utf-8')
       if (text.includes('\u0000')) continue
       const body = text.split('\n').map(line => `+${line}`).join('\n')
-      out += `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n${body}\n`
+      out += `diff --git a/${file} b/${file}\nnew file mode ${mode}\n--- /dev/null\n+++ b/${file}\n${body}\n`
     } catch {
       // gone since git listed it
     }

@@ -20,6 +20,8 @@ export interface Measure {
 const TURNED = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '==': '==', '!=': '!=' } as const
 const PROBE = 'number-to-compare'
 
+/** `one_of(state, "X")` is `state == "X"`: a program writes the first and a person the second. Null: it is something else. */
+const asIs = (expr: Expr): Expr | null => (expr.kind === 'call' && expr.name === 'one_of' && expr.args.length === 2 ? { kind: 'compare', op: '==', left: expr.args[0]!, right: expr.args[1]!, from: expr.from, to: expr.to } : null)
 /** One text for everything that says the same: `a and b` is `b and a`, and `not (a == b)` is `a != b`. */
 function plain(expr: Expr): string {
   switch (expr.kind) {
@@ -32,6 +34,8 @@ function plain(expr: Expr): string {
     case 'not': {
       const { of } = expr
       if (of.kind === 'not') return plain(of.of)
+      const is = asIs(of)
+      if (is) return plain({ ...expr, of: is })
       return of.kind === 'compare' && (of.op === '==' || of.op === '!=') ? plain({ ...of, op: of.op === '==' ? '!=' : '==' }) : `not(${plain(of)})`
     }
     case 'compare': {
@@ -41,7 +45,7 @@ function plain(expr: Expr): string {
     }
     case 'math': return expr.op === '*' || expr.op === '+' ? `${expr.op}(${partsOf(expr, expr.op).map(plain).sort().join(',')})` : `(${plain(expr.left)}${expr.op}${plain(expr.right)})`
     case 'minus': return `-(${plain(expr.of)})`
-    case 'call': return `${expr.name}(${expr.args.map(plain).join(',')})`
+    case 'call': { const is = asIs(expr); return is ? plain(is) : `${expr.name}(${expr.args.map(plain).join(',')})` }
     case 'literal': return expr.type === 'whole' || expr.type === 'decimal' ? String(expr.value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : JSON.stringify(expr.value)
     case 'reference': return JSON.stringify(expr.reference.root === 'row' ? expr.reference.path : expr.reference)
     default: return JSON.stringify(expr)

@@ -86,10 +86,10 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
     return { ...next, items: [...before.items, ...(had ? next.items.filter((item) => !had.has(keyOf(item))) : next.items)] }
   }
 
-  /** Reads the first page (again), showing the loading state. */
-  load(): Promise<void> {
+  /** Reads the first page (again), showing the loading state; `want`: as many pages as it takes for so many items, shown at once. */
+  load(want = 0): Promise<void> {
     this.set({ status: 'loading', error: null, items: [], page: null, hasMore: false, loadingMore: false })
-    return this.begin(0)
+    return this.begin(want)
   }
 
   /** The next page, added below. Does nothing while one is loading or when there is none. */

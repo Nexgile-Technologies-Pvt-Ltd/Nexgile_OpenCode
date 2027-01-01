@@ -399,7 +399,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     </div>
   )
   else content = (
-    <div className="map-room" data-map-room="">
+    <div className="map-room" data-keeps-place="map" data-map-room="">
       <div className="map-stage">
         <div className="map-over" data-print-hide="">
           <div className="map-notes empty:hidden"><PlaceTip />{notes}</div>

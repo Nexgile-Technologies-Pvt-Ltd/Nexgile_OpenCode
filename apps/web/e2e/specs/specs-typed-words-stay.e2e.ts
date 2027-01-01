@@ -98,15 +98,22 @@ async function played(context: BrowserContext): Promise<{ round: number; isDecid
   return now
 }
 
-/** The boxes of a page by what they are called, and its buttons. Of a button that each row of a list has, two are enough. */
+/** The boxes of a page by what they are called (a second one of the same name has its number), and its buttons. Of a button that each row of a list has, two are enough. */
 const marked = (page: Page): Promise<{ boxes: string[]; buttons: string[] }> =>
   page.evaluate(([boxes, presses]) => {
+    // what an earlier look marked and a window covers by now would be a second one of the same name
+    for (const mark of ['data-box-is', 'data-button-is']) document.querySelectorAll(`[${mark}]`).forEach((one) => one.removeAttribute(mark))
     const isShown = (one: HTMLElement) => one.checkVisibility({ visibilityProperty: true }) && !one.closest('[inert], header, [data-project-menu], [data-rights-note], [data-sonner-toaster]') && !(one as HTMLButtonElement).disabled
-    const short = (name: string) => name.trim().replace(/\s+/g, ' ').replace(/\d+/g, '0').slice(0, 80)
+    const short = (name: string) => name.replace(/ ?§/g, '').trim().replace(/\s+/g, ' ').replace(/\d+/g, '0').slice(0, 80)
     const inputs = [...document.querySelectorAll<HTMLElement>(boxes!)].filter((one) => isShown(one) && !one.closest('[data-editor-ready], .monaco-editor') && !(one as HTMLInputElement).readOnly)
-    const names = inputs.map((one, n) => {
-      one.setAttribute('data-box-is', String(n))
-      return `${one.tagName.toLowerCase()} ${short(one.getAttribute('aria-label') ?? (one as HTMLInputElement).labels?.[0]?.innerText ?? one.getAttribute('placeholder') ?? one.getAttribute('name') ?? '')}`
+    const named = new Map<string, number>()
+    const names = inputs.map((one) => {
+      const name = `${one.tagName.toLowerCase()} ${short(one.getAttribute('aria-label') ?? (one as HTMLInputElement).labels?.[0]?.innerText ?? one.getAttribute('placeholder') ?? one.getAttribute('name') ?? '')}`
+      const count = (named.get(name) ?? 0) + 1
+      named.set(name, count)
+      const own = count === 1 ? name : `${name} (${count})`
+      one.setAttribute('data-box-is', own)
+      return own
     })
     const seen = new Set<string>()
     const rows = new Map<string, number>()
@@ -168,23 +175,34 @@ test('in every box of every page: what somebody types stays while a colleague ch
     page.on('dialog', (dialog) => void dialog.accept().catch(() => {}))
 
     const shown = async () => (await marked(page)).buttons.join()
+    /** The card that gave back the words of the box before would cover the next one. */
+    const putAway = async () => {
+      const close = page.locator('[data-kept-close]')
+      if (await close.isVisible()) await close.click({ timeout: 1_200 }).catch(() => {})
+    }
 
-    /** Types into the boxes that are not in `known`. */
-    const typeInto = async (at: string, known: ReadonlySet<string>) => {
+    /** Types into the boxes that are not in `known`. `again` opens the form anew, which goes once a colleague has decided the thing. */
+    const typeInto = async (at: string, known: ReadonlySet<string>, again: () => Promise<unknown>) => {
       const { boxes } = await marked(page)
-      for (const [n, name] of boxes.entries()) {
+      for (const name of boxes) {
         if (known.has(name)) continue
-        // long enough for the card that gives back what was typed
-        const words = `zqw${++tried}x and more words of mine`
-        const box = page.locator(`[data-box-is="${n}"]`)
+        await putAway()
+        if (!(await marked(page)).boxes.includes(name)) {
+          await again()
+          if (!(await marked(page)).boxes.includes(name)) continue
+        }
+        const box = page.locator(`[data-box-is=${JSON.stringify(name)}]`)
+        // long enough for the card that gives back what was typed; the key of a work item is not
+        const isShort = await box.evaluate((one) => (one as HTMLInputElement).maxLength > 0 && (one as HTMLInputElement).maxLength < 40, undefined, { timeout: 1_200 }).catch(() => false)
+        const words = `zqw${++tried}x${isShort ? '' : ' and more words of mine'}`
         // one that stands behind a window is no box to type in
         if (!(await box.click({ timeout: 1_200 }).then(() => true, () => false))) continue
         await page.keyboard.press('End')
         await page.keyboard.type(` ${words}`)
         // some boxes take no such words (a number, a date)
         if (!(await isThere(page, words))) continue
-        const isSearch = await box.evaluate((one) => one.matches('[type="search"], [role="combobox"], [role="searchbox"]') || one.closest('[role="search"]') !== null).catch(() => false)
-        for (const when of ['while they are typed', 'after the box was left']) {
+        const isSearch = await box.evaluate((one) => one.matches('[type="search"], [role="combobox"], [role="searchbox"], [list]') || one.closest('[role="search"]') !== null).catch(() => false)
+        for (const when of isShort ? ['while they are typed'] : ['while they are typed', 'after the box was left']) {
           if (when !== 'while they are typed') await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
           now.round += 1
           now.isDecided = when !== 'while they are typed'
@@ -225,31 +243,40 @@ test('in every box of every page: what somebody types stays while a colleague ch
           await openStill(page, base + path, { inApp: true })
         }
         isNew = false
+        await putAway()
       }
       await enter()
       await kinds.follow(page)
       const { pathname } = new URL(page.url())
       const before = await marked(page)
       const known = new Set(before.boxes)
-      await typeInto(place, new Set())
+      await typeInto(place, new Set(), enter)
 
       const isToPress = (name: string, key: string) => (isAll || WRITES.test(name)) && !pressed.has(key) && pressed.add(key) !== undefined
       const todo = before.buttons.filter((name) => isToPress(name, `${area} ${name}`)).map((name) => [name])
       let isAsBefore = known.size === 0
-      for (let steps = todo.shift(); steps; steps = todo.shift()) {
-        if (!isAsBefore) await enter()
-        isAsBefore = false
+      const pressAll = async (steps: readonly string[]) => {
         let isPressed = true
         for (const step of steps) {
           await marked(page)
           isPressed &&= await page.locator(`[data-button-is=${JSON.stringify(step)}]`).first().click({ timeout: 1_500 }).then(() => true, () => false)
           await steady(shown, 250, { timeout: 5_000 }).catch(() => {})
         }
+        return isPressed
+      }
+      for (let steps = todo.shift(); steps; steps = todo.shift()) {
+        const way = steps
+        if (!isAsBefore) await enter()
+        isAsBefore = false
+        const isPressed = await pressAll(way)
         if (!isPressed || new URL(page.url()).pathname !== pathname) continue
         await quiet(page, 200)
         const after = await marked(page)
         if (after.boxes.some((name) => !known.has(name))) {
-          await typeInto(`${place} | ${steps.join(' > ')}`, known)
+          await typeInto(`${place} | ${steps.join(' > ')}`, known, async () => {
+            await enter()
+            await pressAll(way)
+          })
           continue
         }
         for (let n = 0; n < 2 && !isAsBefore; n++) {

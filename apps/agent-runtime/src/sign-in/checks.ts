@@ -121,7 +121,7 @@ export class SessionChecks implements Part {
       const at = clock.now()
       const still = await touchSignIn(tx, id, { at, checked: { groups: person.groups, refreshToken: person.refreshToken === null ? null : seal(settings.encryptionKeys, refreshPlace(id), person.refreshToken) } })
       if (!still) return
-      await renamePerson(tx, personId, person)
+      await renamePerson(tx, personId, person, at)
       await giveSettingsRoles(tx, clock, personId, roles, at)
     }, 'sign_in.checked')
   }

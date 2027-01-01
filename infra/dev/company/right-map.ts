@@ -36,6 +36,17 @@ export const readLeftOut = (): LeftOut[] => readList('right-map/left-out.yaml', 
 export const NEEDS = ['bought', 'numbers'] as const
 export interface Known { number: string; question?: string; group?: string; needs?: Array<(typeof NEEDS)[number]> }
 export const readKnown = (): Known[] => readList('right-map/known.yaml', { number: A_TEXT, 'question?': A_TEXT, 'group?': A_TEXT, 'needs?': someOf(...NEEDS) })
+/**
+ * The entries of one kind as people approve them. A formula that does not say yet what its sentence says (`bought`: only the first order of somebody) counts something else, so nobody who reads both
+ * approves the number: it counted every customer as a new one. Its sentence stands in the map as a word.
+ */
+export function approvedOf(kind: Kind): Map<string, Record<string, any>> {
+  const unsaid = new Set(readKnown().filter(({ needs }) => needs?.includes('bought')).map(({ number }) => number))
+  if (kind === 'numbers') return new Map([...entriesOf(kind)].filter(([id]) => !unsaid.has(id)))
+  if (kind !== 'words') return entriesOf(kind)
+  const inWords = [...entriesOf('numbers')].flatMap(([id, { title, description, state, source, owner, valid }]) => (unsaid.has(id) ? [[id, { id, title, description, language: 'en', state, source, owner, valid }] as const] : []))
+  return new Map([...entriesOf(kind), ...inWords])
+}
 
 const LIST: Is = ['a list', Array.isArray]
 const FIELDS: Is = ['fields', (value) => typeof value === 'object' && value !== null && !Array.isArray(value)]

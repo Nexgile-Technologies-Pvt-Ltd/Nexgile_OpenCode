@@ -2,11 +2,12 @@
  * OLD-4 at one rule: what the old handbooks say about it. In the list of a feature's rules a mark says how one differs, and a button opens
  * both sides; on the card of a person who is asked about the rule, what the handbook says stands below the code.
  */
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeatureRuleView, OldSpecsOfRule } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -54,7 +55,7 @@ function Loaded({ source, ruleId, at, handbookOnly, isQuiet = false }: { source:
 export function RuleHandbook({ rule, name, source, at }: { rule: Pick<FeatureRuleView, 'id' | 'handbook'>; /** Of the rule, for people who hear the button alone. */ name: string; source: RuleHandbookSource; at: Place }) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`handbook.${rule.id}`)
   if (!rule.handbook) return null
   return (
     <div className="flex min-w-0 flex-col gap-2" data-rule-handbook={rule.handbook}>

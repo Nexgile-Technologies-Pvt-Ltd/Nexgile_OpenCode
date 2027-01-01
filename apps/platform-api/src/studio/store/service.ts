@@ -27,6 +27,7 @@ import { refuseChange } from '../branches/check.ts'
 import { packageFile } from '../projects/files.ts'
 import { createProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles as readProject } from '../projects/store.ts'
+import { type TellEnv, tellAppDecided, tellAppWaits } from '../second-person.ts'
 import { packageReading } from '../reading/index.ts'
 import { writersSinceRelease } from '../releases/service.ts'
 import { noProjectRight } from '../rights.ts'
@@ -144,7 +145,7 @@ export interface PutIn {
   ofPrivate: boolean
 }
 
-export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn): Promise<StudioStoreEntry> {
+export async function putIn(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, input: PutIn): Promise<StudioStoreEntry> {
   // a unit cannot be closed meanwhile, and the project stays in it
   await holdTree(tx, 'use')
   const project = await openProject(tx, input.projectId)
@@ -174,6 +175,7 @@ export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn)
   const room = await db.roomOf(tx)
   const at = new Date(env.now())
   let entry: db.EntryRow | null = null
+  let before: db.VersionRow | undefined
   if (input.entryId) {
     const { row, entry: seen } = await hold(tx, by, input.entryId)
     if (row.withdrawnAt) throw conflict('withdrawn', 'This was taken out of the store. Bring it back first.')
@@ -183,6 +185,7 @@ export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn)
     const same = newest && newest.title === input.title && newest.description === input.description && newest.area === input.area
     if (same && (await db.findVersion(tx, row.id, newest.number))?.digest === digest) throw conflict('nothing_new', `This is what version ${newest.number} in the store says already.`, { number: newest.number })
     // one at a time is open: the newer one takes its place
+    before = open
     if (open) {
       await db.deleteVersion(tx, row.id, open.number)
       room.sizeBytes -= open.sizeBytes
@@ -199,10 +202,14 @@ export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn)
     files: files.map(({ path, content }) => ({ path, content })), userId: by.userId, at, writtenBy: await writersSinceRelease(tx, input.projectId, input.version),
   })
   await record(env, tx, by, 'studio.store.put_in', id, { number, projectId: input.projectId, version: input.version, files: files.length, sizeBytes })
-  return oneShown(tx, by, await db.findEntry(tx, id))
+  const row = (await db.findEntry(tx, id))!
+  // whoever may approve it themselves asks nobody, and one that takes the place of what was put in today and waits is no new question
+  const isAsked = before?.state === 'waiting' && before.putInAt.toISOString().slice(0, 10) === at.toISOString().slice(0, 10)
+  if (!approvesIt(by, row) && !isAsked) await tellAppWaits(env, tx, by.userId, { id, unitId: row.unitId, name: input.title, number })
+  return oneShown(tx, by, row)
 }
 
-export async function decide(env: StudioEnv, tx: OrgTx, by: Caller, entryId: string, number: number, { decision, reason }: { decision: 'approve' | 'refuse'; reason: string }): Promise<StudioStoreEntry> {
+export async function decide(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, entryId: string, number: number, { decision, reason }: { decision: 'approve' | 'refuse'; reason: string }): Promise<StudioStoreEntry> {
   const { entry } = await holdToDecide(tx, by, entryId)
   const version = await db.findVersion(tx, entryId, number)
   if (!version) throw noVersion()
@@ -213,6 +220,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, by: Caller, entryId: str
   await db.setDecided(tx, entryId, number, { state, userId: by.userId, at: new Date(env.now()), reason })
   if (state === 'approved') await db.forgetOldest(tx, entryId, L.versions)
   await record(env, tx, by, 'studio.store.decided', entryId, { number, decision })
+  await tellAppDecided(env, tx, by.userId, { id: entryId, name: version.title, number, putInBy: version.putInBy }, decision)
   return oneShown(tx, by, await db.findEntry(tx, entryId))
 }
 

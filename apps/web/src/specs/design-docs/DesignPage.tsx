@@ -15,7 +15,7 @@
  * (DatabaseComparison.tsx). DBR-4: a link to **Uses**, what uses a table or a routine in the code. Read again on the
  * project's events.
  */
-import { LoadingStatus } from '../../shell/LoadingState'
+import { LoadingStatus, WaitsBeside } from '../../shell/LoadingState'
 import { SpecsIcon } from '../components/SpecsIcon'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -380,6 +380,8 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
               <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.page.intro')}</p>
             </div>
           </div>
+          {/* with three buttons they go into the next line */}
+          {state.status === 'loading' && <WaitsBeside />}
           {(hasDocuments || mayCreate) && (
             <div className="flex flex-wrap items-start gap-2 [&_button]:min-h-10">
               {hasDocuments && variant.field}

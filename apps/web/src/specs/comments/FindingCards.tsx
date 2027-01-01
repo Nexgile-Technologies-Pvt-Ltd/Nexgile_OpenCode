@@ -18,6 +18,7 @@ import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { placeName } from '../sources/model'
 import { langOf } from '../text-lang'
@@ -72,7 +73,7 @@ export function FindingCards(props: FindingCardsProps) {
   const { counts, view, positions, threads, offers } = props
   const id = useId()
   const section = useRef<HTMLElement>(null)
-  const [isWhole, setIsWhole] = useState(false)
+  const [isWhole, setIsWhole] = useKeptOpen('findings')
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null)
   const all = allOf(counts)
   if (all === 0) {

@@ -37,6 +37,21 @@ describe('PagedList', () => {
     expect(calls).toEqual([undefined, 'c2'])
   })
 
+  test('whoever comes back gets as many rows as there were, all at once; where there are fewer now, all of them', async () => {
+    const { fetchPage, calls } = pages(() => ['a', 'b', 'c', 'd', 'e'])
+    const list = new PagedList(fetchPage)
+    const seen: number[] = []
+    list.subscribe(() => seen.push(list.getSnapshot().items.length))
+    await list.load(4)
+    expect(list.getSnapshot()).toMatchObject({ status: 'ready', items: ['a', 'b', 'c', 'd'], hasMore: true })
+    expect(seen.filter((rows) => rows > 0)).toEqual([4])
+    expect(calls).toEqual([undefined, 'c2'])
+
+    const fewer = new PagedList(pages(() => ['a', 'b', 'c']).fetchPage)
+    await fewer.load(40)
+    expect(fewer.getSnapshot()).toMatchObject({ status: 'ready', items: ['a', 'b', 'c'], hasMore: false })
+  })
+
   test('an empty list is ready with no rows', async () => {
     const list = new PagedList(pages(() => []).fetchPage)
     await list.load()

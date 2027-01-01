@@ -34,6 +34,7 @@ import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-conne
 import { ApiError } from '../../http/errors.ts'
 import type { Viewer } from '../access.ts'
 import { tableOf } from '../matches/lists.ts'
+import { NoMatch } from '../matches/why.ts'
 import { waysTo } from '../sources/ways.ts'
 import { sayFields } from '../leads/say.ts'
 import type { MapAt } from '../tried.ts'
@@ -127,7 +128,7 @@ const CHANGED = 'The company map, or what may be seen of a source, was changed w
 
 /** There is no answer. */
 class No extends Error {
-  constructor(readonly state: Exclude<DataQuestionState, 'running' | 'ok'>, readonly reason: DataAcrossReason, message: string, readonly instead?: AnswerInstead) {
+  constructor(readonly state: Exclude<DataQuestionState, 'running' | 'ok'>, readonly reason: DataAcrossReason, message: string, readonly instead?: AnswerInstead, /** Of the source that broke, where no part of the question did. */ readonly connectionId?: string) {
     super(message)
   }
 }
@@ -241,7 +242,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   const signal = AbortSignal.any([outside, stop.signal, ends.signal])
   /** How many questions of this one each source has at this moment. */
   const atSource = new Map<string, number>()
-  const pairs = pairsOnce(env, { orgId, userId, readers: asking.readers, map, connectionOf: ready.connectionOf }, signal)
+  const pairs = pairsOnce(env, { orgId, userId, readers: asking.readers, isProgram: asking.isProgram, map, connectionOf: ready.connectionOf }, signal)
   /** One after the other: what is written last is how it is. */
   let writes: Promise<unknown> = Promise.resolve()
   let isWaiting = false
@@ -461,6 +462,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     if (stop.signal.aborted && !outside.aborted) return new No('stopped', 'rights', NO_RIGHT)
     if (outside.aborted) return stopped()
     if (error instanceof No) return error
+    if (error instanceof NoMatch) return noPairs(error, records)
     if (error instanceof NoNumber) return error.why === 'too_much' ? new No('over_limit', 'too_much', error.message) : new No('refused', 'not_possible', error.message)
     await settled()
     await env.db.withOrg(orgId, async (tx) => {
@@ -510,10 +512,21 @@ function noPart({ records }: Planned, { part, state, reason, message }: NoPart):
   const { name } = records.get(part)!
   return reason === null ? new No(state, 'too_much', message) : new No(state, 'part', `"${name}" gave no answer, so there is none to the whole question. ${message}`)
 }
+/** The records that two lists have in common could not be found at this moment. Without them the number would be another one, so there is none (pairs.ts). */
+function noPairs({ reason, details, message, at }: NoMatch, parts: readonly PartRecord[]): No {
+  if (at === null || !('source' in details)) return new No('failed', reason === 'no_room' ? 'no_room' : reason === 'broken' ? 'failed' : 'part', `${message} The question needs this match, so there is no answer.`)
+  const { source, said } = details
+  // what the question wants of this source itself waits for the pairs, and is the part without an answer
+  const open = parts.find(({ connectionId, state, isExtra }) => connectionId === at.connectionId && state === 'waiting' && !isExtra)
+  if (open) Object.assign(open, { state: 'failed', reason: at.reason, message: said })
+  return new No('failed', 'part', `"${source}" gave no answer, so there is none to the whole question. ${said}`, undefined, at.connectionId)
+}
 /** One source gave nothing, and the others hold something of the question: whoever asked hears what. */
 function withRest(no: No, parts: ReadonlyArray<Parameters<typeof aloneOf>[0][number] & Pick<PartRecord, 'reason'>>): No {
   if (no.reason !== 'part' || no.instead) return no
-  const alone = aloneOf(parts, partWithout(parts)?.connectionId)
+  const broken = no.connectionId ?? partWithout(parts)?.connectionId
+  if (broken === undefined) return no
+  const alone = aloneOf(parts, broken)
   const says = withoutText({ alone })
   return says === null ? no : new No(no.state, no.reason, `${no.message} ${says}`, { alone })
 }

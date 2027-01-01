@@ -11,6 +11,7 @@ import { RETURNED_FILE_LIMITS, type PlatformClient, type ReturnedDocument, type 
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { apart } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { addBatch, batchesOf, choiceOf, FAILURE_KEYS, firstChoice, kindKey, outcomeOf, readReturnedFile, refusedReturnedFile, returnedProblem, type Batch, type Outcome } from './returned-model'
@@ -23,7 +24,7 @@ const SHOWN_CHARS = 1000
 const shown = (text: string) => shortText(text, SHOWN_CHARS)
 
 const writtenBy = (by: { author: string; at: string | null }, t: Translate): string =>
-  [by.author || t('specs.docFiles.returned.noName'), by.at ? formatDateTime(by.at, { timeZone: 'UTC' }) : ''].filter(Boolean).join(' · ')
+  [by.author ? apart(by.author) : t('specs.docFiles.returned.noName'), by.at ? formatDateTime(by.at, { timeZone: 'UTC' }) : ''].filter(Boolean).join(' · ')
 
 /** The words an item is on, or takes out and adds. */
 function Words({ item }: { item: ReturnedItem }) {

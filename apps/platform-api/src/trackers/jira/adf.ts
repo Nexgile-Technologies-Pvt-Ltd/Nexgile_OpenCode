@@ -185,6 +185,6 @@ export function adfToMarkdown(value: unknown): string {
 /** Jira Data Center's own HTML of a text. A mention is a link to the person there: only the name stays. */
 export function renderedToMarkdown(rendered: unknown): string {
   if (typeof rendered !== 'string' || rendered.trim() === '') return ''
-  const plain = rendered.replace(/<a\b[^>]*\bclass="[^"]*\buser-hover\b[^"]*"[^>]*>([\s\S]*?)<\/a>/g, '$1').replace(/<pre class="code-([\w#+.-]+)">/g, '<pre class="language-$1">')
+  const plain = rendered.replace(/<a\b[^<>]{0,2000}\bclass="[^"<>]{0,500}\buser-hover\b[^"<>]{0,500}"[^<>]{0,2000}>((?:(?!<\/?a\b)[\s\S])*)<\/a>/g, '$1').replace(/<pre class="code-([\w#+.-]+)">/g, '<pre class="language-$1">')
   return convertHtml(plain).markdown
 }

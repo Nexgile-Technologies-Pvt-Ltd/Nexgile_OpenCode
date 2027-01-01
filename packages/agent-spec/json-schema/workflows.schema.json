@@ -2916,7 +2916,7 @@
                 "python",
                 "javascript"
               ],
-              "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 22."
+              "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 24."
             },
             "script": {
               "type": "string",

@@ -277,9 +277,9 @@ describe('when something fails', () => {
   test('whoever asked goes away: the sources are told, and nothing comes', async () => {
     const ends = new AbortController()
     let told = 0
-    const source: Source = { mostKeys: () => 100, async *ask(_part: PlanPart, _among, signal) { await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })); told++; yield [] } }
+    // they go while a source is at work: on a busy computer the closed process takes its time before anything is asked
+    const source: Source = { mostKeys: () => 100, async *ask(_part: PlanPart, _among, signal) { setTimeout(() => ends.abort(new Error('The person left.')), 50); await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })); told++; yield [] } }
     const running = runPlan(plan(SQL), source, { asker, signal: ends.signal })
-    setTimeout(() => ends.abort(new Error('The person left.')), 600)
     await expect(running).rejects.toThrow('The person left.')
     await Bun.sleep(20)
     expect(told).toBe(1)

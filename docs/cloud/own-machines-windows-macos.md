@@ -36,6 +36,8 @@ a yes before it shows the commands.
 - **On a Mac the sandbox of the system besides**, which our desktop app uses too: a command of the agent writes only to the folders of its workspace. It opens no folder
   of another computer, at any port, and starts nothing outside of its sandbox, so `open` and `launchctl` are refused; an app starts with the file inside of it, `Name.app/Contents/MacOS/Name`.
   Windows has none that programs such as MSBuild work in, so there the account alone is the wall.
+- **Nothing of a repository runs because it is opened.** Windows takes a program of the folder that one works in before the one that is installed. So that a `git.exe` in a repository does not run in the place of Git, the program of the
+  machine turns that off for everything it does by itself. In the terminal and in the agent's commands it stays as it is everywhere on Windows.
 
 **What nothing keeps apart:**
 

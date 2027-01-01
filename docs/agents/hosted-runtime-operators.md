@@ -13,7 +13,7 @@ These are decisions that no setting makes for you:
 
 - **A contract**, with the region, the [services outside of it](hosted-runtime.md#what-lies-where), what happens at the end, and an agreement on the processing of personal data. This is real data of real people.
 - **Who looks after it at night.** The platform makes, repairs and ends the machines by itself. It cannot repair a place that is away.
-- **A domain of its own** for the addresses, such as `hosted-example.com`, and not a part of the platform's domain. What customers build runs in the pages below it, and must never be able to set or read a cookie of the platform. Put the domain on the
+- **A domain of its own** for the addresses, such as `hosted-example.com`, and not a part of the platform's domain. What customers build runs in the pages below it, and must never be able to set or read a cookie of the platform, which does not start with an address on its own domain. Put the domain on the
   [Public Suffix List](https://publicsuffix.org/), one entry for each region (`eu.hosted-example.com`), so that browsers keep the Runtimes of two customers apart as well.
 - **An app, or a namespace, of its own for each region.** The platform refuses the place of the workspaces, of the trials and of another region, because each of them removes the machines that it does not know.
 

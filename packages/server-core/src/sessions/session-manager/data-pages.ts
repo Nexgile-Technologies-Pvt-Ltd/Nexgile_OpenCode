@@ -3,11 +3,11 @@
  * while there is a number on it that nobody gave, and the agent hears which ones, so that it can ask for them. Of a page with a program the numbers of its lists are looked at, since a chart is drawn
  * from them, and not how wide something is or how long it waits.
  */
-import { readFile } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { notGivenInBlock } from '@nexgile/shared/databases/only-given'
 import { givenTo, isWatched } from './data-words'
 import type { ManagedSession } from './managed-session'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 const WRITES = /^(?:create|update|write)/
 /** Fields that say which artifact, which version and how it looks in a list, and nothing that is on it. */
@@ -30,7 +30,7 @@ export function readOnPage(page: string): string {
 async function textsOf(managed: ManagedSession, value: unknown, name = ''): Promise<string[]> {
   if (NOT_ON_IT.has(name)) return []
   if (typeof value === 'number') return [JSON.stringify(value)]
-  if (typeof value === 'string') return name === 'src' ? [readOnPage(await readFile(isAbsolute(value) ? value : resolve(managed.workingDirectory ?? managed.workspace.rootPath, value), 'utf8').catch(() => ''))] : [readOnPage(value)]
+  if (typeof value === 'string') return name === 'src' ? [readOnPage(await readProjectFile(isAbsolute(value) ? value : resolve(managed.workingDirectory ?? managed.workspace.rootPath, value)).then((bytes) => bytes.toString('utf8'), () => ''))] : [readOnPage(value)]
   if (Array.isArray(value)) return (await Promise.all(value.map((one) => textsOf(managed, one, name)))).flat()
   if (typeof value !== 'object' || value === null) return []
   return (await Promise.all(Object.entries(value).map(([key, one]) => textsOf(managed, one, key)))).flat()

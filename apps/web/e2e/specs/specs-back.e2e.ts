@@ -4,11 +4,13 @@
  * - Every page of a project that has more than a window: somebody goes down in it, follows a link, and comes back. The page has the same
  *   address, stands where it stood, and the keyboard goes on at the link that was followed. Forward leads to the page of the link again,
  *   and a page that is opened by a link begins at its top, also when it is of the same kind and only its text changes.
+ * - A list that grew with "Load more" or "Show more" has as many lines after Back, and after a reload; a visit by a link begins with its first ones.
  * - The list beside a side sheet stays as it is when the sheet closes, also when it was scrolled meanwhile.
  * - After something was deleted, Back never leads to "not found": whoever came from the list is in the list again, with its filter and
  *   where it stood, and whoever came from elsewhere has the list in its place. Forward finds no deleted thing either.
  * - After a project or an automation was made, Back leads to where the person came from, and not to an empty form that would make a second.
  */
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { loadUntilShown } from '../support/load.ts'
 import { en } from '../support/session-checks.ts'
@@ -18,7 +20,8 @@ import { inItemMenu } from './support/item-screen.ts'
 import { barAction } from './support/knowledge-shop.ts'
 import { openStill } from './support/measure.ts'
 import { pressTool } from './support/own-bar.ts'
-import { clientOf, expect, KEY_IS_FREE, specsPaths, test } from './support/specs-fixtures.ts'
+import { seedDocument } from './support/spec-editor.ts'
+import { clientOf, createProject, createSpec, expect, KEY_IS_FREE, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** Low, so that most pages have more than a window. */
 const WINDOW = { width: 1280, height: 640 }
@@ -115,6 +118,71 @@ test('every page of a project comes back as it was left, and a new one begins at
   expect(wrong).toEqual([])
   // not a walk through pages that all fit the window
   expect(scrolled).toBeGreaterThan(8)
+})
+
+const LONG = { points: 60, cases: 130, versions: 120, requirements: 70 }
+/** A project whose lists are longer than what a page shows at first. */
+async function longLists(team: SpecsTeam): Promise<string> {
+  const project = await createProject(team, { name: 'Long lists', key: 'LONG' })
+  const [client, params] = [clientOf(team), { orgId: team.orgId, projectId: project.id }]
+  const many = async (count: number, make: (n: number) => Promise<unknown>) => {
+    for (let from = 1; from <= count; from += 8) await Promise.all(Array.from({ length: Math.min(8, count - from + 1) }, (_, i) => make(from + i)))
+  }
+  const orders = await createSpec(team, project.id, { name: 'Orders', type: 'feature' })
+  const documentId = orders.documents.find((one) => one.kind === 'requirements')!.id
+  await seedDocument(team, documentId, `# Requirements Document\n\n## Requirements\n\n${Array.from({ length: LONG.requirements }, (_, n) => `### Requirement ${n + 1}: Order ${n + 1}\n\n**User Story:** As a customer, I want this.\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL send order ${n + 1}.\n`).join('\n')}`)
+  await Promise.all([
+    many(LONG.points, (n) => client.call('specs.openPoints.create', { params, body: { kind: 'assumption', title: `Who answers question ${n}?`, assumed: 'On the day of the order', howToCheck: 'Ask Sales', ifWrong: 'It comes late' } }, { idempotencyKey: randomUUID() })),
+    many(LONG.cases, (n) => client.call('specs.testCases.create', { params, body: { title: `Case ${n}`, status: 'active', steps: [{ action: 'Order', expected: 'It is sent' }] } }, { idempotencyKey: randomUUID() })),
+    many(LONG.versions, (n) => client.call('specs.versions.create', { params: { orgId: team.orgId, documentId }, body: { name: `Version ${n}` } })),
+  ])
+  return specsPaths.project(team.orgSlug, project.key)
+}
+
+test('a list that grew with its button is as long after Back and after a reload, and begins anew for a visit by a link', async ({ browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  const { page } = team.owner
+  await page.setViewportSize(WINDOW)
+  const project = await longLists(team)
+  // one list of each way to grow: page by page, asked for by the page itself, and more of what is there already
+  const LISTS = [
+    { path: '/open-points', rows: '[data-point-row]', more: '[data-points-more]' },
+    { path: '/tests', rows: '[data-case-row]', more: '[data-tests-more]' },
+    { path: '/history?show=versions', rows: '[data-history-row]', more: '[data-history-more]' },
+    { path: '/scope', rows: '[data-scope-column="unsorted"] [data-scope-card]', more: '[data-scope-column="unsorted"] [data-scope-more]' },
+  ]
+  for (const { path, rows, more } of LISTS) {
+    await test.step(path, async () => {
+      const lines = page.locator(rows)
+      await open(page, project + path, false)
+      await lines.first().waitFor()
+      const first = await lines.count()
+      await page.locator(more).click()
+      await expect.poll(() => lines.count(), { message: `${path}: it grew` }).toBeGreaterThan(first)
+      const grown = await steady(() => lines.count(), 500)
+      const link = lines.last().locator('a[href]').first()
+      await link.focus()
+      await placeOf(page)
+      const [from, to, was] = [await address(page), await link.getAttribute('href'), (await link.boundingBox())!.y]
+      await link.press('Enter')
+      await expect.poll(() => address(page)).not.toBe(from)
+      await heading(page).waitFor()
+      await placeOf(page)
+      await page.goBack()
+      await expect(lines).toHaveCount(grown)
+      await placeOf(page)
+      expect(Math.abs((await link.boundingBox())!.y - was), `${path}: the line stands where it stood`).toBeLessThanOrEqual(8)
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('href')), `${path}: the keyboard goes on at the link`).toBe(to)
+      await page.reload()
+      await expect(lines, `${path}: after a reload`).toHaveCount(grown)
+      await open(page, project)
+      await open(page, project + path)
+      await lines.first().waitFor()
+      await placeOf(page)
+      await expect(lines, `${path}: a visit by a link`).toHaveCount(first)
+    })
+  }
 })
 
 test('a link from one part of the settings to the next, and from one theme to the next: it opens at its top, however far down the one before was', async ({ browser, specsTeam }) => {

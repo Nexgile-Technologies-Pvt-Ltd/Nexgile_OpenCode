@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { namedInMap, notChosen, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, namedInMap, notChosen, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -54,4 +54,8 @@ test('sees that a question is asked back in another language, and says nothing o
   expect(otherLanguage(german, english)).toBe('English')
   expect(otherLanguage('Which of the two do you mean, and for which customers?', 'Wie viele Kunden haben wir und wie viele sind neu?')).toBe('German')
   for (const [said, question] of [[german, german], [english, english], [german, 'Turnover?'], ['Umsatz?', english], ['', ''], ['Which customers, those with an offene Reklamation?', english]] as const) expect([said, otherLanguage(said, question)]).toEqual([said, null])
+})
+test('finds the table that a question names, and none in a greeting', () => {
+  expect(['How many open claims do we have from customers in Germany?', 'orders', 'How many lines of an order are open?', 'Umsatz mit Kunden'].map((question) => askedAbout(TABLES, question))).toEqual(['customer', 'order', 'order', 'customer'])
+  for (const question of ['Hello', 'Write a poem about the sea', '', 'Reorder this list']) expect([question, askedAbout(TABLES, question)]).toEqual([question, null])
 })
