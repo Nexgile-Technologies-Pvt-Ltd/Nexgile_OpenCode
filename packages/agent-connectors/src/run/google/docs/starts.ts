@@ -5,6 +5,7 @@
  * minutes: Docs saves at each word, and a run for each of them helps nobody.
  * https://developers.google.com/workspace/drive/api/reference/rest/v3/files
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../../calls/fill.ts'
 import type { JsonObject } from '../../../json.ts'
 import { got, instant, timeIn } from '../../asking.ts'
@@ -41,7 +42,7 @@ async function documentsIn(parts: FunctionParts, since: number): Promise<File[]>
   if (isText(input.document) === isText(input.folder)) throw new BadInput('Name one document in "document", or a folder in "folder", and not both.')
   if (isText(input.document)) {
     const file = (await got(parts, '/files/{file}', { at: 'drive', values: { file: documentIn(input) }, query: { supportsAllDrives: true, fields: FIELDS } })) as unknown as File
-    if (file.mimeType !== DOCUMENT) throw new BadInput(`"${file.name.slice(0, 200)}" is no document of Google Docs.`)
+    if (file.mimeType !== DOCUMENT) throw new BadInput(`"${startOf(file.name, 200)}" is no document of Google Docs.`)
     return [file]
   }
   const { all, more } = await listed<File>(parts, '/files', 'files', MOST_FILES, {

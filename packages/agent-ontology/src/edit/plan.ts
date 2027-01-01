@@ -1,5 +1,6 @@
 /** What becomes of the other entries when somebody joins, splits or takes out (GRF-2). It is shown before the step is taken, and each line can be decided otherwise. */
-import { type Change, keyOf, type MapKind, type MapText, type MapTexts, titleOf } from './types.ts'
+import { type Change, keyOf, type MapText, type MapTexts, titleOf } from './types.ts'
+import type { FileKind } from '../kinds.ts'
 
 /**
  * `stays`: it says what it said. `follows`: it means the other thing from now on. `keeps`: it goes on counting what it counted, by another name. `out`: it goes out too.
@@ -25,7 +26,7 @@ export type Why =
 
 export interface Effect {
   key: string
-  kind: MapKind
+  kind: FileKind
   title: string
   becomes: Becomes
   choice: Choice
@@ -50,6 +51,8 @@ export class Draft {
   put(text: MapText): void { this.#put.set(keyOf(text), text); this.#out.delete(keyOf(text)) }
   out(key: string): void { this.#put.delete(key); if (this.map.has(key)) this.#out.add(key) }
   isOut(key: string): boolean { return this.#out.has(key) }
+  /** The map as it is with everything that was decided until now. */
+  all(): MapTexts { return new Map([...[...this.map].filter(([key]) => !this.#out.has(key)), ...this.#put]) }
 
   /** What the person chose among these, or the first one. */
   choose<C extends Choice>(text: MapText, choices: readonly [C, ...C[]]): C {

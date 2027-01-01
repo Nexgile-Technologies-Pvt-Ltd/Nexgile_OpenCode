@@ -73,7 +73,7 @@ Until the set is whole, the page says how many of the runs are here. When the pr
 
 The arrow keys go to the next run and to the one before. The keys are for the run that somebody has clicked, or gone to with Tab. What somebody writes stays when the page is left and opened again in the same window. When the wording alone was wrong, the sentence takes the place of the text that came out.
 
-**Into the project.** What people have decided is still no test of the project. Somebody proposes it (`…/sets/:setId/ask`), and somebody else accepts or declines it. Nobody accepts their own proposal, Owners included, unless there is nobody else in the project who may decide. Whoever accepts reads how many
+**Into the project.** What people have decided is still no test of the project. Somebody proposes it (`POST …/sets/:setId/change`), and somebody else accepts or declines it. Everybody who may do that in the project gets a [message](../cloud/notifications.md) that it waits, and whoever proposed it hears the answer. Nobody accepts their own proposal, Owners included, unless there is nobody else in the project who may decide. Whoever accepts reads how many
 runs come, how many of them expect something else than what came out, and which ones the newest version cannot run, and accepts exactly these: when a case was changed in the meantime, the answer is 409 and they look again.
 There are two ways:
 

@@ -116,6 +116,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   company_map_search: read('the company map'),
   company_map_read: read('the company map'),
   data_ask: read('the sources of a question'),
+  company_map_ask: read('the sources of a question'),
   list_repository_templates: look('the repository templates'),
   list_feedback_themes: look('the feedback themes'),
   get_feedback_item: read('a feedback item'),

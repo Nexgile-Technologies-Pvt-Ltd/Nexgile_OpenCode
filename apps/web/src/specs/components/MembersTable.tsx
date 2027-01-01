@@ -17,6 +17,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { useTranslation } from 'react-i18next'
 import { DELETION_GRACE_DAYS, type Member, type SpecProjectDetail, type SpecProjectMember, type SpecsRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
@@ -385,6 +386,8 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
     }
   }
 
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
   return (
     <form
@@ -433,10 +436,11 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
             className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-person-input=""
           />
-          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70">
+          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
             {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} noLink /> : t('specs.members.personHint')}
           </p>
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}
@@ -449,10 +453,8 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
                 id={`${id}-option-${person.userId}`}
                 role="option"
                 aria-selected={index === active}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  choose(person)
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(person)}
                 className={`cursor-pointer px-3 py-1.5 text-label-sm ${index === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-person-option={person.userId}
               >

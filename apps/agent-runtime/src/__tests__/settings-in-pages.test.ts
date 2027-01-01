@@ -36,7 +36,9 @@ const read = (text: string): unknown => {
     return null
   }
 }
-const groups = blocks.map(({ at, text }) => ({ at, value: read(text) })).filter((one): one is { at: string; value: Group } => isGroup(one.value))
+/** Objects of Kubernetes, and values of the chart whose first name is also one of a setting. */
+const isForCluster = ({ apiVersion, network }: Group): boolean => apiVersion !== undefined || (isGroup(network) && ('dns' in network || 'targets' in network))
+const groups = blocks.map(({ at, text }) => ({ at, value: read(text) })).filter((one): one is { at: string; value: Group } => isGroup(one.value) && !isForCluster(one.value))
 
 let folder = ''
 beforeAll(() => {
@@ -93,7 +95,7 @@ const env = Object.fromEntries([...new Set(blocks.flatMap(({ text }) => [...text
 /** Only some areas have a name and an administrator in the pages. */
 const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: 'Europe/Berlin', roles: { administrator: { people: ['owner@acme.test'] } } }, area)
 
-/** A block as its files: two of them have their names above, and a line that shows another way has a word that was there already. */
+/** A block as its files: two of them have their names above or `---` between them, and a line that shows another way has a word that was there already. */
 function filesIn(text: string): string[] {
   const indent = /^ */.exec(text)![0].length
   const lines = text.split('\n').map((line) => line.slice(indent))
@@ -101,10 +103,11 @@ function filesIn(text: string): string[] {
   let keys = new Set<string>()
   for (const line of lines) {
     const key = /^[^\s#-][^:]*(?=:)/.exec(line)?.[0]
-    if (/^# \S+\.ya?ml\b/.test(line) || (key !== undefined && keys.has(key))) {
+    if (line === '---' || /^# \S+\.ya?ml\b/.test(line) || (key !== undefined && keys.has(key))) {
       parts.push([])
       keys = new Set()
     }
+    if (line === '---') continue
     if (key !== undefined) keys.add(key)
     parts.at(-1)!.push(line)
   }

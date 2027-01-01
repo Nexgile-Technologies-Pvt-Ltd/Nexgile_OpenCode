@@ -296,13 +296,16 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
 /** What may be the key of a ticket in a text: `SHOP-12` of Jira and Linear, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
 const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|(?:[\p{L}\p{N}_][\p{L}\p{N}_./-]{0,250})?[#&])\d{1,15}(?![\p{L}\p{N}_])/gu
 
+/** What in a text may be the key of a ticket, in capitals, each once. */
+export const ticketKeysIn = (text: string): string[] => [...new Set((text.match(TICKET_KEY) ?? []).map((key) => key.toUpperCase()))]
+
 /**
  * The copied tickets that these texts name, by the place of the text: the first of each, with its address. For work items of an
  * import that say where they come from without the link that the next import finds them by. A project may have the same key as
  * one of Jira, so the caller must know that an import wrote the texts.
  */
 export async function ticketsNamed(tx: OrgTx, projectId: string, texts: readonly string[]): Promise<Map<number, { key: string; url: string }>> {
-  const named = texts.map((text) => (text.match(TICKET_KEY) ?? []).map((key) => key.toUpperCase()))
+  const named = texts.map(ticketKeysIn)
   const out = new Map<number, { key: string; url: string }>()
   if (named.every((keys) => keys.length === 0)) return out
   const rows = await tx.named('trackers.tickets_named')<{ key: string; address: string }>`

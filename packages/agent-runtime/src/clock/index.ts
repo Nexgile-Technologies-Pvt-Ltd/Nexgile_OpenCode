@@ -2,6 +2,8 @@ import type { Clock } from '../contracts/index.ts'
 import { waitBy } from './wait.ts'
 
 export { AtOnce, eachOf } from './at-once.ts'
+export { ByTurns } from './by-turns.ts'
+export { forWhom, workFor } from './for-whom.ts'
 export { Ones } from './ones.ts'
 export { pause } from './pause.ts'
 export { AreaRounds } from './rounds.ts'

@@ -1,4 +1,5 @@
 /** One request to a place outside (APP-4, #2149): its limits, and what its answers mean, the same for each of them. */
+import { nameOfError } from '../error-name.ts'
 import { whyBroken } from '../http/broken.ts'
 import type { Fetch } from '../http/index.ts'
 
@@ -13,6 +14,9 @@ export class PlaceProblem extends Error {
     super(message)
   }
 }
+
+/** For the log: our own sentence about the place, and of every other error its code or its kind alone. */
+export const whyOf = (error: unknown): string => (error instanceof PlaceProblem ? error.message : nameOfError(error))
 
 export interface PlaceAnswer {
   status: number

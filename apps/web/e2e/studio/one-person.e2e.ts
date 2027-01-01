@@ -133,7 +133,7 @@ test('before Eddie leaves, an Admin sees what Eddie sees and why, and gives what
 
     // the project is shut to Adam: its title stands here, and nothing opens
     await things(theirs, 'manages').getByRole('link', { name: 'Refunds' }).click()
-    await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
     await theirs.goBack()
     await expect(ready(theirs)).toBeVisible()
     await theirs.locator('[data-person-way="members"]').click()

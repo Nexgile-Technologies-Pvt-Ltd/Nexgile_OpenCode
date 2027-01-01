@@ -12,7 +12,7 @@ export function KindSwitch({ value, label, name, describedBy, onPress }: { value
       aria-describedby={describedBy}
       onClick={onPress}
       data-push-switch={name}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${value === 'on' ? 'border-accent-solid bg-accent-solid' : value === 'some' ? 'border-accent-solid bg-accent-tint' : 'border-transparent bg-foreground/55'}`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${value === 'on' ? 'border-accent-solid bg-accent-solid' : value === 'some' ? 'border-accent bg-accent-tint' : 'border-transparent bg-foreground/55'}`}
     >
       <span
         aria-hidden="true"

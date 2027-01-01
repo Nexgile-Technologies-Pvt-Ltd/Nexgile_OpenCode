@@ -70,7 +70,7 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
     .replace(/[ \t]+\n/g, '\n')
 }
 
-const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
+const HEADING = /^\s{0,3}(#{1,6})\s+(?:(?:#+\s*)?$|(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$)/
 
 function inlineOf(text: string, files: FileLinks): AnswerInline[] {
   const out: AnswerInline[] = []
@@ -176,7 +176,7 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
     const heading = HEADING.exec(line)
     if (heading) {
       flush()
-      blocks.push({ type: 'heading', level: heading[1]!.length, content: inline(heading[2]!) })
+      blocks.push({ type: 'heading', level: heading[1]!.length, content: inline(heading[2] ?? '') })
       continue
     }
     if (isListLine(line)) {

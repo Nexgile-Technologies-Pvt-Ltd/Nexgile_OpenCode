@@ -6,6 +6,7 @@
  * asked in the data like any other guess. Comments of a database are texts of other people, so they stand in the data and never in the
  * instructions.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { sameWord, textProblem } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { languageOf } from '../from-documents/document.ts'
@@ -13,6 +14,7 @@ import { columnOf, isUnique, placeOf, tableKey, type ColumnDescription, type Tab
 import { isOrder } from './fields.ts'
 import { comparable, linkName, type LinkGuess, type TableLink } from './links.ts'
 import type { TableMeaning, ValueWord } from './objects.ts'
+import { DAY_AS } from './written-days.ts'
 
 /** Goes into the source of each draft. A change of the instructions below gets a new number. */
 export const PROMPT_VERSION = 'from-sql/2'
@@ -167,6 +169,7 @@ export function tableForModel(table: TableDescription, links: readonly TableLink
     columns: table.columns.map((column) => ({
       name: column.name,
       type: column.type,
+      ...(column.written ? { holds: `a day, written as ${DAY_AS[column.written.as]}` } : {}),
       ...withComment(column.comment),
       ...(column.choices ? { choices: column.choices.slice(0, 20) } : {}),
       ...(column.examples && column.examples.length > 0 ? { examples: column.examples.slice(0, 20) } : {}),
@@ -287,7 +290,7 @@ export function checkAnswer(answer: Record<string, unknown>, part: readonly Tabl
   const thrown: ThrownAway = { invented: 0, impossible: 0, unusable: 0, examples: [] }
   const throwAway = (why: 'invented' | 'impossible' | 'unusable', what: string) => {
     thrown[why]++
-    if (thrown.examples.length < 10) thrown.examples.push(what.slice(0, 200))
+    if (thrown.examples.length < 10) thrown.examples.push(startOf(what, 200))
   }
   const byPlace = new Map(all.map((table) => [placeOf(table), table]))
   const here = new Set(part.map(tableKey))

@@ -66,7 +66,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { opensInBrowserPanel } from '@/lib/link-destination'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { navigate, navigateFromHere, routes } from '@/lib/navigate'
@@ -381,6 +381,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
   }, [onCreateSession, workspaceId, project.config.id, t])
 
+  const mayChange = useRoleAllows('projects:update')
+  const mayPause = useRoleAllows('threads:setPaused')
   const setPinned = async (next: boolean) => {
     try {
       await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? hostNow() : null })
@@ -614,22 +616,24 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           </DropdownMenuTrigger>
         </h1>
         <StyledDropdownMenuContent align="start" minWidth="min-w-48">
-          {!archived && (
+          {!archived && mayChange && (
             <StyledDropdownMenuItem onClick={() => void setPinned(!pinned)} data-testid="project-menu-pin">
               {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
               <span className="flex-1">{pinned ? t('historyMenu.unpin') : t('historyMenu.pin')}</span>
             </StyledDropdownMenuItem>
           )}
-          <StyledDropdownMenuItem onClick={() => setRenaming(name)} data-testid="project-menu-rename">
-            <Pencil className="h-3.5 w-3.5" />
-            <span className="flex-1">{t('common.rename')}</span>
-          </StyledDropdownMenuItem>
+          {mayChange && (
+            <StyledDropdownMenuItem onClick={() => setRenaming(name)} data-testid="project-menu-rename">
+              <Pencil className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('common.rename')}</span>
+            </StyledDropdownMenuItem>
+          )}
           <StyledDropdownMenuItem onClick={() => openSettings()} data-testid="project-menu-settings">
             <Settings className="h-3.5 w-3.5" />
             <span className="flex-1">{t('projectInfo.tabSettings')}</span>
           </StyledDropdownMenuItem>
-          <StyledDropdownMenuSeparator />
-          {archived ? (
+          {(projectActions.mayArchive || projectActions.mayDelete) && <StyledDropdownMenuSeparator />}
+          {!projectActions.mayArchive ? null : archived ? (
             <StyledDropdownMenuItem onClick={() => void projectActions.unarchive(project)} data-testid="project-menu-unarchive">
               <ArchiveRestore className="h-3.5 w-3.5" />
               <span className="flex-1">{t('projectArchive.unarchive')}</span>
@@ -640,7 +644,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               <span className="flex-1">{t('projectArchive.archive')}</span>
             </StyledDropdownMenuItem>
           )}
-          {canDeleteProject(project) && (
+          {projectActions.mayDelete && canDeleteProject(project) && (
             <StyledDropdownMenuItem variant="destructive" onClick={() => projectActions.requestDelete(project)} data-testid="project-menu-delete">
               <Trash2 className="h-3.5 w-3.5" />
               <span className="flex-1">{t('projectsList.delete')}</span>
@@ -718,7 +722,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             <CalendarClock className="h-3.5 w-3.5" />
             <span className="flex-1">{t('projectSchedules.tab')}</span>
           </StyledDropdownMenuItem>
-          {state && !archived && (
+          {state && !archived && mayPause && (
             <StyledDropdownMenuItem
               disabled={!!state.runningElsewhere}
               onClick={() => void setProjectPaused(workspaceId, slug, !state.pausedAt, t)}
@@ -754,10 +758,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
                 <Info_Alert.Title>{t('projectArchive.bannerTitle')}</Info_Alert.Title>
                 <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
-                <Button size="sm" variant="secondary" className="mt-2" onClick={() => void projectActions.unarchive(project)}>
-                  <ArchiveRestore className="size-3.5" />
-                  {t('projectArchive.unarchive')}
-                </Button>
+                {projectActions.mayArchive && (
+                  <Button size="sm" variant="secondary" className="mt-2" onClick={() => void projectActions.unarchive(project)}>
+                    <ArchiveRestore className="size-3.5" />
+                    {t('projectArchive.unarchive')}
+                  </Button>
+                )}
               </Info_Alert>
             </div>
           )}

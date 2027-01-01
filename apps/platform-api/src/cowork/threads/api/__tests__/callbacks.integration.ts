@@ -410,4 +410,20 @@ describe('nobody hears of a thread any more', () => {
     expect(T.heard.length).toBe(2)
     expect((await T.w.t.admin`select state from cowork_thread_calls where thread_id = ${thread.id} order by n desc limit 1`) as unknown).toEqual([{ state: 'given_up' }])
   })
+
+  test('once an administrator took the workspace from a token of the organisation', async () => {
+    const service = await T.token('service', T.P.owner)
+    const name = (workspaceIds: string[]) => T.get('orgs.apiTokens.workspaces.set', T.P.owner, { tokenId: service.id, body: { workspaceIds } })
+    const [ws, other] = [await T.workspace(T.P.owner, [T.repos.app.id]), await T.workspace(T.P.owner, [T.repos.app.id])]
+    await name([ws, other])
+    const thread = await working({ workspaceId: ws }, service)
+    await T.tell(thread.id)
+    expect(T.heard.length).toBe(2)
+    await T.say(thread.id, T.report('blocked', 'A question.', { text: 'Which?', suggestions: [] }))
+    await name([other])
+    expect((await T.api(service, 'GET', T.path(`/${thread.id}`))).status).toBe(404)
+    await T.tell(thread.id)
+    expect(T.heard.length).toBe(2)
+    expect((await T.w.t.admin`select state from cowork_thread_calls where thread_id = ${thread.id} order by n desc limit 1`) as unknown).toEqual([{ state: 'given_up' }])
+  })
 })

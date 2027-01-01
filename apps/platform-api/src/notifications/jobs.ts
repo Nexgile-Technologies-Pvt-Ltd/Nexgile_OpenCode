@@ -67,6 +67,8 @@ export function registerNotificationJobs(registry: JobRegistry, sender: Omit<Ema
       schedule: { everySeconds: EMAIL_SEND_EVERY_SECONDS },
       // A run that fails is followed by the next one five seconds later; rows keep their own attempts.
       maxAttempts: 1,
+      // A new run begins every five seconds, also while a mail server that says nothing holds the ones before: they never take all places of a worker.
+      places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isInTurn: true },
       async handler(_payload, ctx) {
         const summary = await createEmailSender({ ...sender, db: ctx.db, log: ctx.log, now: () => ctx.now() }).run()
         if (summary.claimed > 0) ctx.log.debug('Email outbox run done', { event: 'email_send_run', ...summary })

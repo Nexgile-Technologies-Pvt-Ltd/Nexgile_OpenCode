@@ -109,6 +109,9 @@ export async function addPin(env: PinEnv, tx: OrgTx, actor: StudioActor, project
   if (there!.count >= L.each) throw over('studio_try_pins', L.each, `There can be at most ${L.each} pinned answers here. Take out those that nobody needs.`)
   if (there!.bytes + bytes > L.allBytes) throw over('studio_try_pins_bytes', L.allBytes, `The pinned answers here can have at most ${L.allBytes / 1024} KB together. Take out those that nobody needs.`)
 
+  // both before the pin that is there: whoever takes the person out, or the try away, holds them first and the pin after them
+  if (holder !== null) await tx.named('studio.try_pins.of_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${holder} for key share`
+  await tx.named('studio.try_pins.of_try')`select 1 from studio_tries where org_id = ${tx.orgId} and id = ${body.tryId} for key share`
   await tx.named('studio.try_pins.replace')`
     delete from studio_try_pins where org_id = ${tx.orgId} and project_id = ${projectId} and user_id is not distinct from ${holder}::uuid and place_hash = decode(${place}, 'hex')`
   const id = Bun.randomUUIDv7()
@@ -144,6 +147,10 @@ export async function pinsForOrder(env: PinEnv, tx: OrgTx, actor: StudioActor, p
     else if (start.kind === 'workflow' && start.id === what.workflow) pins.steps.push({ step: what.step, output: output as TryPins['steps'][number]['output'] })
     else refuse('pin_elsewhere', `The pinned answer of the step "${what.step}" is for the workflow "${what.workflow}".`)
   }
-  await tx.named('studio.try_pins.used')`update studio_try_pins set used_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[])`
   return pins
+}
+
+/** They stay for as long as somebody uses them. After the try is written: whoever removes its Runtime holds that first and the pins after it. */
+export async function keepPins(env: Pick<PinEnv, 'now'>, tx: OrgTx, ids: readonly string[] | undefined): Promise<void> {
+  if (ids?.length) await tx.named('studio.try_pins.used')`update studio_try_pins set used_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[])`
 }

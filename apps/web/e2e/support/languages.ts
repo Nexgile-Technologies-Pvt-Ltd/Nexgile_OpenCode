@@ -44,6 +44,21 @@ export async function setLanguages(request: APIRequestContext, org: TestOrg, isO
   throw new Error(`${LANGUAGES_FLAG} is not ${isOn ? 'on' : 'off'} for ${org.slug}`)
 }
 
+/**
+ * Somebody whose organisation has the switch reads in the language of their browser before they are in it: whoever is signed out or in no organisation yet has a
+ * language once the switch is on for everybody, and here it is on for one organisation alone.
+ */
+export async function readsInTheirLanguage(page: Page): Promise<void> {
+  await page.route('**/api/v1/auth/methods', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), languages: true } })
+  })
+  await page.route('**/api/v1/me', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, ...(route.request().method() === 'GET' && answer.ok() && { json: { languages: { mine: null, browser: null, orgs: {} }, ...(await answer.json()) } }) })
+  })
+}
+
 /** Words that no other language of the app has as a word of its own. */
 const ENGLISH_WORDS = ['the', 'and', 'of', 'to', 'is', 'are', 'your', 'you', 'with', 'for', 'this', 'that', 'from', 'not', 'yet', 'be', 'has', 'have', 'it', 'no', 'nothing', 'new', 'all', 'add', 'open', 'close', 'search', 'settings', 'started', 'ago', 'when', 'which', 'who', 'what', 'can', 'will']
 
@@ -60,7 +75,17 @@ export function withoutWaiting(code: string, theirs = wordsIn(code), texts = eng
   return (text) => (short.has(text) ? '' : long.reduce((left, one) => left.replace(one, ' '), text).trim())
 }
 
-/** Whether a text is still English, for a language: each text is judged once in a run, because a walk reads the same page many times. */
+/** Each text is judged once in a run, because a walk reads the same page many times. */
+function oncePerText(judge: (shown: string) => boolean): (shown: string) => boolean {
+  const said = new Map<string, boolean>()
+  return (shown) => {
+    const known = said.get(shown) ?? judge(shown)
+    said.set(shown, known)
+    return known
+  }
+}
+
+/** Whether a text is still English, for a language. */
 const judges = new Map<string, (shown: string) => boolean>()
 function isLeft(code: string): (shown: string) => boolean {
   const before = judges.get(code)
@@ -73,23 +98,22 @@ function isLeft(code: string): (shown: string) => boolean {
     if (same.has(shown)) return false
     const text = told(shown)
     if (known.has(text)) return true
-    const words = text.toLowerCase().match(/[\p{L}'’]+/gu) ?? []
+    // "be" in the made-up name "E2E 0 310be500" is no word
+    const words = (text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? []).filter((word) => !/\p{N}/u.test(word))
     const isEnglish = words.filter((word) => ENGLISH_WORDS.includes(word)).length
     return isEnglish >= (words.length > 3 ? 2 : 1)
   }
-  const said = new Map<string, boolean>()
-  const once = (shown: string) => {
-    const known = said.get(shown) ?? judge(shown)
-    said.set(shown, known)
-    return known
-  }
+  const once = oncePerText(judge)
   judges.set(code, once)
   return once
 }
 
-/** The texts that somebody sees or hears on the page now and that are still in English. `except`: places with what people, agents and programs wrote. */
-export async function englishLeft(page: Page, code: string, except = ''): Promise<string[]> {
-  const seen = await page.evaluate(({ except }) => {
+/** What a notice says about another organisation of the same person, whose test runs beside this one: names alone. */
+const isBesideThis = (text: string): boolean => / · E2E \d+ [0-9a-f]{8}$/.test(text)
+
+/** The texts that somebody sees or hears on the page now. `except`: places with what people, agents and programs wrote. */
+const textsOn = async (page: Page, except: string): Promise<string[]> =>
+  (await page.evaluate(({ except }) => {
     // `translate="no"`: a name that is the same in every language (a mode, a server of the directory)
     const skip = `script, style, noscript, code, pre, [lang="en"], [translate="no"], [data-user-text], .monaco-editor, .xterm${except ? `, ${except}` : ''}`
     const found = new Set<string>()
@@ -106,6 +130,20 @@ export async function englishLeft(page: Page, code: string, except = ''): Promis
       for (const name of ['aria-label', 'placeholder', 'title', 'alt']) add(element.getAttribute(name))
     }
     return [...found]
-  }, { except })
-  return seen.filter(isLeft(code))
+  }, { except })).filter((text) => !isBesideThis(text))
+
+/** Those of them that are still in English. */
+export const englishLeft = async (page: Page, code: string, except = ''): Promise<string[]> => (await textsOn(page, except)).filter(isLeft(code))
+
+/** Those that are in English because nobody has translated them yet: no mistake of the page, and worth a number where somebody goes a long way in their language. */
+export async function waitsForItsWords(page: Page, code: string, except = ''): Promise<string[]> {
+  const waits = waiting.get(code) ?? waitsFor(code)
+  waiting.set(code, waits)
+  return (await textsOn(page, except)).filter(waits)
+}
+const waiting = new Map<string, (shown: string) => boolean>()
+function waitsFor(code: string): (shown: string) => boolean {
+  const told = withoutWaiting(code)
+  const same = new Set(Object.values(wordsIn(code)).map((text) => text.trim()))
+  return oncePerText((text) => /[A-Za-z]{3}/.test(text) && !same.has(text) && told(text) !== text)
 }

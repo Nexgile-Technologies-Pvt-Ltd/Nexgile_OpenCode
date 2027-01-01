@@ -39,7 +39,8 @@ describe('the list of the ways in which agents write requirements', () => {
     const found = [...new Set(jobs.flatMap(([, text]) => kindsIn(text)))].sort()
     expect(found).toEqual(Object.keys(JOBS_AND_REQUIREMENTS).sort())
     expect(AGENT_JOB_KINDS.filter((k) => !found.includes(k))).toEqual([])
-  })
+    // it reads the whole program, beside other tests
+  }, 30_000)
 
   test('names every press that starts an answer', () => {
     expect(Object.keys(TASKS_AND_REQUIREMENTS).sort()).toEqual([...AGENT_CHAT_TASKS].sort())

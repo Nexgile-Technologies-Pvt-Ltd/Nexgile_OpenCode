@@ -282,6 +282,21 @@ test('two people edit the same words: the page follows the first, and the dialog
   await form.locator('[data-point-confirm]').click()
   await expect(form).toBeHidden()
   await expect(view(page)).toContainText('Ask the night shift.')
+
+  // the day by which it is due: the page follows the other person, but not in the place of a day that somebody is choosing
+  const due = view(page).locator('[data-point-due-input]')
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  const theyPick = async (dueOn: string) =>
+    clientOf(team, team.people[EDITOR]!).call('specs.openPoints.update', { params, body: { dueOn, updatedAt: (await clientOf(team).call('specs.openPoints.get', { params })).point.updatedAt } })
+  await theyPick(day(10))
+  await expect(due).toHaveValue(day(10))
+  await due.fill(day(20))
+  await theyPick(day(11))
+  await expect(view(page).locator(`[data-point-due="${day(11)}"]`)).toBeVisible()
+  await expect(due).toHaveValue(day(20))
+  await view(page).locator('[data-point-due-save]').click()
+  await expect(view(page).locator(`[data-point-due="${day(20)}"]`)).toBeVisible()
+  expect((await clientOf(team).call('specs.openPoints.get', { params })).point.dueOn).toBe(day(20))
 })
 
 test('a Commenter adds and takes a point and decides nothing; a Viewer reads; a person outside gets the not-found page; filters stay in the address', async ({ page, browser, specsTeam }) => {

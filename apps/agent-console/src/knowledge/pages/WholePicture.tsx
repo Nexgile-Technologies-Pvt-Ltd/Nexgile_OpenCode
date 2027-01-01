@@ -166,6 +166,16 @@ export function WholePicture({ decided, flights, way, shot, ...of }: OfWhole & {
     const r = circle.spot.r * camera.zoom
     if (x - r < 0 || y - r < 0 || x + r > size.width || y + r > size.height) stage.current.goTo({ ...camera, x: circle.spot.x, y: circle.spot.y })
   }
+  /** Where that is which somebody has chosen: of a line the middle of what is seen of it, between its two circles. */
+  const spotOf = (mark: Mark | null): Point | null => {
+    if (mark?.is === 'circle') return scene.byPlace.get(mark.place)?.spot ?? null
+    const line = mark && scene.lines.find(({ key }) => key === mark.key)
+    if (!line) return null
+    const { a, b } = line
+    const far = Math.hypot(b.x - a.x, b.y - a.y)
+    const part = far === 0 ? 0 : (far + a.r - b.r) / 2 / far
+    return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part }
+  }
   const onKey = (event: React.KeyboardEvent): void => {
     const { current: own } = stage
     if (!own || event.altKey || event.ctrlKey || event.metaKey || event.target !== event.currentTarget) return
@@ -195,7 +205,7 @@ export function WholePicture({ decided, flights, way, shot, ...of }: OfWhole & {
         else own.goTo(seesInto(scene.byPlace.get(outer.inside)!.spot, own.sees().size))
         choose(outer.place)
       }
-    } else if (event.key === '+' || event.key === '=') own.zoomBy(STEP)
+    } else if (event.key === '+' || event.key === '=') own.zoomTo(STEP, spotOf(chosen))
     else if (event.key === '-') own.zoomBy(1 / STEP)
     else if (event.key === '0') toAll()
     else return
@@ -254,7 +264,7 @@ export function WholePicture({ decided, flights, way, shot, ...of }: OfWhole & {
             </nav>
           )}
           <div data-over="" role="group" aria-label={t('bases.whole.nearer')} className="absolute end-2 bottom-2 flex gap-1">
-            <Button aria-label={t('bases.whole.closer')} title={t('bases.whole.closer')} className="min-w-9 px-0! pointer-coarse:min-w-11" onClick={() => stage.current?.zoomBy(STEP)}>
+            <Button aria-label={t('bases.whole.closer')} title={t('bases.whole.closer')} className="min-w-9 px-0! pointer-coarse:min-w-11" onClick={() => stage.current?.zoomTo(STEP, spotOf(chosen))}>
               <span aria-hidden>+</span>
             </Button>
             <Button aria-label={t('bases.whole.farther')} title={t('bases.whole.farther')} className="min-w-9 px-0! pointer-coarse:min-w-11" onClick={() => stage.current?.zoomBy(1 / STEP)}>

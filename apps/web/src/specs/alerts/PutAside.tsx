@@ -1,9 +1,10 @@
 /** PGE-6: the alerts of this page that somebody put aside, in its history: who, why and until when, and **Show again** for whoever may. */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import type { HiddenPageAlert, PageAlertKind } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useKeptOpen } from '../../shell/kept-place'
 import { PieceButton, usePiecePresses } from '../components/piece-actions'
 import { openTab } from '../editor/DocumentAlerts'
 import { InFrame } from '../editor/DocumentFrame'
@@ -34,7 +35,7 @@ export function PutAside({ onShowAgain, ...props }: PutAsideProps) {
 export function PutAsideList({ rows, problem, onShowAgain }: PutAsideProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useKeptOpen('put-aside')
   const presses = usePiecePresses()
   const heading = useRef<HTMLButtonElement>(null)
   const now = rows.filter((row) => row.shownAgain === null).length

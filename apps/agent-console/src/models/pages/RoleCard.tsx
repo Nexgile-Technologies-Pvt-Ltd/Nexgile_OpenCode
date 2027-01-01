@@ -52,7 +52,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
   const { t } = texts
   const { client, voice } = useConsole()
   const id = useId()
-  const [edit, setKept] = useState<Edit | null>(() => keptOf(area.id, role.role))
+  const [written, setKept] = useState<Edit | null>(() => keptOf(area.id, role.role))
   const [tests, setTests] = useState<ReadonlyMap<string, Test>>(new Map())
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   const [problem, setProblem] = useState<ApiError | Lost | 'long' | null>(null)
@@ -78,11 +78,14 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
   const mayChange = maySee({ needs: 'settings.set' }, area.roles)
   const isOpen = mayChange && setting !== null && setting.may === 'free' && setting.waits === null && role.writes
   const saved = savedDraft(role)
+  // what holds already is no change any more, also where the page was drawn anew while it was saved
+  const edit = written && setting && isChanged(written.draft, setting.value) ? written : null
   const draft = edit?.draft ?? saved
   const setEdit = (next: Edit | null): void => {
     keep(area.id, role.role, next)
     setKept(next)
   }
+  if (written && setting && !edit) setEdit(null)
   const change = (next: Draft): void => setEdit(isChanged(next, setting!.value) ? { draft: next, base: edit?.base ?? number } : null)
   useEffect(() => {
     if (!edit) return

@@ -6,7 +6,7 @@
 import type { PushKind, PushShows } from '@nexgile/platform-client'
 import type { NotificationType } from '../catalogue.ts'
 import { renderLine } from '../email/templates/index.ts'
-import { inSpaceWording, type RenderContext } from '../email/templates/layout.ts'
+import { inSpaceWording, sentence, type RenderContext } from '../email/templates/layout.ts'
 import { QUIET_GROUP } from './groups.ts'
 
 const P = 'web.push'
@@ -70,7 +70,7 @@ const nameOf = (item: PushItem): string | null => {
 /** `items`: what the group has to say now, the newest last; at least one. */
 export function pushWords(group: string, items: readonly PushItem[], shows: PushShows, given: Omit<RenderContext, 'preferencesPath' | 'unsubscribeUrl' | 'unsubscribeAllUrl'>, wait: ThreadWait | null = null): PushWords {
   const ctx = inSpaceWording({ ...given, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null })
-  const say = (key: string, params: Record<string, unknown> = {}) => String(ctx.t(`${P}.${key}`, params))
+  const say = (key: string, params: Record<string, unknown> = {}) => sentence(ctx, { key: `${P}.${key}`, params })
   const last = items[items.length - 1]!
   const count = items.length
 

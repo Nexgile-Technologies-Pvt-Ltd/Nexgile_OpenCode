@@ -24,6 +24,7 @@ import type { Doc as YDoc } from 'yjs'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabReadOnlyReason, type CollabSocket, type CollabStatus, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { collabTicket, earlyTicket } from '../../shell/collab-ticket'
+import { reasonOf } from '../../shell/errors'
 import { noteSpecsPerson } from './offline-copies'
 import { reportEditorProblem } from './report'
 
@@ -62,6 +63,8 @@ export interface CollabDocumentState {
   access: 'write' | 'read' | null
   /** Local edits the server has not been sent yet. */
   pending: number
+  /** What was typed is with the server, which cannot store it at the moment. */
+  isStoredLate: boolean
   /** The person's text the server would not take, kept for **Copy my unsent text**. */
   unsentText: string | null
   /** What the person typed while offline in a part that somebody else took away meanwhile, for **Copy my words**. */
@@ -70,9 +73,11 @@ export interface CollabDocumentState {
   keepsCopy: boolean
   /** While `offline-stale`: when the oldest edit not sent was made (ISO), which the status line names. */
   staleSince: string | null
+  /** The server answers and takes no change at the moment (`no_changes`): that is why there is no live connection. */
+  noChanges: boolean
 }
 
-const INITIAL: CollabDocumentState = { provider: null, doc: null, generation: 0, status: 'connecting', readOnlyReason: null, access: null, pending: 0, unsentText: null, removedText: null, keepsCopy: true, staleSince: null }
+const INITIAL: CollabDocumentState = { provider: null, doc: null, generation: 0, status: 'connecting', readOnlyReason: null, access: null, pending: 0, isStoredLate: false, unsentText: null, removedText: null, keepsCopy: true, staleSince: null, noChanges: false }
 
 export interface UseCollabDocumentOptions {
   orgId: string
@@ -97,7 +102,7 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
     let detachDoc: (() => void) | null = null
     setState(INITIAL)
 
-    const read = (p: CollabProvider): Pick<CollabDocumentState, 'status' | 'readOnlyReason' | 'pending' | 'unsentText' | 'removedText' | 'keepsCopy' | 'staleSince'> => {
+    const read = (p: CollabProvider): Pick<CollabDocumentState, 'status' | 'readOnlyReason' | 'pending' | 'isStoredLate' | 'unsentText' | 'removedText' | 'keepsCopy' | 'staleSince'> => {
       const oldest = p.status() === 'offline-stale' ? p.oldestUnsentAt() : null
       return {
         status: p.status(),
@@ -106,6 +111,7 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
         unsentText: p.unsentText(),
         removedText: p.removedText(),
         keepsCopy: p.keepsCopy(),
+        isStoredLate: p.isStoredLate(),
         staleSince: oldest === null ? null : new Date(oldest).toISOString(),
       }
     }
@@ -129,10 +135,12 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
       try {
         const ticket = clientRef.current ? await clientRef.current.call('specs.collab.ticket', { params: { orgId, documentId } }) : await collabTicket(orgId, documentId)
         failures = 0
-        if (!cancelled) setState(s => ({ ...s, access: ticket.access }))
+        if (!cancelled) setState(s => ({ ...s, access: ticket.access, noChanges: false }))
         return ticket
       } catch (error) {
         failures++
+        const noChanges = reasonOf(error) === 'no_changes'
+        if (!cancelled) setState(s => (s.noChanges === noChanges ? s : { ...s, noChanges }))
         const status = (error as { status?: number } | null)?.status
         if (failures >= TICKET_FAILURES_REPORTED_AFTER && !reported && status !== 401 && status !== 403 && status !== 404) {
           reported = true

@@ -168,7 +168,7 @@ export function RecipeForm({ editing, context, file, path, step, results, values
         </div>
       )}
       {/* For a screen reader, which would not read the whole table after each choice */}
-      <p role="status" className="text-label-sm text-destructive empty:sr-only" data-recipe-says="">{isAsked && (result === null || name === null) ? t('studio.reshape.stillOpen') : ''}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-destructive empty:sr-only" data-recipe-says="">{isAsked && (result === null || name === null) ? t('studio.reshape.stillOpen') : ''}</p>
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={isLocked} data-put-in="">{t(draft.was === null ? 'studio.reshape.putIn' : 'studio.reshape.change')}</PrimaryButton>
         <SecondaryButton onClick={onClose} data-close-recipe="">{t('common.cancel')}</SecondaryButton>

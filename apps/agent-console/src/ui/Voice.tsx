@@ -40,15 +40,17 @@ export interface HeardOptions {
 
 interface SaidProps extends HeardOptions {
   className?: string
+  /** What came out of a press. It is brought into the window too, for whoever sees the page (`@nexgile/ui/answer-in-sight`). */
+  isResult?: boolean
   children?: ReactNode
 }
 
 /** A sentence that stands on the page and is read out when it comes or changes. What stood there when the page came is not: the person reads the page. */
-export function Said({ className, children, ...options }: SaidProps) {
+export function Said({ className, children, isResult, ...options }: SaidProps) {
   const box = useRef<HTMLDivElement>(null)
   useHeard(() => wordsOf(box.current!), options)
   return (
-    <div ref={box} data-said className={className}>
+    <div ref={box} data-said data-press-result={isResult ? '' : undefined} className={className}>
       {children}
     </div>
   )

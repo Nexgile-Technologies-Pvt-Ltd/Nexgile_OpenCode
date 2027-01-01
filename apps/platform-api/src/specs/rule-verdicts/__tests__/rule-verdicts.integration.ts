@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { writeDecided } from '../../../drift/__tests__/decided.ts'
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
@@ -49,7 +49,7 @@ import { fullDepthOn } from '../../full-depth.ts'
 import { goOn } from '../../old-system/go-on.ts'
 import { recoveryWorkEnv } from '../../recovery/routes.ts'
 import { insertAreas, insertRun, readAreas, readRun, writeArea, writePlanned, writeRun } from '../../recovery/store.ts'
-import { claimDocument, enqueueWork, RECOVERY_WORK_JOB } from '../../recovery/work-store.ts'
+import { claimDocument, enqueueWork, recoveryDocumentTakenBack, RECOVERY_WORK_JOB } from '../../recovery/work-store.ts'
 import { registerRecoveryWork } from '../../recovery/work.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { codeCheckEnv } from '../../rule-evidence/env.ts'
@@ -60,6 +60,7 @@ import { collectProposed } from '../collect.ts'
 import { ruleVerdictsEnv, startRuleVerdicts, type RuleVerdictsEnv } from '../env.ts'
 import { verdictKind } from '../kind.ts'
 import { countChecked } from '../marks.ts'
+import { placeVerdicts } from '../place.ts'
 import { RULE_CODE_CHANGED_JOB } from '../queue.ts'
 import { registerRuleVerdictJobs, takeBackOutdated } from '../take-back.ts'
 import { RULE_VERDICTS_FINISHED_SUBSCRIBER } from '../work.ts'
@@ -828,6 +829,116 @@ describe('the rules of a project', () => {
   })
 })
 
+// ---- a server that stands still ----
+
+describe('#2506: a server that stands still for ten minutes while it places what was found, and another one that places it meanwhile', () => {
+  /** Runs `what`; just before the step `name` of the placing the server stands still, another one places all that waits, and `then` happens. */
+  async function besideAnother<T>(s: Scene, name: string, what: () => Promise<T>, then: () => Promise<unknown> = async () => undefined): Promise<T> {
+    const withOrg = w.t.db.withOrg.bind(w.t.db)
+    let todo = true
+    const spy = spyOn(w.t.db, 'withOrg').mockImplementation((async (...args: Parameters<typeof withOrg>) => {
+      if (todo && args[2]?.name === `specs.rule_verdicts.${name}`) {
+        todo = false
+        w.clock.now += 600_001
+        const [run] = (await w.t.admin`select id from recovery_runs where project_id = ${s.projectId} order by created_at desc limit 1`) as Array<{ id: string }>
+        expect(await placeVerdicts(ruleVerdictsEnv(deps), { orgId: A, projectId: s.projectId, runId: run!.id, userId: P.editor.userId })).toBe(1)
+        await then()
+      }
+      return withOrg(...args)
+    }) as typeof withOrg)
+    try {
+      return await what()
+    } finally {
+      spy.mockRestore()
+      expect([name, todo]).toEqual([name, false])
+    }
+  }
+
+  for (const name of ['mine', 'document', 'placed'])
+    test(`before "${name}": the words wait in the document once, and the rule knows its suggestion`, async () => {
+      const s = await scene()
+      const f = await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+      const run = await besideAnother(s, name, () => checked(s))
+      expect(says(await verdicts(s, run.id))).toEqual({ [FEE_WRONG]: 'to_accept' })
+      const there = await suggestionsIn(f.id)
+      expect(there.map((x) => [x.status, x.text])).toEqual([['pending', expect.stringContaining('5')]])
+      expect((await w.t.admin`select suggestion_id as id, to_place as place from rule_verdicts where run_id = ${run.id}`) as unknown).toEqual([{ id: there[0]!.id, place: null }])
+    })
+
+  test('words that were written and withdrawn meanwhile are not written again', async () => {
+    const s = await scene()
+    const f = await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    await besideAnother(s, 'mine', () => checked(s), async () => {
+      const [waiting] = await suggestionsIn(f.id)
+      expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${waiting!.id}/withdraw`, {})).status).toBe(200)
+    })
+    expect((await suggestionsIn(f.id)).map((x) => x.status)).toEqual(['withdrawn'])
+  })
+
+  test('words that were written, and taken back by a push meanwhile, are not said to wait', async () => {
+    const s = await scene()
+    await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const run = await besideAnother(s, 'placed', () => checked(s), () => pushed(s, { [PROGRAM]: FEES({ fee: '6.00' }) }))
+    expect(says(await verdicts(s, run.id))).toEqual({ [FEE_WRONG]: 'skipped code_changed' })
+  })
+
+  test('a rule that people confirmed has one open point, also when somebody has decided it by then', async () => {
+    const s = await scene()
+    const f = await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const [rule] = ok(await app.call(P.editor, 'GET', `${org()}/documents/${f.id}/rules`), FeatureRuleList).items
+    expect((await app.call(P.second, 'PUT', `${org()}/documents/${f.id}/rules/${rule!.id}/confirmation`, { text: rule!.text })).status).toBe(200)
+    const points = `${org()}/spec-projects/${s.projectId}/open-points`
+    const run = await besideAnother(s, 'point', () => checked(s), async () => {
+      const [asked] = OpenPointList.parse((await app.call(P.editor, 'GET', `${points}?state=proposed`)).body).items
+      expect(answered(await app.call(P.editor, 'POST', `${points}/1/decisions`, { outcome: 'dismissed', reason: 'The code is right.', updatedAt: asked!.updatedAt }))).toEqual([200, null, null])
+      // and gives the rule the words of the code
+      await write(f.id, FEATURE(`${f.ref(1)}: ${FEE_RIGHT}`), FEE_RIGHT)
+    })
+    expect((await verdicts(s, run.id)).map((v) => v.state)).toEqual(['decided'])
+    expect(await w.t.admin`select state from open_points where project_id = ${s.projectId}`).toEqual([{ state: 'dismissed' }] as never)
+  })
+
+  test('words for a document that nobody had created are in its proposal, and nobody is asked about them when somebody creates it right after', async () => {
+    const s = await scene()
+    const p = await proposed(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    await besideAnother(s, 'proposal', () => settle(), () => createdFrom(p))
+    expect((await proposalsIn(p.messageId))[0]!.markdown).toContain(FEE_RIGHT)
+    expect(says(await verdicts(s, p.runId))).toEqual({ [FEE_WRONG]: 'agrees' })
+  })
+
+  test('a page that is taken back while words for it are placed: they go into the proposal that waits again, and not to a page that is gone', async () => {
+    const s = await scene()
+    let p = null as Proposed | null
+    let documentId = ''
+    script = async (r) => {
+      if (stepOf(r.prompt) === 'rewrite') documentId = await createdFrom(p!)
+      return undefined
+    }
+    p = await proposed(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const { messageId, runId } = p
+    const withOrg = w.t.db.withOrg.bind(w.t.db)
+    let todo = true
+    const spy = spyOn(w.t.db, 'withOrg').mockImplementation((async (...args: Parameters<typeof withOrg>) => {
+      if (todo && args[2]?.name === 'specs.rule_verdicts.document') {
+        todo = false
+        // as `page-takes/undo.ts` does it
+        await withOrg(A, (tx) => recoveryDocumentTakenBack(tx, documentId))
+        await w.t.admin`update spec_documents set deleted_at = now() where id = ${documentId}`
+        const back = (await proposalsIn(messageId)).map(({ applied: _, ...x }: StoredProposal & { applied?: unknown }) => x)
+        await w.t.admin`update spec_agent_chat_messages set proposals = ${back}::jsonb where id = ${messageId}`
+      }
+      return withOrg(...args)
+    }) as typeof withOrg)
+    await settle().finally(() => spy.mockRestore())
+    expect(todo).toBe(false)
+    const row = () => w.t.admin`select document_id as "documentId", recovery_document_id is not null as "isProposed", to_place as place from rule_verdicts where run_id = ${runId}`
+    expect(await row()).toEqual([{ documentId: null, isProposed: true, place: 'suggestion' }] as never)
+    await settleLater()
+    expect(await row()).toEqual([{ documentId: null, isProposed: true, place: null }] as never)
+    expect((await proposalsIn(messageId))[0]!.markdown).toContain(FEE_RIGHT)
+  })
+})
+
 // ---- when nothing goes on ----
 
 describe('with a word for its models (TIM-3)', () => {
@@ -1207,7 +1318,7 @@ describe('answers without use, money, and runs that end early', () => {
     expect(askedSince()).toEqual([['check', AGE[0], FEE_WRONG], ['check', FEE_RIGHT]])
     const asks = (source: 'person' | 'automation') => verdictKind('check', () => null as never).authorize(null as never, { userId: P.editor.userId } as never, { kind: 'check_rules', projectId: s.projectId, source, ruleCheck: { runId: id, rules: 1 } } as never, { checkSpecs: async () => undefined } as never)
     expect((await asks('automation')).result).toMatchObject({ runId: id })
-    expect(asks('person')).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(asks('person')).rejects.toMatchObject({ code: 'validation_failed' })
   })
 
   test('a person sends the same request twice: one run', async () => {
@@ -1866,9 +1977,14 @@ describe('what changes meanwhile, and who may', () => {
     // nobody can place it as long as the document is approved, and once it is open again somebody can
     const [blocked] = (await verdicts(s, run.id, 'person')).filter((v) => v.documentId === approved.id)
     expect(await placeErrorOf(blocked!.id)).toBe('document_approved')
+    /** What goes on with the run if the server ends in the middle of a decision, as if it had run. */
+    const nets = async () => (await w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${RECOVERY_WORK_JOB} and status = 'queued' and payload ->> 'runId' = ${run.id} returning id`).length
+    await nets()
     expect(answered(await decide(s, run.id, blocked!.id, 1))).toEqual([409, 'conflict', 'rule_verdict_not_placed'])
+    expect(await nets()).toBe(1)
     await w.t.admin`update spec_documents set lock = 'none' where id = ${approved.id}`
     expect(ok(await decide(s, run.id, blocked!.id, 1), RuleVerdictView)).toMatchObject({ state: 'to_accept', suggested: true, text: FEE_RIGHT })
+    expect(await nets()).toBe(1)
     expect(await numbers(s, words.id, gone.id, approved.id)).toMatchObject({ withCode: 2 })
     // nobody named code for the new words yet; once somebody does, the next run reads them
     expect(answered(await createCheck(s))).toEqual([409, 'conflict', 'recovery_no_rules'])

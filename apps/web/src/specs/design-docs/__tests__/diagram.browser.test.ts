@@ -109,6 +109,38 @@ describe.skipIf(fixture.isMissing)('a diagram in a text', () => {
     })
   }, 60_000)
 
+  test('the name of the saved picture says of which page it is and what stands over the diagram', async () => {
+    await open(async (page) => {
+      await show(page, [FLOW])
+      await blocks(page, 'drawn').waitFor()
+      const nameAs = async (title: string, over: string) => {
+        await page.evaluate(([title, over]) => {
+          document.title = title!
+          document.querySelector('[data-over]')?.remove()
+          const text = Object.assign(document.createElement('section'), { innerHTML: over! })
+          text.dataset.over = ''
+          document.querySelector('[data-diagram]')!.before(text)
+        }, [title, over])
+        await page.getByRole('button', { name: 'Show the diagram large' }).click()
+        const dialog = page.getByRole('dialog', { name: 'Diagram preview' })
+        const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('[data-diagram-action="save"]').click()])
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'detached' })
+        return download.suggestedFilename()
+      }
+      // The title of the window: page, organisation, product
+      expect(await nameAs('Design: Größe prüfen · Acme Dev · Nexgile OpenCode', '')).toBe('design-grosse-prufen-diagram.png')
+      // The nearest heading before it, not the first and not an empty one
+      expect(await nameAs('Design · Acme Dev', '<h2>Purpose</h2><p>Text</p><h3>Sign in / out</h3><h4> </h4><p>Text</p>')).toBe('design-sign-in-out.png')
+      expect(await nameAs('(2) 設計 · Acme Dev', '<h2>登录</h2>')).toBe('設計-登录.png')
+      // The title of the page over its only diagram is not said twice
+      expect(await nameAs('Pay by card · Acme Dev', '<h1>Pay by card</h1>')).toBe('pay-by-card-diagram.png')
+      // A heading after it is another part
+      await page.evaluate(() => { document.querySelector('[data-diagram]')!.after(Object.assign(document.createElement('h2'), { textContent: 'Afterwards' })) })
+      expect(await nameAs('!', '')).toBe('diagram.png')
+    })
+  }, 60_000)
+
   test('the large view: larger, smaller, all of it, by button, key and wheel; the text copied and a picture saved, once for each press', async () => {
     await open(async (page) => {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -174,7 +206,7 @@ describe.skipIf(fixture.isMissing)('a diagram in a text', () => {
       expect(colours.corner).toEqual([251, 252, 251, 255])
       expect(colours.darkest).toBeLessThan(60)
       await Bun.sleep(300)
-      expect(saved).toEqual(['diagram.png'])
+      expect(saved).toEqual(['fixture-diagram.png'])
 
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'detached' })

@@ -34,6 +34,9 @@ Press **Look through the notes**. The page shows the notes that contradict each 
 - **A small model** reads the notes too, when the workspace has an AI connection. It finds what says the same in other words. It gets the notes without keys, with the
   rules of the organisation for [messages](message-rules.md), and only names pairs: it writes and deletes nothing. What it costs counts as the use of whoever looks,
   and the same question is not asked twice. When it does not answer, the page says why, and what the rules found stays.
+  It thinks before it answers, so a look at a long memory takes up to two minutes. In a check with a small model of DeepSeek on 1 January 2027 it found 9 to 10
+  of 10 such pairs in a made-up memory of 40 notes, and now and then named one pair too many: that is why it is a person who decides. To measure another model:
+  `bun packages/shared/src/memory/__tests__/tidy/real-model.ts --model <name> --address <its API>`.
 - **When a note was last used** is what the app sees: a chat named the command, the file or another exact name of the note, or most of its words. It is written down from
   the day on which this version runs, so nothing is "not used for 90 days" before that time is over.
 

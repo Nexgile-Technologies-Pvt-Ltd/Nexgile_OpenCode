@@ -6,7 +6,7 @@ import type { MapText } from '@nexgile/agent-ontology/repairs'
 import { checkQuestion } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapKey, type DataAnswerCard, DATA_LIMITS, type DataNoAnswer, type MapAnswer, type MapAskLine, type MapRightNumber } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { Viewer } from '../access.ts'
 import { mapOf, objectsOf, type OpenMap, restsOn } from '../across/map.ts'
@@ -38,7 +38,7 @@ export async function mapHere(env: Pick<WrongEnv, 'now'>, tx: OrgTx, viewer: Vie
 }
 const ASKED: ReadonlySet<string> = new Set(['object', 'link', 'number', 'example', 'thing'])
 export const viewerNow = async (tx: OrgTx, userId: string): Promise<(Viewer & { userId: string; standing: Standing }) | null> => {
-  const standing = await standingIn(tx, userId)
+  const standing = await memberNow(tx, userId)
   return standing && { userId, standing, isPerson: false }
 }
 
@@ -59,6 +59,10 @@ export function numberIn(card: DataAnswerCard, row: string | null): string | nul
 }
 export const isRight = (card: DataAnswerCard, { is, row }: MapRightNumber): boolean => isNumber(numberIn(card, row), card.unit, is)
 
+/** Whether somebody would read the same in both. */
+export const isSameAnswer = (a: DataAnswerCard | null, b: DataAnswerCard | null): boolean =>
+  a !== null && b !== null && a.value === b.value && a.unit === b.unit && Bun.deepEquals(a.points && [a.points.labels, a.points.series.map(({ values }) => values)], b.points && [b.points.labels, b.points.series.map(({ values }) => values)])
+
 export type Counted = { card: DataAnswerCard; outcome?: undefined } | { card: null; no: DataNoAnswer }
 /** Throws `Away` when a source does not answer at this moment, and `Ends` when a limit is reached: then nobody can say, and no other try would tell more. */
 function held(answered: { card: DataAnswerCard } | { no: DataNoAnswer }): Counted {
@@ -70,7 +74,7 @@ function held(answered: { card: DataAnswerCard } | { no: DataNoAnswer }): Counte
 export const countNow = async (env: WrongEnv, asker: Asker, of: { connectionId: string | null; plan: Plan }, signal: AbortSignal): Promise<Counted> => held(await countAgain(env, asker, of, signal))
 /** One question with the names of the map, with a map that is only tried. Its second way is not asked: it is no answer for anybody. */
 export const countWith = async (env: WrongEnv, asker: Asker, { query, plan, mapAt }: { query: string; plan: Pick<Plan, 'look' | 'isCount'>; mapAt: MapAt | undefined }, signal: AbortSignal): Promise<Counted> =>
-  held(await askMapForAnswer(env, { orgId: asker.orgId, userId: asker.userId, manages: asker.manages, mapAt }, {
+  held(await askMapForAnswer(env, { orgId: asker.orgId, userId: asker.userId, manages: asker.manages, isProgram: asker.isProgram, mapAt }, {
     title: `A change of the map is tried: ${plan.look.question}`.slice(0, DATA_LIMITS.titleChars), query, checkQuery: null, look: plan.look, noteIds: [], isCount: plan.isCount, isAgain: true,
   }, signal))
 

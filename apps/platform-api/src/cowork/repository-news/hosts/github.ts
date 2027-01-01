@@ -7,6 +7,7 @@
  * - `…/releases`, `…/issues`, and `…/issues/events` for the labels
  * - `…/deployments` with `…/statuses` needs the permission Deployments, which the App has only where its owner added it (`OPTIONAL_PERMISSIONS`)
  */
+import { isEventOfWriters } from '@nexgile/shared/threads/github-events'
 import type { GitHubClient } from '../../../modules/git/github/client.ts'
 import {
   branchIn, idOf, list, momentOf, NEWS_MAX, NO_HINTS, numberOf, obj, person, textOf, webOf, type CheckNow, type CommentNow, type EndWord, type IssueNow, type LabelledNow, type NewsHost, type NewsPerson, type Obj,
@@ -69,12 +70,16 @@ export function githubNews(o: GitHubNewsOptions): NewsHost {
     const at = `/commits/${encodeURIComponent(sha)}`
     const [runs, statuses] = await Promise.all([get('check_runs', `${at}/check-runs`, { filter: 'latest', per_page: 100 }), get('statuses', `${at}/statuses`, { per_page: 100 })])
     const newest = new Set<string>()
+    // a status says nothing of a branch; the commit of a fork is the newest one of none here
+    const heads = list(statuses).length === 0 ? [] : list(await get('branches_of_commit', `${at}/branches-where-head`, { per_page: 100 }))
+    const branch = textOf(heads[0]?.name)
     return [
       ...list(obj(runs).check_runs).flatMap((run): CheckNow[] => {
         const [id, result, ended] = [idOf(run.id), CONCLUSIONS[textOf(run.conclusion) ?? ''], momentOf(run.completed_at)]
-        const suite = obj(run.check_suite)
+        const on = textOf(obj(run.check_suite).head_branch)
         if (!id || !result || !ended || obj(run.app).slug === 'github-actions') return []
-        return [{ id: `check:${id}`, name: textOf(run.name) ?? 'check', result, branch: textOf(suite.head_branch), sha, number: null, by: null, at: ended, link: webOf(run.details_url) ?? webOf(run.html_url), isOfFork: false }]
+        // GitHub names no branch when the commit was pushed to a fork: https://docs.github.com/en/rest/checks/runs
+        return [{ id: `check:${id}`, name: textOf(run.name) ?? 'check', result, branch: on, sha, number: null, by: null, at: ended, link: webOf(run.details_url) ?? webOf(run.html_url), isOfFork: on === null }]
       }),
       ...list(statuses).flatMap((s): CheckNow[] => {
         const context = textOf(s.context) ?? 'status'
@@ -82,7 +87,7 @@ export function githubNews(o: GitHubNewsOptions): NewsHost {
         if (newest.has(context)) return []
         newest.add(context)
         const [id, result, ended] = [idOf(s.id), CONCLUSIONS[textOf(s.state) ?? ''], momentOf(s.updated_at)]
-        return id && result && ended ? [{ id: `status:${id}`, name: context, result, branch: null, sha, number: null, by: githubPerson(s.creator), at: ended, link: webOf(s.target_url), isOfFork: false }] : []
+        return id && result && ended ? [{ id: `status:${id}`, name: context, result, branch, sha, number: null, by: githubPerson(s.creator), at: ended, link: webOf(s.target_url), isOfFork: branch === null }] : []
       }),
     ]
   }
@@ -124,6 +129,7 @@ export function githubNews(o: GitHubNewsOptions): NewsHost {
         return [{
           id: `${id}:${numberOf(run.run_attempt) ?? 1}`, name: textOf(run.name) ?? textOf(run.display_title) ?? 'workflow', result, branch: textOf(run.head_branch), sha: textOf(run.head_sha), number: numberOf(run.run_number),
           by: githubPerson(run.triggering_actor) ?? githubPerson(run.actor), at, link: webOf(run.html_url), isOfFork: idOf(obj(run.head_repository).id) !== idOf(obj(run.repository).id),
+          ...(isEventOfWriters(run.event) ? {} : { isOfAnybody: true as const }),
         }]
       })
       const others = await Promise.all(commits.slice(0, 10).map(checksOfCommit))

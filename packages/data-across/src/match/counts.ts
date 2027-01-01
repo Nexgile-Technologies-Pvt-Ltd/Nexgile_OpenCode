@@ -24,6 +24,16 @@ export class Counted {
     const count = this.counts.get(value)
     return count !== undefined && Math.max(count[0], count[1]) >= MANY
   }
+  isLone(value: string): boolean {
+    const count = this.counts.get(value)
+    return count !== undefined && Math.max(count[0], count[1]) === 1
+  }
+  /** So many values stand once in a list, and so many twice. */
+  ofOneList(): { once: number; twice: number } {
+    const all = [0, 0, 0]
+    for (const count of this.counts.values()) for (const of of count) if (of > 0 && of < 3) all[of]!++
+    return { once: all[1]!, twice: all[2]! }
+  }
   /** So many records of a side have one. */
   total(side: 0 | 1): number {
     let sum = 0
@@ -65,12 +75,25 @@ export interface Counts {
   numbers: Counted
   forms: Counted
   named: number
+  /** So many steps rarer a word is that no list has twice. Each step is twice as rare. */
+  lone: number
+}
+
+/**
+ * A word that stands once in each list was counted once among a thousand names, and can be one in a million: "17" of "Filiale 17". How much rarer it is says the number of words that one list has
+ * twice, beside those that it has once (Good and Turing, 1953): where nearly none comes back, the next one will not either. A short list says little about it, and a list that forbids a name
+ * twice too much, so it has an end.
+ */
+const LONE = { words: 30, most: 4 } as const
+function loneIn(words: Counted): number {
+  const { once, twice } = words.ofOneList()
+  return Math.max(0, Math.min(LONE.most, Math.log2((once + LONE.words) / (2 * twice + LONE.words))))
 }
 
 export function countAll(left: readonly CleanRecord[], right: readonly CleanRecord[]): Counts {
   const counts: Counts = {
     lefts: left.length, rights: right.length, words: new Counted(), phones: new Counted(), lines: new Counted(), mails: new Counted(), companies: new Counted(), persons: new Counted(), houses: new Counted(), doors: new Counted(),
-    streets: new Counted(), codes: new Counted(), towns: new Counted(), days: new Counted(), numbers: new Counted(), forms: new Counted(), named: 0,
+    streets: new Counted(), codes: new Counted(), towns: new Counted(), days: new Counted(), numbers: new Counted(), forms: new Counted(), named: 0, lone: 0,
   }
   for (const [side, records] of [[0, left], [1, right]] as const) {
     for (const record of records) {
@@ -100,5 +123,6 @@ export function countAll(left: readonly CleanRecord[], right: readonly CleanReco
       if (number !== null) counts.numbers.add(number, side)
     }
   }
+  counts.lone = loneIn(counts.words)
   return counts
 }

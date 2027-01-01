@@ -625,4 +625,5 @@ starts:
       properties: *comment_fields
       required: [comment, video, text, writtenAt, isOurs, link]
     personal: { name: name }
+    circle: { of: [{ comment: comment }, { comment: answerTo }] }
     ask: { every: 5m, id: "{comment}", time: writtenAt, code: new-comments, answer: { list: found } }

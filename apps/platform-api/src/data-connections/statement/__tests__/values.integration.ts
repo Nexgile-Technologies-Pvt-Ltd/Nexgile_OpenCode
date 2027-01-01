@@ -20,7 +20,7 @@ beforeAll(async () => {
   await sql.unsafe(`create temporary table "${NAME}" (no text)`)
   for (const no of ['C-0042', 'c-42', 'C-4\u200b2', '\u0664\u0662', 'C-43', 'C-00043']) await sql.unsafe(`insert into pg_temp."${NAME}" values ($1)`, [no])
 })
-afterAll(() => sql.close())
+afterAll(() => sql.close(), 60_000)
 
 test('each value is the same text', async () => {
   const asked = withValues('postgresql', `select ${VALUES.map((_, at) => `$${at + 1} as v${at}`).join(', ')}`, VALUES)

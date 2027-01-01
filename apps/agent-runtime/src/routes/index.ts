@@ -12,6 +12,7 @@ import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
+import { brokenPageRoutes } from './broken-pages.ts'
 import { calculationRoutes } from './calculations.ts'
 import { budgetRoutes } from './budgets.ts'
 import { channelSettingRoutes } from './channel-settings.ts'
@@ -52,6 +53,8 @@ import { knowledgeFactRoutes } from './knowledge-facts.ts'
 import { wholeFactRoutes } from './knowledge-facts-whole.ts'
 import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
+import { knowledgeAroundRoutes } from './knowledge-around.ts'
+import { knowledgeRecordRoutes } from './knowledge-records.ts'
 import { knowledgeScanRoutes } from './knowledge-scans.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
@@ -176,6 +179,8 @@ export const ROUTES: readonly Route[] = [
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeRecordRoutes,
+  ...knowledgeAroundRoutes,
   ...knowledgeScanRoutes,
   ...knowledgeIndexRoutes,
   ...knowledgeGraphRoutes,
@@ -217,6 +222,7 @@ export const ROUTES: readonly Route[] = [
   ...sheetRoutes,
   ...workRoutes,
   ...toursRoutes,
+  ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...runRowRoutes, ...runFileRoutes,

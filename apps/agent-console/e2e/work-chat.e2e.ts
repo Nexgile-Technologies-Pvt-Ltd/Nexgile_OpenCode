@@ -245,12 +245,42 @@ test('a file that is dragged from another program: it goes along wherever it fal
   await expect(main(page)).toContainText('outside.png')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
   // where nothing takes a file, the browser would open it: in a new tab, or in the place of the page with what was written there
-  await page.goto(`${bench.address}/work/desk-two/about-me`)
-  const heading = page.getByRole('heading', { level: 1 })
+  await page.goto(`${bench.address}/work/desk-two/cases`)
+  const heading = page.getByRole('heading', { level: 1, name: 'My cases' })
   await expect(heading).toBeVisible()
   await letGo(heading)
   await expect(heading).toBeVisible()
   expect(context.pages()).toHaveLength(1)
+})
+
+test('the first answer is read out also when it was there before the page of the conversation, once, and not again for whoever comes back', async ({ bench, context }) => {
+  await listen(context)
+  const { page, get } = await atWork(bench, context)
+  const answers = async (): Promise<string[]> => (await heardOn(page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Refunds:')).map(({ text }) => text)
+  // a slow line: the page gets the conversation only when its answer is whole
+  let release = (): void => {}
+  const whole = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/conversations\/[0-9a-f-]{36}/, async (route) => {
+    await whole
+    await route.continue()
+  })
+  await field(page).fill('When do you close?')
+  await field(page).press('Enter')
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/)
+  const id = page.url().split('/').at(-1)!
+  await expect.poll(async () => (await get(`conversations/${id}/messages`)).messages.at(-1)?.state).toBe('answered')
+  expect(await answers()).toEqual([])
+  release()
+  await expect(main(page).getByText(ENDS)).toBeVisible()
+  await expect.poll(answers).toEqual([`Refunds: ${ENDS}`])
+
+  // whoever opens another page and comes back reads it, as every other conversation
+  await page.getByRole('link', { name: 'My cases' }).click()
+  await expect(page).toHaveURL(/\/cases$/)
+  await page.goBack()
+  await expect(main(page).getByText(ENDS)).toBeVisible()
+  await say(page, 'And on Sunday?')
+  await expect.poll(answers).toEqual([`Refunds: ${ENDS}`, `Refunds: ${ENDS}`])
 })
 
 test('the own conversations: found by what was said in them, with another name, saved, and deleted, and they are nobody else\'s', async ({ bench, context, browser }) => {
@@ -483,6 +513,11 @@ test('a source in an index of the company leads to its page there, and has no ve
 })
 
 test('with the keyboard alone, from signing in to the next question', async ({ bench, context }) => {
+  // a computer without a mouse says that it has no pointer, neither a fine nor a coarse one
+  await context.addInitScript(() => {
+    const ask = window.matchMedia.bind(window)
+    window.matchMedia = (query) => ask(query.replace(/\(pointer: (fine|coarse)\)/, 'not all'))
+  })
   const { page } = await atWork(bench, context, { area: 'desk-one' })
   await expect(field(page)).toBeFocused()
   await page.keyboard.type('What are the rules for returns?')
@@ -576,6 +611,51 @@ test('a thousand conversations: the page is there within a second, and older one
   expect(took.toSorted((a, b) => a - b).at(-1)).toBeLessThan(1000)
   await page.getByRole('button', { name: 'Older conversations' }).click()
   await expect(talks.nth(79)).toBeVisible()
+})
+
+test('whoever goes on from an older message and goes back is at that message again, after a reload too; a new visit begins at the end', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-five', name: 'Long' })
+  await say(page, 'The first one')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await bench.tell('longTalk', { area: 'desk-five', conversation: page.url().split('/').at(-1), turns: 200 })
+  await page.reload()
+  const newest = messages(page).getByText('Answer 200.')
+  await expect(newest).toBeInViewport()
+  const older = page.getByRole('button', { name: 'Show earlier messages' })
+  const questions = messages(page).getByText(/^Question \d+ about/)
+  for (const _ of [1, 2]) {
+    const count = await questions.count()
+    await older.click()
+    await expect.poll(() => questions.count()).toBeGreaterThan(count)
+  }
+  const shown = await questions.count()
+  const read = questions.nth(4)
+  const words = await read.innerText()
+  await read.evaluate((one) => scrollBy(0, one.getBoundingClientRect().top - 200))
+  const isThere = async (): Promise<void> => {
+    await expect.poll(async () => Math.round((await messages(page).getByText(words, { exact: true }).boundingBox())?.y ?? -9999)).toBeGreaterThan(190)
+    expect((await messages(page).getByText(words, { exact: true }).boundingBox())!.y).toBeLessThan(210)
+    await expect(questions).toHaveCount(shown)
+  }
+  await isThere()
+  // the page writes down what is read there once it stands still
+  await page.waitForTimeout(400)
+  const talk = page.url()
+  await page.getByRole('link', { name: 'My cases', exact: true }).click()
+  await expect(page).not.toHaveURL(talk)
+  await page.goBack()
+  await expect(page).toHaveURL(talk)
+  await isThere()
+  await page.reload()
+  await isThere()
+  // what the person does then counts, and nothing takes them back
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(0, 100_000)
+  await expect(newest).toBeInViewport()
+  await page.waitForTimeout(400)
+  await page.reload()
+  await expect(newest).toBeInViewport()
+  await expect.poll(() => questions.count()).toBeLessThan(shown)
 })
 
 test('a conversation with 500 messages: it opens at its end, the older ones come above without moving what is read, and it scrolls smoothly', async ({ bench, context, browserName }) => {

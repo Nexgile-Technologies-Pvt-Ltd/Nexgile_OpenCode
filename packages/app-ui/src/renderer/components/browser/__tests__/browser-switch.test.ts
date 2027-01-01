@@ -28,7 +28,9 @@ describe('the Browser panel and the browser switch', () => {
     // The desktop: at once
     expect(closing).toMatch(/if \(!stream\) \{\s+onCloseRef\.current\(\)\s+return\s+\}/)
     // The web app: only once a fresh read says the browser is on
-    expect(closing).toContain("featureOnNow('cloud.browser_tool').then((on) => { if (!cancelled && on) onCloseRef.current() }")
+    expect(closing).toContain("featureOnNow('cloud.browser_tool').then((on) => { if (on) close() }, close)")
+    // and not where the browser ended by itself: then the panel says so (e2e/browser-panel.e2e.ts, "ends by itself")
+    expect(closing).toContain('const close = () => { if (!cancelled && !isNotRunning) onCloseRef.current() }')
   })
 
   test('the runner\'s refusal: the same words as RUN-14\'s, recognised in an error or its text, nothing else', () => {
@@ -41,13 +43,14 @@ describe('the Browser panel and the browser switch', () => {
     expect(BROWSER_SWITCH_RETRY_MS).toBe(15_000)
   })
 
-  test('refused by the runner, the panel stays switched off and asks again; any other failure still closes it', () => {
+  test('refused by the runner, the panel stays switched off and asks again; after any other failure it says that no browser is open, and the desktop closes it', () => {
     const dock = dockSource()
     expect(dock).toContain('const switchedOff = !browserOn || runnerSwitchedOff')
     expect(dock).toContain('setTimeout(() => setRunnerSwitchedOff(false), BROWSER_SWITCH_RETRY_MS)')
     const create = dock.indexOf('browserPane.create({ bindToSessionId')
     const caught = dock.slice(create, dock.indexOf('return () => { cancelled = true }', create))
     expect(caught).toMatch(/if \(isBrowserSwitchedOff\(error\)\) \{\s+setRunnerSwitchedOff\(true\)\s+return\s+\}/)
-    expect(caught.indexOf('setRunnerSwitchedOff(true)')).toBeLessThan(caught.indexOf('onCloseRef.current()'))
+    expect(caught.indexOf('setRunnerSwitchedOff(true)')).toBeLessThan(caught.indexOf('if (streamRef.current) setIsNotRunning(true)'))
+    expect(caught).toMatch(/if \(streamRef\.current\) setIsNotRunning\(true\)\s+else onCloseRef\.current\(\)/)
   })
 })

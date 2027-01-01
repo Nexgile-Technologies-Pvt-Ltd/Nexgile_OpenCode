@@ -52,9 +52,11 @@ export interface GraphEntry {
   /** Of a proposal: of so many keys, so many have a partner. */
   keys?: { found: number; of: number }
   /** Of what waits for a decision: why it is decided by itself, and `more` where somebody sees only a part of it. Left out: together with others, if somebody wants. */
-  keeps?: Keeps | 'more'
+  keeps?: Keeps | 'more' | 'yours'
   /** It counts, and somebody wants it out of the map: that waits for a yes. */
   leaving?: true
+  /** It counts, and a change waits beside it. */
+  proposed?: true
 }
 
 export const graphKey = ({ kind, id }: { kind: GraphKind; id: string }): string => `${kind}/${id}`

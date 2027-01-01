@@ -5,6 +5,7 @@ import { WORD_CHANGE_LIMITS, WORD_TEXT_SHOWS, type WordChange, type WordChangeTe
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptLength } from '../../shell/kept-place'
 import { ChangedWords } from '../components/ChangedWords'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_BADGE, SPECS_LINK } from '../components/specs-styles'
@@ -193,7 +194,9 @@ export function TextList({ client, params, change, at, show, kind, seq, onShow, 
   const round = useRef(0)
   const of = `${change.id} ${show} ${kind ?? ''}`
   const loaded = useRef(0)
-  loaded.current = read?.of === of ? read.texts.length : 0
+  const length = useKeptLength('word-texts', read && read.texts.length)
+  // as many as there were for whoever comes back; another choice begins with the first page
+  loaded.current = read === null || read.of === of ? length : 0
   /** The page after `cursor`; or from the first one as many as show now, so that nothing goes away that somebody looks at. */
   const load = useCallback(
     async (cursor: string | null) => {

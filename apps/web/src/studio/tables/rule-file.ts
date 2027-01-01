@@ -4,7 +4,7 @@ import { filePath, OwnerSchema, PACKAGE_LIMITS, type Rule, type Table } from '@n
 import { isAlike, partsOfRuleFile, withNames, type JsonGroup, type NewNames } from '@nexgile/agent-spec/tables'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { textOf } from '../code/code-store'
-import { ownerOf } from '../edit/new-things'
+import { ownerOf } from '../edit/owner'
 
 export type TableRule = Rule & { table: Table }
 

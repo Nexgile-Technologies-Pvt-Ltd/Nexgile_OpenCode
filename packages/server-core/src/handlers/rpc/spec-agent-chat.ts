@@ -68,6 +68,7 @@
 import { execFile } from 'child_process'
 import { existsSync, statSync } from 'fs'
 import { join } from 'path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { setSessionForSpecsAgent, setSessionHelpers, setSessionReadScope, setSessionUnwatched, setSessionVerbatim, type SessionReadScope } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -206,7 +207,7 @@ export function specAgentChatSessions(): { kept: number; running: number } {
 export const readGitCommit: CommitReader = (folder) =>
   new Promise((resolve) => {
     if (!existsSync(join(folder, '.git'))) return resolve(null)
-    execFile('git', ['-C', folder, 'rev-parse', 'HEAD'], { timeout: 5_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout) => {
+    execFile(programOnPath('git'), ['-C', folder, 'rev-parse', 'HEAD'], { timeout: 5_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout) => {
       const commit = String(stdout ?? '').trim()
       resolve(!err && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null)
     })

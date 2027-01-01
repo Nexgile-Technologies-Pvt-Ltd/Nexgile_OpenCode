@@ -213,10 +213,12 @@ for (const theme of ['light', 'dark'] as const) {
     const page = await context.newPage()
     await open(page, 'sample=example&entry=object/invoice')
     await page.getByRole('button', { name: 'Find the way from here' }).tap()
-    // nothing lies over the picture while somebody looks for the other box
+    // everything that can be the other end stands there as a list, and letters leave what fits
     await expect(page.locator('[data-map-sheet]')).toHaveCount(0)
-    await find(page).fill('Complaint')
-    await page.locator('[data-map-found] [role="option"]').first().tap()
+    await page.locator('[data-map-find]').fill('Complaint')
+    await expect(page.locator('[data-list-row]')).toHaveCount(1)
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-list-row="object/complaint"]').tap()
     await expect(steps(page)).toHaveCount(2)
     await rests(page)
     const sheet = (await page.locator('[data-map-sheet]').boundingBox())!
@@ -232,6 +234,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(way(page)).toBeVisible()
     await page.getByRole('button', { name: 'Close the way' }).tap()
     await expect(page.locator('[data-map-sheet]')).toHaveCount(0)
+    await expect(page.locator('[data-map-around]')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
     await context.close()
   })

@@ -105,6 +105,12 @@ const section = (over: Partial<ItemContextState> = {}): string =>
 const unlinkOf = (name: string) => `aria-label="${en('specs.workItems.context.unlinkOne', { name })}"`
 
 describe('the Context of a work item, in what it rests on', () => {
+  test('the numbers of the requirements stay behind the name of their spec, also when that is written from right to left', () => {
+    const of = (title: string) => render(createElement(ItemRestsOn, { orgSlug: 'acme', projectKey: 'NEX', item: workItem({ taskRef: null, requirementIds: ['1.1', '1.2'] }), spec: { title, href: '/spec' }, context: NO_CONTEXT, canChange: true, saving: false, open: null, onOpen: noop, onDone: noop, onChange: noop, onAddWeb: noop, onUnlink: noop }))
+    expect(of('Checkout')).toContain('data-item-spec="">Checkout 1.1, 1.2</a>')
+    expect(of('سلة محفوظة')).toContain('data-item-spec="">\u2068سلة محفوظة\u2069 1.1, 1.2</a>')
+  })
+
   test('lists each link with its heading, and a way to unlink it for people who may change the item', () => {
     const html = section()
     const text = textOf(html)

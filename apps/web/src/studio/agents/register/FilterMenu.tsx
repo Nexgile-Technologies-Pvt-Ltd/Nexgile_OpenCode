@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown } from 'lucide-react'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { formatNumber } from '../../../format'
 import { holdsWords } from '../../../shell/find-words'
 
@@ -28,9 +29,16 @@ export interface FilterMenuProps {
   /** The key of what is chosen. Undefined: everything. */
   now: string | undefined
   onChoose(key: string | undefined): void
+  /** So many choices are given out at most. With so many here, the list says that some can be missing: whoever finds nothing in it else believes that it is not there. */
+  most?: number
 }
 
-export function FilterMenu({ name, label, options, now, onChoose }: FilterMenuProps) {
+export const MostChoices = ({ options, most }: { options: readonly Option[]; most: number | undefined }) => {
+  const { t } = useTranslation()
+  return most !== undefined && options.length >= most ? <p className="border-t border-border px-3 py-2 text-label-sm text-secondary" data-most-choices={most}>{t('studio.registry.filter.most', { count: most, number: formatNumber(most) })}</p> : null
+}
+
+export function FilterMenu({ name, label, options, now, onChoose, most }: FilterMenuProps) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -54,12 +62,12 @@ export function FilterMenu({ name, label, options, now, onChoose }: FilterMenuPr
         <span dir="auto" className="min-w-0 truncate">{chosen === undefined ? label : t('studio.registry.filter.chosen', { label, chosen })}</span>
         <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
       </button>
-      {isOpen && <Choices id={id} label={label} options={options} now={now} onClose={close} onOutside={() => setOpen(false)} onChoose={(key) => { close(); if (key !== now) onChoose(key) }} />}
+      {isOpen && <Choices id={id} label={label} options={options} now={now} most={most} onClose={close} onOutside={() => setOpen(false)} onChoose={(key) => { close(); if (key !== now) onChoose(key) }} />}
     </div>
   )
 }
 
-function Choices({ id, label, options, now, onChoose, onClose, onOutside }: Omit<FilterMenuProps, 'name'> & { id: string; onClose(): void; onOutside(): void }) {
+function Choices({ id, label, options, now, most, onChoose, onClose, onOutside }: Omit<FilterMenuProps, 'name'> & { id: string; onClose(): void; onOutside(): void }) {
   const { t } = useTranslation()
   const panel = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -76,6 +84,7 @@ function Choices({ id, label, options, now, onChoose, onClose, onOutside }: Omit
     setAt(Math.max(0, Math.min(shown.length - 1, to)))
   }
 
+  useListRoom(panel, true)
   useLayoutEffect(() => {
     const box = panel.current
     if (!box) return
@@ -146,6 +155,7 @@ function Choices({ id, label, options, now, onChoose, onClose, onOutside }: Omit
         ))}
       </ul>
       <p role="status" className="px-3 text-label-sm text-secondary not-empty:py-2">{shown.length === 0 ? t('studio.registry.filter.none') : ''}</p>
+      <MostChoices options={options} most={most} />
     </div>
   )
 }

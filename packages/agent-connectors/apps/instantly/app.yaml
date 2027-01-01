@@ -802,4 +802,5 @@ starts:
     input: { type: object, properties: { campaign: *which_campaign, evenAutomatic: { type: boolean, title: Automatic answers too } } }
     output: { type: object, properties: { <<: *mail_fields, cameAt: { type: string, format: date-time, title: "When Instantly got it" } }, required: [mail, kind, isAutomatic, to, subject, text, isCut, isUnread, sender, at, cameAt] }
     personal: *personal_mail
+    circle: { of: [{ talk: talk }] }
     ask: { every: 5m, id: "{mail}", time: cameAt, code: new-answers, answer: { list: found } }

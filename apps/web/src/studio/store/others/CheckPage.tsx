@@ -32,6 +32,7 @@ import { AreaMark, IndustryMark } from '../parts'
 import { givenProblem, NOTE_WORDS, REPORT_WORDS } from './given-words'
 import { GivenState } from './GivingPage'
 import { Found, GivenRefused, LicenceLine } from './parts'
+import { useMoreAgain } from '../../kept-place'
 
 const LISTS: Readonly<Record<GivenCheckList, { word: string; none: string }>> = {
   waiting: { word: 'studio.gift.check.list.waiting', none: 'studio.gift.check.none.waiting' },
@@ -68,7 +69,6 @@ function Lists({ client, list }: { client: StudioClient; list: GivenCheckList })
   const more = rest && rest.after === value ? rest : null
   const now = useRef<unknown>(null)
   useEffect(() => { now.current = value }, [value])
-  if (error !== null && statusOf(error) === 404) return <NotFoundPage />
   const here = value?.of === list ? value.first : null
   const next = more ? more.next : here?.next ?? null
   const projects = here && [...here.projects, ...(more?.projects ?? [])]
@@ -82,6 +82,8 @@ function Lists({ client, list }: { client: StudioClient; list: GivenCheckList })
       (caught: unknown) => { if (now.current === mine) setRest({ ...before, error: caught }) },
     )
   }
+  useMoreAgain(`given.${list}`, projects?.length ?? null, next !== null && !more?.reading && more?.error == null ? onMore : null)
+  if (error !== null && statusOf(error) === 404) return <NotFoundPage />
   return (
     <div className={`${STUDIO_PAGE} mx-auto max-w-7xl`} data-given-check={list} data-ready={here ? '' : undefined}>
       <header className="flex min-w-0 max-w-5xl flex-col gap-1">
@@ -180,7 +182,7 @@ function ToCheck({ client, read: { project, reports, opened }, list, onChanged }
         </div>
       </header>
       <section aria-label={t('studio.store.say.label')} className={CARD} data-given-decide={state}>
-        <SaidHere>{said && <p className="text-label font-medium" data-given-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p className="text-label font-medium" data-given-said="">{said}</p>}</SaidHere>
         <p dir="auto" className="text-label wrap-anywhere">
           {ended ? t(ended.by === 'nexgile' ? 'studio.gift.check.say.takenDown' : 'studio.gift.check.say.takenBack', { time: formatDateTime(ended.at) })
             : state === 'waiting' ? (isOwnWork ? t('studio.gift.refused.ownWork') : t('studio.gift.check.say.decide'))

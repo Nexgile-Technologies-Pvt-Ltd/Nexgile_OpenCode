@@ -894,7 +894,7 @@ export type SessionCommand =
    * working directory. Returns `{ success: true, savedPath }` or `{ success: false, error }`.
    */
   | { type: 'saveUiPreviewToProject'; path: string }
-  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
+  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. Pages ask `sessions:getCopy` now, which needs no place as an editor; these two stay for a page that is older than its server. */
   | { type: 'exportMarkdown'; includeToolCalls?: boolean }
   | { type: 'exportHtml'; includeToolCalls?: boolean }
   | { type: 'refreshTitle' }

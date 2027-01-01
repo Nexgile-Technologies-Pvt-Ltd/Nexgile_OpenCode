@@ -1,7 +1,8 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
-import { getArea, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
+import { findFirstSteps, getArea, getStudioLink, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, KINDS_FOR_PEOPLE, limitsOf, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
+import { eachOf } from '@nexgile/agent-runtime/clock'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, kindsFound, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
@@ -16,6 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { rulesOfPackages } from '../package-rules.ts'
+import { AREAS_AT_ONCE } from '../parts.ts'
 import type { Runtime } from '../runtime.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
 import { seesAllAlerts } from './alerts.ts'
@@ -270,6 +272,23 @@ const whoSortsTopics = (models: object): 'model' | 'meaning' | null => (JUDGE_RO
 const packagesIn = async (runtime: Runtime, area: string): Promise<z.input<typeof Content>['packages']> =>
   (await rulesOfPackages(runtime, area))?.map((one) => ({ ...one, hiddenAs: { date: null, link: null, ...one.hiddenAs }, topics: one.topics.map((topic) => ({ ...topic, places: [...topic.places] })), ...fitOf(one), judged: judgedOf(one.judged, { ...runtime.areaSettings.of(area, 'content').severity?.of, ...Object.fromEntries(one.severity.of.map(({ what, severity }) => [what, severity])) }) })) ?? null
 
+/** Of what the first agent of an area needs, what is there. Only as long as no release is active: after that, each page says by itself what it lacks. */
+const FirstSteps = z.object({
+  /** Somebody has the role that installs and activates releases. */
+  hasOperator: z.boolean(),
+  /** A role of the models has one, such as `main`. */
+  hasModel: z.boolean(),
+  /** Packages that are installed here, none of which is active. */
+  installed: z.int(),
+  /** The releases of an organisation in Studio can come here by themselves. */
+  hasStudio: z.boolean(),
+})
+async function firstStepsOf({ store, settings, areaSettings }: Runtime, area: string, found: { installed: number; hasOperator: boolean } | null): Promise<{ firstSteps?: z.input<typeof FirstSteps> }> {
+  if (!found) return {}
+  const link = settings.studio ? await store.asAdministrator((tx) => getStudioLink(tx)) : null
+  return { firstSteps: { ...found, hasModel: Object.keys(areaSettings.of(area, 'models')).length > 0, hasStudio: link !== null } }
+}
+
 export const meRoutes = [
   route({
     id: 'me.get',
@@ -294,7 +313,14 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id))).map(async (one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) }))), version, development }
+      const its = [...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id)))
+      // whoever has a role in hundreds of areas leaves connections to the database for the others
+      const sees = new Map<string, Area['sees']>()
+      await eachOf(its, AREAS_AT_ONCE, async ({ id, roles }) => void sees.set(id, await whatTheySee(runtime, id, roles, caller.id)))
+      return {
+        kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, version, development,
+        areas: its.map((one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: sees.get(one.id)!, ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) })),
+      }
     },
   }),
   route({
@@ -303,9 +329,9 @@ export const meRoutes = [
     path: '/api/v1/areas/:area',
     who: { kind: 'roles', roles: ROLES },
     summary: 'The name and the time zone of an area, what is looked for in its texts, and the new parts that are on there.',
-    answer: z.object({ id: Id, name: z.string(), timeZone: z.string(), content: Content, features: Features }),
+    answer: z.object({ id: Id, name: z.string(), timeZone: z.string(), content: Content, features: Features, firstSteps: FirstSteps.optional() }),
     handle: async ({ runtime, area }) => {
-      const found = await runtime.store.inArea(area, (tx) => getArea(tx))
+      const [found, steps] = await runtime.store.inArea(area, async (tx) => [await getArea(tx), await findFirstSteps(tx)] as const)
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
       // another copy of the Runtime may have changed them a moment ago
       await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
@@ -314,7 +340,7 @@ export const meRoutes = [
       const content = holdsRules ? ofArea : withoutChosen(ofArea)
       const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
     },
   }),
 ]

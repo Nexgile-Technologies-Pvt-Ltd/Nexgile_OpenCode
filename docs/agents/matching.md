@@ -30,7 +30,7 @@ state: draft
 
 Each field that is compared has to say in its object that lists may be joined by it (`agents_may: [join]`). A field with `never`, or without a word about it, stops the match with a sentence that names it. A column that the connection hides stops it too.
 
-Somebody can make the match and look at its numbers before it is approved. Questions use it only afterwards.
+Somebody can make the match and look at its numbers before it is approved. Questions use it only afterwards: a question over both lists then counts the cases of a client for the customer that the match found ([how](questions-across.md#the-plan)).
 
 ## What comes out
 
@@ -50,7 +50,7 @@ Each pair says why: *Address and phone agree. One of the two names has more word
 
 First both sides are cleaned, so that the same thing is written in the same way: forms of companies (GmbH, S.A.R.L., Ltd, Sp. z o.o., Inc.), titles, "und" and "&", umlauts written as ue, streets that are cut short, country codes of phones. There are rules for Germany, France, the United Kingdom, Poland and the United States. Names in Greek, Arabic or Chinese letters are compared as they are. A number is one with another when only signs, zeros or letters in front differ: `C-004971`, `c4971` and `4971`. "unknown", "test" and a phone that hundreds of records have say nothing.
 
-Then each field that agrees speaks for the pair and each one that differs against it. A rare name says more than a common one. How much each field says is learned from the two lists themselves, without examples, each time anew. Neighbours are a case of their own: father and son, or two companies in one house, share an address and a phone for one reason, and that does not count three times. [ADR 0056](../adr/0056-matching-records.md) has the reasons and what was measured against what.
+Then each field that agrees speaks for the pair and each one that differs against it. A rare name says more than a common one. "Filiale 17" is made of common words, and "17" stands once in each list: that says more the fewer words a list has twice, so somebody gets such a pair to look at also when nothing else can be compared. How much each field says is learned from the two lists themselves, without examples, each time anew. Neighbours are a case of their own: father and son, or two companies in one house, share an address and a phone for one reason, and that does not count three times. [ADR 0056](../adr/0056-matching-records.md) has the reasons and what was measured against what.
 
 ### How often it is right
 
@@ -67,7 +67,7 @@ Your own lists can be better or worse: many empty fields and many people of one 
 
 ## What is kept
 
-**As long as nobody wants more: numbers.** How many records, how many sure pairs, how many to look at, how long it took, for 90 days. The records are read, compared in the [closed process](questions-across.md#what-holds-it-back), and forgotten. When a question needs the pairs, the match is made again for it, with the rights of whoever asks, for lists of up to 50,000 records.
+**As long as nobody wants more: numbers.** How many records, how many sure pairs, how many to look at, how long it took, for 90 days. The records are read, compared in the [closed process](questions-across.md#what-holds-it-back), and forgotten. When a question needs the pairs, the match is made again for it, with the rights of whoever asks, for lists of up to 50,000 records. The two keys of each of these pairs then stay in the memory of the program for ten minutes, for further questions of the same person, and nothing of them is written down. Somebody else gets them only when the program has just read both lists for them too, with their own rights, and they are letter by letter the same: then it does not compare them once more. They are made anew before that when somebody changed the match or one of the two connections, when the facts by which this person gets their rows are others, or when somebody said of a doubtful pair what it is. Where each person asks with an account of their own, nothing stays.
 
 **With "Keep pairs of this match": the two keys of each pair**, how sure it is and which fields agreed, encrypted with the key of the organisation. No name, no address, no phone. It is needed to look at pairs one by one, for larger lists (up to 200,000 records each), and for the nights. Whoever may approve in the map and may ask both sources can switch it on, and off again: then every pair is gone in that moment. The audit log tells who did either.
 
@@ -86,6 +86,7 @@ Where pairs are kept, whoever may approve in the map and may ask both sources ca
 - **"Later" is no answer.** The pair waits, and the page says how many wait, until somebody asks for those that were put off.
 - **Everybody who may look can take an answer back**, today or later, under "What people said".
 - **When two people look at the same pair**, the first answer counts, and the second person hears who said what before they say something else.
+- **What the program learns takes no pair away from under an answer.** The pairs that somebody has before them can still be decided, also where the program would take them for two things since the last lesson. When a whole match was made meanwhile and the two are no pair any more, whoever said **The same** hears that it does not hold.
 - **When the records change** so that they speak clearly against an answer, the pair is asked once more. The answer holds until somebody says something else.
 
 An agent, a program with a token and an automation can do none of this: it is for a person who is signed in.
@@ -118,7 +119,7 @@ As long as the pairs are kept. Whoever switches that off is asked first, with th
 
 ## Again each night
 
-A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on.
+A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on. When that time went by, because the platform was away or the company map was switched off, it is made as soon as it can be, also by day.
 
 | The lists | What is read |
 | --- | --- |
@@ -131,6 +132,20 @@ The page shows how many were new, and how many pairs do not hold any more.
 
 A source that is away is asked again after 5, 10, 20, 40 and 60 minutes, until the morning. The pairs of the night before stay.
 
+## In a Runtime
+
+An agent in a [Runtime](runtime.md) has to count the same way as Cowork. So a package can have matches too (`ontology/matches/`, [the format](package-format.md#matches)), and a project of Studio [takes them from the company map](from-company-map.md) with the thing that they belong to. A question over several sources uses them where its area has the part `across`.
+
+The package holds the rule and never a pair, because a pair is two keys of customers, and a package goes to other people and into Git. So each question that needs a match reads both lists, with the identity of the agent and the rights of the person who asks, over the limits of both connections. The lists are compared in the closed process and forgotten. The two keys of each sure pair stay in the memory of the program for ten minutes, and count only for a question that has read the very same lists, letter by letter. So many people who ask at once wait for one comparison.
+
+- **Each list has up to 50,000 records.** With more of them the answer is the one that the numbers alone give, and it says so. There are no kept pairs in a Runtime.
+- **Who may not see one of the lists as a whole gets no pair**, and the answer says so. The same holds when the access to a source differs from person to person, when the source or its connection gives less than the whole list for one question, and when agents may not join by one of the fields that are compared (`agents_may`).
+- **When a source is away, or the machine has no memory left, there is no answer.** Without the pairs it would be another number than a minute before and a minute later.
+- **The record names the match and the two lists**, `m3` and `m4` beside the parts of the answer: which connection, how many records, how many bytes, how long. It holds no name, no address and no key.
+- **What people said about doubtful pairs in Cowork stays there.** An answer names two customers. So where people have decided many pairs, or taught the match another border, Cowork can count a few records that a Runtime leaves out. Whoever wants the same border in both writes it into the match (`sure`).
+
+It takes time: two lists of 10,000 and 12,000 records need about 5 seconds for the first question, and lists of 1,600 and 12,000 about 2. Every further question with the same lists needs none of it.
+
 ## When it finds nothing
 
 Everything that can be known before is asked before the first record is read: whether both lists are there, how many records they have, what the limits of the connection allow, and whether the machine has the memory. Each of these has a sentence that says what to do:
@@ -142,6 +157,7 @@ Everything that can be known before is asked before the first record is read: wh
 | The person may not read so much in this database today | The same: fewer questions read less |
 | A list changes again and again while it is read | A quieter time. A list in two states would miss records |
 | A list has no key | The object of the map has to name the field that is different in each record |
+| Two records of a list have the same key, or a record has none | They take no part, because nobody could say which of them was found. The other records keep their pairs. Give each record a key of its own in the source |
 | It takes longer than three minutes | Fewer fields, or smaller lists |
 
 Stop ends a match that is on its way. What it read is gone with it.

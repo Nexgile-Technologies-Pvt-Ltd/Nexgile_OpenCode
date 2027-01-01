@@ -9,6 +9,7 @@ import type { ConnectionRepairs } from '@nexgile/agent-runtime/connectors/area'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -68,8 +69,9 @@ export function createAlerts({ settings, areaSettings, store, budgets, stops, re
       await pause(clock, everyMs, signal).catch(() => {})
     }
   }
+  const where = whereWaits({ store, clock }, 'alerts.where', ['alertMessages'])
   const send = async (area: string, signal: AbortSignal): Promise<void> => {
-    while (!signal.aborted && (await alerts.send(area, signal)) > 0);
+    while (!signal.aborted && (await where.isIn(area)) && (await alerts.send(area, signal)) > 0);
   }
   const run = (area: string, signal: AbortSignal): Promise<unknown> => {
     // an area without an alert asks its tables nothing more

@@ -4,6 +4,7 @@ import { formatDistanceStrict, type Locale } from "date-fns"
 import { hostNow } from '@nexgile/ui/host-clock'
 import type { Session, Message } from "../../shared/types"
 import type { SessionMeta } from "../atoms/sessions"
+import { startOf } from "../../shared/start-of"
 import type { SessionStatusId } from "../config/session-status-config"
 import i18n from "i18next"
 
@@ -61,7 +62,7 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
     if (firstUserMessage?.content) {
       const sanitized = sanitizePreview(firstUserMessage.content)
       if (sanitized) {
-        const trimmed = sanitized.slice(0, 50)
+        const trimmed = startOf(sanitized, 50)
         const truncated = trimmed.length < sanitized.length ? trimmed + '…' : trimmed
         return normalizeTitleCasing(truncated)
       }
@@ -72,7 +73,7 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
   if (session.preview) {
     const sanitized = sanitizePreview(session.preview)
     if (sanitized) {
-      const trimmed = sanitized.slice(0, 50)
+      const trimmed = startOf(sanitized, 50)
       const truncated = trimmed.length < sanitized.length ? trimmed + '…' : trimmed
       return normalizeTitleCasing(truncated)
     }
@@ -121,12 +122,12 @@ export function getSessionPreviewText(session: SessionLike | SessionMeta, maxLen
       }
       remainder = remainder.replace(/^[\s\-–—:|·•]+/, '').trim()
       if (!remainder) return null
-      const trimmed = remainder.slice(0, maxLength)
+      const trimmed = startOf(remainder, maxLength)
       return trimmed.length < remainder.length ? `${trimmed.trimEnd()}…` : trimmed
     }
   }
 
-  const trimmed = sanitized.slice(0, maxLength)
+  const trimmed = startOf(sanitized, maxLength)
   return trimmed.length < sanitized.length ? `${trimmed.trimEnd()}…` : trimmed
 }
 

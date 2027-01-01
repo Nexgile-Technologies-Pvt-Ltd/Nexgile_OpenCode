@@ -3,10 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
+import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { Decisions } from '../../studio/ontology/Decisions'
+import type { MapItem } from '../../studio/ontology/map-entry'
+import { MapFiltersBar, mayGoTogether } from '../../studio/ontology/MapList'
+import { MapStore } from '../../studio/ontology/map-store'
 import { EntryView } from '../../studio/ontology/EntryView'
 import { MapWords } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
@@ -14,11 +17,13 @@ import { AreaFact } from '../AreaFact'
 import { AsFile } from '../AsFile'
 import { Row } from '../Chips'
 import { EntryCard, wroteLast } from '../EntryCard'
+import { FiltersBar } from '../FiltersBar'
 import { companyMap } from '../map'
+import { ALL, type CompanyFilters } from '../place'
 import { problemWords } from '../problem-words'
 import { COMPANY_WORDS } from '../words'
 import { EntryForm } from '../write/EntryForm'
-import { bodyOf, startOf } from '../write/new'
+import { bodyOf, fromTable, startOf, withSource } from '../write/new'
 import { ChooseKind } from '../write/NewEntry'
 import { ADAM, EDDIE, madeUpMap, NOW, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
 
@@ -126,6 +131,8 @@ describe('an entry of the company map', () => {
     expect(/data-entry-leaving="">([^<]+)/.exec(said)?.[1]).toMatch(/^Eddie Editor wants this entry out of the map, .+ It counts as before until somebody decides\.$/)
     expect(said).toContain('Nobody &lt;b&gt;asks&lt;/b&gt; this.')
     expect(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed'))).not.toContain('data-entry-leaving')
+    // there is nothing written to reject
+    expect(await states(ADAM)).not.toContain('reject')
     rule.leaving = undefined
     expect(await states(VICTOR)).toEqual([])
     Object.assign(rule, { state: 'removed', approved: null })
@@ -150,8 +157,8 @@ describe('an entry of the company map', () => {
 })
 
 describe('whose words they are', () => {
-  /** The newest first, each as `decision:person`. */
-  const last = (...history: string[]) => { const found = wroteLast(history.map((one) => { const [decision = '', person] = one.split(':'); return { decision, person } })); return found && `${found.decision}:${found.person}` }
+  /** The newest first, each as `decision:person:text`. What stands there now is the text "a". */
+  const last = (...history: string[]) => { const found = wroteLast(history.map((one) => { const [decision = '', person, digest = null] = one.split(':'); return { decision, person, digest } }), 'a'); return found && `${found.decision}:${found.person}` }
   test('of whoever wrote last, and not of whoever wrote a change that was rejected', () => {
     expect(last('approve:adam', 'change:eddie', 'write:mia')).toBe('change:eddie')
     expect(last('reject:adam', 'change:eddie', 'approve:adam', 'write:mia')).toBe('write:mia')
@@ -159,10 +166,31 @@ describe('whose words they are', () => {
     expect(last('give:adam', 'take:eddie', 'write:mia')).toBe('take:eddie')
     expect(last('reject:adam', 'change:eddie', 'approve:adam')).toBeUndefined()
   })
+  test('after going back they are from whoever wrote them then, and not from whoever wrote what was taken back', () => {
+    const first = ['approve:adam:a', 'change:olivia', 'write:mia']
+    expect(last('back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    // over two versions, and back once more
+    expect(last('back:adam:c', 'approve:adam:c', 'change:mia:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    expect(last('back:adam:b', 'back:adam:a', 'back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    // somebody wrote a change after it, which waits, or was rejected
+    expect(last('change:eddie:a', 'back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:eddie')
+    expect(last('reject:adam:c', 'change:eddie:a', 'back:adam:b', 'approve:adam:b', 'change:eddie:a', ...first)).toBe('change:olivia')
+    // too long ago to be on the page, or kept from this person
+    expect(last('back:adam:b', 'approve:adam:b', 'change:eddie:a')).toBeUndefined()
+  })
   test('a draft that was rejected and brought back is still from whoever wrote it', () => {
     expect(last('bring_back:adam', 'reject:adam', 'write:eddie')).toBe('write:eddie')
     expect(last('bring_back:adam', 'reject:adam', 'change:eddie', 'bring_back:adam', 'take_out:adam', 'approve:adam', 'write:mia')).toBe('change:eddie')
   })
+})
+
+// "It is the same" beside a column with a new name was "studio.map.history.again" in the history of the entry (found by hand in the walk of #2426)
+test('each decision about an entry has its words: in its history, and beside what somebody else was faster with', () => {
+  const words = (key: string) => {
+    const own = COMPANY_WORDS[key] ?? key
+    return i18n.t(typeof own === 'string' ? own : own({}), { name: 'Adam', time: 'today' })
+  }
+  for (const decision of COMPANY_MAP_DECISIONS) for (const part of ['history', 'did']) expect([decision, part, words(`studio.map.${part}.${decision}`)]).toEqual([decision, part, expect.not.stringMatching(RAW)])
 })
 
 describe('what is not right yet', () => {
@@ -188,6 +216,8 @@ describe('what is not right yet', () => {
   })
 })
 
+const REFUND_ITEM: MapItem = { kind: 'rule', id: 'refund', title: 'Refunds', state: 'approved', risk: 'low', alone: null, owner: null, sources: ['database crm'], area: null, revision: 1, digest: 'sha256:x', updatedAt: NOW }
+
 describe('the list', () => {
   test('a row says the name, the kind and the state, each in words', async () => {
     const server = madeUpMap()
@@ -197,6 +227,15 @@ describe('the list', () => {
       expect(text).toContain(item.title)
       expect(text).not.toMatch(RAW)
     }
+  })
+
+  test('one that counts and has a change beside it, or that somebody wants out, says so, and is not among those to approve or reject together', () => {
+    const item = { ...REFUND_ITEM, state: 'approved' as const, counts: true }
+    const says = (more: Partial<MapItem>) => textOf(html(<Row item={{ ...item, ...more }} isWithOthers={false} />)).trim()
+    expect([says({}), says({ proposed: true }), says({ leaving: true }), says({ leaving: true, proposed: true }), says({ proposed: true, state: 'draft' })].map((text) => /(?:· (a change waits|somebody wants it out).*)?(Approved|To decide|Wanted out)$/.exec(text)?.slice(1))).toEqual([
+      [undefined, 'Approved'], ['a change waits', 'To decide'], ['somebody wants it out', 'Wanted out'], ['somebody wants it out', 'Wanted out'], ['a change waits', 'To decide'],
+    ] as never)
+    expect([{}, { proposed: true }, { leaving: true }, { state: 'draft' as const }].map((more) => mayGoTogether({ ...item, ...more }))).toEqual([false, false, false, true])
   })
 })
 
@@ -235,8 +274,42 @@ describe('the forms', () => {
     }
   })
 
-  test('a new entry holds from the day of the person on', () => {
-    expect(startOf('number', new Date(2027, 0, 2, 0, 5)).valid).toEqual({ from: '2027-01-02', until: null })
+  test('no form asks where an entry comes from, and none loses it: as a text, as a form, and with another table', () => {
+    const source = { kind: 'database', ref: 'erp', place: 'dbo.VBAK' }
+    const was = { title: 'Order', table: 'dbo.VBAK', source }
+    expect(withSource('object', was, { title: 'Order', table: 'dbo.VBAK' }).source).toEqual(source)
+    expect(withSource('object', was, { title: 'Order', table: ' dbo.VBAP ' }).source).toEqual({ ...source, place: 'dbo.VBAP' })
+    // the table is not chosen yet, the text says another source, and an entry that somebody wrote who knows it
+    expect(withSource('object', was, { title: 'Order' }).source).toEqual(source)
+    const said = { title: 'Order', source: { kind: 'person', ref: 'Eddie' } }
+    expect(withSource('object', was, said)).toBe(said)
+    expect(withSource('object', { ...was, source: said.source }, { title: 'Order', table: 'dbo.VBAP' }).source).toEqual(said.source)
+    expect(withSource('word', { title: 'Turnover' }, { title: 'Sales' })).toEqual({ title: 'Sales' })
+    expect([fromTable('object', { table: ' t.orders ' }, ' shop '), fromTable('object', {}, 'shop'), fromTable('object', { table: 't' }, ' '), fromTable('number', { table: 't' }, 'shop')])
+      .toEqual([{ kind: 'database', ref: 'shop', place: 't.orders' }, { kind: 'database', ref: 'shop' }, null, null])
+  })
+
+  test('the form has the fields of this map: nothing of the copy in a project, and a table of rates only for a number over a thing', () => {
+    const server = madeUpMap()
+    const number = { id: 'turnover', title: 'Turnover', description: 'What was sold.', formula: 'sum(net)', company_map: { version: 3 } }
+    const of = (content: Record<string, unknown>) => form(server, 'number', 'turnover', { ...number, ...content })
+    const [overObject, overThing, withRates] = [of({ object: 'order' }), of({ thing: 'customer' }), of({ object: 'order', rates: { object: 'rate' } })]
+    for (const markup of [overObject, overThing, withRates]) expect(textOf(markup)).not.toMatch(/company.?map/i)
+    const RATES = /exchange rate|rates/i
+    expect([overObject, overThing, withRates].map((markup) => RATES.test(textOf(markup)))).toEqual([false, true, true])
+  })
+
+  test('a new entry counts at once wherever the person is: it holds from the earlier of their day and the day in UTC', () => {
+    const was = process.env.TZ
+    try {
+      for (const [zone, at, from] of [['Australia/Sydney', '2027-01-01T20:00:00Z', '2027-01-01'], ['America/Los_Angeles', '2027-01-02T03:00:00Z', '2027-01-01'], ['Europe/Berlin', '2027-01-02T09:00:00Z', '2027-01-02']] as const) {
+        process.env.TZ = zone
+        expect([zone, startOf('number', new Date(at)).valid]).toEqual([zone, { from, until: null }])
+      }
+    } finally {
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
   })
 
   test('only somebody who is alone in the organisation can save and approve at once', () => {
@@ -249,4 +322,16 @@ describe('the forms', () => {
 test('whoever writes one entry more than the map can have reads that it is full, and what to do', () => {
   const full = { status: 409, code: 'limit_reached', message: '', details: { limit: 'company_map_entries', max: 20_000 } }
   expect(textOf(html(<Problem error={full} />))).toContain('The map is full. First take out some entries that nobody needs.')
+})
+
+test('"Everything" counts what its list shows: what somebody took out has a line of its own', async () => {
+  const list = new MapStore<CompanyFilters>(callsOf(madeUpMap(), ADAM), 0, ALL)
+  await list.read(ALL)
+  const { about, ...rest } = list.getSnapshot()
+  const snapshot = { ...rest, about: { ...about!, states: { ...about!.states, removed: 3 } } }
+  const studio = { ...snapshot, filters: { search: '', state: 'all' as const, kind: null, source: null, owner: null, risk: null } }
+  for (const text of [textOf(html(<FiltersBar snapshot={snapshot} onFilters={() => {}} />)), textOf(html(<MapFiltersBar snapshot={studio} onFilters={() => {}} />))]) {
+    expect(text).toContain(`Everything (${about!.total})`)
+    expect(text).toContain('Taken out (3)')
+  }
 })

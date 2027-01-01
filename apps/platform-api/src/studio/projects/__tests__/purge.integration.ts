@@ -44,6 +44,8 @@ const FEW: Record<string, string> = {
   studio_given_projects: 'at most 50 in an organisation', studio_given_versions: 'they stay with what was given',
   // what was measured in it stays with the judge, and forgets the project
   studio_judge_measurements: 'at most 20 for each judge',
+  // for the audit log: what it was called before, and its test sets and branches that were deleted
+  audit_names: 'one for each of these that was deleted or renamed, for as long as the log is kept',
 }
 /** What an organisation has beside its projects and too many of for one statement, with how many may go at once. */
 const OF_ORG: Record<string, number> = { studio_runtime_numbers: 2_000, studio_runtime_agent_numbers: 2_000, studio_runtime_agents: 2_000, studio_runtime_nonces: 2_000, studio_registry_outside: 200, studio_registry_values: 1_000, studio_registry_value_history: 1_000 }
@@ -82,6 +84,7 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
     values (${org}, ${given}, 1, 'waiting', 'x', 'x', 'it', 'MIT', 1, '[]', 1, 0, ${sum}, '{}', ${at})`
   await s`insert into studio_project_origins (org_id, project_id, ready_id) values (${org}, ${id}, 'offer')`
   await s`insert into studio_branches (org_id, project_id, is_protected, made_at) values (${org}, ${id}, true, ${at})`
+  await s`insert into audit_names (org_id, id, until, name, is_gone, project_id) values (${org}, ${id}, ${at}, 'before', false, ${id})`
   await s`insert into studio_project_ways (org_id, project_id, set_at) values (${org}, ${id}, ${at})`
   await s`insert into studio_step_values (org_id, id, project_id, file, added_at) values (${org}, gen_random_uuid(), ${id}, 'agent-package.yaml', ${at})`
   const text = Bun.randomUUIDv7()

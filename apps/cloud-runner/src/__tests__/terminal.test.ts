@@ -12,7 +12,7 @@
  *   the shell exits, restarts, is closed or switched off, its session is deleted, a start is cancelled and at stop.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -628,6 +628,29 @@ describe('a terminal of one\'s own, where people have secrets of their own (CTL-
       expect(readFileSync(join(folder, 'bash_history'), 'utf8')).toBe('npm test\n')
       expect(launched[i]!.env).toMatchObject({ HISTFILE: join(folder, 'bash_history'), PROMPT_COMMAND: PROMPT_WITH_OWN_SECRETS })
     }
+  })
+
+  // A command on Windows makes no link without rights of its own, and none runs beside a runner there
+  it.skipIf(process.platform === 'win32')('a link in the place of the history leads to no other file: not to one of the runner, and not out of the folder', async () => {
+    const { rpc, launched } = own()
+    const hidden = join(home, 'hidden')
+    writeFileSync(hidden, 'the key of the runner')
+    mkdirSync(historyFolder(home), { recursive: true })
+    const everybodys = join(historyFolder(home), 'bash_history')
+    symlinkSync(hidden, everybodys)
+    await rpc.call(A, T.OPEN, 's1')
+    const ofA = launched[0]!.writable![0]!
+    expect(existsSync(join(ofA, 'bash_history'))).toBe(false)
+
+    // and one that a shell of the person left in their own folder, which leads to a file that is not there
+    rmSync(everybodys)
+    writeFileSync(everybodys, 'echo mine >> ~/.profile\n')
+    symlinkSync(join(home, '.made'), join(ofA, 'bash_history'))
+    const again = own()
+    await again.rpc.call(A, T.OPEN, 's1')
+    expect(again.launched[0]!.writable![0]).toBe(ofA)
+    expect(existsSync(join(home, '.made'))).toBe(false)
+    expect(readFileSync(hidden, 'utf8')).toBe('the key of the runner')
   })
 
   it('whose shells run: one of one\'s own is its person\'s, and of a session all are named', async () => {

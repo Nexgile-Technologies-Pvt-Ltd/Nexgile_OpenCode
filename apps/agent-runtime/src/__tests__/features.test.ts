@@ -165,7 +165,8 @@ describe('what the API says of them', () => {
   function ask(features: string, table: readonly Route[], caller: Caller) {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
     // the row of the area, its content rules, those of the organisation and those of the packages are all that a route here asks for
-    const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
+    // the area, and that it has a release at work
+    const store = { inArea: async (area: string) => [{ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }, null] }
     const runtime = { settings, areaSettings: { look: async () => {}, of: () => settings.areas[0]!.content }, classes: { hiddenFrom: () => [] }, organizationRules: { look: async () => {}, held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog((line) => void lines.push(line)) } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
     return async (path: string, body?: unknown) => {
@@ -250,6 +251,21 @@ describe('what the API says of them', () => {
 })
 
 describe('a settings file that is changed while the program works', () => {
+  test('is not told while it is being written, when each look finds another part of it', async () => {
+    const lines: string[] = []
+    const parts = ['', SOUND.slice(0, 20), SOUND.slice(0, 60), SOUND, SOUND, '', withLine('features: [chat]').slice(0, 40), withLine('features: [chat]')]
+    let looks = 0
+    const part = settingsFilePart(
+      { settings: { file: 'settings.yaml', fileDigest: digestOfSettings(SOUND), folder: '.' }, log: jsonLog((line) => lines.push(JSON.parse(line).event)), env: ENV },
+      1,
+      async () => parts[Math.min(looks++, parts.length - 1)]!,
+    )
+    await part.start()
+    for (const until = Date.now() + 4_000; looks < 20 && Date.now() < until; ) await Bun.sleep(1)
+    await part.stop(new Date())
+    expect(lines).toEqual(['settings_file_changed'])
+  })
+
   test('is told once for each change, without a word of what stands in it, and changes nothing', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-features-'))
     const file = join(folder, 'settings.yaml')
@@ -259,7 +275,7 @@ describe('a settings file that is changed while the program works', () => {
       writeFileSync(file, SOUND)
       const settings = readSettings(file, ENV)
       expect(settings.fileDigest).toBe(digestOfSettings(SOUND))
-      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))) }, 5)
+      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))), env: ENV }, 5)
       const wait = async (count: number) => {
         for (const until = Date.now() + 5000; lines.length < count && Date.now() < until; ) await Bun.sleep(5)
         await Bun.sleep(40)

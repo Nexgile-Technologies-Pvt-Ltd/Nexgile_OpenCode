@@ -33,7 +33,7 @@ Settings, Roles ([organisation-settings.md](organisation-settings.md)) is there 
   yourself, so you cannot add it. Save says how many people it changes.
 - **Give it.** To people, [groups](groups.md) and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
 - **Who has it** stands beside the role, also for the built-in ones, with whether somebody has it themselves or through a group.
-- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "All rights".
+- **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "Show rights".
 - **Two people at one role**: whoever saves second is told who changed it, and chooses between their own changes on top of the others' and the saved role.
 - **Merging alone** is a role with one right: "Merge" needs no "Start threads".
 
@@ -127,9 +127,11 @@ When a role changes, the open connection of everybody with it ends at once and t
 
 An agent works for whoever wrote to it, often long after they did. It does these things only when that person may do them at that moment:
 
-- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through their APIs, a push that names the main branch, a tool of a source that merges,
-  and "Merge when ready", which looks at the moment of the merge at who turned it on.
-- **Use sources**: every tool of a connected source.
+- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through the API of GitHub, GitLab, Azure DevOps or Bitbucket, a line `/merge` in a text
+  for GitLab, a push that names the main branch or asks GitLab to merge, a change of the main branch through an API, a tool of a source that does one of these,
+  and "Merge when ready", which looks at the moment of the merge at who turned it on. However such a command is written, it is read as the shell reads it. What a script does
+  that it starts is held by the access at the Git server and the rules of the branch.
+- **Use sources**: every tool of a connected source, its resources and its prompts.
 - **Use saved sign-ins of the browser**: opening a page with a sign-in that is saved for a test environment, or typing a saved test account.
 
 Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one

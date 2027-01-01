@@ -166,7 +166,7 @@
 .artifact-doc-body th,
 .artifact-doc-body td { font-size: var(--doc-size-4); }
 .artifact-doc-body hr { border-color: var(--doc-rule); margin: 32px 0; }
-.artifact-doc-body .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: 4px; }
+.artifact-doc-body .katex-display { overflow-x: auto; overscroll-behavior-x: contain; overflow-y: hidden; padding-block: 4px; }
 
 /* Contents: beside the page on a wide view */
 .artifact-doc-contents {
@@ -304,6 +304,7 @@
 
 .artifact-code-scroll {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   padding: 12px 0 24px;
   font-family: var(--doc-font-mono);
   font-size: 0.8125rem;
@@ -352,6 +353,7 @@
   min-height: 240px;
   padding: 24px;
   overflow: auto;
+  overscroll-behavior-x: contain;
   background: var(--doc-well);
   color: var(--doc-ink);
 }

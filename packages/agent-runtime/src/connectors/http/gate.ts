@@ -1,5 +1,6 @@
-/** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Whoever comes first goes first, and whoever has begun something goes before those who have not. */
+/** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Those for whom it is asked take turns, what is for the same one goes in the order in which it came, and whoever has begun something goes before those who have not. */
 import { DAY_USED_UP, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { forWhom } from '../../clock/for-whom.ts'
 import { inWords } from '../deadline.ts'
 import { CallFailure } from '../failure.ts'
 
@@ -57,6 +58,8 @@ interface Waiting {
   place: Place
   part: Part
   spaced: Spaced | null
+  /** In which round its turn comes: a thousand calls for one stand in a thousand rounds, and the first one for another stands in this one. */
+  round: number
   go(): void
   fail(reason: Error): void
 }
@@ -89,6 +92,9 @@ export class Gate {
   /** When the next call for a thing may begin, of which the system takes only one in some time. */
   private readonly nextOf = new Map<string, number>()
   private waiting: Waiting[] = []
+  /** The round that goes on now, and the next one for each of those for whom somebody waits. */
+  private round = 0
+  private readonly nextRound = new Map<string, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly system: string) {}
@@ -160,11 +166,20 @@ export class Gate {
     const known = this.parts.get(name)
     if (known) return known
     // there can be one for each person of a company, and nothing is known any more of those that rest
-    const isNoted = (part: Part): boolean => part.open > 0 || part.atWork.size > 0 || part.overUntil > performance.now() || performance.now() - part.pausedUntil < FORGOTTEN_AFTER_MS || this.waiting.some((one) => one.part === part)
-    for (const [old, part] of this.parts) if (!isNoted(part)) this.parts.delete(old)
+    for (const [old, part] of this.parts) if (!this.isNoted(part)) this.parts.delete(old)
     const part = new Part()
     this.parts.set(name, part)
     return part
+  }
+
+  private isNoted(part: Part): boolean {
+    return part.open > 0 || part.atWork.size > 0 || part.overUntil > performance.now() || (part.pausedUntil > 0 && performance.now() - part.pausedUntil < FORGOTTEN_AFTER_MS) || this.waiting.some((one) => one.part === part)
+  }
+
+  /** Nobody is in it or waits, and the system has asked for no pause. A new one does the same then. */
+  get isAtRest(): boolean {
+    const now = performance.now()
+    return this.open === 0 && this.waiting.length === 0 && this.pausedUntil <= now && this.begun.every((at) => now - at >= SECOND_MS) && this.kept.size === 0 && this.nextOf.size === 0 && ![...this.parts.values()].some((part) => this.isNoted(part))
   }
 
   private partOver({ overUntil, why }: Part): CallFailure | null {
@@ -188,14 +203,18 @@ export class Gate {
     const tooLong = this.tooLong() ?? this.partOver(part)
     if (tooLong !== null) throw tooLong
     const { promise, resolve, reject } = Promise.withResolvers<void>()
-    const mine: Waiting = { limits, place, part, spaced, go: resolve, fail: reject }
+    if (this.waiting.length === 0) this.nextRound.clear()
+    const whom = forWhom()
+    const round = Math.max(this.round, this.nextRound.get(whom) ?? 0)
+    this.nextRound.set(whom, round + 1)
+    const mine: Waiting = { limits, place, part, spaced, round, go: resolve, fail: reject }
     const stop = () => {
       this.waiting = this.waiting.filter((one) => one !== mine)
       reject(signal.reason as Error)
       this.next()
     }
     signal.addEventListener('abort', stop, { once: true })
-    const behind = this.waiting.findIndex((one) => orderOf(one.place) > orderOf(place))
+    const behind = this.waiting.findIndex((one) => orderOf(one.place) > orderOf(place) || (orderOf(one.place) === orderOf(place) && one.round > round))
     this.waiting.splice(behind === -1 ? this.waiting.length : behind, 0, mine)
     this.next()
     const late = mayWaitMs === Infinity || !this.waiting.includes(mine) ? null : setTimeout(() => {
@@ -240,7 +259,8 @@ export class Gate {
         if (soonest < Infinity) this.timer = setTimeout(() => this.next(), Math.ceil(soonest - now))
         return
       }
-      const [{ place, part, spaced, go }] = this.waiting.splice(at, 1) as [Waiting]
+      const [{ place, part, spaced, round, go }] = this.waiting.splice(at, 1) as [Waiting]
+      this.round = Math.max(this.round, round)
       this.open++
       part.open++
       this.begun.push(now)

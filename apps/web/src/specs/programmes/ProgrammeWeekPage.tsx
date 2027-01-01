@@ -190,7 +190,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
           </div>
         )}
       </div>
-      <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-week-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-week-said="">{said}</p>
       {editing ? (
         <WeekEditor
           markdown={editing.markdown}
@@ -244,12 +244,11 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
       {dialog === 'delete' && (
         <DeleteWeekDialog
           date={date}
+          row={week}
+          read={read}
+          remove={() => client.call('specs.programmeWeeks.delete', { params })}
+          onDeleted={(leadOn) => leadOn(all, { isGone: true })}
           onClose={close}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.programmeWeeks.delete', { params }))
-            leadOn(all, { isGone: true })
-          }}
         />
       )}
     </section>

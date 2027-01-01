@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { LookBackState, Place, WorkstreamLookBack as View } from '@nexgile/shared/look-back/types'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { Info_Alert } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -28,7 +29,7 @@ function Section({ workspaceId, projectId, onLeave }: { workspaceId: string; pro
   const { t } = useTranslation()
   const [seen, setSeen] = useState<{ view: View; state: LookBackState } | null | undefined>()
   const [error, setError] = useState<unknown>(null)
-  const [most, setMost] = useState(ROWS_AT_A_TIME)
+  const [most, setMost] = useMoreLines(ROWS_AT_A_TIME)
   const [isSetting, setIsSetting] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const show = useShowStep()

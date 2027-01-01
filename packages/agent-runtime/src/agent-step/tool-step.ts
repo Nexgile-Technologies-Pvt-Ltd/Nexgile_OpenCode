@@ -14,6 +14,7 @@ import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
 import { fitsShort } from './short-lists.ts'
 import { TOOL_OPTIONS } from './steps.ts'
+import { afterFailure, afterRefusal } from './what-next.ts'
 
 /** How often one call may go to a person, for example when the data changed after each approval. */
 const MOST_APPROVALS = 5
@@ -195,12 +196,18 @@ function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'nee
     }
     case 'refused': {
       const { code, message, said } = result
-      if (!said) return `Refused (${code}): ${message}\nNothing happened.`
+      if (!said) {
+        const next = afterRefusal(code)
+        return `Refused (${code}): ${message}\nNothing happened.${next === undefined ? '' : ` ${next}`}`
+      }
       // an advice between the marks is none that counts, so this one stands behind them
-      const ours = message.slice(said.words.length).trim() || (code === 'version_changed' ? 'Read it again and decide again.' : '')
+      const ours = message.slice(said.words.length).trim() || (code === 'version_changed' ? 'Read it again and decide again.' : said.by === 'system' ? afterFailure(code, request.tool.kind).says : '')
       return `Refused (${code}). Nothing happened. What the ${said.by} said:\n${markAsData(said.by === 'system' ? source : 'the person who said no', shorten(said.words).text)}${ours === '' ? '' : `\n${ours}`}`
     }
-    case 'failed':
-      return `Failed (${result.code}). Nothing happened. What the system said:\n${markAsData(source, shorten(result.message).text)}`
+    case 'failed': {
+      // these words are those of the system, or ours about it, and nobody can tell them apart here. So they are data, and what the agent can do stands behind them
+      const { says, hasWords } = afterFailure(result.code, request.tool.kind)
+      return `Failed (${result.code}). Nothing happened.${hasWords ? ` Why:\n${markAsData(source, shorten(result.message).text)}\n` : ' '}${says}`
+    }
   }
 }

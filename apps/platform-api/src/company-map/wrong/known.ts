@@ -66,15 +66,18 @@ export async function onKnown({ env, asker, here, tried, after, changes, isOfWor
     const counted = await countWith(env, asker, { query: one.plan.statement, plan: one.plan, mapAt }, signal)
     return judge(counted.card ? { result: 'card', card: counted.card } : { result: 'no', card: null, no: counted.no }, known).verdict
   }
+  const isWorse = (verdict: Judged['verdict'] | null): boolean => verdict !== null && verdict !== 'right' && verdict !== 'failed'
+  const isFault = async (one: CountedQuestion): Promise<boolean> => (await verdictOf(one, undefined)) === 'right'
   const left = [...those]
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     for (let one = left.shift(); one; one = left.shift()) {
       signal.throwIfAborted()
       try {
         const verdict = await verdictOf(one, tried)
-        if (verdict === 'right' && one.verdict !== 'right') found.better.push(one.id)
-        // the rows can have changed since it was measured, and a model says something else another time: that is not the fault of the change
-        else if (verdict !== null && verdict !== 'right' && verdict !== 'failed' && one.verdict === 'right' && (await verdictOf(one, undefined)) === 'right') found.worse.push(one.id)
+        // nor is it its merit, when a model says what is right without it too by now
+        if (verdict === 'right' && one.verdict !== 'right') { if (!isOfWords || isWorse(await verdictOf(one, undefined))) found.better.push(one.id) }
+        // the rows can have changed since it was measured, and a model says something else another time: that is not the fault of the change. So a model has to be wrong with it and right without it, twice
+        else if (isWorse(verdict) && one.verdict === 'right' && (await isFault(one)) && (!isOfWords || (isWorse(await verdictOf(one, tried)) && (await isFault(one))))) found.worse.push(one.id)
       } catch (error) {
         // one question alone that cannot be asked now says nothing about the change
         if (!(error instanceof Away) && !(error instanceof ApiError)) throw error

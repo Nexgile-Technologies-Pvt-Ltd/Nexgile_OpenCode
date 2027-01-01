@@ -25,11 +25,14 @@ the last change. Nothing is missing without it, and no check asks for it. For it
 
 | Right | Where you give it | Why |
 | --- | --- | --- |
-| `webhooks:write` | In Figma, as a scope of the token | Nexgile makes one webhook for each file that a project uses, and takes it away with the file. |
+| `webhooks:write` | In Figma, as a scope of the token | Nexgile makes one webhook for each file that a project uses, looks after it once a week, and takes it away with the file. |
 | `can edit` | In Figma, on each file | Figma lets only somebody who can edit a file make a webhook for it. |
 
 With **can edit** the account could change the file in Figma itself. The token could not: Figma has no scope that changes
 what a file shows. We suggest to begin without the webhook.
+
+With the scope `webhooks:read` as well, Nexgile finds the webhook that it made when Figma's answer got lost on its way. Without it, such a
+webhook stays in Figma, where a file has room for three. What it sends is refused.
 
 ## Which account
 

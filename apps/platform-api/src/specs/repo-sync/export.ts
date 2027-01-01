@@ -71,7 +71,7 @@ import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { KNOWLEDGE_EXPORT_ROOT } from '@nexgile/spec-model/knowledge-tree'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { isExportedGlossary } from '@nexgile/spec-model/terms'
-import { branchToContinue } from './open-branch.ts'
+import { branchToContinue, isLostCommit } from './open-branch.ts'
 import { isExportedContents } from './contents-file.ts'
 import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
@@ -573,15 +573,18 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       // the open export pull request's branch, when it can take this commit (open-branch.ts)
       const open = await env.db.withOrg(orgId, (tx) => openExportFor(tx, row.projectId, row.repositoryId, row.baseBranch, row.id), { name: 'specs.repo_sync.export.open' })
       const openHead = open
-        ? await branchToContinue(host, ref, { branch: open.branch!, commitSha: open.commitSha!, prNumber: open.prNumber! }, { ...head, branch: row.baseBranch }, changes, rootsOfRepo(repo), (call) => waitingOutRateLimits(env, call))
+        ? await branchToContinue(host, ref, { branch: open.branch!, commitSha: open.commitSha!, prNumber: open.prNumber!, message }, { ...head, branch: row.baseBranch }, changes, rootsOfRepo(repo), (call) => waitingOutRateLimits(env, call))
         : null
       const reused = openHead !== null
-      const parent = openHead ?? head
-      const branch = openHead ? open!.branch! : await freeBranchName(env, host, ref, sel.project.key, new Date(env.now()))
+      const lost = reused ? null : await lostCommit(env, host, ref, row, message)
+      const parent = openHead ?? lost ?? head
+      const branch = openHead ? open!.branch! : lost ? row.branch! : await freeBranchName(env, host, ref, sel.project.key, new Date(env.now()))
       // The branch has every file already: a second press of Export. No commit, and no request for a merge that changes nothing
       const same = await waitingOutRateLimits(env, () => allInRepository(host, ref, parent.treeSha, records, rootsOfRepo(repo)))
-      if (same && !reused) throw alreadyInRepository(row.baseBranch)
-      const { commitSha } = same
+      if (same && !reused && !lost) throw alreadyInRepository(row.baseBranch)
+      // noted before it is asked for: the next try looks there when the answer is lost
+      if (!same && !lost) await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { branch, parentSha: parent.commitSha, reusedBranch: reused }), { name: 'specs.repo_sync.export.asked' })
+      const { commitSha } = same || lost
         ? parent
         : await waitingOutRateLimits(env, () =>
             host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: changes, message, branch, roots: rootsOfRepo(repo) }),
@@ -683,6 +686,14 @@ async function writeExportVersions(env: ExportEnv, orgId: string, row: ExportRow
     { name: 'specs.repo_sync.export.versions', ...(row.createdBy ? { userId: row.createdBy } : {}) },
   )
   for (const m of materialized) await runMaterializedHandlers(m, env.logger as Logger)
+}
+
+/** The commit that an earlier try of this export asked for on a new branch, when it stands there and its answer did not arrive. */
+async function lostCommit(env: ExportEnv, host: GitHostClient, ref: RepoRef, row: ExportRow, message: string): Promise<{ commitSha: string; treeSha: string } | null> {
+  const { branch, parentSha } = row
+  if (!branch || !parentSha || row.reusedBranch) return null
+  const head = await waitingOutRateLimits(env, () => host.getBranchHead(ref, branch))
+  return head && (await isLostCommit(host, ref, head.commitSha, { parentSha, message }, (call) => waitingOutRateLimits(env, call))) ? head : null
 }
 
 /** The first `nexgile/specs/<key>-<stamp>[-n]` that does not exist yet. */

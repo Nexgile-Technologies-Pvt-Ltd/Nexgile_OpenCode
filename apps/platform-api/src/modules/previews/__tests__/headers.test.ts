@@ -22,12 +22,23 @@ describe('to the app', () => {
     const sent = {
       host: 'brave-otter-41.previews.example.net', connection: 'keep-alive', te: 'trailers', expect: '100-continue', upgrade: 'h2c', 'proxy-authorization': 'x', forwarded: 'for=203.0.113.7', via: '1.1 x', 'x-real-ip': '203.0.113.7',
       'x-forwarded-for': '203.0.113.7', 'x-forwarded-anything': '1', 'cf-connecting-ip': '203.0.113.7', 'cf-ipcountry': 'DE', 'true-client-ip': '203.0.113.7', 'fly-client-ip': '203.0.113.7', traceparent: '00-1', baggage: 'a=1',
+      // the front doors of an installation in a customer's own cloud
+      'x-azure-clientip': '203.0.113.7', 'x-azure-socketip': '203.0.113.7', 'x-azure-fdid': 'f', 'x-azure-ref': 'r', 'x-fd-healthprobe': '1', 'cloudfront-viewer-address': '203.0.113.7:443', 'cloudfront-viewer-country': 'DE', 'x-amz-cf-id': 'i', 'x-amzn-trace-id': 't',
       'x-nexgile-edge-secret': 'secret', 'x-nexgile-preview-host': 'other', 'x-nexgile-anything': '1', [PREVIEW_CALL_TOKEN_HEADER]: 'forged', [PREVIEW_CALL_WITHOUT_HEADER]: 'cookie',
     }
     const got = app({ ...sent, accept: '*/*', 'accept-encoding': 'br', 'user-agent': 'B' })
     expect(Object.keys(got).sort()).toEqual(['accept', 'accept-encoding', 'user-agent', 'x-forwarded-host', 'x-forwarded-port', 'x-forwarded-proto', PREVIEW_HEADER, PREVIEW_CALL_TOKEN_HEADER].sort())
     expect(JSON.stringify(got)).not.toContain('203.0.113.7')
     expect(got[PREVIEW_CALL_TOKEN_HEADER]).toBe('the-token')
+  })
+
+  test("a company's own front door says whom it let in, and from where: the app gets none of it", () => {
+    const person = { 'x-forwarded-user': 'olivia', 'x-forwarded-access-token': 'tok', 'remote-user': 'olivia', 'x-remote-user': 'olivia', 'x-remote-groups': 'it', 'x-amzn-oidc-identity': 'olivia', 'x-amzn-oidc-accesstoken': 'tok', 'x-amzn-oidc-data': 'tok', 'x-ms-client-principal': 'olivia', 'x-ms-client-principal-name': 'olivia', 'x-ms-token-aad-access-token': 'tok', 'x-auth-request-email': 'olivia@acme.test', 'x-goog-authenticated-user-email': 'olivia@acme.test', 'x-goog-iap-jwt-assertion': 'tok' }
+    const place = { 'x-remote-ip': '203.0.113.7', 'x-remote-addr': '203.0.113.7', 'x-envoy-external-address': '203.0.113.7', 'x-original-forwarded-for': '203.0.113.7', 'x-originating-ip': '203.0.113.7', 'fastly-client-ip': '203.0.113.7', 'incap-client-ip': '203.0.113.7', 'x-appgw-trace-id': 't' }
+    const bare = Object.keys(app({ accept: '*/*' })).sort()
+    for (const sent of [person, place]) expect(Object.keys(app({ accept: '*/*', ...sent })).sort()).toEqual(bare)
+    // what the app's own pages send stays, also when it begins alike
+    expect(app({ 'x-remote': '1', 'x-ms-version': '2', 'x-amz-date': 'd', 'x-auth-token': 'its own', 'x-goog-api-key': 'k', 'x-original-url': '/a' })).toMatchObject({ 'x-remote': '1', 'x-ms-version': '2', 'x-amz-date': 'd', 'x-auth-token': 'its own', 'x-goog-api-key': 'k', 'x-original-url': '/a' })
   })
 
   test("a visitor cannot say that they are somebody: only ours is there, and without the switch none", () => {
@@ -102,6 +113,9 @@ describe('to the visitor', () => {
     expect(cookie('domain=shop; Path=/')).toBe('domain=shop; Path=/')
     for (const name of [PASS, 'nexgile_preview', '__Secure-nexgile_preview', '__secure-nexgile_preview', ` ${PASS} `]) expect(cookie(`${name}=x; Path=/`)).toBeNull()
     expect(cookie(`${PASS}`)).toBeNull()
+    // without a name of its own, its value alone comes back
+    for (const line of [`=${PASS}=x`, ` = ${PASS}=x; Path=/`, '==nexgile_preview=x']) expect([line, cookie(line)]).toEqual([line, null])
+    expect(cookie('=plain; Path=/')).toBe('=plain; Path=/')
     const both = visitor([['set-cookie', 'a=1; Domain=x'], ['set-cookie', `${PASS}=forged`], ['set-cookie', 'b=2']])
     expect(both.getSetCookie()).toEqual(['a=1', 'b=2'])
   })

@@ -8,7 +8,7 @@ Without a service that makes boxes, code is refused. The one other way is [an ac
 
 | In the box | |
 | --- | --- |
-| Languages | Python 3.12 and JavaScript (Node.js 22) |
+| Languages | Python 3.12 and JavaScript (Node.js 24) |
 | Folder | It starts in a folder with the files of its call. Every file that is new or changed at its end comes back, also from folders in it. A link does not |
 | Output | What it prints, and its errors |
 | Network | None. When the call names sites, it reaches those by `https` and `http`, and nothing else |
@@ -195,6 +195,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | --- | --- | --- |
 | `listen` | no | Address and port (`127.0.0.1:4160`) |
 | `key` | yes, secret | The Runtime sends it with each call. At least 32 random characters |
+| `oldKey` | no, secret | The one before. It counts as well, [while the key is changed](change-secrets.md#the-keys-of-the-services-beside-the-runtime) |
 | `image` | yes | The image of the box, with its digest |
 | `docker.address` | no | The Docker Engine (`unix:///var/run/docker.sock`). `http://` only for one that nobody else reaches |
 | `docker.gvisor` | no | The name of gVisor among the runtimes of Docker (`runsc`). `false`: containers without rights, for code of your own people alone |
@@ -211,11 +212,11 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). `readers`: so many browsers that read [websites for knowledge bases](knowledge-bases.md#websites-that-need-their-scripts). Only with gVisor |
 | `computers` | no | Computers that stay open for an agent, made from the image of `browser`: `most`, `processors` and `limits` ([computer.md](computer.md#install-it)). Only with gVisor |
 | `workbenches` | no | Computers with a shell that stay open for an agent: their `images`, and `most`, `processors` and `limits` ([workbench.md](workbench.md#install-it)). Only with gVisor |
-| `network` | no | How the service reaches the sites that a call names: `proxy`, `noProxy`, `otherProxies` and `certificates`, as in the [settings of the Runtime](runtime.md#settings). A program in a box trusts these certificates too when it may reach a site |
+| `network` | no | How the service reaches the sites that a call names: `proxy`, `noProxy`, `otherProxies`, `only` and `certificates`, as in the [settings of the Runtime](runtime.md#settings). A program in a box trusts these certificates too when it may reach a site |
 
 A box takes `memoryMb` and `diskMb` and 192 MB for itself: its folder lies in memory, not on the disk of the machine. Ten boxes with the usual limits need 8 GB when all of them take what they may.
 
-The service answers `/health/live` without a key as long as it lives. Its log is one JSON object a line, as that of the Runtime: `boxes_work` and `boxes_do_not_work` with the reason, `box_not_made`, `box_not_taken_away`, and `boxes_of_before_taken_away` at the start after it was killed. It never says what a program was or printed.
+The service answers `/health/live` without a key as long as it lives. Its log is one JSON object a line, as that of the Runtime: `boxes_work` and `boxes_do_not_work` with the reason, `box_not_made`, `box_not_taken_away`, and `boxes_of_before_taken_away` at the start after it was killed. It never says what a program was or printed: of a browser, a desktop or a shell that wrote errors, it has their kind, the place in our program and how much was written (`browser_said`). [What to do with each line](log.md#sealed-boxes-browsers-and-computers).
 
 ## How fast it is
 
@@ -237,6 +238,8 @@ While these 50 programs took all processors, the Runtime on the same machine ans
 | The service says | What helps |
 | --- | --- |
 | `Docker does not answer at …` | Is Docker running, and may the user of the service open its socket? It looks again every 15 seconds |
+| `The service of the sealed boxes does not take the key of this Runtime` | `boxes.key` of the Runtime and `key` of the service are not the same. To [change the key](change-secrets.md#the-keys-of-the-services-beside-the-runtime) the service takes both for a while |
+| `The service of the sealed boxes gave no answer that makes sense` | Take the Runtime and the service from the same release, and look whether something else answers at that address, such as a proxy |
 | `Docker has no runtime "runsc"` | Install gVisor, or name its runtime in `docker.gvisor` |
 | `The image of the box is not there and cannot be loaded` | Load it by hand with `docker pull`, and look at what that says. A registry of your own may need a login |
 | `The disk of Docker is full` | Make room, for example with `docker system prune`. The service looks again every 15 seconds and goes on by itself |

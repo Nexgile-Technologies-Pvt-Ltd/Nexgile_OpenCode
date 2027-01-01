@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { DIRECTORY_LISTS, DIRECTORY_STATES, OrgRole } from '@nexgile/platform-client'
 import { isId, type Condition, type DirectoryPerson, type StoredGroup, type StoredPerson } from './scim.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export interface PersonRow extends StoredPerson {
   /** Their account here, once it is known. */
@@ -294,14 +295,20 @@ export interface StandingRow {
   since: Date
 }
 
-/** Each person with where they stand; a member the directory knows by address only counts too. */
+/**
+ * Each person with where they stand; a member the directory knows by address only counts too. The members are read once, and not looked for once for
+ * each person: after a company of thousands has just handed in its directory, nobody in it has an account yet.
+ */
 const standing = (tx: OrgTx) => tx.fragment`
-  select p.id, p.user_name, p.email, p.display_name, p.active_at, m.role,
-    case when m.role is not null then 'member' when not p.active then 'off' when p.kept_out then 'removed' else 'waiting' end as state
+  with members as materialized (select m.user_id, m.role, u.primary_email from memberships m left join users u on u.id = m.user_id where m.org_id = ${tx.orgId}),
+    addresses as (select distinct on (primary_email) primary_email, role from members where primary_email is not null)
+  select p.id, p.user_name, p.email, p.display_name, p.active_at, x.role,
+    case when x.role is not null then 'member' when not p.active then 'off' when p.kept_out then 'removed' else 'waiting' end as state
   from org_directory_people p
-  left join lateral (
-    select m.role from memberships m where m.org_id = p.org_id and (m.user_id = p.user_id
-      or (p.user_id is null and m.user_id in (select u.id from users u where u.primary_email in (p.email, p.user_name)))) limit 1) m on true
+  left join members m on m.user_id = p.user_id
+  left join addresses e on p.user_id is null and e.primary_email = p.email
+  left join addresses n on p.user_id is null and n.primary_email = p.user_name
+  cross join lateral (select coalesce(m.role, e.role, n.role) as role) x
   where p.org_id = ${tx.orgId}`
 
 /** Members with an address at a confirmed domain whom the directory never sent, as `standing` has people. */
@@ -310,7 +317,9 @@ const unknown = (tx: OrgTx) => tx.fragment`
   from memberships m join users u on u.id = m.user_id
   where m.org_id = ${tx.orgId}
     and exists (select 1 from org_domains d where d.org_id = m.org_id and d.state = 'verified' and d.domain = split_part(u.primary_email::text, '@', 2)::citext)
-    and not exists (select 1 from org_directory_people p where p.org_id = m.org_id and (p.user_id = m.user_id or p.email = u.primary_email or p.user_name = u.primary_email))`
+    and not exists (select 1 from org_directory_people p where p.org_id = ${tx.orgId} and p.user_id = m.user_id)
+    and not exists (select 1 from org_directory_people p where p.org_id = ${tx.orgId} and p.email = u.primary_email)
+    and not exists (select 1 from org_directory_people p where p.org_id = ${tx.orgId} and p.user_name = u.primary_email)`
 
 export async function standings(tx: OrgTx): Promise<Record<DirectoryState, number>> {
   const out: Record<DirectoryState, number> = { member: 0, waiting: 0, off: 0, removed: 0 }
@@ -320,11 +329,10 @@ export async function standings(tx: OrgTx): Promise<Record<DirectoryState, numbe
 
 /** By name, `limit + 1` rows from after `after` on. */
 export async function listStandings(tx: OrgTx, q: { state: DirectoryList | null; search: string | null; after: string | null; limit: number }): Promise<StandingRow[]> {
-  const like = q.search === null ? null : `%${q.search.replace(/[\\%_]/g, '\\$&')}%`
   const rows = await tx.named('directory.standings_page')<{ id: string; user_name: string; email: string | null; display_name: string | null; state: DirectoryList; role: OrgRole | null; active_at: Date }>`
     select id::text as id, user_name::text as user_name, email::text as email, display_name, state, role, active_at from (${q.state === 'unknown' ? unknown(tx) : standing(tx)}) s
     where (${q.state}::text is null or state = ${q.state}::text) and (${q.after}::citext is null or user_name > ${q.after}::citext)
-      and (${like}::text is null or user_name::text ilike ${like}::text or email::text ilike ${like}::text or display_name ilike ${like}::text)
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', display_name, user_name, email)`, q.search)}
     order by user_name limit ${q.limit + 1}`
   return rows.map((r) => ({ id: r.id, userName: r.user_name, email: r.email, displayName: r.display_name, state: r.state, role: r.role, since: new Date(r.active_at) }))
 }

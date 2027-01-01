@@ -1,7 +1,7 @@
 /** What the settings of connections have in common: the address of a system, and what a person reads who has to repair them. */
 import { usualWay } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
-import { isHeaderValue } from '../contracts/index.ts'
+import { isHeaderValue, type ToolCall } from '../contracts/index.ts'
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
 
@@ -87,6 +87,33 @@ export const PassOnSchema = z
   .max(MOST_PASSED_ON)
   .refine((names) => new Set(names.map((name) => name.toLowerCase())).size === names.length, 'A name stands here twice.')
 export const isPassedOn = (name: string): boolean => PassOnSchema.safeParse([name]).success
+
+/** Formats of their own: a number of ours in them would break whoever reads them. */
+const HAS_A_FORM = /^(traceparent|tracestate|baggage|b3|x-b3-.*|x-amzn-trace-id|x-cloud-trace-context)$/i
+/**
+ * The header in which the system hears the number by which our record knows a call: of an action the number of the attempt, of a read that of the run. Whoever looks
+ * at a request in the log of the system finds the run with it. Left out: nothing of ours goes along.
+ */
+export const NumberHeaderSchema = z
+  .string()
+  .superRefine((name, ctx) => {
+    if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/.test(name)) ctx.addIssue({ code: 'custom', message: 'This is not the name of a header. For example "X-Correlation-ID".' })
+    else if (HAS_A_FORM.test(name)) ctx.addIssue({ code: 'custom', message: `"${name}" has a form of its own, and our number would break it. Take another name, such as "X-Correlation-ID".` })
+    else if (NOT_PASSED_ON.test(name)) ctx.addIssue({ code: 'custom', message: `"${name}" says something else to every server. Take another name, such as "X-Correlation-ID".` })
+  })
+  .describe('The name of a header. With each call it says the number of the attempt, or that of the run when something is only read: "X-Correlation-ID".')
+/** Why both cannot stand in one header, or null. */
+export const sameHeader = (signIn: unknown, name: string | undefined): string | null =>
+  name !== undefined && typeof signIn === 'object' && signIn !== null && 'header' in signIn && String(signIn.header).toLowerCase() === name.toLowerCase() ? `"${name}" holds the secret of the connection already.` : null
+
+/** The headers of a call with that number. What the call says in this header by itself, such as its key against repeats, stays. */
+export function withNumber(headers: Headers, name: string | undefined, { attemptId, from }: Partial<Pick<ToolCall, 'attemptId' | 'from'>>): Headers {
+  const number = attemptId ?? from?.runId
+  if (name === undefined || number === undefined || headers.has(name)) return headers
+  const all = new Headers(headers)
+  all.set(name, number)
+  return all
+}
 
 /** Every address in what a connection says about its sign-in, with its place. */
 export function signInAddresses(signIn: unknown): Array<[string[], string]> {

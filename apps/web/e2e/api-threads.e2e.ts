@@ -29,6 +29,9 @@ import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
+// each of them is one more way in on the card, or a line under it
+test.use({ partsOff: ['cloud.terminal_program', 'cloud.comment_commands', 'cloud.ticket_agents', 'cloud.chat_programs'] })
+
 const THREADS: ApiTokenScope[] = ['threads:read', 'threads:write']
 const LONG = 120_000
 const tokensPage = (org: TestOrg) => `/o/${org.slug}/settings/api-tokens`
@@ -214,7 +217,8 @@ test('ways in: an admin closes the API, a script is refused with the reason, and
   await expect(actions.filter({ hasText: /^thread_door\.opened$/ })).toHaveCount(1)
   await expect(actions.filter({ hasText: /^thread_door\.closed$/ })).toHaveCount(1)
   // who came and was refused stands there too, with the way in
-  const refused = page.locator('[data-settings-table="audit"] tbody tr').filter({ has: page.locator('[data-audit-action]', { hasText: /^cowork_thread\.refused$/ }) }).filter({ hasText: 'door_closed' })
+  // (the words of the page about such an entry name every reason, so the details are asked)
+  const refused = page.locator('[data-settings-table="audit"] tbody tr').filter({ has: page.locator('[data-audit-action]', { hasText: /^cowork_thread\.refused$/ }) }).filter({ hasText: '"reason":"door_closed"' })
   await expect(refused).toHaveCount(1)
   await expect(refused).toContainText('"door":"api"')
 })

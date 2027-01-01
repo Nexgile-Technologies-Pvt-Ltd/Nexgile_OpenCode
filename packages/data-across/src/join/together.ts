@@ -23,6 +23,8 @@ export interface MadeKey {
   rule: KeyReading
   /** The field with the new number of a row that got one. Where a key stands in it, that is the key of the row. */
   moved?: string
+  /** A field that comes with the rows and holds a common key already, such as that of a partner that a match found. Where it is filled, it is the key of the row. Then `of` can be empty. */
+  known?: string
 }
 export interface Part {
   /** The `id` of its table in the question. */
@@ -51,8 +53,10 @@ export interface Together {
   parts: readonly Part[]
   /** A row of `part` counts only when `other` has one with the same value in its field. They are looked at in this order, and after `once`. */
   needs?: ReadonlyArray<{ part: string; field: string; other: { part: string; field: string } }>
-  /** Questions about the same rows, such as the answer itself, and how many orders had no partner. */
+  /** Questions about the same rows. */
   asks: readonly CheckedQuestion[]
+  /** What is good to know beside the answer, such as how many orders had no partner. Where one of them has no answer, the others stay. */
+  also?: readonly CheckedQuestion[]
   /** Who asks. */
   asker: { id: string; email: string | null }
   letters?: Letters
@@ -66,7 +70,7 @@ export interface TogetherAnswer {
 }
 export type TogetherWhy = Exclude<ClosedFailure['why'], 'bad_statement'> | 'nobody' | 'no_rights' | 'not_possible'
 export type TogetherResult =
-  | { ok: true; answers: TogetherAnswer[]; used: Omit<ClosedUse, 'rows'> & { rows: Record<string, number>; /** So many rows of a part were there a second time (`once`). */ twice: Record<string, number> } }
+  | { ok: true; answers: TogetherAnswer[]; also: Array<TogetherAnswer | null>; used: Omit<ClosedUse, 'rows'> & { rows: Record<string, number>; /** So many rows of a part were there a second time (`once`). */ twice: Record<string, number> } }
   /** `message`: one sentence, or two, for whoever asked. It holds no value of a row. `part`: the one that it is about. */
   | { ok: false; why: TogetherWhy; message: string; part?: string }
 
@@ -75,6 +79,8 @@ const SCHEMA = 'parts'
 const nameOfPart = (at: number): string => `p${at}`
 const nameOfColumn = (at: number): string => `c${at}`
 
+/** So long whoever asks waits for what is only good to know. */
+const ALSO_MS = 3_000
 const MANY = 'Ask for a shorter time, for fewer customers or products, or for totals.'
 const AGAIN = 'Ask again in a moment.'
 function sentenceOf(failure: Exclude<ClosedFailure, { why: 'bad_statement' | 'broken_table' }>): string {
@@ -133,14 +139,14 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
     if (key === undefined) throw new Error(`"${once}" is no field of ${part.id}.`)
     const count = (order: string, values: string[] = []) => ({ sql: `delete from ${named} where rowid in (select r from (select rowid as r, row_number() over (partition by ${key} order by ${order}, rowid) as n from ${named} where ${key} is not null) where n > 1)`, ...(values.length > 0 && { values }) })
     if (part.first !== undefined) {
-      const { of, rule, moved } = made.get(once)!
+      const { of, rule, moved, known } = made.get(once)!
       const values: string[] = []
-      const own = moved === undefined ? null : commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`)
+      const own = (moved === undefined && known === undefined) || of.length === 0 ? null : commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`)
       const fields = [...(part.first.by === undefined ? [] : [part.first.by]), ...part.first.then].map((field) => { const name = places.get(field); if (name === undefined) throw new Error(`"${field}" is no field of ${part.id}.`); return `${name} nulls last` })
       // its own number is another one than the one under which it counts
       return count([...(own === null ? [] : [`if(${own} is distinct from ${key}, 1, 0)`]), ...fields].join(', ') || key, values)
     }
-    const all = [...places.values()]
+    const all = [...places].flatMap(([field, name]) => ((part.keys ?? []).some(({ known }) => known === field) ? [] : [name]))
     // the row that says the most
     const order = [all.map((name) => `if(${name} is null, 1, 0)`).join(' + '), ...all.map((name) => `${name} nulls last`)].join(', ')
     return count(order)
@@ -154,22 +160,22 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
       clocks: { from: part.timesBy ?? part.zone, to: part.zone },
       seen: part.seen,
     },
-    first: [...made].flatMap(([field, { of, rule, moved }]) => {
+    first: [...made].flatMap(([field, { of, rule, moved, known }]) => {
       const values: string[] = []
-      const key = commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`, moved === undefined ? undefined : columnAt(moved))
+      const keys = [...(known === undefined ? [] : [columnAt(known).name]), ...(of.length === 0 && known !== undefined ? [] : [commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`, moved === undefined ? undefined : columnAt(moved))])]
       const own = places.get(field)!
-      return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${key}`, values }]
+      return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = coalesce(${keys.join(', ')})`, values }]
     }).concat(onlyOnce),
   }
 }
 
 /** Nobody asks for everybody. */
-function held({ parts, asks, asker, letters = LETTERS }: Together): void {
+function held({ parts, asks, also = [], asker, letters = LETTERS }: Together): void {
   if (!asker || typeof asker.id !== 'string' || asker.id === '') throw new Refused('nobody', 'Nobody knows who asks this question, so it has no answer. Sign in again, and ask once more.')
   for (const part of parts) if (part.seen === undefined) throw new Refused('no_rights', `Nobody knows which rows of ${part.name} the one who asks may see, so the question has no answer. Ask whoever looks after the map to check this source.`, part.id)
   if (new Set(parts.map(({ id }) => id)).size < parts.length) throw new Error('Two parts of a question have the same id.')
   if (letters.order !== null && !LANGUAGE.test(letters.order)) throw new Error('This is no language for an order of letters.')
-  for (const question of asks) {
+  for (const question of [...asks, ...also]) {
     for (const { as, id } of everyTableOf(question)) {
       if (!/^[a-z][a-z0-9_]{0,30}$/.test(as)) throw new Error('A table of a question has a short name of our own.')
       if (!parts.some((part) => part.id === id)) throw new Error(`The question asks "${id}", and no part has its rows.`)
@@ -187,12 +193,15 @@ function written(question: CheckedQuestion, tables: ReadonlyMap<string, Omit<Que
 
 /** Puts the parts together and answers. It rejects when the signal ends it, and with the error of a source whose rows do not come: then there is no answer, and never half of one. */
 export async function putTogether(question: Together, { signal, ask = askClosed }: { signal?: AbortSignal; ask?: ClosedProcess['ask'] } = {}): Promise<TogetherResult> {
-  const { parts, asks, letters = LETTERS } = question
+  const { parts, asks, also = [], letters = LETTERS } = question
   try {
     held(question)
     const tables = parts.map((part, at) => tableOf(part, at, letters))
     const byId = new Map(parts.map(({ id }, at) => [id, tables[at]!.asked]))
     const asked = asks.map((one) => written(one, byId, question))
+    const beside = also.map((one) => written(one, byId, question))
+    const statementOf = (all: readonly CheckedQuestion[]) => ({ sql, values }: ReturnType<typeof written>, at: number) => ({ sql, values, limit: all[at]!.limit })
+    const readBy = (one: CheckedQuestion, { read }: ReturnType<typeof written>, { rows, more }: { rows: Array<Array<string | null>>; more: boolean }): TogetherAnswer => ({ columns: one.columns, rows: rows.map((cells) => read(cells)), more })
     const placeOf = ({ part, field }: { part: string; field: string }): { table: string; column: string } => {
       const own = tables[parts.findIndex(({ id }) => id === part)]
       const column = own?.places.get(field)
@@ -207,9 +216,11 @@ export async function putTogether(question: Together, { signal, ask = askClosed 
       statements: (known) => {
         facts = known
         return {
-          first: [...tables.flatMap(({ first }) => first), ...without],
+          ofEach: tables.flatMap(({ first }) => (first.length > 0 ? [first] : [])),
+          first: without,
           // how many rows are left of those that may be there only once
-          questions: [...asked.map(({ sql, values }, at) => ({ sql, values, limit: asks[at]!.limit })), ...counted.map(({ at }) => ({ sql: `select cast(count(*) as varchar) from ${tables[at]!.named}`, limit: 1 }))],
+          questions: [...asked.map(statementOf(asks)), ...counted.map(({ at }) => ({ sql: `select cast(count(*) as varchar) from ${tables[at]!.named}`, limit: 1 }))],
+          ...(beside.length > 0 && { also: { questions: beside.map(statementOf(also)), mostMs: ALSO_MS } }),
         }
       },
     }, signal && { signal })
@@ -217,7 +228,8 @@ export async function putTogether(question: Together, { signal, ask = askClosed 
       const { ms, bytes, memoryBytes } = answer.used
       return {
         ok: true,
-        answers: answer.answers.slice(0, asks.length).map(({ rows, more }, at) => ({ columns: asks[at]!.columns, rows: rows.map((cells) => asked[at]!.read(cells)), more })),
+        answers: asks.map((one, at) => readBy(one, asked[at]!, answer.answers[at]!)),
+        also: also.map((one, at) => { const own = answer.also[at]; return own ? readBy(one, beside[at]!, own) : null }),
         used: {
           ms, bytes, memoryBytes, rows: Object.fromEntries(parts.map(({ id }, at) => [id, facts[at]!.rows])),
           twice: Object.fromEntries(counted.map(({ id, at }, index) => [id, facts[at]!.rows - Number(answer.answers[asks.length + index]!.rows[0]![0])])),

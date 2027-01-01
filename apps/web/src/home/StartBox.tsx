@@ -71,7 +71,7 @@ export function StartBox({ orgId, orgSlug, draft, files, code, onText, product, 
       <form ref={form} onSubmit={onSubmit} className="home-box" data-slim={slim || undefined} data-home-box="" {...(slim || asks === 'only' ? {} : files.drop)}>
         <label htmlFor={id} className="sr-only">{t(asks === 'only' ? 'web.home.ask.label' : 'web.home.box.label')}</label>
         <textarea
-          ref={box} id={id} rows={1} value={text} maxLength={asks === 'only' ? MAP_ASK_LIMITS.questionChars : START_TEXT_MAX} dir="auto"
+          ref={box} id={id} rows={1} enterKeyHint="send" value={text} maxLength={asks === 'only' ? MAP_ASK_LIMITS.questionChars : START_TEXT_MAX} dir="auto"
           placeholder={t(asks === 'only' ? 'web.home.ask.label' : slim ? 'web.home.box.next' : 'web.home.box.placeholder')}
           aria-describedby={`${id}-reason`}
           onChange={event => onText(event.target.value)} onKeyDown={onKeyDown} onPaste={pasteQuestion}

@@ -372,6 +372,8 @@ business map stays.
 
 **Every version waits until somebody else has looked at it**, an owner or an admin who did not write it. Before that no other project can take
 it. Whoever is alone in an organisation approves their own. Refusing a version needs a reason, and its writer reads it on the page of the table.
+Whoever may approve it and wrote nothing in it gets a message that it waits, once a day for each table, and its writers get one when somebody has
+decided ([messages](../cloud/notifications.md)).
 
 A table with a mistake does not go in, nor one that holds something like a password. A table keeps its name (the id of the rule) for good, and
 the library has each name once.
@@ -399,14 +401,14 @@ What somebody decides about the rule in the [business map](business-map.md) leav
 
 ### Taken out of the library
 
-Every project goes on with its copy, and says that the table is not in the library any more. The versions there are gone for good. The project can
+The question says how many projects have it, also those that one does not see. Every project goes on with its copy, and says that the table is not in the library any more. When a new table gets the same name later, its versions go on after the greatest number that a project still has, so that no project takes the one for a newer version of the other. The versions there are gone for good. The project can
 put its copy in again as a new table.
 
 ### Who may do what
 
 | | |
 | --- | --- |
-| Read the library, see the difference in a project | every member (`studio.project.view`). A project that they do not see is neither named nor counted there |
+| Read the library, see the difference in a project | every member (`studio.project.view`). A project that they do not see is neither named nor counted there. Only whoever may take the table out of the library is told how many more there are, and never which |
 | Put a table in, write a version, take one, say who answers for it, take it out | `studio.package.edit`, and for a project the right to change this project |
 | Approve or refuse a version | `studio.entry.approve`, and never somebody who wrote in it. A program can never do it ([Studio for programs](studio-for-programs.md)) |
 

@@ -1,8 +1,8 @@
 /** What is newer, or not as it was, at the places that the skills of the library come from (BLD-7): one line for each, and the way to it. */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioSkillInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../../format'
 import { SECONDARY_BUTTON_CLASS } from '../../../pages/page-parts'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -38,7 +38,7 @@ function Line({ skill, mayWrite }: { skill: StudioSkillInfo; mayWrite: boolean }
 
 export function NewerSkills({ skills, mayWrite }: { skills: readonly StudioSkillInfo[]; mayWrite: boolean }) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [lines, goOn] = useFirstNew<HTMLUListElement>()
   const all = skills.filter((skill) => sourceMark(skill) !== null)
   if (all.length === 0) return null

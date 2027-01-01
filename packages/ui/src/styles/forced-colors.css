@@ -35,6 +35,7 @@
     --on-accent: HighlightText;
     --accent-text: LinkText;
     --focus-ring: Highlight;
+    --accent-mark: Highlight;
     --info: CanvasText;
     --info-solid: CanvasText;
     --info-text: CanvasText;
@@ -103,8 +104,9 @@
     outline: 1px solid CanvasText;
   }
 
-  /* What is chosen. A control with only words and signs in it is filled, as the system fills what is chosen. */
-  :is(a, button, [role="tab"], [role="option"], [role="treeitem"], [role="radio"], [role^="menuitem"]):is(
+  /* What is chosen. A control with only words and signs in it is filled, as the system fills what is chosen. Not one that lies over
+     a picture (`data-over-picture`): the picture draws what is chosen, and a ground on the control would cover it. */
+  :is(a, button, [role="tab"], [role="option"], [role="treeitem"], [role="radio"], [role^="menuitem"]):not([data-over-picture]):is(
       [aria-current]:not([aria-current="false"]),
       [aria-selected="true"],
       [aria-pressed="true"],
@@ -155,7 +157,7 @@
 
   /* A filled area: the first button of a page, a badge, the dot of a state. Its two colours are a pair of the system's.
      Without the first line the browser puts a box in the colour of the page behind each word. */
-  :is(.bg-accent-solid, .bg-accent, .bg-foreground, .bg-info-solid, .bg-info, .bg-success-solid, .bg-success, .bg-destructive-solid, .bg-destructive) {
+  :is(.bg-accent-solid, .bg-accent, .bg-foreground, .bg-info-solid, .bg-info, .bg-success-solid, .bg-success, .bg-destructive-solid, .bg-destructive, .bg-info-mark, .bg-success-mark, .bg-destructive-mark) {
     forced-color-adjust: none;
     &:is(a, button, [role="button"]) {
       border: 2px solid ButtonText;

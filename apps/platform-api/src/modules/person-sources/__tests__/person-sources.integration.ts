@@ -251,6 +251,29 @@ describe('a sign-in is renewed, and ends', () => {
     expect(await new Talk(ws.session, id, person(P.admin)).use('who_am_i')).toBe('mia@tickets.test')
   })
 
+  test('Nexgile has another address now: it registers itself once more, and whoever signed in before goes on', async () => {
+    const today = sources.callbackUrl
+    const moveTo = (callbackUrl: string) => void Object.assign(sources, { callbackUrl })
+    moveTo('https://before.nexgile.test/api/v1/oauth/source-callback')
+    const ws = await shared(MCP())
+    const id = await choose(ws, 'tickets')
+    expect(await signIn(P.admin, id, 'mia')).toMatchObject({ result: 'ok' })
+    moveTo(today)
+    // two at the same moment
+    const pages = await Promise.all([beginIn(P.editor, id), beginIn(P.owner, id)])
+    for (const [who, as, page] of [[P.editor, 'eddie', pages[0]!], [P.owner, 'olivia', pages[1]!]] as const) expect(await comesBack(who, await choosesThere(page, as))).toMatchObject({ result: 'ok' })
+    const whoAmI = (who: typeof P.admin) => new Talk(ws.session, id, person(who)).use('who_am_i')
+    for (let hour = 1; hour <= 2; hour++) {
+      w.clock.now += 3_600_000
+      for (const who of [P.admin, P.editor, P.owner]) await isThere(ws.id, who)
+      expect(await Promise.all([P.admin, P.editor, P.owner].map(whoAmI))).toEqual(['mia@tickets.test', 'eddie@tickets.test', 'olivia@tickets.test'])
+      expect([desk.counts.renewals, desk.counts.reused]).toEqual([3 * hour, 0])
+    }
+    // the service takes no program any more: with the client of today nothing changes
+    desk.make({ noRegistration: true })
+    expect(await signIn(P.editor, id, 'eddie')).toMatchObject({ result: 'ok' })
+  })
+
   test('without a renewal it ends when its time is over; the page says until when', async () => {
     desk.make({ noRenewals: true, accessSeconds: 7200 })
     const ws = await shared(MCP())

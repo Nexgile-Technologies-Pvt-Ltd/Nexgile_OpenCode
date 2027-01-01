@@ -11,7 +11,8 @@ import { AuthzRefusal, isServiceToken, memberIdOf } from '../../authz/authorize.
 import { memberAllows } from '../../authz/policy.ts'
 import { type DataEnv, dataEnv, isThere } from '../../data-connections/env.ts'
 import { connectionsFor, pageOfQuestions } from '../../data-connections/store.ts'
-import { questionView } from '../../data-connections/views.ts'
+import { beforeParts } from '../../data-connections/turns-store.ts'
+import { beforeThese, questionView } from '../../data-connections/views.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -57,13 +58,19 @@ export function acrossHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [
           const found = await pageOfAcross(tx, { workspaceId, limit: limit + 1, looksAt, ...(sessionId !== undefined && { sessionId }), ...(after && { after: { at: new Date(after.at), id: after.id } }) })
           const rows = found.slice(0, limit)
           const last = rows.at(-1)
-          return { items: rows.map((row) => acrossView(row, looksAt)), nextCursor: found.length > limit && last ? encodeCursor(last.at, last.id) : null }
+          // one chat asks one thing after the other, so few of them run
+          const before = new Map<string, Map<string, number>>()
+          for (const { id, state } of rows) if (state === 'running') before.set(id, await beforeParts(tx, id))
+          return { items: rows.map((row) => acrossView(row, looksAt, before.get(row.id))), nextCursor: found.length > limit && last ? encodeCursor(last.at, last.id) : null }
         })
       },
     },
     'data.across.get': {
       ...read,
-      handle: (ctx, { params: { orgId, questionId } }) => inOrg(ctx, orgId, 'get', async (tx, looksAt) => ({ question: acrossView(await questionOf(tx, questionId, looksAt), looksAt) })),
+      handle: (ctx, { params: { orgId, questionId } }) => inOrg(ctx, orgId, 'get', async (tx, looksAt) => {
+        const row = await questionOf(tx, questionId, looksAt)
+        return { question: acrossView(row, looksAt, row.state === 'running' ? await beforeParts(tx, questionId) : undefined) }
+      }),
     },
     'data.across.sent': {
       ...read,
@@ -73,7 +80,8 @@ export function acrossHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [
         // of a source that is closed for them the plan says that there is a part, and nothing says what it was asked
         if (!record || !(looksAt.manages || looksAt.open.has(record.connectionId))) throw new ApiError('not_found', 'There is no such part of this question that you may see.')
         const rows = await pageOfQuestions(tx, { across: { id: questionId, part }, asker: looksAt, limit: DATA_ACROSS_LIMITS.questionsOfPart })
-        return { items: rows.reverse().map((row) => questionView(row, looksAt, true)) }
+        const before = await beforeThese(tx, rows)
+        return { items: rows.reverse().map((row) => questionView(row, looksAt, true, before)) }
       }),
     },
   }

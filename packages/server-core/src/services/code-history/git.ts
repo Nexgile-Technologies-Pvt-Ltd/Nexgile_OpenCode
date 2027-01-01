@@ -3,6 +3,7 @@
  * In the cloud `git` is the runner's shim, so each call runs in its sandbox (apps/cloud-runner/src/git-sandbox).
  */
 import { spawn } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 
 const PLAIN = [
   '--no-pager', '--literal-pathspecs',
@@ -18,7 +19,7 @@ export interface GitRun {
 
 export function git(dir: string, args: readonly string[], opts: { signal: AbortSignal; input?: string; env?: Record<string, string>; maxBytes?: number }): Promise<GitRun> {
   return new Promise(done => {
-    const child = spawn('git', ['-C', dir, ...PLAIN, ...args], {
+    const child = spawn(programOnPath('git'), ['-C', dir, ...PLAIN, ...args], {
       // No lazy fetch (Git 2.45): a partial clone would keep each content that it brought
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', LC_ALL: 'C', ...opts.env },
       stdio: ['pipe', 'pipe', 'ignore'],

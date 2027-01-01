@@ -33,13 +33,13 @@ import { WordLooks } from './docx-unseen.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { markPictures } from './docx-pictures.ts'
 import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
-import { openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
+import { byId, openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { Pictures, type Converted } from './pictures.ts'
 import { contentCharacters } from './characters.ts'
 import type { ReadingNote, ReadingNoteCode } from './notes.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { hexColour, WHITE, type Colour } from './unseen.ts'
-import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
+import { allOf, hasWords, isWord, MOST_BASED_ON, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
 const struckHere = (properties: XmlElement | null): boolean | null => {
@@ -56,7 +56,7 @@ function strikingStyles(styles: XmlDocument | null): (id: string) => boolean {
   }
   return (id) => {
     const seen = new Set<string>()
-    for (let at = id; at && !seen.has(at); at = known.get(at)?.basedOn ?? '') {
+    for (let at = id; at && !seen.has(at) && seen.size < MOST_BASED_ON; at = known.get(at)?.basedOn ?? '') {
       seen.add(at)
       const struck = known.get(at)?.struck
       if (struck !== null && struck !== undefined) return struck
@@ -110,9 +110,10 @@ function fillSkippedColumns(document: XmlDocument): void {
 
 /** A link whose address the file does not hold is text; mammoth would refuse the whole file for it. */
 function dropDeadLinks(document: XmlDocument, related: readonly Relationship[]): void {
+  const named = byId(related)
   for (const link of allOf(document, 'hyperlink')) {
     const id = relationshipId(link)
-    if (!id || related.some((r) => r.id === id)) continue
+    if (!id || named.has(id)) continue
     while (link.firstChild) link.parentNode!.insertBefore(link.firstChild, link)
     remove(link)
   }

@@ -120,7 +120,7 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
         rebuilding={rebuilding}
         onRebuild={(repositoryId, fullName) => void rebuild(repositoryId, fullName)}
       />
-      {notice && <p role="status" className="text-label-sm">{notice}</p>}
+      {notice && <p role="status" data-press-result="" className="text-label-sm">{notice}</p>}
       <ProblemNotice problem={problem} />
       {problem && (
         <div>

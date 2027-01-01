@@ -380,7 +380,7 @@ test('codes that do not work, and places where no Studio is: each says what to d
   // Studio takes the code, and the line breaks before it can say so
   const used = newCode()
   studio.does = () => (studio.codes.delete(used), new Response(null, { status: 502 }))
-  expect(await refused(`pair --code ${used}`)).toBe(`Studio cannot be reached at ${server.url} (http_502). ${lost}`)
+  expect(await refused(`pair --code ${used}`)).toMatch(new RegExp(`^Studio cannot be reached at ${server.url} \\(http_502, number [0-9a-f-]{36}\\)\\. ${lost.replaceAll(/[?.()]/g, '\\$&')}$`))
   studio.does = 'work'
   expect(await refused(`pair --code ${used}`)).toBe('Studio does not take this code. It is wrong, was used, or is older than 15 minutes. Make a new one in Studio.')
   expect(await refused('leave')).toBe('This Runtime is not connected with Studio.')

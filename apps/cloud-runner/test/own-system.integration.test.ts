@@ -60,8 +60,8 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
   step('builds a project of this system, tests it, and opens its pull request with every byte as it was', async () => {
     const said = await tell(`RUN cp -R '${inShell(PROJECT)}/.' . && ${BUILD.command}`, 240_000)
     expect(said).toContain(BUILD.says)
-    await tell('PROPOSE Sell things :: true')
-    expect(world.gh.state.pullsOf(REPO).map((p) => p.title)).toEqual(['Sell things'])
+    const proposed = await tell('PROPOSE Sell things :: true')
+    expect(world.gh.state.pullsOf(REPO).map((p) => p.title), proposed).toEqual(['Sell things'])
     const sent = Bun.spawnSync(['git', '--git-dir', world.bare, 'show', `${one.branch}:${BUILD.file}`]).stdout
     expect(sent.equals(readFileSync(join(PROJECT, BUILD.file)))).toBe(true)
   }, 360_000)
@@ -74,6 +74,11 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
     } else if (SYSTEM === 'macos') {
       expect(await tell("RUN zsh -c 'echo $ZSH_VERSION; sw_vers -productName'")).toMatch(/^5\.\d.*\nmacOS$/)
     } else expect(await tell('RUN sh basket.sh 3')).toBe('135 cents')
+  })
+
+  step('a test of the project reaches the server that it started at localhost', async () => {
+    const asks = "const s = require('http').createServer((_, r) => r.end('the shop is open')).listen(0, '127.0.0.1', async () => { console.log(await (await fetch('http://127.0.0.1:' + s.address().port)).text()); s.close() })"
+    expect(await tell(`RUN bun -e "${asks}"`)).toContain('the shop is open')
   })
 
   step('the agent is told where it works, and nothing of a container', () => {

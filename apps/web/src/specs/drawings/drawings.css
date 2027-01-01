@@ -39,7 +39,7 @@
 .drawing-size:hover { color: var(--foreground); }
 .drawing-size[aria-pressed="true"] { background: var(--surface-raised); color: var(--accent-text); box-shadow: 0 0 0 1px var(--border); }
 .drawing-tool[aria-disabled="true"] { cursor: default; opacity: .45; }
-:is(.drawing-size, .drawing-tool, .drawing-card):focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+:is(.drawing-size, .drawing-tool, .drawing-card):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .drawing-slides [data-drawing-slide] { min-width: 3.25rem; text-align: center; }
 .drawing-tag { padding: .125rem .5rem; border-radius: 999px; background: var(--surface-sunken); font-size: var(--fs-label-sm); white-space: nowrap; }
 .drawing-comment, .drawing-leave { margin-inline-start: auto; padding-inline: .625rem; }
@@ -51,7 +51,7 @@
   .drawing-comment { flex: none; gap: 0; }
   .drawing-comment-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-.drawing-comment[aria-pressed="true"] { border-color: var(--accent-solid); background: var(--accent-tint); }
+.drawing-comment[aria-pressed="true"] { border-color: var(--focus-ring); background: var(--accent-tint); }
 @media (pointer: coarse) {
   .drawing-size, .drawing-tool { width: 2.75rem; height: 2.75rem; }
   .drawing-comment, .drawing-leave { min-height: 2.75rem; }
@@ -66,7 +66,7 @@
 .drawing-sheet[data-drawing-device="computer"], .drawing-sheet[data-drawing-device="slide"] { border-radius: .5rem; }
 .drawing-frame { display: block; border: 0; background: #fff; transform-origin: 0 0; }
 [dir="rtl"] .drawing-frame { transform-origin: 100% 0; }
-.drawing-frame:focus-visible { outline: 3px solid var(--accent-solid); outline-offset: -3px; }
+.drawing-frame:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
 .drawing-waiting { position: absolute; inset: 0; display: grid; place-content: center; background: #fff; color: #374151; }
 /* the browser prints what is laid out, so it stands beside the window and not nowhere */
 .drawing-print { position: fixed; top: 0; left: -200vw; width: 1280px; height: 720px; border: 0; pointer-events: none; }
@@ -99,8 +99,8 @@
   background: var(--surface-raised);
   text-align: start;
 }
-button.drawing-card:hover { border-color: var(--accent-solid); }
-.drawing-card:is([aria-pressed="true"], [data-tone="chosen"], [data-tone="writing"]) { border-color: var(--accent-solid); box-shadow: inset 0 0 0 1px var(--accent-solid); }
+button.drawing-card:hover { border-color: var(--focus-ring); }
+.drawing-card:is([aria-pressed="true"], [data-tone="chosen"], [data-tone="writing"]) { border-color: var(--focus-ring); box-shadow: inset 0 0 0 1px var(--focus-ring); }
 .drawing-card[data-tone="missing"] { gap: .5rem; border-color: color-mix(in oklab, var(--info-solid) 50%, transparent); background: var(--info-tint); }
 .drawing-card[data-tone="writing"] { gap: .5rem; }
 .drawing-number { display: inline-grid; min-width: 1.375rem; height: 1.375rem; place-items: center; border-radius: .75rem .75rem .75rem .125rem; background: #9a3412; color: #fff; font-size: .75rem; font-weight: 600; }

@@ -4,7 +4,7 @@
  */
 import { chatWorkflowId } from '@nexgile/agent-spec/chats'
 import type { BudgetDesk, Budgets } from '@nexgile/agent-runtime/budgets'
-import { pause } from '@nexgile/agent-runtime/clock'
+import { eachOf, pause } from '@nexgile/agent-runtime/clock'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
@@ -13,13 +13,14 @@ import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { Mailer } from '@nexgile/agent-runtime/people'
 import { budgetsOfPublic, KEPT_FOR_VISITORS, PublicDesk, PublicVisits, type PublicWindow, VisitorProofs } from '@nexgile/agent-runtime/public-agents'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
-import { deleteOldPublic, getArea, keepsAllAfterRestore, listPublicAgents, type PublicAgentRow, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldPublic, getArea, keepsAllAfterRestore, listAreas, listPublicAgents, type PublicAgentRow, type Store } from '@nexgile/agent-runtime/store'
 import type { Starts } from '@nexgile/agent-runtime/triggers'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { DoorLimit } from './door-limit.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
-import type { Part } from './parts.ts'
+import { AREAS_AT_ONCE, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 export interface PublicAgentsTimes {
@@ -102,8 +103,13 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
   const seen = { isProxyUnsaid: false }
   const isOn = (area: string): boolean => hasFeature(settings, area, 'public_agents')
   const look = async (area: string): Promise<void> => open.put(area, isOn(area) ? await store.inArea(area, (tx) => listPublicAgents(tx), 'public_agents.look') : [])
+  const where = whereWaits({ store, clock }, 'public_agents.where', ['publicAgents'])
   const lookAtAll = async (): Promise<void> => {
-    for (const { id: area } of settings.areas) await look(area).catch((err: unknown) => log.warn('public_agents_not_looked_at', { area, ...errorWords(err) }))
+    const some = new Set(await where.among(settings.areas.map(({ id }) => id).filter(isOn)))
+    await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id: area }) => {
+      if (some.has(area)) await look(area).catch((err: unknown) => log.warn('public_agents_not_looked_at', { area, ...errorWords(err) }))
+      else if (!isOn(area)) open.put(area, [])
+    })
   }
 
   const desk = new PublicDesk({
@@ -149,8 +155,12 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
       await lookAtAll()
       if (performance.now() - cleanedAt >= times.cleanEveryMs) {
         cleanedAt = performance.now()
-        // also where the part was switched off: what is over goes
-        for (const { id: area } of settings.areas) await clean(area).catch((err: unknown) => log.warn('visitors_not_deleted', { area, ...errorWords(err) }))
+        // also where the part was switched off, and in a closed area: what is over goes
+        const areas = await store.asAdministrator((tx) => listAreas(tx), 'public_agents.areas').catch((err: unknown) => {
+          log.warn('visitors_not_deleted', errorWords(err))
+          return []
+        })
+        for (const { id: area } of areas) await clean(area).catch((err: unknown) => log.warn('visitors_not_deleted', { area, ...errorWords(err) }))
       }
       await pause(clock, times.lookEveryMs, stopped.signal).catch(() => {})
     }

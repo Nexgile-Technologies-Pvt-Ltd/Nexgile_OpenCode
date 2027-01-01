@@ -5,9 +5,9 @@
  * Format: Line 1 = SessionHeader, Lines 2+ = StoredMessage (one per line)
  */
 
-import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
+import { openSync, readSync, closeSync, existsSync, statSync, renameSync, unlinkSync } from 'fs';
 import type { Stats } from 'fs';
-import { open, stat, readFile, rename, unlink } from 'fs/promises';
+import { open, stat, rename, unlink } from 'fs/promises';
 import type { FileHandle } from 'fs/promises';
 import { dirname } from 'path';
 import type { SessionHeader, StoredSession, StoredMessage, SessionTokenUsage } from './types.ts';
@@ -19,6 +19,7 @@ import { safeJsonParse } from '../utils/files.ts';
 import { withTimeout } from '../utils/async.ts';
 import { pickSessionFields } from './utils.ts';
 import { endsStopped } from './turn-stopped.ts';
+import { openNewOwnFile, ownFileFlags, readOwnText, writeOwnFile } from '../sandbox/own-files.ts';
 
 /**
  * Per-file backstop timeout for an async session-header read. Resident 8 KiB
@@ -122,7 +123,7 @@ export function readSessionHeader(sessionFile: string): SessionHeader | null {
       return null;
     }
 
-    fd = openSync(sessionFile, 'r');
+    fd = openSync(sessionFile, ownFileFlags());
     const buffer = Buffer.alloc(8192); // 8KB is plenty for metadata header
     const bytesRead = readSync(fd, buffer, 0, 8192, 0);
 
@@ -149,7 +150,7 @@ export function readSessionHeader(sessionFile: string): SessionHeader | null {
  */
 export function readSessionJsonl(sessionFile: string): StoredSession | null {
   try {
-    const content = readFileSync(sessionFile, 'utf-8');
+    const content = readOwnText(sessionFile);
     const lines = content.split('\n').filter(Boolean);
 
     const firstLine = lines[0];
@@ -205,7 +206,7 @@ export function writeSessionJsonl(sessionFile: string, session: StoredSession): 
   ];
 
   const tmpFile = sessionFile + '.tmp';
-  writeFileSync(tmpFile, lines.join('\n') + '\n');
+  writeOwnFile(tmpFile, lines.join('\n') + '\n');
   replaceSessionFileSync(tmpFile, sessionFile);
 }
 
@@ -279,7 +280,7 @@ export async function rewriteSessionHeader(
 ): Promise<boolean> {
   let handle: FileHandle;
   try {
-    handle = await open(sessionFile, 'r');
+    handle = await open(sessionFile, ownFileFlags());
   } catch (error) {
     debug('[jsonl] Failed to open session file for header rewrite:', sessionFile, error);
     return false;
@@ -331,7 +332,7 @@ async function writeHeaderPatchedCopy(
   source: FileHandle,
   messagesStart: number,
 ): Promise<void> {
-  const out = await open(tmpFile, 'w');
+  const out = await openNewOwnFile(tmpFile);
   try {
     await writeAll(out, Buffer.from(headerLine + '\n', 'utf-8'));
     if (messagesStart === -1) return;
@@ -531,7 +532,7 @@ export async function readSessionHeaderAsync(
         return null;
       }
 
-      const handle = await open(sessionFile, 'r');
+      const handle = await open(sessionFile, ownFileFlags());
       try {
         const buffer = Buffer.alloc(8192);
         const { bytesRead } = await handle.read(buffer, 0, 8192, 0);
@@ -565,7 +566,7 @@ export async function readSessionHeaderAsync(
  */
 export function readSessionMessages(sessionFile: string): StoredMessage[] {
   try {
-    const content = readFileSync(sessionFile, 'utf-8');
+    const content = readOwnText(sessionFile);
     const lines = content.split('\n').filter(Boolean);
     // Skip first line (header), expand session path tokens, parse rest as messages resiliently
     const sessionDir = dirname(sessionFile);

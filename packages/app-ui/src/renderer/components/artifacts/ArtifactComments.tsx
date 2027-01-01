@@ -116,7 +116,7 @@ function useAgo() {
 function pinColours(status: CommentRow['status'], onPage: boolean): string {
   if (status === 'held') return 'border-accent bg-background text-accent'
   if (status === 'resolved') return cn('bg-foreground/45 text-background', onPage ? 'border-background' : 'border-transparent')
-  return cn('bg-accent-solid text-on-accent', onPage ? 'border-background' : 'border-accent-solid')
+  return cn('text-on-accent', onPage ? 'border-background bg-accent-solid' : 'border-accent-solid bg-accent-solid')
 }
 
 // ============================================================
@@ -1007,7 +1007,7 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
       className={cn(
         'group rounded-xl px-2.5 py-3 outline-none [&+&]:mt-0.5',
         // In All comments a row is chosen like a link; a pin's card is the comment itself
-        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover',
+        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
         !onClose && focused && 'bg-fill-hover',
       )}
       tabIndex={onClose ? undefined : 0}
@@ -1117,7 +1117,6 @@ export function useArtifactWatchNotices(workspaceId: string | null | undefined):
           id: `artifact-watch-${event.id}-${event.version}`,
           description: read.version.changeNote || undefined,
           action: { label: t('artifacts.watch.open'), onClick: () => navigate(routes.view.artifacts(event.id)) },
-          duration: 12_000,
         })
       }).catch(() => {})
     })

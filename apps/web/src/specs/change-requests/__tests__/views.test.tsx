@@ -12,7 +12,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { RequestView, type EffectState } from '../ChangeRequestPage'
 import { ChangeRow, QuarterTable, RequiredNote, statesToChoose, UrgentFixesBeside } from '../ChangeRequestsPage'
 import { Deciders } from '../dialogs'
-import { EffectView, SHOWN, VerdictList, SuggestionWords } from '../parts'
+import { AskedOtherwise, EffectView, SHOWN, SuggestionWords, useAskedFields, VerdictList, type AskedRequest } from '../parts'
 import { AT, CHECKOUT, detail, effect, FULL, id, PLACE, request, sent } from './fixtures'
 
 const noop = () => undefined
@@ -238,5 +238,30 @@ describe('the outside person', () => {
     expect(markup).not.toContain('<i>x')
     expect(hrefs(markup)).toEqual([`/shared/acme/changes/${requestId}`])
     expect(guestSlugOfPath(hrefs(markup)[0]!)).toBe('acme')
+  })
+})
+
+describe('#2503: a request that changed while somebody decides about it', () => {
+  const asked = (r: ChangeRequest): AskedRequest => ({ ...r, release: r.release?.name ?? null, named: r.documents })
+  const fieldsOf = (r: ChangeRequest): Record<string, string> => {
+    let out: Record<string, string> = {}
+    const Fields = () => {
+      out = Object.fromEntries(useAskedFields()(asked(r)))
+      return null
+    }
+    render(<Fields />)
+    return out
+  }
+  test('everything that is asked for is compared, in the words of the page', () => {
+    const suggestions = [{ id: id(61), documentId: CHECKOUT.id, state: 'pending' as const, before: 'five days', after: 'two days' }]
+    const fields = fieldsOf(sent({ suggestions, release: { id: null, name: 'v1.0' }, risk: 'None' }))
+    expect(fields).toMatchObject({ Title: 'Pay later', 'Asked by': 'Sales', 'Effort in person days': '4.5 person days', Cost: '€3,000.00', 'Measured against': 'v1.0', Why: 'Buyers ask for it.\nEvery week.', Risk: 'None' })
+    expect(fields[en('specs.changes.form.places')]).toContain('Also after 14 days')
+    expect(fields[en('specs.changes.places.suggestions')]).toMatch(/Checkout.*five days.*two days/)
+    expect(Object.values(fieldsOf(request({ title: '' }))).join('')).toBe('')
+  })
+  test('nothing is said while nothing of it changed', () => {
+    expect(render(<AskedOtherwise request={asked(sent())} />)).toBe('')
+    expect(fieldsOf(sent({ version: 9, myTurn: true }))).toEqual(fieldsOf(sent()))
   })
 })

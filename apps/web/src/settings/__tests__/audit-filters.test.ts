@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { browserTimeZone } from '../../format'
 import { AuditExportBody, AuditListQuery, AuditOverviewQuery, PlatformApiError } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import {
@@ -89,7 +90,7 @@ describe('the filters', () => {
 
   test('the export body: the same filters, and PLT-10\'s schema accepts it', () => {
     const body = auditExportBody(filters({ family: 'invitation', actor: 'api_token', outcome: 'denied' }), 'csv')
-    expect(body).toEqual({ format: 'csv', separator: 'comma', ...auditRange(filters()), filters: { action: ['invitation.*'], actorType: 'api_token', outcome: 'denied' } })
+    expect(body).toEqual({ format: 'csv', separator: 'comma', timeZone: browserTimeZone() ?? 'UTC', ...auditRange(filters()), filters: { action: ['invitation.*'], actorType: 'api_token', outcome: 'denied' } })
     expect(AuditExportBody.safeParse(body).success).toBe(true)
     expect(auditExportBody(filters(), 'jsonl')).toEqual({ format: 'jsonl', ...auditRange(filters()) })
     expect(AuditExportBody.safeParse(auditExportBody(filters(), 'jsonl')).success).toBe(true)

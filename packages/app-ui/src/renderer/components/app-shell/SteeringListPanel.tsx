@@ -41,6 +41,7 @@ import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 import { useInOrder } from '@/hooks/useInOrder'
+import { useRoleAllows } from '@/host'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
 
@@ -130,7 +131,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
       groups={groups}
       getKey={steeringKey}
       className={className}
-      containerProps={{ 'data-list-role': 'steering', role: 'list', 'aria-label': t('steering.listLabel') }}
+      containerProps={{ 'data-list-role': 'steering', role: 'group', 'aria-label': t('steering.listLabel') }}
       emptyState={result ? (
         <EntityListEmptyScreen
           icon={<Compass />}
@@ -155,7 +156,6 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
             subtitle={subtitle}
             isSelected={selectedKey === steeringKey(file).toLowerCase()}
             onClick={() => navigate(routes.view.steering({ scope: file.scope, name: file.name }))}
-            buttonProps={{ 'aria-label': t('steering.rowLabel', { name: file.name, scope: t(`steering.scope.${file.scope}`), inclusion: inclusionLabel(file.inclusion) }) }}
             dataAttributes={{ 'data-steering-scope': file.scope, 'data-steering-name': file.name }}
           />
         )
@@ -179,6 +179,8 @@ export function NewSteeringFileButton({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayWrite = useRoleAllows('steering:create')
+  if (!mayWrite) return null
   return (
     <>
       {variant === 'icon' ? (
@@ -363,6 +365,8 @@ export function GenerateSteeringDocsButton({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayWrite = useRoleAllows('steeringDocs:generate')
+  if (!mayWrite) return null
   return (
     <>
       {variant === 'icon' ? (

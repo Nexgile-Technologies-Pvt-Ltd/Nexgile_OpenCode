@@ -605,7 +605,8 @@ test('the last owner cannot step down: their row says why, and the API refuses i
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
   await expectRole(page, 'OW', 'admin')
   await expect(mine).toHaveValue('editor')
-  expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
+  // The role at the person shows at once, the roles they may still give come with the project, which is read again
+  await expect.poll(() => mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expectSettingsTabs(page, 'admin')
   expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
   const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })

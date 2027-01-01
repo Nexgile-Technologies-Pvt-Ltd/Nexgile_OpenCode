@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_SHAPES, type JsonObject } from '../../contracts/index.ts'
 import { HttpTokenServiceSchema } from '../http/sign-ins/settings.ts'
-import { addressSchema, AuthoritySchema, encryptionProblem, line, problemIn, signInAddresses, TlsSchema } from '../settings.ts'
+import { addressSchema, AuthoritySchema, encryptionProblem, line, NumberHeaderSchema, problemIn, sameHeader, signInAddresses, TlsSchema } from '../settings.ts'
 
 const EXAMPLE = 'https://freight.example.com/.well-known/agent-card.json'
 
@@ -48,8 +48,11 @@ export const A2aSettingsSchema = z
     call_back: z.literal(true, { error: 'Write "call_back: true", or leave it out.' }).optional(),
     at_once: z.int().min(1).max(200).optional(),
     per_second: z.int().min(1).max(1000).optional(),
+    number_header: NumberHeaderSchema.optional(),
   })
-  .superRefine(({ url, agent_at: agentAt, sign_in, client_certificate: shows, tls }, ctx) => {
+  .superRefine(({ url, agent_at: agentAt, sign_in, client_certificate: shows, tls, number_header }, ctx) => {
+    const same = sameHeader(sign_in, number_header)
+    if (same !== null) ctx.addIssue({ code: 'custom', message: same, path: ['number_header'] })
     if (shows && tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is shown while the line is encrypted, and "tls: off" is for one without encryption.', path: ['client_certificate'] })
     if (shows && URL.canParse(url) && new URL(url).protocol === 'http:') ctx.addIssue({ code: 'custom', message: 'A certificate can only be shown to an address that begins with "https:".', path: ['url'] })
     if (!shows && typeof sign_in === 'object' && 'oauth' in sign_in && sign_in.oauth.client_in === 'certificate') ctx.addIssue({ code: 'custom', message: 'Then the connection has to show a certificate: write "client_certificate: true".', path: ['sign_in', 'oauth', 'client_in'] })

@@ -260,7 +260,7 @@ export const QuestionReadCallSchema = z.strictObject({
     .min(1)
     .max(PACKAGE_LIMITS.askedThings)
     .superRefine(eachOnce)
-    .describe('Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked.')
+    .describe('The things that a question can be about, such as [customer], with the numbers over them. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked.')
     .optional(),
   given_tables: z
     .literal(true)
@@ -271,7 +271,7 @@ export const QuestionReadCallSchema = z.strictObject({
   behind,
 }).superRefine((value, ctx) => {
   if (value.question.length === 0 && value.given_tables !== true && value.things === undefined) ctx.addIssue({ code: 'custom', message: 'Name at least one business object that a question can be about.', path: ['question'] })
-  if (value.things !== undefined && value.across === undefined) ctx.addIssue({ code: 'custom', message: 'A thing lies in several sources. Name in "across" the connections that a question may ask beside the one of this read.', path: ['things'] })
+  if (value.things !== undefined && value.across === undefined && value.given_tables) ctx.addIssue({ code: 'custom', message: 'The files that somebody adds are no part of a thing. Write a read of its own for them, and take "given_tables" out.', path: ['given_tables'] })
   if (value.across !== undefined && value.given_tables) ctx.addIssue({ code: 'custom', message: 'The files that somebody adds lie in no other source. Write a read of its own for them, and take "given_tables" out.', path: ['given_tables'] })
 })
 
@@ -334,8 +334,26 @@ export const SearchReadCallSchema = z.strictObject({
   where: z.array(DocumentConditionSchema).min(1).max(PACKAGE_LIMITS.conditions).describe('Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them.').optional(),
   age: SearchAgeSchema.describe('Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it.').optional(),
   limit: z.int().min(1).max(100).describe('The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it.').optional(),
+  things: z
+    .array(IdSchema)
+    .min(1)
+    .max(PACKAGE_LIMITS.askedThings)
+    .superRefine(eachOnce)
+    .describe('Only for a connection of the kind "knowledge": the things of the business map whose numbers and names the base has found in its documents, such as [customer]. The answer says about which of them a document is, when whoever asks may see them in their own system too.')
+    .optional(),
+  across: z
+    .array(IdSchema)
+    .min(1)
+    .max(PACKAGE_LIMITS.askedSources)
+    .superRefine(eachOnce)
+    .describe('Only beside "things": the connections in which their leading parts lie. Each of them is asked whether a record is there, and whether this person may see it.')
+    .optional(),
+  about: TemplateSchema.describe('Only beside "things": the number or the name of one of them: "${input.customer}". Then only its documents are searched. Empty, or left out by whoever asks: all of them.').optional(),
   finds: z.enum(WEB_FINDS).describe('Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos".').optional(),
   ...WEB_SEARCH_FIELDS,
+}).superRefine(({ things, across, about }, ctx) => {
+  if (things !== undefined && across === undefined) ctx.addIssue({ code: 'custom', message: 'Name in "across" the connection in which the leading part of each of these things lies. It says whether a record is there, and who may see it.', path: ['things'] })
+  for (const [name, value] of Object.entries({ across, about })) if (value !== undefined && things === undefined) ctx.addIssue({ code: 'custom', message: `"${name}" stands only beside "things", the things of the business map that the documents are about.`, path: [name] })
 })
 
 /** What the approved facts of the documents of this package say about a thing, or how two things belong together. */

@@ -1,5 +1,5 @@
 /** `nexgile -p` as a script and a build server use it: input, output, limits and the number at the end. */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { bash, edit, endWorlds, reply, World } from './world'
@@ -28,6 +28,19 @@ describe('-p', () => {
     const done = await world.run(['-p', 'Raise the tax to 20', '--json', '--mode', 'bypass'])
     // The words are the app's
     expect(lines(done.out)[1]).toMatchObject({ type: 'tool', title: expect.stringMatching(/^\w+ing tax\.js/) })
+  })
+
+  it('finishes the work that it began with an engine that was just about to end', async () => {
+    const world = await World.make({ script: [bash('sleep 4 && echo done > late.txt'), reply('It is there.')] })
+    expect((await world.run(['config', 'trust'])).code).toBe(0)
+    const place = join(world.configDir, '.nexgile-engine', 'here.json')
+    const said = readFileSync(place)
+    while (existsSync(place)) await Bun.sleep(5)
+    // As whoever read in the moment before where the engine is
+    writeFileSync(place, said)
+    const done = await world.run(['-p', 'Make a file', '--mode', 'bypass'])
+    expect(done).toMatchObject({ code: 0, out: 'It is there.\n' })
+    expect(world.read('late.txt')).toBe('done\n')
   })
 
   it('refuses what would ask, says what it was, and ends with 4', async () => {

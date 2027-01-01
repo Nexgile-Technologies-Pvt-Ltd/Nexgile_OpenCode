@@ -14,6 +14,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, SpreadsheetQuery, Timestamp } from './common.ts'
+import { TimeZone } from './workspaces.ts'
 
 /** `permissive`: name the authors, then use it (MIT, BSD, Apache). `weak`: changes of it stay open (LGPL, MPL, EPL). `strong`: what is built with it becomes open too (GPL, AGPL). */
 export const LICENCE_KINDS = ['permissive', 'weak', 'strong', 'unknown'] as const
@@ -152,7 +153,7 @@ const listShape = {
 }
 export const PublicCodeChecksQuery = z.strictObject({ ...listShape, limit: z.coerce.number().int().min(1).max(L.perPage).default(30), cursor: z.string().min(1).max(512).optional() })
 export const PublicCodeChecksPage = z.strictObject({ items: z.array(PublicCodeCheck).max(L.perPage), nextCursor: z.string().min(1).max(512).nullable() })
-export const PublicCodeFileQuery = z.strictObject({ ...listShape, separator: SpreadsheetQuery.shape.separator })
+export const PublicCodeFileQuery = z.strictObject({ ...listShape, separator: SpreadsheetQuery.shape.separator, timeZone: TimeZone.optional() })
 
 const OrgParams = z.strictObject({ orgId: Id })
 const PATH = '/api/v1/orgs/:orgId/public-code'

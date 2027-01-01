@@ -24,7 +24,7 @@ import { currentMap, holdMap } from '../ontology/catch-up.ts'
 import { mapOf, putDrafts } from '../ontology/drafts.ts'
 import type { MapActor } from '../ontology/service.ts'
 import { readEntries, stateOf, type MapRow } from '../ontology/store.ts'
-import { entriesNamedIn, mayDecide, ownerPersonOf, problemsOf } from '../ontology/view.ts'
+import { earliestToday, entriesNamedIn, mayDecide, ownerPersonOf, problemsOf } from '../ontology/view.ts'
 import { holdProject, openProject, type StudioEnv } from '../projects/service.ts'
 import { person, type ProjectRow } from '../projects/store.ts'
 import { namesOf } from '../releases/store.ts'
@@ -226,7 +226,8 @@ async function exampleFor(env: AnswerEnv, tx: OrgTx, actor: MapActor, projectId:
   const name = (await namesOf(tx, [actor.userId])).get(actor.userId)?.trim() || 'A person'
   const content: EntryContent = {
     id, title, question, query, source: { kind: 'person', ref: name.slice(0, PACKAGE_LIMITS.title), place, quote: 'This answer was right.' },
-    valid: { from: new Date(env.now()).toISOString().slice(0, 10), until: null }, ...(typeof owner === 'string' && { owner }),
+    // today by every clock: in the evening in America it is the next day in UTC already, and the example would count for nobody until midnight
+    valid: { from: earliestToday(env.now()), until: null }, ...(typeof owner === 'string' && { owner }),
   }
   await putDrafts(env, tx, actor, projectId, { from: 'right-answer', finds: [{ kind: 'example', content }] })
   return { id, isNew: true }

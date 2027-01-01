@@ -17,6 +17,19 @@ describe('the style sheets of the web app', () => {
     expect(sheets).toContain('pages/auth-card.css')
   })
 
+  // `max-@lg:` is no class of Tailwind: it writes nothing for it and says nothing, and the table of a set of rules stayed in three columns on a phone (2027-01-01)
+  it('ask for a narrow place as `@max-lg:`, never as `max-@lg:`', async () => {
+    const apps = join(SRC, '..', '..')
+    const wrong: string[] = []
+    for (const app of ['web', 'agent-console']) {
+      for (const file of new Bun.Glob(`${app}/src/**/*.{ts,tsx,css}`).scanSync(apps)) {
+        if (file.includes('__tests__')) continue
+        for (const [name] of (await Bun.file(join(apps, file)).text()).matchAll(/(?<![\w-])(?:max|min)-@[\w[]+/g)) wrong.push(`${file}: ${name}`)
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
   for (const sheet of sheets) {
     it(`can be read by the build: ${sheet}`, async () => {
       const css = await Bun.file(join(SRC, sheet)).text()

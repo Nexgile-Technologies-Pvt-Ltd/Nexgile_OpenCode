@@ -11,7 +11,7 @@ import { mayMerge, mergeIntoBase, notAllowed, unverifiedFor } from './git-data.t
 import { nodeId, pullCounts, type Bases } from './rest.ts'
 import { isOutdated, lineNow, reactTo, threadsOf } from './reviews.ts'
 import { git } from './repos.ts'
-import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
+import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull, type PullReview, type ReviewComment } from './state.ts'
 
 export const SCHEMA_FILE = join(import.meta.dir, 'schema.graphql')
 
@@ -23,8 +23,8 @@ export function fakeGitHubSchema(): GraphQLSchema {
 
 type Args = Record<string, unknown>
 
-/** A Relay connection over `items` with first/last/after/before (cursors are positions). */
-function connection<T>(items: T[], args: Args, extra: Record<string, unknown> = {}) {
+/** A Relay connection over `items` with first/last/after/before (cursors are positions). `made`: how an item becomes a node, for the ones of this page alone. */
+function connection<T>(items: T[], args: Args, extra: Record<string, unknown> = {}, made: (item: T) => unknown = (item) => item) {
   let start = 0
   let end = items.length
   const pos = (cursor: unknown) => Number(Buffer.from(String(cursor), 'base64').toString('utf8').replace('cursor:', ''))
@@ -32,7 +32,7 @@ function connection<T>(items: T[], args: Args, extra: Record<string, unknown> = 
   if (args.before != null) end = Math.min(end, pos(args.before))
   if (typeof args.first === 'number') end = Math.min(end, start + args.first)
   if (typeof args.last === 'number') start = Math.max(start, end - args.last)
-  const slice = items.slice(start, end)
+  const slice = items.slice(start, end).map(made)
   const cursor = (i: number) => Buffer.from(`cursor:${i}`).toString('base64')
   return {
     nodes: slice,
@@ -160,7 +160,8 @@ export async function handleGraphql(
         const key = order?.field === 'UPDATED_AT' ? (p: Pull) => p.updatedAt : (p: Pull) => p.createdAt
         list = [...list].sort((x, y) => (key(x) === key(y) ? x.number - y.number : key(x) < key(y) ? -1 : 1))
         if (!order || order.direction !== 'ASC') list.reverse()
-        return connection(list.map(prNode), args)
+        // each one starts several git processes
+        return connection(list, args, {}, prNode)
       },
     }
   }
@@ -178,13 +179,22 @@ export async function handleGraphql(
   }
 
   const association = (login: string) => (login.toLowerCase() === state.botLogin.toLowerCase() ? 'NONE' : state.user(login) ? 'MEMBER' : 'NONE')
+  /** https://docs.github.com/en/graphql/reference/objects#pullrequestreview: whether whoever wrote it may push. An App is none of the people who may. */
+  const canPush = (p: Pull, login: string): boolean => { const user = state.user(login); return user !== undefined && state.canWrite({ kind: 'user', user }, p.repo) }
+  const reviewNode = (p: Pull, r: PullReview) => ({
+    __typename: 'PullRequestReview', id: `PRR_fake${r.id}`, databaseId: r.id, author: actorNode(r.author), authorAssociation: association(r.author), authorCanPushToRepository: canPush(p, r.author),
+    body: r.body, state: r.state, submittedAt: r.submittedAt, createdAt: r.submittedAt, includesCreatedEdit: false,
+    url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${r.id}`, reactionGroups: [],
+  })
+  /** The review that a comment was written in. One that was made by hand here (`_dev/pulls`) has none of its own, and at GitHub each has one. */
+  const reviewOf = (p: Pull, c: ReviewComment) => reviewNode(p, p.reviews.find(({ id }) => id === c.reviewId) ?? { id: c.reviewId ?? c.id, author: c.author, state: 'COMMENTED', body: '', submittedAt: c.createdAt })
   const threadNode = (p: Pull, { root, comments }: ReturnType<typeof threadsOf>[number]) => {
     const outdated = isOutdated(state, p, root, b)
     const line = lineNow(state, p, root, b)
     return {
       id: `PRRT_fake${root.id}`, isResolved: root.resolved, resolvedBy: root.resolved && root.resolvedBy ? actorNode(root.resolvedBy) : null, isOutdated: outdated,
       path: root.path, line, originalLine: root.subject === 'file' ? null : root.line, startLine: line === null ? null : (root.startLine ?? null), diffSide: root.side ?? 'RIGHT', subjectType: root.subject === 'file' ? 'FILE' : 'LINE',
-      comments: (args: Args) => connection(comments.map(c => ({ id: `PRRC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, path: c.path, line, createdAt: c.createdAt, url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}` })), args),
+      comments: (args: Args) => connection(comments.map(c => ({ id: `PRRC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, path: c.path, line, createdAt: c.createdAt, url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`, pullRequestReview: () => reviewOf(p, c) })), args),
     }
   }
 
@@ -195,11 +205,7 @@ export async function handleGraphql(
     const mergeable = state.mergeable(p)
     const headCommit = headSha ? commitNode(p.repo, headSha) : null
     const rollup = headCommit?.statusCheckRollup as { state?: string } | null | undefined
-    const reviews = p.reviews.map(r => ({
-      __typename: 'PullRequestReview', id: `PRR_fake${r.id}`, databaseId: r.id, author: actorNode(r.author), authorAssociation: association(r.author),
-      body: r.body, state: r.state, submittedAt: r.submittedAt, createdAt: r.submittedAt, includesCreatedEdit: false,
-      url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${r.id}`, commit: headCommit, reactionGroups: [],
-    }))
+    const reviews = p.reviews.map(r => ({ ...reviewNode(p, r), commit: headCommit }))
     const latestByAuthor = (onlyOpinionated: boolean) => [...reviews.reduce((m, r) => (onlyOpinionated && r.state === 'COMMENTED' ? m : m.set((r.author as { login: string }).login, r)), new Map<string, (typeof reviews)[number]>()).values()]
     const threads = threadsOf(p).map(t => threadNode(p, t))
     return {
@@ -218,7 +224,7 @@ export async function handleGraphql(
       mergeCommit: p.mergeCommitSha ? commitNode(p.repo, p.mergeCommitSha) : null, potentialMergeCommit: null,
       commits: (args: Args) => {
         if (!state.canReadCommits(actor, p.repo)) throw new FakeGitHubError(403, 'Resource not accessible by integration')
-        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args, { totalCount: pullCounts(state, p, b).commits })
+        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args, { totalCount: () => pullCounts(state, p, b).commits })
       },
       comments: (args: Args) => connection(p.comments.map(c => ({
         id: `IC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, createdAt: c.createdAt,

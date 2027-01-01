@@ -57,7 +57,7 @@ export async function askForComparison(tx: OrgTx, db: Db, importId: string, at: 
       orgId: tx.orgId,
       payload: { orgId: tx.orgId, importId },
       dedupeKey: opts.soon ? `${COMPARE_JOB}:${importId}:p:${minute}` : `${COMPARE_JOB}:${importId}:${at.getTime()}`,
-      ...(opts.soon ? { runAt: new Date((minute + 1) * WAIT_MS) } : {}),
+      ...(opts.soon ? { runAt: new Date((minute + 1) * WAIT_MS), seesThis: true } : {}),
       maxAttempts: COMPARE_ATTEMPTS,
     },
     tx,

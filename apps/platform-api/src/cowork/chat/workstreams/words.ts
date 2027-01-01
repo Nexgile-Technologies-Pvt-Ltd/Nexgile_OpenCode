@@ -190,6 +190,6 @@ export const HOME_WORDS = {
 /** Words that mean the workstream itself, in a channel in which one lives. */
 export type HomeCommand = 'status' | 'pause' | 'resume' | 'new' | 'other'
 const COMMANDS: ReadonlyMap<string, HomeCommand> = new Map([['status', 'status'], ['pause', 'pause'], ['go on', 'resume'], ['resume', 'resume'], ['continue', 'resume'], ['new', 'new'], ['stop', 'other'], ['cancel', 'other'], ['repo', 'other'], ['repository', 'other']])
-export const homeCommandIn = (text: string): HomeCommand | null => COMMANDS.get(text.trim().replace(/^\//, '').replace(/[.!?]+$/, '').replace(/\s+/g, ' ').toLowerCase()) ?? null
+export const homeCommandIn = (text: string): HomeCommand | null => COMMANDS.get(text.trim().replace(/^\//, '').replace(/(?<![.!?])[.!?]+$/, '').replace(/\s+/g, ' ').toLowerCase()) ?? null
 
 

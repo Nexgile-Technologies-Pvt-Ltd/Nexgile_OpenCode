@@ -16,7 +16,7 @@ import { Access } from './access.ts'
 import { addTrigger, checkTaskTrigger, removeTrigger, shownTriggers, updateTrigger } from './change.ts'
 import { taskTriggersEnvOf } from './env.ts'
 import { roomChoices, roomsFor, roomToTry, tryRoom } from './chat-rooms.ts'
-import { choicesFor, like, offersFor } from './offer.ts'
+import { choicesFor, offersFor } from './offer.ts'
 import { triggersOfTask } from './store.ts'
 import { tryTrigger } from './try.ts'
 
@@ -67,7 +67,7 @@ export function taskTriggerHandlers(deps: AppDeps): Handlers<typeof TASK_TRIGGER
       audit: null,
       async handle(ctx, { params, query: { of, ...query } }) {
         if (of !== 'chat_rooms' && of !== 'chat_rooms_marks') return ofOwn(ctx, params, 'cowork.task_trigger_choices', (tx, access) => choicesFor(tx, access, { ...query, of }))
-        const rooms = await ofOwn(ctx, params, 'cowork.task_trigger_choices', (tx, access) => roomsFor(tx, env, access, { pattern: like(query.q), marks: of === 'chat_rooms_marks' }))
+        const rooms = await ofOwn(ctx, params, 'cowork.task_trigger_choices', (tx, access) => roomsFor(tx, env, access, { q: query.q, marks: of === 'chat_rooms_marks' }))
         return roomChoices(env, params.orgId, rooms)
       },
     },

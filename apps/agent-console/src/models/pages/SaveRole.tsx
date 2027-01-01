@@ -89,7 +89,8 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
             return isThere || isWaiting
           }}
           said={() => t(done.current?.state === 'waits' ? 'changes.said.waits' : 'models.saved')}
-          onDone={() => void known.refresh().then(onSaved)}
+          onDone={onSaved}
+          stays
           goesAway
         >
           {isOther && (

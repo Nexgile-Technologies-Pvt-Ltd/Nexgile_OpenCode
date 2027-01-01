@@ -110,36 +110,36 @@
     & > .map-sign-reach { fill: transparent; }
     & > .map-sign-ring { fill: var(--map-ground); stroke: var(--map-edge); stroke-width: 1.25; }
     & > svg { color: var(--map-soft); }
-    &:is(:hover, :focus-visible) > .map-sign-ring { fill: var(--map-quiet); stroke: var(--accent-solid); }
+    &:is(:hover, :focus-visible) > .map-sign-ring { fill: var(--map-quiet); stroke: var(--focus-ring); }
     &:focus-visible > .map-sign-ring { stroke-width: 3; }
   }
   & .map-box[data-state=hidden] { cursor: inherit; }
-  & .map-box:not([data-state=hidden]):hover .map-outline { stroke: var(--accent-solid); }
+  & .map-box:not([data-state=hidden]):hover .map-outline { stroke: var(--focus-ring); }
   /* the ring of the focus, drawn as the edge: an outline of a `g` is a rectangle, and not every browser draws it */
-  & .map-box[aria-current] .map-outline { stroke: var(--accent-solid); stroke-width: 2.5; }
-  & .map-box:focus-visible .map-outline { stroke: var(--accent-solid); stroke-width: 3.5; }
+  & .map-box[aria-current] .map-outline { stroke: var(--focus-ring); stroke-width: 3.5; }
+  & .map-box:focus-visible .map-outline { stroke: var(--focus-ring); stroke-width: 5; }
   & .map-feature {
     cursor: pointer;
     outline: none;
 
-    &:hover .map-feature-ground { stroke: var(--accent-solid); }
-    &[aria-pressed=true] .map-feature-ground { stroke: var(--accent-solid); stroke-width: 2; }
-    &:focus-visible .map-feature-ground { stroke: var(--accent-solid); stroke-width: 3; }
+    &:hover .map-feature-ground { stroke: var(--focus-ring); }
+    &[aria-pressed=true] .map-feature-ground { stroke: var(--focus-ring); stroke-width: 2; }
+    &:focus-visible .map-feature-ground { stroke: var(--focus-ring); stroke-width: 3; }
   }
   /* Somebody looks at one feature: the parts that it does not touch step back */
   & [data-strong=false] { opacity: .28; }
   & .map-feature[data-strong=false] { opacity: .5; &:is(:hover, :focus-visible) { opacity: 1; } }
-  & .map-box[data-strong=true] .map-outline { stroke: var(--accent-solid); stroke-width: 2.5; }
+  & .map-box[data-strong=true] .map-outline { stroke: var(--focus-ring); stroke-width: 2.5; }
   & .map-arrow[data-strong=true] {
-    & > .map-arrow-line { stroke: var(--accent-solid); stroke-width: 2; }
-    & > .map-arrow-head { fill: var(--accent-solid); }
+    & > .map-arrow-line { stroke: var(--focus-ring); stroke-width: 2; }
+    & > .map-arrow-head { fill: var(--focus-ring); }
     & > .map-word { fill: var(--map-text); }
   }
   & .map-step { pointer-events: none; & > rect { fill: var(--accent-solid); } & > text { fill: var(--on-accent); } }
-  & .map-box[data-map-drop] .map-outline { fill: var(--map-feature-ground); stroke: var(--accent-solid); stroke-width: 3.5; }
+  & .map-box[data-map-drop] .map-outline { fill: var(--map-feature-ground); stroke: var(--focus-ring); stroke-width: 3.5; }
   & .map-arrow[data-near] {
-    & > .map-arrow-line { stroke: var(--accent-solid); stroke-width: 2; }
-    & > .map-arrow-head { fill: var(--accent-solid); }
+    & > .map-arrow-line { stroke: var(--focus-ring); stroke-width: 2; }
+    & > .map-arrow-head { fill: var(--focus-ring); }
     & > .map-word { fill: var(--map-text); }
   }
   @media (forced-colors: active) {
@@ -188,12 +188,12 @@
     justify-content: center;
     gap: .375rem;
     padding-inline: .5rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
 
     & > svg { width: 1rem; height: 1rem; color: var(--text-secondary); }
     &:hover:not(:disabled) { background: var(--fill-hover); }
     &:disabled { opacity: .5; }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { min-width: 2.75rem; height: 2.75rem; }
   }
   & > button + button { border-inline-start: 1px solid var(--border); }
@@ -228,7 +228,7 @@
   gap: .125rem 1rem;
 
   & dt, & dd { display: inline; }
-  & dt { margin-inline-end: .375rem; color: var(--foreground); font-weight: 500; }
+  & dt { margin-inline-end: .375rem; color: var(--foreground); font-weight: var(--font-weight-medium, 500); }
 }
 .map-swatch {
   display: inline-block;
@@ -291,7 +291,7 @@
 
     & > svg { width: 1rem; height: 1rem; }
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
     @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
   }
 }
@@ -305,7 +305,7 @@
   flex-direction: column;
   gap: .375rem;
   padding: .625rem .875rem .75rem;
-  border: 1px solid var(--accent-solid);
+  border: 1px solid var(--focus-ring);
   border-radius: .625rem;
   background: var(--background);
   font-size: var(--fs-label-sm);
@@ -333,7 +333,7 @@
     overflow-wrap: anywhere;
 
     & > .map-row-state { font-size: var(--fs-label-sm); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; border-radius: .25rem; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: .25rem; }
   }
 }
 .map-card-close {
@@ -350,7 +350,7 @@
 
   & > svg { width: 1rem; height: 1rem; }
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
   @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
 }
 .map-card-line {
@@ -370,7 +370,7 @@
   overscroll-behavior: contain;
   border-radius: .25rem;
 
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   & > h3 { font-weight: 600; }
   & > ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: .125rem 1rem; }
   & li { display: flex; min-width: 0; gap: .5rem; padding-block: .125rem; & > span:last-child { min-width: 0; overflow-wrap: anywhere; } }
@@ -403,15 +403,15 @@
   background: color-mix(in srgb, var(--accent-raw) 11%, var(--background));
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
 
   & > bdi { min-width: 0; overflow-wrap: anywhere; }
   &[data-open] { background: color-mix(in srgb, var(--info-raw) 13%, var(--background)); color: var(--info-text); &::before { width: .3125rem; height: .3125rem; flex: none; border-radius: 50%; background: currentColor; content: ''; } }
   &[data-more] { border-color: var(--border-control); background: var(--background); color: var(--text-secondary); }
-  &:hover { border-color: var(--accent-solid); }
-  &[aria-pressed=true] { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  &:hover { border-color: var(--focus-ring); }
+  &[aria-pressed=true] { border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   @media (pointer: coarse) { min-height: 2.75rem; padding-inline: .75rem; }
   @media (forced-colors: active) { border-color: CanvasText; &[data-open]::before { background: CanvasText; } &[aria-pressed=true] { outline: 2px solid Highlight; } }
 }
@@ -419,7 +419,7 @@
 .map-row-features { padding-block-start: .375rem; padding-inline-start: 2.375rem; }
 /* The rows that a feature does not touch step back; their words can still be read */
 .map-list li[data-strong=false] > .map-row { border-color: var(--border); border-width: 1px; background: transparent; & > * { opacity: .75; } }
-.map-list li[data-strong=true] > .map-row { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }
+.map-list li[data-strong=true] > .map-row { border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring); }
 
 /* Those that stand nowhere yet, under the map */
 .map-tray {
@@ -430,7 +430,7 @@
   gap: .375rem .75rem;
   font-size: var(--fs-label-sm);
 
-  & > p { flex: none; max-width: 100%; font-weight: 500; }
+  & > p { flex: none; max-width: 100%; font-weight: var(--font-weight-medium, 500); }
   & > ul { flex: 1 1 18rem; }
   /* all of 500 are scrolled through, and the map keeps its room */
   & > ul[data-all] { max-height: 9rem; overflow-y: auto; overscroll-behavior: contain; padding: .125rem; }
@@ -446,13 +446,13 @@
   max-width: 16rem;
   overflow: hidden;
   padding: .1875rem .5rem;
-  border: 1px solid var(--accent-solid);
+  border: 1px solid var(--focus-ring);
   border-radius: .375rem;
   background: var(--background);
   box-shadow: var(--elev-2);
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   pointer-events: none;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -498,7 +498,7 @@
 
     &[data-inside] { margin-inline-start: 1.625rem; }
     &:hover { background: var(--fill-hover); }
-    &:has(:focus-visible) { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:has(:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     & > input { width: 1rem; height: 1rem; flex: none; margin-block-start: .125rem; accent-color: var(--accent-solid); outline: none; }
     @media (pointer: coarse) { min-height: 2.75rem; align-items: center; & > input { width: 1.25rem; height: 1.25rem; margin: 0; } }
   }
@@ -519,7 +519,7 @@
   & dl > div { min-width: 0; }
   & dt { font-weight: 600; overflow-wrap: anywhere; }
   & li { padding-block: .0625rem; overflow-wrap: anywhere; }
-  & a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; border-radius: .125rem; }
+  & a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: .125rem; }
   @media (pointer: coarse) { & li { min-height: 2.75rem; padding-block: .75rem; } }
 }
 
@@ -570,11 +570,11 @@
     border-radius: .5rem;
     background: var(--surface-raised);
     font-size: var(--fs-label-sm);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
 
     &:hover { background: var(--fill-hover); }
     &[aria-pressed=true] { border-color: transparent; background: var(--accent-tint); color: var(--accent-text); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
     @media (pointer: coarse) { height: 2.75rem; }
     @media (forced-colors: active) { &[aria-pressed=true] { outline: 2px solid Highlight; } }
   }
@@ -595,7 +595,7 @@
   & > h1 { min-width: 0; overflow: hidden; font-size: var(--fs-label); font-weight: 600; text-overflow: ellipsis; outline: none; }
   & > .map-slash { flex: none; color: var(--text-secondary); }
   /* its beginning says the most: what has no room is in its title */
-  & > .map-made { min-width: 0; flex: 0 1000 auto; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; &:hover { text-decoration: underline; text-underline-offset: 2px; } &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; } }
+  & > .map-made { min-width: 0; flex: 0 1000 auto; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; &:hover { text-decoration: underline; text-underline-offset: 2px; } &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; } }
   &[data-narrow] {
     padding-inline: .5rem .1875rem;
 
@@ -613,7 +613,7 @@
   text-underline-offset: 2px;
 
   &:hover { text-decoration: underline; }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; border-radius: .25rem; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: .25rem; }
   @media (pointer: coarse) { line-height: 2.75rem; }
 
   [data-narrow] > & { display: inline-flex; min-width: 1.75rem; height: 1.75rem; flex: none; align-items: center; justify-content: center; }
@@ -640,12 +640,12 @@
     border: 1px solid var(--border);
     border-radius: .5rem;
     background: var(--surface-raised);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
 
     & > svg { width: 1rem; height: 1rem; }
     &:hover { background: var(--fill-hover); }
     &[aria-pressed=true] { border-color: transparent; background: var(--accent-tint); color: var(--accent-text); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
     @media (pointer: coarse) { min-width: 2.75rem; height: 2.75rem; padding-inline: .5rem; }
     @media (forced-colors: active) { &[aria-pressed=true] { outline: 2px solid Highlight; } }
   }
@@ -666,12 +666,12 @@
   border: 1px solid var(--border);
   border-radius: .5rem;
   background: var(--surface-raised);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   & > svg { width: 1rem; height: 1rem; flex: none; }
   &:hover, &[data-state=open] { background: var(--fill-hover); }
   &[aria-disabled=true] { cursor: default; opacity: .6; }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   @media (pointer: coarse) { min-width: 2.75rem; height: 2.75rem; }
 }
 
@@ -724,7 +724,7 @@
   & > span:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere; }
   &:is(a):hover { background: var(--fill-hover); }
   &[aria-current] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; & > svg { color: inherit; } }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   @media (pointer: coarse) { min-height: 2.75rem; }
   @media (forced-colors: active) { &[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; } }
 }
@@ -737,10 +737,10 @@
   border-radius: .5rem;
   color: var(--accent-text);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 
@@ -776,8 +776,8 @@
   &:is([data-state=work], [data-state=changed]) { border-width: 2px; border-color: var(--text-secondary); }
   &:is([data-state=not_checked], [data-state=unknown], [data-state=not_written]) { border-style: dotted; border-color: var(--border-control); }
   &:hover { background: var(--fill-hover); }
-  &[aria-current=true] { border-color: var(--accent-solid); background: var(--accent-tint); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  &[aria-current=true] { border-color: var(--focus-ring); background: var(--accent-tint); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 }
 .map-row-icon, .map-row-sign { width: 1rem; height: 1rem; flex: none; margin-block-start: .125rem; color: var(--text-secondary); }
 .map-row-words { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow-wrap: anywhere; }
@@ -785,11 +785,11 @@
 .map-row-called { color: var(--text-secondary); font-size: .92em; text-align: start; }
 .map-row-facts { display: flex; flex-wrap: wrap; column-gap: .75rem; color: var(--text-secondary); }
 /* the sign of what must not be touched (MAP-5) */
-.map-row-mark { display: inline-flex; align-items: center; gap: .25rem; color: var(--foreground); font-weight: 500; & > svg { width: .875rem; height: .875rem; flex: none; color: var(--destructive-text); } }
+.map-row-mark { display: inline-flex; align-items: center; gap: .25rem; color: var(--foreground); font-weight: var(--font-weight-medium, 500); & > svg { width: .875rem; height: .875rem; flex: none; color: var(--destructive-text); } }
 .map-row-arrows { color: var(--text-secondary); }
 .map-row-state {
   color: var(--foreground);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   &:is([data-state=matches], [data-state=proved]) { color: var(--success-text); }
   &:is([data-state=differs], [data-state=decided], [data-state=failed], [data-state=waits]) { color: var(--info-text); }
@@ -803,7 +803,7 @@
 
   & a, & button { display: inline-flex; min-height: 1.75rem; align-items: center; gap: .5rem; color: var(--accent-text); text-align: start; overflow-wrap: anywhere; @media (pointer: coarse) { min-height: 2.75rem; } }
   & :is(a, button):hover { text-decoration: underline; text-underline-offset: 2px; }
-  & button:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; border-radius: .25rem; }
+  & button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: .25rem; }
   & svg { width: .875rem; height: .875rem; flex: none; }
 }
 
@@ -973,7 +973,7 @@
   & ul { display: flex; flex-direction: column; gap: .375rem; }
   & li { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
   & a { align-self: start; text-decoration: underline; text-underline-offset: 2px; }
-  & a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  & a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 }
 .map-facts-fact { color: var(--text-secondary); }
 
@@ -1010,7 +1010,7 @@
     & b + span { color: var(--text-secondary); }
     &:hover { border-color: var(--border-control); background: var(--fill-hover); }
     &[aria-disabled=true] { cursor: default; opacity: .6; }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   }
 }
 .map-empty-waiting {
@@ -1022,7 +1022,7 @@
   & > ul { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
   & a { display: inline-flex; min-height: 2.25rem; align-items: center; padding-inline: .5rem; border-radius: .375rem; color: var(--accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
   & a:hover { background: var(--fill-hover); }
-  & a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  & a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 }
 .map-empty-sign { width: 2.5rem; height: 2.5rem; padding: .5rem; border-radius: .625rem; background: var(--accent-tint); color: var(--accent-text); }
 

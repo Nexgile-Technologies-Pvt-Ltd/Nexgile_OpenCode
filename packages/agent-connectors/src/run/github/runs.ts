@@ -5,6 +5,7 @@
  * no agent writes the file of one (`guard.ts`). There is no action that lets a run through that waits for a person: that is an approval, and it stays
  * with people.
  */
+import { endOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { filled, inAnswer, isText, textOrNull } from '../common.ts'
@@ -91,7 +92,7 @@ function lastLines(text: string): string {
   let from = lines.length
   while (from > 0 && signs + lines[from - 1]!.length + 1 <= MOST_SIGNS) signs += lines[--from]!.length + 1
   // one line that is longer than all of it
-  return from === lines.length ? lines.at(-1)!.slice(-MOST_SIGNS) : lines.slice(from).join('\n')
+  return from === lines.length ? endOf(lines.at(-1)!, MOST_SIGNS) : lines.slice(from).join('\n')
 }
 async function logOf({ ask, note }: Pick<FunctionParts, 'ask' | 'note'>, repo: Repo, job: JsonObject): Promise<JsonObject | null> {
   const answer = await ask({ method: 'GET', path: `${ACTIONS}/jobs/{job}/logs` }, { ...repo, job: inAnswer(textOrNull(job.id), 'the number of the job') }, { takes: [302, 404, 410] })

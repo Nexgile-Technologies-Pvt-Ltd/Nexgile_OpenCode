@@ -16,7 +16,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
+import { CARD, FIELD, FOCUS, GUIDE_LINK, LABEL, LINK } from '../looks'
 import { PullRequestGuide } from '../PullRequestGuide'
 import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
@@ -117,12 +117,13 @@ function Nothing({ asked, about }: { asked: Asked; about: ListAbout }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const forThem = useNoneWords(org.orgId)
+  const mayConnect = memberAllows(org, 'git.installation.manage')
   if (about.look.repositories === 0 && about.hidden === null) {
     return (
       <div className="flex flex-col items-start gap-3 border-t border-border px-5 py-8" data-no-repository="">
         <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.pullRequests.none.title')}</h2>
-        <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.pullRequests.none.about')}</p>
-        {!forThem && memberAllows(org, 'git.installation.manage') && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={LINK}>{t('web.pullRequests.none.connect')}</ShellLink>}
+        <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? (mayConnect ? 'web.pullRequests.none.about' : 'web.pullRequests.none.ask'))}</p>
+        {!forThem && mayConnect && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={GUIDE_LINK}>{t('web.pullRequests.none.connect')}</ShellLink>}
       </div>
     )
   }

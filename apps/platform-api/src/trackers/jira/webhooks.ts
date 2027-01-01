@@ -10,7 +10,7 @@
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { TrackerError } from '../errors.ts'
-import { NotAllowed, type TrackerWebhooks } from '../webhooks.ts'
+import { madeOrThere, NotAllowed, type TrackerWebhooks } from '../webhooks.ts'
 import { isObject } from './fields.ts'
 
 /** The changes that Jira tells. */
@@ -35,25 +35,35 @@ async function ask(session: ConnectionSession, path: string, init: { method: 'GE
   }
 }
 
+/** A webhook has its number in its own address only. */
+const idOf = (hook: unknown): string | null => (isObject(hook) && typeof hook.self === 'string' ? (/\/(\d{1,18})\/?$/.exec(hook.self)?.[1] ?? null) : null)
+
+async function find(session: ConnectionSession, url: string): Promise<string | null> {
+  const { answer } = await ask(session, '', { method: 'GET' })
+  return Array.isArray(answer) ? idOf(answer.find((hook) => isObject(hook) && hook.url === url)) : null
+}
+
+async function make(session: ConnectionSession, hook: Parameters<TrackerWebhooks['make']>[1]): Promise<string> {
+  const { status, answer } = await ask(session, '', {
+    method: 'POST',
+    body: {
+      name: 'Nexgile',
+      description: 'Tells Nexgile when a ticket changes. Made and looked after by Nexgile.',
+      url: hook.url,
+      events: JIRA_EVENTS,
+      filters: { 'issue-related-events-section': `project = ${hook.project}` },
+      excludeBody: false,
+      secret: hook.secret,
+    },
+  })
+  if (status === 404) throw new NotAllowed()
+  const id = idOf(answer)
+  if (status !== 201 || !id) throw new TrackerError('not_understood')
+  return id
+}
+
 export const jiraWebhooks: TrackerWebhooks = {
-  async make(session, hook) {
-    const { status, answer } = await ask(session, '', {
-      method: 'POST',
-      body: {
-        name: 'Nexgile',
-        description: 'Tells Nexgile when a ticket changes. Made and looked after by Nexgile.',
-        url: hook.url,
-        events: JIRA_EVENTS,
-        filters: { 'issue-related-events-section': `project = ${hook.project}` },
-        excludeBody: false,
-        secret: hook.secret,
-      },
-    })
-    if (status === 404) throw new NotAllowed()
-    const id = isObject(answer) && typeof answer.self === 'string' ? /\/(\d{1,18})\/?$/.exec(answer.self)?.[1] : undefined
-    if (status !== 201 || !id) throw new TrackerError('not_understood')
-    return id
-  },
+  make: (session, hook) => madeOrThere(() => make(session, hook), () => find(session, hook.url)),
 
   async look(session, id, url) {
     const { status, answer } = await ask(session, `/${encodeURIComponent(id)}`, { method: 'GET' })

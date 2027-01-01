@@ -1,5 +1,5 @@
 /** The list of the step Rules for what agents may be asked (DAT-4): the tables and the numbers with one meaning, found by their names, other words and columns. */
-import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Database, Search, TriangleAlert } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -13,6 +13,7 @@ import type { MapKey } from '../map-entry'
 import { FIELD, Problem } from '../parts'
 import { keyText, sameKey } from '../place'
 import { searchIn, type AskedSnapshot } from './asked-store'
+import { useKeptMost } from '../../kept-place'
 
 /** So many are drawn at first in each group, and with each press more. */
 const ROWS = 200
@@ -50,7 +51,7 @@ export function AskedList({ snapshot: { asked, error, reading }, open, hrefOf, o
       {error !== null && <div className="p-3 sm:p-4"><Problem error={error} onRetry={onRetry} reading={reading} /></div>}
       {asked === null && error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
       {found && (
-        <div className="flex min-w-0 flex-1 flex-col gap-5 px-3 py-4 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" aria-busy={reading} data-keeps-place="list" data-asked-list={count}>
+        <div className="flex min-w-0 flex-1 flex-col gap-5 px-3 py-4 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:basis-36 min-[50rem]:overflow-y-auto [@media(max-height:40rem)]:min-[50rem]:basis-64" aria-busy={reading} data-keeps-place="list" data-asked-list={count}>
           <p role="status" className={wanted.trim() === '' ? 'sr-only' : 'text-label-sm text-secondary'} data-asked-found="">{wanted.trim() !== '' && t('studio.map.questions.list.found', { count, number: formatNumber(count) })}</p>
           {isEmpty && <p className="rounded-lg border border-dashed border-border bg-sunken p-4 text-label-sm text-secondary" data-asked-empty="">{t('studio.map.questions.list.empty')}</p>}
           <Group title={t('studio.map.questions.list.tables')} name="tables" rows={found.tables}>
@@ -77,7 +78,7 @@ const named = (names: readonly string[]): string => (names.length <= COLUMNS_NAM
 function Group<T>({ title, name, rows, children }: { title: string; name: string; rows: readonly T[]; children(row: T): ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const [many, setMany] = useState(ROWS)
+  const [many, setMany] = useKeptMost(`asked.${name}`, ROWS)
   if (rows.length === 0) return null
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5" data-asked-group={name}>

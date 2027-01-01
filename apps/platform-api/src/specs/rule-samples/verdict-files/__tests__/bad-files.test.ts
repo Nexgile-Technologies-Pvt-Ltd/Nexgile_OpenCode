@@ -177,6 +177,29 @@ describe('treated by people', () => {
     expect(asked(back(saveExcel(o)).rows)).toEqual([[2, 1, 'contradicts', 'Right'], [3, 2, 'no_verdict', ''], [4, 3, 'no_verdict', '']])
   })
 
+  test('typed the German way into cells that are no longer texts: numbers, amounts, days, WAHR and 100%, as LibreOffice saves them', async () => {
+    const { rows } = back(await file('libreoffice-own-cells.xlsx'))
+    expect(asked(rows)).toEqual([])
+    expect(rows.map((r) => r.answer)).toEqual(['wrong', 'wrong', 'wrong', 'wrong', 'right', 'wrong', 'wrong', 'wrong', 'wrong', 'wrong', 'wrong', 'right'])
+    expect(rows.map((r) => r.right)).toEqual(['30', '2.50 €', '2027-01-15', '14.00 %', null, '1234567890123', '123', '14:30:00', '1234.56', '2027-02-01', '- 5 °C oder weniger', null])
+    expect(rows.map((r) => r.sure)).toEqual(rows.map(() => 'sure'))
+    expect(rows.map((r) => r.remark)).toEqual([...rows.slice(1).map(() => null), '2027-01-03'])
+  })
+
+  test('how sure somebody is, in words of their own, stands in the remark; nobody is asked and nothing is lost', () => {
+    const said: Said[] = [{ verdict: 'Wrong', sure: '80 %' }, { verdict: 'Right', sure: 'I asked Kim', remark: 'Since March.' }, { verdict: 'Right', sure: 'ziemlich' }, { sure: '80 %' }, { verdict: 'hmm', sure: '80 %' }]
+    const read = (o: Opened) => back(saveExcel(o)).rows
+    const o = fillIn(open(written()), (_, i) => said[i] ?? null)
+    const rows = read(o)
+    expect(rows.slice(0, 5).map((r) => [r.answer, r.sure, r.remark])).toEqual([['wrong', null, 'How sure: 80 %'], ['right', null, 'Since March.\nHow sure: I asked Kim'], ['right', 'fairly', null], [null, null, null], [null, null, 'How sure: 80 %']])
+    expect(asked(rows)).toEqual([[6, 5, 'unknown_word', 'hmm']])
+    // under the heading that the file has
+    expect(read(fillIn(open(written({ language: 'de' })), () => said[0]!))[0]!.remark).toBe('Wie sicher: 80 %')
+    // and a table without that column says nothing of it
+    const at = columnOf(o, 'sure')
+    expect(read({ ...o, head: o.head.toSpliced(at, 1), rows: o.rows.map((r) => r.toSpliced(at, 1)) })[1]!.remark).toBe('Since March.')
+  })
+
   test('one cell for several rows: what it says is said of each of them', () => {
     const o = open(written())
     const verdict = columnOf(o, 'verdict')

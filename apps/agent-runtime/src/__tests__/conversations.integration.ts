@@ -13,6 +13,7 @@ import { ALL_ON } from './all-parts.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 
@@ -112,6 +113,12 @@ describe('a conversation', () => {
     for (const one of sent) await mia.answer(one)
     const [here, there] = await Promise.all([mia, elsewhere].map(async (one) => (await one.ask('GET', `/conversations/${conversation}/messages`)).body.messages))
     expect(there).toEqual(here)
+    // three turns at a time, back from the newest and on from the oldest: each message once
+    const page = async (query: string) => (await mia.ask('GET', `/conversations/${conversation}/messages?limit=3${query}`)).body
+    const turned = { back: (await page('')).messages, on: (await page('&after=0')).messages }
+    for (let more = true; more; ) { const one = await page(`&before=${turned.back[0].turn}`); turned.back.unshift(...one.messages); more = one.hasEarlier }
+    for (let more = true; more; ) { const one = await page(`&after=${turned.on.at(-1).turn}`); turned.on.push(...one.messages); more = one.hasLater }
+    expect([turned.back, turned.on]).toEqual([here, here])
     expect(here.map(wordsOf)).toEqual(here.flatMap((one: any) => (one.role === 'person' ? [wordsOf(one), `You said: ${wordsOf(one)}`] : [])))
     // each answer has heard all that was said before it
     expect(world.heard.at(-1)!.asked).toHaveLength(5)
@@ -358,7 +365,7 @@ describe('the same rules as before', () => {
     expect(wordsOf(answer)).toBe(`I read: My account is ${sign.replaceAll(' ', '')}.`)
     expect(await allTables('0532 0130')).toEqual([])
     // somebody else who may read the text sees the sign
-    expect(JSON.stringify((await rita.ask('GET', `/all-conversations/${first.conversation}/messages`)).body)).not.toContain('0532')
+    expect(withoutIds((await rita.ask('GET', `/all-conversations/${first.conversation}/messages`)).body)).not.toContain('0532')
   })
 })
 

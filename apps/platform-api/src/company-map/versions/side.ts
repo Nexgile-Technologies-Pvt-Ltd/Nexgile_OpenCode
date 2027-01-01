@@ -5,12 +5,16 @@
  * than that of today: a number is made of other numbers, things, links and tables, and each of them can have changed.
  */
 import type { OrgTx } from '@nexgile/db'
+import { fieldsAt, withPersonalMarks } from '@nexgile/agent-ontology/checks'
+import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { checkQuestion, type Days, objectsOfNumber } from '@nexgile/agent-spec/asked'
-import { checkAcross } from '@nexgile/agent-spec/meanings'
+import { type AcrossNumber, checkAcross, type MapForNumbers, partsOf } from '@nexgile/agent-spec/meanings'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapNoValue, CompanyMapValueOf, DataAcrossReason } from '@nexgile/platform-client'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { digestOf } from '../../studio/ontology/store.ts'
 import { type AskedAcross, askAcross, placeFor } from '../across/ask.ts'
+import { partWithout } from '../across/asked.ts'
 import { ASKED_KINDS, type EntryToAsk, mapOf, mistakesIn, objectsOf, type OpenMap, restsOn } from '../across/map.ts'
 import { describeTable, type Reader } from '../across/source.ts'
 import type { Viewer } from '../access.ts'
@@ -34,11 +38,29 @@ async function entriesOfSide(tx: OrgTx, viewer: Viewer, id: string, of: CompanyM
   const counted: Side = at === undefined ? { version: null, entries: [] } : await countingEntries(tx, viewer, { now: null, at, kinds: ASKED_KINDS })
   if ('at' in of) return counted
   const entries = await withWritten(tx, viewer, { kind: 'number', id }, of.revision, counted.entries)
-  if (mapOf(viewer, { version: null, entries }).askable.overThings!.numbers.some((one) => one.id === id)) return { version: null, entries }
-  // the links of a map that somebody has just written wait as well, and no number names the links that it goes over
+  const isMade = (all: readonly EntryToAsk[]): boolean => mapOf(viewer, { version: null, entries: all }).askable.overThings!.numbers.some((one) => one.id === id)
+  if (isMade(entries)) return { version: null, entries }
+  // no number names the links that it goes over, or a table that it only passes on its way. In a map that somebody has just written those wait as well: first the links between what is there, and then whatever waits
+  const seen = (await seenEntries(tx, viewer)).filter((one) => ON_THE_WAY.has(one.kind) && mayCome(one))
+  const withLinks = await also(entries, seen.filter(({ kind }) => kind === 'link'))
+  if (isMade(withLinks)) return { version: null, entries: withLinks }
+  const withAll = await also(withLinks, seen)
+  return { version: null, entries: isMade(withAll) ? withAll : withLinks }
+}
+const ON_THE_WAY: ReadonlySet<string> = new Set(['object', 'thing', 'link'])
+/** With those of them that are not there yet and whose own names are all there, and with a link that somebody approved before its table. */
+async function also(entries: readonly EntryToAsk[], waiting: readonly SeenEntry[]): Promise<EntryToAsk[]> {
   const has = new Set(entries.map(nameOf))
-  const links = (await seenEntries(tx, viewer)).filter((one) => one.kind === 'link' && mayCome(one) && !has.has(nameOf(one)) && namesIn('link', one.content).every((key) => has.has(nameOf(key))))
-  return { version: null, entries: [...entries, ...(await Promise.all(links.map(asWritten)))] }
+  let left = waiting.filter((one) => !has.has(nameOf(one)))
+  const more: SeenEntry[] = []
+  for (let isNew = true; isNew;) {
+    const come = left.filter((one) => namesIn(one.kind, one.content).every((key) => has.has(nameOf(key))))
+    for (const one of come) has.add(nameOf(one))
+    more.push(...come)
+    left = left.filter((one) => !has.has(nameOf(one)))
+    isNew = come.length > 0
+  }
+  return [...entries.map((one) => (one.kind === 'link' && one.missing.length > 0 ? { ...one, missing: one.missing.filter((key) => !has.has(nameOf(key))) } : one)), ...(await Promise.all(more.map(asWritten)))]
 }
 
 /** A number that nobody has approved can be about something that nobody has approved either, but not about what somebody stopped. */
@@ -61,15 +83,14 @@ async function withWritten(tx: OrgTx, viewer: Viewer, number: CompanyMapKey, rev
     if (absent.length > 0) for (const one of await seenEntries(tx, viewer, absent)) if (mayCome(one)) all.set(nameOf(one), await asWritten(one))
     next = [...new Set(named.map(nameOf))]
   }
-  const isThere = (key: CompanyMapKey): boolean => all.has(nameOf(key)) || (isTable(key) && all.has(nameOf(otherOf(key))))
-  return [...all].map(([name, one]) => (reached.has(name) ? { ...one, missing: namesOf(one).filter((key) => !isThere(key)) } : one))
+  return [...all].map(([name, one]) => (reached.has(name) ? { ...one, missing: namesOf(one).filter((key) => !all.has(nameOf(key)) && !(isEither(one, key) && all.has(nameOf(otherOf(key))))) } : one))
 
-  /** A table in a formula is a thing or an object, and nobody looks for a text of the one that does not count where the other one does. */
-  function namesOf({ kind, content }: EntryToAsk): CompanyMapKey[] {
-    return namesIn(kind, content).filter((key) => !isTable(key) || all.has(nameOf(key)) || !all.has(nameOf(otherOf(key))) || content[key.kind] === key.id)
+  /** A table in a formula is a thing or an object, and nobody looks for a text of the one that does not count where the other one does. A thing and a link say which of the two they mean. */
+  function namesOf(one: EntryToAsk): CompanyMapKey[] {
+    return namesIn(one.kind, one.content).filter((key) => !isEither(one, key) || all.has(nameOf(key)) || !all.has(nameOf(otherOf(key))))
   }
 }
-const isTable = ({ kind }: CompanyMapKey): boolean => kind === 'object' || kind === 'thing'
+const isEither = (of: EntryToAsk, { kind, id }: CompanyMapKey): boolean => of.kind === 'number' && (kind === 'object' || kind === 'thing') && of.content[kind] !== id
 const otherOf = ({ kind, id }: CompanyMapKey): CompanyMapKey => ({ kind: kind === 'object' ? 'thing' : 'object', id })
 
 // ── its value ────────────────────────────────────────────────────────────────
@@ -89,6 +110,8 @@ export interface AcrossSide {
   connections: readonly string[]
   /** A source shows this person only some of the rows, so what comes out is theirs. */
   isOwnRows: boolean
+  /** It adds up, or chooses by, what says something about a person. Over a few people its value says something about them. */
+  isPersonal: () => boolean
   map: (tx: OrgTx, viewer: Viewer) => Promise<OpenMap>
 }
 
@@ -106,19 +129,29 @@ export async function sideOf(env: NumberEnv, tx: OrgTx, { reader, viewer }: { re
   const checked = checkQuestion(question(null), askable, { today: () => '2000-01-01', limit: 1 })
   if (!checked.ok) throw new NoNumber('not_complete', checked.problems.map(({ message }) => message).join(' '))
   const places: Array<{ id: string; isOwn: boolean }> = []
-  for (const { connection, place } of objectsOf(askable, checked.question)) {
+  const tables = new Map<string, TableDescription>()
+  for (const { id: object, connection, place } of objectsOf(askable, checked.question)) {
     const { name, row } = await placeFor(env, tx, connection, reader)
     if (row === null) throw new NoNumber('other', name)
     const table = await tableOf(tx, row, { table: place })
-    if (!table || !describeTable({ ...table, hidden: {} }, row.system)) throw new NoNumber('not_complete', NO_TABLE(row.name, place))
+    const described = table && describeTable({ ...table, hidden: {} }, row.system)
+    if (!described) throw new NoNumber('not_complete', NO_TABLE(row.name, place))
+    tables.set(object, described)
     places.push({ id: row.id, isOwn: !seesWhole(row.rowRules, table, reader) })
   }
   const rests = restsOn(map, checked.question, objectsOfNumber(number)).map(nameOf).sort()
   return {
     title: one.title, unit: one.unit, noDays: number.noDays, timeZone: entries.objects[number.parts[0]?.object ?? '']?.questions?.time_zone ?? 'UTC', question,
     says: JSON.stringify(rests.map((name) => { const { kind, id } = keyOfName(name); return [name, withoutWords(entries[PARTS[kind as keyof typeof PARTS]][id])] })), connections: [...new Set(places.map((place) => place.id))], isOwnRows: places.some(({ isOwn }) => isOwn),
+    isPersonal: () => saysOfPeople(number, entries, tables),
     map: async (at, now) => { const who = { ...now, isPerson: viewer.isPerson }; return mapOf(who, await entriesOfSide(at, who, id, of)) },
   }
+}
+
+function saysOfPeople({ parts }: AcrossNumber, { objects, links }: MapForNumbers, tables: ReadonlyMap<string, TableDescription>): boolean {
+  const marked = withPersonalMarks(new Map(Object.entries(objects) as [string, EntryContent][]), Object.values(links) as unknown as EntryContent[], (id) => tables.get(id) ?? null)
+  const personal = new Set([...marked].flatMap(([id, object]) => fieldsAt(object).flatMap(({ field, personal }) => (personal ? [`${id}.${field}`] : []))))
+  return parts.flatMap(({ calls, where }) => [...calls, ...(where ? [where] : [])]).some((expr) => [...partsOf(expr)].some((one) => one.kind === 'reference' && one.reference.root === 'row' && personal.has(one.reference.path.join('.'))))
 }
 
 const PARTS = { object: 'objects', link: 'links', number: 'numbers', thing: 'things' } as const
@@ -159,9 +192,9 @@ export async function askSide(env: NumberEnv, { orgId, userId }: Reader, { title
   throw no
 }
 
-const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'too_long', rights: 'closed' }
+const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'limit', rights: 'closed' }
 function whyNone({ question: { reason, message, parts } }: AskedAcross): { no: NoNumber; connectionId?: string } {
   const text = message ?? 'The sources were asked, and the answer was lost on the way. Ask once more.'
-  const part = reason === 'part' ? parts.find((one) => one.reason !== null) : undefined
+  const part = reason === 'part' ? partWithout(parts) : undefined
   return part ? { no: new NoNumber(whyNoValue(part.reason), text), connectionId: part.connectionId } : { no: new NoNumber((reason && WHY[reason]) ?? 'other', text) }
 }

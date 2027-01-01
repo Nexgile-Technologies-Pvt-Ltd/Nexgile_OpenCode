@@ -43,6 +43,8 @@ const MORE = [
   'specs.versions.timeline',
   'specs.approvals.get',
   'specs.terms.list',
+  // what a word of the company map means, when the project shows it to its guests: never a source, a formula or a value (specs/map-words/words.ts)
+  'specs.mapWords.list',
 
   // open points
   'specs.openPoints.list',

@@ -2,6 +2,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -20,7 +21,8 @@ export function ReadyNote({ client, projectId, version }: { client: StudioClient
   const read = useCallback((signal: AbortSignal) => client.call('studio.readySkills.inProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version]) // eslint-disable-line react-hooks/exhaustive-deps -- another version of the project can have other copies
   const { value } = useRead(read)
   const [isPutOff, setIsPutOff] = useState(false)
-  const [isWhole, setIsWhole] = useState(false)
+  const [isAsked, setIsWhole] = useState(false)
+  const isWhole = usePageSearch() || isAsked
   // Nobody misses this note when it could not be read: the project works as before
   const older = value?.copies.filter(({ newer }) => newer !== null) ?? []
   if (older.length === 0 || isPutOff) return null

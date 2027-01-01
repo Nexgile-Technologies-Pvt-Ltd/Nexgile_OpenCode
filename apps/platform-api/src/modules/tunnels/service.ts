@@ -16,6 +16,7 @@ import { mayUseEditor, type OpenTunnelResponse, publicKeyOf, TUNNEL_LIMITS, Tunn
 import { type TunnelSignIn, TunnelSignInBy } from '@nexgile/platform-client/internal'
 import type { TunnelNo } from '@nexgile/platform-client/tunnel-line'
 import { AuthzRefusal, hasToSignInThere } from '../../authz/authorize.ts'
+import { orgHalted } from '../../authz/halted.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
@@ -169,8 +170,8 @@ export class TunnelService {
     return db.withOrg(orgId, async (tx) => {
       const rules = await readRules(tx)
       if (!rules.isOn || (isOwn && !rules.ownKeys)) return { no: 'off' as const }
-      const [org] = await tx.named('tunnels.org')<{ isSuspended: boolean }>`select suspended_at is not null as "isSuspended" from organizations where id = ${tx.orgId}`
-      if (!org || org.isSuspended || (await hasToSignInThere(tx, principal, { ssoEnforcementOff: config.sso.enforcementOff }))) return { no: 'not_allowed' as const }
+      // suspended, or its own key (CTL-9) does not open its data any more
+      if ((await orgHalted(tx)) !== null || (await hasToSignInThere(tx, principal, { ssoEnforcementOff: config.sso.enforcementOff }))) return { no: 'not_allowed' as const }
       const place = await placeFor(tx, workspaceId, userId)
       if (!mayUseEditor(place) || looksOnly(principal)) {
         const ws = await getWorkspace(tx, workspaceId)

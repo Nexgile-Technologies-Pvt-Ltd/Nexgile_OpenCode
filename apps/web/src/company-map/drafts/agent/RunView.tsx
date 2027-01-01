@@ -2,7 +2,7 @@
  * One piece of work of the agent (DRF-1): what it did step by step, what it cost, what it asks, and what it drafted, in groups that belong together. Stop stands in the head of the page, as
  * long as there is something to stop.
  */
-import { Bot, Check, Circle, Clock, LoaderCircle, Square } from 'lucide-react'
+import { Bot, Check, Circle, Clock, LoaderCircle, Minus, Square } from 'lucide-react'
 import { startTransition, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CompanyMapDraftGroup, type CompanyMapDraftQuestion, type CompanyMapDraftRun, MAP_DRAFT_UNKNOWN, memberAllows } from '@nexgile/platform-client'
@@ -14,7 +14,8 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { ShellLink } from '../../../shell/ShellLink'
 import { CARD, SECTION_TITLE } from '../../../studio/layout'
 import { useMapText } from '../../../studio/ontology/map-text'
-import { KIND_ICON, LINK } from '../../../studio/ontology/parts'
+import { LINK } from '../../../studio/ontology/parts'
+import { KIND_ICON } from '../../../studio/ontology/entry-name'
 import { CHIP, useRowWords } from '../../Chips'
 import { InHead } from '../../in-head'
 import { mapPath } from '../../paths'
@@ -23,7 +24,7 @@ import { valueInWords } from '../../versions/words'
 import { LeftOver } from './LeftOver'
 import { AboutIt, Papers } from './papers'
 import { draftProblem } from './problem'
-import { answeredQuestions, answerWords, becauseWords, costWords, isActive, openQuestions, optionWords, progressOf, questionWords, stateWords, stepLines, type StepLine, titleWords, whyWords } from './run-words'
+import { answeredQuestions, answerWords, becauseWords, costWords, isActive, openQuestions, optionWords, progressOf, questionWords, readNone, stateWords, stepLines, type StepLine, titleWords, whyWords } from './run-words'
 import { choicesOf, choiceWords, daysWords, howWords } from './number-words'
 import { Numbers } from './Numbers'
 import { TONES } from './tones'
@@ -46,7 +47,7 @@ export function RunView({ run, state, org, isFirst }: { run: CompanyMapDraftRun;
         <NothingCounts run={run} />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        <Numbers run={run} slug={org.slug} onAnswer={run.may.answer ? toQuestion : null} />
+        <Numbers run={run} slug={org.slug} orgId={org.orgId} onAnswer={run.may.answer ? toQuestion : null} />
         <Groups run={run} org={org} />
         <LeftOver run={run} />
       </div>
@@ -61,7 +62,7 @@ function toQuestion(id: string): void {
 }
 function Words({ of }: { of: string }) { return <>{useTranslation().t(of)}</> }
 
-const STEP_ICON = { done: Check, now: LoaderCircle, later: Clock } as const
+const STEP_ICON = { done: Check, now: LoaderCircle, later: Clock, not: Minus } as const
 function RunCard({ run, stopError, isFirst }: { run: CompanyMapDraftRun; stopError: unknown; isFirst: boolean }) {
   const { t } = useTranslation()
   const id = useId()
@@ -96,7 +97,7 @@ function Step({ line: { do: what, is, text }, isPaused }: { line: StepLine; isPa
   const { t } = useTranslation()
   const Icon = is === 'now' && isPaused ? Clock : STEP_ICON[is]
   return (
-    <li className={`flex min-w-0 items-start gap-2 ${is === 'later' ? 'text-secondary' : ''}`} data-run-step={what} data-is={is}>
+    <li className={`flex min-w-0 items-start gap-2 ${is === 'later' || is === 'not' ? 'text-secondary' : ''}`} data-run-step={what} data-is={is}>
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${is === 'done' ? 'text-success' : is === 'now' && !isPaused ? 'text-accent motion-safe:animate-spin' : 'text-secondary'}`} />
       <span className="min-w-0 wrap-anywhere">{text}<span className="sr-only"> ({t(`companyMap.agent.step.is.${is}`)})</span></span>
     </li>
@@ -142,6 +143,7 @@ function Question({ question, run, orgId, mayAnswer, busy, error, onAnswer }: { 
       <p id={id} className="text-label wrap-anywhere">{questionWords(t, question, nameOf, run)}</p>
       {because !== '' && <p id={`${id}-why`} className="text-label-sm text-secondary wrap-anywhere">{because}</p>}
       {question.asks === 'which_number' && <Choices question={question} run={run} />}
+      {question.asks === 'limit' && question.rows === null && choicesOf(question, run).map((number) => <bdi key={number.id} className="block font-mono text-label-sm text-secondary wrap-anywhere" data-limit-of="">{howWords(t, number)}</bdi>)}
       {question.papers.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2">{question.papers.map((paper, at) => <AboutIt key={at} paper={paper} orgId={orgId} />)}</ul>}
       {mayAnswer && (
         <div role="group" aria-labelledby={id} aria-describedby={because === '' ? undefined : `${id}-why`} className="flex min-w-0 flex-wrap gap-2">
@@ -207,7 +209,7 @@ function Groups({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg }) {
         <h2 id={id} className={SECTION_TITLE}>{t('companyMap.agent.groups.title')}</h2>
         {run.drafts > 0 && <p className="text-label-sm text-secondary tabular-nums">{t('companyMap.agent.groups.open', { open: formatNumber(run.openDrafts), all: formatNumber(run.drafts) })}</p>}
       </div>
-      {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state !== 'done' ? 'companyMap.agent.groups.nothing' : run.papers.length > 0 && run.papers.every(({ used }) => used === 0) && run.sources.length === 0 ? 'companyMap.agent.papers.saidNothing' : 'companyMap.agent.groups.nothingNew')}</p>}
+      {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state !== 'done' ? 'companyMap.agent.groups.nothing' : run.sources.length === 0 && readNone(run) ? 'companyMap.agent.groups.nothing' : run.papers.length > 0 && run.papers.every(({ used }) => used === 0) && run.sources.length === 0 ? 'companyMap.agent.papers.saidNothing' : 'companyMap.agent.groups.nothingNew')}</p>}
       {(isDrawn ? run.groups : run.groups.slice(0, AT_ONCE)).map((group) => <Group key={group.id} group={group} run={run} org={org} />)}
     </section>
   )

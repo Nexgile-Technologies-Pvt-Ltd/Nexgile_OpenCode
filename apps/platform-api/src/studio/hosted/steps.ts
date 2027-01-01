@@ -21,6 +21,7 @@ import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { failOpenOrders, tellRuntime } from '../runtimes/orders.ts'
 import { giveCode } from '../runtimes/service.ts'
+import { holdWorkOf } from '../runtimes/store.ts'
 import { askMachine, type Calls, sendToMachine } from './call.ts'
 import { type KeyEnv, newTrialKeys, openKeys, sealKeys } from './keys.ts'
 import { type HostedMachine, type HostedMachines, problemOfPlace } from './machines.ts'
@@ -328,6 +329,7 @@ class Work {
 
 /** Its Runtime is none of the organisation any more: whoever waits for something in it hears so. */
 export async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void> {
+  await holdWorkOf(tx, id)
   await failOpenOrders(tx, id, 'key_taken_back', at)
   await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`
   await tx.named('studio.trials.drop_runtime')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`

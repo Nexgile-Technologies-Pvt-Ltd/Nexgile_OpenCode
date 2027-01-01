@@ -8,9 +8,7 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { isBusyElsewhere } from '../../shell/page-heading'
-import { platform } from '../../shell/platform'
-import { useAnswer } from '../../cloud/use-answer'
-import { useSayFacts } from '../facts'
+import { useSayCounts } from '../say-counts'
 import { useSources } from '../sources'
 import type { MapTabProps } from '../tabs'
 import { NotThere, OneSource } from './OneSource'
@@ -24,9 +22,7 @@ export default function SourcesPage({ rest }: MapTabProps) {
     setOff(true)
     void flagsStore.load(orgId)
   }, [orgId])
-  const { value: map } = useAnswer(orgId, (signal) => platform.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
-  const waiting = map ? map.states.draft + map.states.tested + map.states.outdated : 0
-  useSayFacts(map && { entries: waiting + map.states.approved, waiting: map.may?.write || map.may?.approve ? waiting : null, mayWrite: map.may?.write === true })
+  useSayCounts()
   // the other tabs say the names of the sources: whoever comes from here has perhaps changed them
   const { again } = useSources()
   useEffect(() => again, [again])

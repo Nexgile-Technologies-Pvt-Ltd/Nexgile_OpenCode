@@ -7,10 +7,11 @@ import type { OrgTx } from '@nexgile/db'
 import { CONTROL_GAP_REASONS, CONTROL_LIMITS, CONTROL_STATES, type Control, type ControlCounts, type ControlGaps, type ControlPage, type ControlProof, type ControlQuery, type ControlRequirement, type ControlState, type ControlTest } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { readyAttachmentsOf } from '../attachments.ts'
-import { cursorOf, demandsJson, like, readCursor, readDemands, type DemandRow, type ListRow } from '../demands/store.ts'
+import { cursorOf, demandsJson, readCursor, readDemands, type DemandRow, type ListRow } from '../demands/store.ts'
 import { mayReadTests, type ConnectedReader } from '../feature-connected.ts'
 import { CONTROL_DEMANDS, IS_LIVE_DOCUMENT, loadControls, PROOF_IS_THERE, type ChainControl, type ChainRequirement } from './chain.ts'
 import { isFailed, isProved } from './state.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** The controls of a list are asked for a list of the kind `regulation` only. */
 export function requireControls(list: Pick<ListRow, 'kind'>): void {
@@ -56,7 +57,7 @@ export async function foundControls(tx: OrgTx, list: Pick<ListRow, 'id' | 'proje
     where d.org_id = ${tx.orgId} and d.list_id = ${list.id} and ${CONTROL_DEMANDS(tx)}
       ${demandId ? tx.fragment`and d.id = ${demandId}` : none}
       ${ownerUserId ? tx.fragment`and a.owner_user_id = ${ownerUserId}` : none}
-      ${q ? tx.fragment`and (d.body ilike ${like(q)} or d.title ilike ${like(q)} or d.number ilike ${like(q)})` : none}`
+      ${q ? tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', d.number, d.title, d.body)`, q)}` : none}`
   return new Set(rows.map((r) => r.id))
 }
 

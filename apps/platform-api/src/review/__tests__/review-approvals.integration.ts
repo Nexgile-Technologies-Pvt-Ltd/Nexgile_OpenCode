@@ -213,8 +213,39 @@ describe('the lock "Agents never approve"', () => {
     expect(approvals(next)).toEqual([])
   })
 
+  test('closed: what waited, and what the rule said no to, is there again when the rules have looked anew', async () => {
+    await approving({ checks: ['ci'] })
+    const [waits, tooLong] = [await world.open(doc()), await world.open(doc(60))]
+    await world.looked()
+    const before = [[['waits', 'check_missing', null]], [['no', 'lines', null]]]
+    expect([await says(waits), await says(tooLong)]).toEqual(before)
+    expect((await lock(false, people().admin)).status).toBe(200)
+    await world.looked()
+    expect([await says(waits), await says(tooLong)]).toEqual(before)
+  })
+
+  test('closed while a pull request is looked at for the first time: the rule that watches again says what it would have done', async () => {
+    await approving()
+    world.beforeALook()
+    const n = await small()
+    await world.settle()
+    world.gh.fault({ method: 'GET', path: new RegExp(`/pulls/${n}$`), status: 0, delayMs: 700, times: 1 })
+    world.skew += 11_000
+    world.w.clock.now = world.now()
+    const looking = world.run(APPROVAL_JOB)
+    await world.until(async () => (await world.w.t.admin`select 1 from jobs where kind = ${APPROVAL_JOB} and status = 'running'`).length > 0, 'the look has begun')
+    await Bun.sleep(200)
+    expect((await lock(false, people().admin)).status).toBe(200)
+    await looking
+    expect(await says(n)).toEqual([])
+    await world.looked()
+    expect(approvals(n)).toEqual([])
+    expect(await says(n)).toEqual([['would', null, null]])
+  })
+
   test('closed while the approval is on its way to GitHub', async () => {
     await approving()
+    world.beforeALook()
     const n = await small()
     await world.settle()
     world.gh.fault({ method: 'POST', path: new RegExp(`/pulls/${n}/reviews$`), status: 0, delayMs: 700, times: 1 })
@@ -278,6 +309,7 @@ describe('a new commit', () => {
 
   test('between the last look and the approval: GitHub approves the commit that was read, and it is taken back at once', async () => {
     await approving()
+    world.beforeALook()
     const n = await small()
     await world.settle()
     const first = world.head(n)
@@ -534,6 +566,7 @@ describe('GitHub', () => {
 
   test('two copies of the service at the same moment: one approval', async () => {
     await approving()
+    world.beforeALook()
     const n = await small()
     await world.settle()
     const done = await Promise.allSettled([1, 2, 3, 4].map(() => handleApproval(world.env, world.A, { repositoryId: world.repoId[REPO]!, prNumber: n })))

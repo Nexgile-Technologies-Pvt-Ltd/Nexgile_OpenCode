@@ -138,6 +138,7 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
       }
       wide={nothing && mode === 'remove' ? false : 'lg'}
       scrollBody
+      steady={mode !== 'remove' && !nothing && state.status !== 'error'}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void submit()}

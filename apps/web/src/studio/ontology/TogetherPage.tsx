@@ -10,7 +10,7 @@ import { usePress } from '../meanwhile'
 import { useKeptBar } from '../kept-bar'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
-import { entryName, ownerWords } from './entry-words'
+import { entryName, ownerWords } from './entry-name'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
 import type { MapCalls } from './map-calls'
 import type { MapApproved, MapEntry, MapItem, MapKey } from './map-entry'
@@ -24,6 +24,8 @@ const AT_ONCE = 6
 
 /** What is known of an entry before it is read: in a list more, and in a graph its name. */
 export type TogetherItem = MapKey & Pick<MapItem, 'title'>
+/** Where it lies in a database. In a short list it stands with the rest: what the sentence says and what was counted come from there. What a paper or a person says stands in sight. */
+const isPlace = ({ kind }: MapEntry['origins'][number]): boolean => kind === 'database'
 const isWhole = (item: TogetherItem): item is MapItem => 'risk' in item
 
 export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
@@ -39,6 +41,8 @@ export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
   /** `isBlocked`: they cannot go now, and nobody said that they should not. */
   onTakeOut(items: readonly Item[], isBlocked: boolean): void
   onApproved(answer: MapApproved): void
+  /** The one that the person has open, and has read: what speaks against it stands there. */
+  isLead?(key: MapKey): boolean
   /** In a dialog, whose title says what this is. */
   isInDialog?: boolean
   /** What an entry says field by field stands behind a press with these words. What `said` shows, and the sentence of a document, are there at once. */
@@ -47,7 +51,7 @@ export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
   onBusy?(isBusy: boolean): void
 }
 
-export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls, hrefOf, called, said, sayProblem, onTakeOut, onApproved, isInDialog = false, allOfIt, onBusy }: TogetherPageProps<Item>) {
+export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls, hrefOf, called, said, sayProblem, isLead, onTakeOut, onApproved, isInDialog = false, allOfIt, onBusy }: TogetherPageProps<Item>) {
   const t = useMapText()
   const barRef = useKeptBar()
   const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
@@ -98,16 +102,22 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
   const entries = items.map((item) => read.get(keyText(item)))
   const isRead = entries.every((entry) => entry !== undefined)
   const refused = useMemo(() => new Map((conflictOf(error)?.entries ?? []).map((one) => [keyText(one), one.reason])), [error])
+  /** What the list did not know: another entry has its name, or something that it names is not as it needs it. That is decided with the entry open. */
+  const speaksAgainst = (entry: MapEntry): boolean => entry.keeps === 'against' && !isLead?.(entry)
   /** Why it was not or cannot be approved: the service said so for all of them, or for this entry when it was read. */
   const whyNot = (item: Item) => {
-    const [said, now] = [refused.get(keyText(item)), read.get(keyText(item))?.blocks[0]]
+    const entry = read.get(keyText(item))
+    const [said, now] = [refused.get(keyText(item)), entry?.blocks[0] ?? (entry !== undefined && speaksAgainst(entry) ? 'alone' as const : undefined)]
     // it was read again: what keeps it back now says more than that it is not the same any more
     return now !== undefined && (said === 'changed' || said === 'decided') ? now : said ?? now
   }
   // One that changed was read again, so the person can approve what it says now
-  const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(refused.get(keyText(item))))
-  const takeOut = (some: readonly Item[]) => {
-    onTakeOut(some, some.every((one) => blocked.includes(one)))
+  const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(whyNot(item)))
+  // One that somebody has to open can never go with the others. What only waits for another one goes later, unless the person says "not this one"
+  const takeOut = (some: readonly Item[], isForNow = false) => {
+    const [later, never] = [some.filter((one) => isForNow && whyNot(one) !== 'alone'), some.filter((one) => !isForNow || whyNot(one) === 'alone')]
+    if (later.length > 0) onTakeOut(later, true)
+    if (never.length > 0) onTakeOut(never, false)
     // the button of the entry goes away with it
     heading.current?.focus()
   }
@@ -138,7 +148,7 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
       {isRead && blocked.length > 0 && (
         <div className="flex min-w-0 flex-col items-start gap-2" data-together-blocked={blocked.length}>
           <p className="font-medium">{t('studio.map.together.blocked', { count: blocked.length })}</p>
-          <SecondaryButton onClick={() => takeOut(blocked)} disabled={busy} data-take-out-blocked="">{t('studio.map.together.takeOutBlocked', { count: blocked.length })}</SecondaryButton>
+          <SecondaryButton onClick={() => takeOut(blocked, true)} disabled={busy} data-take-out-blocked="">{t('studio.map.together.takeOutBlocked', { count: blocked.length })}</SecondaryButton>
         </div>
       )}
       <ul role="list" className="flex min-w-0 flex-col gap-3">
@@ -151,23 +161,25 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
             <li key={key} className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${why ? 'border-destructive' : 'border-border'}`} data-together-entry={key}>
               <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0">
-                  {(entry ?? (isWhole(item) ? item : null)) && <Marks item={entry ?? (item as unknown as MapItem)} />}
+                  {(entry ?? (isWhole(item) ? item : null)) && <Marks item={entry ?? (item as unknown as MapItem)} withState={allOfIt === undefined} withGuess={allOfIt === undefined} />}
                   <h3 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={hrefOf(item)} className={LINK}>{name}</ShellLink></h3>
                 </div>
                 <SecondaryButton onClick={() => takeOut([item])} disabled={busy} aria-label={t('studio.map.together.takeOutNamed', { name })} className="shrink-0" data-together-out="">{t('studio.map.together.takeOut')}</SecondaryButton>
               </div>
               {why && <p className="text-destructive wrap-anywhere" data-together-why={why}>{t(`studio.map.refused.${why}`, { name: entry?.ownerPerson?.name ?? ownerWords(t, entry?.owner ?? null) })}</p>}
+              {why === 'alone' && entry && <ul role="list" className="flex min-w-0 flex-col gap-1 empty:hidden" data-together-against="">{entry.open.filter(({ kind }) => kind === 'warning').map(({ text }, at) => <li key={at} dir="auto" className="text-secondary wrap-anywhere">{text}</li>)}</ul>}
               {why === 'not_complete' && sayProblem && entry && <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5" data-together-problems={entry.problems.length}>{entry.problems.map((problem, at) => <li key={at} className="wrap-anywhere">{sayProblem(entry, problem)}</li>)}</ul>}
               {entry ? (
                 <>
                   <CheckLines results={failedChecks(entry)} />
                   {said?.(entry)}
                   {allOfIt === undefined && <Says entry={entry} />}
-                  <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
+                  <ul role="list" className="flex min-w-0 flex-col gap-2 empty:hidden">{entry.origins.filter((source) => allOfIt === undefined || !isPlace(source)).map((source, at) => <Origin key={at} source={source} />)}</ul>
                   {allOfIt !== undefined && (
                     <details className="min-w-0" data-together-all="">
                       <summary className="inline-flex cursor-pointer items-center rounded-sm text-label-sm font-medium text-accent outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11">{allOfIt}</summary>
                       <Says entry={entry} />
+                      <ul role="list" className="mt-3 flex min-w-0 flex-col gap-2 empty:hidden">{entry.origins.filter(isPlace).map((source, at) => <Origin key={at} source={source} />)}</ul>
                     </details>
                   )}
                 </>

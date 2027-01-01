@@ -1,7 +1,7 @@
 /** DRF-5 (#2450): what a change of the map may say, and which mistakes the program thinks of, with a small made-up company. */
 import { expect, test } from 'bun:test'
 import type { EntryContent } from '../../entry/index.ts'
-import { type Change, carriedOver, changed, type Idea, ideasFor, inventedNumber, isOfWords, keyOfChanges, type MapText, MOST_IDEAS } from '../index.ts'
+import { type Change, carriedOver, changed, type Idea, ideasFor, inventedNumber, isLessOfLess, isOfWords, keyOfChanges, type MapText, MOST_IDEAS } from '../index.ts'
 
 const source = { kind: 'database', ref: 'shop' }
 const all = ['show', 'group', 'join', 'add_up']
@@ -18,7 +18,7 @@ const map = (): MapText[] => [
       site: { ...text, value_words: [{ word: 'Hamburg', values: ['HAM'] }, { word: 'Lyon', values: ['LYS'] }] }, cost: money, cost_gross: money, agent_mail: { type: 'string', personal: true, agents_may: 'never' },
     },
   }),
-  entry('object', { id: 'order', title: 'Order', table: 'erp.orders', key: ['order_no'], fields: { order_no: text, customer_no: text, old_customer_no: text, ordered_on: day, state: { ...text, value_words: [{ word: 'cancelled', values: ['X'] }] }, net_amount: money } }),
+  entry('object', { id: 'order', title: 'Order', table: 'erp.orders', key: ['order_no'], fields: { order_no: text, customer_no: text, old_customer_no: text, ordered_on: day, state: { ...text, value_words: [{ word: 'cancelled', values: ['X'] }] }, pieces: { type: 'integer', agents_may: ['show'] }, list_price: { ...money, agents_may: ['show'] }, unit_cost: { ...money, agents_may: ['show'] }, net_amount: money } }),
   entry('object', { id: 'customer-row', title: 'Customer in ERP', table: 'erp.customers', key: ['customer_no'], fields: { customer_no: text, name: { type: 'string', personal: true, agents_may: ['show'] } } }),
   entry('link', { id: 'order-customer', title: 'belongs to', from: { object: 'order', fields: ['customer_no'] }, to: { object: 'customer-row', fields: ['customer_no'] }, many: 'from' }),
   entry('number', { id: 'open-claims', title: 'Open claims', object: 'claim-letter', formula: 'count_different(claim_no)', where: 'is_missing(closed_at) and not is_test' }),
@@ -27,6 +27,7 @@ const map = (): MapText[] => [
   entry('number', { id: 'share-closed', title: 'Closed', object: 'claim-letter', formula: '100 * count(not is_missing(closed_at)) / count()', unit: '%', where: 'not is_test' }),
   entry('number', { id: 'turnover', title: 'Turnover', object: 'order', formula: 'sum(net_amount)', unit: 'EUR', where: 'state != "X"', also: ['sales'] }),
   entry('number', { id: 'orders', title: 'Orders', object: 'order', formula: 'count()', where: 'state != "X"' }),
+  entry('number', { id: 'margin', title: 'Margin', object: 'order', formula: 'sum(net_amount) - sum(pieces * unit_cost)', unit: 'EUR', where: 'state != "X"' }),
 ]
 const broken = (kind: string, id: string, set: Record<string, unknown>): MapText[] => {
   const made = changed(map(), [{ kind, id, set } as Change])
@@ -53,6 +54,10 @@ test('a rule that the other numbers have, one too many, a word of another value,
     ['cents', look(broken('number', 'claim-cost', { formula: 'sum(cost) / 100' }), { query: 'SELECT claim_cost FROM claim_letter', rests: [['number', 'claim-cost']], was: '6879.73', right: '687973.15' }), { kind: 'number', id: 'claim-cost', set: { formula: 'sum(cost)' } }, 0],
     ['a share without its 100', look(broken('number', 'share-closed', { formula: 'count(not is_missing(closed_at)) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], was: '0.42', right: '42' }), { kind: 'number', id: 'share-closed', set: { formula: '(count(not is_missing(closed_at)) / count()) * 100' } }, 0],
     ['the wrong way round', look(broken('number', 'share-closed', { formula: '100 * count(is_missing(closed_at)) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], was: '58', right: '42' }), { kind: 'number', id: 'share-closed', set: { formula: '100 * count(not is_missing(closed_at)) / count()' } }, 8],
+    ['the late ones in place of those in time', look(broken('number', 'share-closed', { formula: '100 * count(closed_at > came_on) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], was: '12.5', right: '87.5' }), { kind: 'number', id: 'share-closed', set: { formula: '100 * count(closed_at <= came_on) / count()' } }, 12],
+    ['a limit of three days where five were meant', look(broken('number', 'share-closed', { formula: '100 * count(days_between(came_on, closed_at) <= 3) / count()' }), { query: 'SELECT share_closed FROM claim_letter', rests: [['number', 'share-closed']], words: 'On time means within 5 days.', was: '12.5', right: '40' }), { kind: 'number', id: 'share-closed', set: { formula: '100 * count(days_between(came_on, closed_at) <= 5) / count()' } }, 3],
+    ['another limit, and nobody says which', look(broken('number', 'open-claims', { where: 'is_missing(closed_at) and days_between(came_on, today()) > 31' }), { ...claims, was: '12', right: '14' }), { kind: 'number', id: 'open-claims', set: { where: 'is_missing(closed_at) and days_between(came_on, today()) > 30' } }, MOST_IDEAS],
+    ['the price for the cost, where neither is added up alone', look(broken('number', 'margin', { formula: 'sum(net_amount) - sum(pieces * list_price)' }), { query: 'SELECT margin FROM orders', rests: [['number', 'margin']], words: 'The margin is what is left after what it costs us.', was: '5', right: '9' }), { kind: 'number', id: 'margin', set: { formula: 'sum(net_amount) - sum(pieces * unit_cost)' } }, 12],
     ['the wrong column of a link', look(broken('link', 'order-customer', { from: { object: 'order', fields: ['old_customer_no'] } }), { query: 'SELECT count(*) FROM orders', rests: [['link', 'order-customer'], ['object', 'order']], was: '3', right: '9' }), { kind: 'link', id: 'order-customer', set: { from: { object: 'order', fields: ['customer_no'] } } }, 3],
   ]
   for (const [name, ideas, change, most] of cases) {
@@ -66,6 +71,11 @@ test('two words of a column that stand at each other\'s value: the map is put ri
   const found = ideas.find(({ changes: [change] }) => change!.kind === 'object')!
   expect(found).toEqual({ cause: 'meaning', changes: [{ kind: 'object', id: 'claim-letter', set: { 'fields.site.value_words': [{ word: 'Hamburg', values: ['HAM'] }, { word: 'Lyon', values: ['LYS'] }] } }], query: "SELECT all_claims FROM claim_letter WHERE site = 'HAM'" })
   expect(isOfWords(found.changes)).toBe(true)
+})
+
+test('fewer rows give a smaller sum or count, and of a share or an average nobody knows it', () => {
+  expect(['count()', 'sum(cost)', 'count_different(claim_no, not is_test)', 'sum(cost) / 100'].map(isLessOfLess)).toEqual([true, true, true, true])
+  expect(['100 * count(not is_missing(closed_at)) / count()', 'average(cost)', 'sum(cost) - sum(cost_gross)', 'no formula ('].map(isLessOfLess)).toEqual([false, false, false, false])
 })
 
 test('a question that joins as the map said joins over the other column, by the names and the short names that it uses', () => {
@@ -126,12 +136,19 @@ test('a number that comes from nowhere is none, and what somebody calls a collea
   expect(inventedNumber(map(), change({ where: 'cost > 250' }), question)).toBeNull()
   expect(inventedNumber(map(), change({ formula: '100 * sum(cost) / 1000' }), question)).toBeNull()
   expect(inventedNumber(map(), change({ where: 'site == "1451"' }), question)).toBeNull()
+  // a limit that people set says which rows count, and another one fits today's number alone. In a sum it is no limit
+  expect(inventedNumber(map(), change({ formula: '100 * count(days_between(came_on, closed_at) <= 5) / count()' }), question)).toBeNull()
+  expect(inventedNumber(map(), change({ where: 'cost > 37' }), question)).toBe('37')
+  expect(inventedNumber(map(), change({ where: 'cost > 5.25' }), question)).toBe('5.25')
+  expect(inventedNumber(map(), change({ formula: 'count() + 5' }), question)).toBe('5')
 
   const said = 'Anna Brandt (anna.brandt@lichtbau.test) says claim 4711 counts twice. Hamburg is right. Please change it.'
   const over = (set: Record<string, unknown>) => carriedOver(map(), change(set), { said, question })
   expect(over({ description: 'As Brandt says, one claim is one claim.' })?.toLowerCase()).toBe('brandt')
   expect(over({ description: 'Ask anna.brandt@lichtbau.test.' })).toBe('anna.brandt@lichtbau.test')
   expect(over({ where: 'claim_no != "4711"' })).toBe('4711')
+  const within = { said: 'On time means within 5 days.', question }
+  expect(carriedOver(map(), change({ where: 'days_between(came_on, closed_at) <= 5', description: 'Closed within 5 days.' }), within)).toBeNull()
   // a place that the map has, and words that only begin a sentence, say nothing of anybody
   expect(over({ description: 'Please count each claim of Hamburg once.' })).toBeNull()
 })

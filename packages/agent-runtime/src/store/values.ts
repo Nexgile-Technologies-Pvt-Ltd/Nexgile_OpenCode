@@ -12,6 +12,8 @@ import { assertKey, sha256, type ObjectStore } from './objects.ts'
 
 /** The largest value in a row, in bytes of its JSON. */
 export const INLINE_BYTES = 64 * 1024
+/** As long as the program runs, this is `INLINE_BYTES`. A test makes it smaller, so that what stands in a row otherwise lies in the object store. */
+export const inRow = { mostBytes: INLINE_BYTES }
 /** PostgreSQL reads nested lists with its stack. */
 const INLINE_DEPTH = 500
 
@@ -46,6 +48,31 @@ export function fitsJsonb(text: string): boolean {
   return deepest <= INLINE_DEPTH
 }
 
+const MOST_FIELDS = 2000
+/** So long is no number (`number_in`, 0286_action_numbers). */
+const MOST_LETTERS = 200
+
+/** The numbers and short texts in the first two levels of a value that is too large for its row, or has what `jsonb` cannot hold: enough to find it by one of its numbers. */
+export function headOf(value: Json): Json {
+  let left = MOST_FIELDS
+  const isShort = (one: Json): boolean => typeof one === 'number' || (typeof one === 'string' && one.length <= MOST_LETTERS && !hasBadSign(one))
+  const shown = (one: Json, levels: number): Json => {
+    if (isShort(one)) return one
+    if (levels === 0 || one === null || typeof one !== 'object') return null
+    if (Array.isArray(one)) return one.slice(0, Math.max(0, left)).map((each) => (--left < 0 ? null : shown(each, Array.isArray(each) ? levels - 1 : levels)))
+    const fields: Array<[string, Json]> = []
+    // its own numbers before those of a thing in it, and a list, which can be very long, at the end
+    for (const [name, each] of Object.entries(one).sort(([, a], [, b]) => placeOf(a) - placeOf(b))) {
+      if (--left < 0) break
+      if (isShort(name)) fields.push([name, shown(each, levels - 1)])
+    }
+    return Object.fromEntries(fields)
+  }
+  return shown(value, 2)
+}
+const placeOf = (value: Json): number => (Array.isArray(value) ? 2 : value !== null && typeof value === 'object' ? 1 : 0)
+const hasBadSign = (text: string): boolean => text.includes('\0') || !text.isWellFormed()
+
 const keyOf = (area: string, owner: Owner, digest: string): string => assertKey(`${area}/${owner}/${digest}`)
 
 export async function keepValue(objects: ObjectStore, area: string, owner: Owner, value: Json): Promise<Kept> {
@@ -53,7 +80,7 @@ export async function keepValue(objects: ObjectStore, area: string, owner: Owner
   if (problem) throw new TypeError(`this value cannot be kept, it is not JSON: ${problem}`)
   const text = JSON.stringify(value)
   // no text needs less than a byte for a character
-  if (text.length <= INLINE_BYTES && Buffer.byteLength(text) <= INLINE_BYTES && fitsJsonb(text)) return { inline: value }
+  if (text.length <= inRow.mostBytes && Buffer.byteLength(text) <= inRow.mostBytes && fitsJsonb(text)) return { inline: value }
   const bytes = new TextEncoder().encode(text)
   const digest = sha256(bytes)
   await objects.put(keyOf(area, owner, digest), bytes)

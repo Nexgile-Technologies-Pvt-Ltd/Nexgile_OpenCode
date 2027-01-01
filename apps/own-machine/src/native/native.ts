@@ -74,10 +74,10 @@ function mustKeepOwners(folder: string): void {
   if (!keeps) throw new Problem(`The disk of ${folder} does not keep whose a file is. In Finder, Get Info of that disk, switch off "Ignore ownership on this volume".`)
 }
 
-async function holdBack(account: Account, folder: string, system: NativeSystem): Promise<void> {
+async function holdBack(account: Account, { folder, network }: Settings, system: NativeSystem): Promise<void> {
   if (!account.name) return
-  if (system === 'macos') await holdBackOnMac(account.name)
-  else await holdBackOnWindows(account.name, await windowsHost(folder))
+  if (system === 'macos') await holdBackOnMac(account.name, network.macos)
+  else await holdBackOnWindows(account.name, await windowsHost(folder), network.windows)
 }
 
 async function tryOut(runner: RunnerPackage, account: Account, system: NativeSystem): Promise<void> {
@@ -125,17 +125,21 @@ export async function nativeHost({ settings, proxy, way, doors, log }: HostOptio
   const account = await accountFor(settings, system)
   await closeFolder(folder, system)
   await account.ready()
-  await holdBack(account, folder, system)
+  await holdBack(account, settings, system)
   const architecture = architectureHere()
   const certificates = RunnerCertificates.in(join(folder, 'tls'))
   // beside the packages, as every workspace reads it
   const trusted = way.ca ? join(foldersIn(folder).packages, 'trusted.pem') : null
   if (trusted) writeFileSync(trusted, way.ca!.join('\n'), { mode: 0o644 })
   const disks = new Disks(folder, account)
-  const snapshots = new DiskSnapshots(folder, disks)
+  const snapshots = new DiskSnapshots(folder, disks, log)
   snapshots.sweep()
   const packages: Packages = new Packages({ folder, way, system, architecture, own: settings.image, tryOut: (runner) => tryOut(runner, account, system), inUse: () => runners.images(), log }, VERSION)
-  const runners = new NativeRunners({ folder, system, settings, proxy, trusted, account, disks, doors, certificates, packageOf: (id) => packages.packageOf(id), startKeeper: (at) => startKeeper(at, account) })
+  const runners = new NativeRunners({ folder, system, settings, proxy, trusted, account, disks, doors, certificates, packageOf: (id) => packages.packageOf(id), startKeeper: async (at) => {
+    // no workspace starts while somebody has the firewall switched off
+    await holdBack(account, settings, system)
+    await startKeeper(at, account)
+  } })
   const local = isLocal(settings)
   const load = new NativeLoad(folder)
   const named = await systemVersion(system)
@@ -161,7 +165,7 @@ export async function nativeHost({ settings, proxy, way, doors, log }: HostOptio
     async look() {
       looked = Date.now()
       // somebody may have changed the rules of the firewall meanwhile
-      await holdBack(account, folder, system)
+      await holdBack(account, settings, system)
       const consents = await missingConsents(system, account, packages.current ? packages.packageOf(packages.current) : null)
       more = { tools: await toolsOf(system), ...(consents && { missingConsents: consents }) }
     },
@@ -181,9 +185,9 @@ export async function nativeFacts(settings: Settings, system: NativeSystem): Pro
 
 const selfWith = ({ labels }: Settings, system: NativeSystem, named: string, facts: MachineFacts): MachineSelf => ({ system, systemVersion: named, facts, labels, isolation: 'none', version: VERSION, protocol: MACHINE_PROTOCOL })
 
-/** Everything of the workspaces that a folder alone does not hold: the account with its home folder, and the rule of the firewall. */
-export async function removeNative(settings: Pick<Settings, 'folder'>, system: NativeSystem): Promise<void> {
+/** Everything of the workspaces that a folder alone does not hold: the account with its home folder, and the rule of the firewall. What it says goes only with the next start of Windows. */
+export async function removeNative(settings: Pick<Settings, 'folder'>, system: NativeSystem): Promise<string | null> {
   const account = await accountFor(settings, system)
   if (system === 'macos') await letGoOnMac()
-  await account.remove()
+  return account.remove()
 }

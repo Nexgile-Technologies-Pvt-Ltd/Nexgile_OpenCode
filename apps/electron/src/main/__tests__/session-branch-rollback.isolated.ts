@@ -10,6 +10,8 @@ const workspace = {
 let idCounter = 0
 const storedById = new Map<string, any>()
 const deletedIds: string[] = []
+/** What happened to what a chat still writes, and to its folder, in the order in which it happened. */
+const steps: string[] = []
 let mockedProvider: 'anthropic' | 'pi' = 'anthropic'
 
 // Partial-mock baseline: import real modules via file paths (avoids recursive mock imports)
@@ -236,6 +238,7 @@ mock.module('@nexgile/shared/sessions', () => ({
   },
   deleteSession: async (_root: string, id: string) => {
     deletedIds.push(id)
+    steps.push(`delete ${id}`)
     storedById.delete(id)
   },
   updateSessionMetadata: async () => {},
@@ -247,7 +250,7 @@ mock.module('@nexgile/shared/sessions', () => ({
   getSessionAttachmentsPath: () => '/tmp/attachments',
   getSessionPath: (_root: string, id: string) => `${workspaceRootPath}/sessions/${id}`,
   getOrCreateLatestSession: async () => null,
-  sessionPersistenceQueue: { flush: async () => {} },
+  sessionPersistenceQueue: { flush: async () => {}, drop: async (id: string) => { steps.push(`drop ${id}`) } },
   pickSessionFields: (s: any) => {
     // Must match SESSION_PERSISTENT_FIELDS to prevent contamination of persistence tests
     const fields = [
@@ -276,6 +279,7 @@ describe('session branch rollback on preflight failure', () => {
     idCounter = 0
     storedById.clear()
     deletedIds.length = 0
+    steps.length = 0
 
     storedById.set('source-1', {
       id: 'source-1',
@@ -321,6 +325,8 @@ describe('session branch rollback on preflight failure', () => {
     ).rejects.toThrow('Could not create branch: preflight boom')
 
     expect(deletedIds).toEqual(['child-1'])
+    // a write that is under way would put the folder back
+    expect(steps).toEqual(['drop child-1', 'delete child-1'])
     expect(storedById.has('child-1')).toBe(false)
     expect((manager as any).sessions.has('child-1')).toBe(false)
     expect(destroyCalled).toBe(true)
@@ -374,6 +380,8 @@ describe('session branch rollback on preflight failure', () => {
 
     expect(getOrCreateAgentCalled).toBe(true)
     expect(deletedIds).toEqual(['child-1'])
+    // a write that is under way would put the folder back
+    expect(steps).toEqual(['drop child-1', 'delete child-1'])
     expect(storedById.has('child-1')).toBe(false)
   })
 })

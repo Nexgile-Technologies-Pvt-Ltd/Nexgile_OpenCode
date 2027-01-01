@@ -14,7 +14,7 @@
 .past-chevron:dir(rtl) { scale: -1 1; }
 .past-fold[aria-expanded="true"] .past-chevron { rotate: 90deg; }
 .past-months { flex: none; color: var(--text-secondary); font-size: var(--fs-label-sm); }
-:is(.past-fold, .past-number):focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+:is(.past-fold, .past-number):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 .past-numbers { display: flex; min-width: 0; flex-direction: column; border-top: 1px solid var(--border); }
 .past-numbers > li { border-bottom: 1px solid var(--border); }
@@ -26,7 +26,7 @@
 .past-years { display: grid; min-width: 0; grid-template-columns: max-content minmax(0, 1fr); column-gap: .625rem; row-gap: .25rem; font-size: var(--fs-label-sm); }
 .past-years > li { display: grid; grid-column: 1 / -1; min-height: 1.5rem; align-items: center; grid-template-columns: subgrid; }
 .past-year-room { display: flex; min-width: 0; align-items: center; gap: .5rem; padding-inline-end: 2.5rem; }
-.past-year-bar { height: .75rem; min-width: 2px; flex: none; border-start-end-radius: .25rem; border-end-end-radius: .25rem; background: var(--accent-solid); }
+.past-year-bar { height: .75rem; min-width: 2px; flex: none; border-start-end-radius: .25rem; border-end-end-radius: .25rem; background: var(--accent-mark); }
 .past-year-room > :last-child { flex: none; }
 @media (forced-colors: active) {
   .past-year-bar { background: CanvasText; forced-color-adjust: none; }

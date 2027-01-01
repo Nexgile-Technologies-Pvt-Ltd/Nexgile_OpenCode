@@ -17,7 +17,7 @@ beforeAll(async () => {
     return real(orgId, fn, options as never)
   }) as typeof db.withOrg
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const SECRET = /erp|order|in-stock|stock\./i
 const word = (id: string, title = 'A word') => ({ [`ontology/words/${id}.yaml`]: `id: ${id}\ntitle: ${title}\ndescription: What people say.\nstands_for: { thing: customer }\nsource: { kind: person, ref: Sales }\nowner: role:sales-lead\nvalid: { from: 2026-05-01, until: null }\n` })

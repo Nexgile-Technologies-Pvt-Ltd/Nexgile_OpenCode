@@ -5,6 +5,7 @@
  * may be held up on the way the page asks again every few seconds itself. When the server cannot be reached the page
  * keeps what it last read, and says how old that is.
  */
+import { useKeptMost } from '../../shell/kept-place'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -183,7 +184,7 @@ function Log({ run, names, clock }: { run: CutoverRun; names: ReadonlyMap<string
   const { t } = useTranslation()
   const person = usePersonName()
   const words = useEntryWords(run.plan.steps, names)
-  const [rows, setRows] = useState(LOG_ROWS)
+  const [rows, setRows] = useKeptMost('cutover-log', LOG_ROWS)
   const newest = [...run.entries].reverse()
   return (
     <section aria-labelledby="cutover-log" className="flex min-w-0 flex-col gap-2" data-cutover-log={run.entries.length}>

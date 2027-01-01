@@ -3,18 +3,20 @@
  * is read as text (`from-queries`), and nothing of it is ever run to find out what it means.
  */
 import { Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
-import type { BusinessObject, ObjectField } from '@nexgile/agent-spec/schema'
+import type { BusinessObject, MapThing, ObjectField } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../../entry/entry.ts'
 import type { Engine } from '../../from-models/sql/rows.ts'
 import type { Note, Why } from '../../from-models/why.ts'
 import { fieldForColumn } from '../../from-sql/objects.ts'
 import { functionsIn } from '../../from-models/formula.ts'
 import { columnsOf } from '../../from-models/tree.ts'
-import { intoMap, isCurrency, numbersIn, type FoundNumber, type InMap, type Query, type Tables } from '../../from-queries/index.ts'
+import { intoMap, isCurrency, numbersIn, type FoundNumber, type InMap, type MapAt, type Query, type Tables } from '../../from-queries/index.ts'
 import { calledIn, currencyOf, isQuantity, type Called } from './names.ts'
+import type { ModelNumber } from './said.ts'
 import { measureIn, type Measure } from './same.ts'
 
-export const PLACE_KINDS = ['view', 'procedure', 'answer', 'question'] as const
+/** `paper`: a document says how it is counted. `table`: a model read it out of the tables, and nobody has written it down. */
+export const PLACE_KINDS = ['view', 'procedure', 'answer', 'question', 'paper', 'table'] as const
 export type PlaceKind = (typeof PLACE_KINDS)[number]
 
 export interface CountingPlace {
@@ -32,6 +34,8 @@ export interface CountingPlace {
   answer?: string
   /** So often the same was asked. */
   times?: number
+  /** The file of a document, whose name only those read who may open it. */
+  file?: string
 }
 export interface PlaceNumber extends Called, Pick<FoundNumber, 'day' | 'period' | 'isSum' | 'by'> {
   place: CountingPlace
@@ -44,6 +48,19 @@ export interface PlaceNumber extends Called, Pick<FoundNumber, 'day' | 'period' 
   tables: readonly string[]
   /** Tables of which amounts are added up as they stand, whatever their currency is: nothing in the query changes them or chooses one. */
   anyCurrency: readonly string[]
+  /** What a model said about it (`said.ts`). */
+  model?: ModelNumber
+  /** The group of a place that it says it is, although it is counted in another way. */
+  means?: string
+}
+/** A number of a model beside those that were found. `table`: whose rows it goes through. */
+export function placeOfModel(number: ModelNumber, { connection, table, paper, tables, means }: { connection: string; table: string; paper: { file: string; name: string } | null; tables: readonly string[]; means: string | null }): PlaceNumber {
+  const { id, title, said, measure } = number
+  const { name } = calledIn(title, null)
+  return {
+    place: { id: `model ${id}`, kind: paper ? 'paper' : 'table', connection, name: paper ? paper.name : table, query: null, ...(paper && { file: paper.file }) }, column: id, title, name, unit: said.unit ?? null,
+    said, instead: null, measure, notes: [], tables, anyCurrency: [], day: null, period: null, isSum: false, by: [], model: number, ...(means !== null && { means }),
+  }
 }
 export interface PlaceLeft { place: CountingPlace; /** Null: nothing of the place could be read. */ column: string | null; why: Why }
 export interface ReadPlaces {
@@ -53,8 +70,10 @@ export interface ReadPlaces {
   map: MapForNumbers
   /** Objects that say more now than before. */
   changed: Set<string>
+  /** Things of which nobody has spoken yet, and over which some of these numbers go. */
+  things: MapThing[]
 }
-export interface ReadingOf {
+export interface ReadingOf extends Pick<MapAt, 'ownThing'> {
   tables: Tables
   engine: Engine | null
   /** The object of the map for a table of this source. */
@@ -62,8 +81,8 @@ export interface ReadingOf {
 }
 
 /** Reads all places of one source, one after the other: what the first needs of an object, the next one finds there. */
-export function readPlaces(places: readonly CountingPlace[], { tables, engine, objectOf }: ReadingOf, before: MapForNumbers): ReadPlaces {
-  const result: ReadPlaces = { numbers: [], left: [], map: before, changed: new Set() }
+export function readPlaces(places: readonly CountingPlace[], { tables, engine, objectOf, ownThing }: ReadingOf, before: MapForNumbers): ReadPlaces {
+  const result: ReadPlaces = { numbers: [], left: [], map: before, changed: new Set(), things: [] }
   const readings = places.map((place) => ({ place, reading: place.query && numbersIn(place.query, tables, engine) }))
   // one view says "EUR" and the next one only "margin"
   const usual = currencyOf(readings.flatMap(({ reading }) => reading?.columns.map(({ name }) => name) ?? []))
@@ -76,13 +95,15 @@ export function readPlaces(places: readonly CountingPlace[], { tables, engine, o
       if (place.name === null && isAboutOne(one.number, result.map, objectOf)) continue
       const called = calledIn(one.name, place.name)
       const into = called.unit !== null && /^[A-Z]{3}$/.test(called.unit) ? called.unit : usual
-      const told = intoMap(one.number, { map: result.map, objectOf, into })
+      const told = intoMap(one.number, { map: result.map, objectOf, into, ...(ownThing && { ownThing }) })
       if (!told.ok) { result.left.push({ place, column: one.name, why: told.why }); continue }
-      const map = told.objects.length === 0 ? result.map : { ...result.map, objects: { ...result.map.objects, ...Object.fromEntries(told.objects.map((object) => [object.id, object])) } }
+      const map = told.objects.length === 0 && !told.thing ? result.map
+        : { ...result.map, objects: { ...result.map.objects, ...Object.fromEntries(told.objects.map((object) => [object.id, object])) }, ...(told.thing && { things: { ...result.map.things, [told.thing.id]: told.thing } }) }
       const measure = measureIn(told.said, map, new Reach(map))
       if (!measure) { result.left.push({ place, column: one.name, why: { code: 'does_not_fit' } }); continue }
       result.map = map
       for (const { id } of told.objects) result.changed.add(id)
+      if (told.thing) result.things.push(told.thing)
       const { day, period, isSum, by, notes, tables: used } = one.number
       const unit = told.said.unit ?? called.unit
       result.numbers.push({ place, column: one.name, ...called, unit, said: { ...told.said, ...(unit !== null && { unit }) }, instead: told.instead, measure, day, period, isSum, by, notes, tables: used, anyCurrency: anyCurrencyIn(one.number) })

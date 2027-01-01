@@ -150,6 +150,13 @@ order_line = business_object(
         ),
         "country": data.field(data.text(title="Country"), column="LAND1", agents_may=GROUP),
         "plant": data.field(data.text(title="Plant"), column="WERKS", agents_may=GROUP),
+        "customs_duty": data.field(
+            data.decimal(
+                currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."
+            ),
+            column="ZOLLB",
+            agents_may=ADD_UP,
+        ),
     },
     questions=questions(erp, rows=EVERYBODY),
     state="approved",
@@ -263,7 +270,12 @@ customer = things.thing(
         ),  # C-004711 becomes 4711
         "erp": things.part(kna1, "kunnr", things.key_rule(zeros="none")),  # 0000004711 becomes 4711
         "support": things.part(
-            client, "ref", things.key_rule(only="digits", zeros="none"), moved_to="new_ref", first_by="since"
+            client,
+            "ref",
+            things.key_rule(only="digits", zeros="none"),
+            moved_to="new_ref",
+            first_by="since",
+            missing=things.missing(beside=10, no_number=30),
         ),  # c4711 becomes 4711
     },
     leading="crm",
@@ -363,6 +375,20 @@ freight_share = number(
     owner=FINANCE,
     valid_from=SINCE,
 )
+depots_in_use = number(
+    "depots-in-use",
+    description="The depots from which something was sent in the 30 days up to the one that somebody asks about.",
+    thing=line_of_order,
+    formula=lambda c: c.count_different(c.row.depot),
+    unit="depots",
+    day="sent_on",
+    looks_back="30 days",
+    known=known("3", from_="2026-12-02", to="2026-12-31"),
+    state="approved",
+    source=WAREHOUSE,
+    owner=FINANCE,
+    valid_from=SINCE,
+)
 
 customer_plant = link(
     "customer-plant",
@@ -370,6 +396,7 @@ customer_plant = link(
     from_=(customer, ["delivering_plant"], things.key_rule(zeros=4)),
     to=plant,
     many="from",
+    missing=things.missing(beside=5, no_number=40),
     state="approved",
     source=WAREHOUSE,
     owner=SALES,
@@ -490,6 +517,7 @@ package = agent_package(
         credit_given,
         ask_company,
         freight_share,
+        depots_in_use,
         customer_plant,
         invoice_customer,
         invoice_order_line,

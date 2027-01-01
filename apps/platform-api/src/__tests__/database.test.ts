@@ -1,6 +1,6 @@
 /** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, startup errors (audit rows: src/audit/__tests__). */
 import { describe, expect, test } from 'bun:test'
-import { DbDeadlockError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
 import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, NAMED_QUERIES, NAMED_QUERY_MS, SLOW_QUERY_MS } from '../database.ts'
 import { toolErrorOf } from '../mcp/errors.ts'
@@ -128,6 +128,14 @@ describe('database errors in requests', () => {
     expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
   })
 
+  test('a table that got a column during an update answers 503: nothing was written, and the next try goes through', async () => {
+    const app = appThrowing(new DbNewShapeError('things.insert', { errno: '0A000' }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
+    expect(app.logs().find((e) => e.event === 'db_new_shape')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create' })
+    expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+  })
+
   test('a lost connection answers 503 with db_unavailable', async () => {
     const app = appThrowing(new DbUnavailableError('connection', 'The database connection failed', 'things.insert'))
     expect((await post(app)).status).toBe(503)
@@ -145,6 +153,15 @@ describe('database errors in requests', () => {
     const files = appThrowing(new ObjectStoreUnavailableError('put', 'objects', 'ENOSPC'))
     expect(await (await post(files)).json()).toMatchObject({ error: said })
     expect(files.logs().find((e) => e.event === 'storage_unavailable')).toMatchObject({ level: 'warn', op: 'put', code: 'ENOSPC' })
+  })
+
+  test('a database that takes no changes answers 503 with a reason, so that a page can say that everything can still be read', async () => {
+    const cause = Object.assign(new Error('cannot execute INSERT in a read-only transaction'), { errno: '25006' })
+    const app = appThrowing(new DbUnavailableError('connection', 'The database takes no changes now', 'things.insert', { cause }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '5'])
+    expect(await res.json()).toMatchObject({ error: { code: 'unavailable', message: 'Nothing can be changed or saved at the moment. Everything can still be read. Try again shortly.', details: { reason: 'no_changes' } } })
+    expect(app.logs().find((e) => String(e.event).startsWith('db_'))).toMatchObject({ event: 'db_no_changes', level: 'warn', query: 'things.insert', route: 'things.create' })
   })
 
   test('a text with U+0000 and a day in the year 0, which PostgreSQL cannot keep, are a 400 of the request and not a 500 (#1123, #2215)', async () => {

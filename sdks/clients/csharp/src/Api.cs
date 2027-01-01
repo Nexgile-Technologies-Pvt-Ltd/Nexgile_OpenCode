@@ -56,6 +56,7 @@ internal static class Api
         agents.list GET /api/v1/areas/{area}/agents
         agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
         costs.list GET /api/v1/areas/{area}/costs
+        costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
         budgets.list GET /api/v1/areas/{area}/budgets
         alerts.list GET /api/v1/areas/{area}/alerts
         alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -166,6 +167,8 @@ internal static class Api
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+        knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
         knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
         knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -342,6 +345,7 @@ internal static class Api
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
+        actions.find GET /api/v1/areas/{area}/actions
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
@@ -1552,6 +1556,7 @@ public sealed record RunInfoNames
     [JsonPropertyName("undo")] public IReadOnlyList<string> Undo { get; init; } = null!;
     [JsonPropertyName("rules")] public IReadOnlyDictionary<string, RunInfoNamesRules> Rules { get; init; } = null!;
     [JsonPropertyName("agents")] public IReadOnlyDictionary<string, string> Agents { get; init; } = null!;
+    [JsonPropertyName("connections")] public IReadOnlyDictionary<string, string>? Connections { get; init; }
     [JsonPropertyName("others")] public IReadOnlyDictionary<string, RunInfoNamesOthers>? Others { get; init; }
 }
 
@@ -1655,6 +1660,7 @@ public sealed record RunInfo
     [JsonPropertyName("release")] public RunInfoRelease Release { get; init; } = null!;
     [JsonPropertyName("parentRunId")] public string? ParentRunId { get; init; }
     [JsonPropertyName("children")] public IReadOnlyList<RunInfoChildren> Children { get; init; } = null!;
+    [JsonPropertyName("moreChildren")] public long? MoreChildren { get; init; }
     [JsonPropertyName("others")] public RunInfoOthers? Others { get; init; }
     [JsonPropertyName("error")] public RunInfoError? Error { get; init; }
     [JsonPropertyName("goesOnFrom")] public RunInfoGoesOnFrom? GoesOnFrom { get; init; }
@@ -1672,6 +1678,7 @@ public sealed record RunInfo
     [JsonPropertyName("hasDecisionRecord")] public bool HasDecisionRecord { get; init; }
     [JsonPropertyName("names")] public RunInfoNames Names { get; init; } = null!;
     [JsonPropertyName("searches")] public IReadOnlyDictionary<string, string>? Searches { get; init; }
+    [JsonPropertyName("bases")] public IReadOnlyDictionary<string, string>? Bases { get; init; }
     [JsonPropertyName("knowledge")] public IReadOnlyList<RunInfoKnowledge>? Knowledge { get; init; }
     [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
     [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }

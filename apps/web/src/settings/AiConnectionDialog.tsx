@@ -21,6 +21,7 @@
  */
 import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from './components/SettingsLoading'
@@ -282,7 +283,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
             setNamed(true)
             change({ name: event.target.value }, 'name')
           }}
-          className={`h-9 ${INPUT} ${shown('name') ? 'border-destructive' : 'border-border'}`}
+          className={`h-9 ${INPUT} ${shown('name') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         />
       )}
     </Field>
@@ -302,7 +303,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
             setPicked(true)
             pick(event.target.value)
           }}
-          className={`h-9 ${INPUT} ${shown('presetId') ? 'border-destructive' : 'border-border'}`}
+          className={`h-9 ${INPUT} ${shown('presetId') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         >
           {/* An organisation's own preset this build no longer lists still shows (Edit) */}
           {!preset && <option value={form.presetId}>{presetLabel(form.presetId)}</option>}
@@ -333,14 +334,14 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
           id={`${id}-key`}
           type="password"
           value={form.apiKey}
-          placeholder={preset?.keyPlaceholder}
+          placeholder={builtIn(preset?.keyPlaceholder)}
           disabled={busy}
           {...KEY_FIELD}
           aria-invalid={shown('apiKey') ? true : undefined}
           aria-describedby={described}
           data-ai-field="apiKey"
           onChange={event => typeKey(event.target.value)}
-          className={`h-9 font-mono ${INPUT} ${shown('apiKey') ? 'border-destructive' : 'border-border'}`}
+          className={`h-9 font-mono ${INPUT} ${shown('apiKey') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         />
       )}
     </Field>
@@ -357,7 +358,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
               aria-describedby={described}
               data-ai-field="providerType"
               onChange={event => change({ providerType: event.target.value as AiProviderType }, 'providerType')}
-              className={`h-9 ${INPUT} border-border`}
+              className={`h-9 ${INPUT} border-[color:var(--border-control)]`}
             >
               {preset.providerTypes.map(type => <option key={type} value={type}>{t(PROVIDER_TYPE_KEYS[type])}</option>)}
             </select>
@@ -381,7 +382,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
             aria-describedby={described}
             data-ai-field="baseUrl"
             onChange={event => change({ baseUrl: event.target.value }, 'baseUrl')}
-            className={`h-9 font-mono ${INPUT} ${shown('baseUrl') ? 'border-destructive' : 'border-border'}`}
+            className={`h-9 font-mono ${INPUT} ${shown('baseUrl') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
         )}
       </Field>
@@ -405,7 +406,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
             aria-describedby={described}
             data-ai-field="models"
             onChange={event => change({ models: event.target.value }, 'models')}
-            className={`py-2 font-mono ${INPUT} ${shown('models') ? 'border-destructive' : 'border-border'}`}
+            className={`py-2 font-mono ${INPUT} ${shown('models') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
         )}
       </Field>
@@ -460,7 +461,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
             aria-describedby={described}
             data-ai-field="defaultModel"
             onChange={event => change({ defaultModel: event.target.value }, 'defaultModel')}
-            className={`h-9 font-mono ${INPUT} ${shown('defaultModel') ? 'border-destructive' : 'border-border'}`}
+            className={`h-9 font-mono ${INPUT} ${shown('defaultModel') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           >
             <option value="">{listed.length > 0 ? t('web.settings.ai.defaultFirstListed') : t('web.settings.ai.defaultProvider')}</option>
             {form.defaultModel && !listed.includes(form.defaultModel) && <option value={form.defaultModel}>{form.defaultModel}</option>}
@@ -753,7 +754,7 @@ export function ReplaceKeyDialog({ connection, refused = null, onSaved, onClose 
               setTouched(true)
               if (problem) setProblem(null)
             }}
-            className={`h-9 font-mono ${INPUT} ${shown ? 'border-destructive' : 'border-border'}`}
+            className={`h-9 font-mono ${INPUT} ${shown ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
         )}
       </Field>

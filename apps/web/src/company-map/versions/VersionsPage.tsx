@@ -6,7 +6,7 @@ import { History } from 'lucide-react'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { memberAllows, type CompanyMapVersionChange, type CompanyMapVersionMark } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { type CurrentOrg, useCurrentOrg } from '../../shell/OrgRoute'
@@ -17,6 +17,7 @@ import { useAnswer } from '../../cloud/use-answer'
 import { EmptyState } from '../../studio/EmptyState'
 import { CARD } from '../../studio/layout'
 import { MoreButton } from '../../studio/changes/parts'
+import { entriesOf, waitingOf } from '../../studio/ontology/map-store'
 import { MapWords, useMapText } from '../../studio/ontology/map-text'
 import { FIELD, LINK, Problem } from '../../studio/ontology/parts'
 import { CHIP } from '../Chips'
@@ -32,6 +33,7 @@ import { Uses } from './Uses'
 import { useChanges, useSeldom, useUses, useVersions, type VersionsClient } from './use-versions'
 import { VersionList } from './VersionList'
 import { pairName, shortVersion, versionName } from './words'
+import { useMoreAgain } from '../../shell/kept-place'
 
 /** What projects of Studio have of the map (CMP-5). Read after the page: most people came for the versions. */
 const ProjectsOfMap = lazyPart(() => import('../../studio/company-map/ProjectsOfMap'), { isQuiet: true })
@@ -55,11 +57,12 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   const search = useShellSearch()
   const place = useMemo(() => versionsPlaceOf(search), [search])
   const list = useVersions(client, orgId, place.entry)
+  useMoreAgain('map-versions', list.value?.versions.length ?? null, list.value?.next && !list.isMore && list.moreError === null ? list.more : null)
   // at the same time as the list, and not after it
   const changes = useChanges(client, orgId, place)
   const facts = useAnswer(orgId, (signal) => client.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
-  const waiting = facts.value ? facts.value.states.draft + facts.value.states.tested + facts.value.states.outdated : 0
-  useSayFacts(facts.value && { entries: waiting + facts.value.states.approved - (facts.value.leaving ?? 0), waiting: facts.value.may?.write || facts.value.may?.approve ? waiting : null, mayWrite: facts.value.may?.write === true })
+  const waiting = facts.value ? waitingOf(facts.value) : 0
+  useSayFacts(facts.value && { entries: entriesOf(facts.value), waiting: facts.value.may?.write || facts.value.may?.approve ? waiting : null, mayWrite: facts.value.may?.write === true })
   /** Another version may count by now. Many changes at once are one look. */
   const [turn, setTurn] = useState(0)
   const look = useRef(() => {})
@@ -77,6 +80,8 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   if (list.error !== null) return <div className="p-4 sm:p-6"><Problem error={list.error} onRetry={list.again} reading={list.reading} /></div>
   if (!list.value) return <LoadingRows label={t('companyMap.loading')} className="p-4 sm:p-6" />
   if (versions.length === 0 && place.entry === null) {
+    // whoever only reads does not see what lies in sources that they may not ask, so nobody tells them that there is nothing
+    if (!memberAllows(org, 'company_map.write') && !memberAllows(org, 'company_map.approve')) return <EmptyState icon={History} data-versions-none=""><p className="max-w-md text-label">{t('companyMap.find.nothingForYou')}</p></EmptyState>
     return (
       <EmptyState icon={History} data-versions-none="">
         <h2 className="text-label-lg font-semibold">{t('companyMap.versions.none')}</h2>
@@ -87,7 +92,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   }
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5" data-versions-page="" data-versions-turn={turn}>
-      <div role="status" className="empty:hidden">{done !== null && <p className="rounded-lg bg-fill-selected px-4 py-2 text-label-sm" data-went-back="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done !== null && <p className="rounded-lg bg-fill-selected px-4 py-2 text-label-sm" data-went-back="">{done}</p>}</div>
       {place.entry !== null && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-versions-of={place.entry}>
           <span className="min-w-0 wrap-anywhere">{t('companyMap.versions.only', { name: nameIn(versions, place.entry) })}</span> <ShellLink href={mapPath(slug, 'versions')} className={`${LINK} ${THUMB}`}>{t('companyMap.versions.every')}</ShellLink>
@@ -145,13 +150,15 @@ function Comparison({ org, client, place, read, versions, now, turn, isLast, isO
   const { orgId, slug } = org
   // what counts now can be another version by now
   const { again } = read
-  const before = useRef(turn)
-  useEffect(() => { if (before.current !== turn) { before.current = turn; again() } }, [turn, again])
   const calls = useMemo(() => companyMap(client, orgId), [client, orgId])
   const shown = read.value
   const entries = shown?.entries ?? []
   const names = entries.slice(0, ASKED).map(({ kind, id }) => `${kind}/${id}`)
   const uses = useUses(client, orgId, names)
+  // who uses these entries, and whether they are behind, can be something else with the same names
+  const usesAgain = uses.again
+  const before = useRef(turn)
+  useEffect(() => { if (before.current !== turn) { before.current = turn; again(); usesAgain() } }, [turn, again, usesAgain])
   const [back, setBack] = useState<{ to: CompanyMapVersionMark; only: CompanyMapVersionChange | null } | null>(null)
 
   if (read.error !== null) return <section className={CARD}><Problem error={read.error} onRetry={read.again} reading={read.reading} /></section>
@@ -173,6 +180,7 @@ function Comparison({ org, client, place, read, versions, now, turn, isLast, isO
           <h2 id="versions-pair" className="min-w-0 text-title font-semibold wrap-anywhere">{pairName(t, from, to)}</h2>
           {mayGoBack && <SecondaryButton onClick={() => setBack({ to: target!, only: null })} data-go-back={target!.number ?? target!.at}>{t('companyMap.goBack.to', { version: shortVersion(target!) })}</SecondaryButton>}
         </div>
+        {to.number !== null && !isNow && <p className="text-label-sm text-secondary" data-version-time="">{t('companyMap.versions.began', { version: versionName(t, to), time: formatDateTime(to.at) })}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm">
           <label className="flex min-w-0 flex-wrap items-center gap-2"><span className="text-secondary">{t('companyMap.versions.compareWith')}</span>
             <select

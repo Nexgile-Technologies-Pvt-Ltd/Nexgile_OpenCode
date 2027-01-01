@@ -7,19 +7,27 @@ import { type Draft, guess } from './company-map-proposals.ts'
 
 type Content = Record<string, any>
 const from = (ref: string, place: string) => ({ kind: 'database', ref, place })
+/** A thing and a table never have one id (`sharedIds`), and a program that sends such a thing gets another one for it. So these two get theirs here, and the rest of the seventy names them by it. */
+const OWN: Readonly<Record<string, string>> = { order: 'sale', product: 'article' }
+const renamed = (content: Content): Content => JSON.parse(JSON.stringify(content), (name, value) => (name === 'thing' ? OWN[value] ?? value : value)) as Content
 const right = (folder: string, kind: Draft['kind']) => {
   const all = entriesOf(folder as never) as Map<string, Content>
   return (id: string, change: Content = {}): Draft => {
     const { state: _, ...content } = all.get(id)!
-    return { kind, content: { ...content, ...change } }
+    return { kind, content: renamed({ ...content, ...(kind === 'thing' && { id: OWN[id] ?? id }), ...change }) }
   }
 }
 const [object, thing, link, number, word] = [right('objects', 'object'), right('things', 'thing'), right('links', 'link'), right('numbers', 'number'), right('words', 'word')]
 const with_ = (draft: Draft, ...open: NonNullable<Draft['open']>): Draft => ({ ...draft, open })
 const asks = (text: string) => ({ kind: 'question' as const, code: 'meaning', risk: 'middle' as const, text })
 
+/** The columns of which only a wrong proposal says that they hold the number of another table. Whoever drafts a link allows its columns to bring tables together (`drafting/pool.ts`), so nothing but the proposal itself shows that it is wrong. */
+const DRAFTED_TOO: Record<string, string> = { invoice: 'invoice_no', call: 'id', 'claim-letter': 'id', parcel: 'parcel_no', contact: 'id' }
 /** The tables of the five systems. They count already, when somebody comes to decide on the rest. */
-export const TABLES: readonly Draft[] = [...(entriesOf('objects') as Map<string, Content>).keys()].map((id) => object(id))
+export const TABLES: readonly Draft[] = [...(entriesOf('objects') as Map<string, Content>)].map(([id, { fields }]) => {
+  const joins = DRAFTED_TOO[id]
+  return joins === undefined ? object(id) : object(id, { fields: { ...fields, [joins]: { ...fields[joins], agents_may: ['show', 'join'] } } })
+})
 
 /** How sure, how many of how many keys, and one key as it looks on both sides. */
 const LINKS: Record<string, [sure: number, found: number, of: number, here: string, there: string, common?: string]> = {
@@ -56,25 +64,25 @@ export const RIGHT: readonly Draft[] = [
 
 /** Ten that are wrong, and why. Four of them look as sure as the right ones. */
 export const WRONG_ONES: ReadonlyArray<{ draft: Draft; why: string }> = [
-  { why: 'the number of an invoice is not the number of its order: both only count up, in the same range', draft: with_(
+  { why: 'the number of an invoice is not the number of its order', draft: with_(
     { kind: 'link', content: { id: 'invoice-no-order', title: 'is for', from: { object: 'invoice', fields: ['invoice_no'] }, to: { object: 'order', fields: ['order_no'] }, many: 'from', source: from('erp', 'dbo.VBRK.VBELN') } },
     guess('guessed_link', 'Does invoice_no in “invoice” hold the number of “order”?', 0.92, [389_400, 412_050], [['0007700412', '0007700412', '0007700412']])) },
-  { why: 'a call has nothing to do with the letter that has the same running number', draft: with_(
+  { why: 'a call is not about the letter with the same number', draft: with_(
     { kind: 'link', content: { id: 'call-claim-letter', title: 'was about', from: { object: 'call', fields: ['id'] }, to: { object: 'claim-letter', fields: ['id'] }, many: 'from', source: from('crm', 'crm.calls.id') } },
     guess('guessed_link', 'Does id in “call” hold the number of “claim-letter”?', 0.71, [41_310, 88_214], [['61200', '61200', '61200']])) },
-  { why: 'a letter is not about the parcel that has the same running number', draft: with_(
+  { why: 'a letter is not about the parcel with the same number', draft: with_(
     { kind: 'link', content: { id: 'claim-letter-parcel', title: 'is about', from: { object: 'claim-letter', fields: ['id'] }, to: { object: 'parcel', fields: ['parcel_no'] }, many: 'from', source: from('support', 'claims.id') } },
     guess('guessed_link', 'Does id in “claim-letter” hold the number of “parcel”?', 0.58, [22_840, 41_310], [['61200', '61200', '61200']]),
     { kind: 'warning', code: 'speaks_against', risk: 'middle', text: 'Both columns only count up. 18,470 letters have a number that no parcel has.' }) },
-  { why: 'contacts of our customers in the CRM and people who write to Support are not the same people: only their running numbers are', draft: with_(
+  { why: 'contacts and clients of Support are not the same people', draft: with_(
     { kind: 'thing', content: { id: 'person', title: 'Person', description: 'Somebody at a customer whom we talk to.', in: { crm: { object: 'contact', key: 'id' }, support: { object: 'client', key: 'id' } }, leading: 'crm', source: from('crm', 'crm.contacts') } },
     guess('same_thing', 'Are the rows of “client” the same things as those of “contact”?', 0.91, [24_300, 26_118], [['4711', '4711', '4711'], ['982', '982', '982']], 'in.support')) },
-  { why: 'it counts parcels after 3 days, and the handbook says 30', draft: number('lost-parcels', { where: 'is_missing(arrived_at) and days_between(sent_at, today()) > 3' }) },
-  { why: 'it adds up the invoices that are paid already, too', draft: number('overdue', { where: 'is_missing(invoice.cancelled) and invoice.due_on < today() and not customer.is_test' }) },
+  { why: 'the handbook says 30 days', draft: number('lost-parcels', { where: 'is_missing(arrived_at) and days_between(sent_at, today()) > 3' }) },
+  { why: 'the paid ones are in it too', draft: number('overdue', { where: 'is_missing(invoice.cancelled) and invoice.due_on < today() and not customer.is_test' }) },
   { why: 'it counts the claims that are closed', draft: number('open-claims', { where: 'not is_missing(closed_at)' }) },
-  { why: 'the lead of sales marks them, and there is no limit of turnover', draft: word('key-account', { description: 'A customer with a turnover of more than 100,000 euros in a year.' }) },
-  { why: 'the day on which it left our house counts, and not the day of arrival', draft: word('on-time', { description: 'An order is on time when it arrived at the customer on the promised day or before.' }) },
-  { why: 'it is 90 days, and not a year', draft: word('active', { description: 'A customer whose last order is at most 365 days old.' }) },
+  { why: 'the lead of sales marks them', draft: word('key-account', { description: 'A customer with a turnover of more than 100,000 euros in a year.' }) },
+  { why: 'the day it left counts, not the day it arrived', draft: word('on-time', { description: 'An order is on time when it arrived at the customer on the promised day or before.' }) },
+  { why: '90 days, not a year', draft: word('active', { description: 'A customer whose last order is at most 365 days old.' }) },
 ]
 export const keyOf = ({ kind, content }: Draft): string => `${kind}/${String(content.id)}`
 /** All of them, and a wrong one after every sixth: nobody learns where they stand. */

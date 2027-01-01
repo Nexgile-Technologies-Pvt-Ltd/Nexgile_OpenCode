@@ -91,7 +91,7 @@ function wikiWords(words: readonly Inline[]): string {
     let out = w.code ? `{{${inBraces(text)}}}` : escaped(text)
     const next = words[i + 1]
     // beside a letter the signs count only in braces
-    const tight = (!before && /[\p{L}\p{N}]$/u.test(line)) || (!after && next !== undefined && next !== null && /^[\p{L}\p{N}]/u.test(next.text))
+    const tight = (!before && /[\p{L}\p{N}]$/u.test(line.slice(-2))) || (!after && next !== undefined && next !== null && /^[\p{L}\p{N}]/u.test(next.text))
     const round = (sign: string) => (tight ? `{${sign}}${out}{${sign}}` : `${sign}${out}${sign}`)
     if (!w.code) {
       if (w.strike) out = round('-')

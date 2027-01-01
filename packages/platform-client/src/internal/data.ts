@@ -117,7 +117,7 @@ export const RunnerDataAsk = z.strictObject({
   sessionId: Text(200),
   /** ACR-5: the chat for which this session works, when it is not the chat itself. */
   chatId: Text(200).optional(),
-  /** ACR-5: where the work comes from when that is outside of the app (`door:slack`), because its answer can go back there. */
+  /** ACR-5: where the work comes from when that is outside of the app (`door:slack`), because its answer can go back there. ACR-9: `start:service`, a program began it for this person. */
   from: z.array(Text(60)).max(20).optional(),
   connection: Connection,
   /** What it asks, in a few words. */

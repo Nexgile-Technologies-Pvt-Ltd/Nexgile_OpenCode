@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
-  type AreaTx, endJudging, forgetScores, holdConversationOfCase, holdJudgingMoney, holdRun, holdWorkOfCase, judgingMoneySpent, letJudgingWait, listJudgedPieces, listJudgedRuns, listJudgesOfDays, listJudgesOfTools, listJudgingCostsOfKinds, listKindDays, listQualityDays, listReasons, listVersionsOfDays, type LotOfWork, noteWarned,
+  type AreaTx, endJudging, holdConversationOfCase, holdJudgingMoney, holdRun, holdWorkOfCase, judgingMoneySpent, letJudgingWait, listJudgedPieces, listJudgedRuns, listJudgesOfDays, listJudgesOfTools, listJudgingCostsOfKinds, listKindDays, listQualityDays, listReasons, listVersionsOfDays, type LotOfWork, noteWarned,
   payForJudging, putScore, takeCalls, takeSample, takeTalks, takeWorkToJudge, takeWrongRuns, type WorkToJudge,
 } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -222,7 +222,7 @@ describe('a conversation that goes on', () => {
     await judged(first, 1)
     const second = (await take(TALKS))!
     // its first message, and not the one that it was judged with
-    await inArea((tx) => forgetScores(tx, [`${second.conversationId}-r1`]))
+    await owner`select forget_rest_of_runs('finance', array[${`${second.conversationId}-r1`}])`
     expect(await inArea((tx) => putScore(tx, second, said(5), PROGRAM))).toBe(false)
     expect(await inArea((tx) => endJudging(tx, second, { program: 'one', score: '5', scores: [], problem: null, at }))).toBe(false)
     const third = (await inArea((tx) => listJudgedPieces(tx, { kind: 'talk' }))).find(({ state }) => state === 'waits')!
@@ -230,7 +230,7 @@ describe('a conversation that goes on', () => {
     await owner`delete from conversations where id = ${third.conversationId}`
     expect(await take(TALKS)).toBeNull()
     expect(await inArea((tx) => listJudgedPieces(tx, {}))).toHaveLength(1)
-    await inArea((tx) => forgetScores(tx, [first.runId]))
+    await owner`select forget_rest_of_runs('finance', array[${first.runId}])`
     expect((await owner`select (select count(*) from quality_pieces)::int as pieces, (select count(*) from quality_piece_scores)::int as scores`)[0]).toEqual({ pieces: 0, scores: 0 })
     expect(await days('talk')).toMatchObject([{ runs: 3, chosen: 3, judged: 1, low: 1, sum: 1 }])
   })

@@ -1,9 +1,13 @@
+import { outOfItsPlace } from '@nexgile/ui/from-right'
+
 /**
  * Puts words on the clipboard. A page without HTTPS has no `navigator.clipboard`, and a browser or a company's settings
  * can refuse it; most of them still take the older way, which counts as the person's own copy because a press began it.
  * Rejects when neither works: the caller then says so, since nothing else tells that the clipboard holds something old.
  */
-export async function copyText(words: string): Promise<void> {
+export async function copyText(said: string): Promise<void> {
+  // a name in Arabic is held in its place for the eyes only (names-in-place.ts)
+  const words = outOfItsPlace(said)
   try {
     await navigator.clipboard.writeText(words)
   } catch (refused) {

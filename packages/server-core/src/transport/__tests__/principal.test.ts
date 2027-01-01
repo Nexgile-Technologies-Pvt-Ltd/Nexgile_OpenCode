@@ -111,6 +111,48 @@ const until = async (check: () => boolean, ms = 2_000) => {
   }
 }
 
+describe('a client that leaves while its token is looked at', () => {
+  it('is never there, whoever it was: a fresh one and one that comes back', async () => {
+    principals.set('principal:a', person('a'))
+    let pass = () => {}
+    let looksAt = 0
+    let isSlow = true
+    const connected: string[] = []
+    await start({
+      async authenticateToken(token) {
+        looksAt++
+        if (isSlow) await new Promise<void>(done => { pass = done })
+        return authenticateToken(token)
+      },
+      onClientConnected: ({ clientId }) => { connected.push(clientId) },
+    })
+    const leavesEarly = async (extra: Record<string, unknown> = {}) => {
+      const before = looksAt
+      const left = connect('principal:a', extra).catch((error: Error) => error.message)
+      await until(() => looksAt > before)
+      sockets.at(-1)!.terminate()
+      expect(await left).toStartWith('closed')
+      // the server hears of it before the answer about the token is there
+      await Bun.sleep(50)
+      pass()
+      await Bun.sleep(20)
+    }
+    await leavesEarly()
+    expect([server!.clientCount, connected]).toEqual([0, []])
+
+    isSlow = false
+    const first = await connect('principal:a')
+    await first.close()
+    await until(() => server!.clientCount === 0)
+    isSlow = true
+    await leavesEarly({ reconnectClientId: first.clientId, lastSeq: 0 })
+    expect([server!.clientCount, connected]).toEqual([0, [first.clientId]])
+    // and what was kept for it is still there for the next time
+    isSlow = false
+    expect((await connect('principal:a', { reconnectClientId: first.clientId, lastSeq: 0 })).ack.reconnected).toBe(true)
+  })
+})
+
 describe('principal on the request context', () => {
   it('copies the principal authenticateToken returns into every handler context', async () => {
     const s = await start({ authenticateToken, validateToken: async () => { throw new Error('validateToken must not run when authenticateToken is set') } })

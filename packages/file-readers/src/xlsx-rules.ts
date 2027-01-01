@@ -22,7 +22,7 @@ const listed = (texts: string[], max = MAX_LISTED): string => {
   const more = texts.length - max
   return `${texts.slice(0, max).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
 }
-const short = (text: string) => (text.length > MAX_NAME_CHARS ? `${text.slice(0, MAX_NAME_CHARS).trimEnd()}…` : text)
+const short = (text: string) => (text.length > MAX_NAME_CHARS ? `${text.slice(0, MAX_NAME_CHARS).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : text)
 const unique = (texts: string[]) => [...new Set(texts.filter((text) => text !== ''))]
 
 export class WorkbookRules {

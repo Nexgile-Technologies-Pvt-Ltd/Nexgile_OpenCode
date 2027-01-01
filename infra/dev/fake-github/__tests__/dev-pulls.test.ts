@@ -52,6 +52,23 @@ async function token(permissions?: Record<string, string>): Promise<string> {
 }
 
 describe('_dev/pulls', () => {
+  it('tells who moved a branch, the newest first and page by page, to a token that reads contents', async () => {
+    const { body: made } = await dev('acme-dev/specs-demo', { title: 'Who pushed', head: 'who-pushed', author: 'versions[bot]', files: { 'a.md': 'a' } })
+    for (const [i, more] of [{ login: 'octo-owner' }, {}, { login: 'versions[bot]', force: true }].entries()) await dev(`acme-dev/specs-demo/${made.number}/push`, { files: { 'a.md': `${i}` }, ...more })
+    const activity = async (query: string, as: string) => fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/activity?ref=refs/heads/who-pushed${query}`, { headers: { authorization: `token ${as}` } })
+    const reads = await token({ contents: 'read', metadata: 'read' })
+    const all = (await (await activity('', reads)).json()) as Array<Record<string, any>>
+    expect(all.map((m) => [m.activity_type, m.actor.login, m.actor.type])).toEqual([
+      ['force_push', 'versions[bot]', 'Bot'], ['push', all[1]!.actor.login, 'User'], ['push', 'octo-owner', 'User'], ['push', 'versions[bot]', 'Bot'], ['branch_creation', 'versions[bot]', 'Bot'],
+    ])
+    for (const [i, m] of all.slice(0, -1).entries()) expect(m.before).toBe(all[i + 1]!.after)
+    const first = await activity('&per_page=2', reads)
+    expect(await first.json()).toEqual(all.slice(0, 2))
+    const next = /<([^>]+)>; rel="next"/.exec(first.headers.get('link')!)![1]!
+    expect(await (await fetch(next, { headers: { authorization: `token ${reads}` } })).json()).toEqual(all.slice(2, 4))
+    expect((await activity('', await token({ metadata: 'read' }))).status).toBe(403)
+  })
+
   it('opens a pull request, making its head branch, and sends pull_request opened signed, with installation 1001', async () => {
     const res = await dev('acme-dev/specs-demo', { title: 'NEX-2 Implement the data models', head: 'nex-2-models', body: 'Closes NEX-2' })
     expect(res.status).toBe(200)

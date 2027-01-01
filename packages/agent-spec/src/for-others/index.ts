@@ -5,6 +5,7 @@
  * It runs nothing of the project but its rules, which reach nothing outside.
  */
 import { type KnownPerson, privatePlaces } from '../app-store/private.ts'
+import { startOf as textStart } from '../cut/index.ts'
 import { decode, type PackageFiles, placesOf } from '../files/index.ts'
 import { OfficeFile } from '../file-templates/office-file.ts'
 import { ruleRunner, untouched } from '../make-tests/index.ts'
@@ -68,7 +69,7 @@ export type LicenceForOthers = (typeof LICENCES_FOR_OTHERS)[number]
 export const FEWEST_TESTS = 8
 
 const SHOWN_CHARS = 120
-const shown = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, SHOWN_CHARS)
+const shown = (text: string): string => textStart(text.replace(/\s+/g, ' ').trim(), SHOWN_CHARS)
 
 /** The names of the internet, in a text for people. Those that are also words, such as "shop.info", are left out. */
 const HOST = /(?<![\p{L}\p{N}_@./:$-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|cloud|ai|eu|gov|edu|de|at|ch|fr|es|it|nl|uk|us)(?![\p{L}\p{N}_.-]*[\p{L}\p{N}_])(?:\/[^\s'"<>)\]},;]*)?/giu

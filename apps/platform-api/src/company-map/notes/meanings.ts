@@ -38,7 +38,7 @@ export async function mapFor(tx: OrgTx, isOn: boolean, userId: string, now: numb
   const standing = isOn ? await memberNow(tx, userId) : null
   if (!standing) return null
   const viewer: Viewer = { userId, standing, isPerson: false, readers }
-  const { entries } = await countingEntries(tx, viewer, { now, kinds: ['word', 'number', 'rule'], ...(at !== undefined && { at }) })
+  const { entries } = await countingEntries(tx, viewer, { now, kinds: ['word', 'number', 'thing', 'rule'], ...(at !== undefined && { at }) })
   // what a version said then is not held against the sources of today
   const stopped = at === undefined ? await stoppedEntries(tx, viewer, entries, ['word', 'number', 'rule']) : []
   if (entries.length + stopped.length === 0) return { viewer, open: await openSources(tx, viewer), entries, stopped, ownerOf: () => null }
@@ -64,6 +64,10 @@ export function idOfMeaning(orgId: string, name: string): string {
 const sentence = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`)
 
 /** One word of the map: its text and that of a number with the same name are one. */
+/** `{ thing: customer }` as one word, so that two of them can be held against each other. */
+function standsFor({ content: { stands_for: what } }: Pick<CountingEntry, 'content'>): Pick<KeptNote, 'stands'> {
+  return typeof what === 'object' && what !== null && !Array.isArray(what) ? { stands: Object.entries(what).map(([kind, id]) => `${kind} ${String(id)}`).sort().join(', ') } : {}
+}
 interface Meaning {
   entry: CountingEntry
   words: string[]
@@ -89,10 +93,12 @@ class Words {
 const scopeIn = ({ sources }: Pick<CountingEntry, 'sources'>, sourceKey: string | null): KeptNote['scope'] => (sourceKey !== null && sources.includes(sourceKey) ? undefined : sources.length > 0 ? 'elsewhere' : 'company')
 const because = ({ why }: StoppedEntry): string => sentence(oneLine(why) || 'Something that it needs has changed or was stopped')
 const noAnswer = (entry: StoppedEntry): string => `There is no answer for this now, and no number: ${because(entry)} Say this, and do not work it out in another way.`
-function wordsHere(orgId: string, { entries, stopped }: MapForNotes, sourceKey: string | null): { meanings: Meaning[]; index: Words; byName: Map<string, Meaning> } {
+/** `named`: the entries to which a note belongs. What a thing is stands in the map of the question; here it is said only where somebody wrote about it. */
+function wordsHere(orgId: string, { entries, stopped }: MapForNotes, sourceKey: string | null, named: ReadonlySet<string>): { meanings: Meaning[]; index: Words; byName: Map<string, Meaning> } {
   const [meanings, index, byName]: [Meaning[], Words, Map<string, Meaning>] = [[], new Words(), new Map()]
   // words first: what a number says is added to the word of the same name
-  for (const entry of entries.filter(({ kind }) => kind === 'word').concat(entries.filter(({ kind }) => kind === 'number'))) {
+  const ofKind = (wanted: CountingEntry['kind']): CountingEntry[] => entries.filter((entry) => entry.kind === wanted)
+  for (const entry of [...ofKind('word'), ...ofKind('number'), ...ofKind('thing').filter((one) => named.has(nameOf(one)))]) {
     const scope = scopeIn(entry, sourceKey)
     // nothing is answered out of an entry that names what does not count, and a number of another source is none here
     if (entry.missing.length > 0 || (entry.kind === 'number' && scope !== undefined)) continue
@@ -154,7 +160,7 @@ export async function meaningsOn(tx: OrgTx, map: MapForNotes | null, connectionI
   if (map === null || (map.entries.length + map.stopped.length === 0 && notes.length === 0)) return notes
   const sourceKey = await sourceKeyOf(tx, connectionId)
   const standing = await standingOfNotes(tx, map.open, connectionId)
-  const { meanings, index, byName } = wordsHere(tx.orgId, map, sourceKey)
+  const { meanings, index, byName } = wordsHere(tx.orgId, map, sourceKey, new Set([...standing.values()].map(({ kind, entryId }) => nameOf({ kind, id: entryId }))))
   const rules = await rulesHere(tx, map, connectionId, sourceKey)
 
   const left: KeptNote[] = []
@@ -196,8 +202,8 @@ export async function meaningsOn(tx: OrgTx, map: MapForNotes | null, connectionI
     }
   }
   const itemOf = (meaning: Meaning, about: Pick<KeptNote, 'schema' | 'table' | 'term'>): KeptNote => ({
-    ...about, id: idOfMeaning(tx.orgId, nameOf(meaning.entry)), note: textOfMeaning(meaning), person: map.ownerOf(meaning.entry), at: new Date(meaning.entry.approvedAt), entry: nameOf(meaning.entry),
-    ...(meaning.words.length > 1 && { also: meaning.words.slice(1) }), ...(meaning.of.length > 0 && { of: meaning.of }), ...(meaning.scope && { scope: meaning.scope }), ...(meaning.stopped !== undefined ? { stopped: meaning.stopped } : meaning.differs.length > 0 && { isDisputed: true as const }),
+    ...about, id: idOfMeaning(tx.orgId, nameOf(meaning.entry)), note: textOfMeaning(meaning), person: map.ownerOf(meaning.entry), at: new Date(meaning.entry.approvedAt), entry: nameOf(meaning.entry), ...standsFor(meaning.entry),
+    ...(meaning.words.length > 1 && { also: meaning.words.slice(1) }), ...(meaning.of.length > 0 && { of: meaning.of }), ...(meaning.scope && { scope: meaning.scope }), ...(meaning.entry.needs && { needs: meaning.entry.needs }), ...(meaning.stopped !== undefined ? { stopped: meaning.stopped } : meaning.differs.length > 0 && { isDisputed: true as const }),
   })
   return [
     ...meanings.filter(({ isOwn }) => !isOwn).sort((one, other) => Number(other.stopped !== undefined) - Number(one.stopped !== undefined)).map((meaning) => itemOf(meaning, { schema: null, table: null, term: clip(oneLine(meaning.entry.title), 200) })),

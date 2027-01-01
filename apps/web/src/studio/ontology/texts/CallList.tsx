@@ -2,6 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_TOOL_TEXTS_LIMITS as L, STUDIO_TOOL_TEXTS_SHOWN, type StudioToolTextsCall, type StudioToolTextsKey, type StudioToolTextsLook } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
@@ -48,7 +49,7 @@ export function CallList({ look, snapshot: { list, listError, reading, show, sea
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('studio.map.filter.search')}</label>
-          <input id={`${id}-search`} type="search" dir="auto" maxLength={200} value={typed} onChange={({ target }) => setTyped(target.value)} className={`${FIELD} h-9 w-full`} data-texts-search="" />
+          <LookFor id={`${id}-search`} dir="auto" maxLength={200} value={typed} onLook={setTyped} className={`${FIELD} h-9 w-full`} data-texts-search="" />
         </div>
       </div>
       {listError !== null && <Problem error={listError} problemOf={textsProblem} onRetry={onRetry} reading={reading} />}

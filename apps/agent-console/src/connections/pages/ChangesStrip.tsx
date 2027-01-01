@@ -1,8 +1,9 @@
 /** The newest change of a connection in one line, and all of them for whoever wants to see them: who added it, changed it, gave it a secret or took it over. */
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { changeWords, History } from '../../systems/pages/History.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -20,7 +21,7 @@ export function useWithChanges<Known extends { refresh(): Promise<void> }>(area:
 export function ChangesStrip({ area, name, timeZone }: { area: AreaOfMe; name: string; timeZone: string }) {
   const { t, language } = useTexts()
   const id = useId()
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useOpened('all changes', false)
   const known = useAnswer('connections.changes', newestOf(area.id, name))
   const newest = known.data?.changes[0]
   // the values of before and after stand on the page with all changes of the area

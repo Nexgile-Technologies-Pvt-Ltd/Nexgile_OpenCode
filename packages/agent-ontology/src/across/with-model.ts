@@ -7,6 +7,7 @@
  *
  * Its sentence is for the person who decides. So each name and each number in it is looked up in what the model was given, and a sentence with another one is thrown away and counted.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { placeOf, type TableDescription } from '../from-sql/describe.ts'
 import { commentForModel, jsonIn, languageRule, listOf, NOTHING_THROWN, usableText, type DraftModel, type DraftModelRequest, type ThrownAway } from '../from-sql/model.ts'
 import { isOrder } from '../from-sql/fields.ts'
@@ -185,9 +186,9 @@ export function inventedIn(sentence: string, data: string): string | null {
 /** A sentence of a model for a page, or why nobody may read it: a name or a number in it stands nowhere in `data`, or it is an address, an order or no text at all. */
 export function sentenceOf(value: unknown, { max, lines = 'one', data }: { max: number; lines?: 'one' | 'many'; data: string }): { text: string } | { thrown: 'invented' | 'unusable'; of: string } {
   const text = usableText(value, max, lines)
-  if (text === null || MORE_THAN_TEXT.test(text) || isOrder(text)) return { thrown: 'unusable', of: (typeof value === 'string' ? value : JSON.stringify(value) ?? 'nothing').slice(0, 200) }
+  if (text === null || MORE_THAN_TEXT.test(text) || isOrder(text)) return { thrown: 'unusable', of: startOf(typeof value === 'string' ? value : JSON.stringify(value) ?? 'nothing', 200) }
   const invented = inventedIn(text, data)
-  return invented === null ? { text } : { thrown: 'invented', of: invented.slice(0, 200) }
+  return invented === null ? { text } : { thrown: 'invented', of: startOf(invented, 200) }
 }
 
 interface Said { title?: string; parts: Map<string, ModelSays>; link?: ModelSays }
@@ -196,7 +197,7 @@ interface Said { title?: string; parts: Map<string, ModelSays>; link?: ModelSays
 function checked(answer: Record<string, unknown>, asked: readonly Asked[], thrown: ThrownAway): { said: Map<string, Said>; order: string[] } {
   const throwAway = (why: 'invented' | 'impossible' | 'unusable', what: unknown) => {
     thrown[why]++
-    if (thrown.examples.length < 10) thrown.examples.push((typeof what === 'string' ? what : JSON.stringify(what) ?? 'nothing').slice(0, 200))
+    if (thrown.examples.length < 10) thrown.examples.push(startOf(typeof what === 'string' ? what : JSON.stringify(what) ?? 'nothing', 200))
   }
   const byId = new Map(asked.map((one) => [one.id, one]))
   const wordsFor = (value: unknown, max: number, lines: 'one' | 'many', data: string): string | undefined => {

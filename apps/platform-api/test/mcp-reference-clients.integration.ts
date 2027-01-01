@@ -21,6 +21,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { FIRST_PARTY_CLIENT_ID } from '@nexgile/platform-client'
+import { MAP_MCP_TOOL_NAMES, MAP_MCP_TOOLS } from '@nexgile/platform-client/company-map-mcp-tools'
 import { CONNECT_TOKEN_ENV, connectSnippets } from '@nexgile/platform-client/connect-snippets'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPECS_MCP_TOOL_MODULES } from '../src/mcp/tools/index.ts'
@@ -100,9 +101,12 @@ interface ToolResult {
   structuredContent?: any
 }
 
-/** What every reference client must do: the tools, Ana's items, and NEX-2 to In progress. */
-async function referenceSteps(c: { listTools(): Promise<string[]>; callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> }): Promise<void> {
-  expect((await c.listTools()).sort()).toEqual(TOOL_NAMES)
+/** The company map for a client that asks for every scope the server names (USE-8). No source of this organisation can be asked, so nothing is there for that. */
+const MAP_TOOLS = MAP_MCP_TOOL_NAMES.filter((name) => MAP_MCP_TOOLS[name].scope !== 'data:read')
+
+/** What every reference client must do: the tools, Ana's items, and NEX-2 to In progress. `more`: the tools beside those of Specs. */
+async function referenceSteps(c: { listTools(): Promise<string[]>; callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> }, more: readonly string[] = []): Promise<void> {
+  expect((await c.listTools()).sort()).toEqual([...TOOL_NAMES, ...more].sort())
   const listed = await c.callTool('list_work_items', {})
   expect(listed.isError).toBeFalsy()
   expect(listed.structuredContent.items.map((i: { key: string }) => i.key)).toEqual([mine])
@@ -181,7 +185,7 @@ describe('reference clients (HND-04)', () => {
     const c = await sdkClient(name, { authProvider: provider })
     try {
       expect(c.client.getServerCapabilities()?.tools).toBeDefined()
-      await referenceSteps(c)
+      await referenceSteps(c, MAP_TOOLS)
     } finally {
       await c.client.close()
     }
@@ -198,7 +202,7 @@ describe('reference clients (HND-04)', () => {
     expect(kept.info?.client_id).toBe(DOCUMENT_URL)
     const c = await sdkClient(name, { authProvider: provider })
     try {
-      await referenceSteps(c)
+      await referenceSteps(c, MAP_TOOLS)
     } finally {
       await c.client.close()
     }

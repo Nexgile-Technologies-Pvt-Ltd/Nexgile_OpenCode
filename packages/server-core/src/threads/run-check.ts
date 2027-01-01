@@ -13,6 +13,7 @@
 import { execFile } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { relative, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import {
@@ -57,7 +58,7 @@ export interface RunCheckRequest {
 
 function git(folder: string, args: readonly string[]): Promise<string | null> {
   return new Promise(done => {
-    execFile('git', ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => done(error ? null : stdout))
+    execFile(programOnPath('git'), ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => done(error ? null : stdout))
   })
 }
 

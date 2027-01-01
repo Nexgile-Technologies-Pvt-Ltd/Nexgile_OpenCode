@@ -34,15 +34,17 @@ const ANSWER = {
 
 /**
  * `from`: the first day on which everything counts. `withCurrencies`: with the currency of each amount, and with the numbers of the map, which need it. `systems`: those that the agent may ask, the
- * first one of them for its read.
+ * first one of them for its read. `withMatches`: with the two matches, which find the customers that have no number in Support and in Salesforce. `things`: the things that a question can be about,
+ * and without it all of them as soon as there is more than one system.
  */
-export function filesOfAgent({ from = '2026-01-01', withCurrencies = true, systems = ['crm', 'erp', 'support', 'warehouse', 'salesforce'] }: { from?: string; withCurrencies?: boolean; systems?: readonly SystemName[] } = {}): Map<string, string> {
+export function filesOfAgent({ from = '2026-01-01', withCurrencies = true, withMatches = true, systems = ['crm', 'erp', 'support', 'warehouse', 'salesforce'], things = systems.length > 1 ? [...entriesOf('things').keys()] : [] }: { from?: string; withCurrencies?: boolean; withMatches?: boolean; systems?: readonly SystemName[]; things?: readonly string[] } = {}): Map<string, string> {
   const valid = { from, until: null }
   const files = new Map<string, string>()
   for (const [path, content] of filesOfRightMap()) {
     const written = new TextDecoder().decode(content)
     if (!path.startsWith('ontology/')) { files.set(path, written); continue }
     if (!withCurrencies && path.startsWith('ontology/numbers/')) continue
+    if (!withMatches && path.startsWith('ontology/matches/')) continue
     const entry = parse(written) as Record<string, unknown>
     const placed = path.startsWith('ontology/objects/') ? placedHere(withCurrencies ? entry : withoutCurrencies(entry)) : entry
     files.set(path, stringify({ ...placed, valid }))
@@ -53,7 +55,7 @@ export function filesOfAgent({ from = '2026-01-01', withCurrencies = true, syste
     'models.yaml': { models: { main: { description: 'Puts questions of people into queries, and says what came out.' } } },
     [`ontology/reads/${LAMPS.read}.yaml`]: {
       id: LAMPS.read, title: 'Ask about Lumina Lamps', description: 'Works out figures of the company out of its systems, also out of several for one question.', connection: first,
-      call: { question: open, ...(others.length > 0 && { across: others, things: [...entriesOf('things').keys()] }), limit: LAMPS_LINES },
+      call: { question: open, ...(things.length > 0 && { things }), ...(others.length > 0 && { across: others }), limit: LAMPS_LINES },
       input: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 10_000 } }, required: ['query'] }, output: ANSWER,
       state: 'approved', source: { kind: 'person', ref: 'sales-head', place: 'What agents are asked about' }, owner: 'role:sales-head', valid,
     },

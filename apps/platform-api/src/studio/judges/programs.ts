@@ -12,6 +12,7 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, saveVersion, type StudioEnv } from '../projects/service.ts'
+import { type TellEnv, tellJudgeDecided, tellJudgeWaits, writersOf } from '../second-person.ts'
 import { runTests } from '../tests/run.ts'
 import type { Texts } from '../tests/tasks.ts'
 import { isOwnWork } from './decide.ts'
@@ -40,7 +41,7 @@ async function programOf(files: Texts, name: string): Promise<{ file: string; ju
   return { file, judge: { ...judge, code }, text }
 }
 
-export async function proposeJudge(env: StudioEnv, tx: OrgTx, by: JudgeActor, projectId: string, { name, base, was, note }: z.output<typeof StudioJudgePropose>): Promise<StudioJudge> {
+export async function proposeJudge(env: StudioEnv & TellEnv, tx: OrgTx, by: JudgeActor, projectId: string, { name, base, was, note }: z.output<typeof StudioJudgePropose>): Promise<StudioJudge> {
   const project = await holdProject(tx, projectId)
   await refuseChange(env, tx, by, projectId, 'project')
   if (base !== project.version) throw stale(base, project)
@@ -54,7 +55,7 @@ export async function proposeJudge(env: StudioEnv, tx: OrgTx, by: JudgeActor, pr
   if (found) await db.lockJudge(tx, found.id, 'change')
   const row = found && (await db.findJudge(tx, found.id))
   const id = row?.id ?? Bun.randomUUIDv7()
-  const version = (row?.newest ?? 0) + 1
+  const version = row ? row.newest + 1 : await db.firstVersion(tx, name)
   const { counts, file: content, title, about, looksAt } = newVersionOf(name, Math.min(version, L.versionNumber), judge as Fields, code)
   if (row) {
     const newest = (await db.findVersion(tx, id, row.newest))!
@@ -76,10 +77,11 @@ export async function proposeJudge(env: StudioEnv, tx: OrgTx, by: JudgeActor, pr
   // the copy in the project is this version of the library from now on. Nothing in it says something else than before
   await saveVersion(env, tx, by, projectId, { base, message: note, files: [{ path: pathOf(name), content: writeJudge(name, { ...judge, version } as Fields, file) }], deleted: [] })
   await record(env, tx, by, 'studio.judge.written', id, { version, kind: counts.kind, projectId, language: code.language })
+  await tellJudgeWaits(env, tx, by.userId, { projectId, name: project.title }, { id, name })
   return getJudge(tx, by, id)
 }
 
-export async function decideJudge(env: StudioEnv, tx: OrgTx, by: Caller, id: string, number: number, { decision, reason }: z.output<typeof StudioJudgeDecide>): Promise<StudioJudge> {
+export async function decideJudge(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, id: string, number: number, { decision, reason }: z.output<typeof StudioJudgeDecide>): Promise<StudioJudge> {
   if (isReady(id) || !(await db.lockJudge(tx, id, 'change'))) throw noJudge()
   const row = (await db.findJudge(tx, id))!
   const version = await db.findVersion(tx, id, number)
@@ -90,7 +92,9 @@ export async function decideJudge(env: StudioEnv, tx: OrgTx, by: Caller, id: str
   if (version.state !== 'waits') throw conflict('decided', 'Somebody else has decided about this version.', { state: version.state })
   if (number !== row.newest) throw conflict('newer_judge', 'A newer version of this judge is there. Look at that one.', { version: row.newest })
   if (await isOwnWork(tx, by, row, number)) throw conflict('own_work', 'You wrote something in this version. Somebody else has to look at it.')
+  const concerns = await writersOf(tx, 'judge', id)
   await db.setDecided(tx, id, number, { state, userId: by.userId, at: new Date(env.now()), reason })
   await record(env, tx, by, 'studio.judge.decided', id, { number, decision, own: version.writtenBy === by.userId })
+  await tellJudgeDecided(env, tx, by.userId, row.name, concerns, decision)
   return getJudge(tx, by, id)
 }

@@ -25,10 +25,14 @@ const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 const isChar = (type: string): boolean => /^N?CHAR\b/i.test(type)
 const isClob = (type: string): boolean => /^N?CLOB/i.test(type)
 
+/** So many views one behind the other are followed. */
+const MOST_VIEWS_DEEP = 10
+
 export const oracleSql: PlainSql = {
   quoted,
   place: (at) => `:${at}`,
   part: ({ columns, table, where, rows, large }) => `select ${columns} from ${quoted(table.schema)}.${quoted(table.name)}${large ? ` sample block (${large.percent}) seed (1)` : ''} f${where === null ? '' : ` where ${where}`} fetch first ${rows} rows only`,
+  hides: true,
   limited: (text, rows) => `${text} fetch first ${rows} rows only`,
   value: (name, { kind, type }) => {
     if (isClob(type)) return `dbms_lob.substr(${name}, 1000, 1)`
@@ -212,6 +216,38 @@ export function oracleReader(connection: SqlConnection, name: string): DatabaseR
     },
   }
 
+  /** Those with rules for their rows, also in a table behind a view. */
+  async function hidingRows(wanted: readonly TableName[]): Promise<ReadonlySet<string>> {
+    /** What each of these tables and views is asked for: a wanted one, or several. */
+    let reads = new Map(wanted.map((one) => [tableKey(one), { one, top: new Set([tableKey(one)]) }]))
+    const [hiding, seen] = [new Set<string>(), new Set<string>()]
+    for (let depth = 0; depth < MOST_VIEWS_DEEP && reads.size > 0; depth += 1) {
+      const all = [...reads.values()]
+      const next: typeof reads = new Map()
+      for (let at = 0; at < all.length; at += 100) {
+        const some = all.slice(at, at + 100)
+        const values = some.flatMap(({ one }) => [one.schema, one.name])
+        for (const row of await connection.query(
+          `select distinct p.object_owner as "schema", p.object_name as "name" from all_policies p where p.enable = 'YES' and p.sel = 'YES' and (p.object_owner, p.object_name) in ${pairs(some.length)} and not exists (select 1 from session_privs s where s.privilege = 'EXEMPT ACCESS POLICY')`,
+          values,
+        )) for (const top of reads.get(tableKey({ schema: String(row.schema), name: String(row.name) }))!.top) hiding.add(top)
+        for (const row of await connection.query(
+          `select d.owner as "schema", d.name as "name", d.referenced_owner as "behind_schema", d.referenced_name as "behind" from all_dependencies d where d.type = 'VIEW' and d.referenced_type in ('TABLE', 'VIEW') and (d.owner, d.name) in ${pairs(some.length)}`,
+          values,
+        )) {
+          const one = { schema: String(row.behind_schema), name: String(row.behind) }
+          const tops = reads.get(tableKey({ schema: String(row.schema), name: String(row.name) }))!.top
+          const fresh = [...tops].filter((top) => !seen.has(JSON.stringify([top, tableKey(one)])))
+          if (fresh.length === 0) continue
+          for (const top of fresh) seen.add(JSON.stringify([top, tableKey(one)]))
+          next.set(tableKey(one), { one, top: new Set([...(next.get(tableKey(one))?.top ?? []), ...fresh]) })
+        }
+      }
+      reads = next
+    }
+    return hiding
+  }
+
   async function describeSome(wanted: readonly TableName[]): Promise<TableDescription[]> {
     const chosen = wanted.flatMap((one) => [one.schema, one.name])
     const WANTED = pairs(wanted.length)
@@ -243,10 +279,7 @@ export function oracleReader(connection: SqlConnection, name: string): DatabaseR
       where i.uniqueness = 'UNIQUE' and i.status <> 'UNUSABLE' and (i.table_owner, i.table_name) in ${WANTED} order by i.owner, i.index_name, k.column_position`,
       chosen,
     )
-    const policies = await connection.query(
-      `select distinct p.object_owner as "schema", p.object_name as "table" from all_policies p where p.enable = 'YES' and p.sel = 'YES' and (p.object_owner, p.object_name) in ${WANTED} and not exists (select 1 from session_privs s where s.privilege = 'EXEMPT ACCESS POLICY')`,
-      chosen,
-    )
+    const hiding = await hidingRows(heads.map((head) => ({ schema: String(head.schema), name: String(head.name) })))
     const tables: TableDescription[] = []
     for (const head of heads) {
       const own = (row: Record<string, unknown>): boolean => row.schema === head.schema && row.table === head.name
@@ -278,7 +311,7 @@ export function oracleReader(connection: SqlConnection, name: string): DatabaseR
           const to = parts.get(JSON.stringify([rule.to_schema, rule.to_name]))
           return to ? [{ name: String(rule.name), columns: keyOf(rule), to: to.table, toColumns: to.columns }] : []
         }),
-        ...(policies.some(own) ? { someRowsOnly: true as const } : {}),
+        ...(hiding.has(tableKey({ schema: String(head.schema), name: String(head.name) })) ? { someRowsOnly: true as const } : {}),
       })
     }
     return tables

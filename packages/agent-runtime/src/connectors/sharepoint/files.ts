@@ -13,6 +13,7 @@
  *   https://support.microsoft.com/en-us/office/restrictions-and-limitations-in-onedrive-and-sharepoint-64883a5d-228e-48f5-b3d2-eb39e07630fa
  * - SharePoint writes the fields of a library into the Office files of it. Then a file has other bytes than the one that was sent.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { z } from 'zod'
 import type { SentFile } from '../../contracts/index.ts'
 import type { ComingBytes } from '../coming-files.ts'
@@ -243,7 +244,7 @@ export class FolderFiles implements Keeper {
     const { value } = await valueIn(response, this.system)
     const { data } = ErrorSchema.safeParse(value)
     if (response.status === 412 || data?.error.code === 'nameAlreadyExists') throw new NameTaken()
-    throw refused('server_refused', `${this.system} refused the call (HTTP 409).${data?.error.message ? ` It says: "${data.error.message.slice(0, 300)}"` : ''}`)
+    throw refused('server_refused', `${this.system} refused the call (HTTP 409).${data?.error.message ? ` It says: "${startOf(data.error.message, 300)}"` : ''}`)
   }
 
   // --- Folders ----------------------------------------------------------------------------------------------------------------------------

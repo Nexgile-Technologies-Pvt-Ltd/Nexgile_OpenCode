@@ -10,6 +10,7 @@ import { openCompanyFor } from './data-chats.ts'
 import { openShop, setDatabases, type Shop } from './databases.ts'
 import type { ScriptedModel, TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
+import { signInNew } from './people.ts'
 import { en } from './session-checks.ts'
 import { asOwner } from './workspace.ts'
 
@@ -27,6 +28,17 @@ export async function setCompanyMap(page: Page, org: TestOrg, on: boolean): Prom
 }
 
 /**
+ * The personal space of somebody who is new. A space stays with its account, with what an earlier run left in it, and two tests that use the space of the same person at the same time take the
+ * switches and the sources away from each other.
+ */
+export async function ownSpace(page: Page, org: TestOrg, returnTo = '/account'): Promise<TestOrg> {
+  const email = `alone-${randomUUID().slice(0, 8)}@example.test`
+  await signInNew(page, email, returnTo)
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  return { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
+}
+
+/**
  * The switches are on, and the company is connected with what its people wrote about it. Out of that the platform makes drafts by itself, a little later (CMP-6), so a test
  * that says exactly what is in the map takes the company without it (`notes: false`).
  */
@@ -41,6 +53,13 @@ export async function useModel(org: TestOrg, { model }: Pick<ScriptedModel, 'mod
   await asOwner(org, (client) => client.call('ai.connections.create', {
     params: { orgId: org.id }, body: { slug: 'quick', name: 'Quick', presetId: 'deepseek', providerType: 'pi', models: [name], defaultModel: name, apiKey: 'made-up-key-0123456789', workspaceScope: 'all' },
   }))
+}
+
+/** A personal space outlives the test: the model that a run left there which was stopped half way goes before the next one. */
+export async function forgetOwnModel(page: Page, org: Pick<TestOrg, 'id'>): Promise<void> {
+  const [client, params] = [platformClient(page.request), { orgId: org.id }]
+  const left = (await client.call('ai.connections.list', { params })).items.find(({ slug }) => slug === 'quick-ask')
+  if (left) await client.call('ai.connections.delete', { params: { ...params, connectionId: left.id } })
 }
 
 interface Turn { role: string; content?: unknown }

@@ -41,7 +41,8 @@ describe('the part "grpc"', () => {
 
   test('without encryption it has to be said, and a certificate without its key is none', () => {
     const says = 'grpc.tls: needs "certificate" and "key", the files of an own certificate, or is "in_front" when a mesh or a proxy in front of this port does the encryption'
-    for (const tls of ['', ', tls: off', ', tls: false', ', tls: { certificate: grpc.pem }']) expect([tls, problems(`{ ${LISTEN}${tls} }`)]).toEqual([tls, [says]])
+    for (const tls of ['', ', tls: off', ', tls: false']) expect([tls, problems(`{ ${LISTEN}${tls} }`)]).toEqual([tls, [says]])
+    expect(problems(`{ ${LISTEN}, tls: { certificate: grpc.pem } }`)).toEqual(['grpc.tls.key: is missing'])
   })
 
   test('one port for each thing', () => {

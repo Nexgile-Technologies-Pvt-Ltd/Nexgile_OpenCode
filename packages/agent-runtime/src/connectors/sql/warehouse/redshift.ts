@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import { columnsInRedshift, findInRedshift, redshiftVersion, rightsInRedshift, typeInRedshift, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { startOf } from '@nexgile/agent-spec/cut'
 import pg from 'pg'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
 import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
@@ -468,7 +469,7 @@ export class Redshift implements Warehouse {
 }
 
 /** The number of our own comes first, so that a question is found by the beginning of its label. */
-const labelText = (label: ReadLabel, mark: string | null): string => JSON.stringify({ ...(mark !== null && { number: mark }), ...Object.fromEntries(Object.entries(labelParts(label)).map(([name, value]) => [name, value.slice(0, LONGEST_PART)])) })
+const labelText = (label: ReadLabel, mark: string | null): string => JSON.stringify({ ...(mark !== null && { number: mark }), ...Object.fromEntries(Object.entries(labelParts(label)).map(([name, value]) => [name, startOf(value, LONGEST_PART)])) })
 /** The list of Redshift keeps 320 signs of a label. */
 const LONGEST_PART = 60
 

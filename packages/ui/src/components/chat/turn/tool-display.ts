@@ -193,6 +193,7 @@ export function getToolDisplayName(name: string): string {
     'company_map_search': i18n.t('toolNames.searchTheCompanyMap'),
     'company_map_read': i18n.t('toolNames.readTheCompanyMap'),
     'data_ask': i18n.t('toolNames.askTheSources'),
+    'company_map_ask': i18n.t('toolNames.askTheCompanyMap'),
     'failed_checks': i18n.t('toolNames.readFailedChecks'),
     'fetch_large_file': i18n.t('toolNames.fetchLargeFile'),
     'save_in_editor': i18n.t('toolNames.saveInEditor'),

@@ -112,7 +112,7 @@ export function ApprovalRuleDialog({ orgId, rule, repositories, readNow, onSaved
       {!rule && (
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${fields.id}-repositoryId`} className="text-label-sm font-medium">{t(RULE_LABELS.repositoryId)}</label>
-          <select id={`${fields.id}-repositoryId`} value={form.repositoryId} disabled={busy} onChange={(event) => change({ repositoryId: event.target.value })} onBlur={() => fields.onLeave('repositoryId')} aria-invalid={wrong ? true : undefined} aria-describedby={`${fields.id}-repositoryId-hint${wrong ? ` ${fields.id}-repositoryId-error` : ''}`} className={`${SELECT} ${wrong ? 'border-destructive' : 'border-border'}`} data-connection-field="repositoryId">
+          <select id={`${fields.id}-repositoryId`} value={form.repositoryId} disabled={busy} onChange={(event) => change({ repositoryId: event.target.value })} onBlur={() => fields.onLeave('repositoryId')} aria-invalid={wrong ? true : undefined} aria-describedby={`${fields.id}-repositoryId-hint${wrong ? ` ${fields.id}-repositoryId-error` : ''}`} className={`${SELECT} ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'}`} data-connection-field="repositoryId">
             <option value="">{t('web.settings.review.approvals.form.repositoryChoose')}</option>
             {repositories.map((r) => <option key={r.repositoryId} value={r.repositoryId}>{r.fullName}</option>)}
           </select>

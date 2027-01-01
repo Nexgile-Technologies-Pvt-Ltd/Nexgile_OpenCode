@@ -1,6 +1,6 @@
 /** What the page says about the time of a run (SEE-1): the numbers at the top, the lines of the picture, and the calls of the models. */
 import type { Answer } from '../api/client.ts'
-import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
+import { keyNamed, plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { lengthIn, tagOf } from './lengths.ts'
 import { nameIn } from './types.ts'
 import { placeOf, type Words } from './words.ts'
@@ -120,6 +120,8 @@ export function linesOfTime(texts: Texts, { rows, ms }: Pick<TimesOfRun, 'rows' 
         return step === '' ? t('times.row.queue') : t('times.row.queue.box', { step: names.step(run, step) })
       case 'wait':
         return step === '' ? t('times.row.stopped') : t('times.row.wait', { step: names.step(run, step) })
+      default:
+        return plainWord(part)
     }
   }
   const shown = rows.filter((row) => row.part !== 'queue' || row.ms >= ms * LEAST).map((row) => ({ ...row, label: labelOf(row) }))

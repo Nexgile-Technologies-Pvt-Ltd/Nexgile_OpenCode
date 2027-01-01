@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { MapAnswer, MapAskLine, MapKnownAnswer, MapVerdictWhy } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isOpen, openSources } from '../access.ts'
 import type { QualityEnv } from './env.ts'
@@ -58,13 +58,13 @@ async function take(env: QualityEnv, orgId: string, id: string): Promise<Taken |
     if (!measure || measure.state !== 'waiting' || measure.nextTryAt! > at || (measure.heldUntil !== null && measure.heldUntil > at)) return null
     const holder = `measure:${randomUUID()}`
     await store.holdMeasure(tx, id, holder, new Date(at.getTime() + (env.heldMs ?? HELD_MS)))
-    const standing = measure.person === null ? null : await standingIn(tx, measure.person.id)
+    const standing = measure.person === null ? null : await memberNow(tx, measure.person.id)
     const why: End | null = measure.tries >= MOST_LOST && measure.heldBy !== null ? 'broken' : mayMeasure(standing) ? null : 'right'
     if (why) {
       await ends(env, tx, id, holder, { state: 'failed', ended: why, at })
       return why
     }
-    return { measure, holder, before: await beforeOf(tx, measure), tries: measure.tries + 1, asker: { orgId, userId: measure.person!.id, manages: memberAllows(standing!, 'data.manage') } }
+    return { measure, holder, before: await beforeOf(tx, measure), tries: measure.tries + 1, asker: { orgId, userId: measure.person!.id, manages: memberAllows(standing!, 'data.manage'), isProgram: true } }
   }, { name: 'map_quality.take' })
 }
 
@@ -170,12 +170,15 @@ async function resultOf(env: QualityEnv, { measure, asker, holder, before }: Tak
     return { ...judge(came, known), why: whyOf(came, known), plan: one.before }
   }
 
+  const goesOn = (tx: OrgTx): Promise<boolean> => store.goesOn(tx, measure.id, holder, new Date(env.now() + (env.heldMs ?? HELD_MS)))
   let last = null as MapAskLine | null
   // the third look at a question, with what counted before (gate.ts)
   const was = one.again === 2 ? before : null
   await env.ask(env.deps, env, {
     orgId: asker.orgId, userId: asker.userId, manages: asker.manages, id: one.askId, question: one.question, follows: null, timeZone: measure.timeZone, modelId: was?.model ?? measure.model, mapAt: was?.at ?? measure.versionAt?.toISOString(), isMeasured: true, signal,
-    mayGoOn: () => env.db.withOrg(asker.orgId, async (tx) => mayMeasure(await standingIn(tx, asker.userId)) && (await store.goesOn(tx, measure.id, holder, new Date(env.now() + (env.heldMs ?? HELD_MS)))), { name: 'map_quality.may_go_on' }),
+    mayGoOn: () => env.db.withOrg(asker.orgId, async (tx) => mayMeasure(await memberNow(tx, asker.userId)) && (await goesOn(tx)), { name: 'map_quality.may_go_on' }),
+    // whoever stops it takes away what is being asked (endMeasure), so nothing may be written down after that
+    isStillWanted: goesOn,
     emit: (line) => { if ('answer' in line || 'error' in line) last = line },
   })
   signal.throwIfAborted()
@@ -204,18 +207,21 @@ function whyOf(came: Pick<MapAnswer, 'result' | 'card'> & Partial<Pick<MapAnswer
 }
 
 const openNow = (env: QualityEnv, { orgId, userId }: Asker) => env.db.withOrg(orgId, async (tx) => {
-  const standing = await standingIn(tx, userId)
+  const standing = await memberNow(tx, userId)
   return mayMeasure(standing) ? openSources(tx, { userId, standing }) : null
 }, { name: 'map_quality.open_now' })
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
 /** Hands on what waits, begins with what is new in the map, and drops what is old. */
-export async function lookForMeasures(env: QualityEnv): Promise<{ again: number; begun: number; dropped: number }> {
-  const begun = await lookAtGates(env)
+export async function lookForMeasures(env: QualityEnv, most = IN_A_LOOK): Promise<{ again: number; begun: number; dropped: number }> {
+  const begun = await lookAtGates(env, most)
   const at = new Date(env.now())
-  const { waiting, dropped } = await env.db.system('company_map.measure_due', async (tx) => ({ waiting: await store.waitingMeasures(tx, at, IN_A_LOOK), dropped: await store.dropOldMeasured(tx, new Date(at.getTime() - KEPT_MS), 5_000) }), { name: 'map_quality.clock' })
-  const on = waiting.filter(({ orgId }) => env.isOn(orgId) && env.mapOn(orgId))
-  for (const { orgId, id } of on) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_quality.again' })
-  return { again: on.length, begun, dropped }
+  const { due, dropped } = await env.db.system('company_map.measure_due', async (tx) => {
+    // what waits in an organisation without the map waits on: it must not stand before the others
+    const on = (await store.organisationsWithMeasures(tx)).filter((orgId) => env.isOn(orgId) && env.mapOn(orgId))
+    return { due: on.length === 0 ? [] : await store.waitingMeasures(tx, on, at, most), dropped: await store.dropOldMeasured(tx, new Date(at.getTime() - KEPT_MS), 5_000) }
+  }, { name: 'map_quality.clock' })
+  for (const { orgId, id } of due) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_quality.again' })
+  return { again: due.length, begun, dropped }
 }

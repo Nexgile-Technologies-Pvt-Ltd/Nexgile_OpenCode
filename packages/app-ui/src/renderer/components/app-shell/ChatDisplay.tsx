@@ -91,6 +91,7 @@ import { agentDocument } from "./BackgroundTaskChip"
 import { sendRequestAnswer, type AnswerSent } from "@/lib/request-answer"
 import { runCommandMessage } from "@/lib/run-command-message"
 import { focusFirstControl } from "@/lib/tab-focus"
+import { whenPageIsSearched } from "@nexgile/ui/page-search"
 import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useAppShellContext } from "@/context/AppShellContext"
@@ -425,6 +426,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const renderReactions = useResponseReactions(session?.id)
   // What the person's own roles leave out is not offered (CTL-3): highlights and comments, and the answers to a plan
   const mayComment = useMayReact()
+  // Reply, Edit, Restore and Try again all end in a message: whoever may not send one is not offered them
+  const mayWrite = useRoleAllows('sessions:sendMessage')
   const mayAnswerPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'refine' }])
   const mayProceedWithPlan = useRoleAllows('sessions:command', [session?.id, { type: 'planExitChoice', choice: 'implement' }])
 
@@ -440,6 +443,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdRef = React.useRef<string | null>(null)
   // Reverse pagination: show last N turns initially, load more on scroll up
   const TURNS_PER_PAGE = 20
+  const TURNS_PER_SEARCH_STEP = 60
   const [visibleTurnCount, setVisibleTurnCount] = React.useState(TURNS_PER_PAGE)
   // Sticky-bottom: while it follows, auto-scroll on content changes. Toggled by the person's scrolling.
   const endFollow = React.useRef(new EndFollow()).current
@@ -1185,6 +1189,26 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [])
 
+  // The browser's own search (Ctrl+F) finds only the turns that are drawn. As soon as somebody opens it the rest is drawn too, in steps:
+  // a chat of several hundred turns takes seconds. What the person reads stays where it is.
+  React.useEffect(() => {
+    let next: ReturnType<typeof setTimeout> | undefined
+    let drawn = 0
+    const drawMore = () => {
+      const viewport = scrollViewportRef.current
+      const toEnd = viewport ? viewport.scrollHeight - viewport.scrollTop : 0
+      drawn += TURNS_PER_SEARCH_STEP
+      setVisibleTurnCount(count => Math.max(count, drawn))
+      requestAnimationFrame(() => { if (viewport) viewport.scrollTop = viewport.scrollHeight - toEnd })
+      if (drawn < totalTurnCountRef.current) next = setTimeout(drawMore, 30)
+    }
+    const stop = whenPageIsSearched(drawMore)
+    return () => {
+      stop()
+      clearTimeout(next)
+    }
+  }, [session?.id])
+
   // Set up scroll event listener
   React.useEffect(() => {
     const viewport = scrollViewportRef.current
@@ -1818,7 +1842,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   return (
     <RunCommandProvider value={session ? handleRunCommand : null}>
-    <ChatReplyContext.Provider value={chatReply}>
+    <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
     {/* flex-1: in a column it takes the room left (ChatPage's terminal panel keeps its own height until the chat is down to its chat box) */}
     <div ref={zoneRef} className="flex h-full flex-1 flex-col min-w-0" data-focus-zone="chat">
       {session ? (
@@ -1921,7 +1945,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             // runs (the server stops it first); only a message the server has not taken
                             // in yet has nothing to rewind to, and a thread's first one (`shownAs`), which
                             // stands for the brief that started it.
-                            restore={!compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
+                            restore={mayWrite && !compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
                               ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: !!turn.message.isPending }
                               : undefined}
                           />
@@ -2020,7 +2044,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             followedUp={turn.message.role === 'error' && turns.slice(index + 1).some(t => t.type === 'user')}
-                            onRetry={turn.message.role === 'error' ? () => {
+                            onRetry={mayWrite && turn.message.role === 'error' ? () => {
                               const msgs = session?.messages
                               if (!msgs) return
                               const errorIdx = msgs.findIndex(m => m.id === turn.message.id)

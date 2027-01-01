@@ -10,7 +10,7 @@ import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { testFileNames, testModules } from '../test-modules'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
+import { ATOMS_KEPT_TEXT, bundleReport, chunksWithDevRunnerMarker, chunksWithKeptAtoms, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -62,6 +62,18 @@ describe('chunksWithDevRunnerMarker', () => {
   })
 })
 
+describe('chunksWithKeptAtoms', () => {
+  test('names the chunks that the plugin for the development server wrote into, and not a map that only quotes it', () => {
+    const line = `${ATOMS_KEPT_TEXT}=${ATOMS_KEPT_TEXT}||{cache:new Map};`
+    const bundle = {
+      'assets/a.js': chunk('assets/a.js', `${line}const x = 1`),
+      'assets/b.js': chunk('assets/b.js', 'const y = 1'),
+      'assets/c.js.map': { type: 'asset', fileName: 'assets/c.js.map', source: line },
+    } as unknown as Rollup.OutputBundle
+    expect(chunksWithKeptAtoms(bundle)).toEqual(['assets/a.js'])
+  })
+})
+
 describe('bundleReport', () => {
   test('the shell entry and its static imports, the app group, the locale chunk loaded at start on its own line, and the app\'s locale chunk', () => {
     const bundle = {
@@ -80,11 +92,19 @@ describe('bundleReport', () => {
         moduleIds: ['/repo/packages/app-ui/src/renderer/AppRoot.tsx'],
       }),
       'assets/app-vendor.js': chunk('assets/app-vendor.js', 'vendor'),
+      'assets/EntriesPage.js': chunk('assets/EntriesPage.js', 'list', {
+        isDynamicEntry: true, imports: ['assets/shared.js', 'assets/rows.js'], dynamicImports: ['assets/open-entry.js'], moduleIds: ['/repo/apps/web/src/company-map/EntriesPage.tsx'],
+      }),
+      'assets/rows.js': chunk('assets/rows.js', 'rows'),
+      'assets/open-entry.js': chunk('assets/open-entry.js', 'entry'.repeat(100), { isDynamicEntry: true }),
     } as unknown as Rollup.OutputBundle
     const report = bundleReport(bundle)
     expect(report.shell.js.files).toEqual(['assets/index.js', 'assets/shared.js'])
     expect(report.shell.js.bytes).toBe(50 + 6)
     expect(report.app.js.files).toEqual(['assets/AppRoot.js', 'assets/app-vendor.js'])
+    // what a list asks for later is not of its start
+    expect(report.mapPages.EntriesPage!.js.files).toEqual(['assets/EntriesPage.js', 'assets/rows.js'])
+    expect(report.mapPages.QualityPage!.js.files).toEqual([])
     expect(report.locales.files).toEqual(['assets/locale-en-Abc123.js'])
     expect(report.locales.bytes).toBe(600)
     expect(report.appLocales.files).toEqual(['assets/locale-en-app-Def456.js'])
@@ -102,7 +122,9 @@ describe('studioAtStart (STU-1)', () => {
   test('no text of Studio has the name of a route: the start knows all routes, so the build would take the route for the text', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     expect(texts.length).toBeGreaterThan(500)
-    expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+    // a text with `_` also gives the name before each of them: `studio.x.y_one` is a text of `studio.x.y`
+    const names = new Set(texts.flatMap(text => [text, ...[...text.matchAll(/_/g)].map(({ index }) => text.slice(0, index))]))
+    expect(Object.keys(ROUTES).filter(id => names.has(id))).toEqual([])
   })
   test('and none has the name of what a role may do: the start knows that of every role', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))

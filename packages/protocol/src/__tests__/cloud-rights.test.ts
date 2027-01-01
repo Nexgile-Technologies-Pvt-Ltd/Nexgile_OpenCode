@@ -42,9 +42,11 @@ describe('rights of a call', () => {
   })
 
   it('a goal of a workstream: a command that measures it runs without a question, and a source is asked in the person\'s name', () => {
-    const [command, check, source] = ['command', 'check', 'source'].map(kind => ({ measure: { kind } }))
+    const [command, check, source, number] = ['command', 'check', 'source', 'map'].map(kind => ({ measure: { kind } }))
     for (const channel of ['threads:setGoal', 'threads:tryGoal']) {
       expect(enough(channel, ['w', 'p', { ...check, guards: [] }])).toEqual([START])
+      expect(enough(channel, ['w', 'p', { ...number, guards: [check] }])).toEqual([START])
+      expect(enough(channel, ['w', 'p', { ...number, guards: [command] }])).toEqual([START, TERMINAL])
       expect(enough(channel, ['w', 'p', command])).toEqual([START, TERMINAL])
       expect(enough(channel, ['w', 'p', { ...check, guards: [check, command] }])).toEqual([START, TERMINAL])
       expect(enough(channel, ['w', 'p', { ...source, guards: [check] }])).toEqual([START, SOURCES])

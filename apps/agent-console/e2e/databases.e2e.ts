@@ -100,6 +100,19 @@ for (const system of Object.keys(FIELDS) as System[]) {
   })
 }
 
+test('the name that a release has for a database stands in the form of each system that somebody chooses', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'saltworks', 'connections/new-database?name=erp&back=releases/1')
+  for (const one of ['PostgreSQL', 'Oracle', 'PostgreSQL']) {
+    await card(page, one).check()
+    await expect(heading(page, one)).toBeVisible()
+    await expect(field(page, 'Name of the connection')).toHaveValue('erp')
+  }
+  // without a release it is the name of the system
+  await page.goto(`${bench.address}/areas/saltworks/connections/new-database`)
+  await card(page, 'Oracle').check()
+  await expect(field(page, 'Name of the connection')).toHaveValue('oracle')
+})
+
 test('SQL Server without a password, and MongoDB: each way asks for what it needs, and that is what the Runtime gets', async ({ context, bench }) => {
   // systems that are no database stand there only with their part (app-sources.e2e.ts)
   await bench.asWritten('saltworks')

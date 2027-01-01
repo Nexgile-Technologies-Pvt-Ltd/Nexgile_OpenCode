@@ -101,6 +101,12 @@ test('what was wrong, with its number and never with a text of a case', () => {
   setSystemTime(new Date('2026-12-31T23:30:00Z'))
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The secret of orders ends on 4 Jan')
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'release_key', name: 'acme-2026' }, { until: null }))[0]).toBe('The release key acme-2026 ends soon')
+  for (const [about, thing] of [
+    [{ what: 'bot_certificate', channel: 'teams' }, 'The certificate of the bot of teams'],
+    [{ what: 'model_certificate', connection: 'azure' }, 'The certificate of azure, a connection to models,'],
+    [{ what: 'sender_certificate', trigger: 'loans.orders', certificate: 'shop.example' }, 'The certificate shop.example of an event address'],
+    [{ what: 'setting', setting: 'signIn.clientSecret', days: '7' }, 'The time of signIn.clientSecret of the settings file'],
+  ] as const) expect(say(told({ kind: 'ends_soon', days: 14 }, about, { until: null }))[0]).toBe(`${thing} ends soon`)
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'agent', package: 'refunds', agent: 'clerk' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The time of the agent clerk ends on 4 Jan')
   // a kind that a later version of the Runtime adds
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'something.new', name: 'x' }, { until: null }))[0]).toBe('Something of x ends soon')

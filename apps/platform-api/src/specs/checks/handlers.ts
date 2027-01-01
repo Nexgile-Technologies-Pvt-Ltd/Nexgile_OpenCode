@@ -47,6 +47,9 @@ import { criterionCounts } from '../../testing/store.ts'
 import { qualityOn } from '../quality.ts'
 import { coverageOn, sourcedPlaces } from '../source-coverage.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
+import { viewerOf } from '../../company-map/viewer.ts'
+import { countingWords } from '../map-words/words.ts'
 import { usableTerms } from '../terms.ts'
 import { variantsOn } from '../variants/flag.ts'
 import { projectVariants } from '../variants/store.ts'
@@ -100,19 +103,20 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
 }
 
 /** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case, the places with a source, the requirements that are "not now", the variants, the test sets of features that use AI, and whether the requirements of a feature are checked. */
-export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
+export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
   const hash = (value: unknown) => new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex')
   const terms = options.terms?.length ? hash(options.terms) : ''
+  const mapWords = options.mapWords?.length ? hash(options.mapWords) : ''
   // none known (`undefined`) and none covered (`[]`) are two answers
   const tested = options.tested ? (options.tested.length ? hash(options.tested) : 'none') : ''
   const sourced = options.sourced ? (options.sourced.length ? hash(options.sourced) : 'none') : ''
   const variants = options.variants?.length ? hash(options.variants) : ''
   const aiTestSets = options.aiTestSets ? hash(options.aiTestSets) : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}|${aiTestSets}|${options.featureRequirements ? 'depth' : ''}`
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${mapWords}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}|${aiTestSets}|${options.featureRequirements ? 'depth' : ''}`
 }
 
-type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants' | 'aiTestSets' | 'featureRequirements'> & { specId?: string }
+type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'compareMeanings' | 'terms' | 'mapWords' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants' | 'aiTestSets' | 'featureRequirements'> & { specId?: string }
 
 /**
  * SCP-5: the criteria an active test case covers, for the check of quality targets without a proof. None while the Tests
@@ -125,8 +129,11 @@ async function testedCriteria(deps: AppDeps, tx: OrgTx, userId: string | undefin
 }
 
 /** The options of a project's checks: its agreed terms, the language of its documents (LNG-3), the tested criteria (SCP-5), the places with a source (TRC-7), what is "not now" (SCP-11), its variants (SCP-10), its test sets (DSI-7) and whether the requirements of a feature are checked (DPH-1) beside `options`. */
-async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: readonly CheckedDocument[], { specId, ...options }: GivenOptions): Promise<Omit<SpecChecksOptions, 'secrets'>> {
-  const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at) }, projectId)
+async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: readonly CheckedDocument[], { specId, ...options }: GivenOptions): Promise<Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>> {
+  // USE-5: what the company map says, as far as whoever asks may see it. A guest of the project gets none of it here
+  const byMap = deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId: tx.orgId }) && !ctx.org?.projectGuest ? viewerOf(ctx) : null
+  const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at), now: deps.now }, projectId, byMap?.userId ?? undefined)
+  const mapWords = byMap ? (await countingWords(tx, byMap, deps.now())).map(({ entry, title, also, avoid, meaning }) => ({ entry, title, also, avoid, meaning })) : []
   const { language, sourceRequired } = await projectWritingStandard(tx, projectId)
   const userId = memberIdOf(ctx.principal) ?? undefined
   const tested = await testedCriteria(deps, tx, userId, specId)
@@ -136,7 +143,7 @@ async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, pro
   const variants = variantsOn(deps.flags, tx.orgId, userId) ? (await projectVariants(tx, projectId)).dimensions : []
   const aiTestSets = documents.some((d) => d.kind === 'requirements') && aiChecksOn(deps.flags, tx.orgId, userId) ? await testSetFacts(tx, projectId) : undefined
   const featureRequirements = documents.some((d) => d.kind === 'feature') && fullDepthOn(deps.flags, tx.orgId, userId)
-  return { ...options, language, ...(featureRequirements ? { featureRequirements } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
+  return { ...options, language, ...(featureRequirements ? { featureRequirements } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(mapWords.length > 0 ? { mapWords } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
 }
 
 interface Checked {

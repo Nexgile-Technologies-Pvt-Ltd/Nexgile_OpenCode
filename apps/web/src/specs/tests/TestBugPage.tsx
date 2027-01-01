@@ -39,6 +39,7 @@ import {
   type TestBugStatus,
   type TestComment,
 } from '@nexgile/platform-client'
+import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -70,6 +71,7 @@ import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
+import { emptied } from '../hooks/emptied'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { pasteMarkdown } from '../markdown-paste'
@@ -323,7 +325,7 @@ export function TestBugView(props: TestBugViewProps) {
   const [itemDraft, setItemDraft] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
-  const [showLogs, setShowLogs] = useState(false)
+  const [showLogs, setShowLogs] = useKeptOpen('logs')
   const [titleFaults, setTitleFaults] = useState<CaseFault[]>([])
   const titleFault = faultOf(titleFaults, 'title') ?? (problem?.faults ? faultOf(problem.faults, 'title') : undefined)
   const assigneeFault = problem?.faults ? faultOf(problem.faults, 'assigneeId') : undefined
@@ -515,7 +517,7 @@ export function TestBugView(props: TestBugViewProps) {
               event.preventDefault()
               if (!itemOk || props.linkBusy) return
               void props.onLink(itemKey).then((ok) => {
-                if (ok) setItemDraft('')
+                if (ok) setItemDraft(emptied(itemDraft))
               })
             }}
           >
@@ -650,7 +652,7 @@ export function TestBugView(props: TestBugViewProps) {
     <section aria-labelledby={id('history-h')} className={SPECS_SECTION} data-bug-history="">
       <div className="flex items-center justify-between gap-2">
         <h2 id={id('history-h')} className={SPECS_HEADING}><History aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.page.history')}</h2>
-        <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-bug-logs="">
+        <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs(!showLogs)} data-bug-logs="">
           {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
         </SecondaryButton>
       </div>
@@ -951,7 +953,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const own = bugInBar(t, { bug, mayDelete: answer !== null && testsRights(answer.allowed).manage, path: testBugPath(org.slug, project.key, number), backPath: testBugsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={{ ...own, waits: state.status === 'loading' }}>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.bugs.loadingOne')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">

@@ -94,7 +94,8 @@ const codeIn = (address: string): string => /(\d{3}) (\d{3})/.exec(mails.findLas
 async function enter(address = 'jonas@weber.test') {
   const link = linkTo(address)
   expect((await desk.sendCode(link)).kind).toBe('sent')
-  const opened = await desk.open({ ...link, code: codeIn(address) })
+  // as it comes out of an email, with a hyphen of a printer or a sign that nobody sees
+  const opened = await desk.open({ ...link, code: `\u{FEFF}${codeIn(address).replace(/^(\d{3})/, '$1\u{2011}')}\u{200B}` })
   if (opened.kind !== 'opened') throw new Error(opened.kind)
   return { areaId: 'finance', id: link.id, session: opened.session }
 }
@@ -192,9 +193,11 @@ describe('the way of an answer', () => {
     await round()
     const [first, second] = [await enter(), await enter('eva@weber.test')]
     const both = await Promise.all([desk.answer(first, broken), desk.answer(second, broken)])
-    expect(both.map(({ kind }) => kind).sort()).toEqual(['late', 'taken'])
+    // the second one comes while the page is closed for them, or after that: then this browser is signed out, and the page asks what became of it
+    expect(both.filter(({ kind }) => kind === 'taken')).toHaveLength(1)
+    expect(['late', 'signed_out']).toContain(both.find(({ kind }) => kind !== 'taken')!.kind)
     expect((await statesOf(a)).sort()).toEqual(['answered', 'not_needed'])
-    const late = both[0].kind === 'late' ? first : second
+    const late = both[0].kind === 'taken' ? second : first
     // what was open in the other browser is closed with it
     expect(await desk.page(late)).toBeNull()
     expect((await w.sql`select count(*)::int as n from decisions where question_id = ${a.id}`)[0]).toEqual({ n: 1 })

@@ -24,6 +24,7 @@ describe('a trigger in words', () => {
     expect(TASK_TRIGGER_TYPES.map((type) => told(FULL[type], type.startsWith('ticket_') ? 'jira' : type.startsWith('chat_') ? 'slack' : isRepositoryEventType(type) ? 'gitlab' : null))).toEqual([
       'A message in Slack has a certain word · Shop · says “error” or “broken” · also of other programs · also answers in a thread',
       'Somebody marks a message in Slack with an emoji · Shop · marked with :bug: or :eyes: · says “checkout”',
+      'A watched number is not as it should be · Shop',
       'An alarm goes off · Shop · from Grafana or Sentry · severity is critical · service is checkout · environment is production · says “500” · only new ones',
       'A ticket of Jira gets a label · Shop · label “error” or “urgent” · type is Bug · says “checkout” or “pay”',
       'A ticket of Jira is assigned · Shop · assigned to Mia Member · type is Bug · says “checkout” or “pay”',

@@ -52,12 +52,15 @@ export function RowsFields({ id, recipe, disabled, examples, timeZone, part, set
   const table = proposed && tableOf(proposed)
   const isProposed = table !== undefined && JSON.stringify(table.columns) === JSON.stringify(columns)
 
-  /** Each proposal is taken once, and only as long as the person has changed nothing of the one before. */
+  /**
+   * Each proposal is taken once, and only as long as the person has changed nothing of the one before. Kept are the columns of the proposal,
+   * also of one that was not taken: what the person wrote is never what the next example, sheet or row of headings may replace.
+   */
   const last = useRef<{ proposed: unknown; columns: string } | null>(null)
   useEffect(() => {
     if (table === undefined || disabled || last.current?.proposed === proposed) return
     const isFree = columns.length === 0 || JSON.stringify(columns) === last.current?.columns
-    last.current = { proposed, columns: JSON.stringify(isFree ? table.columns : columns) }
+    last.current = { proposed, columns: JSON.stringify(table.columns) }
     if (isFree) set({ ...recipe, ...table, header: header || table.header })
   })
 

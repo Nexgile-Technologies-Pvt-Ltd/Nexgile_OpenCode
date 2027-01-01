@@ -11,6 +11,7 @@ import { setProductMcpServer } from '../../../managed-settings/own-servers.ts'
 import { setRulesOfSessions } from '../../../rule-sets/in-force.ts'
 import type { HeldRules } from '../../../rule-sets/join.ts'
 import { onRefusedWork, type RefusedWork } from '../../../rule-sets/refused-work.ts'
+import { setPersonRights } from '../person-rights.ts'
 import { type PreToolUseCheckResult, type PreToolUseInput, runPreToolUseChecks } from '../pre-tool-use.ts'
 import { skillAllowedByRules, sourceAllowedByRules } from '../rule-checks.ts'
 
@@ -126,6 +127,34 @@ describe('a person says yes each time', () => {
     rules = { approvals: ['push'] }
     expect(bash(command).type).toBe('allow')
   })
+  it.each([
+    'gh api -X PUT repos/a/b/contents/x.md -f message=x -f content=eA== -f branch=mine', 'gh api repos/a/b/git/refs -f ref=refs/heads/mine -f sha=1', 'gh api -X PATCH repos/a/b/git/refs/heads/mine -f sha=1',
+    "gh api graphql -f query='mutation { createCommitOnBranch(input: {}) { clientMutationId } }'", 'glab api -X POST projects/7/repository/commits -f branch=mine', 'curl -X PUT -d @x https://git.example.test/api/v4/projects/7/repository/files/a%2Emd',
+    'curl -X PUT -d @x https://git.example.test/repos/a/b/con%74ents/x.md',
+  ])('%s is a push without Git', (command) => {
+    rules = { approvals: ['push'] }
+    expect(asked(bash(command))).toBe(PUSH)
+  })
+  it.each(['gh api repos/a/b/contents/x.md', 'gh api repos/a/b/git/refs', 'curl https://git.example.test/repos/a/b/contents/x.md', 'gh api -X POST repos/a/b/issues -f title=contents/'])('%s is none either', (command) => {
+    rules = { approvals: ['push'] }
+    expect(bash(command).type).toBe('allow')
+  })
+  it('a source brings commits to a Git server too', () => {
+    rules = { approvals: ['push'] }
+    const commits: Array<[string, Record<string, unknown>]> = [
+      ['mcp__tickets__push_files', { owner: 'a', repo: 'b', branch: 'mine', files: [] }], ['mcp__tickets__create_or_update_file', { repo: 'b', path: 'x.md' }], ['mcp__tickets__update_file', { project_id: 7, file_path: 'x.md', branch: 'mine' }],
+      ['mcp__tickets__api_tickets', { method: 'PUT', path: '/repos/a/b/contents/x.md' }], ['mcp__tickets__api_tickets', { method: 'POST', path: '/projects/7/repository/commits' }],
+    ]
+    for (const [tool, input] of commits) expect([tool, input, asked(check(tool, input))]).toEqual([tool, input, PUSH])
+    for (const [tool, input] of [['mcp__tickets__get_file_contents', { repo: 'b', path: 'x.md' }], ['mcp__tickets__create_file', { name: 'x.md', folder: 'notes' }], ['mcp__tickets__api_tickets', { method: 'GET', path: '/repos/a/b/contents/x.md' }], ['mcp__tickets__create_issue', { repo: 'b' }]] as Array<[string, Record<string, unknown>]>) {
+      expect([tool, input, check(tool, input).type]).toEqual([tool, input, 'allow'])
+    }
+  })
+  it('where an agent may not merge, no tool of a source writes to the main branch', () => {
+    rules = { mergeWhenReady: false }
+    for (const input of [{ repo: 'b', branch: 'main', files: [] }, { repo: 'b', files: [] }]) expect(check('mcp__tickets__push_files', input)).toMatchObject({ type: 'block', reason: expect.stringContaining('push to the main branch') })
+    expect(check('mcp__tickets__push_files', { repo: 'b', branch: 'mine', files: [] }).type).toBe('allow')
+  })
   it.each(['gh pr create', 'gh pr ready 4', 'gh pr edit 4 -t x', 'gh pr close 4', 'gh -R a/b pr create', 'gh api repos/a/b/pulls -f title=x -f head=y -f base=main', 'gh api -X PATCH repos/a/b/pulls/4', 'glab mr create', 'glab api -X POST projects/7/merge_requests', 'az repos pr create --title x', `gh api graphql -f query='mutation { createPullRequest(input: {}) { x } }'`, 'curl -X POST https://api.github.com/repos/a/b/pulls -d "{}"'])('%s changes a pull request', (command) => {
     rules = { approvals: ['pull_request'] }
     expect(asked(bash(command))).toBe(PULL_REQUEST)
@@ -189,6 +218,38 @@ describe('sources and skills', () => {
     rules = { sources: ['url:https://shop.example.test/*'] }
     expect(check('mcp__shop__api_shop', { method: 'GET', path: '/' }).type).toBe('allow')
     expect(check('mcp__tickets__list_tickets', {}).type).toBe('block')
+  })
+  /** The app's own tools, and those of the engine, that read what a source has. */
+  const READS: [tool: string, input: (slug: string) => Record<string, unknown>][] = [
+    ['mcp__session__source_read_resource', slug => ({ sourceSlug: slug, uri: 'ticket://7' })],
+    ['mcp__session__source_list_resources', slug => ({ sourceSlug: slug })],
+    ['mcp__session__source_list_prompts', slug => ({ sourceSlug: ` ${slug} ` })],
+    ['mcp__session__source_get_prompt', slug => ({ sourceSlug: slug, name: 'sum' })],
+    ['mcp__session__source_test', slug => ({ sourceSlug: slug })],
+    ['mcp__session__run_slash_command', slug => ({ name: `/mcp__${slug}__sum`, arguments: '' })],
+    ['mcp__session__run_slash_command', slug => ({ name: `mcp__${slug}__sum` })],
+    ['ReadMcpResourceTool', slug => ({ server: slug, uri: 'ticket://7' })],
+    ['ListMcpResourcesTool', slug => ({ server: slug })],
+  ]
+  it.each(READS)('nor is one that the rules leave out read through %s', (tool, input) => {
+    for (const source of [tickets, shop]) expect(sourceAllowedByRules(CHAT, workspace, source)).toBe(true)
+    expect(check(tool, input('shop')).type).toBe('allow')
+    rules = { sources: ['name:Tickets'] }
+    expect(check(tool, input('tickets')).type).toBe('allow')
+    expect(refused(check(tool, input('shop')))).toContain('The rules of this chat do not allow the source "Shop"')
+    // who may not use sources gets nothing of one this way either
+    rules = {}
+    setPersonRights({ behind: () => ['a'], refusal: (_people, act) => (act === 'sources' ? 'no sources' : undefined), known: () => true })
+    try {
+      expect(refused(check(tool, input('tickets')))).toBe('no sources')
+    } finally {
+      setPersonRights(null)
+    }
+    // and a rule of the person about everything of a source
+    writeFileSync(join(configDir, 'permissions', 'default.json'), JSON.stringify({ allowedBashPatterns: [], allowedMcpPatterns: [], allowedApiEndpoints: [], allowedWritePaths: [], rules: [{ capability: 'mcp', source: 'tickets', match: '*', effect: 'deny' }] }))
+    permissionsConfigCache.clear()
+    expect(check(tool, input('tickets')).type).toBe('block')
+    expect(check(tool, input('shop')).type).toBe('allow')
   })
   it('an empty list allows none, but the own tools of the product stay', () => {
     rules = { sources: [], skills: [] }

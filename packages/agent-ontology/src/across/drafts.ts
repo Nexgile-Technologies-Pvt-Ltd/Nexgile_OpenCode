@@ -7,7 +7,7 @@
 import { commonNames, PACKAGE_LIMITS, type MapThing, type Source as FoundIn } from '@nexgile/agent-spec/schema'
 import { canonicalText } from '../entry/canonical.ts'
 import type { BusinessMap, EntryContent, MapEntry } from '../entry/entry.ts'
-import { freeId, idFrom, takenIds } from '../entry/map.ts'
+import { freeId, idFrom, sharedIds, takenIds } from '../entry/map.ts'
 import { originOf, type Find } from '../entry/merge.ts'
 import type { Evidence, OpenPoint, Risk } from '../entry/open.ts'
 import type { EntryKind } from '../kinds.ts'
@@ -66,18 +66,24 @@ export function withoutSources<T extends Pick<Proposals, 'things' | 'links'>>(pr
   }
 }
 
+/** Behind the name of a thing whose own name a table has already. */
+const AS_ONE = '-as-one'
+
 export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'>, { sources, map, at }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string }): AcrossDrafts {
   const byName = new Map(sources.map((source) => [source.name, source]))
   const finds: Record<AcrossFind['kind'], AcrossFind[]> = { object: [], thing: [], link: [] }
   const not: NotDrafted[] = []
   const wishes = new Map<EntryKind, Set<string>>()
-  /** An id that neither the map nor this list has. `second`: what it is called when the first one is taken. */
-  const wish = (kind: EntryKind, first: string, second: string): string => {
+  /** An id that neither the map nor this list has. `others`: what it is called when the first one is taken. */
+  const wish = (kind: EntryKind, first: string, ...others: [string, ...string[]]): string => {
     const taken = wishes.get(kind) ?? takenIds(map, kind)
-    const id = taken.has(first) ? freeId(second, taken) : first
-    wishes.set(kind, taken.add(id))
+    const id = [first, ...others].find((one) => !taken.has(one)) ?? freeId(others.at(-1)!, taken)
+    for (const one of sharedIds(kind)) wishes.set(one, taken)
+    taken.add(id)
     return id
   }
+  /** A thing is often called as the table that leads in it, "account", and that one has the id already: then it is `account-as-one`. */
+  const wishForThing = (name: string, connection: string): string => wish('thing', idFrom(name, 'thing'), idFrom(`${name}${AS_ONE}`, 'thing'), idFrom(`${connection} ${name}`, 'thing'))
   const used = columnsUsed(proposals)
   const objects = objectsOf(map, sources)
   const names = new Map<string, Names>()
@@ -130,7 +136,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const holders = before ? [before] : map.entries.filter((entry) => entry.kind === 'thing' && parts.some(({ object }) => Object.values(partsIn(entry.content)).some((part) => part.object === object.content.id)))
     if (!before && holders.length > 0) return joined(holders, proposal, parts, source)
     const title = foundBefore(before) ?? proposal.title ?? firstLarge(proposal.name)
-    const id = before?.content.id ?? wish('thing', idFrom(proposal.name, 'thing'), idFrom(`${lead.object.connection} ${proposal.name}`, 'thing'))
+    const id = before?.content.id ?? wishForThing(proposal.name, lead.object.connection)
     const fields = fieldNames(proposal, parts)
     finds.thing.push({
       kind: 'thing',
@@ -186,7 +192,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
       return isSame ? { id: holder.content.id, title: holder.content.title, key } : 'other_rule'
     }
     const name = nameOfThing(aboutOf(table.name, table.comment)) ?? object.content.title
-    const id = wish('thing', idFrom(name, 'thing'), idFrom(`${object.connection} ${name}`, 'thing'))
+    const id = wishForThing(name, object.connection)
     finds.thing.push({
       kind: 'thing', content: { id, title: firstLarge(name), in: { [object.connection]: partOf(one) }, source: found },
       open: [{ kind: 'guess', code: 'thing_of_one', field: 'in', risk: 'low', text: `Is "${firstLarge(name)}" a thing that other systems name too?`, reason: `Only ${nameOf({ source, table })} has a table of them, and columns of other systems lead to it.` }],
@@ -205,7 +211,8 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const { key, reading } = asInFile(link.from.rule, fields as string[])
     const source = [foundIn(from.connection, columnsPlace({ ...link.from.table, columns: link.from.columns }), at, link.share), foundIn(byName.get(link.to.source)!.connection, columnsPlace({ ...link.to.table, columns: link.to.columns }), at)]
     const before = entryFrom(map, 'link', source[0]!)
-    const id = (before !== 'taken_out' && before?.content.id) || wish('link', idFrom(`${from.content.id} ${goal.id}`, 'link'), idFrom(`${from.content.id} ${link.from.columns.join(' ')} ${goal.id}`, 'link'))
+    const to = goal.id.endsWith(AS_ONE) ? goal.id.slice(0, -AS_ONE.length) : goal.id
+    const id = (before !== 'taken_out' && before?.content.id) || wish('link', idFrom(`${from.content.id} ${to}`, 'link'), idFrom(`${from.content.id} ${link.from.columns.join(' ')} ${to}`, 'link'))
     const title = upTo(`${from.content.title} → ${goal.title}`, PACKAGE_LIMITS.title)
     finds.link.push({
       kind: 'link',

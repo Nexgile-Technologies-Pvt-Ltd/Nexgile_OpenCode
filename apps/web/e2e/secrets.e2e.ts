@@ -24,6 +24,7 @@ import type { AuditEventSummary, PlatformClient, SecretMeta, Workspace } from '@
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { REPO_ROOT, signedInRequestContext } from './support/people.ts'
+import { partsOn } from './support/parts.ts'
 import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -123,14 +124,17 @@ test('owner: Secrets among the pages about security; DEPLOY_TOKEN added with its
   const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
   // The pages stand in groups (settings/registry.ts): the organisation, its people, workspaces and agents, documents, security with Secrets first, usage
   const settings = (...ids: string[]) => ids.map(id => en(`web.settings.${id}.title`))
-  await expect(nav.getByRole('link')).toHaveText([
+  const pages = [
     en('web.setup.title'), ...settings('general'), en('web.privacy.org.title'),
     ...settings('members', 'guests'), en('web.sso.title'),
     ...settings('workspaces', 'git', 'ai'), en('specs.automations.org.title'),
     en('specs.knowledge.org.title'), ...settings('connections', 'unreadFiles'),
     ...settings('secrets', 'network', 'apiTokens', 'audit'),
     ...settings('usage', 'billing', 'activity'),
-  ])
+  ]
+  // with every part on, the pages of other parts stand between them
+  const links = nav.getByRole('link')
+  await expect(partsOn().length > 0 ? links.filter({ hasText: new RegExp(`^(?:${pages.join('|')})$`) }) : links).toHaveText(pages)
   await nav.getByRole('link', { name: en('web.settings.secrets.title') }).click()
   await expect(page).toHaveURL(`${stack.web}${secretsPage(org)}`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.settings.secrets.title') })).toBeFocused()

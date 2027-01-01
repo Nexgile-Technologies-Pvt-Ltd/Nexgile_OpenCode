@@ -8,6 +8,8 @@ export interface GotByModel {
   /** The names of the tools it was offered. */
   tools: string[]
   mayUseTools: boolean
+  /** How much it may write at most, with what it thinks. */
+  room: number | undefined
 }
 export type ModelSays =
   | { text?: string; calls?: Array<[name: string, args: JsonObject]>; usage?: { in: number; out: number }; isCut?: true }
@@ -46,13 +48,14 @@ export class ScriptedChat {
   }
 
   /** The answer to one question as a service of models gives it, for a test that has one of its own on a port. */
-  async answer(body: { messages: Array<{ role: string; content?: Content; tool_calls?: Array<{ function: { name: string; arguments: string } }> }>; tools?: Array<{ function: { name: string } }>; tool_choice?: string }): Promise<Response> {
+  async answer(body: { messages: Array<{ role: string; content?: Content; tool_calls?: Array<{ function: { name: string; arguments: string } }> }>; tools?: Array<{ function: { name: string } }>; tool_choice?: string; max_tokens?: number; max_completion_tokens?: number }): Promise<Response> {
     const [first, ...talk] = body.messages
     const got: GotByModel = {
       instructions: textOf(first!.content),
       talk: talk.map((one) => `${one.role}: ${textOf(one.content)}${(one.tool_calls ?? []).map((call) => `[${call.function.name} ${call.function.arguments}]`).join('')}`),
       tools: (body.tools ?? []).map((tool) => tool.function.name),
       mayUseTools: body.tool_choice !== 'none',
+      room: body.max_completion_tokens ?? body.max_tokens,
     }
     this.asked.push(got)
     const says = await this.says(got, this.asked.length)

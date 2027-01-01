@@ -10,6 +10,7 @@ import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
   addTrouble, dropWebhookCall, endCallBack, endRunWebhook, endWebhookCall, failWebhookCall, getRun, getWebhook, REST_AFTER_FAILS, restWebhook, type Store, switchWebhook, takeWebhookCalls, type TakenCall, type WebhookOff,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { WebhookDesk } from './desk.ts'
 import { saidBy } from './said.ts'
 import { type Answered, sendSigned, type SendDeps, type SignedCall } from './send.ts'
@@ -67,7 +68,11 @@ export class WebhookCalls {
   private woken = new AbortController()
   private readonly onTheWay = new Set<Promise<void>>()
 
-  constructor(private readonly deps: WebhookCallsDeps) {}
+  private readonly where: WhereWaits
+
+  constructor(private readonly deps: WebhookCallsDeps) {
+    this.where = whereWaits(deps, 'webhooks.where', ['webhookCalls'])
+  }
 
   /** There may be something to send. */
   wake(): void {
@@ -91,7 +96,7 @@ export class WebhookCalls {
   /** Sends what is due, and answers how much that is without waiting for its end. */
   async round(signal?: AbortSignal): Promise<number> {
     let taken = 0
-    for (const areaId of this.deps.areas) if (!signal?.aborted) taken += await this.takeNext(areaId)
+    for (const areaId of await this.where.among(this.deps.areas)) if (!signal?.aborted) taken += await this.takeNext(areaId)
     return taken
   }
 
@@ -179,7 +184,7 @@ export class WebhookCalls {
     if (call.withOutput) {
       if (!isKept) more.case = run.caseKey
       if (kept.event.type === 'run.finished') {
-        const own = !isKept && kept.leftOutBytes === undefined && !kept.personalDataDeleted ? await outputOf({ areaId, runId: run.id }, kept) : null
+        const own = !isKept && kept.leftOutBytes === undefined && !kept.personalDataDeleted && !kept.isLost ? await outputOf({ areaId, runId: run.id }, kept) : null
         more.output = own?.output ?? null
         // the receiver asks for it, if its key may
         if (own === null) more.outputLeftOut = true

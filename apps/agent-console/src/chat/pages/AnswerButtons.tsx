@@ -80,7 +80,8 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
     }
   }
   const copy = async (): Promise<void> => {
-    const isDone = await navigator.clipboard.writeText(outOfItsPlace(takenAlong(texts, answer))).then(() => true, () => false)
+    // a page that came without encryption has no clipboard at all
+    const isDone = (await navigator.clipboard?.writeText(outOfItsPlace(takenAlong(texts, answer))).then(() => true, () => false)) ?? false
     setCopied(isDone)
     voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
   }

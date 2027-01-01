@@ -420,7 +420,9 @@ export async function startReconvert(db: Db, plan: ReconvertPlan, now: Date): Pr
       async (tx) => {
         // one start at a time in an organisation, so that two commands do not both see no job
         await tx.named('knowledge.reconvert.start_lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge.reconvert:${orgId}`}, 0))`
-        const [live] = await tx.named('knowledge.reconvert.live')<{ id: string }>`select id from jobs where org_id = ${orgId} and kind = ${RECONVERT_JOB} and status in ('queued', 'running', 'failed') limit 1`
+        // one that reads the files of a single source after its sync leaves out the others
+        const [live] = await tx.named('knowledge.reconvert.live')<{ id: string }>`
+          select id from jobs where org_id = ${orgId} and kind = ${RECONVERT_JOB} and status in ('queued', 'running', 'failed') and payload ->> 'sourceId' is null limit 1`
         if (live) return false
         await enqueueReconvert(tx, { orgId, after: FIRST_ID, tries: 0, runAt })
         return true

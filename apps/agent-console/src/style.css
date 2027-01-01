@@ -65,6 +65,13 @@
     grid-auto-columns: minmax(0, 1fr);
   }
 
+  /* A telephone makes the whole page larger when somebody presses a field with smaller letters, and nobody makes it small again for them */
+  @media (pointer: coarse) {
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select, [contenteditable="true"]) {
+      font-size: max(1rem, 16px) !important;
+    }
+  }
+
   /* A window stands in the page where its button does, such as in the last cell of a row: its lines are its own, and not at the right side and without an end as those of that cell */
   dialog {
     font-weight: 400;
@@ -187,6 +194,14 @@
   }
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`). On paper it is there */
+@media not print {
+  [data-comes-below] {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+}
+
 @keyframes appear {
   from {
     visibility: hidden;
@@ -201,8 +216,8 @@
     background: none;
   }
 
-  /* What says something with its colour alone, such as the bar of a chart: a browser leaves backgrounds out on paper */
-  main :empty {
+  /* What says something with its colour alone, such as the bar of a chart, or with light letters on it: a browser leaves backgrounds out on paper */
+  main :is(:empty, span.bg-accent-solid) {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

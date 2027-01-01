@@ -2,11 +2,13 @@
  * The app store with every project in one list (LIB-4, `studio.gaps.lib`): a search in the words of people, the industry, the area of work and who made them. Each card says what the project
  * does and how many tests it has; "Use it" and "Look inside" are on it. What waits for a decision, and what was taken out, stand below as before.
  */
-import { useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { INDUSTRIES } from '@nexgile/agent-spec/app-store'
 import { STUDIO_STORE_AREAS, type StudioStoreArea } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -53,7 +55,7 @@ function Find({ wanted, onWanted, found, all, hasOthers }: { wanted: Wanted; onW
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
+          <LookFor id={id} dir="auto" maxLength={200} value={words} aria-label={t('studio.store.find.what')} placeholder={t('studio.store.find.what')} onLook={setWords} className={`${FILTER_FIELD} h-10 w-full ps-9 text-label-sm`} data-find-store="" />
         </div>
         <div role="group" aria-label={t('studio.store.find.industry')} className="flex min-w-0 flex-wrap items-center gap-2">
           {[null, ...INDUSTRIES].map((industry) => {
@@ -108,10 +110,10 @@ export function AllProjects({ client, words, entries, ready, wanted: asked, onWa
   const { list, isNear } = useMemo(() => findBest(all, late, ({ key, area, industry }) => [words?.[key], t(AREAS[area].label), industry && t(INDUSTRY_WORDS[industry].label)].filter(Boolean).join(' ')), [all, late, words, t])
   const isOwnList = late.whose !== 'others'
   const shelf = useGivenShelf(client, orgId, hasOthers && (late.whose === 'everybody' || late.whose === 'others') ? late : null)
-  const [most, setMost] = useState(MOST_CARDS)
+  const [most, setMost] = useMoreLines(MOST_CARDS)
   // Another search begins at the top again
   const question = JSON.stringify(late)
-  useEffect(() => setMost(MOST_CARDS), [question])
+  useEffect(() => setMost(MOST_CARDS), [question, setMost])
   const card = (one: OnShelf) => <ProjectCard key={`${one.key} ${'entry' in one.from ? one.from.version.number : ''}`} client={client} one={one} orgSlug={orgSlug} mayUse={mayPutIn} />
   return (
     <div className={STUDIO_PAGE} data-studio-store="all" data-ready={entries && words && ready[0]?.summary ? '' : undefined}>

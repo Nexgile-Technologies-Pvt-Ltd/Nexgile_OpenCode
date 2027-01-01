@@ -187,26 +187,26 @@ function Choices({ view, report, month, isPersonal, onShow, children }: { view: 
   const missingGroup = view.group !== '' && view.group !== 'none' && !groups.some(({ id }) => id === view.group)
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={t('web.benefit.choices')} data-benefit-choices="">
-      <select aria-label={t('web.benefit.time.label')} value={view.time} onChange={(event) => onShow({ time: event.target.value })} className={SELECT} data-benefit-time="">
+      <select aria-label={t('web.benefit.time.label')} value={view.time} onChange={(event) => onShow({ time: event.target.value })} className={`${SELECT} max-sm:w-full`} data-benefit-time="">
         {!isOffered && <option value={view.time}>{report ? timeName(report, locale) : view.time}</option>}
         {times.last.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}
         <optgroup label={t('web.benefit.time.quarters')}>{times.quarters.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}</optgroup>
         <optgroup label={t('web.benefit.time.months')}>{times.months.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}</optgroup>
       </select>
       {!isPersonal && (
-        <select aria-label={t('web.benefit.by.group')} value={view.group} onChange={(event) => onShow({ group: event.target.value })} className={`${SELECT} w-32 max-w-full`} data-benefit-group="">
+        <select aria-label={t('web.benefit.by.group')} value={view.group} onChange={(event) => onShow({ group: event.target.value })} className={`${SELECT} w-32 max-sm:w-full`} data-benefit-group="">
           <option value="">{t('web.benefit.all.groups')}</option>
           {missingGroup && <option value={view.group}>{shortName(report?.group?.name ?? t('web.benefit.gone.group'))}</option>}
           {groups.map(({ id, name }) => <option key={id} value={id}>{shortName(name)}</option>)}
           <option value="none">{t('web.benefit.none.group')}</option>
         </select>
       )}
-      <select aria-label={t('web.benefit.by.repository')} value={view.repository} onChange={(event) => onShow({ repository: event.target.value })} className={`${SELECT} w-40 max-w-full`} data-benefit-repository="">
+      <select aria-label={t('web.benefit.by.repository')} value={view.repository} onChange={(event) => onShow({ repository: event.target.value })} className={`${SELECT} w-40 max-sm:w-full`} data-benefit-repository="">
         <option value="">{t('web.benefit.all.repositories')}</option>
         {view.repository !== '' && !repositories.some(({ id }) => id === view.repository) && <option value={view.repository}>{t('web.benefit.gone.repository')}</option>}
         {repositories.map(({ id, name }) => <option key={id} value={id}>{shortName(name)}</option>)}
       </select>
-      <select aria-label={t('web.benefit.by.work')} value={view.work} onChange={(event) => onShow({ work: event.target.value as View['work'] })} className={`${SELECT} w-40 max-w-full`} data-benefit-work="">
+      <select aria-label={t('web.benefit.by.work')} value={view.work} onChange={(event) => onShow({ work: event.target.value as View['work'] })} className={`${SELECT} w-40 max-sm:w-full`} data-benefit-work="">
         <option value="">{t('web.benefit.all.works')}</option>
         {BENEFIT_WORKS.map((work) => <option key={work} value={work}>{t(WORK_KEYS[work])}</option>)}
       </select>

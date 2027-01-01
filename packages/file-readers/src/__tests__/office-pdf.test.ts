@@ -56,6 +56,6 @@ describe.skipIf(Bun.which(OFFICE_COMMAND) === null)('LibreOffice', () => {
 
   test('says so when a file cannot be printed', async () => {
     // it would print the bytes of a file that it does not know
-    for (const [bytes, kind] of [[latin1('PK no such file'), 'pptx'], [letter, 'xlsx'], [latin1('plain words'), 'docx']] as const) expect(printPdf(bytes, kind)).rejects.toThrow('the file is not what its type says')
+    for (const [bytes, kind] of [[latin1('PK no such file'), 'pptx'], [letter, 'xlsx'], [latin1('plain words'), 'docx']] as const) await expect(printPdf(bytes, kind)).rejects.toThrow('the file is not what its type says')
   }, 60_000)
 })

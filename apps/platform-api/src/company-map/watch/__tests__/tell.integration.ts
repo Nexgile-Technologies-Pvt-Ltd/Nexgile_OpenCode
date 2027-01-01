@@ -13,7 +13,7 @@ const tables = (changed: Partial<typeof NOW> & Record<string, Record<string, str
 const responsible = (who: Person) => ({ owner: `person:${who.email}` })
 
 beforeAll(async () => { w = await watchWorld('tell') }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 beforeEach(async () => {
   count += 1
   await w.clear()

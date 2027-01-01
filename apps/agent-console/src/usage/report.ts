@@ -103,7 +103,7 @@ export function nameOf({ t, language }: Pick<Texts, 't' | 'language'>, about: Ke
       return plain(`${kind} ${id}`, name)
     }
     // finance knows a cost centre by its number
-    case 'cost_centre': return about.costCentre === '' ? plain('', t('usage.noCentre')) : plain(about.costCentre, visible([about.costCentre, about.title].filter(Boolean).join(' ')))
+    case 'cost_centre': return about.costCentre === '' ? plain('', t('shell.noCentre')) : plain(about.costCentre, visible([about.costCentre, about.title].filter(Boolean).join(' ')))
     case 'choice': {
       const { choices } = about
       const words = (part: (one: (typeof choices)[number]) => string): string => choices.map((one) => visible(part(one))).join(' · ')

@@ -17,10 +17,12 @@ import { COMPANY_MAP_LIMITS as L, type CompanyMapEvent } from '@nexgile/platform
 import { memberNow } from '../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
+import { Turns } from '../http/turns.ts'
+import { revokedSession } from '../modules/identity/still-signed-in.ts'
 import { SESSION_REVOKED_CHANNEL } from '../modules/identity/store.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../modules/orgs/store.ts'
 import type { Logger } from '../observability/logger.ts'
-import { EVENTS_HEARTBEAT_MS, EVENTS_POLL_MS, EVENTS_READS_AT_ONCE, retryMs, Turns } from '../specs/collab/events.ts'
+import { EVENTS_HEARTBEAT_MS, EVENTS_POLL_MS, EVENTS_READS_AT_ONCE, retryMs } from '../specs/collab/events.ts'
 import { openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { Looking, lookersFor } from './graph/looking.ts'
 import { changedSince, readHead, type ChangedRow } from './store.ts'
@@ -216,7 +218,7 @@ export class CompanyMapStreams {
 
   /** Whoever is signed out hears nothing more, and is not seen any more. */
   private endOf(payload: string): void {
-    const id = sessionIn(payload)
+    const id = revokedSession(payload)
     if (id !== null) for (const set of [...this.byOrg.values()]) for (const stream of [...set]) if (stream.sessionId === id) stream.end()
   }
 
@@ -287,15 +289,6 @@ export class CompanyMapStreams {
     this.looking.close()
     for (const set of [...this.byOrg.values()]) for (const stream of [...set]) stream.end()
     await this.unlisten?.().catch(() => undefined)
-  }
-}
-
-function sessionIn(payload: string): string | null {
-  try {
-    const { session_id: id } = (JSON.parse(payload) ?? {}) as { session_id?: unknown }
-    return typeof id === 'string' ? id : null
-  } catch {
-    return null
   }
 }
 

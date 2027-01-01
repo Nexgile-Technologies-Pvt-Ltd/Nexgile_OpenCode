@@ -192,6 +192,8 @@ class Watching {
     this.tell({ type: 'question', ...snake(question), link })
     const isHere = question.needs === 'question' || question.needs === 'blocked'
     if (!this.o.isJson) this.show(sentences(question.text, this.cells, 'warn'))
+    // Nobody can choose a number here, but whoever reads it answers with one of these
+    if (!person && isHere && !this.o.isJson) this.show(question.choices.map((one) => [{ text: `  ${clean(one)}` }]))
     if (!person) return this.nobody(isHere ? `It waits for an answer: nexgile cloud send ${shortId(this.thread.id)} --answer "…"` : `Decide it in the app: ${link ?? ''}`)
     if (isHere) this.begin(key, this.askQuestion(person, question.choices.map(clean)))
     else this.note(`Decide it in the app, and it goes on here: ${link ?? ''}`)

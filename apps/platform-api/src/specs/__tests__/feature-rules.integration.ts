@@ -1048,6 +1048,8 @@ describe('links: who, what and how many', () => {
   })
 
   test('the kill switch: the routes answer 403 feature_disabled and the agent reads no states; back on, everything is there', async () => {
+    // the tests before have made the 30 documents that a person may make in an hour
+    w.clock.now += 3_600_000
     const projectId = await aProject()
     const feature = await aFeature(projectId)
     const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])

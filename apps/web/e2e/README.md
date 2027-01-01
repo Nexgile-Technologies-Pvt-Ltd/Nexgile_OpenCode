@@ -101,6 +101,16 @@ there (`serverNow()` of `packages/ui/src/lib/server-clock.ts`) for everything th
 and the last day of a key. The same works for the tests of the Console. A test that works out a day or a time with its own clock and types it into
 the browser's own field is right all the same; one that stops the page's clock itself (`page.clock`) has that clock.
 
+### With an input method
+
+```bash
+NEXGILE_E2E_INPUT_METHOD=1 bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
+```
+
+Every `fill` of a test is then written as people write Japanese, Chinese and Korean: the text stands in the field as a word that is not chosen yet, and
+Enter chooses it (`packages/ui/src/lib/composed-typing.ts`). It shows a field that reads, sends or changes the half of a word. The same works for the tests
+of the Console. Only Chromium can be told to do it. A test that counts each letter or each request for what is typed fails with it, and that says nothing.
+
 ### Every press once more
 
 ```bash
@@ -123,6 +133,33 @@ something are left alone.
 
 A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
 
+### With every part on
+
+```bash
+NEXGILE_TEST_PARTS=cowork bun run test:e2e:web -- keyboard.e2e.ts tasks.e2e.ts --project=chromium
+```
+
+Each test turns on its own part and no other one, because that is how a part is delivered. An owner who turns on everything sees more: two parts that
+want the same place, a page with one line more, a request that comes earlier than another one. So with `NEXGILE_TEST_PARTS=cowork` each switch
+`cloud.…` that is delivered off is on for everybody while the run goes on (`support/parts.ts`), and off again after it. Do not start a
+second run against the same stack meanwhile: the first one that ends turns the switches off for both.
+
+A test that is about a part says first how it is without it. So each switch that the file of a test names, or a helper that it imports, is off for the
+organisation of that test until the test turns it on. Nothing has to be written for that. But a test that says "there is no link to
+this page" can find the link of another part: it asks `partsOn()` whether others are on, and then
+looks for the part itself and not for the page, or it says which parts have to be off for it: `test.use({ partsOff: ['cloud.terminal_program'] })`.
+The tests of Studio have a word of their own, `all` ([new-parts.md](../../../docs/agents/new-parts.md#tests-with-every-part-on)).
+
+### Every page, with every part on and off
+
+```bash
+NEXGILE_WALK_LOG=1 NEXGILE_E2E_PICTURES=/tmp/pages bun run test:e2e:web -- every-page.e2e.ts --project=chromium
+```
+
+`every-page.e2e.ts` opens each page of Cowork, the settings and the account by its address, for an Owner and for a Viewer, at a desk and on a phone, with every part that
+is delivered off on, and with all of them off. It reads the pages from the lists of the app, so a new one is looked at from its first day. Pages of one test alone:
+`NEXGILE_WALK_ONLY='searches,settings git'`. With `NEXGILE_WALK_LOG` each finding is said at once, and the pictures are for your own eyes.
+
 ### What stands out
 
 ```bash
@@ -134,6 +171,56 @@ each page looks at itself twice a second, in every state and width that the test
 in a row, once for each width: `over` (a field or a button reaches over the border of the box around it, `by` so many pixels), `text` (a text does) and
 `on` (two things that can be pressed lie on each other). Look at each line in the app: a field that belongs over the border is no mistake.
 It works in every browser, and it is not for the tests that measure a time.
+
+### What jumps
+
+```bash
+NEXGILE_E2E_JUMPS=/tmp/jumps.jsonl NEXGILE_E2E_LATE_ANSWERS=900 bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+An answer that comes late puts a line above what stands on the page already, and the button that somebody is about to press is
+somewhere else (`@nexgile/ui/jumps`). With this switch each page of the web app and of the Console writes down what moved by 12 pixels or more
+after it had stood in its place for 0.4 seconds: `what`, `from` where `to` where, how long it `stood` there, and what `came` or had `gone` just
+before. What moves in the half second after a press is the answer to it and is left out. Chromium alone measures it.
+
+### Whoever goes on writing
+
+```bash
+NEXGILE_E2E_WRITES_ON=/tmp/writes-on.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+Somebody presses "Save" and writes on in the next field. The page asks what holds now, and a form that puts itself back to that answer takes
+the words of this moment away; on a fast computer nobody sees it (`@nexgile/ui/writes-on`). With this switch each page of the web app and of the
+Console writes a letter into one of its fields while a change is on its way, and another one right after it, before the next answers come. Where
+the letter is not there any more afterwards, a line of the file says so: the `request`, the `field`, and `how` it went (`back`: the field shows
+something else, `new`: another field stands in its place, `gone`: there is none). Then the letter is taken away. `before` is a field into which
+nobody wrote, and which showed for a moment what had stood there before the change. A field of a form that closes with the change is `gone`
+rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
+
+### Whoever opens a window again
+
+```bash
+NEXGILE_E2E_OPENS_AGAIN=/tmp/opens-again.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+Somebody saves in a window, sees that they forgot something, and opens it again at once. A page that knows only from its next answers what was
+saved shows them the values of before, and sends these when they press "Save" (`@nexgile/ui/opens-again`). With this switch each page of the web app
+and of the Console presses the button of a window once more as soon as the window is gone after a change, while the next answers are on their way,
+and a line of the file says which `field` `shows` what stood there before, and what was `saved`. Then the second window is closed. A page is right when it takes
+what it shows from the answer to the change, or opens the window when the next answer is there. Tests may be red with it, because answers come later.
+
+### What is seen after a press
+
+```bash
+NEXGILE_E2E_SEEN_AFTER=/tmp/seen.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+A result that is written below its button can stand outside the window, and the person presses again. With this switch each press that changed
+something compares the window before it with the window 1.5 seconds after its last answer (`support/seen-after.ts`), and is a line of the log. Look at
+the lines whose `what` is `nothing` (nothing in the window is different) or `below` (all that is different stands below the button, so it is not seen
+from the lower edge of the window; a test brings the button to the middle). `soon` says that the test went on at once, and that says nothing. The repair is mostly
+`data-press-result` on the place of the result, in Studio `<SaidHere isResult>`: the page then brings it into the window by itself
+(`@nexgile/ui/answer-in-sight`).
 
 ### Wider spaces, a contrast theme, and what is too pale
 
@@ -147,8 +234,79 @@ before and is wrong with them, twice in a row, is a line of the file: `cut` (a b
 `out` (a text reaches out of its button), `on` (two texts or two controls lie on each other) and `sideways` (the whole page scrolls sideways).
 With the second one each page that a test leaves is looked at with a contrast theme of Windows, where the browser leaves out backgrounds and shadows
 (`@nexgile/ui/high-contrast`), in the state to which the test has brought it. `NEXGILE_E2E_PALE_PARTS=/tmp/pale.jsonl` looks there in light and
-in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). All three work for the tests of the Console too
+in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). Each window that a test closes counts as one that it leaves, with all its
+tabs; one that a test never closes is not looked at. All three work for the tests of the Console too
 (`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
+
+### A low window
+
+```bash
+NEXGILE_E2E_LOW_WINDOW=500 NEXGILE_E2E_LOW_WINDOW_LOG=/tmp/low.jsonl bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+Many office laptops have 1,366 x 768 pixels, and Windows draws them at 125 %: between the bars of the browser some 500 are left for the page. A
+telephone on its side has 390. With the first switch (`@nexgile/ui/low-window`) no window of a test is higher than that, whatever the test asks for; its
+width stays. A test that presses what nobody can reach then fails by itself. With the second one each page looks at itself once a second too, and what
+it finds twice in a row is a line of the file: `out` (something to press or to fill in lies outside of the window and nothing scrolls there), `squeezed`
+(of a part that scrolls less than 90 pixels are left), `bars` (what stays in its place takes more than half of the window) and `held` (a part beside the
+page that stays is higher than the window, so its end comes only with the end of the page). Behind a window that is open nothing is looked at. It works for the tests of the Console too.
+
+### Scroll bars that take room
+
+```bash
+NEXGILE_E2E_SCROLL_BARS=/tmp/bars.jsonl bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+On Windows, on Linux and on a Mac with a mouse a scroll bar takes 10 to 15 pixels of each box that scrolls. Playwright starts Chromium without them, so
+no test and no picture has one by itself. With this switch Chromium has them (`@nexgile/ui/scroll-bars`), and each page looks at itself once a second. What it
+finds twice in a row is a line of the file: `little` (a box has a bar that moves it by a few pixels, so there is nothing to scroll to), `strip` (a bar lies
+across a box of a line or two, such as a row of tabs) and `sideways` (the whole page scrolls sideways). It works for the tests of the Console too.
+
+### The letters of another computer
+
+```bash
+FONTCONFIG_FILE=$PWD/apps/web/e2e/support/other-letters.conf bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+The pages take the letters of the computer, and a machine for development often has Inter installed, which hardly any customer has. With this file the
+browsers of a test on Linux see DejaVu Sans, the widest letters that a computer comes with: a word that breaks in its middle or is cut in them is wrong on
+the machines of GitHub too. Windows and Android write narrower than Inter. What Windows does not have is the weight 500, and the
+pages take the next one there (`@nexgile/ui/medium-weight`).
+
+### An older Runtime
+
+```bash
+git worktree add --detach ../older <commit> && (cd ../older && bun install)
+NEXGILE_E2E_RUNTIME_FROM=$PWD/../older bun run test:e2e:web -- studio/try.e2e.ts studio/whole-process.e2e.ts --project=chromium
+```
+
+A customer's Runtime is older than Studio nearly every day. With this switch each real Runtime that a test of Studio starts is the program of that
+other folder, beside today's Studio. A test of something that came later than that commit fails then, and that is right: look at what the page says
+there ([what it should say](../../../docs/agents/connect-studio.md#a-runtime-that-is-older-than-studio)).
+
+### The files that a page gives
+
+```bash
+NEXGILE_E2E_KEEP_FILES=/tmp/files bun run test:e2e:web -- specs-tests.e2e.ts --project=chromium
+```
+
+Each file that somebody saves in a test stays in that folder, under the name that the browser gives it and below the title of its test
+(`@nexgile/ui/keep-files`). The tests read such a file with the code that wrote it; from here Excel, LibreOffice or a reader of PDFs can open it.
+On a machine without a language (`LANG` is empty, as in a container) put `LANG=C.UTF-8` before it, or Chromium calls each file whose name has an umlaut
+`download`.
+
+### What makes a person wait on a slow computer
+
+```bash
+NEXGILE_E2E_SLOW_KEYS=/tmp/keys.jsonl bun run test:e2e:web -- studio/units.e2e.ts -g @speed --project=chromium --workers=1 --timeout=300000
+```
+
+The tests with `@speed` measure how long a page takes until it is there. With this switch each page that a test leaves is used afterwards too:
+Chromium is made four times slower, and each field, each list to choose from, each tick and each thing that opens gets a press or some letters
+(`packages/ui/src/lib/slow-keys.ts`). A line says how many milliseconds went by until something was painted. Up to 200 nobody notices it, and
+from 500 on people type without seeing what. Other programs beside it are measured too, so look again at what is slow, with one test alone.
+What usually helps is `LookFor` (`@nexgile/ui/look-for`) for a field that finds something in a long list, and a component of its own for each
+line of that list. It works for the tests of the Console too.
 
 ## Fixtures
 
@@ -201,6 +359,8 @@ a screen is, and `specs/specs-screen-measures.e2e.ts` holds every page of a proj
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+The stack jobs of `web-e2e.yml` have no runner containers. `web-e2e-workspaces.yml` runs the files with that word every night on a stack that has them,
+so look there, and not at the run of a push, for whether such a test is green.
 `support/gitlab.ts` (RUN-19) is the stack's fake GitLab (`bun run cloud:dev --gitlab=fake`, `stack.fakeGitlab`):
 `fakeGitlabAnswers()` (its health check over HTTPS, trusting the fake's own certificate in `infra/.data/fake-gitlab/tls/`;
 a test skips without it with `NEEDS_FAKE_GITLAB`), `fakeGitlabToken()` (its group token, read from
@@ -318,14 +478,14 @@ Cloud CI (`.github/workflows/cloud-ci.yml`) calls `.github/workflows/web-e2e.yml
 pull request that touches the web app, the shared packages it is built from, platform-api, the runner, `infra/` or the
 stack scripts. It is OPS-03's deploy gate. On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
 development-runner suite in the three browsers; `stack` runs once per browser and sixteenth of the suite
-(`--project=<browser> --shard=<n>/16`, 48 jobs): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
+(`scripts/stack-part.ts <n>/16 --project=<browser>`, 48 jobs, the files shared out by the time they take): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
 without `@nightly`, `@quarantine` and `@security`. The suite has about 4,080 tests in each browser (1 January 2027), and a
 job has 80 minutes. It runs three tests at a time on the [build for the tests](#the-build-for-the-tests) and records a
 video and a trace only of a second try; the error of a failed test stands in the log of the job at once. Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/16`. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun apps/web/e2e/scripts/stack-part.ts 2/16 --project=firefox`. `scripts/long-files.json` has the seconds of the long files; one that got longer or shorter only makes the jobs less even. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

@@ -5,8 +5,9 @@
  * systems, and whoever may ask one of them sees the thing with the parts that are theirs.
  */
 import type { CompanyMapKey, CompanyMapKind } from '@nexgile/platform-client'
-import { fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
-import { type AskedExpr, type AskedQuery, calledIn, parseQuery } from '@nexgile/agent-spec/asked'
+import { currenciesElsewhere, fieldOf, namedInNumber, referencesIn, type EntryContent } from '@nexgile/agent-ontology/entry'
+import { type AskedExpr, type AskedQuery, calledIn, matchesOfThing, parseQuery } from '@nexgile/agent-spec/asked'
+import type { MapThing, Match } from '@nexgile/agent-spec/schema'
 import { DATABASE } from './access.ts'
 
 /** What one entry needs by itself, and the entries that it names (`kind/id`). */
@@ -114,7 +115,8 @@ export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: Rea
     for (const { name, table } of words) if (!known || !(table === null ? tables : [table]).some((id) => hasColumn(id, name, known))) add('number', idOf(name))
     return [...found.values()]
   }
-  for (const [field, to] of referencesIn(kind, content)) add(to as CompanyMapKind, fieldOf(content, field))
+  // a thing is there without its match (`matchesOf`): only the part that nobody can join without it is left out of an answer
+  for (const [field, to] of referencesIn(kind, content)) if (kind !== 'thing' || to !== 'match') add(to as CompanyMapKind, fieldOf(content, field))
   const inNumber = kind === 'number' ? namedInNumber(content) : null
   for (const { id } of inNumber?.tables ?? []) {
     if (!known || known.has(`thing/${id}`)) add('thing', id)
@@ -123,6 +125,25 @@ export function namesIn(kind: CompanyMapKind, content: EntryContent, known?: Rea
   for (const id of inNumber?.numbers ?? []) add('number', id)
   return [...found.values()]
 }
+
+/**
+ * The matches with which a question finds the same ones in two parts of this thing: those that a part names, and of `matches` those that go from one part to another. Neither the thing nor a number
+ * over it names them all, and without them a copy of it would give another number (#2511).
+ */
+export function matchesOf(thing: EntryContent, matches: Iterable<EntryContent>): CompanyMapKey[] {
+  const parts = Object.fromEntries(Object.entries(isGroup(thing.in) ? thing.in : {}).filter((part): part is [string, Record<string, unknown>] => isGroup(part[1])))
+  const named = Object.values(parts).flatMap(({ match }) => text(match) ?? [])
+  const found = matchesOfThing({ in: parts } as Pick<MapThing, 'in'>, [...matches].flatMap(({ id, from, to }) => (isGroup(from) && isGroup(to) ? [{ id, from, to } as unknown as Pick<Match, 'id' | 'from' | 'to'>] : [])))
+  return [...new Set([...named, ...found.map(({ match }) => match.id)])].map((id) => ({ kind: 'match', id }))
+}
+
+/**
+ * The tables in which the currency of an amount of this object stands, such as `order` for the lines of an order: the thing with this name, and the object. The object is there without them, so
+ * nobody has to write or approve them first, and only the amount is added up by nobody until then. But whoever changes one of them or takes it out hears who rests on it. The same holds for the
+ * matches that the parts of a thing name.
+ */
+export const leansOn = (kind: CompanyMapKind, content: EntryContent): CompanyMapKey[] =>
+  kind === 'thing' ? matchesOf(content, []) : kind !== 'object' ? [] : [...new Set(currenciesElsewhere(content).map(({ id }) => id))].flatMap((id) => (id === content.id || id === '' || id.length > 64 ? [] : [{ kind: 'thing', id }, { kind: 'object', id }]))
 
 /** In a query an object goes before a thing of the same name, as in `askableOf`. */
 const isThing = (id: string, known: ReadonlyMap<string, Node>): boolean => known.has(`thing/${id}`) && !known.has(`object/${id}`)

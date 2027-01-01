@@ -167,6 +167,15 @@ describe('parseError: the status and the model a provider names', () => {
     expect(parseError(new Error('429: {"message":"Request too large for model on tokens per minute (TPM): Limit 30000, Requested 40000."}')).code).toBe('rate_limited')
   })
 
+  it('a full disk says what helps, and not what the system calls it', () => {
+    for (const text of ['ENOSPC: no space left on device, write', "EDQUOT: disk quota exceeded, open '/data/home/a token of the session'", "Prompt failed: ENOSPC: no space left on device, mkdir '/data/config'"]) {
+      const error = parseError(new Error(text))
+      expect([text, error]).toEqual([text, expect.objectContaining({ code: 'disk_full', title: 'The disk is full', canRetry: true, originalError: text })])
+      expect(error.message).not.toMatch(/ENOSPC|EDQUOT|data/)
+    }
+    expect(parseError(new Error('The tool said that there is no space left on device')).code).toBe('unknown_error')
+  })
+
   it('an answer that is no answer is the provider\'s fault, and can be asked for again', () => {
     expect(parseError(new Error('Error reading response: malformed server-sent event JSON.'))).toMatchObject({ code: 'provider_error', canRetry: true })
   })

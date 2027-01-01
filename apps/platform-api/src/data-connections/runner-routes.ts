@@ -40,10 +40,17 @@ import { stateOf } from './views.ts'
 type Routes = typeof ROUTES
 
 const NOTHING: RunnerData = { databases: [], tables: null, named: null, notes: null, map: null }
-/** A runner of an older release does not know the reasons of ACR-5 and ACR-8, and would take the whole answer for a broken one. The sentence says what it is. */
-const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (answer.reason?.startsWith('rows_') ? { ...answer, reason: 'no_right' } : answer.reason === 'calls' ? { ...answer, reason: 'bytes' } : answer)
+/**
+ * What a runner of an older release hears in place of the reasons that came after it: with one that it does not know it would take the whole answer for a broken one, and its agent would ask
+ * again. The sentence says what it is, for a runner of today too. `__tests__/before.test.ts` holds the reasons that each runner knows.
+ */
+const AS_BEFORE: Partial<Record<DataReason, DataReason>> = {
+  calls: 'bytes', hour: 'too_many_at_once', people_only: 'too_many_at_once',
+  rows_not_set: 'no_right', rows_no_value: 'no_right', rows_nobody: 'no_right', rows_others_read: 'no_right', rows_own_account: 'no_right',
+}
+export const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => ({ ...answer, reason: answer.reason && (AS_BEFORE[answer.reason] ?? answer.reason) })
 /** The same for a state that it does not know: nobody can ask it, and under Settings stands why. */
-const stateForRunner = (row: store.ConnectionRow): DataState => { const state = stateOf(row); return state === 'confirm' ? 'failing' : state }
+export const stateForRunner = (state: DataState): DataState => (state === 'confirm' ? 'failing' : state)
 const nameOf = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
 export const noteFor = ({ id, schema, table, term, note, person, at, entry, stopped, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
@@ -77,6 +84,9 @@ async function askerIn(tx: OrgTx, workspaceId: string, person: string): Promise<
   const standing = await standingIn(tx, person)
   return standing && memberAllows(standing, 'data.ask') ? { userId: person, manages: memberAllows(standing, 'data.manage') } : null
 }
+
+/** ACR-9: a program began the turn in the name of this person, who does not wait for it (`packages/server-core` databases.ts). */
+export const isOfProgram = (from: readonly string[] | undefined): boolean => from?.some((one) => one.startsWith('start:')) ?? false
 
 const WAIT = { line: 'wait' } as const
 const FAILED = { line: 'no', why: 'failed' } as const
@@ -125,7 +135,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           if (rows.length === 0) return NOTHING
           const today = await store.readToday(tx, rows.map(({ id }) => id), who.userId, new Date(env.now()))
           const databases = rows.map((row): RunnerData['databases'][number] => ({
-            name: row.name, about: row.about, system: row.system, state: stateForRunner(row), tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null,
+            name: row.name, about: row.about, system: row.system, state: stateForRunner(stateOf(row)), tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null,
             limits: { seconds: row.limits.seconds, rows: row.limits.rows, bytes: row.limits.bytes, dayBytes: row.limits.personDayBytes, usedToday: ofTheDay(today.get(row.id)?.bytes ?? 0, { ...row, manages: who.manages }) },
           }))
           const [row] = rows
@@ -157,7 +167,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           }, { name: 'data.session_asks' })
           if (!found) return { line: 'no', why: 'no_right' }
           if (!found.row || !isThere(env, orgId, found.row)) return { line: 'no', why: 'no_connection' }
-          const of = { orgId, connectionId: found.row.id, ...found.who, workspaceId, sessionId: body.sessionId, chatId, isForOthers: found.isForOthers, statement: body.statement }
+          const of = { orgId, connectionId: found.row.id, ...found.who, workspaceId, sessionId: body.sessionId, chatId, isForOthers: found.isForOthers, isProgram: isOfProgram(body.from), statement: body.statement }
           try {
             if (body.isEstimate) return { line: 'estimate', estimate: forRunner(await estimate(env, of, signal)) }
             const { question, answer } = await ask(env, { ...of, questionId: body.id, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)

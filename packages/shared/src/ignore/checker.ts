@@ -31,7 +31,7 @@
  * not in its places is excluded, also where no ignore file names it (scope.ts).
  */
 
-import { realpathSync, statSync } from 'node:fs';
+import { realpathSync, statSync } from '../utils/guarded-fs.ts';
 import { homedir } from 'node:os';
 import * as nodePath from 'node:path';
 import { readIgnoreFileCached } from './files.ts';
@@ -255,7 +255,9 @@ export class AgentIgnoreChecker {
     // Windows 8.3 short names (`C:\PROJEC~1\SECRET~1\key.txt`): the path is checked as
     // written and in its long form, against the root as given and in its long form. Any match
     // excludes it, so a short name can't hide a path from a pattern.
-    for (const candidate of [abs, ...this.longForms(abs)]) {
+    // A name can begin with the `@` that `resolveToolPath` takes off: no tool takes it off any more
+    const withSign = path.trim().startsWith('@') ? [resolveToolPath(`./${path.trim()}`, options.cwd ?? this.projectRoot, this.pathApi)] : [];
+    for (const candidate of [abs, ...withSign, ...this.longForms(abs)]) {
       for (const root of this.projectRoots) {
         const match = this.checkAbsolute(candidate, root, isDir);
         if (match) return match;

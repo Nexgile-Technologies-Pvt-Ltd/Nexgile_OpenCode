@@ -4,6 +4,7 @@
  * What stood in the cells is read right before a change and stays in its answer, so "put-cells-back" can bring it back while nobody has changed
  * these cells again. It is written down too, for the next try: when the answer of Excel is lost, nobody else knows what was there.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { jsonIn, sent } from '../asking.ts'
@@ -166,7 +167,7 @@ async function written(book: Book, sheet: string, blocks: readonly Block[], befo
 function cellIn(value: Json | undefined, index: number): { sheet: string | null; row: number; column: number } {
   const text = String(value).trim()
   const found = placeAt(text) ?? { sheet: null, cells: cellsAt(text) }
-  if (found.cells === null || countOf(found.cells) !== 1) throw new BadInput(`"${text.slice(0, 50)}" at place ${index + 1} is no cell. Write one such as "C5".`)
+  if (found.cells === null || countOf(found.cells) !== 1) throw new BadInput(`"${startOf(text, 50)}" at place ${index + 1} is no cell. Write one such as "C5".`)
   return { sheet: found.sheet, row: found.cells.top, column: found.cells.left }
 }
 /** All cells of the input, each once and all in one sheet. */

@@ -2,12 +2,15 @@
  * The few pages that the previews door shows itself, at the address of a preview, to a person who may open it: why the app is not there right now
  * (SHW-1). Without the right nobody sees them: the web app's page `/previews/<name>` speaks to them, on our own domain.
  *
- * They have no script, no picture and no link to anything but our own web app. What an app wrote is shown as text.
+ * They speak the language of whoever reads them (EVR-5). They have no script, no picture and no link to anything but our own web app. What an app wrote is shown as text.
  */
+import type { AppLanguageCode, WebEditorStatus } from '@nexgile/platform-client'
+import { wordsIn } from '../../languages/texts.ts'
 import { renderPage } from './page-html.ts'
 
 export interface DoorPage {
   status: number
+  language: AppLanguageCode
   /** For a script that asked: a word that does not change. */
   code: string
   title: string
@@ -39,49 +42,73 @@ export function doorPage(request: Pick<Request, 'method' | 'headers'>, page: Doo
   })
 }
 
-const lasting = (seconds: number): string => (seconds < 90 ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` : `${Math.round(seconds / 60)} minutes`)
+/** Why a person's own editor did not start, in a tab of its own; the web app says it in its own words. */
+const EDITOR_PROBLEMS = {
+  memory: 'web.preview.door.editorFailed.memory',
+  disk: 'web.preview.door.editorFailed.disk',
+  processor: 'web.preview.door.editorFailed.processor',
+  not_reached: 'web.preview.door.editorFailed.not_reached',
+  damaged: 'web.preview.door.editorFailed.damaged',
+  ended: 'web.preview.door.editorFailed.ended',
+  not_started: 'web.preview.door.editorFailed.not_started',
+  busy: 'web.preview.door.editorFailed.busy',
+  switched_off: 'web.preview.door.editorFailed.switched_off',
+  workspace_not_running: 'web.preview.door.editorFailed.workspace_not_running',
+} as const satisfies Record<NonNullable<WebEditorStatus['problem']>, string>
 
-export const PAGES = {
-  tooMany: (seconds: number): DoorPage => ({ status: 429, code: 'too_many_requests', title: 'Too many requests', text: 'This preview is asked for more often than it may be. It opens again in a moment.', again: Math.min(seconds, 60) }),
-  usedUp: (seconds: number): DoorPage => ({ status: 429, code: 'too_much_data', title: 'This preview sent as much as it may in one day', text: `It opens again in ${seconds > 3_600 ? `${Math.ceil(seconds / 3_600)} hours` : 'less than an hour'}.` }),
-  busy: (): DoorPage => ({ status: 503, code: 'busy', title: 'The app is busy', text: 'Many people have it open. This page tries again by itself.', again: 3 }),
-  noCookies: (): DoorPage => ({ status: 403, code: 'no_cookies', title: 'Your browser keeps no cookies for this address', text: 'The preview needs one to know that you signed in. Allow cookies for this address, then open it again.' }),
-  elsewhere: (): DoorPage => ({ status: 403, code: 'from_elsewhere', title: 'This came from another address', text: 'A preview answers only its own pages.' }),
-  badPath: (): DoorPage => ({ status: 400, code: 'bad_request', title: 'This address cannot be read', text: 'Check the address, then open it again.' }),
-  noAnswer: (port: number): DoorPage => ({ status: 502, code: 'no_answer', title: `The app on port ${port} gave no answer`, text: 'It closed the connection, or took too long. Look at what it wrote in its terminal, then open this page again.' }),
-  noConnection: (): DoorPage => ({ status: 502, code: 'no_connection', title: 'The workspace does not answer right now', text: 'This page tries again by itself.', again: 5 }),
-  notNow: (): DoorPage => ({ status: 503, code: 'unavailable', title: 'Previews cannot be opened right now', text: 'This page tries again by itself.', again: 5 }),
-  nothingThere: (port: number, may: { start: boolean; command: string | null; workspaceUrl: string; askName: string }): DoorPage => ({
-    status: 502,
-    code: 'nothing_listens',
-    title: `Nothing answers on port ${port}`,
-    text: may.start
-      ? may.command ? 'The app is not running. Start it in the workspace with this command. This page opens by itself as soon as the app answers.' : 'The app is not running. Start it in the workspace. This page opens by itself as soon as the app answers.'
-      : `The app is not running. Ask ${may.askName} to start it. This page opens by itself as soon as the app answers.`,
-    ...(may.start && { command: may.command, link: { href: may.workspaceUrl, text: 'Open the workspace' } }),
-    again: 5,
-  }),
-  /** Woken, or somebody started it, or it went away without a word and comes again: nobody here knows which. */
-  starts: (): DoorPage => ({
-    status: 503, code: 'workspace_starting', title: 'The workspace starts', text: 'This page opens by itself in a minute or two.', again: 3,
-    steps: [{ text: 'The workspace starts', state: 'now' }, { text: 'The app starts', state: 'next' }, { text: 'This page opens', state: 'next' }],
-  }),
-  /** `own`: for the people of the workspace, who may read what the app writes. */
-  appStarts: (of: { seconds: number; own: { command: string; output: string } | null }): DoorPage => ({
-    status: 503, code: 'app_starting', title: 'The app starts', text: `It was started ${lasting(of.seconds)} ago. This page opens by itself as soon as the app answers.`, again: 3,
-    steps: [{ text: 'The workspace runs', state: 'done' }, { text: 'The app starts', state: 'now' }, { text: 'This page opens', state: 'next' }],
-    command: of.own?.command, output: of.own?.output,
-  }),
-  appFailed: (of: { why: 'exited' | 'silent' | 'not_started'; exitCode: number | null; port: number; askName: string; own: { command: string; output: string; to: string | null } | null }): DoorPage => ({
-    status: 502, code: 'app_failed', title: 'The app did not start',
-    text: `${of.why === 'exited' ? `It ended by itself${of.exitCode === null ? '' : ` with code ${of.exitCode}`}.` : of.why === 'silent' ? `It runs, but nothing answers on port ${of.port}.` : 'There was no way to start it now.'} ${of.own ? (of.own.to === null ? `Ask ${of.askName} to start it again.` : 'Read what it wrote, repair it, then start it again.') : `Ask ${of.askName} to look at it.`}`,
-    command: of.own?.command, output: of.own?.output, ...(of.own?.to != null && { startAgain: { to: of.own.to } }),
-  }),
-  threadClosed: (askName: string): DoorPage => ({ status: 410, code: 'thread_closed', title: 'The work on this app is finished', text: `Its thread was closed, and the folder that the app ran in is gone. Ask ${askName} where to see it now.` }),
-  /** SHW-6, for a person's own editor. */
-  signedOut: (): DoorPage => ({ status: 401, code: 'signed_out', title: 'The way in has ended', text: 'Open the editor again from the workspace.' }),
-  editorStarts: (percent: number | null): DoorPage => ({ status: 503, code: 'editor_starting', title: 'The editor starts', text: percent === null ? 'This page opens by itself in a few seconds.' : `The workspace gets the editor first: ${percent} %. This page opens by itself.`, again: 2 }),
-  editorFailed: (text: string): DoorPage => ({ status: 503, code: 'editor_failed', title: 'The editor cannot start', text }),
-  sleeps: (url: string): DoorPage => ({ status: 503, code: 'workspace_sleeps', title: 'The workspace sleeps', text: 'Nobody used it for a while, so it was stopped.', link: { href: url, text: 'Wake it up' } }),
-  cannotWake: (askName: string): DoorPage => ({ status: 503, code: 'workspace_not_started', title: 'The workspace cannot start right now', text: `As many workspaces run as may run at once, or the last start failed. Try again later, or ask ${askName}, who sees why.` }),
-} as const
+/** The pages in a language. */
+export function pagesIn(language: AppLanguageCode) {
+  const t = wordsIn(language)
+  const page = (of: Omit<DoorPage, 'language'>): DoorPage => ({ language, ...of })
+  const byItself = t('web.preview.door.byItself')
+  const whom = (name: string | null) => name ?? t('web.preview.door.owner')
+  return {
+    tooMany: (seconds: number) => page({ status: 429, code: 'too_many_requests', title: t('web.preview.door.tooMany.title'), text: t('web.preview.door.tooMany.text'), again: Math.min(seconds, 60) }),
+    usedUp: (seconds: number) => page({ status: 429, code: 'too_much_data', title: t('web.preview.door.usedUp.title'), text: seconds > 3_600 ? t('web.preview.door.usedUp.hours', { count: Math.ceil(seconds / 3_600) }) : t('web.preview.door.usedUp.soon') }),
+    busy: () => page({ status: 503, code: 'busy', title: t('web.preview.door.busy.title'), text: `${t('web.preview.door.busy.text')} ${byItself}`, again: 3 }),
+    noCookies: () => page({ status: 403, code: 'no_cookies', title: t('web.preview.door.noCookies.title'), text: t('web.preview.door.noCookies.text') }),
+    elsewhere: () => page({ status: 403, code: 'from_elsewhere', title: t('web.preview.door.elsewhere.title'), text: t('web.preview.door.elsewhere.text') }),
+    badPath: () => page({ status: 400, code: 'bad_request', title: t('web.preview.door.badPath.title'), text: t('web.preview.door.badPath.text') }),
+    noAnswer: (port: number) => page({ status: 502, code: 'no_answer', title: t('web.preview.door.noAnswer.title', { port: String(port) }), text: t('web.preview.door.noAnswer.text') }),
+    noConnection: () => page({ status: 502, code: 'no_connection', title: t('web.preview.door.noConnection.title'), text: byItself, again: 5 }),
+    notNow: () => page({ status: 503, code: 'unavailable', title: t('web.preview.door.notNow.title'), text: byItself, again: 5 }),
+    nothingThere: (port: number, may: { start: boolean; command: string | null; workspaceUrl: string; askName: string | null }) => page({
+      status: 502,
+      code: 'nothing_listens',
+      title: t('web.preview.door.nothingThere.title', { port: String(port) }),
+      text: may.start
+        ? may.command ? t('web.preview.door.nothingThere.command') : t('web.preview.door.nothingThere.start')
+        : t('web.preview.door.nothingThere.ask', { name: whom(may.askName) }),
+      ...(may.start && { command: may.command, link: { href: may.workspaceUrl, text: t('web.preview.door.nothingThere.open') } }),
+      again: 5,
+    }),
+    /** Woken, or somebody started it, or it went away without a word and comes again: nobody here knows which. */
+    starts: () => page({
+      status: 503, code: 'workspace_starting', title: t('web.preview.door.step.workspaceStarts'), text: t('web.preview.door.starts.text'), again: 3,
+      steps: [{ text: t('web.preview.door.step.workspaceStarts'), state: 'now' }, { text: t('web.preview.door.step.appStarts'), state: 'next' }, { text: t('web.preview.door.step.opens'), state: 'next' }],
+    }),
+    /** `own`: for the people of the workspace, who may read what the app writes. */
+    appStarts: (of: { seconds: number; own: { command: string; output: string } | null }) => page({
+      status: 503, code: 'app_starting', title: t('web.preview.door.step.appStarts'),
+      text: of.seconds < 90 ? t('web.preview.door.appStarts.seconds', { count: of.seconds }) : t('web.preview.door.appStarts.minutes', { count: Math.round(of.seconds / 60) }), again: 3,
+      steps: [{ text: t('web.preview.door.step.workspaceRuns'), state: 'done' }, { text: t('web.preview.door.step.appStarts'), state: 'now' }, { text: t('web.preview.door.step.opens'), state: 'next' }],
+      command: of.own?.command, output: of.own?.output,
+    }),
+    appFailed: (of: { why: 'exited' | 'silent' | 'not_started'; exitCode: number | null; port: number; askName: string | null; own: { command: string; output: string; to: string | null } | null }) => page({
+      status: 502, code: 'app_failed', title: t('web.preview.door.appFailed.title'),
+      text: [
+        of.why === 'exited' ? of.exitCode === null ? t('web.preview.door.appFailed.ended') : t('web.preview.door.appFailed.endedWith', { code: String(of.exitCode) })
+          : of.why === 'silent' ? t('web.preview.door.appFailed.silent', { port: String(of.port) }) : t('web.preview.door.appFailed.noWay'),
+        of.own ? of.own.to === null ? t('web.preview.door.appFailed.askToStart', { name: whom(of.askName) }) : t('web.preview.door.appFailed.repair') : t('web.preview.door.appFailed.askToLook', { name: whom(of.askName) }),
+      ].join(' '),
+      command: of.own?.command, output: of.own?.output, ...(of.own?.to != null && { startAgain: { to: of.own.to } }),
+    }),
+    threadClosed: (askName: string | null) => page({ status: 410, code: 'thread_closed', title: t('web.preview.door.threadClosed.title'), text: t('web.preview.door.threadClosed.text', { name: whom(askName) }) }),
+    /** SHW-6, for a person's own editor. */
+    signedOut: () => page({ status: 401, code: 'signed_out', title: t('web.preview.door.signedOut.title'), text: t('web.preview.door.signedOut.text') }),
+    editorStarts: (percent: number | null) => page({ status: 503, code: 'editor_starting', title: t('web.preview.door.editorStarts.title'), text: percent === null ? t('web.preview.door.editorStarts.soon') : t('web.preview.door.editorStarts.percent', { percent: String(percent) }), again: 2 }),
+    editorFailed: (why: NonNullable<WebEditorStatus['problem']>) => page({ status: 503, code: 'editor_failed', title: t('web.preview.door.editorFailed.title'), text: t(EDITOR_PROBLEMS[why]) }),
+    sleeps: (url: string) => page({ status: 503, code: 'workspace_sleeps', title: t('web.preview.door.sleeps.title'), text: t('web.preview.door.sleeps.text'), link: { href: url, text: t('web.preview.door.sleeps.wake') } }),
+    cannotWake: (askName: string | null) => page({ status: 503, code: 'workspace_not_started', title: t('web.preview.door.cannotWake.title'), text: t('web.preview.door.cannotWake.text', { name: whom(askName) }) }),
+  }
+}

@@ -184,8 +184,8 @@ visits its sign-out page; otherwise you land on **Sign in**. Signing out clears 
 
 ## When something goes wrong
 
-- **Could not connect** with **Retry**: the web app could not reach the cloud service. Retry once the connection is
-  back; you stay signed in. A development build also links to the development runner (`/__dev/runner`), which works
+- **Could not connect** with **Retry**: the web app could not reach the cloud service. You stay signed in, and the page
+  opens by itself when the connection is back; Retry asks at once. A development build also links to the development runner (`/__dev/runner`), which works
   without the cloud service.
 - **Too many attempts. Try again in N seconds**: wait for the time shown; the button comes back by itself.
 - **Something went wrong** with a reference: give the reference to support; it finds the request in the service's logs.

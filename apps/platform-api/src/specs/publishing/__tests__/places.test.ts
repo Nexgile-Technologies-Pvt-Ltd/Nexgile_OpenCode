@@ -8,10 +8,11 @@ import { createFakeConfluence, type ConfluenceSpace, type FakeConfluence } from 
 import { createFakeGraph, type FakeGraph, type FakeLibrary } from '../../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
+import { bannerStorage } from '../../../doc-files/storage.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../../../knowledge/connections/development.ts'
 import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { checkTarget, folderPathOf, TargetProblem, type FolderPlace, type SpacePlace } from '../check.ts'
-import { ConfluencePages, isTitleOf, titleOf } from '../confluence.ts'
+import { ConfluencePages, isTitleOf, markOf, titleOf } from '../confluence.ts'
 import { PublishProblem } from '../problem.ts'
 import { fileNameOf, SharePointFiles } from '../sharepoint.ts'
 import { targetSession } from '../targets.ts'
@@ -304,6 +305,18 @@ describe('sharepoint', () => {
     graph.site('/sites/handbook', 'Handbook').grant(APP, 'read')
     expect(await problem(() => files.create('Other.pdf', new Uint8Array([1])))).toBe('place_closed')
   })
+})
+
+test('what a page says is the same in the way that Confluence writes it, and another one with another word or link', () => {
+  const link = 'https://studio.test/o/acme/specs/SHOP/s/pay?phase=design&x=1'
+  const ours = bannerStorage({ text: 'Zoë’s “rules”, version 3.', notice: 'A newer version is being worked on.', link: { href: link, text: 'Open in Nexgile' } })
+  const theirs = ours
+    .replaceAll('<ac:structured-macro ', '<ac:structured-macro ac:schema-version="1" ac:macro-id="0b5c2f0e-0000-4000-a000-000000000001" ')
+    .replace('Zoë’s “rules”, ', 'Zo&euml;&rsquo;s &ldquo;rules&rdquo;,&nbsp;')
+    .replace('<a href=', '<a data-layout="default" href=')
+  expect(theirs).not.toBe(ours)
+  expect(markOf(theirs)).toBe(markOf(ours))
+  for (const other of [ours.replace('version 3', 'version 4'), ours.replace('/s/pay', '/s/fees'), `${ours}<p>And this.</p>`, '']) expect(markOf(other)).not.toBe(markOf(ours))
 })
 
 test('the titles and names that are tried, one after the other', () => {

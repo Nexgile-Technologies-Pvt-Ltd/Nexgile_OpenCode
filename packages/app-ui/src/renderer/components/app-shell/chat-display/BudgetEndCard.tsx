@@ -31,7 +31,7 @@ type Action = 'free' | 'leave'
 export function BudgetEndCard({ message, sessionId, wait, isLast }: BudgetEndCardProps) {
   const { t, i18n } = useTranslation()
   const memberId = useMemberId()
-  const mayAct = useRoleAllows(RPC_CHANNELS.sessions.COMMAND)
+  const mayAct = useRoleAllows(RPC_CHANNELS.sessions.COMMAND, [sessionId, { type: 'goOnAfterBudget' }])
   const [busy, setBusy] = React.useState<Action | null>(null)
   const end = message.budgetEnd
   if (!end) return null

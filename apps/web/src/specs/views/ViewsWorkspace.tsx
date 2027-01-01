@@ -538,6 +538,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const statusesUnread = !myWork && lookups.statuses === null && (kind === 'board' ? field === 'status' : kind === 'table' && group === 'status')
   const phasesUnread = asList && state.group === 'phase' && !phasesRead
   const waiting = !!pending || statusesUnread || phasesUnread
+  // without the project's phases each item of one would stand under "Deleted phase" for a moment, and then move to its own
+  const chartIsRead = snap.status !== 'loading' && !(project !== null && roadLanes === 'phase' && !phasesRead && !phasesFailed)
+  /** At first the lanes come with what stands in them: empty ones would grow under the hand. With another filter they stay, and empty until it is read. */
+  const [hasLanes, setHasLanes] = useState(chartIsRead)
+  if (chartIsRead && !hasLanes) setHasLanes(true)
   const inTurnOf = useRef<(item: WorkItemListItem, seen: number | undefined, save: (seen: number | undefined) => Promise<boolean>) => Promise<boolean>>((_, seen, save) => save(seen))
   const phasesTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { onPhasesChanged } = props
@@ -1028,7 +1033,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           }
         }}
       />
-      {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
+      {(kind === 'roadmap' ? !hasLanes && snap.status !== 'error' : snap.status === 'loading' || waiting) && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {phasesFailed && (
         <div className="flex flex-wrap items-center gap-2" data-phases-failed="">
@@ -1134,18 +1139,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onMove={onMove}
         />
       )}
-      {kind === 'roadmap' && !waiting && snap.status !== 'error' && (
-        <div aria-busy={snap.status === 'loading' || undefined} data-roadmap-loading={snap.status === 'loading' ? '' : undefined}>
+      {kind === 'roadmap' && hasLanes && !waiting && snap.status !== 'error' && (
+        <div aria-busy={chartIsRead ? undefined : true} data-roadmap-loading={chartIsRead ? undefined : ''}>
           <RoadmapView
             label={title}
             zoom={zoom}
             lanes={roadLanes}
             window={roadWindow}
             today={today}
-            items={chart}
-            loading={snap.status === 'loading'}
+            items={chartIsRead ? chart : []}
+            loading={!chartIsRead}
             cutOff={snap.cutOff}
-            unscheduled={unscheduled}
+            unscheduled={chartIsRead ? unscheduled : null}
             phases={phases}
             specs={lookups.specs}
             people={lookups.people}

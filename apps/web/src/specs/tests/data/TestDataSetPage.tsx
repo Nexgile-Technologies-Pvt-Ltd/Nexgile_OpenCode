@@ -186,7 +186,8 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
       {isDeciding &&
         (mayEdit ? (
           <ColumnsForm
-            key={set.version}
+            // a new name or day of the set is another version too, and takes nobody's choices away
+            key={JSON.stringify([set.id, set.decisions])}
             set={set}
             busy={busy}
             onDecide={(decisions) =>

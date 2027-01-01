@@ -26,6 +26,8 @@
  *   that have one (`sourced`), which it does where the project wants a source for every requirement;
  * - `terms`, when the caller passes the project's list (DSI-4): the words it says not to use (`SPEC_TERM`) and the ones
  *   the document defines otherwise (`SPEC_TERM_MEANING`), both hints, in every document but a skill;
+ * - `mapWords`, when the caller passes what the company map says (USE-5): its words not to use (`SPEC_MAP_TERM`, a hint), and where the
+ *   document says something else of a word than the map does (`SPEC_MAP_MEANING`, a warning), as far as a program can tell;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
@@ -57,7 +59,9 @@ import type { QualityTopic } from './quality-catalogue.ts';
 import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, skillIssues, type SkillIssue } from './skills.ts';
 import { noSourceMessage, requirementPlacesOf, SPEC_NO_SOURCE, withoutSource } from './source-coverage.ts';
 import { writtenAnchorId } from './source-anchors.ts';
-import { findTermUses, termMeaningDifferences, type Term } from './terms.ts';
+import { mapMeaningDifferences, type CompareMeanings } from './map-meaning.ts';
+import { termsOfMap, type MapWord } from './map-words.ts';
+import { findTermUses, TERM_LANGUAGES, termLanguageOf, termMeaningDifferences, type Term } from './terms.ts';
 import { variantFindings } from './variant-checks.ts';
 import type { ProjectVariants } from './variant-marks.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
@@ -124,6 +128,10 @@ export interface SpecChecksOptions {
   secrets?: (markdown: string) => readonly SpecCheckSecretHit[];
   /** The terms agreed for the project (`effectiveTerms`, DSI-4). */
   terms?: readonly Term[];
+  /** USE-5: the words of the company map that whoever asks may see (`docs/specs/terms.md`). The project's own terms go before them. */
+  mapWords?: readonly MapWord[];
+  /** USE-5: what of a second sentence says something else than the first (`compareTexts` of the company map), given by the caller. Without it nothing is said of meanings. */
+  compareMeanings?: CompareMeanings;
   /** LNG-3: the project's language, for a document that does not show its own. */
   language?: SpecLanguage;
   /**
@@ -581,6 +589,43 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
           values: { term: entry.term, meaning: entry.listMeaning },
           column: entry.column,
           length: entry.length,
+        });
+      }
+    }
+
+    if (options.mapWords && options.mapWords.length > 0 && kind !== 'skill') {
+      // a word that the project defines itself means that here, whatever the map says; one that it took from the map is the map's
+      const own = (options.terms ?? []).filter(({ entry }) => entry === undefined);
+      const ofMap = termsOfMap(options.mapWords, own, termLanguageOf(markdown.slice(0, 20_000), TERM_LANGUAGES.find((language) => language === options.language) ?? 'en'));
+      for (const use of findTermUses(markdown, ofMap)) {
+        if (findings.some((f) => f.code === 'SPEC_TERM' && f.file === kind && f.line === use.line && f.column === use.column)) continue;
+        const term = ofMap.find(({ id }) => id === use.termId);
+        findings.push({
+          code: 'SPEC_MAP_TERM',
+          source: 'terms',
+          severity: 'info',
+          file: kind,
+          line: use.line,
+          message: `${use.found}: the company map says ${term?.shown ?? use.term}.`,
+          messageKey: 'specs.terms.checks.mapAvoid',
+          values: { found: use.found, term: term?.shown ?? use.term },
+          column: use.column,
+          length: use.length,
+          ...(term?.shown === undefined && { replacement: use.replacement }),
+        });
+      }
+      for (const found of options.compareMeanings ? mapMeaningDifferences(markdown, [...own, ...ofMap], options.compareMeanings) : []) {
+        findings.push({
+          code: 'SPEC_MAP_MEANING',
+          source: 'terms',
+          severity: 'warning',
+          file: kind,
+          line: found.line,
+          message: `${found.by}: the company map says something else of ${found.term}: ${found.meaning}`,
+          messageKey: 'specs.terms.checks.mapMeaning',
+          values: { by: found.by, term: found.term, meaning: found.meaning },
+          column: found.column,
+          length: found.length,
         });
       }
     }

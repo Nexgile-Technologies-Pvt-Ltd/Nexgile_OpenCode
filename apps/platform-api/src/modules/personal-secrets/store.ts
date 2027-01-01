@@ -5,6 +5,7 @@ import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { uuidArray } from '../../notifications/preferences.ts'
 import { repositoryName } from '../cloud-sign-ins/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 // ── what the organisation chose ──────────────────────────────────────────────
 
@@ -162,10 +163,8 @@ export interface ListedRow extends Pick<OwnRow, 'id' | 'name' | 'everywhere' | '
   repositories: number
 }
 
-const like = (q: string): string => `%${q.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 export async function listAll(tx: OrgTx, { q, limit, after, now }: { q: string | undefined; limit: number; after: readonly [string, string] | null; now: Date }): Promise<{ rows: ListedRow[]; total: number }> {
-  const found = q ? tx.fragment`and (s.name ilike ${like(q)} or u.display_name ilike ${like(q)} or u.primary_email::text ilike ${like(q)})` : tx.fragment``
+  const found = tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.name, u.display_name, u.primary_email)`, q)}`
   const from = tx.fragment`from personal_secrets s join users u on u.id = s.user_id where s.org_id = ${tx.orgId} ${found}`
   const rows = await tx.named('personal_secrets.list')<ListedRow>`
     select s.id, s.name, s.everywhere, s.ends_at as "endsAt", s.created_at as "createdAt", s.updated_at as "updatedAt", s.used_at as "usedAt", ${sharedName(tx, tx.fragment`s.name`, now)} as "isShared",

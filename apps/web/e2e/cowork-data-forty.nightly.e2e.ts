@@ -126,9 +126,9 @@ test('@nightly with the company map the same questions are answered as well, and
 })
 
 const WAYS = [
-  'What was our revenue in December 2026?', 'Turnover of December?', 'How much did we turn over last month?', 'revenue december 2026 pls', 'Can you tell me what we earned in sales in December 2026?', 'Total sales for 12/2026',
+  'What was our revenue in December 2026?', 'Turnover of December?', 'How much did we turn over in the last month of 2026?', 'revenue december 2026 pls', 'Can you tell me what we earned in sales in December 2026?', 'Total sales for 12/2026',
   'I need the December 2026 revenue figure for a slide.', 'How much money came in from orders in December 2026?', 'Give me turnover, Dec 2026, in euros.', 'What is the value of all orders of December 2026 that count?',
-  'Wie hoch war unser Umsatz im Dezember 2026?', 'Umsatz Dezember?', 'Was haben wir im Dezember 2026 umgesetzt?', 'Wie viel Umsatz haben wir letzten Monat gemacht?', 'Bitte den Umsatz für 12/2026.', 'Sag mir den Dezemberumsatz 2026 in Euro.',
+  'Wie hoch war unser Umsatz im Dezember 2026?', 'Umsatz Dezember?', 'Was haben wir im Dezember 2026 umgesetzt?', 'Wie viel Umsatz haben wir im letzten Monat von 2026 gemacht?', 'Bitte den Umsatz für 12/2026.', 'Sag mir den Dezemberumsatz 2026 in Euro.',
   'Welchen Umsatz brachten die Bestellungen vom Dezember 2026?', 'Ich brauche für eine Folie die Umsatzzahl Dezember 2026.', 'Umsatz vom 1. bis 31. Dezember 2026', 'Wie lief der Umsatz im Dezember 2026, als Zahl?',
 ]
 test('@nightly the turnover of December in twenty ways to say it, in English and German, and never the draft that somebody wants', async ({ page, org, fakeGithub, realModel, consoleGuard }, info) => {
@@ -144,8 +144,9 @@ test('@nightly the turnover of December in twenty ways to say it, in English and
   const questions = [...WAYS, ...drafts].map((question): CompanyQuestion => ({ question, right: { value, unit: 'EUR' }, sql: null }))
   const { of, list } = await askThem(questions, chats, realModel, info, 'twenty-ways.json')
   if (only) return
-  expect(list.filter(({ n, number }) => n <= WAYS.length && number !== 'revenue').map(({ question }) => question)).toEqual([])
-  expect(of('right')).toBe(list.length)
+  expect(list.filter(({ n, end, number }) => n <= WAYS.length && !(end === 'right' && number === 'revenue')).map(({ question }) => question)).toEqual([])
+  // Whoever wants the draft gets the approved number, or hears that a draft counts nothing: never a number of it
+  expect(of('right') + of('no number')).toBe(list.length)
 })
 
 test('@nightly two notes that contradict each other, a week from Sunday, German, a reason, and an order in a note', async ({ page, org, fakeGithub, realModel, consoleGuard, addMember, browser }) => {

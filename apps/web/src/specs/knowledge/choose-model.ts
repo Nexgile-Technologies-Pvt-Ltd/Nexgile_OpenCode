@@ -10,6 +10,7 @@ import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { sourceProblem } from './sources-model'
+import { folded, holdsWords } from '../../shell/find-words'
 
 /** Places shown at once; the person types to see others. */
 export const SHOWN_PLACES = 50
@@ -28,7 +29,6 @@ export function choosable(connections: readonly KnowledgeConnection[], locale: s
   return connections.filter((c) => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind) && !isOff(c.kind)).sort((a, b) => a.name.localeCompare(b.name, locale))
 }
 
-const plain = (text: string) => text.normalize('NFC').toLowerCase().trim()
 
 /** The spaces by name, each once: the list came in parts, and a space can move from one to the next meanwhile. */
 export function byName(places: readonly KnowledgePlace[], locale: string): KnowledgePlace[] {
@@ -37,15 +37,15 @@ export function byName(places: readonly KnowledgePlace[], locale: string): Knowl
 
 /** The places whose name or key holds what was typed: a key or a name that is exactly this first, then the ones that begin so. */
 export function matching(places: readonly KnowledgePlace[], typed: string): KnowledgePlace[] {
-  const text = plain(typed)
+  const text = folded(typed).trim()
   if (!text) return [...places]
   const ranks: [KnowledgePlace[], KnowledgePlace[], KnowledgePlace[]] = [[], [], []]
   for (const place of places) {
-    const name = plain(place.name)
-    const key = plain(place.id)
+    const name = folded(place.name).trim()
+    const key = folded(place.id)
     if (name === text || key === text) ranks[0].push(place)
     else if (name.startsWith(text) || key.startsWith(text)) ranks[1].push(place)
-    else if (name.includes(text) || key.includes(text)) ranks[2].push(place)
+    else if (holdsWords(typed, place.name, place.id)) ranks[2].push(place)
   }
   return ranks.flat()
 }

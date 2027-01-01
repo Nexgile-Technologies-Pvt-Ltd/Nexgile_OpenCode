@@ -3,6 +3,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Route, Waypoints } from 'lucide-react'
 import { createIdempotencyKey, type CompanySource, type CompanySourcePatch, type CompanySourceWay, type DataSystem } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { Fact, NotRead, Pill } from '../../cloud/data/parts'
 import { connectDataPath, dataSettingsPath } from '../../cloud/data/paths'
 import { namesOf } from '../../cloud/data/words'
@@ -25,10 +26,11 @@ import { Entries } from './Entries'
 import { ChangeDialog } from './ChangeDialog'
 import { Changes, ChangesPill, useChanges } from './ChangesCard'
 import { JoinDialog } from './JoinDialog'
+import { MayNotAsk } from './MayNotAsk'
 import { SeparateDialog } from './SeparateDialog'
 import { REREAD_MS } from './SourceList'
 import { TablesCard } from './TablesCard'
-import { isForCowork, isInCowork, isInRuntime, placeOfWay, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from './words'
+import { isForCowork, isInCowork, isInRuntime, isShared, placeOfWay, shareWords, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from './words'
 
 /** Only for whoever looks after the databases. */
 const SourceRows = lazy(() => import('./SourceRows'))
@@ -58,6 +60,7 @@ export function NotThere() {
 }
 
 export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { orgId, slug, personal } = useCurrentOrg()
   const [dialog, setDialog] = useState<'change' | 'join' | 'takeOut' | CompanySourceWay | null>(null)
@@ -80,7 +83,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
       <div className="flex min-w-0 flex-col gap-3">
         <Back />
         <h2 tabIndex={-1} className="sr-only" data-sources-heading="">{t('companyMap.tabs.sources')}</h2>
-        {read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={sourceProblem} /> : <LoadingRows label={t('companyMap.sources.loading')} />}
+        {read.error !== null && sourceProblem(read.error).notAllowed ? <MayNotAsk /> : read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={sourceProblem} /> : <LoadingRows label={t('companyMap.sources.loading')} />}
       </div>
     )
   }
@@ -116,7 +119,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
           </div>
         )}
       </div>
-      <p role="status" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
+      <p role="status" data-press-result="" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
         {done && <>{done.words}{done.key !== null && <>{' '}<ShellLink href={sourcesPath(slug, done.key)} className={LINK}>{t('companyMap.sources.done.look')}</ShellLink></>}</>}
       </p>
       <Changes read={changes} onChanged={read.again} />
@@ -127,6 +130,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
             {ways.map((way) => <Way key={way.id} way={way} onSeparate={manage && ways.length > 1 ? () => setDialog(way) : null} />)}
             {manage && <Missing source={source} />}
           </ul>
+          {isShared(source) && <p className={SAID} data-shared="">{t('companyMap.sources.ways.share.apart')}</p>}
         </section>
         <section aria-labelledby="source-facts" className={`${CARD} flex min-w-0 flex-col gap-1 p-4`}>
           <h3 id="source-facts" className="flex items-center gap-2 text-label-lg font-semibold"><Waypoints aria-hidden="true" className="size-4 text-accent" />{t('companyMap.sources.facts.title')}</h3>
@@ -189,6 +193,7 @@ function Line({ name, state, title, pill, children, action }: { name: string; st
 const SAID = 'text-label-sm text-secondary wrap-anywhere'
 
 function Way({ way, onSeparate }: { way: CompanySourceWay; onSeparate: (() => void) | null }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { kind, name, state, readAt, tables, connectionId, runtime, part } = way
@@ -209,6 +214,7 @@ function Way({ way, onSeparate }: { way: CompanySourceWay; onSeparate: (() => vo
       {facts !== '' && <span className={SAID}>{facts}</span>}
       {part && <span className={SAID} data-way-part={part.key}>{t('companyMap.sources.ways.part', { name: apart(shortName(part.name)) })}</span>}
       {state !== 'ready' && <span className={SAID}>{t(kind === 'cowork' ? `companyMap.sources.ways.cowork.${state}` : `companyMap.sources.ways.runtime.${state}`)}</span>}
+      {shareWords(way, t).map((words) => <span key={words} className={SAID} data-way-share="">{words}</span>)}
     </Line>
   )
 }

@@ -6,9 +6,10 @@ import { add, compare, divide, isWhole, multiply, negate, parseExact, round, sub
 import type { CheckedColumn, CheckedQuestion, DayPart } from './check.ts'
 import { periodOf, type Days } from './periods.ts'
 import type { PeriodUsed } from './rows.ts'
+import { inWords, sayWords } from './words.ts'
 
 export type AnswerLine = ReadonlyArray<string | null>
-type Asked = Pick<CheckedQuestion, 'columns' | 'keys' | 'isGrouped' | 'today' | 'used'>
+type Asked = Pick<CheckedQuestion, 'columns' | 'keys' | 'isGrouped' | 'today' | 'used' | 'allDays'>
 
 const MOST_FACTS = 12
 /** Of the lines that went down, or up. More of them say nothing. */
@@ -23,8 +24,9 @@ const WITH_YEAR: Readonly<Partial<Record<DayPart, (year: string, part: number) =
   month_of_year: (year, month) => `${year}-${String(month).padStart(2, '0')}`, quarter_of_year: (year, quarter) => `${year}-Q${quarter}`,
 }
 
-export function factsOf(asked: Asked, lines: readonly AnswerLine[], isMore: boolean): string[] {
-  const facts = asked.used.periods.map(({ words, from, to }) => `"${words}" is ${from === to ? from : `${from} to ${to}`}.`)
+export function factsOf(asked: Asked, rows: readonly AnswerLine[], isMore: boolean): string[] {
+  const lines = inWords(asked.columns, rows)
+  const facts = [...asked.used.periods.map(({ words, from, to }) => `"${words}" is ${from === to ? from : `${from} to ${to}`}.`), ...ofAllDays(asked), ...sayWords(asked.columns, rows)]
   if (lines.length === 0) return [...facts, 'No row fits this question.']
   if (isMore) return [...facts, `There are more lines than these ${lines.length}, so nothing is added up over them.`]
   const numbers = asked.columns.flatMap((column, at) => ('formula' in column.from && (column.kind === 'number' || column.kind === 'whole') && !isUnclear(column) ? [{ column, at }] : [])).slice(0, MOST_COLUMNS)
@@ -35,6 +37,9 @@ export function factsOf(asked: Asked, lines: readonly AnswerLine[], isMore: bool
   }
   return facts.slice(0, MOST_FACTS)
 }
+
+const ofAllDays = ({ allDays = [] }: Asked): string[] =>
+  allDays.length === 0 ? [] : [`The query chooses no time: ${allDays.slice(0, MOST_COLUMNS).map((title) => `"${title}"`).join(' and ')} ${allDays.length === 1 ? 'counts' : 'count'} all days that there are, and not one year, quarter or month.`]
 
 interface Numbered {
   column: CheckedColumn

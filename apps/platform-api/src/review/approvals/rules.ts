@@ -6,7 +6,7 @@
  */
 import { APPROVAL_FILES_MAX, APPROVAL_WATCH_DAYS, type ApprovalConditions, type ApprovalRuleState, type ApprovalWhy } from '@nexgile/platform-client'
 import type { FileToRead, HostCheck, HostPerson, HostReviewer } from '../../specs/repo-sync/request-to-read.ts'
-import { sameAccount, REVIEW_CHECK_NAME, type OwnAccount } from '../host.ts'
+import { sameAccount, REVIEW_CHECK_NAME, type BranchPush, type OwnAccount } from '../host.ts'
 import { isAccountOf, matcherOf } from '../patterns.ts'
 import type { NotReadWhy } from '../reading.ts'
 import type { FindingCounts, ReviewStatus } from '../store.ts'
@@ -24,6 +24,8 @@ export interface Modes {
   after: string | null
 }
 
+export type Pusher = NonNullable<BranchPush['by']>
+
 export interface ReviewSeen {
   status: ReviewStatus
   headSha: string
@@ -39,6 +41,8 @@ export interface PullRequestSeen {
   fork: boolean
   author: HostPerson | null
   isByProgram: boolean
+  /** Who brought its commits to the branch, each once. Null: the host does not say of all of them, or nobody asked it. */
+  pushers: readonly Pusher[] | null
   /** Whether the author may write to the repository now; null: the host does not tell. */
   authorMayWrite: boolean | null
   /** Who approves for us; null: the host does not say, and then nobody does. */
@@ -91,12 +95,15 @@ export const isOurCheck = (name: string): boolean => OUR_CHECKS.has(name.trim().
  * whose name begins with a dot, where the code hosts, the build services and the tools keep theirs.
  */
 const GUARDED: ReadonlySet<string> = new Set([
-  'codeowners', 'review.md', 'agents.md', 'claude.md', 'gemini.md', 'skill.md', 'jenkinsfile', 'bitbucket-pipelines.yml', 'bitbucket-pipelines.yaml', 'azure-pipelines.yml', 'azure-pipelines.yaml', 'appveyor.yml', 'cloudbuild.yaml', 'buildspec.yml',
+  'codeowners', 'review.md', 'agents.md', 'agents.override.md', 'agent.md', 'claude.md', 'claude.local.md', 'gemini.md', 'skill.md',
+  'jenkinsfile', 'bitbucket-pipelines.yml', 'bitbucket-pipelines.yaml', 'azure-pipelines.yml', 'azure-pipelines.yaml', 'appveyor.yml', 'appveyor.yaml', 'cloudbuild.yaml', 'cloudbuild.yml', 'cloudbuild.json', 'buildspec.yml', 'buildspec.yaml',
+  // a step that other pipelines take from a folder, and what a program for new versions may do by itself
+  'action.yml', 'action.yaml', 'renovate.json', 'renovate.json5',
 ])
 export function isGuarded(path: string): boolean {
   const names = path.split('/').filter((n) => n !== '')
   const last = (names.at(-1) ?? '').normalize('NFKC').toLowerCase()
-  return names.some((n) => n.normalize('NFKC').startsWith('.')) || GUARDED.has(last) || /^(?:azure-pipelines|jenkinsfile)[-._].*$/.test(last)
+  return names.some((n) => n.normalize('NFKC').startsWith('.')) || GUARDED.has(last) || /^(?:azure-pipelines|jenkinsfile)[-._].*$|\.gitlab-ci\.ya?ml$/.test(last)
 }
 
 /** These files hold nothing that nobody read. `none_new`: an earlier review of this pull request read every line. */
@@ -117,7 +124,42 @@ const linesOf = (files: readonly FileToRead[]): number | null => files.reduce<nu
 
 type Why = { why: ApprovalWhy; about?: string | null; waits?: true }
 
-/** Who opened it. */
+/** Bitbucket Cloud names a commit by its first twelve signs in some lists. */
+const isSameCommit = (a: string, b: string): boolean => Math.min(a.length, b.length) >= 12 && (a.startsWith(b) || b.startsWith(a))
+
+/**
+ * Who brought the commits of a pull request to its branch: from the newest commit back, push by push, until one began outside of the pull request. What an older push brought and a
+ * later one threw away does not count. Null: a push is missing, or nobody is named for it.
+ */
+export function pushersOf(pushes: readonly BranchPush[], headSha: string, commits: readonly string[]): Pusher[] | null {
+  const found = new Map<string, Pusher>()
+  let at = headSha
+  for (const p of pushes) {
+    if (!isSameCommit(p.after, at)) continue
+    if (p.by === null || (p.by.id === null && p.by.login === null)) return null
+    found.set(p.by.id ?? p.by.login!, p.by)
+    const { before } = p
+    if (before === null || !commits.some((c) => isSameCommit(c, before))) return [...found.values()]
+    at = before
+  }
+  return null
+}
+
+/** Whether the rule names this account: a program only by its whole name, since a name with a star is for people. */
+const isNamedBy = (rule: Pick<RuleToJudge, 'authors'>, who: { login: string | null; isProgram: boolean }): boolean =>
+  who.login !== null && (who.isProgram ? rule.authors.some((a) => withoutBot(a) === withoutBot(who.login!)) : isAccountOf(rule.authors, who.login))
+
+/** A rule for certain accounts is for what they wrote. Whoever may write to the repository can also push to a branch of theirs. */
+function byPushers(rule: RuleToJudge, pr: PullRequestSeen): Why | null {
+  if (rule.authors.length === 0) return null
+  if (pr.pushers === null) return { why: 'pushers_unknown', waits: true }
+  const same = (a: { login: string | null; accountId: string | null }, p: Pusher) => sameAccount(a, { login: p.login, accountId: p.id })
+  if (pr.pushers.some((p) => same(pr.us!, p))) return { why: 'own' }
+  const other = pr.pushers.find((p) => !same({ login: pr.author!.login, accountId: pr.author!.id }, p) && !isNamedBy(rule, p))
+  return other ? { why: 'pusher', about: other.login ?? other.name } : null
+}
+
+/** Who opened it, and who pushed to it since. */
 function byAuthor(rule: RuleToJudge, pr: PullRequestSeen): Why | null {
   if (pr.fork) return { why: 'fork' }
   if (pr.us === null) return { why: 'us_unknown' }
@@ -128,11 +170,11 @@ function byAuthor(rule: RuleToJudge, pr: PullRequestSeen): Why | null {
   if (pr.hasOwnCommits === null) return { why: 'commits_unknown' }
   const about = author.login ?? author.name
   if (pr.isByProgram) {
-    // a name with a star, and an empty list, are for people
-    if (author.login === null || !rule.authors.some((a) => withoutBot(a) === withoutBot(author.login!))) return { why: 'author_program', about }
-  } else if (rule.authors.length > 0 && !isAccountOf(rule.authors, author.login)) return { why: 'author', about }
+    // an empty list is for people
+    if (!isNamedBy(rule, { login: author.login, isProgram: true })) return { why: 'author_program', about }
+  } else if (rule.authors.length > 0 && !isNamedBy(rule, { login: author.login, isProgram: false })) return { why: 'author', about }
   if (pr.authorMayWrite === false && !pr.isByProgram) return { why: 'author_left', about }
-  return null
+  return byPushers(rule, pr)
 }
 
 function byFiles(rule: RuleToJudge, pr: PullRequestSeen, lines: number | null): Why | null {

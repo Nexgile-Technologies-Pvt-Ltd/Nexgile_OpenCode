@@ -15,6 +15,7 @@ import { pressUntilFocused } from '../support/keys.ts'
 import { en } from '../support/session-checks.ts'
 import { signInPath } from '../support/people.ts'
 import { sideways } from '../support/sideways.ts'
+import { isStorage } from '../support/storage.ts'
 import { holds } from '../support/waits.ts'
 import { barTitle, DESK, dialogOf, fixture, homeOf, knowledgeShop, md, READ_MS, rowOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { largePdf } from './support/large-pdf.ts'
@@ -99,7 +100,7 @@ async function dropFromDisk(page: Page, over: Locator, paths: readonly string[])
 /** What the storage gets: each file takes so long; `fails` decides which do not arrive. */
 async function storeTakes(page: Page, ms: number, fails: () => boolean = () => false): Promise<string[]> {
   const sent: string[] = []
-  await page.route((url) => url.searchParams.has('X-Amz-Signature'), async (route) => {
+  await page.route(isStorage, async (route) => {
     if (route.request().method() !== 'PUT') return route.fallback()
     await new Promise((resolve) => setTimeout(resolve, ms))
     if (fails()) return route.abort('connectionreset').catch(() => undefined)

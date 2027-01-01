@@ -8,9 +8,8 @@ import { FileText } from 'lucide-react'
 import type { CompanyNote, CompanyNotes } from '@nexgile/platform-client'
 import { NotRead } from '../../cloud/data/parts'
 import { LINK } from '../../cloud/looks'
-import { useAnswer, type Read } from '../../cloud/use-answer'
+import type { Read } from '../../cloud/use-answer'
 import { formatNumber } from '../../format'
-import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import { Origin } from '../../studio/ontology/EntryView'
@@ -19,18 +18,8 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { CHIP } from '../Chips'
 import { pageWords, usePaperHref } from '../paper'
 import { NoteActions, NoteState } from './NoteRow'
+import { SHOWN } from './use-notes-of'
 import { noteProblem, whereWords, type NotesClient } from './words'
-
-/** More than these are a list of their own. */
-const SHOWN = 10
-const REREAD_MS = 15_000
-
-/** `name`: `word/active-customer`. Null: nothing is asked. */
-export function useNotesOf(client: NotesClient | null, orgId: string, name: string | null): Read<CompanyNotes> {
-  const read = useAnswer(client === null || name === null ? null : `${orgId} ${name}`, (signal) => client!.call('companyMapNotes.list', { params: { orgId }, query: { entry: name!, limit: SHOWN } }, { signal }))
-  usePeriodicRefresh(() => { if (client !== null && name !== null && !read.reading) read.again() }, REREAD_MS)
-  return read
-}
 
 const keyOf = ({ from, of }: CompanyNote): string => `${from} ${of}`
 const folded = (text: string): string => text.normalize('NFC').replace(/\s+/gu, ' ').trim()
@@ -76,7 +65,7 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
         <h3 id={id} className="text-label font-semibold">{mapText('studio.map.part.source')}</h3>
         {open > 0 && <span className={`${CHIP} bg-destructive-tint text-destructive`} data-contradictions={open}>{t('companyMap.notes.contradictions', { count: open, number: formatNumber(open) })}</span>}
       </div>
-      <p role="status" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
       {error !== null && <NotRead error={error} reading={reading} onRetry={again} describe={noteProblem} />}
       {!page && error === null && <LoadingRows label={t('companyMap.notes.loading')} />}
       {items.length > 0 && (

@@ -45,10 +45,11 @@ export function createSystemPromptOverride(): SystemPromptOverride {
 
 /**
  * The resource loader `createAgentSession` would build on its own (same cwd,
- * agentDir and settings), plus the system-prompt override extension. Discovery
- * follows the SDK rules for what it is given: Craft passes an empty agentDir
- * (`agent-dir.ts`) and settings that never trust the working directory
- * (`session-settings.ts`), so no on-disk extension, skill or prompt loads.
+ * agentDir and settings), plus the system-prompt override extension. It takes
+ * nothing from the disk: an extension is code that runs in this process, which
+ * has no sandbox, and the agent's commands write on the disk. Beside that, the
+ * agentDir is empty (`agent-dir.ts`) and the settings never trust the working
+ * directory (`session-settings.ts`).
  */
 export async function createCraftResourceLoader(options: {
   cwd: string;
@@ -62,6 +63,13 @@ export async function createCraftResourceLoader(options: {
     cwd: options.cwd,
     agentDir: options.agentDir,
     settingsManager: options.settingsManager,
+    noExtensions: true,
+    noSkills: true,
+    noPromptTemplates: true,
+    noThemes: true,
+    noContextFiles: true,
+    systemPromptOverride: () => undefined,
+    appendSystemPromptOverride: () => [],
     extensionFactories: [options.systemPromptOverride.extension, ...(options.extraExtensions ?? [])],
   });
   await loader.reload();

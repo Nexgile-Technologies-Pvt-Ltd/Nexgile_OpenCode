@@ -2,6 +2,7 @@
  * What an agent hears of its workbench (TOL-4): the rules of the work, its tools, and what a command printed as a text. What stands in a file or in an
  * output is data, whoever wrote it: the rules say so, the text comes with a mark of its own, and nothing in it gives the agent a tool or a right.
  */
+import { endOf, startOf } from '@nexgile/agent-spec/cut'
 import { titleOfPackage } from '@nexgile/agent-spec/own-questions'
 import { type GitAction, PACKAGE_LIMITS, PACKAGES_FROM, type PackagesFrom, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, type Workbench } from '@nexgile/agent-spec/schema'
 import { markAsData, wholeCharacters } from '../agent-step/data-text.ts'
@@ -227,7 +228,7 @@ export function shownOutput(body: Uint8Array, { head, gap }: Pick<BenchLook, 'he
   const lines = (part: string) => part.split('\n').map((line) => (line.length > MOST_OF_LINE ? `${wholeCharacters(line.slice(0, MOST_OF_LINE), 'end')}… (${line.length} signs)` : line)).join('\n')
   const [a, b] = [lines(first), lines(last)]
   if (!isCut && a.length <= MOST_BEGINNING + MOST_END) return a.replace(/\n+$/, '')
-  const [beginning, end] = isCut ? [a.slice(0, MOST_BEGINNING), b.slice(-MOST_END)] : [a.slice(0, MOST_BEGINNING), a.slice(-MOST_END)]
+  const [beginning, end] = isCut ? [startOf(a, MOST_BEGINNING), endOf(b, MOST_END)] : [startOf(a, MOST_BEGINNING), endOf(a, MOST_END)]
   const missing = gap + (isCut ? a.length - beginning.length + b.length - end.length : a.length - beginning.length - end.length)
   return `${wholeCharacters(beginning, 'end')}\n\n[… about ${sizeWords(missing)} are left out here …]\n\n${wholeCharacters(end, 'start').replace(/\n+$/, '')}`
 }

@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, fromPerson, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, boolean, date, decimal, document, facts, fields, file, fromPerson, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -38,10 +38,13 @@ export const order = object('order', {
     tags: list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 }),
     scan: file({ title: 'Scan', description: 'On paper.', nullable: true, types: ['application/pdf', 'image/*'], maxBytes: 5_000_000, reading: 'text' }),
     buyer: fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true }),
+    placed: date({ nullable: true }),
+    promised: date({ nullable: true }),
   },
-  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER' },
+  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER', placed: 'ERDAT', promised: 'LFDAT' },
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
+  written: { placed: 'yyyymmdd', promised: 'yyyy-mm-dd' },
   questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
   ...OF_2028,
   source: [
@@ -364,8 +367,8 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     case: { key: ({ input }) => input.orderId, keep: '7d', class: 'official-sensitive' },
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
-      { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 1 } },
-      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 }, tryAgain: { times: 2 } },
+      { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 50 } },
+      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 30 }, tryAgain: { times: 2 } },
       {
         id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 },
         tryAgain: { times: 5, pause: '30m', longer: true, notAfter: '06:00', errors: ['system_away', 'time_up'], tellEach: true },

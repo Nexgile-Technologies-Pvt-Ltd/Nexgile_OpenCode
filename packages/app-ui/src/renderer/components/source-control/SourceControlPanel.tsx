@@ -45,6 +45,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import { classifyFile, MultiDiffPreviewOverlay, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
+import { useComputerEditor, useRoleAllows, useWebEditor } from '@/host'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -75,6 +76,7 @@ import { keepDrafts, keptDrafts, withDraft } from './commit-drafts'
 import { commitHintKey } from './commit-hint'
 import { sameSidesKey } from './same-sides'
 import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 export interface SourceControlPanelProps {
   sessionId: string
@@ -151,6 +153,9 @@ interface OpenDiff {
 export function SourceControlPanel({ sessionId, workingDirectory, folders, onClose, onOpenFile }: SourceControlPanelProps) {
   const { t } = useTranslation()
   const { isDark } = useTheme()
+  // Whoever may not change files reads the branch, the changes and each comparison
+  const mayChange = useRoleAllows('sourceControl:stage')
+  const inVsCode = [useWebEditor(), useComputerEditor()].some(Boolean)
   // Multi-root: the folder whose repository is shown (the working directory until another is picked)
   const roots = folders && folders.length > 0 ? folders : workingDirectory ? [workingDirectory] : []
   const [picked, setPicked] = React.useState<string | null>(null)
@@ -251,7 +256,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
         <PaneButton label={t('sourceControl.refresh')} onClick={() => { void refresh() }} disabled={!dir}>
           <RotateCcw className="size-4" strokeWidth={1.75} />
         </PaneButton>
-        {status && (
+        {status && (mayChange || inVsCode) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -263,31 +268,35 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
               </button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end" minWidth="min-w-52">
-              <StyledDropdownMenuItem disabled={!!busy || status.remotes.length === 0} onClick={network('fetch', t('sourceControl.fetched'))}>
-                <RefreshCw />
-                <span className="flex-1">{t('sourceControl.fetch')}</span>
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem disabled={!!busy || !status.upstream} onClick={network('pull', t('sourceControl.pulled'))}>
-                <ArrowDown />
-                <span className="flex-1">{t('sourceControl.pull')}</span>
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem disabled={!!busy || status.remotes.length === 0 || !status.branch || !status.head} onClick={network('push', t(status.upstream && status.ahead === 0 ? 'sourceControl.nothingToPush' : 'sourceControl.pushed'))}>
-                <ArrowUp />
-                <span className="flex-1">{t('sourceControl.push')}</span>
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuSeparator />
-              <StyledDropdownMenuItem disabled={!!busy || status.unstaged.length === 0} onClick={() => { void stagePaths('all') }}>
-                <Plus />
-                <span className="flex-1">{t('sourceControl.stageAll')}</span>
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem disabled={!!busy || status.staged.length === 0} onClick={() => { void unstagePaths('all') }}>
-                <Minus />
-                <span className="flex-1">{t('sourceControl.unstageAll')}</span>
-              </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem variant="destructive" disabled={!!busy || status.unstaged.length === 0} onClick={() => setDiscardTarget({ kind: 'all' })}>
-                <Undo2 />
-                <span className="flex-1">{t('sourceControl.discardAll')}</span>
-              </StyledDropdownMenuItem>
+              {mayChange && (
+                <>
+                  <StyledDropdownMenuItem disabled={!!busy || status.remotes.length === 0} onClick={network('fetch', t('sourceControl.fetched'))}>
+                    <RefreshCw />
+                    <span className="flex-1">{t('sourceControl.fetch')}</span>
+                  </StyledDropdownMenuItem>
+                  <StyledDropdownMenuItem disabled={!!busy || !status.upstream} onClick={network('pull', t('sourceControl.pulled'))}>
+                    <ArrowDown />
+                    <span className="flex-1">{t('sourceControl.pull')}</span>
+                  </StyledDropdownMenuItem>
+                  <StyledDropdownMenuItem disabled={!!busy || status.remotes.length === 0 || !status.branch || !status.head} onClick={network('push', t(status.upstream && status.ahead === 0 ? 'sourceControl.nothingToPush' : 'sourceControl.pushed'))}>
+                    <ArrowUp />
+                    <span className="flex-1">{t('sourceControl.push')}</span>
+                  </StyledDropdownMenuItem>
+                  <StyledDropdownMenuSeparator />
+                  <StyledDropdownMenuItem disabled={!!busy || status.unstaged.length === 0} onClick={() => { void stagePaths('all') }}>
+                    <Plus />
+                    <span className="flex-1">{t('sourceControl.stageAll')}</span>
+                  </StyledDropdownMenuItem>
+                  <StyledDropdownMenuItem disabled={!!busy || status.staged.length === 0} onClick={() => { void unstagePaths('all') }}>
+                    <Minus />
+                    <span className="flex-1">{t('sourceControl.unstageAll')}</span>
+                  </StyledDropdownMenuItem>
+                  <StyledDropdownMenuItem variant="destructive" disabled={!!busy || status.unstaged.length === 0} onClick={() => setDiscardTarget({ kind: 'all' })}>
+                    <Undo2 />
+                    <span className="flex-1">{t('sourceControl.discardAll')}</span>
+                  </StyledDropdownMenuItem>
+                </>
+              )}
               <OpenInVsCodeItem place={dir ? { folder: dir } : null} />
             </StyledDropdownMenuContent>
           </DropdownMenu>
@@ -349,63 +358,67 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
       ) : result.kind === 'not-a-repo' ? (
         <EmptyState>
           <p>{t('sourceControl.notARepo')}</p>
-          <Button
-            variant="secondary"
-            className="mt-3"
-            disabled={!!busy}
-            onClick={() => { void run('init', () => window.electronAPI.sourceControlInit(dir)) }}
-          >
-            {t('sourceControl.initRepo')}
-          </Button>
+          {mayChange && (
+            <Button
+              variant="secondary"
+              className="mt-3"
+              disabled={!!busy}
+              onClick={() => { void run('init', () => window.electronAPI.sourceControlInit(dir)) }}
+            >
+              {t('sourceControl.initRepo')}
+            </Button>
+          )}
         </EmptyState>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <BranchRow dir={dir} status={result.status} busy={busy} run={run} />
+          <BranchRow dir={dir} status={result.status} busy={busy} run={run} mayChange={mayChange} />
 
           {/* Commit box */}
-          <div className="shrink-0 space-y-2 border-b border-subtle px-3 pb-3">
-            <div className="relative">
-              <Textarea
-                aria-label={t('sourceControl.commitMessage')}
-                placeholder={t('sourceControl.commitPlaceholder', { shortcut: isMac ? '⌘↵' : 'Ctrl+Enter' })}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (isMac ? e.metaKey : e.ctrlKey)) {
-                    e.preventDefault()
-                    void commit()
-                  }
-                }}
-                disabled={busy === 'generate'}
-                className="max-h-48 min-h-[68px] resize-none pr-9 text-label"
-              />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t('sourceControl.generateMessage')}
-                    onClick={() => { void generate() }}
-                    disabled={!!busy || result.status.staged.length === 0}
-                    className="absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled"
-                  >
-                    {busy === 'generate' ? <Spinner className="text-label-sm" /> : <Sparkles className="size-4" strokeWidth={1.75} />}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  {result.status.staged.length === 0 ? t('sourceControl.generateNeedsStaged') : t('sourceControl.generateMessage')}
-                </TooltipContent>
-              </Tooltip>
+          {mayChange && (
+            <div className="shrink-0 space-y-2 border-b border-subtle px-3 pb-3">
+              <div className="relative">
+                <Textarea
+                  aria-label={t('sourceControl.commitMessage')}
+                  placeholder={t('sourceControl.commitPlaceholder', { shortcut: isMac ? '⌘↵' : `${ctrlKeyName()}+Enter` })}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (isMac ? e.metaKey : e.ctrlKey)) {
+                      e.preventDefault()
+                      void commit()
+                    }
+                  }}
+                  disabled={busy === 'generate'}
+                  className="max-h-48 min-h-[68px] resize-none pr-9 text-label"
+                />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('sourceControl.generateMessage')}
+                      onClick={() => { void generate() }}
+                      disabled={!!busy || result.status.staged.length === 0}
+                      className="absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled"
+                    >
+                      {busy === 'generate' ? <Spinner className="text-label-sm" /> : <Sparkles className="size-4" strokeWidth={1.75} />}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    {result.status.staged.length === 0 ? t('sourceControl.generateNeedsStaged') : t('sourceControl.generateMessage')}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+              <Button
+                className="w-full"
+                onClick={() => { void commit() }}
+                disabled={!canCommit}
+              >
+                {busy === 'commit' ? <Spinner className="text-label-sm" /> : <Check />}
+                {t('sourceControl.commit')}
+              </Button>
+              {commitHint && <p className="text-label-sm text-tertiary">{t(commitHint)}</p>}
             </div>
-            <Button
-              className="w-full"
-              onClick={() => { void commit() }}
-              disabled={!canCommit}
-            >
-              {busy === 'commit' ? <Spinner className="text-label-sm" /> : <Check />}
-              {t('sourceControl.commit')}
-            </Button>
-            {commitHint && <p className="text-label-sm text-tertiary">{t(commitHint)}</p>}
-          </div>
+          )}
 
           {/* Changed files */}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
@@ -414,9 +427,11 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 <p role="status" className="text-label-sm text-secondary">
                   {t(result.status.conflicts.length > 0 ? 'sourceControl.merging' : 'sourceControl.mergeReady')}
                 </p>
-                <Button variant="ghost" size="sm" className="-ml-2" disabled={!!busy} onClick={() => setDiscardTarget({ kind: 'merge' })}>
-                  {t('sourceControl.giveUpMerge')}
-                </Button>
+                {mayChange && (
+                  <Button variant="ghost" size="sm" className="-ml-2" disabled={!!busy} onClick={() => setDiscardTarget({ kind: 'merge' })}>
+                    {t('sourceControl.giveUpMerge')}
+                  </Button>
+                )}
               </div>
             )}
             {changeCount === 0 && !result.status.merging && <p className="pane-empty min-h-full px-3 py-6 text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
@@ -426,7 +441,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 changes={result.status.conflicts}
                 repoRoot={result.status.repoRoot}
                 onOpen={change => openConflictedFile(joinRepoPath(result.status.repoRoot, change.path), onOpenFile)}
-                rowActions={change => (
+                rowActions={change => mayChange && (
                   <RowButton label={t('sourceControl.stageFile', { file: change.path })} onClick={() => { void stagePaths([change.path]) }}>
                     <Plus className="size-4" />
                   </RowButton>
@@ -439,7 +454,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 changes={result.status.staged}
                 repoRoot={result.status.repoRoot}
                 onOpen={change => { void openDiff(change, true) }}
-                groupActions={(
+                groupActions={mayChange && (
                   <RowButton label={t('sourceControl.unstageAll')} onClick={() => { void unstagePaths('all') }}>
                     <Minus className="size-4" />
                   </RowButton>
@@ -447,9 +462,11 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 rowActions={change => (
                   <>
                     <OpenFileButton change={change} repoRoot={result.status.repoRoot} onOpenFile={onOpenFile} />
-                    <RowButton label={t('sourceControl.unstageFile', { file: change.path })} onClick={() => { void unstagePaths(changePaths(change)) }}>
-                      <Minus className="size-4" />
-                    </RowButton>
+                    {mayChange && (
+                      <RowButton label={t('sourceControl.unstageFile', { file: change.path })} onClick={() => { void unstagePaths(changePaths(change)) }}>
+                        <Minus className="size-4" />
+                      </RowButton>
+                    )}
                   </>
                 )}
               />
@@ -460,7 +477,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 changes={result.status.unstaged}
                 repoRoot={result.status.repoRoot}
                 onOpen={change => { void openDiff(change, false) }}
-                groupActions={(
+                groupActions={mayChange && (
                   <>
                     <RowButton label={t('sourceControl.discardAll')} onClick={() => setDiscardTarget({ kind: 'all' })}>
                       <Undo2 className="size-4" />
@@ -473,12 +490,16 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 rowActions={change => (
                   <>
                     <OpenFileButton change={change} repoRoot={result.status.repoRoot} onOpenFile={onOpenFile} />
-                    <RowButton label={t('sourceControl.discardFile', { file: change.path })} onClick={() => setDiscardTarget({ kind: 'file', change })}>
-                      <Undo2 className="size-4" />
-                    </RowButton>
-                    <RowButton label={t('sourceControl.stageFile', { file: change.path })} onClick={() => { void stagePaths(changePaths(change)) }}>
-                      <Plus className="size-4" />
-                    </RowButton>
+                    {mayChange && (
+                      <>
+                        <RowButton label={t('sourceControl.discardFile', { file: change.path })} onClick={() => setDiscardTarget({ kind: 'file', change })}>
+                          <Undo2 className="size-4" />
+                        </RowButton>
+                        <RowButton label={t('sourceControl.stageFile', { file: change.path })} onClick={() => { void stagePaths(changePaths(change)) }}>
+                          <Plus className="size-4" />
+                        </RowButton>
+                      </>
+                    )}
                   </>
                 )}
               />
@@ -538,11 +559,12 @@ function BranchName({ name }: { name: string }) {
   )
 }
 
-function BranchRow({ dir, status, busy, run }: {
+function BranchRow({ dir, status, busy, run, mayChange }: {
   dir: string
   status: SourceControlStatus
   busy: ReturnType<typeof useSourceControl>['busy']
   run: ReturnType<typeof useSourceControl>['run']
+  mayChange: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
@@ -590,6 +612,15 @@ function BranchRow({ dir, status, busy, run }: {
   const canCreate = !!trimmed && !local.some(branch => branch.name === trimmed)
   const label = status.branch ?? t('sourceControl.branch.detached', { commit: status.head ?? '' })
   const canSync = status.remotes.length > 0 && !!status.branch && !!status.head
+
+  if (!mayChange) {
+    return (
+      <p className="flex h-12 shrink-0 items-center gap-1.5 px-4 text-label" title={label}>
+        <GitBranch className="size-4 shrink-0 text-secondary" aria-hidden="true" />
+        <span className="min-w-0 truncate">{label}</span>
+      </p>
+    )
+  }
 
   return (
     <div className="flex shrink-0 items-center gap-1 px-2 py-2">

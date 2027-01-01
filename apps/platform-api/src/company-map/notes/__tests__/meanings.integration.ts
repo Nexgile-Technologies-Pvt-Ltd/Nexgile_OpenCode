@@ -22,7 +22,7 @@ beforeAll(async () => {
   for (const who of [n.P.editor, n.P.member]) workspaces.set(who.userId, await n.workspace(who))
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 const keyOfSales = (): Promise<string> => n.w.t.db.withOrg(n.A, async (tx) => (await sourceKeyOf(tx, sales))!, { name: 'test.key' })
 /** As the agent of a workspace gets them. */
@@ -96,6 +96,20 @@ test('a note that says something else comes with the entry, in one text that say
   // the entry is right: only its text is left
   await n.decide(await n.row(note), 'entry')
   expect((await given('active customers')).map(({ note: text }) => text)).toEqual([IN_90])
+})
+
+test('a note about a thing of the map comes with what the thing is, in one text, and a thing of which nobody wrote is not among the notes', async () => {
+  await n.write('object/erp-customer', { title: 'ERP customer', table: 'sales.customers', key: ['id'], fields: { id: { type: 'integer', title: 'Id' } } })
+  const thing = (title: string, description: string) => ({ title, description, in: { sales: { object: 'erp-customer', key: 'id' } }, leading: 'sales' })
+  await n.write('thing/customer', thing('Customer', IN_90))
+  await n.write('thing/order', thing('Order', 'What somebody buys in one go.'))
+  for (const key of ['object/erp-customer', 'thing/customer', 'thing/order']) await n.approve(key)
+  const note = await n.note(sales, 'customers', IN_12, n.P.admin)
+  await n.read()
+  const [one, ...more] = await given('customers')
+  expect([more, one!.entry, one!.note.startsWith(`${IN_90} BUT a note on this database by `), one!.note.endsWith(`says something else: “${IN_12}” Nobody has decided which of the two is right: ask the person, or say so beside the number.`)]).toEqual([[], 'thing/customer', true, true])
+  await n.decide(await n.row(note), 'entry')
+  expect((await given('customers')).map(({ note: text }) => text)).toEqual([IN_90])
 })
 
 test('the note is right: the map is being changed, and its new text counts only when it is approved', async () => {

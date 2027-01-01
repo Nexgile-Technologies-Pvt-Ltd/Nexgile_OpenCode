@@ -8,23 +8,25 @@ import { useTranslation } from 'react-i18next'
 import type { WorkItem } from '@nexgile/platform-client'
 import { ShellLink } from '../components/parts'
 import { chipParts } from './model'
+import { STATUS_ICONS } from './status-icons'
 
 export type ChipItem = Pick<WorkItem, 'key' | 'title' | 'status' | 'statusName' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>
 
-const DOT: Readonly<Record<WorkItem['status'], string>> = {
-  backlog: 'bg-foreground/30',
-  ready: 'bg-foreground/50',
-  blocked: 'bg-destructive',
-  in_progress: 'bg-accent',
-  in_review: 'bg-accent/60',
-  done: 'bg-success',
-  canceled: 'bg-foreground/20',
+const COLOUR: Readonly<Record<WorkItem['status'], string>> = {
+  backlog: 'text-secondary',
+  ready: 'text-secondary',
+  blocked: 'text-destructive',
+  in_progress: 'text-accent',
+  in_review: 'text-accent',
+  done: 'text-success',
+  canceled: 'text-secondary',
 }
 
 export function TaskItemChip({ item, href }: { item: ChipItem; href: string }) {
   const { t } = useTranslation()
   const parts = chipParts(item, t)
   const status = parts.statusWords
+  const Icon = STATUS_ICONS[item.status]
   const label = parts.assignee
     ? t('specs.workItems.chip.labelAssigned', { key: parts.key, title: item.title, status, name: parts.assignee.name })
     : t('specs.workItems.chip.label', { key: parts.key, title: item.title, status })
@@ -36,7 +38,7 @@ export function TaskItemChip({ item, href }: { item: ChipItem; href: string }) {
       data-task-item-chip={parts.key}
       data-item-status={parts.status}
     >
-      <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${DOT[parts.status]}`} />
+      <Icon aria-hidden="true" className={`size-3 shrink-0 ${COLOUR[item.status]}`} strokeWidth={2.5} />
       <span aria-hidden="true">{parts.key}</span>
       <span className="sr-only">{label}</span>
       {parts.assignee && (

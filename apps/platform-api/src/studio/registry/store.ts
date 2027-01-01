@@ -4,6 +4,7 @@
  */
 import { forNobody, type OrgTx, type Tx } from '@nexgile/db'
 import type { StudioAgentCard, StudioAgentDoes, StudioOutsideAgent, StudioRegistryFilters } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { memberMay } from '../../authz/own-roles.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { entryOf, runsStudio } from '../access/store.ts'
@@ -238,8 +239,8 @@ export interface DueCard {
 /** The organisations, not deleted, that have an agent which nobody asked since `before`, those that wait longest first. */
 export async function dueOrganizations(tx: Tx, before: Date): Promise<string[]> {
   const rows = await tx.named('studio.registry.due_organizations')<{ id: string }>`
-    select a.org_id as id from studio_registry_outside a join organizations o on o.id = a.org_id and o.deleted_at is null
-    where a.card_address is not null and (a.asked_at is null or a.asked_at < ${before}) group by a.org_id order by min(coalesce(a.asked_at, 'epoch')), a.org_id`
+    select a.org_id as id from studio_registry_outside a
+    where ${isOpenOrg(tx, tx.fragment`a.org_id`)} and a.card_address is not null and (a.asked_at is null or a.asked_at < ${before}) group by a.org_id order by min(coalesce(a.asked_at, 'epoch')), a.org_id`
   return rows.map(({ id }) => id)
 }
 

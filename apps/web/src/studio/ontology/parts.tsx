@@ -1,19 +1,17 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
-import { Blocks, Box, Calculator, CircleHelp, Eye, Gavel, GitCompareArrows, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, WholeWord, Zap, type LucideIcon } from 'lucide-react'
+import { CircleHelp, TriangleAlert, UserRoundCheck, UsersRound } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { ChangeLine } from './entry-changes'
-import { kindWord } from './entry-words'
-import type { MapItem, MapKind } from './map-entry'
+import { KIND_ICON, kindWord } from './entry-name'
+import type { MapItem } from './map-entry'
 import { useMapText } from './map-text'
 import { mapProblem } from './map-words'
 
 export { FILTER_FIELD as FIELD } from '../layout'
-
-export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark, thing: Blocks, word: WholeWord, match: GitCompareArrows }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const LINK = 'font-medium text-accent hover:text-foreground'
@@ -21,14 +19,14 @@ export const LINK = 'font-medium text-accent hover:text-foreground'
 export const LINK_ALONE = `${LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`
 
 /** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
-export function Marks({ item, withState = true, isWithOthers = false }: { item: MapItem; withState?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {
+export function Marks({ item, withState = true, withGuess = true, isWithOthers = false }: { item: MapItem; withState?: boolean; /** Not where a number beside it says how sure the guess is. */ withGuess?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {
   const t = useMapText()
   const Icon = KIND_ICON[item.kind]
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
       <span className="inline-flex items-center gap-1 font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{item.kind === 'variant' ? t('studio.map.variantOf', { rule: written(partOfId(item.id)?.rule ?? item.id) }) : kindWord(t, item.kind)}</span>
       {item.risk === 'high' && <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.risk.high')}</span>}
-      {item.alone === 'guess' && <span className="inline-flex items-center gap-1"><CircleHelp aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.guess')}</span>}
+      {withGuess && item.alone === 'guess' && <span className="inline-flex items-center gap-1"><CircleHelp aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.guess')}</span>}
       {item.alone === 'access' && <span className="inline-flex items-center gap-1" data-alone="access"><UsersRound aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.alone.access')}</span>}
       {withState && <span className="rounded-full border border-border bg-sunken px-2 py-0.5 font-medium" data-map-state={item.state}>{t(`studio.map.state.${item.state}`)}</span>}
       {isWithOthers && <span className="inline-flex items-center gap-1" data-with-others=""><UserRoundCheck aria-hidden="true" className="size-4 shrink-0" />{t('studio.map.withOthers')}</span>}

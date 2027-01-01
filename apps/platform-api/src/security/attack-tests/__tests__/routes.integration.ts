@@ -11,7 +11,8 @@ import { ATTACK_TEST_LIMITS, type AttackTest, type AttackTestTarget } from '@nex
 import { changeFlag } from '../../../flags/store.ts'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
-import type { TargetReach } from '../env.ts'
+import { attackTestEnv, type TargetReach } from '../env.ts'
+import { unprovenOf } from '../service.ts'
 
 setDefaultTimeout(60_000)
 
@@ -137,15 +138,44 @@ describe('what is refused', () => {
     expect([verified.body.ownership, verified.body.refusal]).toEqual(['unproven', 'internal_address'])
   })
 
-  test('an address that is not under .test is refused', async () => {
+  test('an address that is not under .test is refused, and nothing of it is kept', async () => {
     const bad = await ask(aPeople.owner, 'POST', '/targets', { address: 'shop.acme.example.com', proof: 'file' })
-    // Either the add is refused, or verify refuses it as not_test_tld; in both the target never becomes proven.
-    if (bad.status === 201) {
-      const verified = await ask(aPeople.owner, 'POST', `/targets/${await targetIdFor('shop.acme.example.com')}/verify`)
-      expect([verified.body.ownership, verified.body.refusal]).toEqual(['unproven', 'not_test_tld'])
-    } else {
-      expect(bad.status).toBeGreaterThanOrEqual(400)
-    }
+    expect([bad.status, bad.body.error.code, bad.body.error.details]).toEqual([400, 'validation_failed', { reason: 'ending', field: 'address' }])
+    expect(((await ask(aPeople.owner, 'GET', '/targets')).body as AttackTestTarget[]).map((one) => one.address)).not.toContain('shop.acme.example.com')
+  })
+
+  test('where the installation allows a domain, a name below it is proven, agreed to and run against like any other, until the domain is taken out', async () => {
+    const domains = app.deps.config.attackTestDomains
+    const env = attackTestEnv(app.deps)
+    expect(domains).toEqual([])
+    const opened = w.app({ config: { attackTestDomains: ['staging.example.org'] }, deps: { attackTestReach: reach } })
+    await opened.deps.flags.refresh()
+    const call = (method: string, path: string, body?: unknown) => opened.call(aPeople.owner, method, at(path), body)
+    const address = `shop-${Date.now().toString(36)}.staging.example.org`
+    // the one without the setting still says no, and so does this one to what is beside the domain
+    expect((await ask(aPeople.owner, 'POST', '/targets', { address, proof: 'file' })).status).toBe(400)
+    const beside = await call('POST', '/targets', { address: 'shop.example.org', proof: 'file' })
+    // what is allowed may be the domain of another organisation: the answer does not say it
+    expect([beside.status, beside.text.includes('staging')]).toEqual([400, false])
+    const added = await call('POST', '/targets', { address, proof: 'file' })
+    expect([added.status, added.body.proofAt]).toEqual([201, `https://${address}/.well-known/nexgile-attack-test.txt`])
+    const id = ((await call('GET', '/targets')).body as AttackTestTarget[]).find((one) => one.address === address)!.id
+    // no proof, no agreement: nothing starts
+    expect((await call('POST', '', { targetId: id, ...START })).status).toBe(412)
+    expect((await call('POST', `/targets/${id}/verify`)).body).toMatchObject({ ownership: 'lost', refusal: 'not_owned' })
+    served.set(address, added.body.token)
+    expect((await call('POST', `/targets/${id}/verify`)).body).toMatchObject({ ownership: 'proven', refusal: null })
+    const agreed = (accounts: string[]) => call('PUT', `/targets/${id}/agreement`, { ...AGREEMENT, addresses: [address], accounts, version: 0 })
+    const real = await agreed(['anna@example.org'])
+    expect([real.status, real.body.error.details]).toEqual([400, { reason: 'ending', field: 'accounts' }])
+    expect((await agreed(['anna@staging.example.org'])).status).toBe(200)
+    const started = await call('POST', '', { targetId: id, ...START })
+    expect([started.status, started.body.status]).toEqual([202, 'queued'])
+    await call('POST', `/${started.body.id}/stop`)
+    // taken out of the setting: the proof does not hold any more, whatever stands at the address
+    expect(await unprovenOf(env, A, [address])).toEqual({ address, refusal: 'not_test_tld' })
+    const again = await ask(aPeople.owner, 'POST', '', { targetId: id, ...START })
+    expect([again.status, again.body.error.code]).toEqual([412, 'precondition_failed'])
   })
 
   test('a run needs proof: an unproven target cannot be run against', async () => {
@@ -171,7 +201,8 @@ describe('what is refused', () => {
     expect(await wrong('POST', '/targets', { address: 'BODIES.acme.test', proof: 'dns' })).toEqual([409, 'conflict'])
     const agree = (over: object) => wrong('PUT', `/targets/${target.id}/agreement`, { ...AGREEMENT, addresses: [target.address], version: 0, ...over })
     expect(await agree({ contact: ' ' })).toEqual([400, 'body.contact'])
-    expect(await agree({ accounts: ['somebody@example.com'] })).toEqual([400, 'body.accounts.0'])
+    for (const account of ['somebody', 'a b@shop.test', 'x@10.0.0.1', 'x@shop.test/']) expect([account, ...(await agree({ accounts: [account] }))]).toEqual([account, 400, 'body.accounts.0'])
+    expect(await agree({ accounts: ['tester@acme.test', 'somebody@example.com'] })).toEqual([400, 'validation_failed'])
     expect(await agree({ addresses: ['https://x.test'] })).toEqual([400, 'body.addresses.0'])
     expect(await agree({ ratePerSecond: 21 })).toEqual([400, 'body.ratePerSecond'])
     expect(await agree({ window: { ...AGREEMENT.window, timeZone: 'Nowhere/Land' } })).toEqual([400, 'body.window.timeZone'])
@@ -272,15 +303,24 @@ describe('who may do what', () => {
     expect((await ask(aPeople.editor, 'POST', `/${run.body.id}/stop`)).body.status).toBe('stopped')
   })
 
-  test('a token reads and stops, and lets nothing begin', async () => {
-    const address = `token-${Date.now().toString(36)}.acme.test`
+  test.each(['personal', 'service'] as const)('a %s token reads and stops, and lets nothing begin', async (kind) => {
+    const options = kind === 'service' ? { service: 'admin' as const } : {}
+    const address = `${kind}-${Date.now().toString(36)}.acme.test`
     const { id } = await provenTarget(address)
     expect((await ask(aPeople.owner, 'PUT', `/targets/${id}/agreement`, { ...AGREEMENT, addresses: [address], version: 0 })).status).toBe(200)
-    const token = await mintToken(w, A, aPeople.owner, ['security:read', 'security:write'])
+    const token = await mintToken(w, A, aPeople.owner, ['security:read', 'security:write'], options)
     const by = (method: string, path: string, body?: unknown) => callWith(app, token, method, at(path), body)
     expect((await by('GET', `/targets/${id}`)).status).toBe(200)
     for (const [method, path, body] of [['POST', '', { targetId: id, ...START }], ['POST', '/targets', { address: `y-${address}`, proof: 'file' }], ['POST', `/targets/${id}/verify`, undefined], ['PUT', `/targets/${id}/agreement`, { ...AGREEMENT, addresses: [address], version: 1 }]] as const)
       expect([method, path, [401, 403].includes((await by(method, path, body)).status)]).toEqual([method, path, true])
+    // one that lacks the scope is told which one
+    const asks = async (scopes: string[], method: string, path: string) => {
+      const { status, headers } = await callWith(app, await mintToken(w, A, aPeople.owner, scopes, options), method, at(path))
+      return [status, headers.get('www-authenticate')]
+    }
+    const needs = (scope: string) => [403, `Bearer error="insufficient_scope", scope="${scope}"`]
+    for (const path of ['', '/targets', `/targets/${id}`]) expect(await asks(['org:read'], 'GET', path)).toEqual(needs('security:read'))
+    expect(await asks(['security:read'], 'POST', '/0198f3a0-0000-7000-8000-000000000001/stop')).toEqual(needs('security:write'))
   })
 })
 

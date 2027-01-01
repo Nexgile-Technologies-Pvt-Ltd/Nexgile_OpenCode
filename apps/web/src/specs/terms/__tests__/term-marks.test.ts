@@ -64,6 +64,19 @@ describe('the terms in the reading view', () => {
     expect(view.marks()[0]!.said).toBe('What customer means.')
   })
 
+  test('a word of the company map is a button for a card of its own, and a term of the project stays as it was', () => {
+    const view = reading(DOC, [CUSTOMER, INVOICE])
+    const attrs = () => termMarksKey.getState(view.state())!.decorations.find().map((deco) => (deco as unknown as { type: { attrs: Record<string, string> } }).type.attrs)
+    view.all()
+    expect(attrs().some((a) => a.role || a.class !== 'spec-term')).toBe(false)
+    view.run((tr) => setTermMarks(tr, [CUSTOMER, INVOICE], { has: (one) => one.id === 'i', show: () => undefined }))
+    expect(attrs().filter((a) => a['data-term'] === 'c' && (a.role || a.class !== 'spec-term'))).toEqual([])
+    const invoices = attrs().filter((a) => a['data-term'] === 'i')
+    expect(invoices.map((a) => a.class)).toEqual(['spec-term spec-term-map', 'spec-term spec-term-map'])
+    // what Tab does not reach has no role either
+    expect(invoices.every((a) => (a.role === 'button') === (a.tabindex === '0') && (a['aria-haspopup'] === 'dialog') === (a.tabindex === '0'))).toBe(true)
+  })
+
   test('Tab stops at a term once after each heading', () => {
     const view = reading(DOC, [CUSTOMER, INVOICE])
     view.all()

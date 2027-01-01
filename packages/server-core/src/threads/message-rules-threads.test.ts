@@ -25,21 +25,24 @@ let dir: string
 let root: string
 let folder: string
 let made: ReturnType<typeof madeUpRules>
-let sent: { sessionId: string; text: string; shownAs?: string }[]
+type Sent = { sessionId: string; text: string; shownAs?: string }[]
+let sent: Sent
 let complete: (evt: object) => void
+let sessions: ReturnType<typeof chats>
 
-const sessions = {
+/** The chats of one test: what a thread of the test before still sends does not come into this one. */
+const chats = (sent: Sent, listeners: Set<(evt: object) => void>) => ({
   createSession: async () => ({ id: `s${sent.length + 1}` }),
   getSession: async (id: string) => ({ id, messages: [] }),
   sendMessage: (sessionId: string, text: string, _a?: unknown, _s?: unknown, options?: { shownAs?: string }) => {
     sent.push({ sessionId, text, ...(options?.shownAs && { shownAs: options.shownAs }) })
     return new Promise<void>(() => {})
   },
-  onSessionComplete: (listener: (evt: object) => void) => { complete = listener; return () => {} },
+  onSessionComplete: (listener: (evt: object) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   onSessionActivity: () => () => {},
   cancelProcessing: async () => {},
   isWaitingForPerson: () => false,
-}
+})
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'message-rules-threads-')))
@@ -49,6 +52,9 @@ beforeEach(() => {
   mkdirSync(root)
   addTrustedFolder(folder)
   sent = []
+  const listeners = new Set<(evt: object) => void>()
+  complete = (evt) => { for (const listener of [...listeners]) listener(evt) }
+  sessions = chats(sent, listeners)
   made = madeUpRules()
   setMessageRules(() => made.rules)
 })

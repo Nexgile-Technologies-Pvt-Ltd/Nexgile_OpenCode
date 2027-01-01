@@ -4,6 +4,7 @@
  *
  * What was done stays done when a later step fails: pressing again goes on from there.
  */
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import type { StudioChatDocument } from '@nexgile/platform-client'
 import { titleOf } from '../../home/title-of'
 import { documentTypeOf } from '../assistant/attached'
@@ -24,7 +25,7 @@ export interface StartAgent {
 /** The project is called what the person wants done, or what the procedure is called. */
 export function projectTitle({ text, files }: Pick<StartAgent, 'text' | 'files'>): string {
   const typed = nameOf(titleOf(text))
-  return typed || nameOf((files[0]?.name ?? '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')).slice(0, 60)
+  return typed || textStart(nameOf((files[0]?.name ?? '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')), 60)
 }
 
 export class AgentStarter {

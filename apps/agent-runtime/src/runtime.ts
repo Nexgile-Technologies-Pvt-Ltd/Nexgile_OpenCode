@@ -3,6 +3,7 @@ import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
+import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
@@ -19,7 +20,7 @@ import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Clock, ContentChecks, ModelClient, ServiceState } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
@@ -30,6 +31,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { RecordDesk } from '@nexgile/agent-runtime/document-records'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
@@ -165,7 +167,7 @@ export interface Runtime {
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
   /** The own service that makes sealed boxes, computers and workbenches. Null: the settings name none. */
-  readonly boxes: { state(): Promise<ServiceState | null> } | null
+  readonly boxes: Pick<RemoteBoxes, 'state' | 'look'> | null
   /** Where code and browsers of the areas run outside of this network (APP-4). */
   readonly outsidePlaces: OutsidePlaces
   /** What the rules of the organisation say of such a place. */
@@ -348,6 +350,8 @@ export interface Runtime {
   /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
   readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
   readonly facts: KnowledgeFacts
+  /** Which customers and orders of the business map the documents of a base name (USE-11). */
+  readonly recordsInDocuments: RecordDesk
   /** What somebody has changed in a Neo4j where facts lie, for whoever takes it over or puts it back. */
   readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */

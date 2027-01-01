@@ -8,7 +8,7 @@
  * Skipped with a printed reason without Docker or without the image, and on Windows and macOS where the computer is not there for it (./real-program.ts).
  */
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { placeHere, Program } from './real-program.ts'
 
@@ -28,7 +28,7 @@ afterAll(async () => {
   await program?.stop()
   const removed = await program?.run('remove', '--yes')
   if (removed && removed.code !== 0) console.log(removed.text)
-  if (program) for (const one of [program.folder, program.settings]) rmSync(one, { recursive: true, force: true, maxRetries: 10 })
+  if (program) for (const one of [program.folder, program.settings]) await removeFolder(one, 20_000)
   await m?.close()
 })
 
@@ -61,6 +61,8 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
   const { app, runners } = copies[0]!
   const path = (id = '', tail = '') => `/api/v1/orgs/${org}/workspaces${id && `/${id}`}${tail}`
   await until(async () => (await m!.shown(program!.machineId)).isReady, 60_000, 'the machine is ready', 250)
+  // without a container a machine is for the people whom an administrator named
+  if (SYSTEM.system) expect((await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${org}/machines/${program.machineId}/people/${editor.userId}`)).status).toBe(204)
 
   const at = new Date()
   const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]

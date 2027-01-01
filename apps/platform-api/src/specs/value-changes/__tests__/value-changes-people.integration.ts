@@ -9,8 +9,9 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { ValueChange } from '@nexgile/platform-client'
+import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChanges } from '@nexgile/platform-client'
 import { withCode } from '../service.ts'
+import { manyLike } from '../../../../test/helpers/many-rows.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { valueWorld, type Page, type Scene, type World } from './world.ts'
 
@@ -178,6 +179,23 @@ describe('what is asked wrongly', () => {
     await x.settle()
     expect([await untouched(s), (await x.w.t.admin`select 1 from value_change_looks`).length]).toEqual([before, 0])
   })
+})
+
+test('with more changes that wait than one answer lists, it says how many more there are', async () => {
+  const { s, feature, c } = await set()
+  const listed = async () => (await x.app.call(x.P.editor, 'GET', `${s.url}?documentId=${feature.id}`)).body as ValueChanges
+  const copy = async (count: number, state: string, at: string) => {
+    const ids = await manyLike(x.w.t.admin, 'value_changes', c.id, count, { change_key: `'${state} ${at} ' || n`, state: `'${state}'`, created_at: `t.created_at + interval '${at}'` })
+    for (const p of c.places) await manyLike(x.w.t.admin, 'value_change_places', p.id, count, { change_id: `('{${ids.join(',')}}'::uuid[])[n]` })
+  }
+  // those that ended are not counted: they ask for nothing
+  await copy(3, 'changed', '1 minute')
+  await copy(VALUE_CHANGE_LIMITS.listed - 1, 'open', '1 minute')
+  const all = await listed()
+  expect([all.changes.map((l) => l.state), all.more]).toEqual([Array(VALUE_CHANGE_LIMITS.listed).fill('open'), undefined])
+  await copy(7, 'open', '2 minutes')
+  const some = await listed()
+  expect([some.changes.length, some.more]).toEqual([VALUE_CHANGE_LIMITS.listed, 7])
 })
 
 describe('a project of 1,000 pages', () => {

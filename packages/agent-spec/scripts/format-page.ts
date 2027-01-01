@@ -191,12 +191,12 @@ function fields(name: string): string {
   const list = name === 'things' ? withoutRule(rows(shapeOf(part.schema))) : rows(shapeOf(part.schema))
   // the text of a word is its title, and what it means is its description
   const ofEntry = name === 'words' ? ENTRY.filter((field) => field !== 'title' && field !== 'description') : ENTRY
-  return table(['objects', 'links', 'things', 'words', 'reads', 'rules', 'actions', 'numbers', 'examples'].includes(name) ? withoutFields(list, ofEntry) : list, name)
+  return table(['objects', 'links', 'things', 'words', 'matches', 'reads', 'rules', 'actions', 'numbers', 'examples'].includes(name) ? withoutFields(list, ofEntry) : list, name)
 }
 
 function limits(): string {
   const names: [keyof typeof format.PACKAGE_LIMITS, string][] = [
-    ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, things, words, reads, rules, actions, numbers and examples, each'],
+    ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, things, words, matches, reads, rules, actions, numbers and examples, each'],
     ['steps', 'Steps of a workflow, with those inside others'], ['branches', 'Branches of a step'], ['rounds', 'Rounds of `repeat`'], ['id', 'Characters of an id'], ['title', 'Characters of a title'], ['instructions', 'Characters of instructions'],
     ['expression', 'Characters of an expression'], ['template', 'Characters of a text with `${…}`'], ['tools', 'Tools of an agent'], ['fields', 'Fields of an object, an input or an output'], ['rows', 'Rows of a decision table'], ['readRows', 'Rows that one read asks for'], ['tables', 'Files with rows of tables'],
     ['templates', 'Templates of files'], ['writtenContent', 'Characters of the text of a file that a step writes'], ['otherNames', 'Other words for a table, a column or a number'], ['exampleValues', 'Example values of a column'], ['valueWords', 'Words for the values of a column'], ['roleRows', 'Roles with rows of a table'], ['partsOfThing', 'Parts of a thing'], ['keyParts', 'Fields of a key'], ['keyValues', 'Lines of the table of a key rule'],

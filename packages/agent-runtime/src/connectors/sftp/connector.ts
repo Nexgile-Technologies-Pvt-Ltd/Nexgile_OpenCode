@@ -3,7 +3,8 @@ import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../con
 import type { OldSecret } from '../../secrets/index.ts'
 import { checkWay, cleaned, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
-import { CallFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
+import type { MayCall } from '../../http/index.ts'
+import { CallFailure, notNamed, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { fileCallsOf } from '../file-places/index.ts'
 import { Gate } from '../http/gate.ts'
 import { problemIn } from '../settings.ts'
@@ -25,6 +26,8 @@ export interface SftpConnectorOptions {
   /** The settings and the secret of a connection of an area, or null when there is none. It is asked at each call. */
   connectionOf(areaId: string, connection: string): Promise<SftpConnection | null>
   now?: () => Date
+  /** `OpenNetwork.mayCall` of the program. Without it, every server is called. */
+  mayCall?: MayCall
 }
 
 const DEFAULT_AT_ONCE = 4
@@ -124,10 +127,12 @@ export function createSftpConnector(options: SftpConnectorOptions): ToolConnecto
   }
 }
 
-export async function connectionIn({ connectionOf }: Pick<SftpConnectorOptions, 'connectionOf'>, areaId: string, name: string): Promise<Omit<SftpConnection, 'settings'> & { settings: SftpSettings }> {
+export async function connectionIn({ connectionOf, mayCall }: Pick<SftpConnectorOptions, 'connectionOf' | 'mayCall'>, areaId: string, name: string): Promise<Omit<SftpConnection, 'settings'> & { settings: SftpSettings }> {
   const connection = await readable(name, connectionOf(areaId, name))
   if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
   const problem = problemIn(SftpSettingsSchema, connection.settings)
   if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
-  return { ...connection, settings: SftpSettingsSchema.parse(connection.settings) }
+  const settings = SftpSettingsSchema.parse(connection.settings)
+  if (mayCall?.(settings.host, settings.port ?? 22) === false) throw notNamed(settings.host, `the system "${name}"`)
+  return { ...connection, settings }
 }

@@ -35,13 +35,13 @@
     border-radius: .5rem;
     background: var(--background);
     font-size: var(--fs-label-sm);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     text-overflow: ellipsis;
     white-space: nowrap;
 
     &:hover { background: var(--fill-hover); }
     &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-    &[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-text); }
+    &[aria-pressed="true"] { border-color: var(--focus-ring); background: var(--accent-tint); color: var(--accent-text); }
     @media (forced-colors: active) { &[aria-pressed="true"] { border-width: 2px; } }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
@@ -59,6 +59,7 @@
 .connections-map {
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .connections-canvas { position: relative; margin-inline: auto; }
@@ -74,7 +75,7 @@
     stroke-width: 1.6;
 
     &[data-unproved] { stroke: var(--info-solid); stroke-dasharray: 5 4; }
-    &[data-near] { stroke: var(--accent); stroke-width: 2.4; }
+    &[data-near] { stroke: var(--focus-ring); stroke-width: 2.4; }
   }
 }
 
@@ -95,7 +96,7 @@
   &:hover { border-color: var(--border-control); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   &[data-unproved] { border: 1.5px solid var(--info-solid); }
-  &[aria-current="true"] { border: 2px solid var(--accent); background: var(--accent-tint); }
+  &[aria-current="true"] { border: 2px solid var(--focus-ring); background: var(--accent-tint); }
   /* The next ones of an unfolded group stand below it */
   &.connections-group { background: var(--background); }
   @media (forced-colors: active) { &[data-unproved] { border-style: dashed; } }
@@ -163,13 +164,13 @@
   border: 1px solid var(--border);
   border-radius: .625rem;
   background: var(--surface-raised);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
 
   &:hover { border-color: var(--border-control); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   &[data-unproved] { border-color: var(--info-solid); }
-  &[aria-current="true"] { border: 2px solid var(--accent); background: var(--accent-tint); }
+  &[aria-current="true"] { border: 2px solid var(--focus-ring); background: var(--accent-tint); }
   & > svg { color: var(--text-secondary); }
 }
 
@@ -216,7 +217,7 @@
   border: 1px solid var(--border);
   border-radius: .5rem;
   background: var(--background);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   &:hover { background: var(--fill-hover); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }

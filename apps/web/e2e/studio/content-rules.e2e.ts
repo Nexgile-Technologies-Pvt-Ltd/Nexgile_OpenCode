@@ -597,6 +597,7 @@ test('a key that stays with the customer, and the file for a Runtime without a c
   await expectAccessible(page)
   await shot(page, 'sign')
   const [bytes] = await Promise.all([page.waitForEvent('download'), page.locator('[data-load-to-sign]').click()])
+  await expect(page.locator('[data-rules-sign="customer"]')).toContainText(bytes.suggestedFilename())
   await page.locator('[data-signature]').fill(sign(null, Buffer.from('other bytes'), keys.privateKey).toString('base64'))
   await page.locator('[data-rules-sign-now]').click()
   await expect(page.locator('[data-rules-refused]')).toContainText('This signature doesn’t fit')

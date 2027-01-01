@@ -29,6 +29,7 @@ import {
   SettingsCard,
   SettingsRow,
   SettingsMenuSelectRow,
+  useSettingOff,
 } from '@/components/settings'
 
 export const meta: DetailsPageMeta = {
@@ -59,6 +60,7 @@ export default function AgentsSettingsPage() {
   // The folder of the chat in view: its `.nexgile/agents` are listed and a Workspace agent is made there
   const workingDirectory = activeSessionWorkingDirectory ?? session?.workingDirectory
   const workspaceId = activeWorkspaceId ?? undefined
+  const isOff = useSettingOff()
   const { listing, refresh } = useCustomAgents(workspaceId, workingDirectory)
   const [newAgentOpen, setNewAgentOpen] = React.useState(false)
 
@@ -104,7 +106,7 @@ export default function AgentsSettingsPage() {
       <SettingsSection
         title={t('settings.agents.yours.title')}
         description={t('settings.agents.yours.description')}
-        action={workspaceId ? (
+        action={workspaceId && !isOff ? (
           <Button variant="secondary" size="sm" onClick={() => setNewAgentOpen(true)} data-testid="settings-new-agent">
             {t('agents.picker.newAgent')}
           </Button>

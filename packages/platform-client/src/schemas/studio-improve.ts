@@ -115,7 +115,7 @@ export const StudioWrongLook = z.strictObject({
   /** How many cases somebody has looked at, of how many. Null: nobody knows yet. */
   progress: z.strictObject({ looked: Count, of: Count }).nullable(),
   /** `end`: `money`, when the money was used up, `no_model`, when the model did not answer. Then `waiting` says how many nobody has looked at. */
-  report: z.strictObject({ end: z.enum(['all', 'money', 'no_model']), looked: Counts, groups: z.array(StudioWrongGroup), alone: Count, waiting: Count, unreadable: Count }).nullable(),
+  report: z.strictObject({ end: z.enum(['all', 'money', 'no_model']), looked: Counts, groups: z.array(StudioWrongGroup), /** More of them, which the list has no place for. Left out: none. */ moreGroups: Count.optional(), alone: Count, waiting: Count, unreadable: Count }).nullable(),
 })
 export type StudioWrongLook = z.infer<typeof StudioWrongLook>
 

@@ -137,19 +137,24 @@ export function TaskTile({
     : null
   const hasMessages = typeof task.messageCount === 'number' && task.messageCount > 0
 
+  const title = (
+    <span
+      className={cn(
+        'line-clamp-2 text-label font-medium',
+        // First line of the card in compact, where the corner pencil is always shown: keep clear of it.
+        onEdit && !project && !task.isFlagged && '@max-mobile/shell:pr-7',
+        // Strike done/cancelled by *status* (not column — placement ≠ status).
+        status?.category === 'closed' ? 'text-tertiary line-through' : 'text-foreground'
+      )}
+    >
+      {task.title}
+    </span>
+  )
+
   const card = (
+    // A press anywhere on the card opens it. For the keyboard and a screen reader its title is the button: a control may not hold others (axe nested-interactive)
     <div
-      role="button"
-      tabIndex={0}
       onClick={onClick}
-      onKeyDown={e => {
-        // Enter on a control of the card (its subtasks, Run subtasks) is that control's
-        if (e.target !== e.currentTarget) return
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onClick?.()
-        }
-      }}
       className={cn(
         'group relative overflow-hidden rounded-md bg-raised text-left',
         dragOverlay
@@ -221,17 +226,18 @@ export function TaskTile({
           </div>
         )}
 
-        <div
-          className={cn(
-            'line-clamp-2 text-label font-medium',
-            // First line of the card in compact, where the corner pencil is always shown: keep clear of it.
-            onEdit && !project && !task.isFlagged && '@max-mobile/shell:pr-7',
-            // Strike done/cancelled by *status* (not column — placement ≠ status).
-            status?.category === 'closed' ? 'text-tertiary line-through' : 'text-foreground'
-          )}
-        >
-          {task.title}
-        </div>
+        {dragOverlay || !onClick ? title : (
+          <button
+            type="button"
+            className="max-w-full self-start rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={e => {
+              e.stopPropagation()
+              onClick()
+            }}
+          >
+            {title}
+          </button>
+        )}
 
         {isLive && (
           <span className="flex min-w-0 items-center gap-1.5 text-label-sm text-secondary">
@@ -494,6 +500,7 @@ function AddSubtask({
     >
       <textarea
         ref={inputRef}
+        enterKeyHint="done"
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={e => {

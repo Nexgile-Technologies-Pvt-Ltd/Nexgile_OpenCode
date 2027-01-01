@@ -170,6 +170,8 @@ export const StudioJudge = z.strictObject({
   versions: z.array(StudioJudgeVersion),
   /** Those with an older version first. */
   uses: z.array(StudioJudgeUse),
+  /** More projects that have it and that the person does not see, because they are only for their own people. Only for who may delete it, else 0. Also 0 for one that comes with the program. */
+  unseen: Count,
   severity: z.strictObject({
     /** What a project gets of it, and no agent may be looser. Null: nobody says how bad its findings are. */
     now: StudioJudgeSeverity.nullable(),

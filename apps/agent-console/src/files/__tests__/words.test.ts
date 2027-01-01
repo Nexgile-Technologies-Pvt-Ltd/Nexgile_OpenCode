@@ -46,7 +46,7 @@ describe('why a file is not taken', () => {
     expect(problemOfFile(en, { problem: 'too_large', size: 31_400_000 }, { ...INVOICE, mostOfLink: 25 * MB })).not.toContain(byLink)
     const linked = { place: 'Store · Plans', path: 'Hall 2/plans.pdf', stays: true }
     expect(problemOfFile(en, { problem: 'too_large', size: 412_000_000, linked }, { ...INVOICE, mostOfLink: 25 * MB })).toBe('This file has 412.0 MB. At most 25 MB are taken here.')
-    expect(problemOfFile(en, { problem: 'too_large', size: 3e9, linked }, { ...INVOICE, mostOfLink: Infinity })).toBe('This file is too large, also as a link.')
+    expect(problemOfFile(en, { problem: 'too_large', size: 120e9, linked }, { ...INVOICE, mostOfLink: Infinity })).toBe('This file is larger than 100 GB. That is too much, also for a link.')
     const area = { types: null, most: 100 * 1024 * 1024, isOfArea: true, together: 500 * 1024 * 1024 }
     expect(problemOfFile(en, { problem: 'too_large', size: 412_000_000 }, area)).toBe('This file has 412.0 MB. This area takes up to 100 MB for a file.')
     expect(problemOfFile(en, { problem: 'together', size: 12_000_000 }, area)).toBe('With this file, all of them together have more than 500 MB, and that is the most that can come at once here.')
@@ -141,7 +141,7 @@ describe('what an agent got of a file', () => {
 
   test('there is a word for everything that a reader can say, and none for what a later Runtime says', () => {
     const codes: Record<NoteCode, true> = {
-      struck_text: true, open_changes: true, comments: true, hidden_sheets: true, hidden_cells: true, hidden_slides: true, hidden_text: true, macros: true, encoding_guessed: true, cells_left_out: true,
+      struck_text: true, open_changes: true, comments: true, form_answers: true, signatures: true, put_on_top: true, hidden_sheets: true, hidden_cells: true, hidden_slides: true, hidden_text: true, macros: true, encoding_guessed: true, cells_left_out: true,
       formulas_left_out: true, attachments_left_out: true, pictures: true, charts: true, unseen: true, recognised: true, unsure_words: true,
       files_password: true, files_refused: true, files_damaged: true, files_left_out: true, files_other: true, files_empty: true,
     }

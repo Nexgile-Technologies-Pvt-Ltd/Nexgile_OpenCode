@@ -24,8 +24,8 @@ import { Card, Chip, CodeBlock } from './parts'
 export interface CoworkCardProps {
   workItem: FeedbackSender['workItem']
   itemHref(key: string): string
-  /** Null: not known, and then the dialog says what is missing. */
-  hasRepository: boolean | null
+  /** Null: not known, and then the dialog says what is missing. Undefined: the answer is on the way. */
+  hasRepository: boolean | null | undefined
   /** Where to connect one; null for somebody who may not. */
   repositoriesHref: string | null
   mayChange: boolean
@@ -65,7 +65,7 @@ export function CoworkCard(props: CoworkCardProps) {
       data-connect-card="cowork"
       data-connect-stage={stage}
     >
-      <p className="text-label-sm text-foreground/70">{t(TEXTS[stage])}</p>
+      <p className="text-label-sm text-foreground/70" data-answer-waits={props.mayChange && hasRepository === undefined ? '' : undefined}>{t(TEXTS[stage])}</p>
       {props.mayChange && hasRepository === false && stage !== 'going' && (
         <p className="text-label-sm" data-connect-no-repository="">{t(props.repositoriesHref ? 'specs.feedback.connect.cowork.noRepository' : 'specs.feedback.connect.cowork.noRepositoryAsk')}</p>
       )}

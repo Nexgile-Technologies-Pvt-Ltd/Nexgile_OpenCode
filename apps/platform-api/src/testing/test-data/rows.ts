@@ -161,6 +161,6 @@ export function sqlFile(objects: Reader, orgId: string, set: SetRow, tables: rea
 }
 
 /** `Policies, 3 cases` as part of a file's name: letters, digits and dashes of any language. */
-const forFile = (name: string): string => name.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+const forFile = (name: string): string => name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60)
 /** Real data says so in the file's name too. */
 export const fileNameOf = (set: Pick<SetRow, 'way'>, names: readonly string[], ending: 'csv' | 'sql'): string => `${[set.way === 'real' ? 'REAL-DATA' : '', ...names.map(forFile)].filter(Boolean).join('-') || 'test-data'}.${ending}`

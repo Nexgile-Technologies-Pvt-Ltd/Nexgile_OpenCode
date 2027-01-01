@@ -14,7 +14,7 @@ import { Problem } from './settings.ts'
 const Certificate = z.object({ id: z.uuid(), expiresAt: z.iso.datetime(), privateKey: z.string() })
 const IdentityFile = z.object({
   machineId: z.uuid(),
-  /** The address it was paired at: the key is of no use anywhere else. */
+  /** The address at which Nexgile knows it. Another one in the settings counts once it was let in there. */
   server: z.url(),
   name: z.string(),
   organisation: z.string(),
@@ -68,7 +68,11 @@ export function mayKeep(folder: string): void {
     writeWhole(probe, '')
     rmSync(probe)
   } catch (err) {
-    throw new Problem(`${folder} keeps nothing (${(err as NodeJS.ErrnoException).code ?? 'error'}). It has to belong to the user ${process.getuid?.() ?? ''} that runs this program: install -d -m 700 -o ${process.getuid?.() ?? 0} -g ${process.getgid?.() ?? 0} ${folder}`)
+    const [user, group] = [process.getuid?.(), process.getgid?.()]
+    const what = user === undefined
+      ? 'It has to be a folder on a disk of this machine in which the administrators and the system may write.'
+      : `It has to belong to the user ${user} that runs this program: install -d -m 700 -o ${user} -g ${group} ${folder}`
+    throw new Problem(`${folder} keeps nothing (${(err as NodeJS.ErrnoException).code ?? 'error'}). ${what}`)
   }
 }
 

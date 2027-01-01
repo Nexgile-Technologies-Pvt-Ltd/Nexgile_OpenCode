@@ -53,7 +53,7 @@ For administrators. Everything that looks for weak code writes into one list, an
 
 **Where:** **Cowork**, **Attack tests**.
 
-- The target is an address of a test system that ends in `.test`. You prove that it is yours, and it is looked at again before each run.
+- The target is an address of a test system, with an ending that [your installation allows](attack-tests.md#which-names-may-be-a-target). You prove that it is yours, and it is looked at again before each run.
 - Only an Owner accepts the agreement, right after a sign-in: which addresses, on which days and hours, how many requests a second, with which accounts, and whom to call.
 - Every request goes through a gateway that lets nothing else through. **Stop** closes it within a second.
 

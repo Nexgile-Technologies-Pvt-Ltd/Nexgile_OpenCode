@@ -26,6 +26,7 @@ import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { useUnsentText } from '../../studio/unsent'
 import { documentPath } from '../agent/chat/answer-changes'
 import { useMayAsk } from '../agent/may-ask'
 import { ShellLink } from '../components/parts'
@@ -445,7 +446,8 @@ type Way = 'not' | 'handOver'
 function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver, onLater }: { d: Difference; t: T; doing: string | null; until: string | null; onNot(reason: string, mustStay: MustStay | null): Promise<boolean>; onHandOver(userId: string, words: string): Promise<boolean>; onLater: ((isOff: boolean) => void) | null } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
   const id = useId()
   const [open, setOpen] = useState<Way | null>(null)
-  const [reason, setReason] = useState('')
+  // there again after another difference, or a look at the page behind the sheet
+  const [reason, setReason] = useUnsentText(`difference.not.${d.id}`)
   const [isTried, setTried] = useState(false)
   const maySayStays = d.may.mustStay
   const [stays, setStays] = useState(NOT_SAID)
@@ -476,7 +478,7 @@ function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver
           setTried(true)
           if (reason.trim() === '') return field.current?.focus()
           if (staysFaults) return focusSoon(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
-          if (doing === null) void onNot(reason.trim(), mustStay ? bodyOfStays(stays) : null)
+          if (doing === null) void onNot(reason.trim(), mustStay ? bodyOfStays(stays) : null).then((isStored) => isStored && setReason(''))
         }}
         onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), event.stopPropagation(), setOpen(null))}
         data-difference-not=""

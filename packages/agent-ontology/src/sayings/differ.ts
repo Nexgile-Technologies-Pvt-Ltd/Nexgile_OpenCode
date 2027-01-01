@@ -2,6 +2,7 @@
  * Whether two sentences about the same word say the same, as far as a program can tell without guessing: "90 days" here and "12 months" there, "net" here and "gross" there, "without
  * returns" here and "with returns" there. Everything else is for a model, or for a person.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { amountsIn, type WrittenAmount } from '../from-documents/amounts.ts'
 import { isSameWord, wordsOf } from './words.ts'
 
@@ -67,5 +68,11 @@ const core = (text: string): string => wordsOf(text).filter((word) => !SMALL.has
 export function compareTexts(first: string, second: string): Compared | null {
   if (core(first) === core(second)) return { is: 'same' }
   const by = differenceIn(first, second)
-  return by === null ? null : { is: 'differs', by: by.replace(/\s+/g, ' ').trim().slice(0, 120) }
+  return by === null ? null : { is: 'differs', by: startOf(by.replace(/\s+/g, ' ').trim(), 120) }
+}
+
+/** The words of `second` that say something else than `first`. Null: they say the same, or a program cannot tell. */
+export function otherMeaning(first: string, second: string): string | null {
+  const compared = compareTexts(first, second)
+  return compared?.is === 'differs' ? compared.by : null
 }

@@ -54,7 +54,7 @@ function written(changed: Changed): z.input<typeof Written> {
 const Outcome = {
   /** What the receiver answered. Null: nobody did, and `code` says why. */
   status: z.int().nullable(),
-  /** `answer`, `redirect`, `timeout`, `connection`, `certificate`, `handshake`, `no_such_host`, `host_inside`, `host_never`, `secret`. Null: it was taken. */
+  /** `answer`, `redirect`, `timeout`, `connection`, `certificate`, `handshake`, `proxy`, `host_refused`, `no_such_host`, `host_inside`, `host_never`, `secret`. Null: it was taken. */
   code: z.string().nullable(),
   tookMs: z.int().nullable(),
 }

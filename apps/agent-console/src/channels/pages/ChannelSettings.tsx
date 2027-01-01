@@ -394,6 +394,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
                 undo()
                 askMore()
               }}
+              stays
               goesAway
             >
               <ul className="list-disc space-y-1 ps-5 text-label">

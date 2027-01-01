@@ -22,6 +22,7 @@ While it is open, the sign of the app in the bar of the system has a dot, and it
 | --- | --- |
 | To read a file, list a folder, search | nowhere: you picked the folder |
 | To change a file | in the chat, as for any change; a rule of the chat can allow it for longer |
+| To change a hook or a setting of Git (`.git`), or the settings of agents, their hooks and servers (`.claude`, `.nexgile`, `.mcp.json`) | at the computer as well, each time: what stands there can start programs, or change what agents may do |
 | To run a command | at the computer, each time. The words of the command, the folder and the chat stand there. After five minutes without an answer it counts as a No |
 
 What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last
@@ -29,7 +30,7 @@ What a chat did stands under **What was done** in the same place, also what was 
 
 **Stop** is in the menu of the bar, in the settings, and in the web app under **Own computers**, also from a phone. What is under way ends
 at once: a command with everything that it started, and a file is the old one or the new one, never half. The folders are closed as well
-when the time is over, when you sign out or leave the organisation, and when an administrator says so.
+when the time is over, when you sign out or leave the organisation, when the organisation is suspended or asks for its own sign-in by now, and when an administrator says so.
 
 When the computer sleeps, is off or has no network, a chat is told so at once and goes on without it. As soon as the computer is back,
 also in another network, it goes on.

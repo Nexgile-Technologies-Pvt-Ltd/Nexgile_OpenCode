@@ -46,18 +46,18 @@ describe('an event', () => {
     for (const change of [{ caseId: other.caseId }, { releaseDigest: 'f'.repeat(64) }, { runId: 'nowhere' }, { caseId: 'nowhere' }]) {
       expect([change, await w.record.append(finished({ ...scope, ...change }, 'read', 'x')).catch((err: unknown) => err instanceof NotRecorded)]).toEqual([change, true])
     }
-    expect(w.record.append(step({ ...scope, areaId: 'sales' }, 'read'))).rejects.toThrow('There is no run')
+    await expect(w.record.append(step({ ...scope, areaId: 'sales' }, 'read'))).rejects.toThrow('There is no run')
     expect(await w.record.read({ areaId: 'sales', runId: scope.runId, after: 0, limit: 10 })).toEqual([])
     expect(await all(scope)).toEqual([])
     // in the transaction of another area
     const prepared = await w.record.prepare(step(scope, 'read'))
-    expect(w.t.store.inArea('sales', (tx) => w.record.add(tx, prepared))).rejects.toThrow('another area')
+    await expect(w.t.store.inArea('sales', (tx) => w.record.add(tx, prepared))).rejects.toThrow('another area')
   })
 
   test('without its form, or with a name that cannot be kept, is refused', async () => {
     const scope = await w.newRun()
-    expect(w.record.append({ ...step(scope, 'read'), event: { type: 'step.started', v: 1, step: 'read' } as never })).rejects.toThrow(BadEvent)
-    for (const eventKey of ['', 'x'.repeat(1001), 'é'.repeat(501), 'a\0b', '\ud800']) expect(w.record.append({ ...step(scope, 'read'), eventKey })).rejects.toThrow('The name of an event')
+    await expect(w.record.append({ ...step(scope, 'read'), event: { type: 'step.started', v: 1, step: 'read' } as never })).rejects.toThrow(BadEvent)
+    for (const eventKey of ['', 'x'.repeat(1001), 'é'.repeat(501), 'a\0b', '\ud800']) await expect(w.record.append({ ...step(scope, 'read'), eventKey })).rejects.toThrow('The name of an event')
     expect((await w.record.append({ ...step(scope, 'read'), eventKey: 'é'.repeat(500) })).number).toBe(1)
   })
 
@@ -134,11 +134,11 @@ describe('together with other rows', () => {
       isDone = true
     }
     try {
-      expect(act()).rejects.toThrow()
+      await expect(act()).rejects.toThrow()
       await act().catch(() => {})
       expect(isDone).toBe(false)
       expect(await stepsOf(scope)).toBe(0)
-      expect(w.record.append(step(scope, 'pay'))).rejects.toThrow()
+      await expect(w.record.append(step(scope, 'pay'))).rejects.toThrow()
     } finally {
       await w.sql.unsafe('drop trigger refuse_events on run_events')
     }
@@ -187,7 +187,7 @@ describe('together with other rows', () => {
       await w.record.add(tx, event)
       throw new Error('the power went out')
     })
-    expect(failing).rejects.toThrow()
+    await expect(failing).rejects.toThrow()
     await failing.catch(() => {})
     expect(await all(scope)).toEqual([])
     await w.t.store.inArea('finance', (tx) => w.record.add(tx, event))
@@ -211,9 +211,9 @@ describe('what is large, personal or secret', () => {
     const bytes = await file.bytes()
     bytes[500]! ^= 1
     await Bun.write(file, bytes)
-    expect(all(scope)).rejects.toThrow('changed in the object store')
+    await expect(all(scope)).rejects.toThrow('changed in the object store')
     await file.delete()
-    expect(all(scope)).rejects.toThrow('no bytes for its personal data')
+    await expect(all(scope)).rejects.toThrow('no bytes for its personal data')
   })
 
   test('details over 64 KB that are not personal go into a folder of their own', async () => {
@@ -253,8 +253,8 @@ describe('what is large, personal or secret', () => {
     const scope = await w.newRun()
     await w.record.append(finished(scope, 'read', 'Ada Example'))
     const stranger = new StoredRunRecord({ store: w.t.store, clock: w.clock, keys: { current: 'other', keys: new Map([['other', new Uint8Array(32)]]) } })
-    expect(stranger.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 10 })).rejects.toThrow('lack the key "test"')
-    expect(stranger.append(finished(scope, 'write', 'x'))).rejects.toThrow('lack the key "test"')
+    await expect(stranger.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 10 })).rejects.toThrow('lack the key "test"')
+    await expect(stranger.append(finished(scope, 'write', 'x'))).rejects.toThrow('lack the key "test"')
   })
 
   test('two runs of one case share its key, also when both make it at the same moment', async () => {

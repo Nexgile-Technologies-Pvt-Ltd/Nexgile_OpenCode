@@ -1,6 +1,7 @@
 /** One measurement of a knowledge base (KBS-5): its numbers, and what each question has found with each of the settings. The same as a table, so that everybody can count again. */
 import { useId } from 'react'
 import { addressOf } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { ButtonLink } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -9,7 +10,7 @@ import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { KnownPart, MayCome } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { separatorFor } from '../../ui/spreadsheet.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
@@ -166,7 +167,7 @@ function Place({ way }: { way: MeasuredQuestion['ways'][number] }) {
   const texts = useTexts()
   const { t } = texts
   if (way === null) return <span className="text-secondary">{t('bases.measured.notYet')}</span>
-  if (way.why !== null) return <span className="text-secondary">{t(WHY_NOT[way.why])}</span>
+  if (way.why !== null) return <span className="text-secondary">{inWords(t, WHY_NOT, way.why)}</span>
   return (
     <>
       <span className={way.place === null ? 'font-medium text-destructive' : ''}>{way.place === null ? t('bases.measured.notFound') : t('bases.measured.place', { place: way.place })}</span> <span className="whitespace-nowrap text-secondary">{msText(texts, way.ms)}</span>
@@ -181,8 +182,10 @@ function Others({ area, base, number }: { area: string; base: OneBase; number: n
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { data } = useAnswer('knowledge_bases.measurements', { params: { area, base: base.id }, query: { limit: KEPT } })
-  if (!data || data.measurements.length < 2) return null
+  const known = useAnswer('knowledge_bases.measurements', { params: { area, base: base.id }, query: { limit: KEPT } })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (data.measurements.length < 2) return null
   return (
     <section aria-labelledby={id} className="mt-8">
       <h3 id={id} className="mb-2 text-label-lg font-semibold">

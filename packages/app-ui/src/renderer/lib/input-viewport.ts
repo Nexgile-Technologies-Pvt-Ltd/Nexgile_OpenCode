@@ -57,6 +57,10 @@ export function standsInScroller(bounds: HTMLElement): boolean {
   return false
 }
 
+/** What a message box is told at least where the chat around it scrolls: two thirds of it (getComposerMaxHeight) hold a line of text, a hint of
+ * two lines and the row of buttons. */
+const LEAST_IN_A_SCROLLER = 255
+
 /** Read stable panel and outer-zone geometry. Insets on #root are safe areas;
  * child chat panels are already inside those insets, so do not subtract twice. */
 export function measureInputAvailableHeight(element: HTMLElement): number {
@@ -77,7 +81,10 @@ export function measureInputAvailableHeight(element: HTMLElement): number {
     ? Math.max(0, zoneRect.height - inputRect.height) / viewport.cssZoom
     : 0
   // Keep a small transcript gap in addition to the actual badges/zone padding.
-  return getInputAvailableHeight(viewport, parentBounds, outsideInput + 16)
+  const available = getInputAvailableHeight(viewport, parentBounds, outsideInput + 16)
+  // A chat that scrolls as a whole in a low window shows its message box by scrolling: with the little room left beside its notices, the box
+  // cut the words in it through the middle, and no scrolling brought them back
+  return style && /auto|scroll/.test(style.overflowY) ? Math.max(available, LEAST_IN_A_SCROLLER) : available
 }
 
 type ViewportEventHost = Pick<Window, 'addEventListener' | 'removeEventListener'> & {

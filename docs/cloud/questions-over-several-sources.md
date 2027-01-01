@@ -16,8 +16,12 @@ person may see is not in the question.
 3. **All sources are looked at before the first one is asked.** When one of them says no, such as that the day of this person is used up there, none is asked.
 4. **Each part is asked the one way to a database** (`data-connections/ask.ts`), as a question of this person: their right, hidden columns, whose rows they see, the limits, the record
    and the audit log are those of a question that they typed. There is no second way.
-5. **The parts are put together in a closed process**, which keeps nothing.
-6. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
+5. **Where two lists have no number in common, an approved [match](../agents/matching.md) of the map says which records are the same.** Both lists are read in the name of this person, with
+   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed. Where there can be
+   no pairs, such as for lists that are too long, the answer comes without them and says why. When there are none only at this moment, because a source broke or the machine has no room, there
+   is no answer: it would be another number than a minute before.
+6. **The parts are put together in a closed process**, which keeps nothing.
+7. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
    in the meantime, there is no answer, and the sentence says so.
 
 ## Numbers that are made of several sources
@@ -37,6 +41,18 @@ things behind it. When one of these entries is changed while the question runs, 
 
 One part without an answer, and there is no number. The sentence names the source and its reason: "ERP" gave no answer, so there is none to the whole question. What the other sources gave
 is gone. There is never a part of a sum, and never a 0 in place of a reason.
+
+A refusal says what has an answer in its place, and a program finds it, not a model:
+
+- **A source is away, its day is used up or it would be too large**: what each of the other sources holds of the question. "ERP does not answer now. Without it you can ask about Complaint
+  (Support) and Account (CRM)."
+- **Too many rows have no partner**: how many, and that the same about the one thing alone has a number. "40 of 100 rows of Complaint in Support (40 %) have no Customer in ERP. That is too many for a
+  number: it would look right and be wrong. What can be answered is the same about Complaint (Support) alone."
+- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them, also
+  no number that needs rows of it beside those of another source.
+
+Only somebody who may still ask all of these sources hears their names. In a channel of Slack or Teams the reason stands without the name of a source, because others read it too. A program gets the
+same in words in the message of the refusal, and the pages get it as fields (`instead` and `closest`).
 
 ## In a chat
 
@@ -61,7 +77,7 @@ An agent of Cowork has three more tools while the person it works for may ask so
   number is an approved one.
 - In the mode **Data** the agent looks into the map first, and counts the second way with the map too where it knows one.
 
-A card over several sources cannot be kept as a page and asked again yet (USE-3).
+A card over several sources can be [kept as a page](data-questions.md#a-page-over-the-company-map), asked again by itself, and sent every Monday.
 
 A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
 before the switch was turned on gets the tools with its next message.
@@ -71,6 +87,35 @@ before the switch was turned on gets the tools with its next message.
 [Ask](company-map-ask.md#with-the-company-map-over-several-sources) needs no workspace: the page, Home, the chat without a workspace, chat programs, and the questions of the page
 [Quality](company-map-quality.md). Its model writes the question with the names of the map, twice where it knows a second way, and everything on this page holds for both. What was counted so is
 counted again the same way, without a model, as long as the map says the same and nobody changed a note.
+
+## What stands with each answer
+
+A program counts all of this, and no model has a say in it. It is the same on a card in a chat, in Ask, in Slack and Teams, in an email, in the terminal and in the answer of a tool.
+
+- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. A source that was asked several times at the same time is named once, with
+  a line for each part. Of a copy, how far it is behind.
+- **What found no partner**: "3 of 1,204 rows of Complaint in Support (0.2 %) have no Customer in ERP, so they are not in this answer." Up to 2 % it stands below the answer, above that
+  beside the number. Above 20 % there is no number. Each link of the map can have [other borders](../agents/package-format.md).
+- **Who was chosen and has no partner.** "Claims of customers with a service contract": most customers with a contract never had a claim, so that Support does not know them says nothing. A claim is
+  missing only when its customer has no partner in either of the two lists. So when more than the first border of those that were chosen have none, the claims are counted from their own side too:
+  of 366 customers with a contract whom Support does not know, and 12 clients whom the CRM does not know, at most 12 can be missing, and these 12 decide whether there is a number. The card names
+  both. That second count is asked only then.
+- **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
+- **Inside one source nobody counts it.** An order whose customer is missing in the same database is left out in silence, as in every question to one database. To count them, a source would be asked
+  once more for each of its own links, and a database that looks after its links has none.
+- **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
+  the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
+- **A share that looks into a second source for each row.** "Returns that were paid back on time" has every return of the warehouse, and the money of the north alone: nearly all the others look
+  as if nobody had paid. So beside the number stands which table was seen whole and which one only in part, and that the number can be wrong.
+- **What only looks as if it were not there.** "Customers without an open order", or the day of an order that is empty at a return: where somebody sees only some of the orders, there can be one that
+  they may not see, and the card says so. It tells nobody whether there is one.
+- **Whether it was counted in two ways, and in which other system.** "Counted in two ways, also in CRM": the customers with an invoice were counted in the ERP and once more in the CRM, and both say
+  the same. The model is told to begin in another source that holds the same, where there is one, and a program compares the two. When they differ there is no number. A number that people approved is
+  used as it is, and is not counted again.
+- **A line without a name.** Customers without a region have a line of their own, called "(empty)" in the table, in the drawing, in a chat program and in the terminal.
+- **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
+  the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
+  (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.
 
 ## How it was worked out
 
@@ -105,7 +150,8 @@ Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questi
 | Parts of a question | 20, and 60 in all for numbers that are made of several sources |
 | Words that are looked up in the map at once | 2,000 letters |
 | Tables that are read at once | 10 |
-| Questions to one source for one part | 60. A source gives so many rows at once as its connection says, and a part that needs more comes in portions |
+| Questions to one source for one part | 60 |
+| Lines of one part | 60 times the rows that its connection gives in one answer, so 60,000 at first. They come up to 10,000 at a time: nobody sees them, and a source that adds up reads its whole table for each portion, which counts for the day of the person |
 | Keys in one question to a source | 2,000, or fewer when they are long |
 | At the same time | Those of each connection: three questions of one person. A part waits up to a minute for its turn |
 | Everything else | [Those of putting together](../agents/questions-across.md#limits-of-one-question), and those of each connection: bytes of a question, bytes of a day, seconds, rows |

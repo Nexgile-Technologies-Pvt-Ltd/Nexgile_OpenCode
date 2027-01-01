@@ -28108,7 +28108,7 @@ starts:
           - request:
               method: GET
               path: /me/messages/AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC%3D
-              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body"}
+              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,internetMessageHeaders"}
             answer:
               "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
               "@odata.etag": W/"CQAAABYAAAD3KBNrZWBLGNDazuYbHmuif3k1HoV"
@@ -28122,6 +28122,7 @@ starts:
               isRead: false
               isDraft: false
               body: {contentType: text, content: "Two more of Größe 4, please."}
+              internetMessageHeaders: [{name: From, value: otto@northwind.test}, {name: Subject, value: "Order 4712"}]
               from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
               toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
               ccRecipients: []
@@ -28187,6 +28188,7 @@ starts:
         hasFiles: true
         text: Two more of Größe 4, please.
         files: [order.pdf]
+        isAutomatic: false
     - input: {mailbox: invoices@fabrikam.test, folder: Archive}
       ask:
         request:
@@ -28217,7 +28219,7 @@ starts:
           - request:
               method: GET
               path: /users/invoices%40fabrikam.test/messages/AAkALg2Pe47U7-EDgstb0-UiHWWWQdJ8KtxmNQ9kq2Cj9gGfxj85Zq3E1lX3ABd5wEiCZL%3D
-              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body"}
+              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body,internetMessageHeaders"}
             answer:
               "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/messages/$entity
               "@odata.etag": W/"CQAAABYAAADW0iCU7Ts-gK3yk1S3PGkRMSmtTqi"
@@ -28231,6 +28233,7 @@ starts:
               isRead: false
               isDraft: false
               body: {contentType: html, content: <p>Here is <b>our</b> invoice.</p>}
+              internetMessageHeaders: [{name: From, value: billing@northwind.test}, {name: Auto-Submitted, value: auto-generated}]
               from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
               toRecipients: [{emailAddress: {name: Invoices, address: invoices@fabrikam.test}}]
               ccRecipients: []
@@ -28282,6 +28285,7 @@ starts:
         hasFiles: false
         text: Here is our invoice.
         files: []
+        isAutomatic: true
   message-came:
     - input: {channel: c6e7989c-2d6f-4d2e-a985-3bd60cf5c6dc/19:13664a5ec421ad998934cd49d17c0529@thread.tacv2}
       ask:

@@ -3,6 +3,7 @@
  *
  * Whoever may change the documents of a base sees its sources, reads them now and pauses them. Its owner and the administrators say which ones there are.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { cronProblem } from '@nexgile/agent-spec/schema'
 import { isSelector } from '@nexgile/file-readers/web-page'
@@ -491,7 +492,7 @@ export class KnowledgeSources {
     }
     const selector = (text: string | null): string | null => {
       const said = text?.trim() ?? ''
-      if (said !== '' && (said.length > LONGEST_SELECTOR || !isSelector(said))) throw wrong(`"${said.slice(0, 100)}" names no element. Write it as a style sheet does, such as main article or .cookie, and with a comma between several of them.`)
+      if (said !== '' && (said.length > LONGEST_SELECTOR || !isSelector(said))) throw wrong(`"${startOf(said, 100)}" names no element. Write it as a style sheet does, such as main article or .cookie, and with a comma between several of them.`)
       return said === '' ? null : said
     }
     return { start: all, take: taken, leave: left, depth, most, files, connection, read, waitsFor: selector(waitsFor), leavesOut: selector(leavesOut), places: await this.placesOf(areaId, places, before) }

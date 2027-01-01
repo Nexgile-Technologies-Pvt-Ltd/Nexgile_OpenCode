@@ -39,7 +39,8 @@ export const Again = ({ onClick }: { onClick: () => void }) => {
   return <div className="mt-2"><Button type="button" size="sm" variant="secondary" onClick={onClick}>{t('chat.toCloud.tryAgain')}</Button></div>
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+/** `again`: this computer is signed in, and what it wants to do now needs a new sign-in that asks for it too (USE-2). */
+export function SignIn({ onSignedIn, again = false }: { onSignedIn: () => void; again?: boolean }) {
   const { t } = useTranslation()
   const [isBusy, setBusy] = React.useState(false)
   const [message, setMessage] = React.useState<string | null>(null)
@@ -47,7 +48,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true)
     setMessage(null)
     try {
-      const result = await window.electronAPI.signInToCloudAccount()
+      const result = await window.electronAPI.signInToCloudAccount(...(again ? [{ again }] : []))
       if (result.state === 'signed_in') onSignedIn()
       else setMessage('message' in result && result.message ? result.message : t('chat.toCloud.signInEnded'))
     } catch (error) {

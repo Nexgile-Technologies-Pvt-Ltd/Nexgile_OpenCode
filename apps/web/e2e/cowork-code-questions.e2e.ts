@@ -48,6 +48,9 @@ async function ask(page: Page, text: string): Promise<void> {
   await input(page).press('Enter')
 }
 
+/** A question about code is sent alone: not with what the company map adds to it. */
+test.use({ partsOff: ['cloud.company_map'] })
+
 test.beforeEach(async ({ org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag(FLAG, '--allow-org', org.slug)
@@ -113,7 +116,11 @@ test('an answer has lines to click on, says what it rests on, and is copied with
 const picker = (page: Page) => look(page).getByRole('dialog', { name: words('choose') })
 const choice = (page: Page, name: string) => picker(page).locator(`[data-look-choice="${name}"] input`)
 const alert = (page: Page) => chat(page).getByRole('alert')
-const newChat = (page: Page) => page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+/** The chat that was there stays until the new one stands in its place: what a test types before that goes into the old one. */
+const newChat = async (page: Page) => {
+  await page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+  await expect(answers(page)).toHaveCount(0)
+}
 
 test('a person chooses where it looks and how deep, for this chat and from now on', async ({ page, org }) => {
   const server = await madeUpCode(page)

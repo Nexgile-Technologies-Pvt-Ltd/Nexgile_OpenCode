@@ -12,6 +12,7 @@ import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_WRAP, SPECS_SECTION } from '../components/specs-styles'
 import { openPointPath } from '../paths'
@@ -138,7 +139,7 @@ export interface AlikeSectionProps {
 export function AlikeSection({ at, alike, busy, onSame }: AlikeSectionProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('points-alike')
   if (alike.length === 0) return null
   const shown = all ? alike : alike.slice(0, SHOWN)
   return (

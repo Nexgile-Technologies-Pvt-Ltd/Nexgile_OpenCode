@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { MAIL_PLACES, type MailDesign, NEEDED_PLACES, readColour, wordsOn, writeColour } from '@nexgile/agent-spec/mail-designs'
 import { StudioMailDesignConflict, type StudioMailDesignRefusal } from '@nexgile/platform-client'
 import { formatList } from '../../format'
-import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
+import { codeOf, detailsOf, reasonOf, serviceWords } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 
 const REFUSED: Readonly<Record<StudioMailDesignRefusal, string>> = {
@@ -22,6 +22,8 @@ export function designProblem(t: TFunction, error: unknown): StudioProblem | { t
   if (reasonOf(error) === 'no_address') return { text: t('studio.mailDesigns.refused.noAddress') }
   if (code === 'validation_failed') return { text: t('studio.mailDesigns.refused.wrong') }
   if (code === 'payload_too_large') return { text: t('studio.mailDesigns.refused.tooLarge') }
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable') return { text: t('studio.mailDesigns.refused.notSent') }
   return studioProblem(error)
 }

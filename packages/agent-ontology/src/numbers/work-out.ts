@@ -5,8 +5,9 @@
  * A group that one of them does not have stays: no claims are 0 claims, and an average of nothing is no number. Divided by zero there is no number either,
  * and the line says why.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
-import { WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
+import { backFrom, daysOfPart, linesBack, MOST_LINES_BACK, WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
 import { callsFor, NoNumber, ofOwnRows, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
@@ -37,7 +38,7 @@ const keyOf = (keys: readonly (string | null)[]): string => JSON.stringify(keys)
 const read = (text: string | null | undefined): Exact | null => {
   if (text === null || text === undefined) return null
   const exact = exactOf(text)
-  if (exact === null) throw new NoNumber(`A source has answered "${text.slice(0, 40)}" where a number should be.`, 'not_possible', true)
+  if (exact === null) throw new NoNumber(`A source has answered "${startOf(text, 40)}" where a number should be.`, 'not_possible', true)
   return exact
 }
 /** What a function gives over no rows. */
@@ -59,7 +60,7 @@ export async function workOut(numbers: readonly AcrossNumber[], wanted: readonly
   }
   const changed: Worked['changed'] = []
   // all sources at the same time. One that refuses ends the others for whoever waits, and its sentence is the answer
-  const parts = await Promise.all(numbers.map((number, index) => Promise.all(number.parts.map((part) => valuesOf(number, part, wanted[index]!, { part: once, rates: (question) => ask.rates(question) }, titleOf, changed)))))
+  const parts = await Promise.all(numbers.map((number, index) => Promise.all(number.parts.map((part) => valuesOf(number, part, wanted[index]!, { part: once, rates: (question) => ask.rates(question), today: ask.today }, titleOf, changed)))))
 
   const lines = new Map<string, WorkedLine>()
   const hasKeys = wanted.some(({ splits, day }) => splits.length > 0 || day !== null)
@@ -78,7 +79,7 @@ export async function workOut(numbers: readonly AcrossNumber[], wanted: readonly
       line.values.push(formulaOf(number, sums))
     }
   }
-  const begins = await beginnings(numbers, wanted, [...lines.values()], (at) => ask.firstDay(at))
+  const begins = await beginnings(numbers, wanted, [...lines.values()], (at) => ask.firstDay(at), ask.today)
   return { lines: [...lines.values()], changed, begins }
 }
 
@@ -91,7 +92,7 @@ const daysFrom = (from: string, to: string): number => parseDay(to)! - parseDay(
  * of several of them, where numbers of several stand beside each other, and where a single sum has found nothing. What lies before it gets no number, and of what lies around it the answer says
  * since when it counts.
  */
-async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly WantedOf[], lines: readonly WorkedLine[], firstDay: Ask['firstDay']): Promise<Worked['begins']> {
+async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly WantedOf[], lines: readonly WorkedLine[], firstDay: Ask['firstDay'], today: string): Promise<Worked['begins']> {
   const known = new Map<string, Promise<string | null>>()
   const firstOf = (at: FieldAt): Promise<string | null> => {
     const key = `${at.object}\n${at.field}`
@@ -106,19 +107,20 @@ async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly Wan
   await Promise.all(numbers.map(async (number, index) => {
     const { day: split, days, splits } = wanted[index]!
     const all = withDay[index]!
-    const isNothing = days !== null && lines.every(({ sums }) => [...sums[index]!.values()].every((value) => value === null || value.over === 0n))
+    const isNothing = (days !== null || all.some(({ looksBack }) => looksBack !== undefined)) && lines.every(({ sums }) => [...sums[index]!.values()].every((value) => value === null || value.over === 0n))
     if (all.length === 0 || !(isSeveral || isNothing)) return
     const firsts = await Promise.all(all.map(async (part) => ({ part, first: await firstOf(part.day!) })))
-    const rows = firsts.flatMap(({ part, first }) => (first === null ? [] : [{ number: part.number, first }]))
+    const rows = firsts.flatMap(({ part, first }) => (first === null ? [] : [{ number: part.number, first, spans: linesBack(part, wanted[index]!, today)?.map(({ to }) => backFrom(part.looksBack!, to)) ?? daysOfPart(part, days, today) }]))
     // without a time every source is asked for all that it has, and the one that begins first says since when that is
-    const earliest = days?.map(({ from }) => from).sort()[0] ?? earliestOfAll ?? rows.map(({ first }) => first).sort()[0]
+    const whenever = earliestOfAll ?? rows.map(({ first }) => first).sort()[0]
     for (const line of lines) {
       const word = split === null ? null : line.keys[splits.length]
       if (split !== null && (word === null || word === undefined)) continue
-      const last = [split === null ? null : lastOf(word!, split), days?.map(({ to }) => to).sort().at(-1) ?? null].filter((day) => day !== null).sort()[0]
-      if (last !== undefined && rows.some(({ first }) => last < first)) line.values[index] = { value: null, why: 'not_begun' }
+      const end = split === null ? null : lastOf(word!, split)
+      const isBefore = ({ first, spans }: (typeof rows)[number]): boolean => [end, spans?.map(({ to }) => to).sort().at(-1) ?? null].some((last) => last !== null && last < first)
+      if (rows.some(isBefore)) line.values[index] = { value: null, why: 'not_begun' }
     }
-    for (const { number: id, first } of rows) if (daysFrom(earliest!, first) > A_WEEK && (begins.get(id) ?? '') < first) begins.set(id, first)
+    for (const { number: id, first, spans } of rows) if (daysFrom(spans?.map(({ from }) => from).sort()[0] ?? whenever!, first) > A_WEEK && (begins.get(id) ?? '') < first) begins.set(id, first)
   }))
   return [...begins].map(([number, first]) => ({ number, first }))
 }
@@ -136,9 +138,17 @@ function lastOf(word: string, split: DaySplit): string {
   }
 }
 
-/** The values of the functions of one sum, for each group. */
-async function valuesOf(number: AcrossNumber, part: NumberPart, wanted: WantedOf, ask: Pick<Ask, 'part' | 'rates'>, titleOf: (id: string) => string, changed: Worked['changed']): Promise<Array<{ keys: readonly (string | null)[]; values: Sums }>> {
-  const question = questionFor(number, part, wanted)
+type GroupValues = Array<{ keys: readonly (string | null)[]; values: Sums }>
+/** The values of the functions of one sum, for each group. One that looks back is asked for each month by itself. */
+async function valuesOf(number: AcrossNumber, part: NumberPart, wanted: WantedOf, ask: Pick<Ask, 'part' | 'rates' | 'today'>, titleOf: (id: string) => string, changed: Worked['changed']): Promise<GroupValues> {
+  const lines = linesBack(part, wanted, ask.today)
+  if (lines === null) return valuesIn(number, part, wanted, ask, titleOf, changed)
+  if (wanted.days === null || lines.length > MOST_LINES_BACK) throw new NoNumber(`"${titleOf(part.number)}" looks back ${part.looksBack!} from the last day of each ${wanted.day!}, and one answer has ${MOST_LINES_BACK} of them at most. Ask for a shorter time.`, 'too_much')
+  const all = await Promise.all(lines.map(async ({ word, to }) => (await valuesIn(number, part, { ...wanted, day: null, days: [{ from: to, to }] }, ask, titleOf, changed)).map(({ keys, values }) => ({ keys: [...keys, word], values }))))
+  return all.flat()
+}
+async function valuesIn(number: AcrossNumber, part: NumberPart, wanted: WantedOf, ask: Pick<Ask, 'part' | 'rates' | 'today'>, titleOf: (id: string) => string, changed: Worked['changed']): Promise<GroupValues> {
+  const question = questionFor(number, part, wanted, ask.today)
   const { calls, of } = callsFor(part)
   const groups = new Map<string, { keys: readonly (string | null)[]; values: (Exact | null)[] }>()
   const groupOf = (keys: readonly (string | null)[]) => {

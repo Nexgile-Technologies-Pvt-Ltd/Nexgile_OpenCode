@@ -320,7 +320,7 @@ async function main(): Promise<number> {
     if (image) {
       // The image's tools
       const nodeVersion = docker(['run', '--rm', '--entrypoint', 'node', opts.image, '--version']).out.trim()
-      check(nodeVersion.startsWith('v22.'), 'A1: the image has Node.js 22', nodeVersion)
+      check(nodeVersion.startsWith('v24.'), 'A1: the image has Node.js 24', nodeVersion)
       const tools = docker(['run', '--rm', '--entrypoint', 'sh', opts.image, '-c',
         'command -v pyright-langserver; node /app/node_modules/pyright/index.js --version; node /app/node_modules/typescript-language-server/lib/cli.mjs --version; node -p "require(\'/app/node_modules/typescript/package.json\').version"']).out.trim().split('\n')
       check(tools[0] === '/usr/local/bin/pyright-langserver' && /^pyright \d/.test(tools[1] ?? ''), 'the image has pyright-langserver on PATH', `${tools[0]}, ${tools[1]}`)

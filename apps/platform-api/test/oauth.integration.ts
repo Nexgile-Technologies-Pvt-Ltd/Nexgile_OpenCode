@@ -5,7 +5,7 @@
  * address, the 1,000 per day of everyone, CORS `*`, no cookie read, the `oauth.client_registered` audit row), the
  * discovery documents, client ID metadata documents served from memory (`setClientDocumentFetcherForTests`), and the
  * daily `oauth.cleanup`, and the person's grants in their personal export (OPS-07). M2: authorize (the error page
- * against a redirect to the client), the consent API (claim, 404s, Allow read only, 422, a covered first-party
+ * against a redirect to the client), the consent API (claim, 404s, Allow read only, 422, a first-party
  * request), the token endpoint (code exchange, a code used twice, refresh rotation and reuse, scope narrowing,
  * resources), revocation, `verifyAccessToken` (expiry with the fake clock, a disabled person, a revoked grant), the
  * `oauth` principal on routes, and the SDK's and the desktop's clients signing in end to end. M3: the Security BCP
@@ -607,7 +607,6 @@ describe('the consent API (M2)', () => {
       loopbackOnly: true,
       scopes: [{ scope: 'specs:read', granted: false }],
       resources: ['/mcp'],
-      covered: false,
     })
     expect((await w.call(b, 'GET', `/api/v1/oauth/requests/${id}`)).status).toBe(404)
     expect((await w.call(b, 'POST', `/api/v1/oauth/requests/${id}/decision`, { allow: true })).status).toBe(404)
@@ -655,8 +654,8 @@ describe('the consent API (M2)', () => {
     ])
   })
 
-  test("a first-party request its grant already covers is marked covered; a registered client's never is", async () => {
-    const person = await w.signIn(uniqueEmail('consent-covered'))
+  test('our own program is asked about like any other, also for what the person allowed it before, and the page says that the answer stays on this computer', async () => {
+    const person = await w.signIn(uniqueEmail('consent-again'))
     await issueTestGrant({ db: w.t.db, userId: person.userId, scopes: ['specs:read'], resources: ['/mcp', '/api'] })
     const { challenge } = pkcePair()
     const open = async (clientId: string, redirectUri: string, scope: string, resource?: string) => {
@@ -664,11 +663,15 @@ describe('the consent API (M2)', () => {
       const id = new URL(res.headers.get('location')!, BASE).searchParams.get('request')!
       return (await w.call(person, 'GET', `/api/v1/oauth/requests/${id}`)).body
     }
-    expect(await open(FIRST_PARTY_CLIENT_ID, 'http://localhost:6477/callback', 'specs:read', `${BASE}/api`)).toMatchObject({ covered: true, loopbackOnly: false, client: { verified: true, kind: 'first_party' } })
-    expect((await open(FIRST_PARTY_CLIENT_ID, 'http://127.0.0.1:8914/oauth/callback', 'specs:read specs:write')).covered).toBe(false)
-    const registered = await aClient('Covered probe')
+    // Its id is no secret, and any program on the computer can listen at a port: nothing in the answer may let the page go on by itself
+    const granted = [{ scope: 'specs:read', granted: true }]
+    const again = await open(FIRST_PARTY_CLIENT_ID, 'http://localhost:6477/callback', 'specs:read', `${BASE}/api`)
+    expect(again).toMatchObject({ loopbackOnly: true, redirectHost: 'localhost', scopes: granted, client: { verified: true, kind: 'first_party' } })
+    const registered = await aClient('Asked again')
     await issueTestGrant({ db: w.t.db, userId: person.userId, clientId: registered, scopes: ['specs:read'], resources: ['/mcp'] })
-    expect((await open(registered, CB, 'specs:read')).covered).toBe(false)
+    const other = await open(registered, CB, 'specs:read')
+    expect(other).toMatchObject({ scopes: granted, client: { verified: false } })
+    expect(Object.keys(again).sort()).toEqual(Object.keys(other).sort())
   })
 })
 
@@ -746,6 +749,43 @@ describe('the token endpoint (M2)', () => {
       ['oauth.grant_revoked', 'system', null],
       ['oauth.refresh_reuse', 'system', null],
     ])
+  })
+
+  test('what a newer release allowed stays with the program: this one gives nothing for it, and neither a refresh nor a new consent takes it away', async () => {
+    const person = await w.signIn(uniqueEmail('token-newer'))
+    const clientId = await aClient('Of tomorrow')
+    const one = await issueTestGrant({ db: w.t.db, userId: person.userId, clientId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const give = async (scopes: string) => {
+      await w.t.admin`update oauth_tokens set scopes = ${scopes}::text[] where grant_id = ${one.grantId}`
+      await w.t.admin`update oauth_grants set scopes = ${scopes}::text[] where id = ${one.grantId}`
+    }
+    const listed = async () => (await w.call(person, 'GET', '/api/v1/me/oauth-grants')).body.grants.map((grant: { scopes: string[] }) => grant.scopes)
+    const inNewest = async () => ((await w.t.admin`select distinct scopes from oauth_tokens where grant_id = ${one.grantId} and created_at = (select max(created_at) from oauth_tokens where grant_id = ${one.grantId})`) as Array<{ scopes: string[] }>).map(({ scopes }) => scopes)
+    await give('{specs:read,of_tomorrow:read}')
+    w.clock.now += 1_000
+    const next = await refresh({ refreshToken: one.refreshToken, clientId })
+    expect([next.status, next.body.scope]).toEqual([200, 'specs:read'])
+    expect(await inNewest()).toEqual([['specs:read', 'of_tomorrow:read']])
+    // whoever asks for fewer gets those alone
+    w.clock.now += 1_000
+    expect((await refresh({ refreshToken: next.body.refresh_token, clientId, scope: 'specs:read' })).body.scope).toBe('specs:read')
+    expect(await inNewest()).toEqual([['specs:read']])
+
+    // a code that was given for it there and is exchanged here
+    w.clock.now += 1_000
+    const code = await codeFor({ clientId, person, scope: 'specs:read' })
+    await w.t.admin`update oauth_codes set scopes = '{specs:read,of_tomorrow:read}'::text[] where grant_id = ${one.grantId}`
+    const given = await exchange({ code: code.code, verifier: code.verifier, clientId })
+    expect([given.status, given.body.scope]).toEqual([200, 'specs:read'])
+    expect(await inNewest()).toEqual([['specs:read', 'of_tomorrow:read']])
+
+    // one that has nothing else can still be seen and disconnected
+    await give('{of_tomorrow:read}')
+    expect(await listed()).toEqual([[]])
+    await codeFor({ clientId, person, scope: 'specs:read' })
+    expect(await listed()).toEqual([['specs:read']])
+    expect(((await w.t.admin`select scopes from oauth_grants where id = ${one.grantId}`) as Array<{ scopes: string[] }>).map(({ scopes }) => scopes)).toEqual([['specs:read', 'of_tomorrow:read']])
+    expect((await w.call(person, 'DELETE', `/api/v1/me/oauth-grants/${one.grantId}`)).status).toBe(204)
   })
 
   test('a refresh may narrow its scopes, never widen them; it switches resources only within the grant and the client', async () => {

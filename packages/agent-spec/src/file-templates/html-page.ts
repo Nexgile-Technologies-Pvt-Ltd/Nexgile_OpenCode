@@ -2,6 +2,7 @@
  * A page of HTML as one file (BLD-5): with its look, its title and its language in it, readable on paper and on a telephone, and right for whoever has it read
  * out. A text and a list become one here. Whatever stands in them, only words come out: nothing of it is HTML.
  */
+import { startOf } from '../cut/index.ts'
 import type { Json } from '../schema/values.ts'
 import { cleanHtml, type CleanOptions, escapedText, escapedValue, schemeOf, type TakenOut } from '../html/index.ts'
 import { type HtmlRules, isMissing, NotWritten, textOfValue, type Writing } from './data.ts'
@@ -79,7 +80,7 @@ export class Pictures {
     // an address, which is looked at like that of every other picture
     if (schemeOf(id) !== null || id.startsWith('//')) return id
     if (this.there === undefined) this.needs.add(id)
-    else if (!Object.hasOwn(this.there, id)) throw new NotWritten(`There is no picture “${id.length > 60 ? `${id.slice(0, 60)}…` : id}” in this case that can stand in a page${said === '' ? '' : `, for ${said}`}.`)
+    else if (!Object.hasOwn(this.there, id)) throw new NotWritten(`There is no picture “${id.length > 60 ? `${startOf(id, 60)}…` : id}” in this case that can stand in a page${said === '' ? '' : `, for ${said}`}.`)
     return `${OWN}${id}`
   }
   get(address: string): string | null {

@@ -4,6 +4,7 @@
  *
  * What the cases of a rule leave open is found by trying them out: the rule decides at each limit, just below and just above it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json } from '@nexgile/agent-spec/schema'
 import { checkRule, evaluateRule, type CheckedRule } from '@nexgile/agent-spec/tables'
 import type { OpenPoint, Risk } from '../entry/open.ts'
@@ -101,12 +102,12 @@ export function gapsOfCases(reading: Reading, form: RuleForm): OpenPoint[] {
 /** The reading with what nobody said and everybody means, and with what the draft assumes for it. */
 export function completed(read: Reading, role: string | null): { reading: Reading; points: OpenPoint[] } {
   // What is computed has no `decided_by`, and the person who does it would be lost: "warehouse manager: largest deduction"
-  const reading = role === null || read.gives.kind === 'role' || signsOf(read.gives.title).includes(signsOf(role)) ? read : { ...read, gives: { ...read.gives, title: `${role}: ${read.gives.title}`.slice(0, 120) } }
+  const reading = role === null || read.gives.kind === 'role' || signsOf(read.gives.title).includes(signsOf(role)) ? read : { ...read, gives: { ...read.gives, title: startOf(`${role}: ${read.gives.title}`, 120) } }
   const { cases, gives, otherwise } = reading
   if (otherwise !== null) return { reading, points: [] }
   const [only] = cases
   // "Above 500 the team lead approves" says when the team lead is needed, and not who approves below it
-  if (cases.length === 1 && gives.kind === 'role') return { reading: { ...reading, gives: { name: 'needed', title: `${String(only!.gives)}: ${gives.title}`.slice(0, 120), kind: 'yes_no', unit: null }, cases: [{ ...only!, gives: true }], otherwise: false }, points: [] }
+  if (cases.length === 1 && gives.kind === 'role') return { reading: { ...reading, gives: { name: 'needed', title: startOf(`${String(only!.gives)}: ${gives.title}`, 120), kind: 'yes_no', unit: null }, cases: [{ ...only!, gives: true }], otherwise: false }, points: [] }
   if (gives.kind !== 'yes_no' || cases.some((one) => one.gives !== only!.gives)) return { reading, points: [] }
   const other = only!.gives !== true
   const guess: OpenPoint = { kind: 'guess', code: 'otherwise', field: cases.length === 1 ? 'expressions' : 'table', risk: 'low', text: `The text says when “${gives.title}” is ${say(only!.gives)}. The draft takes ${say(other)} for all other cases.`, value: other, reason: 'It is the opposite, and the text names no other case.' }

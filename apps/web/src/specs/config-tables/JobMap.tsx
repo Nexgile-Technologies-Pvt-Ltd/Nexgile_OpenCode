@@ -126,7 +126,7 @@ export function JobMap({ org, project, client, table, plan, codeOn, onWritten, o
           )}
         </div>
       )}
-      <div role="status" className="empty:hidden" data-config-map-said={said?.words.key}>
+      <div role="status" data-press-result="" className="empty:hidden" data-config-map-said={said?.words.key}>
         {said && (
           <Notice tone="info">
             {t(said.words.key, said.words.values)}

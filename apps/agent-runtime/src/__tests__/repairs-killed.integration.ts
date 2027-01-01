@@ -177,7 +177,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('agents in repositories and pro
     expect(kills).toBeGreaterThan(Math.min(RUNS, 5) - 1)
     for (const one of all) await isWhole(one, [REQUEST.title as string, 'The page says the new price'])
     // no box is left, whoever was killed in which moment
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
     await stopsAll()
     console.log(`${kills} programs killed, ${all.length} runs, ${all.reduce((sum, { at }) => sum + at.pushes.length, 0)} pushes, ${all.reduce((sum, { at }) => sum + at.pulls.length, 0)} pull requests`)
   })
@@ -230,7 +230,7 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('agents in repositories and pro
     isOver = true
     await yes
     expect(program.child.exitCode).toBeNull()
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
     await stopsAll()
   })
 })

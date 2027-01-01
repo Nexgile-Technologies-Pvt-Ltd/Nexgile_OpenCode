@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, ShieldCheck } from 'lucide-react'
 import type { ReadySet, RuleSet, RuleSetList } from '@nexgile/platform-client'
 import { lazyCode } from '@nexgile/ui/lazy-part'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
@@ -72,7 +73,7 @@ function Loaded() {
   const [said, setSaid] = useState('')
   const [round, setRound] = useState(0)
   const [search, setSearch] = useState('')
-  const [most, setMost] = useState(CARDS)
+  const [most, setMost] = useMoreLines(CARDS)
   const sentence = useRef<HTMLParagraphElement>(null)
   const isAtWords = useRef(false)
   const list = state.status === 'ready' ? state.data : null
@@ -118,7 +119,7 @@ function Loaded() {
       {isFull && <p id={`${id}-full`} className="text-label-sm text-secondary">{t('web.settings.ruleSets.full', { max: list.limit })}</p>}
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="rule-sets" />}
-      <p ref={sentence} tabIndex={-1} role="status" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
+      <p ref={sentence} tabIndex={-1} role="status" data-press-result="" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
       {list && (
         <div className="@container min-w-0">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_24rem]" data-rule-sets={list.items.length}>

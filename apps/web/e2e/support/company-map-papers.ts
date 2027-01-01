@@ -28,13 +28,19 @@ interface Turn { role: string; content?: unknown }
 const wordsOf = ({ content }: Turn): string => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part: { text?: string }) => part.text ?? '').join('\n') : '')
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 export interface Said { word: string; about?: 'word' | 'number' | 'table'; quote: string; tables?: string[] }
+/** What it says when it is asked for the numbers of the tables (DRF-2), out of what it got to read. */
+export type SaysNumbers = (talk: string) => object[]
 /** Takes each of these sentences out of the piece in which it stands, and leaves everything else to the program. Without `said`: each line of a table, `| Word | What it means |`. */
-export const readsPapers = (said?: readonly Said[], more: object = {}) => (body: unknown): FakeTurn => {
+export const readsPapers = (said?: readonly Said[], more: object = {}, numbers: SaysNumbers = () => []) => (body: unknown): FakeTurn => {
   const { messages } = body as { messages: Turn[] }
   const [instructions, talk] = [(role: string) => role === 'system' || role === 'developer', (role: string) => role === 'user'].map((is) => messages.filter(({ role }) => is(role)).map(wordsOf).join('\n')) as [string, string]
   const json = (value: unknown): FakeTurn => ({ content: JSON.stringify(value), ...more })
   if (instructions.includes('to which entry each sentence belongs')) return json({ places: [] })
   if (instructions.includes('where the papers do not fit together')) return json({ against: [] })
+  if (instructions.includes('which system is right')) return json({ leads: [] })
+  if (instructions.includes('in which of them several rows are one')) return json({ moved: [], first: [] })
+  if (instructions.includes('You write down the numbers that a company counts')) return json({ rates: null, numbers: numbers(talk) })
+  if (instructions.includes('Somebody wrote down how the numbers')) return json({ numbers: [] })
   if (!instructions.includes('You read a piece of a paper')) return { toolCalls: [{ name: 'finish', arguments: {} }], ...more }
   const blocks = talk.split(/^(?=\[\d+\])/m).flatMap((block) => { const [, number, text] = /^\[(\d+)\]([^]*)$/.exec(block) ?? []; return number === undefined ? [] : [{ number: Number(number), text: text! }] })
   const found = said

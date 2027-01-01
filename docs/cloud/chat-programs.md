@@ -106,10 +106,14 @@ The list of the channel is asked at the chat program for each question, before i
 - **A thread that somebody saves** in [the knowledge of a project](../specs/knowledge.md#threads-that-you-save-from-slack-or-microsoft-teams) is copied without the answers of the bot: a number is kept nowhere.
 - **Microsoft Teams does not say which other apps are in a team.** An app that the owner of the team let read along reads the answers of the bot too. Slack says it, and the answer stays out of such a channel.
 - **When a question can mean several things** the bot asks back with a button for each. Everybody there can press; the message says who chose what.
-- **This is wrong** below an answer asks what is right. The sentence becomes a [note](company-map-notes.md) about the table, in the name of whoever wrote it, and counts for everybody who asks that source.
+- **This is wrong** below an answer asks what is wrong, and for the right number. **Send** has the agent look why, as on [every other page](company-map-wrong-answers.md): when the company map is
+  the reason it proposes a better one, and a person decides. It looks with the rights of whoever pressed the button, and they hear in the app what came of it. In a channel everybody who may ask the
+  sources of the answer can say it, also of a question that somebody else asked. What they write stands in no message of the bot.
+  **Write it down as a note** is for whoever knows a rule of the source, such as "Orders with the state test do not count". The sentence becomes a [note](company-map-notes.md) about the table, in the
+  name of whoever wrote it, and counts for everybody who asks that source.
 - **A second question** below an answer goes on from it: "and in November?", "only Berlin".
-- **What is a question and what is a task** the bot sees by the words, without a model: how many, how much, the name of a number of the company map, of a kept answer. Work on code is a task, also
-  with a number in it. Write `data:` or `task:` before it when it takes one for the other. It never answers a question that does not name it, and none in the conversation of a thread that works.
+- **What is a question and what is a task** the bot sees by the words, without a model: how many, how much, the name of a number of the company map, of a kept answer. A thing, a table or a word of
+  the map makes a question of it together with a time or money: "what did customers with a running contract buy in 2026?". Work on code is a task, also with a number in it. Write `data:` or `task:` before it when it takes one for the other. It never answers a question that does not name it, and none in the conversation of a thread that works.
 - **Limits:** 200 questions in a channel and 100 of a person in 24 hours, beside the limits and the budget that hold on the page Ask.
 - **Many questions at once:** a chat program takes only so much at a time; Slack, for example, one message a second in a channel. When more people ask in the same moment, the answers come
   one after the other, and "I look it up" stands there until then. An answer that could not be brought for ten minutes ends with a sentence and **Try again**.
@@ -122,7 +126,8 @@ Whoever may work in the thread's workspace can answer.
 An **approval** comes with **Approve once**, **Allow for this thread** and **Deny**, when all of these are true:
 
 - the channel shows code, and the message holds everything that would be done, not a part of it;
-- it is no merge, no push by force and nothing that removes a branch: those are approved in the app, or not at all;
+- it is no merge, no push to the main branch, no push by force and nothing that removes a branch, also not through the API or a tool of a connected
+  Git server: those are approved in the app, or not at all. **Allow for this thread** does not cover them either when it was chosen here: the thread asks again;
 - whoever presses may approve in this workspace in the app.
 
 Everything else says that it is answered in the app, with the link. **The bot never offers to merge.** Writing "yes" approves nothing: only the button does.
@@ -133,8 +138,8 @@ Then the message says who pressed what. When two people press at the same moment
 | What happens | What the bot does |
 | --- | --- |
 | Two people write at once, and one of them may not work in the workspace | Passes the one on, and tells the other that it cannot |
-| Somebody changes a message | Before the thread has it, the new words count. After that the bot says once that a new message is needed |
-| Somebody deletes a message | Before the thread has it, it is gone. After that nothing changes |
+| Somebody changes a message | Before the thread has it, the new words count, also when the chat program brings the change before the message. After that the bot says once that a new message is needed |
+| Somebody deletes a message | Before the thread has it, it is gone, also when the chat program brings that before the message. After that nothing changes |
 | The bot is taken out of a channel | The thread goes on in the app, and whoever began it is told in their own chat |
 | A channel is renamed or archived | The settings stay with it. In an archived one the bot says nothing more |
 | A message arrives late, twice or in the wrong order | Each one counts once. What was written before a `stop` is not passed on after it, and the bot says so. A message that arrives more than an hour late does nothing, and the bot says so |

@@ -15,7 +15,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { KnowledgeGuide } from '../KnowledgeGuide'
-import { CARD, FIELD, LINK } from '../looks'
+import { CARD, FIELD, GUIDE_LINK, LINK } from '../looks'
 import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
 import { wikiPath } from './address'
@@ -103,7 +103,7 @@ export function WikiList({ client, isWrongAddress, onOff }: { client: WikiClient
             <div className="flex flex-col items-start gap-3 px-5 py-8" data-no-repository="">
               <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.wiki.none.title')}</h2>
               <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.wiki.none.about')}</p>
-              {org.value?.may.manage && !forThem && <ShellLink href={`/o/${encodeURIComponent(slug)}/settings/git`} className={LINK}>{t('web.wiki.none.connect')}</ShellLink>}
+              {org.value?.may.manage && !forThem && <ShellLink href={`/o/${encodeURIComponent(slug)}/settings/git`} className={GUIDE_LINK}>{t('web.wiki.none.connect')}</ShellLink>}
             </div>
           ))}
         {items && items.length > 0 && <ul role="list" aria-busy={rows.isOther || undefined} className={`flex flex-col border-t border-border ${rows.isOther ? 'opacity-60' : ''}`} data-wikis={items.length}>{items.map((entry) => <Entry key={entry.repository.id} entry={entry} href={wikiPath(slug, entry.repository.id)} />)}</ul>}

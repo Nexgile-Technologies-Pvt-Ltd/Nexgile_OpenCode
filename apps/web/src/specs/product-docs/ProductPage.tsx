@@ -249,7 +249,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   const own = productInBar(t, { mayCreate, count: state.status === 'ready' ? state.items.length : 0, onNew: () => setCreating(true) })
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')} own={{ ...own, waits: mayCreate && state.status === 'loading' }}>
       {!seesLess(project) && <GoalsLink client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} />}
       <ProductLists
         orgSlug={org.slug}

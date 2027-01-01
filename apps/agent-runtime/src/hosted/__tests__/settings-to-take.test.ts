@@ -4,7 +4,7 @@ import { parse } from 'yaml'
 import { settingsToTake } from '../settings.ts'
 
 const studio = { address: 'https://studio.example.com', code: null, keys: [{ name: 'Finance', publicKey: 'made up' }] }
-const signIn = { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'made-up-secret', groupsClaim: 'groups', scopes: ['openid'] }
+const signIn = { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'made-up-secret', groupsClaim: 'groups', scopes: ['openid'], trustAddresses: false, formerly: null }
 const take = (settings: string, more: object = {}) => settingsToTake({ settings, secrets: { ERP_KEY: 'made-up-key' }, signIn, studio, ...more })
 
 test('the text stays as it was, with what a Runtime of their own needs too, and no secret', () => {
@@ -16,6 +16,11 @@ test('the text stays as it was, with what a Runtime of their own needs too, and 
   })
   expect(secrets).toEqual(['ERP_KEY', 'SIGN_IN_SECRET'])
   expect(text).not.toMatch(/made-up-(?:secret|key)/)
+  // the services of before go along, and that somebody said they are other people: without a word the next Runtime would not start
+  const formerly = [{ issuer: 'https://before.example.com', until: '2027-04-01' }]
+  expect(parse(take('areas: {}\n', { signIn: { ...signIn, formerly } }).text).signIn.formerly).toEqual([{ ...formerly[0], people: 'address' }])
+  expect(parse(take('areas: {}\n', { signIn: { ...signIn, formerly: [] } }).text).signIn.formerly).toEqual([])
+  expect(parse(take('areas: {}\n', { signIn: { ...signIn, trustAddresses: true } }).text).signIn.trustAddresses).toBe(true)
   // a sign-in without a secret names none, and before there is a sign-in nothing is said about it
   expect(take('areas: {}\n', { signIn: { ...signIn, clientSecret: null } }).secrets).toEqual(['ERP_KEY'])
   expect(parse(take('areas: {}\n', { signIn: null }).text)).not.toHaveProperty('signIn')

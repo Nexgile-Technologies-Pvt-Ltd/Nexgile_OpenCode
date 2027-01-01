@@ -1,4 +1,5 @@
 /** All secrets of the area that have a name, with a search and three filters. The one that is open stands below the list, or alone where the window is narrow. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
@@ -13,7 +14,7 @@ import { useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart, Page } from '../../ui/Page.tsx'
+import { KnownPart, MayCome, Page } from '../../ui/Page.tsx'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { NOT_YET, useLastKnown } from '../../ui/use-last-known.ts'
 import { useHeard } from '../../ui/Voice.tsx'
@@ -39,7 +40,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
   const { address } = useConsole()
   const place = usePlace()
   const asked = askedOf(address.query())
-  const known = useAnswer('secrets.list', { params: { area: area.id }, query: { ...(asked.find && { search: asked.find.slice(0, 200) }), ...(asked.only && { only: asked.only }), ...(asked.after && { after: asked.after }), limit: PAGE } })
+  const known = useAnswer('secrets.list', { params: { area: area.id }, query: { ...(asked.find && { search: startOf(asked.find, 200) }), ...(asked.only && { only: asked.only }), ...(asked.after && { after: asked.after }), limit: PAGE } })
   // how many there are of each kind stays while the page looks for something else
   const last = useLastKnown<All>(known.data, area.id)
   const { counts, mayChange = false, leftBehind = [] } = last ?? {}
@@ -62,7 +63,8 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
 
   const hasSettings = area.features?.includes('settings') === true
   /** What waits for another administrator is in no list yet. */
-  const settings = useAnswer('settings.list', { params: { area: area.id } }, { waits: !(hasSettings && maySee({ needs: 'settings.list' }, area.roles)) })
+  const seesSettings = hasSettings && maySee({ needs: 'settings.list' }, area.roles)
+  const settings = useAnswer('settings.list', { params: { area: area.id } }, { waits: !seesSettings })
   const waiting = (settings.data?.proposals ?? []).flatMap(({ name: setting }) => (setting.startsWith('secrets.') ? [visible(setting.slice('secrets.'.length))] : []))
   const refresh = (): void => void Promise.all([known.refresh(), hasSettings && settings.refresh()])
   // who presses right after the last letter takes the words along, before the address has them
@@ -80,6 +82,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
     >
       <p className="-mt-3 mb-4 max-w-4xl text-secondary sm:-mt-6">{t('secrets.about')}</p>
       <div className="space-y-4">
+        {seesSettings && <MayCome known={settings} />}
         {waiting.length > 0 && (
           <Notice title={t('secrets.waits', { names: waiting.join(', ') })}>
             <Link to={areaPath(area.id, 'changes')} className="underline underline-offset-2">

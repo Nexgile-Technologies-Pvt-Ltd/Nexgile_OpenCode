@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { shorten, unknownField } from './unknown-field.ts'
+import { didYouMean, shorten, unknownField } from './unknown-field.ts'
 
 export type ProblemPath = (string | number)[]
 
@@ -76,6 +76,8 @@ function describeInput(value: unknown): string {
   return `a value of the kind ${typeof value}`
 }
 
+const meantOf = (input: unknown, possible: readonly unknown[]): string => (typeof input === 'string' ? didYouMean(input, possible.filter((one) => typeof one === 'string')) : '')
+
 /** The words for an issue of Zod. A schema that has its own sentence for it wins. */
 const sentence: z.core.$ZodErrorMap = (issue) => {
   const input = issue.input
@@ -98,7 +100,7 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
       return issue.keys.slice(0, MOST_PROBLEMS).map((name) => unknownFieldSentence(name, known, (input as Record<string, unknown>)[name])).join('\n')
     }
     case 'invalid_value':
-      return issue.values.length === 1 ? `Write ${quoted(issue.values)} here, not ${describeInput(input)}.` : `Write one of ${quoted(issue.values)}, not ${describeInput(input)}.`
+      return issue.values.length === 1 ? `Write ${quoted(issue.values)} here, not ${describeInput(input)}.` : `Write one of ${quoted(issue.values)}, not ${describeInput(input)}.${meantOf(input, issue.values)}`
     case 'too_big': {
       const count = Array.isArray(input) ? `There are ${input.length}.` : ''
       return issue.origin === 'array' ? `At most ${issue.maximum} are possible. ${count}`.trim() : `At most ${issue.maximum} is possible, not ${describeInput(input)}.`
@@ -108,13 +110,23 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
     case 'invalid_union': {
       // The field that says which form it is holds something else, or is not there: `type` of a field, `kind` of a step.
       const { discriminator, options } = issue as { discriminator?: string; options?: readonly unknown[] }
-      if (discriminator === undefined || !options?.length) return undefined
+      if (discriminator === undefined || !options?.length) return oneOfForms(issue.errors, input)
       const found = (input as Record<string, unknown>)[discriminator]
-      return `Write one of ${quoted(options)}${found === undefined ? '' : `, not ${describeInput(found)}`}.`
+      return `Write one of ${quoted(options)}${found === undefined ? '' : `, not ${describeInput(found)}`}.${meantOf(found, options)}`
     }
     default:
       return undefined
   }
+}
+
+/** Something that can have several forms, and has none of them: a list, or the word "all". Without words for it, nothing is said. */
+function oneOfForms(forms: readonly (readonly Issue[])[], input: unknown): string | undefined {
+  const own = forms.map((issues) => issues.find(({ path }) => path.length === 0))
+  const values = own.flatMap((issue) => (issue?.code === 'invalid_value' ? issue.values : []))
+  const kinds = own.flatMap((issue) => (issue?.code === 'invalid_type' ? [TYPE_WORDS[issue.expected] ?? issue.expected] : []))
+  const possible = [...new Set([...values.map((value) => (typeof value === 'string' ? `"${value}"` : String(value))), ...kinds])]
+  if (possible.length === 0) return undefined
+  return `Here stands ${describeInput(input)}, but it has to be ${possible.length === 1 ? possible[0] : `${possible.slice(0, -1).join(', ')} or ${possible.at(-1)}`}.`
 }
 
 function unknownFieldSentence(name: string, known: readonly string[], value: unknown): string {
@@ -165,6 +177,14 @@ function emptyList(path: ProblemPath, otherwise: string): string {
   return otherwise
 }
 
+/** Words that are shared with the settings of an area are the second half of a sentence there: `is not an amount such as "0.002"`. Here it gets its first half. */
+function wholeSentence(message: string, path: ProblemPath): string {
+  if (!/^[a-z]/.test(message)) return message
+  const name = path.findLast((part) => typeof part === 'string')
+  const begun = /^(?:is|has|names|needs|asks) /.test(message) && name !== undefined ? `"${name}" ${message}` : message[0]!.toUpperCase() + message.slice(1)
+  return /[.?!]$/.test(begun) ? begun : `${begun}.`
+}
+
 function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, into: Problem[]): void {
   for (const issue of issues) {
     if (into.length >= MOST_PROBLEMS) return
@@ -188,7 +208,7 @@ function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, i
     }
     const missing = path.length > 0 && valueAt(root, path) === undefined && (issue.code !== 'custom' || issue.params?.missing === true)
     // A union says what to write, but not that nothing is there.
-    const message = missing && issue.code === 'invalid_union' ? `The field "${String(path.at(-1))}" is missing. ${issue.message}` : issue.code === 'too_small' && issue.origin === 'array' ? emptyList(path, issue.message) : issue.message
+    const message = missing && issue.code === 'invalid_union' ? `The field "${String(path.at(-1))}" is missing. ${issue.message}` : issue.code === 'too_small' && issue.origin === 'array' ? emptyList(path, issue.message) : wholeSentence(issue.message, path)
     into.push({ path, code: missing ? 'missing' : issue.code === 'invalid_type' ? 'wrong_type' : issue.code === 'too_big' ? 'too_large' : 'wrong_value', message })
   }
 }

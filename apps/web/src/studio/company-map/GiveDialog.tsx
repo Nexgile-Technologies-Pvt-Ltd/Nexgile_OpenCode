@@ -6,9 +6,9 @@ import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_COMPANY_MAP_LIMITS as L, type StudioGiveEffect, type StudioGiven, type StudioMapGive, type StudioSharedKey } from '@nexgile/platform-client'
-import { lowerCase } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { holdsWords } from '../../shell/find-words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { Problem, Reading } from '../changes/parts'
 import { useKeptAnswer, useRead } from '../changes/use-read'
@@ -47,8 +47,7 @@ function Choose({ client, project, chosen, onChosen, onClose, onGoOn }: Pick<Giv
   const { value, error } = useKeptAnswer(read)
   // a copy that says the same as the map has nothing to give
   const all = value ? [...value.own.map((one) => ({ ...one, is: one.inMap ? 'beside' as const : 'own' as const })), ...value.copies.filter(({ changed }) => changed).map((one) => ({ ...one, is: 'changed' as const }))] : []
-  const asked = lowerCase(words.normalize('NFKC')).split(/\s+/).filter(Boolean)
-  const found = all.filter(({ title, id }) => asked.every((word) => lowerCase(`${title} ${id}`.normalize('NFKC')).includes(word)))
+  const found = all.filter(({ title, id }) => holdsWords(words, title, id))
   const [shown, more, list] = useFolded(found)
   const names = new Set(chosen.map(nameOfKey))
   return (

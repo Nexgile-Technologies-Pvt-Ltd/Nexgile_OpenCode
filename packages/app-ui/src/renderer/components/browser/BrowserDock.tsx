@@ -171,6 +171,8 @@ export function BrowserDock(props: BrowserDockProps) {
   onPageAreaRef.current = onPageArea
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[dockId] ?? EMPTY_DOCK_TABS
+  const tabsRef = React.useRef(dock.tabs)
+  tabsRef.current = dock.tabs
   const followPlaceRef = React.useRef(followPlace)
   followPlaceRef.current = followPlace
   const [boundId, setBoundId] = React.useState<string | null>(null)
@@ -218,6 +220,13 @@ export function BrowserDock(props: BrowserDockProps) {
     return () => clearTimeout(timer)
   }, [runnerSwitchedOff])
 
+  /**
+   * The web app: the last browser of the panel ended by itself (`lost`), or the chat's could not be opened. Nobody closed
+   * the panel, so it stays, says so and offers to open the browser again.
+   */
+  const [isNotRunning, setIsNotRunning] = React.useState(false)
+  const [openings, setOpenings] = React.useState(0)
+
   // The session's own browser is the first tab (created on first open, reused afterwards)
   React.useEffect(() => {
     if (!props.sessionId || switchedOff) return
@@ -254,10 +263,11 @@ export function BrowserDock(props: BrowserDockProps) {
           return
         }
         console.error('[BrowserDock] Failed to open the session browser:', error)
-        onCloseRef.current()
+        if (streamRef.current) setIsNotRunning(true)
+        else onCloseRef.current()
       })
     return () => { cancelled = true }
-  }, [props.sessionId, updateDock, watchOnly, switchedOff])
+  }, [props.sessionId, updateDock, watchOnly, switchedOff, openings])
 
   // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
   // is not open (the agent closed it, or its window went away), so the saved row is checked
@@ -274,7 +284,8 @@ export function BrowserDock(props: BrowserDockProps) {
     const offState = window.electronAPI.browserPane.onStateChanged((info) => {
       setInfos(prev => ({ ...prev, [info.id]: info }))
     })
-    const offRemoved = window.electronAPI.browserPane.onRemoved((id) => {
+    const offRemoved = window.electronAPI.browserPane.onRemoved((id, end) => {
+      if (end === 'lost' && streamRef.current && tabsRef.current.includes(id)) setIsNotRunning(true)
       setInfos(prev => {
         const next = { ...prev }
         delete next[id]
@@ -287,6 +298,9 @@ export function BrowserDock(props: BrowserDockProps) {
     return () => { cancelled = true; offState(); offRemoved() }
   // A live view whose browser is gone (WEB-08) reads the list again
   }, [updateDock, listRevision])
+  // Another tab is there still, or the browser is again
+  const hasTab = dock.tabs.length > 0
+  React.useEffect(() => { if (hasTab) setIsNotRunning(false) }, [hasTab, isNotRunning])
 
   // No tabs left and nothing in its own window (BRW-13): the pane closes
   const hadBrowserRef = React.useRef(false)
@@ -301,11 +315,17 @@ export function BrowserDock(props: BrowserDockProps) {
       return
     }
     // The web app: OPS-16's switch ends every page of the runner's browser, maybe before this tab's flags read it.
-    // They are read again first, and the pane closes only while the browser is on
+    // They are read again first, and the pane closes only while the browser is on, and not where the browser ended by itself
     let cancelled = false
-    void featureOnNow('cloud.browser_tool').then((on) => { if (!cancelled && on) onCloseRef.current() }, () => { if (!cancelled) onCloseRef.current() })
+    const close = () => { if (!cancelled && !isNotRunning) onCloseRef.current() }
+    void featureOnNow('cloud.browser_tool').then((on) => { if (on) close() }, close)
     return () => { cancelled = true }
-  }, [boundId, dock.tabs.length, windowedAlive, switchedOff, stream])
+  }, [boundId, dock.tabs.length, windowedAlive, switchedOff, stream, isNotRunning])
+  const openAgain = () => {
+    hadBrowserRef.current = false
+    setIsNotRunning(false)
+    setOpenings(n => n + 1)
+  }
 
   // Keep the active tab's native views on the browser area; hand them back when it changes
   React.useLayoutEffect(() => {
@@ -1201,6 +1221,13 @@ export function BrowserDock(props: BrowserDockProps) {
             ) : watchOnly ? (
               <div role="status" data-browser-none="" className="flex flex-1 items-center justify-center px-6 text-center text-[0.8125rem] text-secondary">
                 {t('cloud.browser.noneOpen')}
+              </div>
+            ) : isNotRunning ? (
+              <div role="status" data-browser-not-running="" className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-[0.8125rem] text-secondary">
+                {t('cloud.browser.closed')}
+                <button type="button" onClick={openAgain} className="state-overlay flex h-7 items-center rounded-md bg-accent-solid px-3 font-medium text-on-accent">
+                  {t('cloud.browser.retry')}
+                </button>
               </div>
             ) : null
           ) : (

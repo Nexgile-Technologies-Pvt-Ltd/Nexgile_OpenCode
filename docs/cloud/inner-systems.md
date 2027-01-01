@@ -70,7 +70,7 @@ Add the system under `"systems"`, and its name under `"hosts"`, with its port wh
 | `"name"` | What people see in Nexgile. Without it they see `"ref"`. |
 | `"address"` | `https://` or `http://` for a web server or an API, `postgres://` for a PostgreSQL, `tcp://` with a port for any other database. Only what is below the path of a web address is let through. |
 | `"names"` | Other names that programs use for the same system, such as one that a server for packages writes into its links. A database that you name by its IP address needs one. |
-| `"allow"` | The paths and methods that are let through. `/v2/*` is everything below `/v2/`. Without this line every request below the address is. |
+| `"allow"` | The paths and methods that are let through. `/v2/*` is everything below `/v2/`. Without this line every request below the address is. [What counts as one](#what-counts-as-a-path-and-a-method). |
 | `"signIn"` | What the relay signs in with: `{ "user": …, "password": … }`, `{ "token": … }` for a header `Authorization: Bearer`, or `{ "header": "X-Api-Key", "value": … }`. A password, token or value is text, `{ "file": "name.txt" }` or `{ "env": "NAME" }`. It is read each time it is needed, so a new one works without a restart. |
 | `"encryption"` | For a PostgreSQL that the relay signs in to. Without this line the way to it is encrypted with a certificate that the relay trusts. `"any"`: encrypted when the database can, and its certificate is not looked at. |
 | `"connections"` | How many connections all workspaces together may have at the same time. |
@@ -81,6 +81,27 @@ signs in with does not.
 
 **Give the relay an account that can do only what workspaces need.** A command in a workspace can do with the system whatever this account can.
 For a database that is to be read only, make a user that can only read.
+
+### What counts as a path and a method
+
+Where the address has a path, or `"allow"` names some, the relay holds a request to them in each way that a server could read it:
+
+- **Another way to write a path** leads nowhere else: `/v2/%2e%2e/admin` and `//v2/admin` are not let through for `/v2/*`.
+- **A header that asks for another method or path** is held to the same lines: `X-HTTP-Method-Override: DELETE` needs `DELETE` in `"methods"`,
+  and `X-Original-URL` a path that is let through.
+- **A connection that becomes one of another kind** can be a WebSocket, and nothing else. Without paths and methods in the file it can be any.
+
+A server can also take the method from a form or from the query, such as `_method=DELETE` in some frameworks. The relay does not read
+bodies. If yours does this, do not allow `POST` there, or switch it off in the server.
+
+### What the relay signs in with stays with it
+
+A server can show a request in its answer, such as a page for finding errors that lists the headers. Where the relay signs in, it searches
+each answer for the password, token or value, and does not pass on one that has it: the command gets the status 502 and a sentence, or the
+answer breaks off. For this it asks the server for answers that are not compressed. Words of fewer than 12 signs are not searched for,
+because they are found in anything: use a longer one. A `TRACE` request is never passed on, because its answer is the request itself.
+
+This finds what a server says by accident. Somebody who can change the server can get at what it is sent, with a relay or without one.
 
 ## 2. Look at it and start the relay again
 
@@ -148,6 +169,7 @@ A command gets a sentence that says what is wrong, within seconds: in the answer
 | The connection broke off. Try again. | The relay or Nexgile was updated, or the line was cut. The second try works. |
 | The system does not answer, does not take what the relay signs in with, or shows a certificate that the relay does not trust | `nexgile-relay check` on the relay's server says the same with the reason, and so does the page in Nexgile. |
 | It is not open for `POST` here, or this path is not open | The line `"allow"` in the relay's file. |
+| *name* answered with what the relay signs in to it with | The server shows the headers of a request in this answer, as a page for finding errors does. Whoever looks after it switches that off. |
 
 ## How to stop it
 

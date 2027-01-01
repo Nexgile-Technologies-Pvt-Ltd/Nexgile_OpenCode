@@ -17,6 +17,7 @@ import { statusLine } from './AgentJobPanel'
 import { agentActionsShown, isActive } from './model'
 import { useAgentReadiness, useSetupInChat } from './readiness'
 import { agentJobStoreFor, type AgentJobState } from './store'
+import { keepSetupInSight } from './chat/setup-in-sight'
 
 /** What the agent has to do with the document now, as a key; null when nothing. */
 export function workOf({ job, composing, problem }: Pick<AgentJobState, 'job' | 'composing' | 'problem'>): string | null {
@@ -47,7 +48,9 @@ export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentConte
   const onlySetupNow = useRef(isOnlySetup)
   onlySetupNow.current = isOnlySetup
   useEffect(() => {
-    if (asked > 0 && onlySetupNow.current) focusSoon(() => document.querySelector<HTMLElement>('[data-agent-drawer] [data-agent-setup] :is(button, a)'))
+    if (asked === 0 || !onlySetupNow.current) return
+    focusSoon(() => document.querySelector<HTMLElement>('[data-agent-drawer] [data-agent-setup] :is(button, a)'))
+    return keepSetupInSight()
   }, [asked])
   const turn = (isOpen: boolean) => {
     setShown(isOpen)

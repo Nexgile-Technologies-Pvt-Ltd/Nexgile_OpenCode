@@ -20,6 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, SpreadsheetQuery, Timestamp } from './common.ts'
+import { TimeZone } from './workspaces.ts'
 import { COWORK_THREAD_STATES } from './cowork-threads.ts'
 
 export const CODE_FINDING_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
@@ -342,7 +343,7 @@ export const CodeFindingSettings = z.strictObject({ ...settingsShape, version: z
 /** `repairsAtOnce` left out: it stays as it is. */
 export const SetCodeFindingSettingsBody = z.strictObject({ ...settingsShape, repairsAtOnce: settingsShape.repairsAtOnce.optional(), version: z.number().int().nonnegative() })
 
-export const CodeFindingFileQuery = z.strictObject({ ...listFilter, format: z.enum(['sarif', 'csv']), separator: SpreadsheetQuery.shape.separator })
+export const CodeFindingFileQuery = z.strictObject({ ...listFilter, format: z.enum(['sarif', 'csv']), separator: SpreadsheetQuery.shape.separator, /** The clock of the times in the table. */ timeZone: TimeZone.optional() })
 export const TakeCodeFindingFileQuery = z.strictObject({
   repositoryId: Id,
   /** Left out: the default branch. */

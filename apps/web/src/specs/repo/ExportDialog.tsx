@@ -173,7 +173,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
         </div>
         <label className="flex flex-col gap-1 text-label-sm">
           <span className="font-medium">{t('specs.repo.export.baseBranch')}</span>
-          <input value={baseBranch} onChange={(event) => { setBaseBranch(event.target.value); askAnew() }} maxLength={255} className={`${field} font-mono`} data-export-base="" />
+          <input spellCheck={false} value={baseBranch} onChange={(event) => { setBaseBranch(event.target.value); askAnew() }} maxLength={255} className={`${field} font-mono`} data-export-base="" />
         </label>
         <label className="flex flex-col gap-1 text-label-sm">
           <span className="font-medium">{t(gitlab ? 'specs.repo.export.mrTitle' : 'specs.repo.export.prTitle')}</span>

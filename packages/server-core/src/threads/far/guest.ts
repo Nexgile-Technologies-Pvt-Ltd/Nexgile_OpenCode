@@ -15,8 +15,8 @@ import { listProjectMemoryEntries } from '@nexgile/shared/memory'
 import { getProjectPath, loadProjectById, readProjectUsageRecords, keepOneProjectUsageRecord, saveProjectConfig, type LoadedProject } from '@nexgile/shared/projects'
 import { readProjectChat, readThreadsIndex, updateThreadsIndex, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
-import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
-import { readFileAttachment, type FileAttachment } from '@nexgile/shared/utils'
+import type { FileAttachment } from '@nexgile/shared/utils'
+import { readStoredAttachment } from '../../handlers/allowed-files'
 import { ThreadReviewGit } from '../review'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRunnerSessions } from '../runner'
@@ -680,7 +680,7 @@ export class ThreadGuest {
         // The message has the note's name itself: nothing else that is sent meanwhile takes it
         if (sends) store.name = undefined
         try {
-          await this.host.call({ client: 'home', as: note.as, channel: note.channel, args: sends ? namedSend(note) : note.args, timeoutMs: 120_000 })
+          await this.host.call({ client: 'home', as: note.as, channel: note.channel, args: sends ? await namedSend(note) : note.args, timeoutMs: 120_000 })
         } catch (error) {
           if (sends) this.notTaken(note, error)
           throw error
@@ -832,12 +832,12 @@ export class ThreadGuest {
 const SEND_MESSAGE = RPC_CHANNELS.sessions.SEND_MESSAGE
 
 /** What a page sent to a chat, under the name of the note, with its files as they are here now. */
-function namedSend(note: Extract<Note, { do: 'call' }>): unknown[] {
+async function namedSend(note: Extract<Note, { do: 'call' }>): Promise<unknown[]> {
   const [chat, text, files, stored, options] = note.args as [string, string, FileAttachment[] | null, unknown[] | null, SendMessageOptions | null]
-  const attachments = files?.map((file) => {
-    const here = file.storedPath && !file.base64 && !file.text && !isClosedInCloud(file.storedPath) ? readFileAttachment(file.storedPath) : null
+  const attachments = files && await Promise.all(files.map(async (file) => {
+    const here = file.storedPath && !file.base64 && !file.text ? await readStoredAttachment(file.storedPath) : null
     return here ? { ...here, ...file, base64: here.base64, text: here.text } : file
-  })
+  }))
   return [chat, text, attachments ?? undefined, stored ?? undefined, { ...options, sentAs: note.id, optimisticMessageId: options?.optimisticMessageId ?? note.id } satisfies SendMessageOptions]
 }
 

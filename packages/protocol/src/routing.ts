@@ -509,6 +509,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.OPEN_TUNNEL,
+  RPC_CHANNELS.cloudAccount.COMPANY_MAP,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
@@ -546,6 +547,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.terminalProgram.HAND_OVER,
   RPC_CHANNELS.terminalProgram.FOLDER_PARTS,
   RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
+  RPC_CHANNELS.terminalProgram.CLOUD_MAP,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
@@ -630,6 +632,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sessions.FILES_CHANGED,
   RPC_CHANNELS.sessions.SEARCH_CONTENT,
   RPC_CHANNELS.sessions.EXPORT,
+  RPC_CHANNELS.sessions.GET_COPY,
   RPC_CHANNELS.sessions.IMPORT,
   RPC_CHANNELS.sessions.EXPORT_REMOTE_TRANSFER,
   RPC_CHANNELS.sessions.IMPORT_REMOTE_TRANSFER,
@@ -1128,6 +1131,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.SET_GOAL,
   RPC_CHANNELS.threads.ACT_ON_GOAL,
   RPC_CHANNELS.threads.TRY_GOAL,
+  RPC_CHANNELS.threads.FIND_GOAL_NUMBERS,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,

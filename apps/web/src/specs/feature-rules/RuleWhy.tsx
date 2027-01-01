@@ -285,7 +285,7 @@ export function WhyAnswer({ rule, controls, projectId, date, panelId }: { rule: 
   const waiting = busy === 'reading' || (!problem && why?.state === 'asking')
   const said = saidOf(state)
   return (
-    <div id={panelId} role="region" aria-label={t('specs.rules.why.answerOf', values)} aria-busy={waiting || undefined} className="flex min-w-0 flex-col items-start gap-1.5 border-l-2 border-accent-solid pl-2" data-why={problem ? 'problem' : waiting ? 'asking' : (why?.state ?? 'none')}>
+    <div id={panelId} role="region" aria-label={t('specs.rules.why.answerOf', values)} aria-busy={waiting || undefined} className="flex min-w-0 flex-col items-start gap-1.5 border-l-2 border-accent pl-2" data-why={problem ? 'problem' : waiting ? 'asking' : (why?.state ?? 'none')}>
       <p role="status" className="sr-only" data-why-said="">{said ? t(said) : ''}</p>
       {waiting && <p className="text-foreground/70" aria-hidden="true">{t('specs.rules.why.asking')}</p>}
       {!waiting && why?.named && <NamedFor named={why.named} date={date} />}

@@ -105,6 +105,9 @@ describe('the databases in a chat', () => {
     above.work = { from: ['person:ben', 'door:slack'] } as never
     expect(await ask(above)).toEqual({ sessionId: 'above', chatId: undefined, from: ['door:slack'] })
     expect(await ask(below)).toEqual({ sessionId: 'below', chatId: 'above', from: ['door:slack'] })
+    // ACR-9: a program began the turn in the name of Ana, so it stands behind the people at the source. When Ana writes herself, she does not
+    expect(await ask(chat(['service:ana'], 'begun'))).toEqual({ sessionId: 'begun', chatId: undefined, from: ['start:service'] })
+    expect(await ask(chat(['ana'], 'begun'))).toMatchObject({ from: undefined })
   })
 
   it('are described by a table and by words, and one that is not there is said', async () => {
@@ -334,7 +337,7 @@ describe('the databases in a chat', () => {
       setDatabasesHost(() => true, () => true)
       const text = await answerDatabases(host, chat(), 'database_ask', { database: 'sales', sql: 'select 1' })
       expect(text).toContain('not out of the company map')
-      const own = await ask('b2', 'select 7', ['n'], [['7']])
+      const own = await ask('b2', 'select count(*) as n from orders', ['n'], [['7']])
       expect(cardIn(await answerDatabases(host, chat(), 'database_answer', { database: 'sales', question: 'q', asked: own, because: 'x' })).card).toMatchObject({ outsideMap: true })
     })
 
@@ -396,7 +399,7 @@ describe('the databases in a chat', () => {
       })
 
       it('looks at what the person wrote too, when the agent words the question anew', async () => {
-        const own = await ask('b2', 'select 1300', ['n'], [['1300']])
+        const own = await ask('b2', 'select sum(amount) as n from orders', ['n'], [['1300']])
         const managed = chat()
         managed.messages.push({ id: 'm1', role: 'user', content: 'How high was our turnover in December?', timestamp: 1 } as never, { id: 'm2', role: 'user', content: 'hidden', hidden: true, timestamp: 2 } as never)
         maps = []
@@ -414,7 +417,7 @@ describe('the databases in a chat', () => {
       })
 
       it('asks for no number of the map where there is none, where the platform does not say it, and where nothing is answered', async () => {
-        const own = await ask('b3', 'select 1', ['n'], [['1']])
+        const own = await ask('b3', 'select count(*) as n from orders', ['n'], [['1']])
         for (const numbers of [[], undefined]) { says(numbers); expect(cardIn(await card({ database: 'sales', asked: own, because: 'x' })).card.notTaken).toBeUndefined() }
         map = 'unreachable'
         expect(cardIn(await card({ database: 'sales', asked: own, because: 'x' })).card).toMatchObject({ outsideMap: true })

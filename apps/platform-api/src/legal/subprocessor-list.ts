@@ -4,8 +4,9 @@
  *
  * - Joining (`legal.subprocessors.subscribe`, subprocessor-handlers.ts): the address is stored unconfirmed and gets a
  *   confirmation email. The route answers 202 the same way for every address. An address still waiting for its
- *   confirmation gets the email again at most once an hour; a confirmed or suppressed address (PLT-12: bounced,
- *   complained, unsubscribed from every email) gets nothing.
+ *   confirmation gets the email again an hour later at the earliest, and after that each time twice as long as it has waited
+ *   already (1, 2, 4, 8 … hours): at most 9 emails in the 7 days for an address that somebody else wrote there. A confirmed or
+ *   suppressed address (PLT-12: bounced, complained, unsubscribed from every email) gets nothing.
  * - Confirming: the email's link opens `/legal/subprocessors/confirm#t=<token>`, and the page posts the token to
  *   `legal.subprocessors.confirm` when the person presses Confirm (link scanners open pages). A confirmation link is
  *   valid 7 days, and an entry left unconfirmed is deleted after 7 days (`legal.subprocessor_list_retention`, daily).
@@ -33,7 +34,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
-import { EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
+import { EMAIL_SEND_TIMEOUT_MS, EmailPermanentError, EmailTransientError, type EmailProvider } from '../notifications/email/provider.ts'
 import { addressHash, suppressionOf, suppressIn } from '../notifications/email/suppressions.ts'
 import { emailTranslator, renderBody, type EmailBody, type RenderedEmail } from '../notifications/email/templates/layout.ts'
 
@@ -43,9 +44,8 @@ export const SUBPROCESSOR_NOTICE_DAYS = 30
 export const CONFIRM_DAYS = 7
 /** How long an unsubscribe link works. */
 export const UNSUBSCRIBE_TOKEN_DAYS = 365
-/** An address waiting for its confirmation gets the email again at most this often. */
+/** An address waiting for its confirmation gets the email again after this time at the earliest. */
 export const CONFIRMATION_RESEND_MS = 3_600_000
-export const SEND_TIMEOUT_MS = 10_000
 export const SUBPROCESSOR_EMAIL_JOB = 'legal.subprocessor_email'
 export const SUBPROCESSOR_RETENTION_JOB = 'legal.subprocessor_list_retention'
 export const SUBPROCESSOR_RETENTION_EVERY_SECONDS = 86_400
@@ -158,12 +158,13 @@ export async function subscribe(db: Db, email: string, now: Date): Promise<Subsc
         await queue.enqueue(emailJob(id, null, `confirm:${id}:${now.getTime()}`), tx)
         return 'new'
       }
-      const [entry] = await tx.named('legal.subprocessor_list_lock')<{ id: string; confirmed_at: Date | null; confirmation_sent_at: Date }>`
-        select id, confirmed_at, confirmation_sent_at from subprocessor_subscribers where email = ${address} for update`
+      const [entry] = await tx.named('legal.subprocessor_list_lock')<{ id: string; confirmed_at: Date | null; confirmation_sent_at: Date; created_at: Date }>`
+        select id, confirmed_at, confirmation_sent_at, created_at from subprocessor_subscribers where email = ${address} for update`
       // Deleted between the insert and this select (it left, or the retention ran): asked again, it is new next time
       if (!entry) return 'waiting'
       if (entry.confirmed_at) return 'confirmed'
-      if (new Date(entry.confirmation_sent_at).getTime() > now.getTime() - CONFIRMATION_RESEND_MS) return 'waiting'
+      const [asked, sent] = [new Date(entry.created_at).getTime(), new Date(entry.confirmation_sent_at).getTime()]
+      if (now.getTime() - sent < Math.max(CONFIRMATION_RESEND_MS, sent - asked)) return 'waiting'
       await tx.named('legal.subprocessor_list_resend')`update subprocessor_subscribers set confirmation_sent_at = ${now} where id = ${entry.id}`
       await queue.enqueue(emailJob(entry.id, null, `confirm:${entry.id}:${now.getTime()}`), tx)
       return 'resent'
@@ -495,7 +496,7 @@ export async function sendListEmail(o: ListEmailOptions, payload: Record<string,
     email = renderListEmail(confirmationBody(signListToken(o.unsubscribeKey, { entryId, purpose: 'confirm' }, now)), o.publicUrl, null)
   }
 
-  const timeout = AbortSignal.timeout(SEND_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS)
   try {
     await o.provider.send(
       {

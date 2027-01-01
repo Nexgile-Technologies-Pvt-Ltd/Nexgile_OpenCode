@@ -13,7 +13,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ROLE_KEYS, SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import { changeBodyOf, deputyProblem, draftOf, faultsOf, FILTER_FROM, setBodyOf, type DeputyDraft, type DeputyFaults, type DeputyPerson, type DeputyProblem, type DeputyScope } from './model'
 
 const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -166,7 +166,7 @@ function ProjectChoice({ client, orgId, draft, busy, error, onChange }: { client
   const [filter, setFilter] = useState('')
   const needle = folded(filter.trim())
   const all = [...snapshot.items].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
-  const shown = all.filter((p) => needle === '' || folded(p.name).includes(needle) || folded(p.key).includes(needle))
+  const shown = all.filter((p) => holdsWords(needle, p.name, p.key))
   const toggle = (projectId: string, on: boolean) => onChange({ projects: on ? [...draft.projects, projectId] : draft.projects.filter((p) => p !== projectId) })
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={error ? `${id}-error` : undefined} data-deputy-where={draft.where}>

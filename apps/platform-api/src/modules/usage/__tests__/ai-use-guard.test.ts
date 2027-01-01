@@ -19,12 +19,13 @@ const textOf = (path: string): string => SOURCES.find((s) => s.path === path)!.t
 
 /** Files that may speak with a maker of models, and why that is counted, or costs the organisation nothing. */
 const ASKS_A_MODEL: Record<string, string> = {
-  'modules/ai-settings/cowork-models.ts': 'the one function that asks: `askModel`, whose callers are below',
+  'modules/ai-settings/cowork-models.ts': 'the functions that ask: `askModel` and `askOnce`, whose callers are below',
   'studio/hosted/models.ts': 'the models of a trial, which Nexgile pays, with a limit of their own before each call (HST-1)',
 }
 
-/** Who calls `askModel`: each of them asks the budgets first and counts what was used. */
+/** Who calls `askModel`, or `askOnce`, which it is made of: each of them asks the budgets first and counts what was used. */
 const CALLS_ASK_MODEL = ['modules/ai-settings/cowork.ts', 'modules/ai-settings/key-check.ts', 'wiki/model.ts']
+const CALLS_ASK_ONCE = ['company-map/ask/answer.ts', 'company-map/one-question.ts', 'cowork/code-questions/answer.ts', 'cowork/talk/turn.ts']
 
 describe('every use of a model is counted, and asks the budgets', () => {
   test('the scan reads the whole program', () => {
@@ -40,8 +41,10 @@ describe('every use of a model is counted, and asks the budgets', () => {
 
   test('whoever asks one asks the budgets first and records the use the one way', () => {
     expect(having(/\baskModel\(/).filter((path) => path !== 'modules/ai-settings/cowork-models.ts')).toEqual(CALLS_ASK_MODEL)
-    for (const path of CALLS_ASK_MODEL) {
-      expect([path, /requireRoom|holdMoney/.test(textOf(path)), /aiUse\.record|recordTokens/.test(textOf(path))]).toEqual([path, true, true])
+    expect(having(/\baskOnce\b[^\n]* from '[^']*cowork-models\.ts'/)).toEqual(CALLS_ASK_ONCE)
+    for (const path of [...CALLS_ASK_MODEL, ...CALLS_ASK_ONCE]) {
+      // answers about code are held and counted by the two functions that cowork.ts hands over
+      expect([path, /requireRoom|holdMoney|\bq\.hold\(/.test(textOf(path)), /aiUse\.record|recordTokens|\bq\.counted\(/.test(textOf(path))]).toEqual([path, true, true])
     }
   })
 

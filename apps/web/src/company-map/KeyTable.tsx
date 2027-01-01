@@ -9,7 +9,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatList } from '../format'
 import { SecondaryButton } from '../pages/page-parts'
 import * as v from '../studio/changes/values'
-import { speakerOf } from '../studio/data-words'
+import { speakerOf } from '../studio/changes/phrase'
 import { CARD } from '../studio/layout'
 import { rowsOfPart, titlesOfColumns } from '../studio/ontology/entry-words'
 import { useMapText } from '../studio/ontology/map-text'
@@ -45,7 +45,7 @@ export function keyRows(thing: Content, read: ReadEntries): KeyRow[] {
   const leading = textOf(thing.leading) || (parts.length === 1 ? parts[0]![0] : '')
   return parts.sort(([one], [other]) => Number(other === leading) - Number(one === leading)).map(([name, value]) => {
     const part = fieldsOf(value)
-    const { source, object, key: _key, moved_to, first_by, match, fields: _fields, ...rule } = part
+    const { source, object, key: _key, moved_to, first_by, match, missing: _missing, fields: _fields, ...rule } = part
     const content = read.get(`object/${textOf(object)}`)
     const all = fieldsOf(content?.fields)
     const own = (field: string): Content => (Object.hasOwn(all, field) ? fieldsOf(all[field]) : {})

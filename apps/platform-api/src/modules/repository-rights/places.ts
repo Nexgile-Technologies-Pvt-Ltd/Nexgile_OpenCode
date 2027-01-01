@@ -5,15 +5,15 @@
  * workspace reads, and kept in `workspace_access_held`: so no page, no route, no agent and no schedule has to think of it, and what is written tomorrow
  * does it right too. When they may read all again, or an owner allows them by name, the row goes back as it was.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import type { ClosedPlace, GitProvider, RepositoryRightsProblem, WorkspaceRole } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
-import { likePattern } from '../../automations/test-runs.ts'
 import { serverName } from '../git/person/hosts.ts'
 import { notifyAccess } from '../runners/access.ts'
 import { lockWorkspace } from '../runners/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { mayReadRow, serverOf, uuidList, whyNotRow, withServer } from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export interface HeldRepository {
   id: string
@@ -86,10 +86,10 @@ export async function settlePlaces(tx: OrgTx, audit: AuditSink, which: { userId?
   for (const place of opening) if (await giveBack(tx, audit, place)) back++
   if (firstClosed !== null) {
     // why it is closed can change: the host was away, and now says no
-    await tx.named('repository_rights.why_held')`
+    await asUpkeep(tx, () => tx.named('repository_rights.why_held')`
       update workspace_access_held h set why = v.why, provider = v.provider, base_url = v."baseUrl"
       from workspace_access_held a cross join lateral (${firstClosed}) v
-      where ${theirs} and h.org_id = a.org_id and h.workspace_id = a.workspace_id and h.user_id = a.user_id and (h.why, h.base_url) is distinct from (v.why, v."baseUrl")`
+      where ${theirs} and h.org_id = a.org_id and h.workspace_id = a.workspace_id and h.user_id = a.user_id and (h.why, h.base_url) is distinct from (v.why, v."baseUrl")`)
   }
   return { held, back }
 }
@@ -164,7 +164,6 @@ export interface ClosedRow extends At {
 export async function closedPlaces(
   tx: OrgTx, which: { workspaceId?: string; q?: string | undefined; after?: { name: string; workspaceId: string; userId: string } | null; limit: number }, since: Date, gitHubUrl: string,
 ): Promise<ClosedRow[]> {
-  const like = likePattern(which.q)
   const { after = null } = which
   const rows = await tx.named('repository_rights.closed_places')<ClosedRow>`
     select h.workspace_id as "workspaceId", w.name as "workspaceName", h.user_id as "userId", u.display_name as "displayName", u.primary_email as email, h.role, h.why, h.provider, h.base_url as "baseUrl", h.held_at as "heldAt",
@@ -178,8 +177,8 @@ export async function closedPlaces(
         where a.org_id = h.org_id and a.workspace_id = h.workspace_id and a.user_id = h.user_id), '[]'::jsonb) as allowed
     from workspace_access_held h join workspaces w on w.id = h.workspace_id join users u on u.id = h.user_id
     where h.org_id = ${tx.orgId} and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and (${which.workspaceId ?? null}::uuid is null or h.workspace_id = ${which.workspaceId ?? null}::uuid)
-      and (${like}::text is null or w.name ilike ${like} or u.display_name ilike ${like} or u.primary_email ilike ${like} or exists (
-        select 1 from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id and r.full_name ilike ${like}))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, u.display_name, u.primary_email, (select string_agg(r.full_name, ' ') from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
+        where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id))`, which.q)}
       and (${after?.name ?? null}::text is null or (w.name, h.workspace_id, h.user_id) > (${after?.name ?? null}::text, ${after?.workspaceId ?? null}::uuid, ${after?.userId ?? null}::uuid))
     order by w.name, h.workspace_id, h.user_id limit ${which.limit}`
   return rows.map((r) => ({ ...r, heldAt: new Date(r.heldAt), createdAt: new Date(r.createdAt) }))

@@ -406,6 +406,8 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
       format: 'jsonl',
       filters: { from: '1970-01-01T00:00:00.000Z', to: new Date(ctx.now.getTime() + 1000).toISOString(), actorType: null, actorId: null, targetType: null, targetId: null, outcome: null, actions: [], kind: null },
       actor: { type: 'user', id: ctx.userId },
+      // JSON Lines name nobody
+      reader: {},
       request: { ip: null, userAgent: null, requestId: null },
       version: d.config.version,
       now: d.now,
@@ -493,7 +495,7 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
           select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign, language, browser_language, created_at, last_sign_in_at from users where id = ${ctx.userId}`
       )[0],
       identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
-        select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
+        select id, provider, subject, email, issued_by, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
       // BRN-4: the Git host accounts the person linked (GitHub's user id and login; no token is ever kept)
       gitIdentities: await tx.named('privacy.export_git_identities')<{ user_id: string; provider: string; host_user_id: string; login: string; display_name: string | null; commit_email: string | null; linked_at: Date; updated_at: Date }>`
         select user_id, provider, host_user_id::text as host_user_id, login, display_name, commit_email, linked_at, updated_at from user_git_identities where user_id = ${ctx.userId} order by provider`,

@@ -61,7 +61,7 @@ export function RulesCard({ orgId, repository, choices, canDecide, onChoose, onD
         <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
           {rules?.branch && <span className="max-w-full rounded-full border border-border px-2.5 py-0.5 text-label-sm wrap-anywhere" data-review-rules-branch="">{t('web.settings.review.rules.from', { branch: apart(rules.branch) })}</span>}
           {choices.length > 1 && (
-            <select value={repository.repositoryId} aria-label={t('web.settings.review.rules.choose')} onChange={(event) => onChoose(event.target.value)} className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground sm:w-64 max-sm:h-11" data-review-rules-of="">
+            <select value={repository.repositoryId} aria-label={t('web.settings.review.rules.choose')} onChange={(event) => onChoose(event.target.value)} className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground sm:w-64 max-sm:h-11" data-review-rules-of="">
               {choices.map((r) => <option key={r.repositoryId} value={r.repositoryId}>{r.fullName}</option>)}
             </select>
           )}

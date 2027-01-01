@@ -177,6 +177,13 @@ export async function budgetsVersion(tx: OrgTx): Promise<number> {
   return row?.version ?? 0
 }
 
+/** Whether there is anything that `ensureHistory` and `ensureGroups` would copy. */
+export async function hasHistory(tx: OrgTx, now: Date): Promise<boolean> {
+  const [row] = await tx.named('spend.history_there')<{ is: boolean }>`
+    select exists (select 1 from usage_events where org_id = ${tx.orgId} and meter = 'ai.cost_estimate_microusd' and quantity > 0 and occurred_at >= ${new Date(now.getTime() - HISTORY_DAYS * 86_400_000)}) as is`
+  return row!.is
+}
+
 /**
  * Copies the use from before the switch, once for an organisation. `usage_events` knows the person, the workspace and the model; whether it was a chat or a
  * thread it does not know, so that work in a workspace of a person has the name `other`. True: an earlier transaction did it.

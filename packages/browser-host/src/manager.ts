@@ -565,7 +565,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly downloading = new Map<string, Map<string, number>>()
   /** RUN-14: where the Browser panel's state pushes go (`browser-pane:state-changed`, `removed`, `interacted`). */
   private readonly stateListeners: Array<(info: BrowserInstanceInfo) => void> = []
-  private readonly removedListeners: Array<(id: string) => void> = []
+  private readonly removedListeners: Array<(id: string, end?: 'lost') => void> = []
   private readonly interactedListeners: Array<(id: string) => void> = []
   /** Steps and issues change often: their state push waits a moment and goes once. */
   private readonly stateTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -1803,10 +1803,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** The session's browser ended: the next call starts it again, and that call is told why. */
   private endSession(instance: HeadlessInstance, reason: BrowserSessionEndReason, detail?: string): void {
     this.ended.set(sessionKey(instance.ownerSessionId, instance.browserSession), { reason, ...(detail ? { detail } : {}) })
-    this.forget(instance)
+    this.forget(instance, reason === 'lost' ? 'lost' : undefined)
   }
 
-  private forget(instance: HeadlessInstance): void {
+  private forget(instance: HeadlessInstance, end?: 'lost'): void {
     this.instances.delete(instance.id)
     this.signIns.drop(instance.id)
     this.shared?.drop(instance.id)
@@ -1817,7 +1817,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     instance.trace = null
     this.liveView.instanceGone(instance.id)
     this.cards.drop(instance, 'destroyed')
-    this.emitRemoved(instance.id)
+    this.emitRemoved(instance.id, end)
     const live = instance.live
     instance.live = null
     if (live) {
@@ -2263,7 +2263,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.stateListeners.push(callback)
   }
 
-  onRemoved(callback: (id: string) => void): void {
+  onRemoved(callback: (id: string, end?: 'lost') => void): void {
     this.removedListeners.push(callback)
   }
 
@@ -2271,10 +2271,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.interactedListeners.push(callback)
   }
 
-  private tell<T>(listeners: Array<(value: T) => void>, value: T, what: string): void {
+  private tell<T extends unknown[]>(listeners: Array<(...told: T) => void>, told: T, what: string): void {
     for (const listener of listeners) {
       try {
-        listener(value)
+        listener(...told)
       } catch (error) {
         this.log.warn(`[browser-host] ${what} push failed: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -2287,7 +2287,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     if (timer) clearTimeout(timer)
     this.stateTimers.delete(instance.id)
     if (this.instances.get(instance.id) !== instance || this.stateListeners.length === 0) return
-    this.tell(this.stateListeners, this.toInfo(instance), 'state')
+    this.tell(this.stateListeners, [this.toInfo(instance)], 'state')
   }
 
   /** Steps, issues and a load starting change often: their push waits `LIST_STATE_DELAY_MS` and goes once. */
@@ -2301,12 +2301,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.stateTimers.set(instance.id, timer)
   }
 
-  private emitRemoved(id: string): void {
+  private emitRemoved(id: string, end?: 'lost'): void {
     const timer = this.stateTimers.get(id)
     if (timer) clearTimeout(timer)
     this.stateTimers.delete(id)
     this.lastInteractedAt.delete(id)
-    this.tell(this.removedListeners, id, 'removed')
+    this.tell(this.removedListeners, end ? [id, end] : [id], 'removed')
   }
 
   /** A person's input reached the page (`browser-pane:interacted`), told at most once a second. */
@@ -2315,7 +2315,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const last = this.lastInteractedAt.get(instance.id)
     if (last !== undefined && now - last < INTERACTED_EVERY_MS) return
     this.lastInteractedAt.set(instance.id, now)
-    this.tell(this.interactedListeners, instance.id, 'interacted')
+    this.tell(this.interactedListeners, [instance.id], 'interacted')
   }
 
   /**

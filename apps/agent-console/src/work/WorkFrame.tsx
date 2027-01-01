@@ -1,8 +1,10 @@
 /** The frame of the pages for employees: the sign and the name of the company, the three pages, and the way out. */
-import { useEffect, useId, type HTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { type AreaOfMe, isHere } from '../pages/index.ts'
 import { AfterRestore } from '../shell/AfterRestore.tsx'
-import { LanguageChoice, SELECT } from '../shell/Frame.tsx'
+import { AreaChoice } from '../shell/AreaChoice.tsx'
+import { LanguageChoice } from '../shell/Frame.tsx'
 import { Help } from '../shell/Help.tsx'
 import { Notices } from '../shell/Notices.tsx'
 import { useSignOut } from '../shell/use-sign-out.ts'
@@ -37,8 +39,10 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
     document.documentElement.classList.add('at-work')
     return () => document.documentElement.classList.remove('at-work')
   }, [])
+  const frame = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => fillsFromAbove(frame.current!), [])
   return (
-    <div className="flex min-h-dvh flex-col bg-paper">
+    <div ref={frame} className="flex min-h-dvh flex-col bg-paper">
       <button type="button" onClick={() => document.querySelector<HTMLElement>('main')?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:z-floating-menu focus:m-2 focus:rounded-md focus:bg-floating focus:px-3 focus:py-2">
         {t('shell.skip')}
       </button>
@@ -70,7 +74,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
           </nav>
         )}
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-nowrap">
-          {area && areas.length > 1 && <AreaChoice areas={areas} area={area} page={page} />}
+          {area && areas.length > 1 && <AreaChoice areas={areas} area={area} pathOf={({ id }) => workPath(id, ...(page ? [page] : []))} isNarrow />}
           <span className="hidden min-w-0 truncate text-label text-secondary lg:inline">{visible(me.name)}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork />}
           <LanguageChoice />
@@ -112,26 +116,6 @@ function Waiting({ area, id }: { area: AreaOfMe; id: string }) {
       <span id={id} hidden>
         {count > 0 && t('work.cases.waiting', { count })}
       </span>
-    </>
-  )
-}
-
-function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: AreaOfMe; page: string }) {
-  const { address } = useConsole()
-  const { t } = useTexts()
-  const id = useId()
-  return (
-    <>
-      <label htmlFor={id} className="sr-only">
-        {t('shell.area')}
-      </label>
-      <select id={id} value={area.id} onChange={(event) => address.go(workPath(event.target.value, ...(page ? [page] : [])))} className={`${SELECT} max-w-40 sm:max-w-60`}>
-        {areas.map(({ id: value, name }) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
     </>
   )
 }

@@ -51,7 +51,7 @@ export function reportsKind({ areas, development, network }: Pick<Settings, 'are
     },
     // what the page Problems says of it holds no longer
     async apply(tx, { key: report }) {
-      for (const { code, about } of await listTroubles(tx, { withNoted: true, limit: 200 })) if (code === REPORT_NOT_SENT && about.report === report) await deleteTrouble(tx, { code, about })
+      for (const { code, about } of await listTroubles(tx, { withNoted: true, codes: [REPORT_NOT_SENT] })) if (about.report === report) await deleteTrouble(tx, { code, about })
     },
   })
 }

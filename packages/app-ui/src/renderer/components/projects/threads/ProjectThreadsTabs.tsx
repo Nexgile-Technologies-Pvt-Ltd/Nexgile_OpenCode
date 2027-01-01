@@ -269,7 +269,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   }), [replyKey, setReplyDrafts, state.chat, t])
 
   return (
-    <ChatReplyContext.Provider value={chatReply}>
+    <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-chat">
       {instead}
       <div
@@ -286,7 +286,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               <MessagesSquare className="size-6 text-tertiary" aria-hidden="true" />
               <div className="text-label-lg font-medium text-foreground">{projectName}</div>
               {goal && <div className="max-w-md text-label text-secondary">{goal}</div>}
-              <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>
+              {mayWrite && <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>}
             </div>
           ) : (
             <ol

@@ -113,9 +113,9 @@ function Fields({ orgSlug, project, owners, more, onMake, onClose }: MakeReposit
         {/* The second click of a double click would take it back */}
         <button
           type="button" role="switch" aria-checked={!isSeen} aria-labelledby={`${id}-private`} aria-describedby={`${id}-seen`} disabled={busy || place.sees !== null} onClick={({ detail }) => { if (detail < 2) change(() => setPrivate(!isPrivate)) }} data-repository-private={!isSeen}
-          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${FOCUS} ${isSeen ? 'border-[color:var(--border-control)] bg-foreground/10' : 'border-accent-solid bg-accent-solid'}`}
+          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${FOCUS} ${isSeen ? 'border-[color:var(--border-control)]' : 'border-accent-solid bg-accent-solid'}`}
         >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${isSeen ? 'translate-x-0.5 rtl:-translate-x-0.5' : 'translate-x-4 rtl:-translate-x-4'}`} />
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${isSeen ? 'translate-x-0.5 rtl:-translate-x-0.5 bg-[color:var(--border-control)]' : 'translate-x-4 rtl:-translate-x-4 bg-background'}`} />
         </button>
         <span className="min-w-0 text-label-sm">
           <span id={`${id}-private`} className="font-medium">{t('studio.repository.private')}</span>

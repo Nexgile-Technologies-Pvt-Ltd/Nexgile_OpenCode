@@ -83,7 +83,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       <div role="group" aria-label={t('studio.edit.step.label', { title })} className="grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-border bg-sunken p-2">
         {does.slice(0, 2).map(button)}
         {/* Right below the two that it is about: under the last row it would be below a phone's edge */}
-        <p role="status" className="col-span-2 px-1 text-label-sm text-secondary empty:sr-only" data-step-why-not="">{why}</p>
+        <p role="status" data-press-result="" className="col-span-2 px-1 text-label-sm text-secondary empty:sr-only" data-step-why-not="">{why}</p>
         {does.slice(2).map(button)}
       </div>
       <StepFindings step={step} isFolded />

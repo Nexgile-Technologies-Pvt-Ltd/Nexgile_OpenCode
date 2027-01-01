@@ -61,6 +61,7 @@ const V4_RANGES: ReadonlyArray<readonly [string, number]> = [
   ['10.0.0.0', 8], // private
   ['100.64.0.0', 10], // carrier-grade NAT
   ['127.0.0.0', 8], // loopback
+  ['168.63.129.16', 32], // what gives a machine on Azure its settings and certificates
   ['169.254.0.0', 16], // link-local, the cloud metadata address
   ['172.16.0.0', 12], // private
   ['192.0.0.0', 24], // IETF protocol assignments

@@ -4,6 +4,8 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
+import { afterDayPause } from '../work.ts'
 import { type Call, CRM_TABLES, type DraftWorld, draftWorld, MODEL, steps } from './draft-world.ts'
 
 let w: DraftWorld
@@ -55,6 +57,13 @@ describe('the agent ends early, and the programs write the rest', () => {
     expect((await w.entries()).find(({ key }) => key === 'object/account')!.content.title).toBe('Company')
   }, 60_000)
 
+  test('a new model that thinks until its answer is full gets more room, and the draft goes on', async () => {
+    const run = await ran((got, n) => (n === 1 ? { isCut: true } : steps([ACCOUNTS])(got, n - 1)))
+    expect(run).toMatchObject({ state: 'done', why: null })
+    expect(w.model.asked.slice(0, 2).map(({ room }) => room)).toEqual([12_000, 16_000])
+    expect((await w.entries()).find(({ key }) => key === 'object/account')!.content.title).toBe('Company')
+  }, 60_000)
+
   test('a model that only talks, and one whose answers are cut, are told so, and end after three times', async () => {
     const talks = await ran(() => ({ text: 'I would begin with the customers.' }))
     expect(talks).toMatchObject({ state: 'done', why: 'model', drafts: EVERYTHING, asked: { model: 3 } })
@@ -99,10 +108,52 @@ describe('a source', () => {
       // nobody goes on before that
       expect(await w.work(run.id)).toBe('nothing')
     } finally { await w.erpShop.admin.query(`alter role ${w.erpShop.reader} login`) }
+    await w.halfAMinute()
     await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
     expect(await w.work(run.id)).toBe('done')
     expect(await w.get(run.id)).toMatchObject({ pause: null, why: null, drafts: EVERYTHING })
   }, 90_000)
+
+  test('that has answered as much as it may in one day makes the draft wait until the next day, or until somebody raised the limit', async () => {
+    const limit = async (bytes: number) => { await w.w.t.admin`update data_connections set person_day_bytes = ${bytes} where id = ${w.erp.id}` }
+    const before = (await w.w.t.admin`select person_day_bytes::bigint as bytes from data_connections where id = ${w.erp.id}`)[0]!.bytes as number
+    const run = await w.start()
+    await limit(1)
+    try {
+      expect(await w.work(run.id)).toBe('waiting')
+      const { pause } = await w.get(run.id)
+      expect(pause).toMatchObject({ why: 'day', source: 'erp' })
+      expect(pause!.next).toBe(afterDayPause(w.w.clock.now).toISOString())
+    } finally { await limit(before) }
+    // it is no new day: somebody raised the limit, and it looks again within an hour
+    await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
+    expect(await w.work(run.id)).toBe('done')
+    expect(await w.get(run.id)).toMatchObject({ pause: null, why: null })
+    // and when midnight is nearer than an hour, it goes on at midnight
+    expect(['2027-01-01T19:20:00.000Z', '2027-01-01T23:20:00.000Z', '2027-01-02T00:00:00.000Z'].map((at) => afterDayPause(Date.parse(at)).toISOString()))
+      .toEqual(['2027-01-01T20:20:00.000Z', '2027-01-02T00:00:00.000Z', '2027-01-02T01:00:00.000Z'])
+  }, 90_000)
+
+  // #2507: what was not compared is no "nothing in common"
+  test('that does not answer in time about one table: the draft ends, and says for how many tables something can be missing', async () => {
+    await w.w.t.admin`update data_connections set max_seconds = 5 where id = ${w.erp.id}`
+    const said = async () => (await w.get((await runs.at(-1)!).id)).steps.find((step) => step.do === 'found')
+    const runs: Array<Promise<{ id: string }>> = []
+    try {
+      await w.erpShop.admin.query('begin; lock table sales."KNA1" in access exclusive mode')
+      runs.push(w.start())
+      expect(await w.work((await runs[0]!).id)).toBe('done')
+      expect(await said()).toMatchObject({ isDone: true, several: 0, unheard: 1 })
+    } finally {
+      await w.erpShop.admin.query('rollback')
+    }
+    // once more, when it answers: what both know is there, and nothing is missing
+    runs.push(w.start())
+    expect(await w.work((await runs[1]!).id)).toBe('done')
+    expect(await said()).toMatchObject({ isDone: true, several: 1 })
+    expect(await said()).not.toHaveProperty('unheard')
+    await w.w.t.admin`update data_connections set max_seconds = 60 where id = ${w.erp.id}`
+  }, 120_000)
 
   test('that stays away ends the draft after some hours, with its name', async () => {
     const run = await w.start()
@@ -116,6 +167,7 @@ describe('a source', () => {
         await w.w.t.admin`update company_draft_runs set next_try_at = next_try_at - interval '2 hours'`
       }
     } finally { await w.erpShop.admin.query(`alter role ${w.erpShop.reader} login`) }
+    await w.halfAMinute()
     expect(waited.slice(-14)).toEqual([1, 2, 5, 10, 20, 30, 60, 60, 60, 60, 60, 60, 60, 60])
     // as long as the other source gives something new, the count begins again
     expect(waited.length).toBeLessThan(18)
@@ -139,6 +191,21 @@ describe('somebody', () => {
       expect(await keys()).toEqual(['object/account'])
       expect(await w.asked()).toBeGreaterThan(before)
     } finally { await w.w.t.admin`update memberships set role = 'editor' where org_id = ${w.A} and user_id = ${w.P.editor.userId}` }
+    expect(await w.get(run.id)).toMatchObject({ state: 'failed', why: 'no_right', drafts: 1 })
+  }, 60_000)
+
+  test('who may not ask one of its sources any more: the same, though they may still draft and ask the other one', async () => {
+    const other = w.erp.id
+    w.model.reset(async (got, n) => {
+      if (n === 2) await w.w.t.admin`update data_connections set audience = 'people' where id = ${other}`
+      return steps([ACCOUNTS], [['write_tables', { source: 'crm', tables: [{ table: 'sales.deals', title: 'Deal', meaning: 'A chance.' }] }]])(got, n)
+    })
+    const run = await w.start({ model: MODEL })
+    try {
+      expect(await w.work(run.id)).toBe('failed')
+      expect(w.model.asked.length).toBe(2)
+      expect(await keys()).toEqual(['object/account'])
+    } finally { await w.w.t.admin`update data_connections set audience = 'everyone' where id = ${other}` }
     expect(await w.get(run.id)).toMatchObject({ state: 'failed', why: 'no_right', drafts: 1 })
   }, 60_000)
 
@@ -192,6 +259,7 @@ test('the switch is off: the work that is there does not go on, and every addres
     expect(await w.due()).toMatchObject({ due: 0 })
     for (const answer of [w.call(w.P.editor, 'GET'), w.call(w.P.editor, 'GET', `/${run.id}`), w.stop(run.id)]) expect((await answer).status).toBe(403)
   } finally { await w.flag('cloud.company_map', true) }
-  await w.w.t.admin`update company_draft_runs set next_try_at = now() - interval '1 minute'`
+  await w.w.t.admin`update company_draft_runs set next_try_at = ${new Date(w.env.now() - 60_000)}`
+  await whileShut(w.w.t.admin, w.A, async () => expect(await w.due()).toMatchObject({ due: 0 }))
   expect(await w.due()).toMatchObject({ due: 1 })
 })

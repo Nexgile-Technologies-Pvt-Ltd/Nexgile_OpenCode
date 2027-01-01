@@ -16,6 +16,7 @@ import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
 import { addressWithPlace, isTokenForm, scopeAllowed, type CreatedToken } from '../../account/tokens/token-form'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
@@ -29,7 +30,7 @@ import { Checks } from './Checks'
 import { Libraries, LibraryVersions } from './Libraries'
 import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './parts'
 import { ANSWER, EXAMPLES, FILES, isExample, OPENAPI_PATH, requestWith, SCRIPT_PATH, studioAddress, VALUES, type Example } from './examples'
-import { chosenRights, OPENS, PEOPLE_ONLY, RIGHTS, rightsInAddress } from './rights'
+import { chosenRights, OPENS, peopleOnly, RIGHTS, rightsInAddress } from './rights'
 
 /** The three columns of the picture; one below the other on a phone. */
 const COLUMNS = 'sm:grid sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)_minmax(0,2fr)] sm:gap-x-4'
@@ -42,7 +43,7 @@ function putInAddress(name: string, value: string): void {
 }
 
 /** What a token opens, and what it never does. */
-export function Rights({ who, chosen, onChoose, tokens }: { who: Parameters<typeof scopeAllowed>[1]; chosen: readonly StudioScope[]; onChoose(rights: StudioScope[]): void; tokens: ReactNode }) {
+export function Rights({ who, isMapOn, chosen, onChoose, tokens }: { who: Parameters<typeof scopeAllowed>[1]; isMapOn: boolean; chosen: readonly StudioScope[]; onChoose(rights: StudioScope[]): void; tokens: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -80,7 +81,7 @@ export function Rights({ who, chosen, onChoose, tokens }: { who: Parameters<type
           <p className="text-label-sm text-secondary">{t('studio.programs.people.text')}</p>
         </div>
         <ul role="list" aria-labelledby={`${id}-people`} className="flex min-w-0 flex-wrap gap-1.5">
-          {PEOPLE_ONLY.map(([why, key]) => <li key={why} className="rounded-full bg-destructive-tint px-2.5 py-0.5 text-label-sm font-medium text-destructive wrap-anywhere" data-programs-people={why}>{t(key)}</li>)}
+          {peopleOnly(isMapOn).map(([why, key]) => <li key={why} className="rounded-full bg-destructive-tint px-2.5 py-0.5 text-label-sm font-medium text-destructive wrap-anywhere" data-programs-people={why}>{t(key)}</li>)}
         </ul>
       </div>
       <p className="border-t border-border px-1 pt-3 text-label-sm text-secondary">{t('studio.programs.yours')} {tokens}</p>
@@ -181,6 +182,7 @@ export default function ProgramsPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const hasMemory = useGap('mem', org.orgId)
+  const isMapOn = useSetFlag('cloud.company_map', org.orgId)
   const heading = usePageHeadingFocus()
   useShellTitle('studio.programs.title')
   const [rights, setRights] = useState(() => chosenRights(window.location.search, org))
@@ -218,7 +220,7 @@ export default function ProgramsPage() {
       <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
           <Rights
-            who={org} chosen={chosen}
+            who={org} isMapOn={isMapOn} chosen={chosen}
             onChoose={(next) => {
               setRights(next)
               putInAddress('rights', rightsInAddress(next))

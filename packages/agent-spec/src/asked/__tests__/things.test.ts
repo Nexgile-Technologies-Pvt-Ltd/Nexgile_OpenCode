@@ -1,7 +1,9 @@
 /** A thing that lies in several sources as a table of a question: which fields it has, which part has each of them, and how the links of the map lead to it. */
 import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { askableOf, checkQuestion, type MapEntries, QUERY_RULES, rulesFor, tellNamed, tellTables } from '../index.ts'
+import type { MapThing } from '../../schema/things.ts'
+import { namesOfKey } from '../things.ts'
+import { askableOf, checkQuestion, type MapEntries, type PairedPart, QUERY_RULES, rulesFor, tellNamed, tellTables, withMatches } from '../index.ts'
 
 const COMPANY = fixture('one-customer')
 /** Two of its things have the id of an object, and a name in a question means one of the two. */
@@ -46,6 +48,14 @@ describe('a thing as a table', () => {
   test('where several parts have a field and nobody decided, it takes the first one and says so; a part that counts and is not there gives none', () => {
     expect(customerOf(world(thing({ leads: undefined }))).thing).toMatchObject({ open: { name: ['crm', 'erp', 'support'], country: ['crm', 'erp', 'support'] }, from: { name: { part: 'crm' } } })
     expect(Object.keys(customerOf(world({}, { ...ACROSS, connections: ['crm', 'support'] })).fields)).not.toContain('country')
+  })
+  test('the number by which the parts know each other, also under one name, is none of which somebody has to decide', () => {
+    const { crm, erp, support } = COMPANY.things!.customer!.in
+    const both = (field: string) => customerOf(world(thing({ leads: undefined, in: { crm, erp: { ...erp, fields: { ...erp!.fields, account_no: field } }, support } }))).thing!
+    expect([both(erp!.key as string).open, both(erp!.key as string).shared].map((one) => Object.hasOwn(one, 'account_no'))).toEqual([false, false])
+    expect(both(erp!.key as string).from.account_no).toEqual({ part: 'crm', field: 'account_no' })
+    // another number of the ERP that is called the same is another one
+    expect(both('country').open).toHaveProperty('account_no', ['crm', 'erp'])
   })
   test('money comes with the currency of its own row', () => {
     const { kna1, account } = COMPANY.objects
@@ -115,7 +125,7 @@ describe('the links of a thing', () => {
     for (const name of ['kunnr', 'ref']) { const other = ask(`i.customer_no = c.${name}`); expect([name, other.ok && { ...other.question, notes: [] }]).toEqual([name, first.ok && { ...first.question, notes: [] }]) }
     expect(ask('c.name = i.customer_no')).toMatchObject({ ok: false, problems: [{ code: 'unknown_link' }] })
   })
-  const object = (id: string, from: object, to: object, more: object = {}): Partial<MapEntries> => ({ links: { ...COMPANY.links, [id]: { ...COMPANY.links['customer-plant']!, id, from, to, many: 'from', ...more } } }) as unknown as Partial<MapEntries>
+  const object = (id: string, from: object, to: object, more: object = {}): Partial<MapEntries> => ({ links: { ...COMPANY.links, [id]: { ...COMPANY.links['customer-plant']!, id, from, to, many: 'from', missing: undefined, ...more } } }) as unknown as Partial<MapEntries>
   const customers = (change: Partial<MapEntries>) => world(change, { ...ACROSS, things: ['customer'] })
   test('a link to one of its parts leads to the whole of it', () => {
     // by the key of the part that leads: its own values
@@ -143,6 +153,12 @@ describe('the links of a thing', () => {
     expect(both({ object: 'account', fields: ['account_no'] })).toEqual([{ id: 'parcel-of', from: { table: 'order-line', fields: ['ref'] }, to: { table: 'customer', fields: ['account_no'] }, many: 'from', when: null }])
     // the condition of a link names a field of the parcel, and not one of the line
     expect(both({ object: 'kna1', fields: ['kunnr'] }, { when: { field: 'country', equals: 'DE' } })).toEqual([])
+    // from which share of rows without a partner on there is no number any more
+    expect(both({ object: 'account', fields: ['account_no'] }, { missing: { no_number: 40 } })[0]).toMatchObject({ missing: { no_number: 40 } })
+    // and where the link has no such border, that of the part over which it goes
+    const withBorder = { ...COMPANY.things, customer: { ...COMPANY.things.customer!, in: Object.fromEntries(Object.entries(COMPANY.things.customer!.in).map(([name, part]) => [name, part.object === 'kna1' ? { ...part, missing: { beside: 1 } } : part])) } } as MapEntries['things']
+    const over = (more: object = {}) => linkTo(world({ ...object('parcel-of', { object: 'parcel', fields: ['ref'] }, { object: 'kna1', fields: ['kunnr'] }, more), things: withBorder }), 'parcel-of').find((link) => link.to.table === 'customer')!.missing
+    expect([over(), over({ missing: { no_number: 40 } })]).toEqual([{ beside: 1 }, { no_number: 40 }])
     // two parts of one thing are one thing
     expect(linkTo(world(object('account-kna1', { object: 'account', fields: ['account_no'] }, { object: 'kna1', fields: ['kunnr'] })), 'account-kna1').filter((link) => link.from.table === link.to.table)).toEqual([])
   })
@@ -157,7 +173,82 @@ describe('the links of a thing', () => {
   test('a question follows it, and holds the keys of both sides', () => {
     const found = asks('select c.name, sum(i.net_amount) from invoice i join customer c on c.account_no = i.customer_no group by 1')
     if (!found.ok) throw new Error(found.problems[0]!.message)
-    expect(found.question.tables[1]).toEqual({ as: 't1', id: 'customer', isOptional: false, on: { pairs: [['t1.account_no', 't0.customer_no']], keys: { own: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } }, other: { fields: ['customer_no'], rule: {} } }, only: null } })
+    expect(found.question.tables[1]).toEqual({ as: 't1', id: 'customer', isOptional: false, on: { finds: 'own', link: 'invoice-customer', pairs: [['t1.account_no', 't0.customer_no']], keys: { own: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } }, other: { fields: ['customer_no'], rule: {} } }, only: null } })
     expect(asks('select c.name from invoice i join customer c on c.name = i.customer_no')).toMatchObject({ ok: false, problems: [{ code: 'unknown_link' }] })
+  })
+})
+
+describe('a part and its thing', () => {
+  const partsOf = (askable: ReturnType<typeof world>) => askable.links.filter(({ id }) => id === 'thing/customer')
+  test('"which clients are no customer of ours" asks the clients: each part but the one that leads has a link to the whole, by the rule of its key', () => {
+    const customer = customerOf()
+    const { key } = customer.thing!.parts[2]!
+    expect(partsOf(world()).map(({ from, to, many }) => [from.table, from.fields, to.table, to.fields, many])).toEqual([['kna1', ['kunnr'], 'customer', ['account_no'], 'from'], ['client', ['ref'], 'customer', ['account_no'], 'from']])
+    expect(partsOf(world())[1]!.keys).toEqual({ from: key, to: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } } })
+    for (const sql of ['select count(*) from client x where not exists (select 1 from customer c where c.account_no = x.ref)', 'select count(*) from client x left join customer c on c.ref = x.ref where c.account_no is null']) {
+      const asked = asks(sql)
+      // nobody wrote this link down, and the answer rests on the thing
+      expect([sql, asked.ok ? asked.question.used.links : asked.problems]).toEqual([sql, ['thing/customer']])
+    }
+    expect(asks('select count(*) from account x where not exists (select 1 from customer c where c.account_no = x.account_no)')).toMatchObject({ ok: false, problems: [{ code: 'unknown_link' }] })
+    expect(tellNamed(world(), ['client']).text).toContain('- client JOIN customer ON client.ref = customer.account_no: several rows of client for one of customer')
+  })
+  test('the border that stands at the part holds here too: from which share of rows without a partner on there is no number any more', () => {
+    const { crm, erp, ...others } = COMPANY.things!.customer!.in
+    const things = { ...COMPANY.things, customer: { ...COMPANY.things!.customer!, in: { crm: { ...crm!, missing: { no_number: 5 } }, erp: { ...erp!, missing: { beside: 30, no_number: 60 } }, ...others } } } as MapEntries['things']
+    expect(partsOf(world({ things })).map(({ from, missing }) => [from.table, missing])).toEqual([['kna1', { beside: 30, no_number: 60 }], ['client', { beside: 10, no_number: 30 }]])
+    const asked = asks('select count(*) from kna1 k join customer c on c.account_no = k.kunnr', world({ things }))
+    expect(asked.ok ? asked.question.tables[1]!.on!.missing : asked.problems).toEqual({ beside: 30, no_number: 60 })
+  })
+  test('one link that somebody wrote down between the two is enough, and without the thing or the part there is none', () => {
+    expect(partsOf(world({}, { ...ACROSS, things: ['plant', 'order-line'] }))).toEqual([])
+    expect(partsOf(world({}, ACROSS, ALL.filter((id) => id !== 'client'))).map(({ from }) => from.table)).toEqual(['kna1'])
+  })
+})
+
+describe('the matches of the map', () => {
+  const { account, client, kna1 } = COMPANY.objects
+  const may = (object: typeof client, name: string) => ({ ...object!, fields: { ...object!.fields, [name]: { type: 'integer', title: 'Number', agents_may: ['show', 'join'] } }, key: [name] })
+  const objects = { ...COMPANY.objects, client: may(client, 'id') } as unknown as MapEntries['objects']
+  const BY_NAME = { id: 'by-name', title: 'Clients and accounts', from: { object: 'client' }, to: { object: 'account' } }
+  const { in: parts } = COMPANY.things!.customer!
+  const paired = (matches: Parameters<typeof withMatches>[1], change: Record<string, object> = {}, all = objects) =>
+    (withMatches({ customer: { ...COMPANY.things!.customer!, in: { ...parts, ...change } } as MapThing }, matches, all).customer!.in) as Record<string, PairedPart>
+  const shown = (one: Record<string, PairedPart>) => Object.fromEntries(Object.entries(one).flatMap(([name, { paired: by }]) => (by ? [[name, `${by.match} ${by.side} ${by.own} ${by.isOnly ? 'only' : 'too'} ${by.partner.object}.${by.partner.key.fields.join('+')}`]] : [])))
+
+  test('the part whose records have no number in common has them from its partner, whichever way the match was written', () => {
+    expect(shown(paired([BY_NAME]))).toEqual({ support: 'by-name from id too account.account_no' })
+    expect(shown(paired([{ ...BY_NAME, from: BY_NAME.to, to: BY_NAME.from }]))).toEqual({ support: 'by-name to id too account.account_no' })
+    expect(shown(paired([]))).toEqual({})
+    // the rule of the part stays as it is, and the map itself is not touched
+    expect(paired([BY_NAME]).support).toMatchObject(parts.support!)
+    expect(COMPANY.things!.customer!.in.support).not.toHaveProperty('paired')
+  })
+  test('a part with a match in place of a rule is there when its match is, and only then', () => {
+    const only = { support: { object: 'client', key: 'id', match: 'by-name' } }
+    expect(shown(paired([BY_NAME], only))).toEqual({ support: 'by-name from id only account.account_no' })
+    expect(shown(paired([{ ...BY_NAME, id: 'another' }], only))).toEqual({})
+    const things = withMatches({ customer: { ...COMPANY.things!.customer!, in: { ...parts, ...only } } as MapThing }, [BY_NAME], objects)
+    const askable = world({ things, objects } as Partial<MapEntries>)
+    expect(customerOf(askable).thing!.parts.map(({ name }) => name)).toEqual(['crm', 'erp', 'support'])
+    // its own number names nobody else's record, so no question may use it for the number of the customer
+    expect(namesOfKey(customerOf(askable))).toEqual([['account_no'], ['kunnr']])
+  })
+  test('a record that is named by two fields, or by one that nobody may join by, has no partner', () => {
+    expect(shown(paired([BY_NAME], {}, { ...objects, client: { ...objects.client!, key: ['id', 'name'] } }))).toEqual({})
+    expect(shown(paired([BY_NAME], {}, { ...objects, client: { ...objects.client!, fields: { ...objects.client!.fields, id: { ...objects.client!.fields.id!, agents_may: ['show'] } } } } as never))).toEqual({})
+    expect(shown(paired([BY_NAME], {}, { ...objects, account: { ...account!, key: [] } } as never))).toEqual({})
+    const { client: _gone, ...rest } = objects
+    expect(shown(paired([BY_NAME], {}, rest))).toEqual({})
+  })
+  test('the match with the part that leads goes before one with another part, and nobody has the partner of a partner', () => {
+    const debtors = { id: 'a-debtors', title: 'Clients and debtors', from: { object: 'client' }, to: { object: 'kna1' } }
+    expect(shown(paired([debtors, BY_NAME]))).toEqual({ support: 'by-name from id too account.account_no' })
+    expect(shown(paired([debtors]))).toEqual({ support: 'a-debtors from id too kna1.kunnr' })
+    // the ERP finds its account by a match, and Support its debtor: of the second one nobody knows the number
+    const both = [{ id: 'erp-crm', title: 'Debtors and accounts', from: { object: 'kna1' }, to: { object: 'account' } }, debtors]
+    expect(shown(paired(both, {}, { ...objects, kna1: may(kna1, 'kunnr') } as never))).toEqual({ erp: 'erp-crm from kunnr too account.account_no' })
+    // a match about things that are no parts of this one says nothing here
+    expect(shown(paired([{ id: 'x', title: 'X', from: { object: 'parcel' }, to: { object: 'account' } }, { id: 'y', title: 'Y', from: { object: 'account' }, to: { object: 'account' } }]))).toEqual({})
   })
 })

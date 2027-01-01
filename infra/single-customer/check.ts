@@ -36,6 +36,9 @@ const CERTIFICATE = /certificate|self.signed|unable to (?:get|verify)|CERT_/i
 function why(error: unknown): string {
   const said = `${(error as { code?: unknown }).code ?? ''} ${error instanceof Error ? error.message : String(error)}`.trim()
   if (CERTIFICATE.test(said)) return 'its certificate is not trusted here: put the one of your authority into secrets/company.pem and say "docker compose run --rm prepare"'
+  const by = /tunnel: (\d{3})/.exec(said)?.[1]
+  if (by === '407') return 'your proxy asks for a login, and the platform has none: let this machine through without one'
+  if (by !== undefined) return `your proxy does not let it through (${by}): put it on the list of what this machine may reach`
   if (/Timeout|timed? ?out|no answer/i.test(said)) return 'it does not answer'
   return `it cannot be reached (${said.slice(0, 120)})`
 }
@@ -89,6 +92,9 @@ export async function check(env: Record<string, string | undefined>, given: Part
     const port = Number(mail?.port || (mail?.protocol === 'smtps:' ? 465 : 587))
     if (!mail?.hostname) found.push({ what: 'Your mail server', where: '', problem: 'platform.env names none: PLATFORM_SMTP_URL, or PLATFORM_EMAIL_PROVIDER=none to go without one' })
     else found.push({ what: 'Your mail server', where: `${mail.hostname}:${port}`, problem: await ways.opens(mail.hostname, port).then(() => null, why) })
+    // a mailbox of Microsoft 365 that takes no password
+    const tenant = set('PLATFORM_SMTP_MICROSOFT_TENANT')
+    if (tenant) await ask('The sign-in of your mailbox', `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/v2.0/.well-known/openid-configuration`, (answer) => answer.ok)
   }
   return found
 }

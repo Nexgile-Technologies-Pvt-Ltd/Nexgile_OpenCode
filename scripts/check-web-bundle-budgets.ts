@@ -9,7 +9,8 @@
  * - the shell: `index.html`'s entry chunk and its static imports, without FND-08's locale chunk, and their CSS;
  * - the locale chunk the shell loads at start, on its own line (WEB-12 splits the strings: `apps/web/build/locale-split.ts`);
  * - the workspace page: the shell plus the shared app's lazy chunk group (`@/AppRoot`) and the app's locale chunk,
- *   which the page loads before it mounts the app.
+ *   which the page loads before it mounts the app;
+ * - the lists of the company map: what each page brings beyond the shell (PRV-6).
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,6 +23,8 @@ export interface WebBundleBudgets {
   localeChunkGzipKb: number
   shellInitialCssKb: number
   workspaceInitialJsGzipKb: number
+  /** By the name of the page's module, such as `EntriesPage`. */
+  mapPagesInitialJsGzipKb?: Readonly<Record<string, number>>
 }
 
 interface Sizes { files: string[]; bytes: number; gzipBytes: number }
@@ -30,6 +33,8 @@ interface Sizes { files: string[]; bytes: number; gzipBytes: number }
 export interface WebBundleReport {
   shell: { js: Sizes; css: Sizes }
   app: { js: Sizes; css: Sizes }
+  /** The lists of the company map (PRV-6). */
+  mapPages?: Readonly<Record<string, { js: Sizes }>>
   locales: Sizes
   /** The shared app's strings (WEB-12); absent in a report from before the split. */
   appLocales?: Sizes
@@ -49,6 +54,11 @@ export function checkWebBundleBudgets(report: WebBundleReport, budgets: WebBundl
     { id: 'localeChunkGzipKb', name: `Locale chunk, gzip (${files(locales.files.length)})`, actual: kb(locales.gzipBytes), budget: budgets.localeChunkGzipKb, unit: 'KB' },
     { id: 'shellInitialCssKb', name: `Shell initial CSS (${files(shell.css.files.length)})`, actual: kb(shell.css.bytes), budget: budgets.shellInitialCssKb, unit: 'KB' },
     { id: 'workspaceInitialJsGzipKb', name: `Workspace page initial JS, gzip (shell + ${appParts})`, actual: kb(shell.js.gzipBytes + app.js.gzipBytes + appLocales.gzipBytes), budget: budgets.workspaceInitialJsGzipKb, unit: 'KB' },
+    ...Object.entries(budgets.mapPagesInitialJsGzipKb ?? {}).map(([page, budget]) => {
+      // a page that is not in the build would be within every budget
+      const js = report.mapPages?.[page]?.js ?? { files: [], gzipBytes: Infinity }
+      return { id: `mapPagesInitialJsGzipKb.${page}`, name: `Company map, ${page}, initial JS, gzip (${files(js.files.length)} beside the shell)`, actual: kb(js.files.length === 0 ? Infinity : js.gzipBytes), budget, unit: 'KB' as const }
+    }),
   ].map(c => ({ ...c, ok: c.actual <= c.budget }))
 }
 

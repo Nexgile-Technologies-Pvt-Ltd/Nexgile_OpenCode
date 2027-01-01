@@ -27,6 +27,7 @@ import { type CallOptions, McpClient, type ServerAbout } from './client.ts'
 import { AsksBack, SignInNeeded } from './failures.ts'
 import { wantedFiles } from './files.ts'
 import { valueOf } from './result.ts'
+import { withNumber } from '../settings.ts'
 import { type McpSettings, mcpSettingsProblem, McpSettingsSchema } from './settings.ts'
 import type { Challenge } from './sign-in/challenge.ts'
 import { testMcp } from './test.ts'
@@ -283,12 +284,12 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
       for (let attempt = 1; ; attempt++) {
         const at = now()
         try {
-          const given = await done(server, call, operation, { signal, extra: passedOn(server.settings, call), rounds: call.answers, isAskedAnew: call.isAskedAnew, hasFiles: wantedFiles(schema) !== null, hasLeft: () => { hasLeft = true } }, { isNew: way === 'write' || attempt > 1 }, schema)
+          const given = await done(server, call, operation, { signal, extra: { ...Object.fromEntries(withNumber(new Headers(), server.settings.number_header, call)), ...passedOn(server.settings, call) }, rounds: call.answers, isAskedAnew: call.isAskedAnew, hasFiles: wantedFiles(schema) !== null, hasLeft: () => { hasLeft = true } }, { isNew: way === 'write' || attempt > 1 }, schema)
           roomFor(given.value)
           const turns = new Turns()
           const { value, notes } = numbersFor(schema, given.value)
           await turns.rest()
-          return await clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes], ...(given.documents && { documents: given.documents }), ...(given.files && given.files.length > 0 && { files: given.files }) })
+          return await clean({ kind: 'done', output: fitted(schema, value, server.system, notes), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes], ...(given.documents && { documents: given.documents }), ...(given.files && given.files.length > 0 && { files: given.files }) })
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useUnsentText } from '../../studio/unsent'
 import { SPECS_FIELD } from '../components/specs-styles'
 import { COMMENT_BUTTON } from './buttons'
 
@@ -30,16 +31,18 @@ export function NotAProblemButton({ name, isOpen, onOpen }: Pick<NotAProblemProp
 }
 
 /** The question for the reason, below the button that opened it. */
-export function NotAProblemForm({ name, onOpen, onReason }: Omit<NotAProblemProps, 'isOpen'>) {
+export function NotAProblemForm({ id: findingId, name, onOpen, onReason }: Omit<NotAProblemProps, 'isOpen'> & { id: string }) {
   const { t } = useTranslation()
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
-  const [reason, setReason] = useState('')
+  // another thread of the panel takes the form away: what was begun is there again with it
+  const [reason, setReason] = useUnsentText(`comment.not.${findingId}`)
   const [problem, setProblem] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
   const isUnderWay = useRef(false)
   const close = () => {
     const opener = form.current?.closest('[data-finding-actions]')?.querySelector<HTMLElement>('[data-finding-dismiss]')
+    setReason('')
     onOpen(false)
     focusSoon(() => opener)
   }
@@ -54,8 +57,9 @@ export function NotAProblemForm({ name, onOpen, onReason }: Omit<NotAProblemProp
     const failed = await onReason(words)
     isUnderWay.current = false
     setIsSending(false)
-    if (failed) setProblem(failed)
-    else onOpen(false)
+    if (failed) return setProblem(failed)
+    setReason('')
+    onOpen(false)
   }
   return (
     <form

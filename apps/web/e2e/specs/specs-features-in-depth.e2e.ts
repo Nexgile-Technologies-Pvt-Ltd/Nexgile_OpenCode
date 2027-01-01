@@ -159,6 +159,7 @@ test('nothing is lost: with the switch off the page is as it was; with it on eac
   const addresses = await tiles.evaluateAll((all) => all.map((link) => link.getAttribute('href')!))
   expect(addresses).toHaveLength(13)
   await openStill(page, `${specsPaths.project(team.orgSlug, 'SHOP')}/tools`)
+  await expect(page.locator('[data-tool]').first()).toBeVisible() // the page stands still a moment before it draws them, too
   const toolsBefore = await page.locator('[data-tool]').count()
 
   await turn(team, true)

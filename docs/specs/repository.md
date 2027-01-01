@@ -171,6 +171,8 @@ branch (the repository's default branch unless changed) and the pull request's t
    counts. An older pull request that stays open is named in the new one's description, for a person to close.
 5. When nothing changed since then, no commit is added. When the base branch has every file already as it is here, no
    pull request opens, and the export says so (`already_in_repository`).
+6. When the repository's host does what it is asked and its answer is lost, the next try looks for it: the commit that
+   stands on the branch with this export's own text is the one it goes on with, and no second branch or pull request is made.
 
 The pull request's description lists each file with the document revision it holds, the phases approved and who
 approved them (display names, never email addresses), the number of work items and their keys, the spec grammar's
@@ -341,8 +343,11 @@ A spec whose name has letters of another script, such as 登录, has a folder ca
 has Latin letters only. The files you download are called after the name itself: `登录-requirements.md`, `登录.zip`.
 
 A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
-folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
-project's activity and the audit log, with the number of files and bytes.
+folders of the project's first connected repository (or the defaults). The credential check applies as for an export.
+Each download is recorded in the project's activity and the audit log, with the number of files and bytes.
+
+The folder `.nexgile` begins with a dot, and macOS and Linux hide such a folder: the zip looks empty there. Whoever
+saves one on such a computer is told how to see it (⌘ Shift `.` in the Finder, Ctrl+H on Linux).
 
 ### Download as one file
 

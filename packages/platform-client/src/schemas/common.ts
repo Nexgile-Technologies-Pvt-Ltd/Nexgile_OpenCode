@@ -16,6 +16,13 @@ export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control cha
 /** True when `value` holds none of `BIDI_CONTROLS`. */
 export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
 
+const WITHOUT_JOINERS = String.raw`[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]`
+const PICTURE = String.raw`[\p{Extended_Pictographic}\u{1f3fb}-\u{1f3ff}\ufe0f]`
+/** The two joiners are written in the names of many people in Persian, Hindi and others, and hold the parts of a picture together. */
+const UNSEEN = new RegExp(String.raw`(?![\u200c\u200d])\p{Cf}|(?<!(?!${WITHOUT_JOINERS})[\p{L}\p{M}]|${PICTURE})[\u200c\u200d]|[\u200c\u200d](?!(?!${WITHOUT_JOINERS})\p{L}|${PICTURE})`, 'u')
+/** True when `value` holds no sign that nobody can see, such as a zero-width space that came along with a copy. */
+export const noUnseenSigns = (value: string): boolean => !UNSEEN.test(value)
+
 /**
  * Levels of a value that is taken as somebody sends it, such as the content of an entry of a map. Whatever goes through it calls itself once for each level: 100,000 of them, which are 600 KB, kept a server busy
  * for more than a second and ended in an error.

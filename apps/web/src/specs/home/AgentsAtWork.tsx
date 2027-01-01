@@ -138,7 +138,7 @@ function Line({ work, place, now, locale }: { work: AgentWork; place: HomePlace;
           </p>
         )}
         {/* the words of the line say it already */}
-        {share !== null && <span aria-hidden="true" className="mt-1 block h-1.5 basis-full overflow-hidden rounded-full bg-foreground/10" data-work-share={share}><span className="block h-full rounded-full bg-accent-solid" style={{ width: `${share}%` }} /></span>}
+        {share !== null && <span aria-hidden="true" className="mt-1 block h-1.5 basis-full overflow-hidden rounded-full bg-foreground/10" data-work-share={share}><span className="block h-full rounded-full bg-accent" style={{ width: `${share}%` }} /></span>}
       </div>
     </li>
   )

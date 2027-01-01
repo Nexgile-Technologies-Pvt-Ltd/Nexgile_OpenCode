@@ -1,4 +1,5 @@
 /** Reads a document of Google: its text with the marks of its blocks, and what people have written beside it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { isText } from '../../common.ts'
@@ -31,7 +32,7 @@ const said = ({ text, by, at, isMine }: Post): JsonObject => ({ text, by, at, is
 export const shownComment = (doc: Doc, marks: Marks, thread: Thread): JsonObject => {
   const [head, ...others] = thread.posts
   return {
-    comment: thread.id, block: placeOfComment(doc, marks, thread), about: thread.quote.slice(0, 500), ...said(head!), isSettled: thread.isDone,
+    comment: thread.id, block: placeOfComment(doc, marks, thread), about: startOf(thread.quote, 500), ...said(head!), isSettled: thread.isDone,
     answers: others.filter(({ text }) => text !== '').map((post) => ({ answer: post.id, ...said(post) })),
   }
 }
@@ -50,7 +51,7 @@ export function proposalsIn(doc: Doc, marks: Marks): JsonObject[] {
   return doc.proposals.filter(({ status }) => status === 'OPEN' || status === '').map(({ id, about, posts }) => {
     const place = places.get(id)
     const [head, ...others] = posts
-    return { proposal: id, block: place?.block ?? null, about: about || [place?.removed && `"${place.removed.trim()}"`, place?.added && `"${place.added.trim()}"`].filter(Boolean).join(' → ').slice(0, 500), by: head!.by, at: head!.at, isMine: head!.isMine, answers: others.filter(({ text }) => text !== '').map((post) => ({ answer: post.id, ...said(post) })) }
+    return { proposal: id, block: place?.block ?? null, about: about || startOf([place?.removed && `"${place.removed.trim()}"`, place?.added && `"${place.added.trim()}"`].filter(Boolean).join(' → '), 500), by: head!.by, at: head!.at, isMine: head!.isMine, answers: others.filter(({ text }) => text !== '').map((post) => ({ answer: post.id, ...said(post) })) }
   })
 }
 
@@ -104,7 +105,7 @@ const findInDocument: AppFunction = async (parts) => {
   const holders = new Map<Block | Row, { tab: Tab; part: string; count: number; text: string }>()
   for (const { row, block, tab, part, paragraph } of hits) {
     const holder = row ?? block
-    const one = holders.get(holder) ?? { tab, part: part.kind, count: 0, text: row ? row.cells.map(wordsInCell).join(' | ').replace(/\s+/g, ' ').slice(0, 1000) : shownOf(paragraph, 1000) }
+    const one = holders.get(holder) ?? { tab, part: part.kind, count: 0, text: row ? startOf(row.cells.map(wordsInCell).join(' | ').replace(/\s+/g, ' '), 1000) : shownOf(paragraph, 1000) }
     holders.set(holder, { ...one, count: one.count + 1 })
   }
   const WHERE: Readonly<Record<string, string>> = { body: 'text', header: 'header', footer: 'footer', note: 'footnote' }

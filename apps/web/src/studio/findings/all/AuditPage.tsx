@@ -2,14 +2,14 @@
  * The findings of all projects for whoever checks the record, `/o/:orgSlug/studio/findings/audit` (EVA-8): what kind it was, how bad, how far somebody is with it, and
  * who said so. No sentence of a finding stands here, and nothing that somebody wrote: an auditor reads that work was done without reading the work.
  */
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  memberAllows, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAuditedFinding, type StudioFindingsAudit, type StudioFindingState, type StudioSeverity,
+  memberAllows, STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAuditedFinding, type StudioFindingsAudit, type StudioFindingState, type StudioSeverity,
 } from '@nexgile/platform-client'
-import { formatDateTime, formatDay, formatNumber } from '../../../format'
+import { browserTimeZone, formatDateTime, formatDay, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -34,6 +34,7 @@ import { useWhileOn } from '../../while-on'
 import { FindingStateMark } from '../parts'
 import { KINDS, shareWords, STATES } from '../words'
 import type { FindingsClient } from './use-report'
+import { useKeptMost } from '../../kept-place'
 
 const SHOWN = 50
 const MOST = 100
@@ -85,8 +86,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   const query = useShellSearch()
   const asked = useMemo(() => auditAskedOf(query), [query])
   const key = JSON.stringify(queryOf(asked))
-  const [most, setMost] = useState({ of: key, count: SHOWN })
-  const count = most.of === key ? most.count : SHOWN
+  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key, true)
   const { value, error, reading, again } = useKeptFresh(useMemo(() => (may ? async (signal: AbortSignal) => {
     let list: StudioFindingsAudit | null = null
     while (list === null || (list.isMore && list.findings.length < count)) {
@@ -100,7 +100,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   } : null), [may, client, orgId, key, count]))
   const csv = useStep()
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.findings.auditFile', { params: { orgId }, query: { ...queryOf(asked), ...spreadsheetQuery() } })
+    const res = await client.download('studio.findings.auditFile', { params: { orgId }, query: { ...queryOf(asked), timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'findings-audit.csv'))
   })
   const off = useWhileOn(error, orgId)
@@ -127,7 +127,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
       {list && (
         <>
           <search className="flex min-w-0 flex-wrap items-center gap-2">
-            {(list.projects.length > 1 || asked.project) && <FilterMenu name="project" label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={list.projects.map((project) => ({ key: project.id, label: written(project.title) }))} />}
+            {(list.projects.length > 1 || asked.project) && <FilterMenu name="project" most={L.choices} label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={list.projects.map((project) => ({ key: project.id, label: written(project.title) }))} />}
             <FilterMenu name="state" label={t('studio.findings.filter.state')} now={asked.state ?? undefined} onChoose={(state) => onAsked({ state: (state ?? null) as AuditAsked['state'] })} options={STUDIO_FINDING_STATES.map((state) => ({ key: state, label: t(STATES[state]) }))} />
             <FilterMenu name="severity" label={t('studio.findings.filter.severity')} now={asked.severity ?? undefined} onChoose={(severity) => onAsked({ severity: (severity ?? null) as AuditAsked['severity'] })} options={STUDIO_SEVERITIES.map((severity) => ({ key: severity, label: severityWord(t, severity) }))} />
           </search>
@@ -142,7 +142,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
                 </table>
               </div>
             )}
-            {list.isMore && <MoreButton reading={reading} onMore={() => setMost({ of: key, count: count + SHOWN })} className="self-center" data-audit-more="">{t('studio.findings.more')}</MoreButton>}
+            {list.isMore && <MoreButton reading={reading} onMore={() => setCount(count + SHOWN)} className="self-center" data-audit-more="">{t('studio.findings.more')}</MoreButton>}
           </div>
         </>
       )}

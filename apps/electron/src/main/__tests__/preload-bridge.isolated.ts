@@ -5,10 +5,13 @@ type Handler = (event: any, ...args: any[]) => any
 const handlers = new Map<string, Handler>()
 mock.module('electron', () => ({
   ipcMain: { handle: (channel: string, fn: Handler) => { handlers.set(channel, fn) } },
+  BrowserWindow: { fromWebContents: (contents: { id: number }) => ({ of: contents.id, isDestroyed: () => false }) },
+  dialog: {},
   shell: {},
 }))
 
-const { registerPreloadBridge, openExternalChecked, PRELOAD_BRIDGE_CHANNELS: C } = await import('../preload-bridge')
+const { registerPreloadBridge, PRELOAD_BRIDGE_CHANNELS: C } = await import('../preload-bridge')
+const { forgetOpenedFromNowOn } = await import('../open-outside')
 
 function sender(id: number) {
   const listeners: Record<string, () => void> = {}
@@ -21,9 +24,14 @@ describe('preload bridge', () => {
   /** URLs the end-to-end tests' browser took (DSK-06); `e2eBrowserOn` turns its seam on */
   const testBrowser: string[] = []
   let e2eBrowserOn = false
+  /** The questions that were asked, and what the person answers */
+  const asked: Array<{ window: unknown; buttons: unknown }> = []
+  let answers = { response: 1, checkboxChecked: false }
 
   beforeEach(() => {
     handlers.clear()
+    forgetOpenedFromNowOn()
+    asked.length = 0
     opened.length = 0
     testBrowser.length = 0
     e2eBrowserOn = false
@@ -34,9 +42,10 @@ describe('preload bridge', () => {
         testBrowser.push(url)
         return true
       },
+      ask: async ({ buttons }, window) => { asked.push({ window: (window as unknown as { of: number }).of, buttons }); return answers },
       shell: {
         openExternal: async (url: string) => { opened.push(url) },
-        openPath: async (path: string) => (path === '/missing' ? 'not found' : ''),
+        openPath: async (path: string) => { opened.push(`file:${path}`); return path === '/missing' ? 'not found' : '' },
         showItemInFolder: (path: string) => { opened.push(`folder:${path}`) },
       },
     })
@@ -47,8 +56,18 @@ describe('preload bridge', () => {
     await handlers.get(C.OPEN_EXTERNAL)!(win, 'https://example.com/a')
     expect(opened).toEqual(['https://example.com/a'])
     await expect(handlers.get(C.OPEN_EXTERNAL)!(win, 'javascript:alert(1)')).rejects.toThrow()
-    await expect(openExternalChecked('file:///etc/passwd', async () => {})).rejects.toThrow()
+    await expect(handlers.get(C.OPEN_EXTERNAL)!(win, 'file:///etc/passwd')).rejects.toThrow()
     expect(opened).toEqual(['https://example.com/a'])
+    expect(asked).toEqual([])
+  })
+
+  it('asks in the window that wants it before another program gets an address', async () => {
+    const open = (id = 2) => handlers.get(C.OPEN_EXTERNAL)!({ sender: sender(id) }, 'obsidian://open?vault=a')
+    await open()
+    expect([opened, asked.map(({ window }) => window)]).toEqual([[], [2]])
+    answers = { response: 0, checkboxChecked: false }
+    await open(1)
+    expect([opened, asked.map(({ window }) => window)]).toEqual([['obsidian://open?vault=a'], [2, 1]])
   })
 
   it('hands a sign-in URL to the tests\' browser when its seam is on, after the URL-safety check (DSK-06)', async () => {
@@ -72,7 +91,11 @@ describe('preload bridge', () => {
     expect(await handlers.get(C.OPEN_PATH)!(win, '/tmp/file.txt')).toBe('')
     expect(await handlers.get(C.OPEN_PATH)!(win, '/missing')).toBe('not found')
     handlers.get(C.SHOW_ITEM_IN_FOLDER)!(win, '/tmp/file.txt')
-    expect(opened).toEqual(['folder:/tmp/file.txt'])
+    expect(opened).toEqual(['file:/tmp/file.txt', 'file:/missing', 'folder:/tmp/file.txt'])
+    expect(asked).toEqual([])
+    answers = { response: 2, checkboxChecked: false }
+    await handlers.get(C.OPEN_PATH)!(win, '/tmp/tool.jar')
+    expect([opened.length, asked.length]).toEqual([3, 1])
   })
 
   it('runs the OAuth callback server in main and hands the redirect to the window that started it', async () => {
@@ -84,6 +107,12 @@ describe('preload bridge', () => {
     await expect(handlers.get(C.CALLBACK_WAIT)!({ sender: sender(2) }, id)).rejects.toThrow('Unknown callback server')
 
     const waiting = handlers.get(C.CALLBACK_WAIT)!(win, id)
+    // Nothing is taken before the window said which sign-in it waits for, and another window cannot say it
+    expect((await fetch(`${url}/callback?code=theirs&state=xyz`)).status).toBe(400)
+    expect(() => handlers.get(C.CALLBACK_EXPECT)!({ sender: sender(2) }, id, 'theirs')).toThrow('Unknown callback server')
+    expect(() => handlers.get(C.CALLBACK_EXPECT)!(win, id, '')).toThrow('state must be a string')
+    handlers.get(C.CALLBACK_EXPECT)!(win, id, 'xyz')
+    expect((await fetch(`${url}/callback?code=theirs`)).status).toBe(400)
     const response = await fetch(`${url}/callback?code=abc&state=xyz`)
     expect(response.status).toBe(200)
     expect(await waiting).toEqual({ query: { code: 'abc', state: 'xyz' } })

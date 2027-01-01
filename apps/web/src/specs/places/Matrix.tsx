@@ -8,6 +8,7 @@
  * block of cells; Space the cell, Shift+Space the row, Ctrl+Space the column, Ctrl+A everything shown, and Enter opens the
  * form for what is chosen.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { useCallback, useEffect, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
@@ -15,7 +16,7 @@ import { Ban, Check, CheckCheck, FlaskConical, X } from 'lucide-react'
 import type { PlaceState } from '@nexgile/platform-client'
 import type { PlaceCell } from '@nexgile/spec-model/places'
 import { formatNumber } from '../../format'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { eachRow } from '../views/model/grid-nav'
@@ -89,13 +90,13 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
   const head = (grouped ? GROUPS : 0) + NAMES
   const before = grouped ? 2 : 1
 
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const down = useVirtualizer({
     count: rows.length,
     getScrollElement: () => region.current,
     estimateSize: () => ROW,
     overscan: 8,
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withStop(range, at.row)), [at.row, isPrinting, rows.length]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(rows.length) : withStop(range, at.row)), [at.row, isWhole, rows.length]),
     ...(initialRect ? { initialRect } : {}),
   })
   const across = useVirtualizer({
@@ -104,7 +105,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
     getScrollElement: () => region.current,
     estimateSize: () => COLUMN,
     overscan: 3,
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(columns.length) : withStop(range, at.column)), [at.column, columns.length, isPrinting]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(columns.length) : withStop(range, at.column)), [at.column, columns.length, isWhole]),
     ...(initialRect ? { initialRect } : {}),
   })
 
@@ -149,24 +150,23 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
       return
     }
     if (!mayEdit) return
-    const key = event.key.toLowerCase()
-    if (key === 'a' && ctrl) {
+    if (latinOf(event) === 'a' && ctrl) {
       event.preventDefault()
       onChoose(everything(size))
-    } else if (key === ' ') {
+    } else if (event.key === ' ') {
       event.preventDefault()
       const one = headed(at)
       if (ctrl && at.column >= 0) onChoose(wholeColumns(at.column, at.column, size))
       else if (event.shiftKey && at.row >= 0) onChoose(wholeRow(at.row, size))
       else if (one) chooseHead(at)
       else onChoose({ from: at, to: at })
-    } else if (key === 'enter' && inCells) {
+    } else if (event.key === 'Enter' && inCells) {
       event.preventDefault()
       onOpen(block && inside(block, at) ? block : { from: at, to: at })
-    } else if (key === 'enter' && at.row < 0) {
+    } else if (event.key === 'Enter' && at.row < 0) {
       event.preventDefault()
       chooseHead(at)
-    } else if (key === 'escape' && block) {
+    } else if (event.key === 'Escape' && block) {
       event.preventDefault()
       onChoose(null)
     }
@@ -229,6 +229,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
     <div className="@container min-w-0">
       <div
         ref={region}
+        data-keeps-place="places"
         role="grid"
         // One cell takes the Tab key; without this Firefox stops at the box that scrolls, too
         tabIndex={-1}

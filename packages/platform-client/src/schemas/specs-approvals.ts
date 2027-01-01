@@ -61,6 +61,8 @@ export const SPECS_APPROVE_SCOPE = 'specs:approve'
 
 /** Limits of SPC-07 step 10. */
 export const APPROVAL_LIMITS = {
+  /** Approvals, reopenings and returns of a spec that its history names, the newest of each: a page that has so many says that there may be more. */
+  historyListed: 200,
   noteChars: 2000,
   reasonChars: 500,
   /** Approve, withdraw, Finish and reopen, per person and minute (each route counts its own). */
@@ -445,11 +447,11 @@ export const SpecApprovals = z.strictObject({
   /** Those people by name, sorted by name (Request review offers them); at most 500. */
   approvers: z.array(ApprovalPerson.extend({ /** SGN-8: who stands in for them now, and hears of a request too. */ deputies: z.array(UntilPerson).max(20).optional() })).max(500),
   history: z.strictObject({
-    approvals: z.array(SpecPhaseApproval).max(200),
-    reopens: z.array(SpecPhaseReopen).max(200),
+    approvals: z.array(SpecPhaseApproval).max(APPROVAL_LIMITS.historyListed),
+    reopens: z.array(SpecPhaseReopen).max(APPROVAL_LIMITS.historyListed),
     reviewRequests: z.array(SpecReviewRequest).max(200),
     /** SGN-1 (absent when no step ever sent a phase back). */
-    sendBacks: z.array(SpecPhaseSendBack).max(200).optional(),
+    sendBacks: z.array(SpecPhaseSendBack).max(APPROVAL_LIMITS.historyListed).optional(),
   }),
   /** SGN-1, for people who may change the policy: steps that cannot get their approvals from the people there are. A phase without steps has one list, with no `id` and an empty name. */
   shortSteps: z

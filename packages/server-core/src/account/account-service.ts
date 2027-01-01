@@ -53,6 +53,8 @@ export interface AccountCredentialStore {
 export interface CallbackServerLike {
   url: string
   promise: Promise<{ query: Record<string, string> }>
+  /** The state of the sign-in whose answer is awaited; anything else that arrives is not taken */
+  expectState(state: string): void
   close(): void | Promise<void>
 }
 
@@ -303,6 +305,7 @@ export class NexgileAccountService {
       const pkce = generatePKCE()
       const state = generateState()
       const nonce = generateState()
+      callback.expectState(state)
       const open = this.opts.openUrl ?? (async (url: string) => (await import('@nexgile/shared/utils')).openUrl(url))
       await open(buildAuthorizationUrl({ discovery, clientId: server.clientId, redirectUri, state, nonce, codeChallenge: pkce.codeChallenge }))
       options.onBrowserOpened?.()

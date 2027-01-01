@@ -62,7 +62,7 @@ export const troubleRoutes = [
     handle: async ({ runtime, area, params, body, caller }) => {
       const { id: by } = personOf(caller)
       const isNoted = await runtime.store.inArea(area, (tx) => noteTrouble(tx, params.trouble, { by, at: runtime.clock.now(), times: body.times }), 'troubles.note')
-      if (!isNoted) throw new HttpError('conflict', 'It has happened again, or somebody has seen it already. Read the list again.')
+      if (!isNoted) throw new HttpError('conflict', 'It has happened again, or somebody has seen it already. Read the list again.', { reason: 'changed_again' })
     },
   }),
 ]

@@ -15,8 +15,9 @@ import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { Problem, Reading } from '../changes/parts'
 import { useKeptAnswer, useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
-import { entryName, kindWord, ownerWords } from '../ontology/entry-words'
+import { entryName, kindWord, ownerWords } from '../ontology/entry-name'
 import { FIELD } from '../release/parts'
+import { PART } from '../ontology/entry-changes'
 import { Refused } from '../skills/parts'
 import { Changed, Entry, Lines, useFolded } from './parts'
 import { NOTHING_SAID, saidBody, useTake, type Said } from './use-project-map'
@@ -28,7 +29,7 @@ type Taken = StudioTakeEffect['entries'][number]
 type Place = StudioTakeEffect['conflicts'][number] & { entry: Taken | undefined }
 /** The project has an entry of its own with the same name: one of the two stays as a whole. */
 const isWhole = ({ path }: Pick<Place, 'path'>): boolean => path.length === 0
-const isOf = ({ kind, id }: Pick<Taken, 'kind' | 'id'>, file: string): boolean => file.endsWith(`/${kind}s/${id}.yaml`)
+const isOf = ({ kind, id }: Pick<Taken, 'kind' | 'id'>, file: string): boolean => file.endsWith(`/${PART[kind]}/${id}.yaml`)
 const placeOf = ({ file, path, what, nth }: Pick<Place, 'file' | 'path' | 'what' | 'nth'>): string => JSON.stringify([file, path, what, nth ?? 1])
 
 export interface TakeDialogProps {
@@ -116,7 +117,7 @@ export function TakeDialog({ client, project, keys, mayTake, onClose, onBack, on
           {effect.rows.tables > 0 && mayTake && (
             <div className="flex min-w-0 flex-col gap-1" data-take-rows={effect.rows.tables}>
               <label htmlFor={`${id}-rows`} className="text-label-sm font-medium">{t('studio.companyMap.rows.label', counted(effect.rows.tables))}</label>
-              <p id={`${id}-rows-hint`} className="text-label-sm text-secondary">{t('studio.companyMap.rows.hint')}</p>
+              <p id={`${id}-rows-hint`} className="text-label-sm text-secondary">{effect.rows.own.length === 0 ? t('studio.companyMap.rows.hint') : t('studio.companyMap.rows.own', { sources: formatList(effect.rows.own.map((name) => written(name))) })}</p>
               <select
                 id={`${id}-rows`} aria-describedby={`${id}-rows-hint`} value={said.rowsFor ?? ''} disabled={busy} className={`${FIELD} min-h-9 max-w-full self-start pointer-coarse:min-h-11`} data-rows-for=""
                 onChange={({ target: { value } }) => setSaid((now) => ({ ...now, rowsFor: value === '' ? null : value }))}

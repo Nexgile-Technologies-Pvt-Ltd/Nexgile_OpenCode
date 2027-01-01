@@ -24,9 +24,13 @@ export interface StatementFrame {
   limit: number
 }
 export interface StatementsFrame {
-  /** They change the tables, before the questions: a column that is made out of others. */
+  /** They change the tables, before the questions: a column that is made out of others. Each of these lists is about a table of its own. */
+  ofEach: Array<Array<Omit<StatementFrame, 'limit'>>>
+  /** After those, one after the other. */
   first: Array<Omit<StatementFrame, 'limit'>>
   questions: StatementFrame[]
+  /** Asked after them, for so long at the most, and not when all statements took `until` already. One without an answer takes nothing from the others. */
+  also?: { questions: StatementFrame[]; mostMs: number; until: number }
 }
 
 /** What is known of a table when its last row is there. `digits`: for each column, in their order, how many stand before the point and behind it. Null: it is not of the type `number`. */
@@ -41,7 +45,7 @@ export interface SaidAnswer {
 }
 export type SaidNo = { no: 'numbers' | 'too_much' | 'too_much_answer' | 'broken' } | { no: 'broken_table'; table: number; column: string } | { no: 'bad_statement'; said: string }
 export type SaidFacts = { facts: TableFacts[] } | SaidNo
-export type SaidAnswers = { answers: SaidAnswer[]; ms: number; memoryBytes: number } | SaidNo
+export type SaidAnswers = { answers: SaidAnswer[]; also: Array<SaidAnswer | null>; ms: number; memoryBytes: number } | SaidNo
 /** `walls`: which ones of the system stand, beside those of DuckDB. */
 export interface SaidReady {
   ready: true

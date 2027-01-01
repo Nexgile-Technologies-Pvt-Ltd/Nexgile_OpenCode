@@ -121,7 +121,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
           ))}
         </select>
       ) : kind === 'text' ? (
-        <textarea {...shared} rows={Number(field.most ?? 1000) <= 256 ? 1 : 4} value={text} onChange={write} className={`${FIELD} py-1`} />
+        <textarea {...shared} rows={Number(field.most ?? 1000) <= 256 ? 1 : 4} value={text} onChange={write} className={`${FIELD} py-1 ${Number(field.most ?? 1000) <= 256 ? 'field-sizing-content max-h-40' : ''}`} />
       ) : kind === 'integer' || kind === 'decimal' ? (
         <input {...shared} inputMode={kind === 'integer' ? 'numeric' : 'decimal'} autoComplete="off" value={text} onChange={write} />
       ) : (

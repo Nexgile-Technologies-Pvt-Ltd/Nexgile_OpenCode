@@ -9,6 +9,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import {
   memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -38,26 +40,20 @@ import { AccessStore, readParts } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
 import { useWordsInAddress } from '../find-in-address'
+import { useKeptMost } from '../kept-place'
 
 const REFRESH_MS = 15_000
 
-/** A list that is read in parts: the parts before stay when it grows, and it is read again as a whole. */
-export function useParts<T extends { total: number }, I>(ask: (at: { q: string; offset: number }) => Promise<T>, itemsOf: (part: T) => I[], q: string) {
-  const [parts, setParts] = useState(1)
-  // Other words begin with the first part again
-  const [was, setWas] = useState(q)
-  if (was !== q) {
-    setWas(q)
-    setParts(1)
-  }
-  const count = was === q ? parts : 1
+/** A list that is read in parts: the parts before stay when it grows, and it is read again as a whole. Other words begin with the first part again. `name`: for whoever comes back to it. */
+export function useParts<T extends { total: number }, I>(name: string, ask: (at: { q: string; offset: number }) => Promise<T>, itemsOf: (part: T) => I[], q: string) {
+  const [count, setCount] = useKeptMost(name, 1, q, true)
   const store = useMemo(() => new AccessStore(() => readParts((part) => ask({ q, offset: part * L.page }), itemsOf, count)), [ask, itemsOf, q, count])
   const shown = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])
   // What was there stays while more of it, or what other words find, is on its way
   const kept = useRef<typeof shown.value>(null)
   if (shown.value) kept.current = shown.value
-  return { ...shown, value: shown.value ?? kept.current, again: useReadAgain(store.read, shown.error), more: () => setParts(count + 1) }
+  return { ...shown, value: shown.value ?? kept.current, again: useReadAgain(store.read, shown.error), more: () => setCount(count + 1) }
 }
 
 function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: string; store: AccessStore<StudioAccessSettings> }) {
@@ -95,7 +91,7 @@ function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: st
         </fieldset>
       )}
       <Refused error={refused} />
-      <SaidHere>{isSaved && <p className="text-label-sm" data-access-saved="">{t('studio.access.newProjects.saved')}</p>}</SaidHere>
+      <SaidHere isResult>{isSaved && <p className="text-label-sm" data-access-saved="">{t('studio.access.newProjects.saved')}</p>}</SaidHere>
     </section>
   )
 }
@@ -106,7 +102,7 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
   return (
     <div role="search" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <label id={`${id}-what`} htmlFor={id} className="text-label-sm font-medium">{label}</label>
-      <input id={id} type="search" dir="auto" maxLength={L.query} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
+      <LookFor id={id} dir="auto" maxLength={L.query} value={words} onLook={setWords} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
     </div>
   )
 }
@@ -114,12 +110,13 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
 const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => projects
 
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
+  useDrawnEachMinute()
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const [q, setQ] = useWordsInAddress('project')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.shut', { params: { orgId }, query }), [client, orgId])
-  const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
+  const { value, error, reading, again, more } = useParts('projects', ask, projectsOf, q)
   const [wanted, setWanted] = useState<StudioShutProject | null>(null)
   usePeriodicRefresh(() => { if (wanted === null) again() }, REFRESH_MS)
   const isNone = value !== null && value.first.total === 0
@@ -194,7 +191,7 @@ function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: strin
   const id = useId()
   const [q, setQ] = useWordsInAddress('group')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.list', { params: { orgId }, query }), [client, orgId])
-  const { value, error, reading, again, more } = useParts(ask, groupsOf, q)
+  const { value, error, reading, again, more } = useParts('groups', ask, groupsOf, q)
   usePeriodicRefresh(again, REFRESH_MS)
   const [isMaking, setIsMaking] = useState(false)
   const once = useOnce()
@@ -252,7 +249,7 @@ function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: st
   const id = useId()
   const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
-  const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  const { value, error, reading, again, more } = useParts('people', ask, peopleOf, q)
   usePeriodicRefresh(again, REFRESH_MS)
   const total = value?.first.total ?? 0
   const isShown = value !== null && total > 0 && (q !== '' || total <= FEW_PEOPLE)

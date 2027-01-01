@@ -3,13 +3,16 @@
  * the organisation's row-level security (`Db.withOrg`), except those that a visitor causes before the organisation is known (`previews.door`) and the
  * sweep's (`previews.sweep`; both in SYSTEM_DB_USES.md).
  */
+import type { StoredLanguages } from '../../languages/index.ts'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { audiencesWithin, mayThere, mayUseEditor, type OrgRole, ownsIt, type PersonPlace, placeIn, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { SessionTimes } from '../identity/session-expiry.ts'
 import { rulesFor, within } from '../rule-sets/hold.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Rows of ended previews are kept this long; their names stay taken until then. */
 export const PREVIEW_KEPT_MS = 30 * 86_400_000
@@ -185,12 +188,9 @@ export interface OrgPreviewRow extends PreviewRow {
   guestVisits: number
 }
 
-const pattern = (search: string): string => `%${search.replace(/[\\%_]/g, '\\$&')}%`
-
 /** The open addresses, the newest first. The id begins with the time, so the primary key has them in this order. */
 export async function orgPreviews(tx: OrgTx, of: { at: Date; search: string | null; before: string | null; limit: number }): Promise<{ rows: OrgPreviewRow[]; total: number }> {
-  const like = of.search === null ? null : pattern(of.search)
-  const found = tx.fragment`p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null and p.expires_at > ${of.at} and (${like}::text is null or p.name ilike ${like} or p.title ilike ${like} or p.branch ilike ${like} or w.name ilike ${like} or c.display_name ilike ${like})`
+  const found = tx.fragment`p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null and p.expires_at > ${of.at} and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.name, p.title, p.branch, w.name, c.display_name)`, of.search)}`
   const from = tx.fragment`previews p join workspaces w on w.id = p.workspace_id left join users c on c.id = p.created_by`
   const rows = await tx.named('previews.of_org')<OrgPreviewRow>`
     select ${columns(tx)}, w.name as "workspaceName", p.guest_visits as "guestVisits",
@@ -271,6 +271,8 @@ export interface PreviewVisit {
   place: PersonPlace | null
   /** The people who may start the workspace, for one who may not: its owner. */
   ownerName: string | null
+  /** The language in which the organisation begins for whoever chose none. */
+  standard: string | null
   /** `gone`: nobody opens it any more, and why. */
   gone: PreviewEndReason | null
   mayOpen: boolean
@@ -278,6 +280,7 @@ export interface PreviewVisit {
 
 interface VisitRow extends PreviewRow {
   organization: string
+  standard: string | null
   state: string
   desiredState: string
   workspaceKind: string
@@ -297,23 +300,24 @@ interface VisitRow extends PreviewRow {
 
 /**
  * The preview for a member of its organisation (`who`, which the authorizer read in this transaction), or for somebody who gave its password (null).
- * An address works as long as the person who made it may change the workspace, and may share it so far: with them goes what they shared.
+ * An address works as long as the person who made it may change the workspace, and may share it so far: with them goes what they shared. Null also while the
+ * organisation is suspended, deleted or without its own key: the address is not ended by that, and a visitor with a password is nobody whom the authorizer asks.
  */
 export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string; who: Standing } | null, at: Date): Promise<PreviewVisit | null> {
   const userId = visitor?.userId ?? null
   const [row] = await tx.named('previews.visit')<VisitRow>`
-    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind as "workspaceKind", w.name as "workspaceName",
+    select ${columns(tx)}, o.name as organization, o.settings->>'language' as standard, w.state, w.desired_state as "desiredState", w.kind as "workspaceKind", w.name as "workspaceName",
       coalesce(m.id, w.id) as "appId", coalesce(m.state, w.state) as "appState", coalesce(m.desired_state, w.desired_state) as "appDesired", (select u.display_name from users u where u.id = w.owner_user_id) as "ownerName",
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}::uuid) as "visitorRole",
       exists (select 1 from preview_people pp where pp.org_id = p.org_id and pp.preview_id = p.id and pp.user_id = ${userId}::uuid) as "isNamed", r.owners, r.editors,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = p.created_by) as "makerRole",
       (select ${standingOfRow(tx)} from memberships m where m.org_id = p.org_id and m.user_id = p.created_by) as "makerWho",
       (select coalesce(u.disabled_at, u.suspended_at, u.deleted_at) from users u where u.id = p.created_by) as "makerBarredAt"
-    from previews p join workspaces w on w.id = p.workspace_id join organizations o on o.id = p.org_id left join preview_rules r on r.org_id = p.org_id
+    from previews p join workspaces w on w.id = p.workspace_id join organizations o on o.id = p.org_id and ${isOpenOrg(tx, tx.fragment`p.org_id`)} left join preview_rules r on r.org_id = p.org_id
       ${threadPlace(tx)} left join workspaces m on m.id = t.workspace_id
     where p.org_id = ${tx.orgId} and p.id = ${id}`
   if (!row) return null
-  const { organization, state, desiredState, workspaceKind, workspaceName, appId, appState, appDesired, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
+  const { organization, standard, state, desiredState, workspaceKind, workspaceName, appId, appState, appDesired, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
   const place = placeIn(visitorRole, visitor?.who)
   const maker = placeIn(makerRole, makerWho)
   const isDeleted = workspaceKind !== 'interactive' || state === 'deleted' || state === 'deleting' || desiredState === 'deleted'
@@ -323,7 +327,7 @@ export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string
   const { audience } = preview
   // An editor is its person's alone, whatever others may do in the workspace
   const isShared = preview.kind === 'web_editor' ? userId !== null && preview.createdBy === userId : visitor === null ? audience === 'public' : place !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)
-  return { preview, organization, workspace: { name: workspaceName }, app: { workspaceId: appId, state: appState, isWanted: appDesired === 'running' }, place, ownerName, gone, mayOpen: gone === null && isShared }
+  return { preview, organization, workspace: { name: workspaceName }, app: { workspaceId: appId, state: appState, isWanted: appDesired === 'running' }, place, ownerName, standard, gone, mayOpen: gone === null && isShared }
 }
 
 // ── the door ─────────────────────────────────────────────────────────────────
@@ -393,7 +397,7 @@ export async function takeCode(tx: Tx, name: string, hash: Uint8Array, at: Date)
   return row ?? null
 }
 
-export interface PassRow extends SessionTimes {
+export interface PassRow extends SessionTimes, StoredLanguages {
   orgId: string
   kind: PreviewSort
   previewId: string
@@ -405,7 +409,7 @@ export interface PassRow extends SessionTimes {
 
 export async function readPass(tx: Tx, name: string, hash: Uint8Array, at: Date): Promise<PassRow | null> {
   const [row] = await tx.named('previews.pass')<PassRow>`
-    select c.org_id as "orgId", p.kind, c.preview_id as "previewId", c.user_id as "userId", u.display_name as name, s.id as "sessionId", s.identity_provider_id as provider, s.revoked_at as "revokedAt",
+    select c.org_id as "orgId", p.kind, c.preview_id as "previewId", c.user_id as "userId", u.display_name as name, u.language, u.browser_language, s.id as "sessionId", s.identity_provider_id as provider, s.revoked_at as "revokedAt",
       s.last_seen_at as "lastSeenAt", s.idle_expires_at as "idleExpiresAt", s.absolute_expires_at as "absoluteExpiresAt", coalesce(u.disabled_at, u.suspended_at) as "userDisabledAt", u.deleted_at as "userDeletedAt"
     from preview_passes c join previews p on p.org_id = c.org_id and p.id = c.preview_id join user_sessions s on s.id = c.session_id and s.user_id = c.user_id join users u on u.id = c.user_id
     where c.hash = ${hash} and c.kind = 'pass' and c.expires_at > ${at} and p.name = ${name} and p.ended_at is null`

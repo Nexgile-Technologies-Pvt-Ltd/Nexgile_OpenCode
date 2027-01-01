@@ -4,6 +4,7 @@
  * words never hold a text or a key.
  */
 import { signedForAws } from '../http/aws.ts'
+import { whyHeldBack } from '../http/broken.ts'
 import type { Fetch } from '../http/index.ts'
 import type { ConnectionSettings, ModelChoice } from '../models/settings.ts'
 import { GoogleAccessProblem, type GoogleAccess } from '../models/google-access.ts'
@@ -77,7 +78,7 @@ export async function askVendor({ place, tools, outer, withinMs, request }: Aski
     if (err instanceof SecretUnreadable) throw new VectorProblem(err.code === 'away' ? 'away' : 'not_allowed', err.message)
     if (err instanceof GoogleAccessProblem) throw new VectorProblem(err.status === null || err.status >= 500 ? 'away' : 'not_allowed', err.message)
     // what the error says can have the address with it, and nothing that anybody could do about it
-    throw new VectorProblem('away', `There is no connection to ${place}.`)
+    throw new VectorProblem('away', whyHeldBack(err, place) ?? `There is no connection to ${place}.`)
   }
   if (answered.status < 200 || answered.status > 299) {
     if (asked.isRefusal?.(answered.status, answered.text)) throw new VectorProblem('refused', `${place[0]!.toUpperCase()}${place.slice(1)} refused the request by its own rules.`)

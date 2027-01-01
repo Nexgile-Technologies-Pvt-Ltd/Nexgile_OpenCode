@@ -370,8 +370,8 @@ describe('corner cases', () => {
     }
     expect((await placesOf(editor)).items.map((p) => p.title)).toEqual(names.toReversed())
     const found = async (q: string) => (await placesOf(editor, `?q=${encodeURIComponent(q)}`)).items.map((p) => p.title)
-    expect(await found('GRÖSSE')).toEqual([])
-    expect(await found('größe')).toEqual([names[0]!])
+    // capitals have no ß of their own, and not every keyboard has an ö
+    for (const typed of ['größe', 'GRÖSSE', 'grosse']) expect(await found(typed)).toEqual([names[0]!])
     expect(await found('50%')).toEqual([names[2]!])
     expect(await found('f_e')).toEqual([names[2]!])
     // no sign stands for others

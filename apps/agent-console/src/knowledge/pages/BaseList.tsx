@@ -3,6 +3,7 @@ import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -76,7 +77,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
   const place = usePlace()
   const now = useNow(60_000)
   const [look, setLook] = useState<Look>(() => lookIn(address.query()))
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('all', false)
   // the link to this page in the navigation, which names no filter
   useEffect(() => {
     const there = lookIn(address.query())
@@ -143,7 +144,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
           columns={[
             { id: 'name', name: t('bases.column.name') },
             // a long title beside them does not break them in the middle of a word
-            { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-28' },
+            { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-32' },
             { id: 'documents', name: t('bases.column.documents') },
             { id: 'from', name: t('bases.column.from'), className: 'lg:min-w-28' },
             ...(seesAgents ? [{ id: 'agents', name: t('bases.column.agents'), className: 'lg:min-w-28' }] : []),

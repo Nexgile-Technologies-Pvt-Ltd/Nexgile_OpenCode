@@ -9,6 +9,7 @@
  * its text and the time that we gave it. When our account has written another message there since then, nobody can say. Its searches need some
  * minutes: until then "not found" is no answer.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
@@ -93,7 +94,7 @@ const GAP = /\{\{\s*[a-z_][.\w]*\s*(?:\|[^{}]*)?\}\}|<attribute\b[^<>]*>/i
 function written(text: Json | undefined): string {
   if (!isText(text)) throw new BadInput('The text is empty.')
   const found = GAP.exec(text)
-  if (found) throw new BadInput(`"${found[0].slice(0, 80)}" stands in the text, and Intercom does not fill it in here. Put the right words in its place.`)
+  if (found) throw new BadInput(`"${startOf(found[0], 80)}" stands in the text, and Intercom does not fill it in here. Put the right words in its place.`)
   return text
 }
 

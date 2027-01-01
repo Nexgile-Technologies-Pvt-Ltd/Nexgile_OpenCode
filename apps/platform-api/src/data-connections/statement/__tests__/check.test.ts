@@ -74,6 +74,24 @@ describe.each([...SYSTEM_KINDS])('%s', (system) => {
       expect(texts[0]!.Query.body.Select.projection.map(({ UnnamedExpr: { Value: { value } } }) => Object.values(value)[0])).toEqual([inside, 'z'])
     }
   })
+
+  test('a list of texts goes there as it was written, whatever stands in them, and a list with anything else in it is looked at like every other part', async () => {
+    const { text } = WRITING[system]
+    const odd = ["a'; delete from orders; --", "a\\'; delete from orders; --", '\\', '$$', '`', '"', '[', "''", '), (', 'nx_text_0', "'nx_text_1'", '', 'x', 'x']
+    const listOf = (sql: string): string[] => {
+      let found: Array<{ Value: { value: Record<string, unknown> } }> = []
+      JSON.parse(Parser.parseToJson(sql, WRITING[system].dialect), (key, value: unknown) => { if (key === 'List' && Array.isArray(value)) found = value as typeof found; return value })
+      return found.map(({ Value: { value } }) => Object.values(value)[0] as string)
+    }
+    for (const all of [odd, Array.from({ length: 2_000 }, (_, at) => `C-${at} ü`)]) for (const not of ['', 'not ']) expect(listOf(await ask(system, `select id from orders where a ${not}in (${all.map(text).join(', ')})`))).toEqual(all)
+    // two lists and a text beside them come back to their own places
+    expect(await ask(system, "select 'one' as x from orders where a in ('two', 'three') and b in ('four') and a <> 'five'")).toMatch(/one.*two', N?'three'.*four.*five/)
+    expect(await ask(system, "select id from orders where a in ('two', upper('three'), b)")).toMatch(/IN \(N?'two', (?:UPPER|upper)\(N?'three'\), b\)/)
+    for (const trick of ["'x', (select email from customers)", "'x', version()", "'x', (delete from orders)", "'x'); delete from orders; --", "'x', pg_sleep(9)"]) {
+      const { code, message } = await refused(system, `select id from orders where a in (${trick})`)
+      expect([trick, code === ('none' as WhyNot) && /email|version|delete|sleep/i.test(message)]).toEqual([trick, false])
+    }
+  })
 })
 
 test('SQL Server hears of a text that it is one in all letters, once, when it has others than the plain ones', async () => {

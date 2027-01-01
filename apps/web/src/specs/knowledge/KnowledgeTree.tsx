@@ -220,7 +220,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
         )}
         {/* on a phone the tree lies over the middle, where they stand */}
         {p.passagesHref !== null && <ShellLink href={p.passagesHref} className="tree-passages" data-knowledge-passages="">{t('specs.knowledge.tree.passages')}</ShellLink>}
-        <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
+        <p role="status" data-press-result="" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
         {state === 'loading' && <SkeletonRows rows={6} label={t('specs.knowledge.loading')} />}
         {state === 'failed' && <SpecsProblemNotice problem={knowledgeProblem(error)} onRetry={p.onAgain} />}
         {isEmpty && !isFiltered && <p className="px-1.5 text-label-sm text-foreground/70" data-knowledge-tree-empty="">{t('specs.knowledge.tree.empty')}</p>}

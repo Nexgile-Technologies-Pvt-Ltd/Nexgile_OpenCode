@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { isAbsolute, join, resolve } from 'node:path';
+import { programsOnPath } from '../program-on-path.ts';
 
 export type ScriptRuntimeLanguage = 'python3' | 'node' | 'bun';
 
@@ -29,22 +29,6 @@ export interface ResolveScriptRuntimeContext {
    * - dev: <repo>/apps/electron
    */
   resourcesBasePath?: string;
-}
-
-function resolveBinaryOnPath(binary: string): string | null {
-  const checker = process.platform === 'win32' ? 'where' : 'which';
-  const result = spawnSync(checker, [binary], { encoding: 'utf8' });
-
-  if (result.status !== 0) {
-    return null;
-  }
-
-  const firstMatch = result.stdout
-    ?.split(/\r?\n/)
-    .map(line => line.trim())
-    .find(Boolean);
-
-  return firstMatch ?? null;
 }
 
 function firstExistingPath(candidates: string[]): string | null {
@@ -187,7 +171,7 @@ export function resolveScriptRuntime(
     }
 
     if (!isPackaged) {
-      const uvPath = resolveBinaryOnPath('uv');
+      const uvPath = programsOnPath('uv')[0];
       if (uvPath) {
         return {
           command: uvPath,
@@ -218,7 +202,7 @@ export function resolveScriptRuntime(
     }
 
     if (!isPackaged) {
-      const nodePath = resolveBinaryOnPath('node');
+      const nodePath = programsOnPath('node')[0];
       if (nodePath) {
         return { command: nodePath, argsPrefix: [], source: 'path' };
       }
@@ -244,7 +228,7 @@ export function resolveScriptRuntime(
   }
 
   if (!isPackaged) {
-    const bunPath = resolveBinaryOnPath('bun');
+    const bunPath = programsOnPath('bun')[0];
     if (bunPath) {
       return { command: bunPath, argsPrefix: [], source: 'path' };
     }

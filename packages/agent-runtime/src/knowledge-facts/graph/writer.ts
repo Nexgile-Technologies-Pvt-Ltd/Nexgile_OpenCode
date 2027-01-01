@@ -16,6 +16,7 @@ import {
   addFactGraph, countDifferences, countFactsToLie, countGraphChanges, countGraphItems, deleteFactGraph, factGraphIsCounted, factGraphIsGone, type FactGraphRow, type FactGraphState, getBase, getFactGraph, getFactMap, type GraphNames, holdFactGraph, hurryFactGraphs, letGoFactGraphs, listFactGraphs, lockFactGraphsOf,
   nameFactGraph, sayHowFactGraphIs, setFactGraphState, settleTroubles, type Store, type TakenBy, takeFactGraph, typesOfGraph,
 } from '../../store/index.ts'
+import { type WhereWaits, whereWaits } from '../../waiting/index.ts'
 import { mapFrom } from '../reader.ts'
 import { graphNames, sameNames } from './names.ts'
 import { beginAgain, dropAll, dropRules, makeRules, relabel } from './ours.ts'
@@ -82,6 +83,7 @@ export interface FactGraphNow {
 export class FactGraphWriter {
   private readonly holder = Bun.randomUUIDv7()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
   private readonly sync: GraphSync
   private readonly told = new Map<string, { words: string; at: number }>()
@@ -94,6 +96,7 @@ export class FactGraphWriter {
   constructor(private readonly parts: FactGraphWriterParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
     const { store, clock, mayLeave } = parts
+    this.where = whereWaits(parts, 'fact_graph.where', ['factGraphs'])
     this.sync = new GraphSync({ store, now: () => clock.now(), mayLeave: (areaId, value) => mayLeave(areaId, value), holds: async (tx, id) => (await holdFactGraph(tx, id, this.holder, this.until())) !== null })
   }
   private until(): Date {
@@ -116,7 +119,8 @@ export class FactGraphWriter {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void works.run(areaId, () => this.round(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
+      // a base that keeps a graph is looked at each time: its facts can have changed
+      for (const areaId of await this.where.among(areas(), (one) => this.parts.places.all(one).size > 0)) void works.run(areaId, () => this.round(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
       await pause(clock, REST_MS, signal).catch(() => {})
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])

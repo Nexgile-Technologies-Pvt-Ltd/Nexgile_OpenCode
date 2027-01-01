@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { deleteOnward, ENTRY_KINDS, FADING, type HealthRules, IMPORTANCE, type KindRule, MEMORY_SERVICE_NAMES, type MemoryPeople, type MemoryRules, NO_KIND_RULE, type PersonLink, SERVICE_WITHIN_MS, USUAL_HEALTH, USUAL_KINDS, USUAL_OWNERS } from '@nexgile/agent-runtime/agent-memory'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { FieldNameSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { hasFeature } from './features.ts'
@@ -165,8 +166,9 @@ const LOOK_EVERY_MS = 5_000
 /** Goes on with every deletion that is not over. */
 export function memoryPart({ settings, store, clock, log }: { settings: Pick<Settings, 'areas'>; store: Store; clock: Clock; log: Log }): Part {
   let isOver = false
+  const where = whereWaits({ store, clock }, 'memory.where_deletions', ['memoryDeletions'])
   const look = async (): Promise<void> => {
-    for (const { id } of settings.areas) {
+    for (const id of await where.among(settings.areas.map((area) => area.id))) {
       try {
         await deleteOnward({ store, clock }, id, () => isOver)
       } catch (err) {

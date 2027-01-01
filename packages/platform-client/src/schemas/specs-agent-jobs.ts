@@ -313,8 +313,8 @@ export const DeterministicFinding = z.object({
 })
 export type DeterministicFinding = z.infer<typeof DeterministicFinding>
 
-/** DSI-5: the agent also says where the document and the frames beside it differ. */
-export const AGENT_FINDING_CATEGORIES = [...ANALYZE_FINDING_CATEGORIES, 'frames'] as const
+/** DSI-5: the agent also says where the document and the frames beside it differ; USE-5: and where the document says something else than the company map. */
+export const AGENT_FINDING_CATEGORIES = [...ANALYZE_FINDING_CATEGORIES, 'frames', 'company-map'] as const
 
 /** Why an agent finding's rewrite was not proposed (it is listed as "No fix proposed"). */
 export const ANALYZE_REWRITE_DROPPED = ['not_ears', 'unknown_criterion', 'no_criterion', 'too_long', 'not_placed'] as const
@@ -326,6 +326,8 @@ export const AgentFinding = z.object({
   requirementId: ReportId.optional(),
   criterionId: ReportId.optional(),
   message: z.string().max(1000),
+  /** USE-5: the entry of the company map that says something else, `word/active-customer`. Such a finding is only there for whoever may see the entry. */
+  entry: z.string().max(100).optional(),
   rewrite: z.string().max(2000).optional(),
   rewriteDropped: z.enum(ANALYZE_REWRITE_DROPPED).optional(),
   suggestionId: Id.optional(),
@@ -785,8 +787,8 @@ export const ListAgentJobsQuery = z.strictObject({
   documentId: Id.optional(),
   /** `active` is queued, dispatched and running; `final` the others. */
   status: z.enum([...AGENT_JOB_STATUSES, 'active', 'final']).optional(),
-  /** One kind's jobs (`group_feedback`: the inbox's newest Suggest themes run, SAG-05). */
-  kind: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional(),
+  /** One kind's jobs (`group_feedback`: the inbox's newest Suggest themes run, SAG-05), or those of a few, with a comma between them. */
+  kind: z.string().regex(/^[a-z][a-z_]{0,39}(?:,[a-z][a-z_]{0,39}){0,9}$/).optional(),
   limit: z.coerce.number().int().min(1).max(AGENT_JOB_LIMITS.listMax).default(20),
   cursor: z.string().min(1).max(512).optional(),
 })

@@ -17,7 +17,7 @@ import { LINK } from '../../../studio/ontology/parts'
 import { COMPANY_WORDS } from '../../words'
 import type { GraphEditing } from '../edit/editing'
 import { nameOf, type Names, sourceWord } from '../words'
-import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, waits } from './proposals'
+import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, waits, waitsInEntries } from './proposals'
 import { FIRST_LINES, ProposalsCard, saidOf } from './ProposalsCard'
 import { ReadAhead } from './use-reads'
 
@@ -61,6 +61,8 @@ export interface Deciding {
   listOf(end?: ReactNode): ReactNode
   /** A and R, at the box, the row or the line of this entry, or at what stands beside the graph. Whether the key was for a decision. */
   onKey(event: KeyboardEvent, key: string): boolean
+  /** This person decided on it a moment ago, and has been told so: that it changed is no news. */
+  isJustMine(key: string): boolean
   /** So many wait among what the picture shows. */
   count: number
   done: ReactNode
@@ -68,6 +70,8 @@ export interface Deciding {
 }
 
 const TWICE_MS = 600
+/** So long after a decision the change of the entry may still come from it. What others changed is told after ten seconds at most. */
+const MINE_MS = 12_000
 interface Done { words: string; key: string | null }
 
 export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt): Deciding {
@@ -94,6 +98,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
   useEffect(() => setGone((before) => { const left = [...before].filter((entry) => byKey.get(graphKey(entry)) === entry); return left.length === before.size ? before : new Set(left) }), [byKey])
   const isOn = deciding !== undefined && mayApprove
   const waiting = useMemo(() => (isOn ? entries.filter((entry) => isProposal(entry) && !gone.has(entry)) : []), [isOn, entries, gone])
+  const inEntries = useMemo(() => (isOn ? entries.filter(waitsInEntries).length : 0), [isOn, entries])
   const openEntry = open === null ? undefined : byKey.get(open)
   /** Those that the picture shows, in the order in which somebody comes to them, and first those that go with what is open. */
   const order = useMemo(() => inOrder(waiting.filter((entry) => shown.has(graphKey(entry))), entries), [waiting, shown, entries])
@@ -107,18 +112,27 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
   // whoever sees the list opens one of them next
   useEffect(() => { if (hasSome) void fetchCode(proposalCode).catch(() => undefined) }, [hasSome])
   const ahead = useMemo(() => new ReadAhead(calls ?? NO_CALLS), [calls])
+  // before the lines are drawn, which ask it
+  const isOf = useRef(entries)
+  if (isOf.current !== entries) { isOf.current = entries; ahead.changed() }
   /** Where somebody is at the time of an answer, and not where they were when they pressed. */
   const now = useRef({ open, order })
   now.current = { open, order }
 
-  const noted = useCallback((): void => setMoments((before) => [...before.slice(-20), Date.now()]), [])
+  const mine = useRef(new Map<string, number>())
+  const noted = useCallback((keys: readonly string[]): void => {
+    setMoments((before) => [...before.slice(-20), Date.now()])
+    for (const key of keys) mine.current.set(key, performance.now())
+  }, [])
+  const isJustMine = useCallback((key: string): boolean => performance.now() - (mine.current.get(key) ?? -Infinity) < MINE_MS, [])
   const onDecided = (from: GraphEntry, entry: CompanyMapEntry, decision: MapDecide['decision']): void => {
     const key = graphKey(from)
     const isWaiting = decision === 'approve' && entry.state !== 'approved'
-    noted()
+    noted([key])
     setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${decision}`, { title: nameOf(from) }), key: decision === 'reject' ? null : key })
     setGone((before) => new Set([...before, from]))
     if (isWaiting) setLater((before) => [...before.filter((one) => one !== key), key])
+    ahead.changed()
     void again([key])
     if (now.current.open === key) goOn(key)
   }
@@ -134,7 +148,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
     const all = [...later.filter((one) => one !== key), key]
     setLater(all)
     setDone(null)
-    noted()
+    noted([])
     goOn(key, { putOff: all })
   }
   const approve = async (entry: GraphEntry, read: CompanyMapEntry): Promise<void> => {
@@ -180,18 +194,22 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
       const letter = letterOf(event)
       const entry = letter === 'a' || letter === 'r' ? byKey.get(key) : undefined
       if (!isOn || !entry || !waits(entry)) return false
-      const isTwice = event.repeat || event.timeStamp - pressed.current < TWICE_MS
+      const line = event.target instanceof Element ? event.target.closest('[data-proposal-line]') : null
+      const card = document.querySelector<HTMLElement>(`[data-proposal="${CSS.escape(key)}"]`)
+      // what it rests on may take long to come: whoever presses again meanwhile has not read it
+      const since = Math.max(pressed.current, line ? 0 : Number(card?.dataset.since ?? 0))
+      const isTwice = event.repeat || event.timeStamp - since < TWICE_MS
       pressed.current = event.timeStamp
       if (isTwice) return true
       const isRejecting = letter === 'r'
-      const line = event.target instanceof Element ? event.target.closest('[data-proposal-line]') : null
-      const card = document.querySelector(`[data-proposal="${CSS.escape(key)}"]`)
       const button = (line ?? card)?.querySelector<HTMLButtonElement>(line ? `[data-line-${isRejecting ? 'reject' : 'approve'}]` : isRejecting ? '[data-open="reject"]' : '[data-decide="approve"]')
       if (button) button.click()
-      // what it rests on comes first. Where it is open already, the page says why there is no button
+      // what it rests on comes first. Where it is open already, the page says why there is no button, and the focus goes to that
       else if (open !== key) look(entry, isRejecting)
+      else if (!isRejecting) card?.querySelector<HTMLElement>('[data-entry-blocks]')?.focus()
       return true
     },
+    isJustMine,
     count: order.length,
     done: said,
     isDecided,
@@ -207,10 +225,10 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
         </MapWords.Provider>
       </Suspense>
     )),
-    listOf: (end) => isOn && (waiting.length > 0 || done !== null) && (
+    listOf: (end) => isOn && (waiting.length > 0 || inEntries > 0 || done !== null) && (
       <MapWords.Provider value={COMPANY_WORDS}><ProposalsCard
-        proposals={listed} byKey={byKey} names={names} open={open} sure={sure.length} minutes={minutesLeft(listed, paceOf(moments))} hidden={hidden} onShowHidden={onShowHidden} ahead={ahead} shown={lines} onShown={setLines}
-        sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onReject={(entry) => look(entry, true)}
+        proposals={listed} byKey={byKey} names={names} open={open} sure={sure.length} minutes={minutesLeft(listed, paceOf(moments))} hidden={hidden} onShowHidden={onShowHidden} inEntries={inEntries} entriesHref={deciding.entriesHref('state=open')} ahead={ahead} shown={lines} onShown={setLines}
+        sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onLook={(entry) => look(entry, false)} onReject={(entry) => look(entry, true)}
         onTogether={() => setTogether({ entries: sure, lead: null })} done={said} end={end} headingRef={heading}
       /></MapWords.Provider>
     ),
@@ -223,9 +241,10 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
             onApproved={({ approved }) => {
               const keys = approved.map(({ kind, id }) => `${kind}/${id}`)
               setTogether(null)
-              noted()
+              noted(keys)
               setDone({ words: t('studio.map.done.together', { count: keys.length }), key: null })
               setGone((before) => new Set([...before, ...keys.flatMap((key) => byKey.get(key) ?? [])]))
+              ahead.changed()
               void again(keys)
               if (now.current.open !== null && keys.includes(now.current.open)) goOn(now.current.open, { without: keys })
             }}

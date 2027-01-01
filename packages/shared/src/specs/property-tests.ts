@@ -16,12 +16,13 @@
  * criteria become properties.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, join, relative, sep } from 'path';
 import { parseEarsStatement } from '@nexgile/spec-model/ears';
 import { criterionLanguage, englishRequirementHeading, isTranslatedCriteriaLabel, isTranslatedHeading, translatedUserStory, type SpecHeadingId } from '@nexgile/spec-model/ears-languages';
 import type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
 import { detectPbtFramework, type PbtFramework } from './property-test-library.ts';
+import { readProjectText, writeProjectFile } from '../agent/core/project-files.ts';
 
 export type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
 export { detectPbtFramework, type PbtFramework } from './property-test-library.ts';
@@ -383,16 +384,16 @@ export function preparePropertyTests(specDir: string, projectRoot: string, specN
   };
   const sourceFile = ['requirements.md', 'bugfix.md'].find(name => existsSync(join(specDir, name)));
   if (!sourceFile) throw new Error('This spec has no requirements.md or bugfix.md yet');
-  const requirements = parseRequirements(readFileSync(join(specDir, sourceFile), 'utf-8'));
+  const requirements = parseRequirements(readProjectText(join(specDir, sourceFile)));
   const properties = deriveProperties(requirements);
   if (properties.length === 0) {
     throw new Error(`No acceptance criteria found in ${sourceFile}. Add numbered criteria (for example "WHEN … THE SYSTEM SHALL …") first.`);
   }
   // what the spec says of its code decides, so the design and the tasks are read beside the requirements
-  const documents = [sourceFile, 'design.md', 'tasks.md'].map(name => join(specDir, name)).filter(path => existsSync(path)).map(path => readFileSync(path, 'utf-8'));
+  const documents = [sourceFile, 'design.md', 'tasks.md'].map(name => join(specDir, name)).filter(path => existsSync(path)).map(path => readProjectText(path));
   const framework = detectPbtFramework(projectRoot, documents.join('\n'));
   const propertiesPath = join(specDir, PROPERTIES_FILE_NAME);
-  writeFileSync(propertiesPath, renderPropertiesDoc(specName, properties, framework, sourceFile), 'utf-8');
+  writeProjectFile(propertiesPath, renderPropertiesDoc(specName, properties, framework, sourceFile));
   const base = { specDir, sourceFile, propertiesPath, properties, framework };
   return { ...base, prompt: buildPropertyTestsPrompt({ ...base, specDir: rel(specDir), propertiesPath: rel(propertiesPath) }) };
 }

@@ -50,6 +50,8 @@ export const RPC_CHANNELS = {
     FILES_CHANGED: 'sessions:filesChanged',
     SEARCH_CONTENT: 'sessions:searchContent',
     EXPORT: 'sessions:export',
+    /** A chat to take along: as Markdown, as an HTML document, or the path of its folder. It only reads, so whoever looks on may ask for it too */
+    GET_COPY: 'sessions:getCopy',
     IMPORT: 'sessions:import',
     EXPORT_REMOTE_TRANSFER: 'sessions:exportRemoteTransfer',
     IMPORT_REMOTE_TRANSFER: 'sessions:importRemoteTransfer',
@@ -1535,6 +1537,8 @@ export const RPC_CHANNELS = {
     SET_GOAL: 'threads:setGoal',
     ACT_ON_GOAL: 'threads:actOnGoal',
     TRY_GOAL: 'threads:tryGoal',
+    /** #2470: the numbers of the company map that can measure a goal, as the person may ask for them. */
+    FIND_GOAL_NUMBERS: 'threads:findGoalNumbers',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1777,7 +1781,7 @@ export const RPC_CHANNELS = {
    */
   cloudAccount: {
     LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
-    /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
+    /** ({ again }?) → CloudAccountSignInResult: the account's own sign-in at the address in force (the Open a cloud workspace step). `again`: once more, for what the one of before did not ask for */
     SIGN_IN: 'cloudAccount:signIn',
     /** The account's sign-in with a code that the person types in a browser, on this computer or on another one (CLI-1) */
     SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
@@ -1785,6 +1789,8 @@ export const RPC_CHANNELS = {
     WAIT_FOR_CODE: 'cloudAccount:waitForCode',
     /** A ticket for SSH into a cloud workspace, or for one of its ports, as the person who is signed in (CLI-4) */
     OPEN_TUNNEL: 'cloudAccount:openTunnel',
+    /** (OwnMapCall) → OwnMapAnswers: the company map for the chats of this computer (USE-2), asked with its sign-in; an answer stays in the memory of the app */
+    COMPANY_MAP: 'cloudAccount:companyMap',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */
@@ -1890,6 +1896,8 @@ export const RPC_CHANNELS = {
     FOLDER_PARTS: 'terminalProgram:folderParts',
     /** (CloudThreadsCall) → CloudThreadsAnswer: threads in the cloud (CLI-2) with this computer's sign-in there, whose tokens stay in the engine */
     CLOUD_THREADS: 'terminalProgram:cloudThreads',
+    /** (CloudMapCall) → CloudMapAnswer: a question to the company map (USE-2) with this computer's sign-in at Nexgile Cloud; the token stays in the engine, and nothing of the answer is kept */
+    CLOUD_MAP: 'terminalProgram:cloudMap',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
@@ -2046,6 +2054,10 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
   // CLI-2: a call that waits for a change of a thread, or gets all that it changed
   [RPC_CHANNELS.terminalProgram.CLOUD_THREADS]: 170_000,
+  // USE-2: the platform gives a question two and a half minutes
+  [RPC_CHANNELS.terminalProgram.CLOUD_MAP]: 170_000,
+  // The same from a card in a chat, which sends a question again after a line that broke
+  [RPC_CHANNELS.cloudAccount.COMPANY_MAP]: 380_000,
   // A page's button may run a script, which gets a minute
   [RPC_CHANNELS.pages.EXECUTE_ACTION]: 75_000,
   // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files

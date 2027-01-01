@@ -118,7 +118,7 @@ export function ChoiceList(props: ChoiceListProps) {
           {fault}
         </p>
       )}
-      <p role="status" className="min-h-4 text-label-sm text-foreground/70" data-choices-status={state.status}>
+      <p role="status" data-press-result="" data-answer-waits={state.status === 'loading' ? '' : undefined} className="min-h-4 text-label-sm text-foreground/70" data-choices-status={state.status}>
         {said}
       </p>
       {state.problem && <SpecsProblemNotice problem={state.problem} onRetry={props.onRetry} />}

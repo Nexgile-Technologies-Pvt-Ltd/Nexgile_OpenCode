@@ -1,5 +1,6 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
@@ -81,7 +82,7 @@ function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, sco
   const box = useWanted<HTMLDivElement>(isWanted)
   const id = useId()
   return (
-    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 outline-none focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
+    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
       <p className="flex gap-2">
         <Dot tone={line.tone} className="mt-2" />
         <span id={id} className="min-w-0 break-words">{visible(line.text)}</span>
@@ -178,6 +179,8 @@ export function Values({ facts, state, bytes = 0, of }: { facts: readonly Fact[]
 
 function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
   const [isOpen, setOpen] = useState<boolean | null>(null)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const isOnWay = isOnTheWay(group, shown)
   const place = usePlace()
   // whoever is sent to a line in it finds it open, and can close it again
@@ -212,7 +215,7 @@ function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
         </span>
         {heading}
       </summary>
-      {open && inside}
+      {(open || isSearched) && inside}
     </details>
   )
 }

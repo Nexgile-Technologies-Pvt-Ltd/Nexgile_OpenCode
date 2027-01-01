@@ -64,7 +64,6 @@ export function MoveToThreadDialog({ workspaceId }: { workspaceId: string | null
       const stayed = result.stayed ?? []
       toast.success(t('threads.move.done', { count: result.files.length }), stayed.length ? {
         description: t('threads.move.stayed', { files: stayed.slice(0, 5).join(', ') + (stayed.length > 5 ? ', …' : '') }),
-        duration: 15_000,
       } : undefined)
       setRequest(null)
       // The project opens on its chat, with the new thread's pane.

@@ -2,10 +2,10 @@
  * What a question comes to, worked out without a database and without SQL (DAT-5): the rows of the tables one by one, and exact numbers. The program that
  * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
  */
-import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf } from '@nexgile/agent-spec/asked'
-import { clockAt, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY } from '@nexgile/agent-spec/asked'
+import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import type { Columns } from '@nexgile/agent-spec/meanings'
+import { columnOf as pathOf, type Columns } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 
@@ -71,6 +71,11 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
         if (expr.name === 'days_between') {
           const [from, to] = expr.args.map((arg) => side(arg, line).value as string | null)
           return { is: 'number', value: from && to ? exactOf(String(parseDay(to)! - parseDay(from)!)) : null }
+        }
+        if (expr.name === 'minutes_between' || expr.name === 'minute_of') {
+          const [from, to] = expr.args.map((arg) => { const [as, name] = place(pathOf(arg)!); const value = line[as]?.[name] ?? null; return value === null ? null : minuteOf(parseMoment(String(value))!) })
+          if (expr.name === 'minute_of') return { is: 'number', value: from === null || from === undefined ? null : exactOf(String(from - BigInt(parseDay(FIRST_MONDAY)! * 1440))) }
+          return { is: 'number', value: from === null || to === null ? null : exactOf(String(to! - from!)) }
         }
         if (/^(year|quarter|month|day|weekday)_of$/.test(expr.name)) {
           const day = side(expr.args[0]!, line).value as string | null

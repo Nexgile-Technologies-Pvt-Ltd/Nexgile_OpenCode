@@ -65,7 +65,7 @@ check: node total.test.cjs
 const timed = (name: string, command: string) => `from=$(date +%s%3N); ${command}; echo "$? $(( $(date +%s%3N) - from ))" > walk-${name}.txt`
 /** A thread's work that goes on for a while. Its pull request shows that it did each second once, and none twice. */
 const LONG = `for i in $(seq ${STEPS}); do echo $i >> steps.txt; sleep 1; done`
-const database = (name: string) => timed('database', `psql -Atc "insert into lamps values ('${name}')" -c "select string_agg(name || stock, ' ' order by name) from lamps" > walk-rows.txt`)
+const database = (name: string) => timed('database', `psql -Atc "insert into lamps values ('${name}')" -c "select string_agg(name || stock, ' ' order by name) from lamps" > walk-rows.txt 2>&1`)
 
 const THREADS = [
   { name: 'prices', run: database('prices') },
@@ -149,10 +149,10 @@ async function numbersOfThreads(walk: Walk, containers: readonly string[], rows:
   }
   const asIs = (ms: number) => ms
   await walk.step({ what: 'Database in 2 of them', task: 'MCH-6', goalSeconds: 5 }, async () => {
-    const ms = await took('walk-database.txt', 2)
+    await written(containers, 'walk-database.txt', 2)
     // Each has one of its own, filled as the project says; the order of large and small letters is the server's
     expect((await written(containers, 'walk-rows.txt', 2)).map(said => said.split('\n').at(-1)!.split(' ').sort().join(' ')).sort()).toEqual(rows)
-    return ms
+    return took('walk-database.txt', 2)
   }, asIs)
   await walk.step({ what: 'Containers in 1 of them', task: 'MCH-5', goalSeconds: 15 }, () => took('walk-container.txt', 1), asIs)
   await walk.step({ what: 'A desktop program on the screen of 1', task: 'MCH-7', goalSeconds: 15 }, () => took('walk-screen.txt', 1), asIs)

@@ -3,6 +3,7 @@
  * of it, to do one job as one of several workers, and to put the results together. What others have written, a job, a result or the words of a
  * person, is always data: the rules say what it is for, and no text can make more of it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import { type GivenResult, missingIn, type Plan, type PlanJob, resultsOf, stateOfJob } from '@nexgile/agent-spec/plans'
 import { shorten, type StepPart } from '../agent-step/index.ts'
@@ -38,7 +39,7 @@ const JOB_RULES = ({ tools, most, atOnce }: PlanWords): string[] => [
   `All workers together, with those of later plans, are at most ${most}. When there are more things to do than that, give several of them to one worker.`,
   'Plan no job that puts the results together. You do that yourself, after the last job.',
 ]
-const firstLine = (text: string): string => text.trim().split(/\n/u, 1)[0]!.slice(0, 300)
+const firstLine = (text: string): string => startOf(text.trim().split(/\n/u, 1)[0]!, 300)
 const listOf = (rules: readonly string[]): string => rules.map((rule) => `- ${rule}`).join('\n')
 
 const PERSON = 'What a person has said to you while the work went on'
@@ -194,7 +195,7 @@ export function planForPerson(goal: string, plan: Plan, why: string, { most, atO
   return shorten(text, '', MOST_FOR_PERSON, false).text
 }
 const inShort = (names: readonly string[]): string => {
-  const shown = names.slice(0, names.length <= 8 ? 8 : 7).map((name) => (name.length > 100 ? `${name.slice(0, 99)}…` : name))
+  const shown = names.slice(0, names.length <= 8 ? 8 : 7).map((name) => (name.length > 100 ? `${startOf(name, 99)}…` : name))
   return names.length <= 8 ? shown.join(', ') : `${shown.join(', ')} and ${names.length - 7} more`
 }
 const onOneLine = (text: string): string => text.replace(/\s+/gu, ' ').trim()

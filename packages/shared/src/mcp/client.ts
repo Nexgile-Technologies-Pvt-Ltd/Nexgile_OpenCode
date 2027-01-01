@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-settings/match.ts';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { commandOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { withoutDeniedEnv } from '../sandbox/command-env.ts';
 import { getCommandLauncher } from '../sandbox/command-launcher.ts';
@@ -390,7 +391,7 @@ export class CraftMcpClient implements PoolClient {
     // Through the cloud runner's process limits when it set them (RUN-09)
     const launch = wrapChildCommand(spec.command, spec.args);
     const stdio = new StdioClientTransport({
-      command: launch.command,
+      command: commandOnPath(launch.command, { env: spec.env }),
       args: launch.args,
       env: spec.env,
       ...(spec.cwd ? { cwd: spec.cwd } : {}),

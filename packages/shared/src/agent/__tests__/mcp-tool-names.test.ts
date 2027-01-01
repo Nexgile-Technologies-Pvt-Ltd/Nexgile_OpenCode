@@ -43,6 +43,13 @@ describe('isReadOnlyMcpToolName', () => {
     'mcp__github__issue_read',
     'mcp__github__pull_request_read',
     'mcp__grafana__alerting_rules_read',
+    'mcp__github__get_title_and_body',
+    'mcp__github__list_and_count_issues',
+    'mcp__github__commit_list',
+    'mcp__github__tag_get',
+    'mcp__github__get_open_issues',
+    'mcp__wiki__api_get_page',
+    'mcp__wiki__API-get-page',
   ])('%s is read-only', (tool) => {
     expect(isReadOnlyMcpToolName(tool, DEFAULT_VERBS)).toBe(true);
   });
@@ -75,6 +82,17 @@ describe('isReadOnlyMcpToolName', () => {
     'mcp__x__get_and_publish',
     'mcp__x__archive_search',
     'mcp__slack__post_slack_list',
+    // A second step, and what two words or a last `read` say
+    'mcp__x__get_and_lock',
+    'mcp__x__find_or_register',
+    'mcp__x__fetch_mail_then_trash',
+    'mcp__logs__stop_query',
+    'mcp__logs__start_query',
+    'mcp__todo__close_list',
+    'mcp__drive__share_list',
+    'mcp__mail__make_all_read',
+    'mcp__mail__flag_as_read',
+    'mcp__mail__messages_as_read',
   ])('%s is not read-only', (tool) => {
     expect(isReadOnlyMcpToolName(tool, DEFAULT_VERBS)).toBe(false);
   });
@@ -132,5 +150,52 @@ describe('Explore mode with the app default MCP patterns', () => {
   it('still honours explicit regex patterns', () => {
     const permissionsContext = useDefaults(['^mcp__custom__peek$']);
     expect(shouldAllowToolInMode('mcp__custom__peek', {}, 'safe', { permissionsContext }).allowed).toBe(true);
+  });
+
+  it('a tool that reads by its name is not read-only when its arguments say the opposite', () => {
+    const permissionsContext = useDefaults([...DEFAULT_VERBS, '^mcp__custom__query$']);
+    const allowed = (tool: string, input: unknown) => shouldAllowToolInMode(tool, input, 'safe', { permissionsContext }).allowed;
+    expect(allowed('mcp__db__query', { sql: 'select 1' })).toBe(true);
+    expect(allowed('mcp__db__query', { sql: 'select 1; drop table a' })).toBe(false);
+    expect(allowed('mcp__web__fetch', { url: 'https://a.test', method: 'DELETE' })).toBe(false);
+    // What a person wrote down for one tool holds
+    expect(allowed('mcp__custom__query', { sql: 'drop table a' })).toBe(true);
+  });
+
+  describe('the words and patterns of a workspace and of a source', () => {
+    const allowedWith = (where: 'workspace' | 'source', patterns: string[]) => {
+      const context = { ...useDefaults([]), activeSourceSlugs: ['todo'] };
+      const folder = where === 'workspace' ? context.workspaceRootPath : join(context.workspaceRootPath, 'sources', 'todo');
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, 'permissions.json'), JSON.stringify({ allowedMcpPatterns: patterns }));
+      permissionsConfigCache.clear();
+      return (tool: string) => shouldAllowToolInMode(tool, {}, 'safe', { permissionsContext: context }).allowed;
+    };
+
+    it.each(['workspace', 'source'] as const)('a plain word is a whole word of the tool\'s own name (%s)', (where) => {
+      const allowed = allowedWith(where, ['list', 'update']);
+      for (const tool of ['list_items', 'listItems', 'item_list', 'update_item', 'update']) expect({ tool, allowed: allowed(`mcp__todo__${tool}`) }).toEqual({ tool, allowed: true });
+      for (const tool of ['delete_list', 'enlist_member', 'blacklist', 'update_and_send', 'create_list']) expect({ tool, allowed: allowed(`mcp__todo__${tool}`) }).toEqual({ tool, allowed: false });
+      expect(allowed('mcp__playlist__play')).toBe(false);
+      expect(allowed('mcp__other__list_items')).toBe(where === 'workspace');
+    });
+
+    it.each(['workspace', 'source'] as const)('`list_*` are the names that begin so (%s)', (where) => {
+      const allowed = allowedWith(where, ['list_*']);
+      expect(['list_items', 'delete_list_item', 'delete_list', 'list'].map(tool => allowed(`mcp__todo__${tool}`))).toEqual([true, false, false, false]);
+    });
+
+    it('a source\'s pattern stays with its own tools, also with alternatives and anchors', () => {
+      for (const [pattern, wanted] of [
+        ['peek|look', ['peek', 'look']], ['^peek|^look', ['peek', 'look']], ['^(peek|look)$', ['peek', 'look']], ['^mcp__todo__(peek|look)', ['peek', 'look']], ['mcp__todo__peek', ['peek']],
+        ['(?<=__)look$', ['look']], ['^mcp__other__peek', []], ['mcp__.*__peek', []], ['peek|^mcp__other__look', []],
+      ] as Array<[string, string[]]>) {
+        const allowed = allowedWith('source', [pattern]);
+        expect({ pattern, own: ['peek', 'look', 'drop'].filter(tool => allowed(`mcp__todo__${tool}`)) }).toEqual({ pattern, own: wanted });
+        expect({ pattern, other: ['peek', 'look', 'drop'].filter(tool => allowed(`mcp__other__${tool}`)) }).toEqual({ pattern, other: [] });
+      }
+      // `^look` is a name that begins so
+      expect(allowedWith('source', ['^look'])('mcp__todo__overlook')).toBe(false);
+    });
   });
 });

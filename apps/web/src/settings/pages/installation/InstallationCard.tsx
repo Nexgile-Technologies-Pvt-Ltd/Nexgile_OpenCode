@@ -70,7 +70,7 @@ export function Card({ orgId, installation, onInstallation }: { orgId: string; i
       subtitle={t('web.settings.installation.about')}
       toolbar={<span className="inline-block rounded-full bg-sunken px-2.5 py-1 text-caption font-medium text-secondary">{t('web.settings.installation.one')}</span>}
     >
-      <span role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-installation-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-installation-said="">{said}</span>
       <ProblemNotice problem={problem} inline />
       <table className="w-full border-collapse text-start text-label" data-installation-lines={installation.outgoing.length}>
         <caption className="sr-only">{t('web.settings.installation.caption')}</caption>

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import type { TableDescription } from '../../from-sql/index.ts'
-import { type Among, Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
+import { type Among, beginningsOf, Beside, namedWay, NotAllowed, NotWritten, onlyAsks, pipelineText, writePipeline, type Part, type QuestionTable, type Stage, type WrittenPipeline } from '../index.ts'
 
 const TODAY = '2027-06-01'
 const field = (type: string, column: string, more: object = {}) => ({ type, column, nullable: true, agents_may: ['show', 'group', 'join'], ...more })
@@ -13,7 +13,7 @@ const OBJECTS = {
   order: {
     title: 'Order', table: 'orders', key: ['no'],
     fields: { no: field('string', 'no'), day: field('string', 'days.ordered', { format: 'date' }), at: field('string', 'at', { format: 'date-time' }), country: field('string', 'ship to.country'), customer: field('string', 'customer.no'), total: amount('total') },
-    questions: { connection: 'orders-db', time_zone: 'Europe/Berlin', rows: [{ who: 'all', all: true }, { who: 'sales-at', where: "country == 'AT'" }] },
+    questions: { connection: 'orders-db', time_zone: 'Europe/Berlin', rows: [{ who: 'all', all: true }, { who: 'sales-at', where: "country == 'AT'" }, { who: 'sales-person', where: 'customer == ${person.email}' }] },
   },
   'order-line': {
     title: 'Order line', table: 'orders.lines[]', key: ['no', 'sku'],
@@ -41,13 +41,13 @@ const described = (id: keyof typeof OBJECTS, more: Partial<TableDescription> = {
     rows: { count: 5_000, how: 'statistics' }, readable: true, indexes: [['_id'], ['no']], ...(path && { list: { of, path, keys: [['_id'], ['no']], documents: 5_000 } }), ...more,
   }
 }
-const write = (text: string, { roles = ['all'], tables = {}, among = null, isPart = among !== null }: { roles?: string[]; tables?: Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>>; among?: Omit<Among, 'engine'> | null; isPart?: boolean } = {}): WrittenPipeline => {
+const write = (text: string, { roles = ['all'], tables = {}, among = null, isPart = among !== null, isPlain = false }: { isPlain?: boolean; roles?: string[]; tables?: Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>>; among?: Omit<Among, 'engine'> | null; isPart?: boolean } = {}): WrittenPipeline => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
   if (!found.ok) throw new Error(found.problems[0]!.message)
   return writePipeline({ ...found.question, ...(isPart && { isPart, order: [] }) }, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
     const own = id as keyof typeof OBJECTS
     return [as, { alias: as, fields: OBJECTS[own].fields as unknown as Columns, table: described(own, tables[own]), clocks: { from: 'UTC', to: ASKABLE.tables.find((one) => one.id === id)!.zone ?? 'UTC' }, seen: rowsFor((MAP as { objects: Record<string, never> }).objects[id]!, roles)!.where }]
-  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000, ...(among && { among: { ...among, engine: 'postgresql' } }) })
+  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000, ...(among && { among: { ...among, engine: 'postgresql' } }) }, { isPlain })
 }
 const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
 
@@ -119,6 +119,33 @@ describe('the pipeline of a question', () => {
     expect(write('select sum(l.pieces) from order_line l join order o on l.no = o.no', { roles: ['sales-at'] }).values).toEqual(['AT'])
   })
 
+  test('an address and a text in which capitals do not count are looked for in front too, by the beginnings that an index has', () => {
+    const own = write('select count(*) from order', { roles: ['sales-person'] })
+    const beside = (kind: string, text = 'mia@acme.test') => expect.objectContaining({ kind, text, at: 0 })
+    const numbers = { $type: ['int', 'long', 'double', 'decimal', 'objectId', 'date', 'bool'] }
+    const path = Object.keys((own.stages[0] as { $match: { $or: [object] } }).$match.$or[0])[0]!
+    expect(own.stages[0]).toEqual({ $match: { $or: [{ [path]: { $in: beside('begins'), $regex: beside('pattern', '^mia\\@acme\\.test\\z'), $options: 'i' } }, { [path]: numbers }] } })
+    expect(own.values).toEqual(['mia@acme.test'])
+    // who reads how it was asked sees the address once, beside it
+    expect(pipelineText(own.collection, own.stages)).toContain('{ $in: begins(:1), $regex: pattern(:1), $options: "i" }')
+    expect(JSON.stringify(write("select count(*) from order where lower(country) = 'at'").stages[0])).toContain('"begins"')
+    expect(JSON.stringify(write("select count(*) from order where country like 'At%'").stages[0])).toContain('"begins"')
+    // a part in the middle stands nowhere in an index, and of "or" with such a part nothing can be said in front
+    for (const where of ["country like '%a%'", "country like '%a%' or lower(country) = 'at'"]) expect([where, JSON.stringify(write(`select count(*) from order where ${where}`).stages)]).toEqual([where, expect.not.stringContaining('"begins"')])
+  })
+
+  test('each way to write a text begins as one of its beginnings does, and they are never too many', () => {
+    const begins = (text: string, one: string) => beginningsOf(text).some((pattern) => new RegExp(pattern.replaceAll(/\\([^a-zA-Z0-9])/g, (_, sign: string) => (/[\\^$.*+?()[\]{}|/]/.test(sign) ? `\\${sign}` : sign))).test(one))
+    for (const text of ['mia@acme.test', 'Anna-Lena.Kirsch@acme.test', 'kkssks', '4711', 'a', 'K', "o'neil*(x)", 'zoë@acme.test', 'straße', 'übel', '-', '你好']) {
+      expect(beginningsOf(text).length).toBeLessThanOrEqual(64)
+      for (const one of [text, text.toUpperCase(), text.toLowerCase(), [...text].map((sign, at) => (at % 2 ? sign.toUpperCase() : sign.toLowerCase())).join(''), text.replace(/k/gi, '\u212a').replace(/s/gi, '\u017f')]) expect([text, one, begins(text, one)]).toEqual([text, one, true])
+      // and something that begins in another way does not, when a letter of a keyboard stands first
+      if (/^[a-z]/i.test(text)) expect([text, begins(text, `x${text}`)]).toEqual([text, false])
+    }
+    expect(beginningsOf('mia@acme.test')).toHaveLength(64)
+    expect(beginningsOf('übel')).toEqual(['^'])
+  })
+
   test('looks into one other collection over the index of its key, and is not asked without one', () => {
     const query = 'select c.segment, count(*) from order o join customer c on o.customer = c.no group by c.segment'
     const written = write(query)
@@ -129,6 +156,29 @@ describe('the pipeline of a question', () => {
     expect(without(null)).toThrow('no index of that collection begins with "_id"')
     // a few of them are read faster than an index is made
     expect(without(1_000)().others).toEqual(['customers'])
+  })
+
+  test('does before the look into another collection what can be done there, and asks it only when the answer stays the same', () => {
+    const WITH = 'from order o join customer c on o.customer = c.no'
+    const steps = (text: string, isPlain = false, tables = {}) => { const { stages, early } = write(text, { isPlain, tables }); return [stages.flatMap((stage) => Object.keys(stage)).filter((name) => ['$lookup', '$group', '$sort', '$limit'].includes(name)).join(' ').replaceAll('$', ''), early] }
+    // those of one customer are put together
+    const together = `select c.segment, count(*), sum(o.total), max(o.day) ${WITH} where o.country = 'AT' group by c.segment`
+    expect(steps(together)).toEqual(['group lookup group sort limit', { isWholeTo: null }])
+    expect(write(together).brief).toBe('$match  $group customer  $lookup customers  $group segment  $sort  $limit 1000')
+    expect(steps(together, true)).toEqual(['lookup group sort limit', null])
+    expect(steps(`select month(o.day), c.segment, avg(o.total) ${WITH} group by 1, 2`)[0]).toBe('group lookup group sort limit')
+    // an answer that needs each of them gets them as a list: how many different ones, a condition over both, a group for each order, an order by what the look finds
+    const each = [`select c.segment, count(distinct o.country) ${WITH} group by c.segment`, `select c.segment, count(*) ${WITH} where o.country = 'AT' or c.segment = 'A' group by c.segment`, `select o.no, c.segment, sum(o.total) ${WITH} group by o.no, c.segment`, `select o.no, c.segment ${WITH} order by c.segment limit 20`]
+    expect(each.map((text) => steps(text)[0])).toEqual(['group lookup group group sort limit', 'group lookup group sort limit', 'group lookup group sort limit', 'group lookup sort limit'])
+    for (const text of each) expect(JSON.stringify(write(text).stages)).toContain('{"$unwind":"$rows"}')
+    // no two customers have the same number, so there is nothing to put together
+    expect(steps('select c.segment, sum(o.total) from customer c join order o on o.customer = c.no group by c.segment', false, { order: { indexes: [['customer.no']] } })).toEqual(['lookup group sort limit', null])
+    // in order first: every order stays, so there is one look for each line. Else 20,000 are enough, or all that a condition leaves
+    const newest = (from: string, where = '') => steps(`select o.no, c.segment ${from} ${where} order by o.at desc, o.no limit 20`)
+    expect(newest(WITH.replace('join', 'left join'))).toEqual(['sort limit lookup limit', { isWholeTo: null }])
+    expect(newest(WITH, "where c.segment = 'A'")).toEqual(['sort limit lookup limit', { isWholeTo: 20_000 }])
+    expect(newest(WITH, "where o.country = 'AT'")).toEqual(['sort lookup limit', { isWholeTo: null }])
+    expect(write(`select o.no, c.segment ${WITH} order by o.no limit 20`).stages.filter((stage) => '$limit' in stage)).toEqual([{ $limit: 20_000 }, { $limit: 21 }])
   })
 
   test('a field with a point or a dollar sign in its name is read as it is called, or refused, and never means something else', () => {
@@ -175,7 +225,8 @@ describe('the last look at a pipeline', () => {
     const no: Stage[] = [
       { $out: 'orders' }, { $merge: { into: 'orders' } }, { $unionWith: 'hidden' }, { $graphLookup: { from: 'hidden' } }, { $facet: { a: [{ $out: 'x' }] } }, { $collStats: {} }, { $currentOp: {} }, { $listSessions: {} }, { $documents: [] }, { $replaceRoot: { newRoot: '$$ROOT' } },
       { $lookup: { from: 'hidden', localField: 'a', foreignField: 'b', as: 'c' } }, { $lookup: { from: 'customers', pipeline: [{ $out: 'x' }], as: 'c' } }, { $lookup: { from: 'customers', localField: '$a', foreignField: 'b', as: 'c' } },
-      { $match: { $where: 'sleep(1000)' } }, { $match: { a: { $regex: '^a' } } }, { $match: { $expr: { $function: { body: 'x', args: [], lang: 'js' } } } }, { $match: { $jsonSchema: {} } }, { $match: { a: { $not: { $where: 'x' } } } },
+      { $match: { $where: 'sleep(1000)' } }, { $match: { a: { $regex: '^a' } } }, { $match: { a: { $regex: '^a', $options: 'i', $in: ['a'] } } }, { $match: { a: { $regex: new Beside('text', '.*'), $options: 'i', $in: new Beside('begins', 'a') } } },
+      { $match: { a: { $regex: new Beside('pattern', '^a'), $options: 'i' } } }, { $match: { a: { $regex: new Beside('pattern', '^a'), $options: 'ix', $in: new Beside('begins', 'a') } } }, { $match: { $expr: { $function: { body: 'x', args: [], lang: 'js' } } } }, { $match: { $jsonSchema: {} } }, { $match: { a: { $not: { $where: 'x' } } } },
       { $project: { a: { $function: {} } } }, { $group: { _id: null, a: { $accumulator: {} } } }, { $project: { a: '$$ROOT' } }, { $project: { a: '$$USER_ROLES' } }, { $set: { a: { $rand: {} } } }, { $project: { a: { $getField: 'x' } } },
       { $sort: { $a: 1 } }, { $sort: { a: { $meta: 'textScore' } as never } }, { $limit: 0 }, { $limit: 1.5 }, { $unwind: '$$ROOT' }, { $unwind: { path: '$a', includeArrayIndex: 'b' } }, { $match: {}, $out: 'x' },
     ]

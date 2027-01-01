@@ -24,6 +24,7 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { useLoaded } from '../components/use-loaded'
 import { usePagedList } from '../components/use-paged-list'
+import { useToldApartInOrg } from '../told-apart-in-org'
 import { useSettled } from '../components/use-settled'
 import { formatShortDateTime } from '../format'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
@@ -52,10 +53,12 @@ function OpenOnes({ orgId, orgName, round }: { orgId: string; orgName: string; r
   const search = useSettled(text.trim(), SEARCH_MS)
   const [notice, setNotice] = useState<string | null>(null)
   const [asked, setAsked] = useState<Asked | null>(null)
-  const [previews, list] = usePagedList<OrgPreview, OrgPreviewList & { items: OrgPreview[] }>(`previews:${orgId}:${search}`, async (cursor) => {
+  const [read, list] = usePagedList<OrgPreview, OrgPreviewList & { items: OrgPreview[] }>(`previews:${orgId}:${search}`, async (cursor) => {
     const page = await platform.call('previews.listAll', { params: { orgId }, query: { ...(search && { search }), ...(cursor && { cursor }) } })
     return { ...page, items: page.previews }
   })
+  const items = useToldApartInOrg(orgId, read.items)
+  const previews = { ...read, items }
   // New rules end some: the list is read again
   const seen = useRef(round)
   useEffect(() => {
@@ -193,7 +196,7 @@ function Rules({ orgId, isPersonal, onSaved }: { orgId: string; isPersonal: bool
   )
 }
 
-const SELECT = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
+const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
 
 function RulesForm({ orgId, isPersonal, saved, said, onEdited, onSaved }: { orgId: string; isPersonal: boolean; saved: PreviewRulesResponse; said: string | null; onEdited(): void; onSaved(data: PreviewRulesResponse, sentence: string): void }) {
   const { t } = useTranslation()
@@ -268,7 +271,7 @@ function RulesForm({ orgId, isPersonal, saved, said, onEdited, onSaved }: { orgI
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" disabled={isBusy || !isChanged}>{t('web.settings.previews.save')}</PrimaryButton>
-          <span role="status" data-preview-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
+          <span role="status" data-press-result="" data-preview-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
         </div>
       </SettingsCard>
       {isAsked && (

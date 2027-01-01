@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { classifyExternalUrl, isSafeExternalUrl, formatBlockedUrlError } from '../url-safety.ts'
+import { asksBeforeOpening, classifyExternalUrl, isSafeExternalUrl, isWebPage, formatBlockedUrlError } from '../url-safety.ts'
 
 describe('classifyExternalUrl — safe external (standard web schemes)', () => {
   it('classifies http:// as safe-external', () => {
@@ -113,6 +113,29 @@ describe('classifyExternalUrl — malformed input', () => {
 
   it('trims leading/trailing whitespace before classifying', () => {
     expect(classifyExternalUrl('  https://example.com  ').kind).toBe('safe-external')
+  })
+})
+
+describe('what the system would start by itself is never opened', () => {
+  it.each(['search-ms:query=a&crumb=location:%5C%5Cexample.test%5Cshare', 'SEARCH-MS:query=a', 'ms-msdt:/id PCWDiagnostic', 'ms-officecmd:{}', 'ms-appinstaller:?source=https://example.test/a.msix', 'shell:startup', 'smb://example.test/share', 'afp://example.test/a', 'nfs://example.test/a', 'jnlp://example.test/a.jnlp', 'view-source:https://example.test', 'about:blank', 'hcp://a', 'ms-its:a.chm'])('%s', (url) => {
+    expect(classifyExternalUrl(url)).toMatchObject({ kind: 'dangerous', scheme: new URL(url).protocol })
+    expect(asksBeforeOpening(url)).toBeNull()
+  })
+})
+
+describe('asksBeforeOpening', () => {
+  it('is the name of the kind of address when another program gets it', () => {
+    expect(['obsidian://open?vault=a', ' VSCode://file/a ', 'tel:+15551234567', 'ms-word:ofe|u|https://example.test/a.docx', 'ssh://-oProxyCommand=a', 'nexgile-other:a'].map(asksBeforeOpening)).toEqual(['obsidian', 'vscode', 'tel', 'ms-word', 'ssh', 'nexgile-other'])
+  })
+  it('is null for the web, for mail, for the own links and for what is never opened', () => {
+    for (const url of ['https://example.test', 'HTTP://example.test', 'mailto:a@example.test', 'nexgilecode://settings', 'file:///a', 'javascript:1', 'C:\\a.exe', '', 'no address']) expect([url, asksBeforeOpening(url)]).toEqual([url, null])
+  })
+})
+
+describe('isWebPage', () => {
+  it('is only an address of the web', () => {
+    for (const url of ['https://example.test/a?b=c', 'http://localhost:1234/']) expect(isWebPage(url)).toBe(true)
+    for (const url of ['file:///a', 'search-ms:a', 'javascript:1', 'obsidian://a', '/a', '', undefined, null, 1, ['https://example.test']]) expect(isWebPage(url)).toBe(false)
   })
 })
 

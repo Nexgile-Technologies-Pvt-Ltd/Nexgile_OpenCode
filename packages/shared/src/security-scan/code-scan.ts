@@ -8,11 +8,12 @@
  * Node-only (reads files).
  */
 
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { CREDENTIAL_CODE_RULES } from './credential-rules.ts';
 import { scanText } from './scanner.ts';
 import { SCAN_SEVERITIES, type ScanSeverity } from './types.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export interface CodeRule {
   id: string;
@@ -123,7 +124,7 @@ function readText(path: string): string | null {
     } finally {
       closeSync(fd);
     }
-    return readFileSync(path, 'utf-8');
+    return readProjectText(path);
   } catch {
     return null;
   }

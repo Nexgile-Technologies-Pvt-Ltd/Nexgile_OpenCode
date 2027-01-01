@@ -195,7 +195,7 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   await expect(list(owner).locator('h2')).toBeFocused()
   await row(owner, 'Version 2.0').locator('[data-release-delete]').press('Enter')
   await press(owner, '[data-release-delete-confirm]')
-  await expect(dialog.getByText(en('specs.releases.delete.reasonMissing'))).toBeVisible()
+  await expect(dialog.getByText(en('specs.releases.delete.reasonMissing')).first()).toBeVisible()
   await expect(dialog.locator('[data-release-delete-reason]')).toBeFocused()
   await owner.keyboard.type('Frozen a day too early')
   await press(owner, '[data-release-delete-confirm]')

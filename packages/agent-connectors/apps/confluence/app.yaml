@@ -1475,6 +1475,7 @@ starts:
       required: [page, title, space, version, at]
     fields: &entry { at: { time: at }, link: *address }
     only: &only { space: space }
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{page}", time: at, code: new-pages, answer: { list: pages } }
 
   page-changed:
@@ -1500,6 +1501,7 @@ starts:
       required: [page, title, space, version, note, at]
     fields: *entry
     only: *only
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{page}/{version}", time: at, code: changed-pages, answer: { list: pages } }
 
   comment-written:
@@ -1523,6 +1525,7 @@ starts:
       required: [page, title, space, comment, answers, text, about, at]
     fields: { at: { time: at }, link: { text: "https://${settings.site}.atlassian.net/wiki/spaces/{space}/pages/{page}?focusedCommentId={comment}" } }
     only: *only
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
 
   post-made:
@@ -1547,6 +1550,7 @@ starts:
       required: [post, title, space, version, at]
     fields: { at: { time: at }, link: { text: "https://${settings.site}.atlassian.net/wiki/pages/viewpage.action?pageId={post}" } }
     only: *only
+    circle: { of: [{ post: post }] }
     ask: { every: 5m, id: "{post}", time: at, code: new-posts, answer: { list: posts } }
 
   note-waits:
@@ -1571,6 +1575,7 @@ starts:
       required: [page, title, space, comment, answers, text, about, at]
     fields: { at: { time: at }, link: { text: "https://${settings.site}.atlassian.net/wiki/spaces/{space}/pages/{page}?focusedCommentId={comment}" } }
     only: *only
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{comment}", time: at, code: waiting-notes, answer: { list: comments } }
 
 older:

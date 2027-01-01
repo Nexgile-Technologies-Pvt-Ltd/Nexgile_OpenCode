@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, Table2 } from 'lucide-react'
 import { DATA_LIMITS, DATA_SHOWN, type DataConnection, type DataConnectionPatch, type DataShown, type DataTableEntry, type DataTableName } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
@@ -200,7 +201,7 @@ function Hidden({ choice, onChoice }: { choice: Choice; onChoice: Change }) {
   const field = useRef<HTMLInputElement>(null)
   const [column, setColumn] = useState('')
   const [shown, setShown] = useState<DataShown>('nothing')
-  const [most, setMost] = useState(FIRST_RULES)
+  const [most, setMost] = useMoreLines(FIRST_RULES)
   const isFull = choice.hidden.length >= DATA_LIMITS.hidden
   const add = () => {
     const word = column.trim()

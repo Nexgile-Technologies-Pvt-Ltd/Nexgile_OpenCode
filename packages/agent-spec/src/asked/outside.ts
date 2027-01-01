@@ -5,6 +5,7 @@
 import type { Expr, Spot } from '../expr/tree.ts'
 import type { AskableTable } from './askable.ts'
 import type { DayPart, HowMade } from './check.ts'
+export { FUNCTIONS, MEASURES } from './functions.ts'
 import type { AskedExpr } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { DAY_PARTS, type Money, type Rows } from './rows.ts'
@@ -25,14 +26,6 @@ export interface Outside {
 /** In place of a column: the day by which each number counts for itself. Only in a question about numbers over several sources. */
 export const OWN_DAY = '*.day'
 
-/** Functions over many rows, and the ways to write them. */
-export const FUNCTIONS: Readonly<Record<string, HowMade>> = {
-  sum: 'sum', total: 'sum', avg: 'average', average: 'average', mean: 'average', min: 'min', minimum: 'min', max: 'max', maximum: 'max', count: 'count', count_big: 'count', count_if: 'count', countif: 'count',
-  count_distinct: 'count_different', count_different: 'count_different', approx_count_distinct: 'count_different', approx_distinct: 'count_different',
-}
-/** `measure(turnover)`: some systems have a word for a number with one meaning. */
-export const MEASURES = new Set(['measure', 'number', 'metric', 'aggregate', 'agg'])
-
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 
 export const isZero = (expr: AskedExpr): boolean => expr.kind === 'number' && Number(expr.value) === 0
@@ -43,6 +36,15 @@ export const plainNumber = ({ value, from, to }: Extract<AskedExpr, { value: str
   expr: { kind: 'literal', type: value.includes('.') ? 'decimal' : 'whole', value, from, to }, money: null, isWhole: !value.includes('.'), isDay: false, unit: null, title: null, number: null, digits: null,
 })
 
+/** What is written there, wherever it stands in the text. The `from` of a query is its tables, and stays. */
+const shapeOf = (expr: AskedExpr): string => JSON.stringify(expr, (key, value: unknown) => ((key === 'from' || key === 'to') && typeof value === 'number' ? undefined : value))
+const factorsOf = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'math' && expr.op === '*' ? [...factorsOf(expr.left), ...factorsOf(expr.right)] : [expr])
+/** `100 * parcels FILTER (WHERE a) / parcels FILTER (WHERE a)`: 100 in every line, and nobody sees that on a card. */
+function isOfItself({ op, left, right }: Extract<AskedExpr, { kind: 'math' }>): boolean {
+  const below = right.kind === 'call' && right.name === 'nullif' ? right.args[0]! : right
+  return op === '/' && below.kind !== 'number' && factorsOf(left).some((one) => shapeOf(one) === shapeOf(below))
+}
+
 /** Two of them with a sign between, and what comes out: a currency, a unit, or a mistake. */
 export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside): Outside {
   const { op, from, to } = expr
@@ -50,6 +52,7 @@ export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outs
   if (left.isDay || right.isDay) fail('wrong_type', 'With days nothing is worked out here.', expr)
   if (op === '*' && a && b) fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
   if ((op === '+' || op === '-' || op === '/') && a && b && a.currency !== b.currency) fail('wrong_currency', 'These amounts are in different currencies, and nothing is converted.', expr)
+  if (isOfItself(expr)) fail('not_allowed', 'The same is divided by itself here, which gives one number whatever the rows say. For a share, only a part of the rows stands before the "/": 100 * count(*) FILTER (WHERE …) / count(*).', expr)
   const isPlain = (one: Outside) => one.expr.kind === 'literal'
   const money = op === '/' ? (a && b ? null : a) : (a ?? b)
   // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know

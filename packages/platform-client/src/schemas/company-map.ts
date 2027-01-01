@@ -47,8 +47,8 @@ export const COMPANY_MAP_LIMITS = {
   page: 100,
   /** Entries that one click may decide together. */
   together: STUDIO_MAP_LIMITS.together,
-  /** Entries that one save of the graph changes (GRF-2). */
-  saved: 300,
+  /** Entries that one save of the graph changes (GRF-2). Two things that are joined can have hundreds of numbers and links, and all of them change with one step. */
+  saved: 1_000,
   /** Bytes of one entry, and of everything that a program sends at once. */
   entryBytes: STUDIO_MAP_LIMITS.entryBytes,
   draftBytes: STUDIO_MAP_LIMITS.draftBytes,
@@ -72,10 +72,10 @@ export const COMPANY_MAP_LIMITS = {
 const L = COMPANY_MAP_LIMITS
 
 /**
- * The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), what people say (`word`), and two
- * lists whose records are matched without a common number (`match`, which no package has: `MatchEntrySchema` of `@nexgile/data-across/match`).
+ * The kinds of a package. Some go across sources: what a company knows in several of them (`thing`), what people say (`word`), and two lists whose
+ * records are matched without a common number (`match`).
  */
-export const COMPANY_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'match'] as const
+export const COMPANY_MAP_KINDS = STUDIO_MAP_FILE_KINDS
 export type CompanyMapKind = (typeof COMPANY_MAP_KINDS)[number]
 export const COMPANY_MAP_STATES = STUDIO_MAP_STATES
 export type CompanyMapState = (typeof COMPANY_MAP_STATES)[number]
@@ -96,8 +96,9 @@ const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.
 /**
  * Why an entry is decided by itself and never together with others. `action`, `money`: what it does. `risk`: a mistake in it can do much harm. `against`: something speaks against it, a check
  * failed, or it is not right any more. `asks`: only a person knows something that it needs. `unsure`: a machine guessed, and is not sure enough. `more`: a part of it is not for this person.
+ * `yours`: this person wrote it, or a part of it, so somebody else approves it.
  */
-export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more'] as const
+export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more', 'yours'] as const
 export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
 
 export const CompanyMapItem = CompanyMapKey.extend({
@@ -120,6 +121,8 @@ export const CompanyMapItem = CompanyMapKey.extend({
   counts: z.boolean(),
   /** Somebody wants it out of the map, and nobody has decided yet: it waits like a draft, and counts as before. Only people who write or approve are told. */
   leaving: z.boolean(),
+  /** It counts, and a change waits beside it: what somebody or a program proposed. Only people who write or approve are told. */
+  proposed: z.boolean(),
   revision: Revision,
   digest: Digest,
   updatedAt: Timestamp,
@@ -171,6 +174,8 @@ export const CompanyMapList = z.strictObject({
   states: z.record(z.enum(COMPANY_MAP_STATES), Count),
   /** How many of the approved ones somebody wants out. They wait for a decision, beside the drafts, the tested and the outdated ones. */
   leaving: Count,
+  /** Beside how many of the other approved ones a change waits. */
+  proposed: Count,
   /** How many there are of each in the chosen state, for the other filters. The 50 most frequent owners, sources and areas. */
   facets: z.strictObject({
     kinds: facet(Kind),

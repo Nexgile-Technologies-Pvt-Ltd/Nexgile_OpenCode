@@ -5,23 +5,17 @@
  * The part that leads says which ones there are. The others add their fields to it by the common key, and nothing else.
  */
 import { rightsOf } from '../meanings/index.ts'
-import { KEY_RULE_FIELDS, type KeyReading } from '../schema/key-rules.ts'
+import { type CommonKey, keyOfPart, type PairedPart } from '../meanings/across/matched.ts'
+import type { KeyReading } from '../schema/key-rules.ts'
 import type { Link, LinkEnd } from '../schema/links.ts'
 import { isObjectLink } from '../schema/links.ts'
+import type { Missing } from '../schema/missing.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { commonNames, isSeveralRows, keyFields, leadingPart, sourceOfPart, type MapThing, type ThingPart } from '../schema/things.ts'
 import type { AskableLink, AskableTable } from './askable.ts'
 
-/** Fields that hold a key, and the rule by which they become the common one. */
-export interface CommonKey {
-  /** In the order of the key, by the names that they have in the table beside which this stands. */
-  fields: readonly string[]
-  rule: KeyReading
-  /** The field with the new number of a row that got one. Where it is filled, the key is made of it, and a row that counts goes before this one. */
-  moved?: string
-  /** Several rows are one, and the first by this day or time counts. */
-  firstBy?: string
-}
+export { type CommonKey, keyOfPart, matchesAmong, matchesOfThing, type MatchOfMap, type PairedBy, type PairedPart, withMatches } from '../meanings/across/matched.ts'
+
 /** Whether the map itself says which of several rows with one key counts. Without that it is the one that says the most. */
 export const saysWhichRow = ({ moved, firstBy }: Pick<CommonKey, 'moved' | 'firstBy'>): boolean => moved !== undefined || firstBy !== undefined
 export interface AskablePart {
@@ -30,15 +24,17 @@ export interface AskablePart {
   /** Its object, with its own names, its own clock, and the rows of it that whoever asks may see. */
   table: AskableTable
   key: CommonKey
+  /** What an answer does when rows have no partner here. */
+  missing?: Missing
 }
 export interface AskableThing {
   /** The one that leads is the first. */
   parts: readonly AskablePart[]
   /** Which part has a field of the thing, and how it calls it. */
   from: Readonly<Record<string, { part: string; field: string }>>
-  /** Fields that several parts have, and nobody has decided which of them counts: with the names of these parts. `from` names the first one. */
+  /** Fields that several parts have, and nobody has decided which of them counts: with the names of these parts. `from` names the first one. The common key is none of them. */
   open: Readonly<Record<string, readonly string[]>>
-  /** Each field that several parts have, with its name in each of them. The one of which an answer has the value (`from`) is the first. */
+  /** Each field that several parts have, with its name in each of them, without the common key. The one of which an answer has the value (`from`) is the first. */
   shared: Readonly<Record<string, ReadonlyArray<{ part: string; field: string }>>>
   /** Fields for which somebody has decided, and the part that counts is not there for whoever asks. They hear whose value they get, and neither that there is another one nor that nobody has decided. */
   elsewhere: readonly string[]
@@ -46,12 +42,8 @@ export interface AskableThing {
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, name: string): T | undefined => (all !== undefined && Object.hasOwn(all, name) ? all[name] : undefined)
 
-/** The rule of a part without what else stands beside it. */
-function readingOf(part: ThingPart): KeyReading {
-  return Object.fromEntries(([...KEY_RULE_FIELDS, 'join', 'by_field'] as const).flatMap((name) => (part[name] === undefined ? [] : [[name, part[name]]])))
-}
-/** How the common key of a thing is made in a part of it. */
-export const keyOfPart = (part: ThingPart): CommonKey => ({ fields: keyFields(part), rule: readingOf(part), ...(part.moved_to !== undefined && { moved: part.moved_to }), ...(part.first_by !== undefined && { firstBy: part.first_by }) })
+/** Whether a question can say which one a row of this part is. With a match in place of a rule only where somebody knows its pairs. */
+const hasKey = (part: PairedPart): boolean => part.match === undefined || part.paired !== undefined
 /** Whether a question may read all that it takes to know which row stands for a thing. */
 const isReadable = (table: AskableTable, { moved, firstBy }: CommonKey): boolean => (moved === undefined || mayJoin(table, [moved])) && (firstBy === undefined || rightsOf(own(table.fields, firstBy)).length > 0)
 /** The same rule for the same key, whose fields have other names in another table. */
@@ -68,6 +60,12 @@ export function placeOf({ id, thing }: Pick<AskableTable, 'id' | 'thing'>, colum
 const nameOf = (from: AskableThing['from'], part: string, field: string): string | undefined => Object.keys(from).find((name) => from[name]!.part === part && from[name]!.field === field)
 const mayJoin = ({ fields }: AskableTable, names: readonly string[]): boolean => names.every((name) => rightsOf(own(fields, name)).includes('join'))
 
+/** Whether a field is the number by which these parts know each other's records. They write it in their own ways, and nobody has to decide which of them counts. */
+const isTheirKey = (all: ReadonlyArray<{ part: AskablePart; field: string }>): boolean => {
+  const [{ part, field }] = all as [{ part: AskablePart; field: string }]
+  const [at, of] = [part.key.fields.indexOf(field), part.key.fields.length]
+  return at >= 0 && all.every((one) => one.part.key.fields.length === of && one.part.key.fields.indexOf(one.field) === at)
+}
 /**
  * `tableOf`: the object as a table, or null when nobody may ask it today. `has`: whether the question can go to a connection. `linked`: the fields of an object by which links of the map find it.
  * `elsewhere`: fields of which the part that counts was left out of `thing`, because this person may not ask its source.
@@ -76,12 +74,12 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   const leads = leadingPart(thing)
   const parts = Object.entries(thing.in).flatMap(([part, one]): Array<AskablePart & { own: ThingPart }> => {
     // whose partners a match finds: the pairs are no matter of a package
-    if (one.match !== undefined || !has(sourceOfPart(part, one))) return []
+    if (!hasKey(one) || !has(sourceOfPart(part, one))) return []
     const table = tableOf(one.object)
-    if (table === null || table.connection !== sourceOfPart(part, one) || !mayJoin(table, keyFields(one)) || !isReadable(table, keyOfPart(one))) return []
+    if (table === null || table.connection !== sourceOfPart(part, one) || !mayJoin(table, keyOfPart(one).fields) || !isReadable(table, keyOfPart(one))) return []
     // of a part that somebody may not see, nobody hears that it has anything. Without the one that leads there is nothing at all, and the question says why
     if (table.seen === null && part !== leads) return []
-    return [{ name: part, table, key: keyOfPart(one), own: one }]
+    return [{ name: part, table, key: keyOfPart(one), ...(one.missing && { missing: one.missing }), own: one }]
   }).sort((a, b) => Number(b.name === leads) - Number(a.name === leads))
   const [lead] = parts
   if (lead?.name !== leads) return null
@@ -108,8 +106,9 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     const first = decided === undefined ? all[0] : all.find(({ part }) => part.name === decided)
     if (!first) continue
     take(name, first.part, first.field)
-    if (all.length > 1) shared[name] = [first, ...all.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
-    if (decided === undefined && all.length > 1 && !elsewhere.includes(name)) open[name] = all.map(({ part }) => part.name)
+    if (all.length < 2 || isTheirKey(all)) continue
+    shared[name] = [first, ...all.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
+    if (decided === undefined && !elsewhere.includes(name)) open[name] = all.map(({ part }) => part.name)
   }
   /** A field of this part and of no other one. Where the thing has another one of this name, the part stands in front of it: `crm_id`. */
   const nameIn = (part: AskablePart, field: string): string => {
@@ -134,7 +133,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   return {
     id: thing.id, name, title: thing.title, description: thing.description ?? null, also: table.also, place: table.place, key, fields, connection: table.connection, zone: table.zone,
     ...(table.seen !== undefined && { seen: table.seen }),
-    thing: { parts: parts.map(({ name, table, key }) => ({ name, table, key })), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)) },
+    thing: { parts: parts.map(({ own: _own, ...part }) => part), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)) },
   }
 }
 
@@ -152,15 +151,15 @@ export function evenly(from: readonly string[], to: readonly string[]): [string[
 export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>, known: Readonly<Record<string, MapThing>>): AskableLink[] {
   const things = [...tables.values()].filter((table) => table.thing !== undefined)
   interface Side { table: string; key: CommonKey; /** It is an object that stands for a thing, and several of its rows can be one of them. */ isMany?: boolean }
-  interface Whole { thing: Side; other: Side; isSame: boolean }
+  interface Whole { thing: Side; other: Side; isSame: boolean; /** Of the part over which it goes: what has no partner there has none here. */ missing?: Missing | undefined }
   const sidesOf = ({ object, thing, fields, key_rule: rule = {} }: LinkEnd): Side[] => {
     if (thing !== undefined) {
       const table = tables.get(thing)
       if (fields !== undefined) return table?.thing && fields.every((name) => Object.hasOwn(table.fields, name)) ? [{ table: thing, key: { fields, rule } }] : []
       const parts = Object.entries(own(known, thing)?.in ?? {}).flatMap(([name, part]): Side[] => {
         const object = tables.get(part.object)
-        if (part.match !== undefined || !object || object.thing || object.connection !== sourceOfPart(name, part) || !mayJoin(object, keyFields(part)) || !isReadable(object, keyOfPart(part))) return []
-        return [{ table: object.id, key: keyOfPart(part), isMany: isSeveralRows(part) || object.key.some((field) => !keyFields(part).includes(field)) }]
+        if (!hasKey(part) || !object || object.thing || object.connection !== sourceOfPart(name, part) || !mayJoin(object, keyOfPart(part).fields) || !isReadable(object, keyOfPart(part))) return []
+        return [{ table: object.id, key: keyOfPart(part), isMany: isSeveralRows(part) || keyOfPart(part).paired !== undefined || object.key.some((field) => !keyFields(part).includes(field)) }]
       })
       return [...(table?.thing ? [{ table: thing, key: keyOfThing(table) }] : []), ...parts]
     }
@@ -172,11 +171,12 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
     })
     return [...(tables.has(object!) ? [{ table: object!, key: { fields, rule } }] : []), ...wholes]
   }
-  const made = (from: Side, to: Side, isSame = false): AskableLink => {
+  const made = (from: Side, to: Side, isSame = false, ofPart: Missing | undefined = undefined): AskableLink => {
     const [own, other] = evenly(from.key.fields, to.key.fields)
     const [isManyFrom, isManyTo] = [from.isMany || link.many === 'from' || link.many === 'both', to.isMany || link.many === 'to' || link.many === 'both']
     const many = isManyFrom && isManyTo ? 'both' : isManyFrom ? 'from' : isManyTo ? 'to' : link.many
-    return { id: link.id, from: { table: from.table, fields: own }, to: { table: to.table, fields: other }, many, when: link.when ?? null, ...(!isSame && { keys: { from: from.key, to: to.key } }) }
+    const missing = link.missing ?? ofPart
+    return { id: link.id, from: { table: from.table, fields: own }, to: { table: to.table, fields: other }, many, when: link.when ?? null, ...(missing && { missing }), ...(!isSame && { keys: { from: from.key, to: to.key } }) }
   }
   if (!isObjectLink(link)) return sidesOf(link.from).flatMap((from) => sidesOf(link.to).filter((to) => to.table !== from.table).map((to) => made(from, to)))
 
@@ -187,29 +187,43 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
     const part = table.thing!.parts[at]
     if (!part) return []
     // of the part that leads, its own values are at hand, and its database finds them with its index. Any other part would be one source more
-    // the row that is named can have a new number, and only that row knows it
-    if (at > 0 && part.key.moved === undefined && part.key.fields.length === side.fields.length && part.key.fields.every((name) => side.fields.includes(name))) {
+    // the row that is named can have a new number, or a partner that a match found, and only that row knows it
+    if (at > 0 && part.key.moved === undefined && !part.key.paired?.isOnly && part.key.fields.length === side.fields.length && part.key.fields.every((name) => side.fields.includes(name))) {
       const fields = part.key.fields.map((name) => other.fields[side.fields.indexOf(name)]!)
-      return [{ thing: { table: table.id, key: keyOfThing(table) }, other: { table: other.object, key: { fields, rule: renamed(part.key.rule, part.key.fields, fields) } }, isSame: false }]
+      return [{ thing: { table: table.id, key: keyOfThing(table) }, other: { table: other.object, key: { fields, rule: renamed(part.key.rule, part.key.fields, fields) } }, isSame: false, missing: part.missing }]
     }
     const names = side.fields.map((name) => nameOf(table.thing!.from, part.name, name))
     return names.includes(undefined) ? [] : [{ thing: { table: table.id, key: { fields: names as string[], rule: {} } }, other: { table: other.object, key: { fields: other.fields, rule: {} } }, isSame: true }]
   }))
   /** Both sides are parts of things, such as a letter about a claim and the client who wrote it: the claim then leads to the customer, by what the letter says of the client. */
-  const between = ({ thing, other, isSame }: Whole): AskableLink[] => things.flatMap((table) => {
+  const between = ({ thing, other, isSame, missing }: Whole): AskableLink[] => things.flatMap((table) => {
     const part = table.id === thing.table ? undefined : table.thing!.parts.find((one) => one.table.id === from.object)
     const names = part && other.key.fields.map((name) => nameOf(table.thing!.from, part.name, name))
-    return names === undefined || names.includes(undefined) ? [] : [made({ table: table.id, key: { fields: names as string[], rule: renamed(other.key.rule, other.key.fields, names as string[]) } }, thing, isSame)]
+    return names === undefined || names.includes(undefined) ? [] : [made({ table: table.id, key: { fields: names as string[], rule: renamed(other.key.rule, other.key.fields, names as string[]) } }, thing, isSame, missing)]
   })
   return [
-    ...wholeOf(to, from).map(({ thing, other, isSame }) => made(other, thing, isSame)),
+    ...wholeOf(to, from).map(({ thing, other, isSame, missing }) => made(other, thing, isSame, missing)),
     // the condition of a link speaks of the object on this side, and a thing may have another name for its field
-    ...(link.when === undefined ? [...wholeOf(from, to).map(({ thing, other, isSame }) => made(thing, other, isSame)), ...wholeOf(to, from).flatMap(between)] : []),
+    ...(link.when === undefined ? [...wholeOf(from, to).map(({ thing, other, isSame, missing }) => made(thing, other, isSame, missing)), ...wholeOf(to, from).flatMap(between)] : []),
   ]
+}
+/**
+ * The rows of a source, and the thing that they are a part of: "which clients of Support are no customer of ours" asks the clients, and not the thing, because the one that leads says which
+ * customers there are. Nobody writes this link down: it is the rule of the key, so it has the id of the thing, and an answer rests on the thing.
+ */
+export function partLinks(tables: ReadonlyMap<string, AskableTable>): AskableLink[] {
+  return [...tables.values()].flatMap((thing) => (thing.thing?.parts ?? []).slice(1).flatMap(({ table: { id }, key, missing }): AskableLink[] => {
+    const object = tables.get(id)
+    if (!object || object.thing || !mayJoin(object, key.fields)) return []
+    const whole = keyOfThing(thing)
+    const [own, other] = evenly(key.fields, whole.fields)
+    // somebody who was typed in twice has two rows, and both are the one
+    return [{ id: idOfThing(thing.id), from: { table: id, fields: own }, to: { table: thing.id, fields: other }, many: 'from', when: null, ...(missing && { missing }), keys: { from: key, to: whole } }]
+  }))
 }
 /** What a question may write for the key of a thing: the number that any of its parts has for it. They are all the same one. */
 export function namesOfKey({ thing }: AskableTable): Array<readonly string[]> {
-  return (thing?.parts ?? []).flatMap(({ name, key }) => { const names = key.fields.map((field) => nameOf(thing!.from, name, field)); return names.includes(undefined) ? [] : [names as string[]] })
+  return (thing?.parts ?? []).filter(({ key }) => !key.paired?.isOnly).flatMap(({ name, key }) => { const names = key.fields.map((field) => nameOf(thing!.from, name, field)); return names.includes(undefined) ? [] : [names as string[]] })
 }
 const keyOfThing = (table: AskableTable): CommonKey => {
   const { key } = table.thing!.parts[0]!

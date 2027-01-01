@@ -20,11 +20,11 @@ async function launch(): Promise<Browser | string> {
 const browser = await launch()
 if (typeof browser === 'string') console.warn(`[on-paper.browser.test] skipped: Chromium is not installed (${browser})`)
 
-const lostOf = async (body: string): Promise<string[]> => {
+const lostOf = async (body: string, options?: Parameters<typeof lostOnPaper>[1]): Promise<string[]> => {
   const page = await (browser as Browser).newPage()
   try {
     await page.setContent(`<style>div { width: 200px }</style>${body}`)
-    const lost = await lostOnPaper(page)
+    const lost = await lostOnPaper(page, options)
     expect(page.viewportSize()).toEqual({ width: 1280, height: 720 })
     return lost.map((one) => one.replace(/ \(.*/, ''))
   } finally {
@@ -54,8 +54,17 @@ describe.skipIf(typeof browser === 'string')('a page on paper', () => {
     expect(await lostOf('<style>@media print { div { display: none } }</style><div style="position: fixed">Menu</div>')).toEqual([])
   })
 
+  test('light words are too pale for paper, unless their dark ground is printed too', async () => {
+    const words = (style: string) => `<div style="background: #14191b; ${style}"><p style="color: #e6eceb">$ git status</p></div>`
+    expect(await lostOf(words(''), { words: true })).toEqual(['too pale for paper: p "$ git status"'])
+    expect(await lostOf(words('print-color-adjust: exact'), { words: true })).toEqual([])
+    expect(await lostOf(`<style>@media print { p { color: #000 !important } }</style>${words('')}`, { words: true })).toEqual([])
+    expect(await lostOf('<p style="color: rgb(118 118 118)">A hint</p>', { words: true })).toEqual([])
+    expect(await lostOf(words(''))).toEqual([])
+  })
+
   test('what is wider than the sheet makes everything on it smaller', async () => {
-    expect(await lostOf('<div style="width: 900px; height: 20px">A long line</div><style>body { margin: 0 }</style>')).toEqual(['wider than the sheet: 900 instead of 718 pixels'])
+    expect(await lostOf('<div style="width: 900px; height: 20px">A long line</div><style>body { margin: 0 }</style>')).toEqual(['wider than the sheet: 900 instead of 718 pixels, by div "A long line"'])
     expect(await lostOf('<style>@media print { div { width: auto !important } }</style><div style="width: 900px">A long line</div>')).toEqual([])
   })
 

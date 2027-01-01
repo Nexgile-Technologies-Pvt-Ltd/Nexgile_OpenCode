@@ -110,7 +110,7 @@ const HOLDS_NONE: Record<string, string> = {
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access workspace_access_held repository_rights repository_rights_looks restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_customer_keys object_seals org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses personal_secrets personal_secret_rules settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
-  'settings and names that people choose': `studio_ways studio_step_values meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+  'settings and names that people choose': `studio_ways studio_step_values meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats audit_names org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
@@ -166,8 +166,11 @@ const HOLDS_NONE: Record<string, string> = {
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
+  'which entries of the company map a document of Specs uses, by their ids, with the numbers of the requirements, and no knowledge file': `spec_map_reads`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_questions_across data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
+    `data_connections data_tables data_questions data_questions_across data_turns data_source_load data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
+  'which numbers of the company map a person watches and the values that were found, and no knowledge file': `company_map_number_watches company_map_number_looks`,
+  'how the goals of workstreams stand that a number of the company map measures, and no knowledge file': `company_map_number_goals`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'what a word with several meanings in the company map means for a person, and no knowledge file': `company_map_word_choices`,
   'questions whose answer somebody knows, the answer that they wrote down, and whether it came out, and no knowledge file': `company_map_questions company_map_measures company_map_measured company_map_gates`,
@@ -181,6 +184,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
   'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'the repository that is the home of the company map, and which entry each file there is, and no knowledge file': `company_map_homes company_map_home_files`,
   'for which numbers of the company map a token is, and by what they may be split, and no knowledge file': `api_token_numbers`,
   'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_table_prints company_map_key_counts`,
   'which lists of two databases were compared, what came out in numbers, the keys of the pairs, encrypted, what people said about them, and no knowledge file': `company_match_answers company_match_keeps company_match_pairs company_match_runs`,
@@ -667,7 +671,8 @@ describe('what the report reads', () => {
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
     // the title, the owner, the names of the sources and the words for the search are in the content too
-    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    // of each change that waits beside an entry, `beside` has the sources and the names of other entries, as `own` and `names` have them of the entry itself
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own beside needs needs_before',
     company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before meaning',
     company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',

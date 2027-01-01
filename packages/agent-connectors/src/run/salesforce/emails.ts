@@ -7,6 +7,7 @@
  * Each person gets a mail of their own, so nobody sees who else got it. Salesforce writes each down at the person and at the record, and that is also
  * where we look when an answer was lost: a mail that has gone out does not go out again.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { CLOCKS_MS, inAnswer, isText, squeezed, stillComing, textOrNull } from '../common.ts'
@@ -95,7 +96,7 @@ async function senderOf(parts: ShowParts): Promise<NonNullable<ShownBefore['as']
     // only an administrator over there may see the list, and Salesforce checks the address when the mail goes out
     const all = await rowsOf(parts, 'SELECT Address, DisplayName FROM OrgWideEmailAddress').catch(() => null)
     const found = all?.find((one) => String(one.Address).toLowerCase() === address.toLowerCase())
-    if (all && !found) throw new BadInput(`Salesforce has no address "${address.slice(0, 80)}" that is set up for the whole company.${all.length === 0 ? '' : ` There is ${all.map((one) => `"${String(one.Address)}"`).join(', ')}.`}`)
+    if (all && !found) throw new BadInput(`Salesforce has no address "${startOf(address, 80)}" that is set up for the whole company.${all.length === 0 ? '' : ` There is ${all.map((one) => `"${String(one.Address)}"`).join(', ')}.`}`)
     return { name: isText(found?.DisplayName) ? found.DisplayName : address, handle: isText(found?.Address) ? found.Address : address }
   }
   const [me] = await rowsOf(parts, asked(await seenOf(parts, 'User', ['Name', 'Email', 'SenderName', 'SenderEmail']), 'User', [`Id = ${quoted(await parts.me())}`], ''))
@@ -193,7 +194,7 @@ const sendMail: AppFunction = async (parts) => {
   const isDone = new Set([...way.sent, ...Object.values(way.refused).flat()])
   let rest = mails.flatMap((_, at) => (isDone.has(at) ? [] : [at]))
   const refuse = (at: number, why: string): void => {
-    const words = why.trim().slice(0, REASON_SIGNS) || 'Salesforce does not say why.'
+    const words = startOf(why.trim(), REASON_SIGNS) || 'Salesforce does not say why.'
     ;(way.refused[Object.hasOwn(way.refused, words) || Object.keys(way.refused).length < MOST_REASONS ? words : 'For another reason.'] ??= []).push(at)
   }
   let isAllowed = true
@@ -260,7 +261,7 @@ async function ownFiles(parts: FunctionParts, way: Way): Promise<string[]> {
   const files = listOf<Json>(parts.input.files).map((id) => parts.file(id))
   if (files.reduce((sum, { size }) => sum + size, 0) > MOST_FILE_BYTES) throw new BadInput(`These files have more than ${MOST_FILE_BYTES / 1_000_000} MB together. No mail is as large as that.`)
   for (const one of files.slice(way.files.length)) {
-    const { value } = await parts.ask({ method: 'POST', path: '/sobjects/ContentVersion', body: { Title: '${input.title}', PathOnClient: '${input.name}', VersionData: '${input.data}' } }, { title: one.name.replace(/\.[^.]{1,10}$/, '').slice(0, 255), name: one.name, data: base64Of(await wholeOf(one, MOST_FILE_BYTES)) }, { prepares: true })
+    const { value } = await parts.ask({ method: 'POST', path: '/sobjects/ContentVersion', body: { Title: '${input.title}', PathOnClient: '${input.name}', VersionData: '${input.data}' } }, { title: startOf(one.name.replace(/\.[^.]{1,10}$/, ''), 255), name: one.name, data: base64Of(await wholeOf(one, MOST_FILE_BYTES)) }, { prepares: true })
     way.files.push(idOf((value as JsonObject).id, 'id'))
     await parts.writeDown(way as unknown as JsonObject)
   }

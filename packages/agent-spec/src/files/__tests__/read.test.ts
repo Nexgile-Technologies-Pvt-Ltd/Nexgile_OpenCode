@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PACKAGE_LIMITS as L } from '../../schema/index.ts'
 import { placeIn, readPackage } from '../index.ts'
+import { readYaml } from '../yaml.ts'
 import { bytes, example, examples, onlyMessage, smallest, spots, spotsOf, textOf } from './helpers.ts'
 
 const reader = textOf(smallest(), 'agents/reader.yaml')
@@ -58,6 +59,11 @@ describe('a problem has its file, its line and its column', () => {
     expect(spotsOf(agent('mode: read', 'mode: read\ncolour: "red" # why'))).toEqual([`agents/reader.yaml:${line('mode:') + 1}:1 colour unknown_field`])
   })
 
+  test('a bracket that nobody closed, with the line where the next field begins', () => {
+    const said = (text: string) => readYaml(text).problems.map(({ offset, message }) => [text.slice(offset).split('\n')[0], message])
+    expect(said('title: [Revenue\nowner: role:finance-head\n')[0]).toEqual(['owner: role:finance-head', 'A "[" above this line is not closed. Write "]" behind its last value. When it goes on here, begin this line further to the right than the field.'])
+    expect(said('from: { object: invoice\nto: 1\n')[0]).toEqual(['to: 1', 'A "{" above this line is not closed. Write "}" behind its last value. When it goes on here, begin this line further to the right than the field.'])
+  })
   test('a wrong indentation', () => {
     const wrong = smallest({ 'agents/reader.yaml': 'id: reader\ntitle: Reader\n  role: You read.\n' })
     expect(spotsOf(wrong)).toEqual(['agents/reader.yaml:3:3 wrong_value'])
@@ -212,9 +218,9 @@ describe('what is refused', () => {
 
   test('files that no package has, with what is possible', () => {
     // a kind of the map that came after this version
-    expect(onlyMessage(smallest({ 'ontology/matches/debtor-account.yaml': 'title: A' }))).toBe('This version of the program does not know the folder "ontology/matches/". It knows "ontology/objects/", "ontology/links/", "ontology/things/", "ontology/words/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "ontology/numbers/", "ontology/examples/". If a newer version made this package, install that version here too.')
+    expect(onlyMessage(smallest({ 'ontology/events/new-customer.yaml': 'title: A' }))).toBe('This version of the program does not know the folder "ontology/events/". It knows "ontology/objects/", "ontology/links/", "ontology/things/", "ontology/words/", "ontology/matches/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "ontology/numbers/", "ontology/examples/". If a newer version made this package, install that version here too.')
     expect(onlyMessage(smallest({ 'README.md': 'Hello' }))).toMatch(/^A package has no file here\. Possible are: agent-package\.yaml, agents\/<id>\.yaml, .*tests\/<id>\.yaml, judges\/<id>\.yaml, personas\/<id>\.yaml, wishes\/<id>\.yaml, notes\/<id>\.yaml\.$/)
-    expect(onlyMessage(smallest({ 'agents/other.yml': reader }))).toBe('Files in agents/ are called "agents/<id>.yaml".')
+    expect(onlyMessage(smallest({ 'agents/other.yml': reader }))).toBe('Files in agents/ are called "agents/<id>.yaml". Did you mean "agents/other.yaml"?')
     expect(onlyMessage(smallest({ 'templates/letters/claim.docx': 'x' }))).toBe('Files in templates/ are called "templates/<id>.docx" or "templates/<id>.xlsx" or "templates/<id>.pptx" or "templates/<id>.html" or "templates/<id>.xml".')
     expect(onlyMessage(smallest({ 'skills/a/picture.png': 'x' }))).toBe('This file belongs to no skill: there is no "skills/a/SKILL.md". Write it, or take the folder out.')
   })

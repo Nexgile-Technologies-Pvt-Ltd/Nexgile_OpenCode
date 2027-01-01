@@ -4,6 +4,7 @@
  */
 import { isUnclear } from '@nexgile/agent-spec/answers'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -13,6 +14,7 @@ import { dollarsIn } from '../../ui/dollars.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
+import { MayCome } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { clockIn } from '../../ui/time.ts'
 import { goesOnFor, isUnderWay, looked, money, MOST_USD, type Old, type Work } from '../old-kinds.ts'
@@ -41,7 +43,7 @@ export function OldKinds({ area, onNews }: { area: AreaOfMe; /** Entries have a 
     if (before.state === 'open' && now.state === 'done') voice.say(t('oldKinds.over'))
     if (before.state === 'open' && now.state === 'paused') voice.say(t('oldKinds.waits'))
   }, [now?.said, now?.state])
-  if (!data) return null
+  if (!data) return <MayCome known={known} />
   const isOn = job !== null && isUnderWay(job)
   return (
     <>
@@ -181,7 +183,7 @@ function UnderWay({ area, old, job, act, mayGive }: PartProps & { job: Work; act
       ) : (
         job.restsUntil && <p className="font-medium">{t('oldKinds.rests', { time: clockIn(language, Date.parse(job.restsUntil), old.timeZone) })}</p>
       )}
-      {job.why && <p className="font-medium">{t(WHY[job.why])}</p>}
+      {job.why && <p className="font-medium">{inWords(t, WHY, job.why)}</p>}
       {mayGive && isOfMoney && (
         <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? isUnclear(written.trim()) ? t('inbox.field.unclear') : t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />
       )}

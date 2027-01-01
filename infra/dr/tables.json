@@ -84,6 +84,9 @@
   "audit_month_actors": {
     "optional": true
   },
+  "audit_names": {
+    "optional": true
+  },
   "audit_person_countries": {
     "optional": true
   },
@@ -1740,6 +1743,9 @@
   "spec_imports": {
     "optional": true
   },
+  "spec_map_reads": {
+    "optional": true
+  },
   "spec_meeting_points": {
     "optional": true
   },
@@ -2858,6 +2864,12 @@
   "company_map_gates": {
     "optional": true
   },
+  "company_map_home_files": {
+    "optional": true
+  },
+  "company_map_homes": {
+    "optional": true
+  },
   "company_map_measured": {
     "optional": true
   },
@@ -2865,6 +2877,18 @@
     "optional": true
   },
   "company_map_notes": {
+    "optional": true
+  },
+  "company_map_number_goals": {
+    "optional": true
+  },
+  "company_map_number_hears": {
+    "optional": true
+  },
+  "company_map_number_looks": {
+    "optional": true
+  },
+  "company_map_number_watches": {
     "optional": true
   },
   "company_map_papers": {
@@ -2894,6 +2918,9 @@
   "data_notes": {
     "optional": true
   },
+  "data_page_changes_read": {
+    "optional": true
+  },
   "data_pages": {
     "optional": true
   },
@@ -2918,8 +2945,15 @@
   "data_schedules": {
     "optional": true
   },
+  "data_source_load": {
+    "optional": true
+  },
   "data_tables": {
     "optional": true
+  },
+  "data_turns": {
+    "optional": true,
+    "counts": false
   },
   "environments": {
     "optional": true

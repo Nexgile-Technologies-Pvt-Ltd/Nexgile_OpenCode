@@ -4,6 +4,7 @@
  * document is what the document says: the page of an authority, the address of a service desk. There it counts only when it leads into
  * the network of the company, or to somebody who works there.
  */
+import { startOf } from '../cut/index.ts'
 import { bytesOfDraft, decode, placesOf, type PackageFiles, valueOfFile } from '../files/index.ts'
 import { holdsSecret, secretPlaces } from '../secrets/index.ts'
 
@@ -131,7 +132,7 @@ export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[
     const spotOf = placesOf(text)
     for (const { at, end, what } of apart(all)) {
       if (places.length >= MOST_PRIVATE_PLACES) rest++
-      else places.push({ file, line: spotOf(at).line, what, text: what === 'secret' ? null : text.slice(at, end).replace(/\s+/g, ' ').slice(0, SHOWN_CHARS) })
+      else places.push({ file, line: spotOf(at).line, what, text: what === 'secret' ? null : startOf(text.slice(at, end).replace(/\s+/g, ' '), SHOWN_CHARS) })
     }
   }
   return { places, rest }

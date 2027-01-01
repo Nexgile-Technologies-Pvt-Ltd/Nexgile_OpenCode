@@ -874,6 +874,8 @@ export interface AgentChatPromptInput {
    * `writesAvailable` proposes words for it (`propose_terms`).
    */
   termsAvailable?: boolean;
+  /** USE-5: the organisation has a company map (`cloud.company_map`), which `list_terms` reads too. Only with `termsAvailable`. */
+  mapAvailable?: boolean;
   /**
    * SCP-5: quality targets are on (`specs.quality_targets`): the agent reads their questions with
    * `list_quality_questions`, and with `writesAvailable` suggests the answers (`suggest_quality_targets`).
@@ -1161,6 +1163,9 @@ export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
 /** DSI-4: the lines of the instructions on the project's terms, while `specs.terms` is on: what to read, and what to propose. */
 export const AGENT_CHAT_TERMS_READ_LINE =
   "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
+/** USE-5: goes on from that line where the organisation has a company map, and nowhere else. */
+export const AGENT_CHAT_TERMS_MAP_LINE =
+  "  From the organisation's company map it also gives what the map's words and numbers mean, how a number is worked out, and which documents and requirements use each one: ask it with a query before you say what a change of such a word or number would touch.";
 export const AGENT_CHAT_TERMS_TOOL_LINE =
   "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Propose the words of a document as soon as you have read it, then read the next: what you proposed is kept when the time of this answer runs out, a list you only wrote down is not. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
 
@@ -1814,7 +1819,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
     lines.push(...connectedSystemLines(input.systems ?? []));
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
-    if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
+    if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE, ...(input.mapAvailable === true ? [AGENT_CHAT_TERMS_MAP_LINE] : []));
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
     if (input.variantsAvailable === true) lines.push(AGENT_CHAT_VARIANTS_READ_LINE);
     if (input.measurementsAvailable === true) lines.push(AGENT_CHAT_MEASUREMENTS_READ_LINE);

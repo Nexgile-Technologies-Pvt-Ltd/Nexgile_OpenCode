@@ -2,6 +2,7 @@
  * Above a project that was made from one of the app store (#1775): that there is a newer version of it, what is new in it, and its changes
  * for this project with one press. Where both changed the same place, the person decides, and nothing is lost on the way.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleSlash, Sparkles } from 'lucide-react'
@@ -72,7 +73,7 @@ export function OriginNote({ client, project, version, onTaken }: OriginProps) {
   const from = newer.comparable ? String(number) : null
   const look = 'givenId' in origin ? studioGivenPath(slug, origin.givenId, { from }) : studioStoreEntryPath(slug, origin.entryId, { from })
   const take = (conflicts: 'ask' | 'ours') => () => void run('take', async () => {
-    const body = { base: version, number: newer.number, conflicts, message: t('studio.store.newer.message', { name: title, number: newer.number }).slice(0, 500) }
+    const body = { base: version, number: newer.number, conflicts, message: startOf(t('studio.store.newer.message', { name: title, number: newer.number }), 500) }
     const renew = async () => {
       await onTaken()
       again()

@@ -7,6 +7,7 @@ import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:f
 import { join } from 'node:path'
 import type { ChatMoveMark, StoredMessage } from '@nexgile/core/types'
 import type { TakenChat } from '@nexgile/shared/chat-moves/types'
+import { KEY_FILE, signed } from '../../sessions/own-answers'
 import { commit, env, files, git, put, says, setUp, tearDown, world, type World } from './move-lib'
 
 setDefaultTimeout(180_000)
@@ -179,6 +180,24 @@ describe('out and back', () => {
     const back = await t.go('cloud', out.taken.chatId)
     const read = (name: string) => readFileSync(join(back.folder, 'data', name), 'utf8')
     expect([read('with-key.txt'), read('plain.txt'), read('changed.txt')]).toEqual([`token ${key}\n`, 'new\n', 'something else\n'])
+  })
+
+  it('a card that the app wrote is one of its own on the other side too and when it comes back, and one that an agent wrote is none on either', async () => {
+    const t = new Trips()
+    await t.begin()
+    const settings = (side: 'desktop' | 'workspace') => join(t.w.dir, side, 'settings')
+    const [card, question] = [{ version: 1, kind: 'number', value: '12', checkedNumber: 'turnover' }, { database: 'ERP', rows: { columns: [], rows: [] } }]
+    const [own, asked, forged] = ['data/answer-0123456789ab.json', 'data/asked-0123456789ab.json', 'data/answer-ba9876543210.json']
+    const read = (folder: string, name: string) => JSON.parse(readFileSync(join(folder, name), 'utf8')) as unknown
+    await t.say('computer', t.chatId, 'files', 1, { files: { [own]: JSON.stringify(signed('card', card, settings('desktop'))), [asked]: JSON.stringify(signed('asked', question, settings('desktop'))), [forged]: JSON.stringify({ ...card, value: '13', signature: 'a'.repeat(43) }) } })
+    const out = await t.go('computer', t.chatId)
+    expect(readFileSync(join(settings('workspace'), KEY_FILE), 'utf8')).not.toBe(readFileSync(join(settings('desktop'), KEY_FILE), 'utf8'))
+    expect([read(out.folder, own), read(out.folder, asked)]).toEqual([signed('card', card, settings('workspace')), signed('asked', question, settings('workspace'))])
+    expect(read(out.folder, forged)).toEqual({ ...card, value: '13', signature: 'a'.repeat(43) })
+    await t.say('cloud', out.taken.chatId, 'cloud', 2, { files: { 'data/plain.txt': 'new\n' } })
+    const back = await t.go('cloud', out.taken.chatId)
+    expect(read(back.folder, own)).toEqual(signed('card', card, settings('desktop')))
+    expect(read(back.folder, forged)).toEqual({ ...card, value: '13', signature: 'a'.repeat(43) })
   })
 })
 

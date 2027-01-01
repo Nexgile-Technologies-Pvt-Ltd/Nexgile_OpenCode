@@ -112,6 +112,7 @@ export function OtherWays({ org, project, client, mayChange, open, onOpen, onNot
           state={isFormOn !== null && onOff(isFormOn)}
           action={action('form', 'specs.feedback.connect.ways.change')}
           panel={<FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={onNotAllowed} onChanged={(form) => setIsFormOn(form.enabled)} isPart />}
+          isKept
         />
         {mail?.available && <MailWay org={org} project={project} client={client} mail={mail} mayChange={mayChange} onChanged={setMail} open={open} onOpen={onOpen} />}
       </ul>
@@ -335,7 +336,7 @@ function MailWay({ org, project, client, mail, mayChange, onChanged, open, onOpe
       text={
         <>
           {address ? <span className="select-all" data-connect-mail="">{address}</span> : t('specs.feedback.connect.ways.emailText')}
-          <span role="status" className="block text-foreground empty:hidden">{said ? t(said.key, said.values) : ''}</span>
+          <span role="status" data-press-result="" className="block text-foreground empty:hidden">{said ? t(said.key, said.values) : ''}</span>
           {problem && <span role="alert" className="block text-destructive">{t(problem.key, problem.values)}</span>}
         </>
       }

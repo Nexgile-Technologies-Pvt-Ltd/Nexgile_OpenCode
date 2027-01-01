@@ -2,10 +2,11 @@
  * What the search finds by its name alone (SPC-14): feedback, releases, files of Knowledge and the other things that have pages
  * of their own. `NamedThings` is their part of the search page, one line for each; `NamedLine` is one of them in the box.
  */
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecsSearchNamed } from '@nexgile/platform-client'
 import { Tag } from 'lucide-react'
+import { useKeptOpen } from '../../shell/kept-place'
 import { KeyBadge, ShellLink } from '../components/parts'
 import { nameAndTell } from '../by-name'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -33,7 +34,7 @@ export function NamedLine({ thing, tell }: { thing: SpecsSearchNamed; tell: stri
 export function NamedThings({ things }: { things: readonly SpecsSearchNamed[] }) {
   const { t } = useTranslation()
   const id = useId()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('named-things')
   if (things.length === 0) return null
   const shown = all ? things : things.slice(0, PAGE_NAMED)
   const hidden = things.length - shown.length

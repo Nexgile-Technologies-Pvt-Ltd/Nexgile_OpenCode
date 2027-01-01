@@ -38,7 +38,7 @@ beforeAll(async () => {
     from company_map_entries where org_id = ${m.c.orgA.id} and state = 'approved'`
   await m.w.t.admin`analyze company_map_entries, company_map_texts`
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 test('the list with a filter and a word', async () => {
   const slow: unknown[] = []

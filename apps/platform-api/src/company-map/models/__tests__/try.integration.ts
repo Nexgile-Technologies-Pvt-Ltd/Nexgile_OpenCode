@@ -12,7 +12,7 @@ beforeAll(async () => {
   erp = await w.connect('erp')
   await w.bring(DBT)
 }, 120_000)
-afterAll(() => w?.close())
+afterAll(() => w?.close(), 60_000)
 const inShop = async (sql: string) => Object.values((await w.shop.admin.query(sql)).rows[0]!)[0] as string
 
 describe('a number is worked out in its source', () => {
@@ -105,6 +105,7 @@ describe('a number that cannot be tried says why', () => {
     await w.shop.admin.query(`alter role ${w.shop.reader} nologin`)
     expect(['not_ready', 'failed']).toContain((await why(['turnover'], w.P.editor, w.makeApp()))[0]!)
     await w.shop.admin.query(`alter role ${w.shop.reader} login`)
+    await w.halfAMinute()
     // what happens at a moment is no result of the check
     expect((await w.entry('number/turnover')).checks!.results.find(({ name }) => name === 'formula')!.outcome).toBe('passed')
   })
@@ -121,6 +122,74 @@ describe('a number that cannot be tried says why', () => {
     const [cities] = await w.tryThem(['cities'])
     expect([cities!.why, cities!.note, cities!.value]).toEqual([null, null, null])
     expect((await w.entry('number/cities')).checks!.results.find(({ name }) => name === 'formula')!.outcome).toBe('passed')
+  })
+})
+
+describe('a number over a thing, which can lie in several sources', () => {
+  const may = (...agents_may: string[]) => ({ agents_may })
+  const text = (column: string, more: object = {}) => ({ type: 'string', column, ...may('show', 'group', 'join'), ...more })
+  const object = (connection: string, table: string, more: object) => ({ table, key: ['no'], questions: { connection, rows: [{ who: 'role:sales', all: true }] }, source: { kind: 'database', ref: connection, place: table }, ...more })
+  const number = (id: string, formula: string, more: object = {}) => w.write(`number/${id}`, { title: id.replaceAll('-', ' '), thing: 'buyer', formula, unit: 'EUR', ...more })
+  const one = async (id: string, who = w.P.editor) => (await w.tryThem([id], who))[0]
+  const formulaOf = async (id: string, name = 'formula') => (await w.entry(`number/${id}`)).checks!.results.find((result) => result.name === name)
+  let crm: Awaited<ReturnType<ModelsWorld['connect']>>
+
+  beforeAll(async () => {
+    crm = await w.connect('crm')
+    await w.write('object/buyer', { title: 'Buyer', ...object('crm', 'sales.customers', { fields: { no: text('id'), town: text('city', { personal: false }), mail: text('email', { agents_may: ['show', 'group'] }) } }) })
+    await w.write('object/purchase', { title: 'Purchase', ...object('erp', 'sales.orders', { fields: { no: text('id'), buyer: text('customer_id'), total: { type: 'string', format: 'decimal', column: 'total', currency: 'EUR', ...may('show', 'add_up') } } }) })
+    await w.write('thing/buyer', { title: 'Buyer', in: { crm: { object: 'buyer', key: 'no' } } })
+    await w.write('link/purchase-buyer', { title: 'was bought by', from: { object: 'purchase', fields: ['buyer'] }, to: { thing: 'buyer' }, many: 'from' })
+  }, 60_000)
+
+  test('has the value that is counted in both, and the check beside the entry has no value in it', async () => {
+    await number('bought-by-each', 'sum(purchase.total) / count()')
+    await number('bought-dearly', 'sum(purchase.total)', { where: 'purchase.total > 3000', known: { is: '15700000' } })
+    const [each, dearly] = await w.tryThem(['bought-by-each', 'bought-dearly'])
+    expect(each).toMatchObject({ why: null, value: '93768.75', unit: 'EUR', note: null })
+    expect([dearly!.why, Number(dearly!.value)]).toEqual([null, Number(await inShop('select sum(total) from sales.orders where total > 3000'))])
+    // it is another one than somebody knows, and only the answer of this moment says which
+    expect(dearly!.note).toMatch(/^The known answer is 15,700,000 EUR, and it comes out differently, by less than 1%\./)
+    expect(await formulaOf('bought-by-each')).toMatchObject({ outcome: 'passed' })
+    expect(await formulaOf('bought-dearly', 'known answer')).toMatchObject({ outcome: 'failed', note: dearly!.note })
+    expect(JSON.stringify((await w.entry('number/bought-by-each')).checks)).not.toMatch(/93,?768/)
+    await number('bought-by-some', 'sum(purchase.total)', { known: { is: '5', where: 'purchase.total > 3000' } })
+    expect(await one('bought-by-some')).toMatchObject({ why: null, note: null })
+    expect(await formulaOf('bought-by-some', 'known answer')).toMatchObject({ outcome: 'not_run' })
+  })
+
+  test('the question stands in the record as theirs, with both sources, and nothing is asked for somebody who may ask only one', async () => {
+    const asked = await w.x.w.t.admin`select user_id as who, state from data_questions_across where org_id = ${w.A} and title = 'Company map: bought by each'`
+    expect([...asked].map((row: object) => ({ ...row }))).toEqual([{ who: w.P.editor.userId, state: 'ok' }])
+    await w.change(crm.id, { audience: { of: 'people', people: [w.P.admin.userId] } })
+    expect(await one('bought-by-each')).toBeUndefined()
+    expect(await one('bought-by-each', w.P.admin)).toMatchObject({ why: null, value: '93768.75' })
+    await w.change(crm.id, { audience: { of: 'everyone', people: [] } })
+  })
+
+  test('says why there is none, with what is missing and not with a sentence about an object that it does not have', async () => {
+    await number('bought-nothing', 'sum(purchase.totals)')
+    expect(await one('bought-nothing')).toMatchObject({ why: 'cannot', value: null, note: expect.stringContaining('totals') })
+    expect((await formulaOf('bought-nothing'))!.outcome).toBe('failed')
+    await w.change(erp.id, { hidden: [{ schema: 'sales', table: 'orders', column: 'total', shown: 'nothing' }] })
+    const closed = await one('bought-by-each')
+    expect([closed!.why, closed!.value, closed!.note]).toEqual([expect.stringMatching(/^(closed|cannot)$/), null, expect.stringContaining('total')])
+    await w.change(erp.id, { hidden: [] })
+    await w.shop.admin.query(`alter role ${w.shop.reader} nologin`)
+    expect(['not_ready', 'failed']).toContain((await w.tryThem(['bought-by-each'], w.P.editor, w.makeApp()))[0]!.why!)
+    await w.shop.admin.query(`alter role ${w.shop.reader} login`)
+    await w.halfAMinute()
+    expect(await one('bought-by-each')).toMatchObject({ why: null, value: '93768.75' })
+  })
+
+  test('over what says something about a person has no value here, and it can be worked out', async () => {
+    await number('mails', 'count_different(mail)', { unit: undefined })
+    expect(await one('mails')).toMatchObject({ why: null, note: null, value: null })
+    expect((await formulaOf('mails'))!.outcome).toBe('passed')
+    // where they live, too, also when it only says which rows count
+    await number('bought-in-berlin', 'sum(purchase.total)', { where: 'town == "Berlin"', known: { is: '1' } })
+    const berlin = await one('bought-in-berlin')
+    expect([berlin!.why, berlin!.value, berlin!.note]).toEqual([null, null, expect.stringMatching(/^The known answer is 1 EUR, and it comes out differently, by more than 10%\./)])
   })
 })
 

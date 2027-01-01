@@ -16,6 +16,7 @@
  */
 import { PREVIEW_SECTION_ROOM, withPreviewLink } from './previews.ts'
 import { openedBy, threadPrBody, type RequestHost } from './pull-requests.ts'
+import { isHarmlessAction } from './quick-actions.ts'
 import type { ThreadRecord } from './types.ts'
 import { workItemPrBodyLine } from './work-items.ts'
 
@@ -217,7 +218,7 @@ interface Section {
   lines: string[]
 }
 
-const ATX = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/
+const ATX = /^ {0,3}(#{1,6})(?:\s+(?!\s)(.+?)(?<!\s))??\s*(?:(?<!#)#+\s*)?$/
 const HTML_HEADING = /^\s*<h([1-6])\b[^>]*>(.*?)<\/h\1>\s*$/i
 const BOLD_LINE = /^\s*(?:\*\*|__)([^*_]+?):?(?:\*\*|__):?\s*$/
 const LIST = /^\s*(?:[-*+]|\d+[.)])(?:\s+|$)/
@@ -328,9 +329,6 @@ const asText = (text: string, host: TemplateHost): string => {
   return host === 'gitlab' ? shown.replace(/^(\s*)\/(?=[a-z_]+\b)/gim, '$1\\/') : shown
 }
 
-/** GitLab's quick actions that a template may give: they describe the request. None that merges, approves or closes it. */
-const HARMLESS_ACTIONS = /^\s*\/(?:labels?|relabel|assign|reassign|assign_reviewer|reviewer|request_review|milestone|draft|due|estimate|weight|epic|iteration|cc)\b/i
-
 function gitlabWords(text: string, facts: PrFacts): string {
   const commits = facts.commits ?? []
   const long = commits.find(c => c.trim().includes('\n'))
@@ -341,7 +339,7 @@ function gitlabWords(text: string, facts: PrFacts): string {
   }
   return text
     .replace(/%\{([a-z_]+)\}/g, (_, name: string) => asText(values[name] ?? '', 'gitlab'))
-    .split('\n').filter((line, i, all) => !/^\s*\/[a-z_]+\b/i.test(line) || HARMLESS_ACTIONS.test(line) || inCode(all)[i]).join('\n')
+    .split('\n').filter((line, i, all) => !/^\s*\/[a-z_]+\b/i.test(line) || isHarmlessAction(line) || inCode(all)[i]).join('\n')
 }
 
 const inOneLine = (text: string): string => {

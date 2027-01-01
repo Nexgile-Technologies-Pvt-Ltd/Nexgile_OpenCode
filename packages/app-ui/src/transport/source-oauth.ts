@@ -6,6 +6,7 @@
  * browser, and waits here until the flow ends. One sign-in then answers every session waiting
  * on the source.
  */
+import { isWebPage } from '@nexgile/shared/utils/url-safety'
 
 export interface SourceOAuthArgs {
   sourceSlug: string
@@ -39,6 +40,7 @@ const POLL_INTERVAL_MS = 2_000
 
 export const SIGN_IN_RESTARTED: SourceOAuthResult = { success: false, error: 'A new sign-in replaced this one.' }
 export const SIGN_IN_TIMED_OUT: SourceOAuthResult = { success: false, error: 'The sign-in timed out. Try again.' }
+export const NO_SIGN_IN_PAGE: SourceOAuthResult = { success: false, error: 'The source names no page of the web for its sign-in.' }
 
 /**
  * One sign-in per card at a time: a repeat call for the same source and card (a double click)
@@ -197,6 +199,8 @@ export function createPastedCodeInbox() {
 export interface RedirectListener {
   url: string
   promise: Promise<OAuthRedirectQuery>
+  /** The state of the sign-in whose answer is awaited: any page can open the address, and only this answer is taken */
+  expectState(state: string): Promise<void> | void
   close(): void
 }
 
@@ -249,11 +253,20 @@ export function createLocalSourceSignIn({ invoke, openPage, createCallbackServer
 
       // 3. Open browser for user consent (local — must open on the user's machine, not remote server)
       pasted = pastedCodes.wait(args.sourceSlug)
+      // The source's own server names this address, and the system starts a program for one that is no page
+      if (!isWebPage(startResult.authUrl)) {
+        await invoke('oauth:cancel', { flowId, state, error: NO_SIGN_IN_PAGE.error })
+        return NO_SIGN_IN_PAGE
+      }
+      await callbackServer.expectState(state)
       await openPage(startResult.authUrl)
 
       // 4. Wait for OAuth provider to redirect to our callback server (or for its code to be
       //    pasted), but not past the flow's lifetime (the server forgets it then) or a restart
-      const callback = await raceDeadline(Promise.race([callbackServer.promise, pasted.promise]), timeoutMs, signal)
+      const callback = await raceDeadline(Promise.race([
+        callbackServer.promise.then(({ query }) => ({ query, pasted: false })),
+        pasted.promise.then(({ query }) => ({ query, pasted: true })),
+      ]), timeoutMs, signal)
       if (!callback) {
         if (signal.aborted) return abandon()
         await invoke('oauth:cancel', { flowId, state, error: SIGN_IN_TIMED_OUT.error })
@@ -273,8 +286,9 @@ export function createLocalSourceSignIn({ invoke, openPage, createCallbackServer
         await invoke('oauth:cancel', { flowId, state, error })
         return { success: false, error }
       }
-      // A pasted redirect address from another sign-in
-      if (callback.query.state && callback.query.state !== state) {
+      // An answer of another sign-in. Only a code that the person pasted may come without a state: a redirect without one
+      // is no answer to this sign-in, and would connect the source to the account of whoever made the address
+      if (callback.query.state ? callback.query.state !== state : !callback.pasted) {
         const error = 'This code is from a different sign-in. Start the sign-in again.'
         await invoke('oauth:cancel', { flowId, state, error })
         return { success: false, error }

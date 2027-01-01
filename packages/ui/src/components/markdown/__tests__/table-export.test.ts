@@ -14,7 +14,25 @@ describe('tableToCsv', () => {
   })
 })
 
+describe('a file for the spreadsheet of a person', () => {
+  const amounts = [{ key: 'name', label: 'Name' }, { key: 'amount', label: 'Amount', type: 'number' }]
+  test('semicolons and a decimal comma where people write 4,5, so that the amounts can be added up', () => {
+    const rows = [{ name: 'Nord; Süd', amount: 12.5 }, { name: 'a, b', amount: -1200 }, { name: '5.1', amount: null }]
+    expect(tableToCsv(amounts, rows, 'semicolon')).toBe('Name;Amount\r\n"Nord; Süd";"12,5"\r\n"a, b";-1200\r\n\'5.1;')
+    expect(tableToCsv(amounts, rows, 'semicolon_point')).toBe('Name;Amount\r\n"Nord; Süd";12.5\r\n"a, b";-1200\r\n5.1;')
+    expect(tableToCsv(amounts, rows)).toBe('Name,Amount\r\nNord; Süd,12.5\r\n"a, b",-1200\r\n5.1,')
+  })
+})
+
 describe('tableXlsxBytes', () => {
+  // Excel opens no workbook in which one of these signs stands
+  test('signs that no XML may have are left out, a line break of Access is one, and spaces stay', () => {
+    const name = ` Main st.\u000b2nd floor\u0000\u001f \ud83d\ude00\ud83d `
+    const [cell, long] = xlsxToSheetContent(tableXlsxBytes([{ key: 'name', label: 'Name\u0007' }], [{ name }, { name: 'x'.repeat(40_000) }])).content.sheets.flatMap(({ cells }) => [cells.A2, cells.A3])
+    expect(cell!.v).toBe(' Main st.\n2nd floor \ud83d\ude00 ')
+    expect(String(long!.v)).toHaveLength(32_767)
+  })
+
   test('each column of money keeps its currency in the file', () => {
     const { content } = xlsxToSheetContent(tableXlsxBytes(
       [

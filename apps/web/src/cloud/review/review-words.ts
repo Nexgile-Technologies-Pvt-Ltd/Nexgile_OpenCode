@@ -1,7 +1,7 @@
 /** The words of the automatic review in Cowork (PRQ-1): where a review stands, why it did not come to its end, and why a press was refused. */
 import type { FindingSeverity, PullRequestReview, ReviewFinding, ReviewFix } from '@nexgile/platform-client'
 import { isMergeRequestUrl, requestHostOf } from '@nexgile/shared/threads/pull-requests'
-import { codeOf, reasonOf } from '../../shell/errors'
+import { codeOf, reasonOf, serviceWords } from '../../shell/errors'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
 /** Where each host has its pull requests; GitHub is what is left. */
@@ -56,6 +56,7 @@ const WHY_KEYS: Readonly<Record<string, string>> = {
   draft: 'cloud.review.why.draft',
   author_left_out: 'cloud.review.why.author',
   fork_left_out: 'cloud.review.why.fork',
+  stranger_left_out: 'cloud.review.why.stranger',
   fork_unreadable: 'cloud.review.why.forkUnreadable',
   pr_cost_limit: 'cloud.review.why.limitPullRequest',
   repository_day_limit: 'cloud.review.why.limitDay',
@@ -115,6 +116,8 @@ export function reviewProblem(error: unknown): ReviewProblem {
     const reason = reasonOf(error)
     if (reason && Object.hasOwn(REFUSED_KEYS, reason)) return { key: REFUSED_KEYS[reason]! }
   }
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (codeOf(error) === 'unavailable') return { key: 'cloud.review.refused.host' }
   if (codeOf(error) === 'not_found') return { key: 'cloud.review.refused.gone' }
   return agentsProblem(error)

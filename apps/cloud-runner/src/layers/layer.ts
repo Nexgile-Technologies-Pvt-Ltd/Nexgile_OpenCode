@@ -185,6 +185,11 @@ export class Layers {
       timer = setTimeout(() => silence.abort(new Error('the publisher said nothing for a minute')), this.options.silenceMs ?? SILENCE_MS)
     }
     const out = createWriteStream(file, { mode: 0o600 })
+    // The file can fail at any moment (a full disk, a folder that is gone), also while the next bytes are awaited. An error that nobody hears would end the runner.
+    let ofFile: unknown
+    const failed = new Promise<never>((_, reject) => { out.on('error', (error) => { ofFile = error; reject(error) }) })
+    failed.catch(() => undefined)
+    const closed = new Promise<void>((resolve) => { out.once('close', () => resolve()) })
     try {
       heard()
       const answer = await (this.options.fetch ?? fetch)(url, { signal: silence.signal, headers: { accept: 'application/octet-stream' } })
@@ -196,19 +201,21 @@ export class Layers {
         bytes += chunk.byteLength
         if (bytes > archive.bytes) throw new LayerError('wrong_sum', `${new URL(url).host} sent more than ${archive.bytes} bytes`)
         sum.update(chunk)
-        if (!out.write(chunk)) await once(out, 'drain')
+        if (!out.write(chunk)) await Promise.race([once(out, 'drain'), failed])
         onPercent(Math.floor((bytes / archive.bytes) * 100))
       }
       out.end()
-      await once(out, 'close')
+      await Promise.race([closed, failed])
       const got = sum.digest('hex')
       if (got !== archive.sha256) throw new LayerError('wrong_sum', `${new URL(url).host} sent ${bytes} bytes with the sum ${got.slice(0, 12)} in place of ${archive.sha256.slice(0, 12)}`)
     } catch (error) {
-      if (error instanceof LayerError || isDiskFull(error)) throw error
+      if (error instanceof LayerError || isDiskFull(error) || error === ofFile) throw error
       throw new LayerError('not_reached', error instanceof Error ? error.message : String(error))
     } finally {
       clearTimeout(timer)
       out.destroy()
+      // Only then may its folder go: a file that is still being opened would fail, or stand there again
+      await closed
     }
   }
 }

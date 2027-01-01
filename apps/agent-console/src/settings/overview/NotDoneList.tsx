@@ -1,5 +1,6 @@
 /** What somebody wanted to change and was not done (SEE-6): another administrator refused it, or the setting was changed before anybody had decided. */
 import { serverNow } from '@nexgile/ui/server-clock'
+import { inWords } from '../../i18n/in-words.ts'
 import { timesIn } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -31,7 +32,7 @@ export function NotDoneList({ area, asked }: { area: string; asked: Asked }) {
             <li key={id} aria-labelledby={`not-done-${id}`} className="min-w-0 px-4 py-3 text-label">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <h3 id={`not-done-${id}`} className="min-w-0 text-base font-medium wrap-anywhere">{settingName(texts, name)}</h3>
-                <Pill tone={result === 'refused' ? 'bad' : 'none'}>{t(RESULT_NAMES[result])}</Pill>
+                <Pill tone={result === 'refused' ? 'bad' : 'none'}>{inWords(t, RESULT_NAMES, result)}</Pill>
               </div>
               <p className="wrap-anywhere text-secondary">{t('changes.over.list.wanted', { who: personName(texts, by), at: times.moment(at) })}</p>
               <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(reason) })}</p>

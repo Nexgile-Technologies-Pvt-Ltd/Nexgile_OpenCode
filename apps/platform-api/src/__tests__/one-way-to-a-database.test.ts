@@ -14,10 +14,11 @@ const USES: Readonly<Record<string, readonly string[]>> = {
   'data-connections/ask.ts': ['estimate', 'forget', 'read'],
   // what there is in a database, and whether its account can only read: no row
   'data-connections/check.ts': ['forget', 'readContents', 'test'],
-  'data-connections/env.ts': ['close'],
+  // how many are open now, for whoever runs the platform: two numbers for each kind of system
+  'data-connections/env.ts': ['close', 'nowBySystem'],
   'data-connections/handlers.ts': ['forget'],
   'data-connections/own-sign-in.ts': ['forgetPerson', 'tryOut', 'wayTo'],
-  'data-connections/rows-handlers.ts': ['forgetPerson', 'tryOut'],
+  'data-connections/rows-handlers.ts': ['forgetPerson'],
 }
 /** Who names their type or makes them. */
 const NAMES = ['data-connections/catalogue.ts', 'data-connections/env.ts', 'data-connections/sessions.ts']
@@ -60,6 +61,11 @@ describe('a database of a customer', () => {
     expect(own.size).toBeGreaterThan(1_000)
     expect(found(usesIn)).toEqual(USES as Record<string, string[]>)
     expect(Object.keys(USES).filter((name) => USES[name]!.includes('read'))).toEqual(['data-connections/ask.ts'])
+  })
+  test('is asked a question that the check of statements does not see by one program alone, which shows its answer to nobody', () => {
+    // `ofCatalogue` (ask.ts): our own fixed questions, whose answer can name what a person may not see
+    expect(Object.keys(found((text) => (/\bofCatalogue\b/.test(withoutWords(text)) ? ['it'] : [])))).toEqual(['company-map/across/source.ts', 'data-connections/ask.ts'])
+    expect(Object.keys(found((text) => (/\.procedures\(/.test(withoutWords(text)) ? ['it'] : [])))).toEqual(['company-map/drafting/numbers/places.ts'])
   })
   test('has its connections opened in one place', () => {
     expect(Object.keys(found((text) => (/\bDataSessions\b/.test(withoutWords(text)) ? ['it'] : [])))).toEqual(NAMES)

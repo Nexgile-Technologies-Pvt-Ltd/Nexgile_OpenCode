@@ -3,6 +3,7 @@
  * whose value it is, which one counts, and who can decide where nobody has. Pure.
  */
 import { type AskableTable, type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn, type FieldAt, partsOf } from '@nexgile/agent-spec/meanings'
 import { formulasOf, pathsOfKey } from '../plan/trees.ts'
@@ -16,7 +17,7 @@ export const MOST_TOLD = 10
 
 const count = (number: number): string => number.toLocaleString('en-US')
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
-const quoted = (value: string): string => `"${value.length > 200 ? `${value.slice(0, 200)}…` : value}"`
+const quoted = (value: string): string => `"${value.length > 200 ? `${startOf(value, 200)}…` : value}"`
 
 export interface Telling {
   nameOf: NameOf
@@ -125,12 +126,12 @@ export function sayCounted({ used: { table, field, isAdded }, numbers, things, i
   // the one that counts is not for them, so they hear nothing about it
   if (elsewhere.includes(field)) return []
   const isOpen = Object.hasOwn(open, field)
-  const records = (many: number): string => `${count(many)} records of ${quoted(table.title)}${isPart ? ' that were looked at' : ''}`
+  const records = (many: number): string => `${count(many)} ${many === 1 ? 'record' : 'records'} of ${quoted(table.title)}${isPart ? ` that ${many === 1 ? 'was' : 'were'} looked at` : ''}`
   const whose = isOpen ? `This answer has the value of ${part}, and nobody has decided which of them counts. ${telling.deciderOf(table.id)} can.` : `${part} counts${isAdded ? ', and nothing of another system is in this sum' : ''}.`
   const said: string[] = []
   if (numbers && numbers.differ > 0) said.push(`${title}: the systems say two different things about ${count(numbers.differ)} of ${records(numbers.compared)}. ${whose} Counted on ${on}.`)
   else if (isOpen) said.push(`${title}: several systems have it. ${whose}`)
-  const alone = numbers ? Math.max(0, ...Object.values(numbers.parts).map((one) => one.alone)) : 0
-  if (numbers && alone > 0 && numbers.beside === from[field]!.part) said.push(`${title}: ${count(alone)} of ${records(things)} have none in ${part} and one in another system. They are not in this answer, because ${isOpen ? `it has the values of ${part}` : `${part} counts`}.`)
+  const missing = numbers?.parts[from[field]!.part]?.missing ?? 0
+  if (missing > 0) said.push(`${title}: ${count(missing)} of ${records(things)} ${missing === 1 ? 'has' : 'have'} none in ${part} and one in another system. That one is not in this answer, because ${isOpen ? `it has the values of ${part}` : `${part} counts`}.`)
   return said
 }

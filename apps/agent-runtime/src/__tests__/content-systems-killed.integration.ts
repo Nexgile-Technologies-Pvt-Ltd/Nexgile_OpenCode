@@ -112,7 +112,7 @@ const counted = () => ({ entries: entries().length, records: products().records,
 test('three programs are killed more than 50 times while they work in the three systems: each thing is there once, and as it was written last', async () => {
   let [falls, count] = [0, 0]
   // for less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look
-  for (const sign of ['k', 'l', 'm', 'n']) {
+  for (const sign of ['k', 'l', 'm', 'n', 'o', 'p']) {
     if (falls > 50) break
     const [works, before] = [worksOf(sign, 6), counted()]
     count += works.length

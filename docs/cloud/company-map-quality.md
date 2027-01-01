@@ -4,9 +4,10 @@ A map is only worth something when the answers that rest on it are right. On the
 somebody wants it, and before a new version of the map or a new model counts. The page says how many came out right, how many questions that nobody can answer were refused, and how many
 wrong numbers look right.
 
-It is a part of [the company map](company-map.md) (#2424), behind the switch `cloud.company_map`
-([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too. How well the product itself does
-with a made-up company is measured by our own program, with the same rules: [measured](../agents/company-map-measured.md).
+It is a part of [the company map](company-map.md) and there when the switch `cloud.company_map` is on. It asks the databases of the organisation, so it needs `cloud.data_agent` too
+([the switches](company-map-run.md#the-switches)).
+
+![Four numbers that say how right the map is, and below them five questions with their known answers and what comes out now](assets/company-map-quality.webp)
 
 ## What the page says
 
@@ -21,6 +22,11 @@ Beside them stand the version of the map that was asked, the model, and when. Be
 
 **What came out is not kept.** The product holds the verdict and how it was counted, and no number. So a wrong number is counted again when somebody opens **Why?**, with the rights of
 that person, and it is a question to the source like any other. It can be another number than the one that was measured, when the source has changed since.
+
+**Under load** stands beside them for whoever looks after the sources (`data.manage`), as soon as somebody has asked over several sources. It says how that went in the last 30 days: the ten
+minutes in which the most people asked, and how long 95 of 100 answers took then at the most; how fast people were told that a source was away; how many questions ended in the middle; and the
+largest amount of rows that was put together for one answer. It is read from the record of questions, and nobody is asked for it. How much a machine carries is measured by our own program,
+with 50 people at once: [how large a machine has to be](../agents/sizing.md#the-company-map).
 
 ## Write down a question
 
@@ -84,6 +90,7 @@ measures until it passes.
 
 | | |
 | --- | --- |
+| See **Under load** | whoever looks after the sources (`data.manage`) |
 | See the page | whoever may see the map, with the questions whose sources they may ask |
 | Write down, change and take away questions; measure; stop | Edit the company map (`company_map.write`). To measure it needs `data.ask` too. |
 | Let something count that came out worse or was not measured; stop a measurement that decides it | Approve in the company map (`company_map.approve`), signed in |
@@ -106,6 +113,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map/quality`. They are for pe
 | Route | What it does |
 | --- | --- |
 | `GET /` | the counts, what can be measured now, the last measurement and the one that goes on |
+| `GET /load` | how questions over several sources went in the last 30 days, without the name of anybody. Needs `data.manage` |
 | `GET /questions?query&only&limit&cursor` | the questions, with `only` = `right`, `wrong`, `open`, `failed`, `worse` or `not_measured` |
 | `POST /questions` | writes one down. Whoever sends it makes its `id`, so the same one sent twice is there once |
 | `PATCH /questions/{questionId}` | changes it. `seen` is the `revision` that the person looked at; 409 `changed` when it is another one by now |
@@ -126,6 +134,8 @@ All routes are below `/api/v1/orgs/{orgId}/company-map/quality`. They are for pe
 | A measurement does not go on | The jobs `company_map.measure` and `company_map.measure_due` do the work. Every minute the second one hands on what waits. After six tries without one result it ends with "did not answer several times". |
 
 ## For developers
+
+How well the product itself does with a made-up company is measured by our own program, with the same rules: [measured](../agents/company-map-measured.md).
 
 The code is in `apps/platform-api/src/company-map/quality` and `apps/web/src/company-map/quality`. `judge.ts` says what is right, for this page and for `bun run map:measure`.
 `gate.ts` says what counts: whoever gives an answer out of the map reads it with `countingEntries`, which knows the version, and a question of a measurement hands on `mapAt`. Nothing there writes the

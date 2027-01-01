@@ -63,7 +63,7 @@ export function useFeatureNext({ on, client, org, project, feature, inside }: Fe
       orgId, projectId: project.id, request: t('specs.onePage.next.askWorkItems', { title: feature.title }), source: WORK_ITEMS_SOURCE,
       context: { kind: 'document', documentId: feature.id }, from: document.activeElement,
     })
-  useDocumentAlerts('feature-next', [card !== null && !isClosed && alertOf(card, { orgSlug, projectKey: project.key }, { ask, write: () => setWriting(true), writeDesign: inside.write, stopDesign: writing.stop, close, join: pair.open }, t, card.kind === 'pair' ? pair.problem : card.kind === 'items' ? inside.problem : writing.problem)])
+  useDocumentAlerts('feature-next', [card !== null && !isClosed && alertOf(card, { orgSlug, projectKey: project.key }, { ask, write: () => setWriting(true), writeDesign: inside.write, stopDesign: writing.stop, close, join: pair.open }, t, card.kind === 'pair' ? pair.problem : card.kind === 'items' ? inside.problem : writing.problem)], on && state.status === 'loading')
   return {
     fact: next && next.counts.items > 0 ? workFact(next, { orgSlug, projectKey: project.key }, t) : null,
     dialog: (

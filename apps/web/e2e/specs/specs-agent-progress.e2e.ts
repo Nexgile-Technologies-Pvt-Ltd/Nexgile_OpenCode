@@ -7,6 +7,7 @@
  *   within a second; the line that sums up; the opened steps lead to the document and back; a reload in the middle and a
  *   second tab show the same; the finished answer is one line, which opens, also after a reload; no short answer has a card.
  * - The connection breaks for 20 seconds: "Connecting again", then everything that happened meanwhile, once.
+ * - The same chat in seven tabs: a tab that nobody sees gives its connection back, so the seventh opens too.
  * - An answer that breaks off says where, and **Go on from here** asks once however often it is pressed, with a server that
  *   takes 3 seconds.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 % (640 pixels), the drawer at its narrowest and wide; light and dark;
@@ -235,6 +236,49 @@ test('LIV-2: the connection breaks for 20 seconds: "Connecting again", then ever
   }
 })
 
+test('the same chat in seven tabs while its answer is written: the seventh opens too, over the six connections that a browser has to a server, and each one in front shows what has come', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+  const target = await setUp(team, scriptedModel, consoleGuard, 'LVT')
+  const { page: ana, context } = team.people[ANA]!
+  // in a test every tab is in front. So each one is told that another one is now
+  await context.addInitScript(() => {
+    let isSeen = true
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (isSeen ? 'visible' : 'hidden') })
+    Object.assign(window, { look: (to: boolean) => ((isSeen = to), document.dispatchEvent(new Event('visibilitychange'))) })
+  })
+  const look = (tab: Page, to: boolean) => tab.evaluate((to) => (window as unknown as { look(to: boolean): void }).look(to), to)
+  await openShown(ana, team, askPage(team, target), box(ana))
+  const { player } = await ask(ana, team, target.project.id, 'Bring the design in line.')
+  const tabs = [ana]
+  try {
+    await player.play({ todo: at(0), text: 'I read. ' })
+    for (let tab = 2; tab <= 7; tab++) {
+      await look(tabs.at(-1)!, false)
+      const next = await context.newPage()
+      tabs.push(next)
+      await openShown(next, team, ana.url(), lines(next).first())
+    }
+    const last = tabs.at(-1)!
+    await player.play({ todo: at(2), text: 'Then I wrote.' })
+    await expect(answer(last).locator('[data-answer-body]')).toHaveText('I read. Then I wrote.')
+    // the first one, which was out of sight all the time, has it a moment after somebody looks, without a reload
+    await look(last, false)
+    await look(ana, true)
+    await expect(answer(ana).locator('[data-answer-body]')).toHaveText('I read. Then I wrote.')
+    await expect(card(ana).locator('[data-todo-count]')).toHaveText('2 of 6 done')
+    await player.play({ text: ' Done.', end: { status: 'done' } })
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done')
+    await look(ana, false)
+    await look(last, true)
+    await expect(answer(last)).toHaveAttribute('data-answer-status', 'done')
+    await expect(answer(last).locator('[data-answer-body]')).toHaveText('I read. Then I wrote. Done.')
+  } finally {
+    await player.close()
+    for (const tab of tabs.slice(1)) await tab.close()
+  }
+})
+
 test('LIV-2: an answer that breaks off says where, and Go on from here asks once, however often it is pressed and slow as the server may be', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
@@ -395,4 +439,62 @@ test.describe('with a runner container', () => {
     await expect(answer(ana).locator('[data-answer-step]')).toHaveText([/^Read Dark mode toggle › Requirements/, /^Read Dark mode toggle › Design/, /^Searched the specs/])
     await expect(answer(ana).locator('p[data-answer-sum]')).toHaveText('Read 2 documents, searched once')
   })
+})
+
+test('#2500: on the page of its own the question box stands still at the lower end of the window while the answer grows', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+  const target = await setUp(team, scriptedModel, consoleGuard, 'LVS')
+  const ana = team.people[ANA]!.page
+  const form = chat(ana).locator('[data-chat-form]')
+  const stands = async () => { const { y, height } = (await form.boundingBox())!; return { from: Math.round(y), to: Math.round(y + height) } }
+  /** How far the page is scrolled, and how high the window of it is. */
+  const scrolled = () => ana.locator('[data-page-scroll]').evaluate((el) => Math.round(el.scrollTop))
+  const text = 'The requirement says one day, the meeting said two. I changed the criterion and the design, and left the tasks as they are.\n\n'
+  const grows = async (player: AnswerPlayer, words: string) => {
+    const lengthOf = () => answer(ana).evaluate((el) => el.textContent!.length)
+    const before = await lengthOf()
+    await player.play({ text: words })
+    await expect.poll(lengthOf).toBeGreaterThan(before)
+  }
+
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await ana.setViewportSize(size)
+    await openShown(ana, team, askPage(team, target), box(ana))
+    const { player } = await ask(ana, team, target.project.id, `On a window of ${size.width}.`)
+    try {
+      // whoever asked writes on meanwhile
+      await box(ana).fill('And the tasks?')
+      const first = await stands()
+      expect(first.to, 'near the lower end').toBeGreaterThan(size.height - 220)
+      for (let line = 0; line < 3; line++) {
+        await grows(player, text)
+        expect(await stands()).toEqual(first)
+      }
+      // on a phone the list of the chats stands above, and the page is at its end from the first line on
+      if (size.width > 1000) expect(await scrolled()).toBe(0)
+      const short = await scrolled()
+      // a longer one scrolls, and who was at its end is taken along: the box is where it was
+      await grows(player, text.repeat(20))
+      await expect.poll(scrolled).toBeGreaterThan(short + 300)
+      await expect.poll(stands).toEqual(first)
+      await expect(box(ana)).toBeFocused()
+      await expectNoSeriousViolations(ana)
+    } finally {
+      await player.close()
+    }
+  }
+
+  // in a low window there is no room between the two
+  await ana.setViewportSize({ width: 1440, height: 560 })
+  await chat(ana).locator('[data-chat-new]').first().click()
+  await expect(box(ana)).toBeVisible()
+  const { player } = await ask(ana, team, target.project.id, 'In a low window.')
+  try {
+    await grows(player, text)
+    const gap = await ana.evaluate(() => document.querySelector('[data-chat-room]')!.getBoundingClientRect().height)
+    expect(gap).toBe(0)
+  } finally {
+    await player.close()
+  }
 })

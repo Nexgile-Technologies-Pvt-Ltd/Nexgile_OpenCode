@@ -9,7 +9,7 @@
  *
  * Decisions about one organisation come one after the other (`lockSpend`), so that twenty threads that ask at once cannot each get the last dollar.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { onlyReads, type Db, type OrgTx } from '@nexgile/db'
 import type { BudgetEnd, SpendWork } from '@nexgile/platform-client'
 import type { RunnerSpendAnswer, RunnerSpendPurse, RunnerSpendState } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -23,7 +23,7 @@ import { budgetsFor, decide, endedOf, stateOf, toUsd, type BudgetRow, type Group
 import { spanOf, type Span } from './local-days.ts'
 import type { UsageMetrics } from './metrics.ts'
 import { keepName, placeOf, readGroupBudgets, type Place } from './spend-groups.ts'
-import { budgetsVersion, ensureGroups, ensureHistory, groupSubject, lockSpend, ORG_SUBJECT, personSubject, recordGap, sumsOf, type SumAsked } from './spend.ts'
+import { budgetsVersion, ensureGroups, ensureHistory, groupSubject, hasHistory, lockSpend, ORG_SUBJECT, personSubject, recordGap, sumsOf, type SumAsked } from './spend.ts'
 
 export const BUDGETS_FLAG = 'cloud.person_budgets'
 /** When a runner that has to wait asks again. */
@@ -281,6 +281,8 @@ export function createBudgetService(o: BudgetServiceOptions): BudgetService {
   async function ready(tx: OrgTx): Promise<void> {
     // Remembered only when an earlier transaction did it: this one may still be taken back
     if (copied.has(tx.orgId) || !o.on(tx.orgId)) return
+    // nothing can be copied while the database takes no changes. Where there is nothing to copy the numbers are right without it; else they would be too small
+    if ((await onlyReads(tx)) && !(await hasHistory(tx, o.now()))) return
     const [history, groups] = [await ensureHistory(tx, o.now()), await ensureGroups(tx, o.now())]
     if (history && groups) copied.add(tx.orgId)
   }

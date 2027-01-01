@@ -329,6 +329,20 @@ export function SlidesOverlay({ canvas, images, isOpen, onClose, index, onIndexC
 const FRAME_GAP = 96
 const LABEL_SPACE = 36
 
+/** A frame that can be pressed, on a canvas that is made smaller as a whole; its lines are `frameLines`. */
+export const FRAME_BUTTON = 'block p-0 shadow-minimal outline-none focus-visible:outline-solid focus-visible:outline-accent'
+
+/** The lines around such a frame, as wide at each size of the canvas: on its edge when it is chosen, and outside of that while it has the focus. */
+export const frameLines = (scale: number, isChosen: boolean): React.CSSProperties => ({
+  outlineWidth: 2 / scale,
+  outlineOffset: 3 / scale,
+  // eslint-disable-next-line craft-styles/no-nonstandard-shadows -- a line and no shadow: its width depends on the size of the canvas, which no class knows
+  ...(isChosen ? { boxShadow: `0 0 0 ${2 / scale}px var(--focus-ring)` } : {}),
+})
+
+/** The name above such a frame: its letters and its distance are as large at each size of the canvas. */
+export const frameName = (scale: number, size = 14): React.CSSProperties => ({ fontSize: Math.max(14, size / scale), lineHeight: 1.3, marginBottom: 5 / scale })
+
 export interface DesignCanvasOverlayProps extends CanvasViewProps {
   isOpen: boolean
   onClose: () => void
@@ -340,7 +354,7 @@ export interface DesignCanvasOverlayProps extends CanvasViewProps {
 export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected, onSelect }: DesignCanvasOverlayProps) {
   const { t } = useTranslation()
   const containerRef = React.useRef<HTMLDivElement>(null)
-  const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, onMouseDown, onDoubleClick } =
+  const { scale, translate, isDragging, isAnimating, setIsAnimating, zoomByStep, zoomToPreset, zoomToFit, reset, surface } =
     useRichBlockInteractions({ isOpen, containerRef })
 
   const frames = canvas.frames
@@ -386,9 +400,8 @@ export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected,
       <div
         ref={containerRef}
         data-testid="design-canvas"
-        className="flex items-center justify-center select-none"
-        onMouseDown={onMouseDown}
-        onDoubleClick={onDoubleClick}
+        className="flex items-center justify-center select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        {...surface}
         style={{ marginTop: -72, marginBottom: -24, height: '100vh', cursor: isDragging ? 'grabbing' : 'grab', overflow: 'hidden' }}
       >
         <div
@@ -403,16 +416,20 @@ export function DesignCanvasOverlay({ canvas, images, isOpen, onClose, selected,
         >
           {frames.map((f, i) => (
             <figure key={i} className="m-0 flex shrink-0 flex-col gap-2">
-              <figcaption className="text-label text-secondary" style={{ fontSize: Math.max(14, 14 / scale) }}>
+              <figcaption className="text-label text-secondary" style={frameName(scale)}>
                 {f.name} <span className="text-tertiary">{f.width}×{f.height}</span>
               </figcaption>
               <button
                 type="button"
                 aria-label={t('canvas.selectFrame', { name: f.name })}
                 aria-pressed={i === selected}
-                onClick={() => onSelect(i)}
-                className={cn('block p-0 shadow-minimal outline-none', i === selected && 'ring-4 ring-accent')}
-                style={{ width: f.width, height: f.height }}
+                onClick={(e) => {
+                  // once it is chosen, a press brings that place of it to the middle
+                  if (i !== selected) e.stopPropagation()
+                  onSelect(i)
+                }}
+                className={FRAME_BUTTON}
+                style={{ width: f.width, height: f.height, ...frameLines(scale, i === selected) }}
               >
                 <CanvasFrameImage canvas={canvas} images={images} frame={f} style={{ width: f.width, height: f.height }} />
               </button>

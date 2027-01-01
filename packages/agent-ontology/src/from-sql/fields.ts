@@ -1,5 +1,5 @@
 /** From the columns of a table to the fields of a business object. */
-import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type WrittenDay } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { ColumnDescription, TableDescription } from './describe.ts'
 import { speaksToModel } from '../orders.ts'
@@ -8,7 +8,7 @@ import { looksPersonal } from './personal.ts'
 
 /** A field of an object as a draft has it: the shape, with where it lies. */
 export type FieldDraft = DataSchema & {
-  column?: string; personal?: boolean; ignore_changes?: boolean
+  column?: string; written?: WrittenDay; personal?: boolean; ignore_changes?: boolean
   // for questions in plain language (meanings.ts)
   agents_may?: ProposedRight; also?: string[]; examples?: (string | number)[]; value_words?: { word: string; values: (string | number)[] }[]
 }
@@ -21,15 +21,17 @@ export interface FieldsOfTable {
 }
 
 /** The shape of a column. Null when a package has no shape for it. */
-export function shapeOf(column: ColumnDescription): DataSchema | null {
+export function shapeOf(column: ColumnDescription): (DataSchema & { written?: WrittenDay }) | null {
   const nullable = column.nullable ? { nullable: true } : {}
   const text = (more: object = {}): DataSchema => ({ type: 'string', ...more, ...nullable })
+  // 0 and what is no day of the calendar are an empty field, also where the column itself always holds something
+  if (column.written) return { type: 'string', format: 'date', written: column.written.as, nullable: true }
   switch (column.kind) {
     case 'text': {
       const all = column.choices && [...new Set(column.choices)]
       const choices = all?.filter((choice) => choice.trim() !== '' && textProblem(choice, 'many') === null && [...choice].length <= PACKAGE_LIMITS.value)
       if (choices && choices.length > 0 && choices.length === all!.length && choices.length <= PACKAGE_LIMITS.choices) return text({ enum: choices })
-      return text(column.maxLength !== undefined && column.maxLength <= PACKAGE_LIMITS.fileBytes ? { maxLength: column.maxLength } : {})
+      return text(column.maxLength !== undefined && column.maxLength > 0 && column.maxLength <= PACKAGE_LIMITS.fileBytes ? { maxLength: column.maxLength } : {})
     }
     case 'integer': {
       const choices = column.choices && [...new Set(column.choices.map(Number))]

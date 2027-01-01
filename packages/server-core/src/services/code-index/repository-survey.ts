@@ -3,12 +3,12 @@
  * `@nexgile/shared/security-scan/survey` goes through a detached checkout, made and removed as that of an agent job (agent-job-checkout.ts).
  * No model is asked, and nothing of the code leaves but paths, line numbers and the names of the ways in.
  */
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { RULE_FILE_MAX_BYTES, ruleFilesOf } from '@nexgile/shared/codebase-index/repository-rules'
 import { surveyRepository, type SurveyAnswer, type SurveyRequest, type SurveySource } from '@nexgile/shared/security-scan/survey'
 import { hasCommit, prepareAgentJobCheckout, removeAgentJobCheckout, type AgentJobCheckoutDeps, type JobsAtWork } from './agent-job-checkout.ts'
 import type { CodeIndexGit } from './repo-code-indexes.ts'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 export const SURVEY_MAX_FILES = 300_000
 const GIT_TIMEOUT_MS = 120_000
@@ -55,7 +55,7 @@ export async function surveyOf(deps: AgentJobCheckoutDeps, request: SurveyReques
     if (files.length > SURVEY_MAX_FILES) return { state: 'failed', error: 'too_many' }
     const read = async (path: string): Promise<string | null> => {
       try {
-        const bytes = await readFile(join(checkout.path, path))
+        const bytes = await readProjectFile(join(checkout.path, path))
         return isBinary(bytes) ? null : bytes.toString('utf8')
       } catch {
         return null

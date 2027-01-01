@@ -1,6 +1,7 @@
 /** What somebody should look at in all approved facts (KNW-5): each line says how many there are, opens the first of them, and leads to where it is repaired. */
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId } from 'react'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Failed, Waiting } from '../../ui/Page.tsx'
@@ -27,7 +28,7 @@ export function WorthALook({ decided, onDecided, children, ...of }: OfWhole & { 
   const id = useId()
   const known = useAnswer('knowledge_facts.whole_looks', { params: { area: area.id, base: base.id } }, { every: 120_000 })
   const { data, refresh } = known
-  const [open, setOpen] = useState<Subject | null>(null)
+  const [open, setOpen] = useOpened<Subject | null>('worth a look', null)
   // what is repaired on this page, or in another window, leaves the list
   useEffect(() => void ((open !== null || decided > 0) && refresh()), [open, decided])
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)

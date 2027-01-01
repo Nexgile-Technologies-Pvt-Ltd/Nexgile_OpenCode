@@ -73,7 +73,7 @@ nexgile cloud watch 0198a1b2-c3d4
 ```
 
 You see what the thread says and does. When it asks something, answer there: `y` or `n`, the number of an answer, or your own words. When it needs your yes for a command or a change, you see
-all of it first, and choose `y` (once), `a` (the same later in this thread) or `n`. A few things are allowed only in the app, such as a merge; then you get the link.
+all of it first, and choose `y` (once), `a` (the same later in this thread) or `n`. A few things are allowed only in the app, such as a merge, also after an `a`; then you get the link.
 
 Ctrl+C leaves, and the thread goes on. When the network is away the program tries again by itself and misses nothing. If somebody answers in the app first, the question goes away.
 
@@ -125,7 +125,7 @@ With `--watch` the program waits, and the number at the end is the result of the
 - **1**: it failed or was stopped, or the program could not do what you asked
 - **2**: the call was wrong
 - **3**: its budget is spent
-- **4**: it waits for a person, and nobody is here. The words on the error output say for what. `--wait-for-answers` goes on waiting until somebody answers in the app
+- **4**: it waits for a person, and nobody is here. The words on the error output say for what, with the answers that it offers. `--wait-for-answers` goes on waiting until somebody answers in the app
 - **130**: the program was stopped; the thread goes on
 
 The report and the address of the pull request go to the output, everything else to the error output. `--key` makes a second try of the same job go on with the same thread, and not start another one.

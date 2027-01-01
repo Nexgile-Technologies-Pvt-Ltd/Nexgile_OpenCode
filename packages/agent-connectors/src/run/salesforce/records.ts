@@ -9,6 +9,7 @@
  *
  * One field that the account may not see would make Salesforce refuse the whole question. So each question names only those that are there for it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { isSameText, isText } from '../common.ts'
@@ -285,7 +286,7 @@ export async function formsOf({ ask }: Pick<PrepareParts, 'ask'>, object: string
 export async function formNamed(parts: Pick<PrepareParts, 'ask'>, object: string, asked: string): Promise<string> {
   const all = await formsOf(parts, object)
   const found = all.find(({ id, name }) => name === asked || id.slice(0, 15) === asked.slice(0, 15)) ?? all.find(({ title }) => title === asked)
-  if (!found) throw new BadInput(`Salesforce has no form "${asked.slice(0, 80)}" for "${object}" here. ${all.length === 0 ? 'It has none.' : `There is ${all.flatMap(({ name }) => (isText(name) ? [`"${name}"`] : [])).join(', ')}.`}`)
+  if (!found) throw new BadInput(`Salesforce has no form "${startOf(asked, 80)}" for "${object}" here. ${all.length === 0 ? 'It has none.' : `There is ${all.flatMap(({ name }) => (isText(name) ? [`"${name}"`] : [])).join(', ')}.`}`)
   return found.id
 }
 export const formIs = async (parts: PrepareParts, object: string, name: string): Promise<string> => `RecordTypeId = ${quoted(await formNamed(parts, object, name))}`
@@ -306,7 +307,7 @@ export async function written(kind: Kind, parts: PrepareParts, isNew: boolean, g
   const object = objectOf(kind, input)
   if (kind.hasMoney && isText(input.currency)) {
     if ((await fields(object)).fields.some(({ name }) => name === CURRENCY)) usual[CURRENCY] = input.currency
-    else if ((await moneyOfCompany(parts)) !== input.currency) throw new BadInput(`This company has one currency in Salesforce, and it is not "${input.currency.slice(0, 3)}". Leave "currency" out.`)
+    else if ((await moneyOfCompany(parts)) !== input.currency) throw new BadInput(`This company has one currency in Salesforce, and it is not "${startOf(input.currency, 3)}". Leave "currency" out.`)
   }
   if (isText(usual.RecordTypeId)) usual.RecordTypeId = await formNamed(parts, object, usual.RecordTypeId)
   const there = await fields(object, Object.keys(own))

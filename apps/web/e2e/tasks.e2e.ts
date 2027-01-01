@@ -30,6 +30,7 @@ import { askedBy, cardState, gate, hasTools, lastToolCallName, personSaid, start
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, sentByHand } from './support/workspace.ts'
+import { toastsHere } from './support/toasts.ts'
 
 /** The file's workspace, ready on its project. */
 interface TaskWorkspace {
@@ -122,7 +123,7 @@ async function send(page: Page, text: string): Promise<void> {
 
 /** Waits for every toast to go (one lies over the chat box's buttons while it shows). */
 async function toastsGone(page: Page): Promise<void> {
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 30_000 })
+  await expect(toastsHere(page)).toHaveCount(0, { timeout: 30_000 })
 }
 
 /** A message in the open chat's transcript. */
@@ -582,11 +583,10 @@ test.describe('the Tasks board', () => {
     await expect(subtasks).toHaveAttribute('aria-expanded', 'true')
     await expect(done.getByRole('button', { name: /List the changes/ }).last()).toBeVisible()
     // Known issues of the shared app's board and lists, not of the cloud page (reported in #473's closing comment):
-    // a task tile is one control holding its edit, subtasks and status buttons; a session list row (an option) holds
-    // its sub-session toggle and label chips; a Recents row holds its sub-session toggle (axe nested-interactive).
+    // a session list row (an option) holds its sub-session toggle and label chips; a Recents row holds its sub-session
+    // toggle (axe nested-interactive).
     await expectNoSeriousViolations(page, {
       allow: [
-        { rule: 'nested-interactive', selector: '[data-slot="context-menu-trigger"][role="button"]' },
         { rule: 'nested-interactive', selector: 'button[role="option"].entity-row-btn' },
         { rule: 'nested-interactive', selector: 'button[data-history-mode]' },
       ],

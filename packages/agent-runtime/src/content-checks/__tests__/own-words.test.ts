@@ -19,6 +19,16 @@ describe('a word is found', () => {
     ['over a line end', 'Blue\r\n  Heron'],
     ['over a line end of a quoted mail', 'Blue\n> > Heron'],
     ['over a line end of a page', 'Blue<br/>\nHeron'],
+    ['over a line end of a file whose lines have numbers', 'Blue\n    13\tHeron', '    12\tabout Blue\n    13\tHeron, and more'],
+    ['over a line end of a file whose lines have numbers and arrows', 'Blue\n    13→Heron', '    12→about Blue\n    13→Heron, and more'],
+    ['over a line end of a search', 'Blue\n13:  Heron', '12:  about Blue\n13:  Heron, and more'],
+    ['over a line end of a table of lines', 'Blue\r\n 13 | Heron', ' 12 | about Blue\r\n 13 | Heron, and more'],
+    ['over a line end of a comparison', 'Blue\n+Heron', '+about Blue\n+Heron, and more'],
+    ['over a line end of a comment', 'Blue\n  // Heron', '  // about Blue\n  // Heron, and more'],
+    ['over a line end of a comment of a script', 'Blue\n# Heron', '# about Blue\n# Heron, and more'],
+    ['over a line end of a long comment', 'Blue\n * Heron', '/**\n * about Blue\n * Heron, and more */'],
+    ['over a line end of a comment in a comparison of a file with numbers', 'Müller-\n  13\t+ -- Projekt', '  12\t+ -- about Müller-\n  13\t+ -- Projekt, and more'],
+    ['broken at the end of a line of a comment', 'Falken-\n// horst', '// about Falken-\n// horst, and more'],
     ['in the name of a file', 'Blue-Heron', 'Blue-Heron.pdf'],
     ['in the name of a folder', 'blue_heron', '/plans/blue_heron/2026'],
     ['in an address', 'Blue%20Heron', 'https://acme.test/find?q=Blue%20Heron&page=2'],
@@ -70,7 +80,7 @@ describe('a word is found', () => {
 
 test.each([
   'Blue Herons', 'BlueHeron', 'the blue, Heron', 'The sky is blue. Heron flies.', 'blue / heron', 'ACME 42 people', 'ACME-421', 'Falkenhorsts', 'Falken horst', 'Falken- horst', 'Cafe Noir', 'Cafés Noir', 'Schloßpark',
-  'Blue<Heron', 'Müllerprojekt', 'NEIL PLAN', "O''Neil Plan", 'Straße 90', 'C++ beta',
+  'Blue\n13 Heron', 'Blue\n\n// Heron', 'Blue\n13. Heron', 'Blue // Heron', 'Blue 13\tHeron', 'Blue<Heron', 'Müllerprojekt', 'NEIL PLAN', "O''Neil Plan", 'Straße 90', 'C++ beta',
 ])('no word is found in "%s"', (text) => expect(foundIn(RULE, text)).toEqual([]))
 
 /** Made-up words and the ways to write them. Each of the ways keeps the word. */
@@ -83,10 +93,10 @@ const WAYS: readonly ((word: string) => string)[] = [
   (word) => word.toUpperCase(),
   (word) => word.normalize('NFD'),
   (word) => word.replaceAll('ä', 'ae').replaceAll('ö', 'oe').replaceAll('ü', 'ue').replaceAll('ß', 'ss'),
-  (word) => word.replaceAll(' ', random.pick(['\n', '\r\n> ', '_', '-', '</b> <b>', '&nbsp;', '** **', '\t'])),
-  (word) => word.replace(/-(?=[^\d])/g, random.pick([' ', '-\n', '_', '</b>-<b>'])),
+  (word) => word.replaceAll(' ', random.pick(['\n', '\r\n> ', '\n  13\t', '\n  13→  // ', '\n+ # ', '\n * ', '_', '-', '</b> <b>', '&nbsp;', '** **', '\t'])),
+  (word) => word.replace(/-(?=[^\d])/g, random.pick([' ', '-\n', '_', '</b>-<b>', '-\n13:', '-\n-- '])),
   (word) => word.replaceAll('ä', '&auml;').replaceAll('ö', '&ouml;').replaceAll('ü', '&#xFC;').replaceAll('ß', '&szlig;').replaceAll('é', '&eacute;').replaceAll('ñ', '&ntilde;'),
-  (word) => word.replace(/(?<=[a-z])(?=[a-z])/, '-\n'),
+  (word) => word.replace(/(?<=[a-z])(?=[a-z])/, random.pick(['-\n', '-\n  // '])),
   (word) => `/${encodeURIComponent(word)}`,
 ]
 
@@ -122,7 +132,7 @@ test('a word that is still being written never shows, not even in part', () => {
   }
   // what waits is a word or two, not everything
   expect(shown / all).toBeGreaterThan(0.5)
-})
+}, 30_000)
 
 test('500 words of 200 characters, in a whole text and in one that is still being written', () => {
   const rule = ruleOf(...Array.from({ length: 500 }, (_, n) => `Müller-Projekt ${n} `.padEnd(199, 'abcd efgh ').trimEnd() + 'x'))
@@ -133,7 +143,7 @@ test('500 words of 200 characters, in a whole text and in one that is still bein
 
 test('a text that was written to take long takes a moment', () => {
   const rule = ruleOf('Blue Heron', 'Müller-Projekt', 'aaaa aaaa aaaa', 'a-a-a-a-a', "O'Neil Plan", 'Straße 9')
-  for (const piece of ['Blue ', 'Blue<a', 'Blue<a>', 'Blue****** ', 'Blue______', 'Blue-  \n   ', 'Blue\n>>>>', 'a-', 'a-\n', 'a-\n>', 'aaaa ', 'Muel', "O'", '&uuml', '%C3', '<', '\u0308', 'a\u0308']) {
+  for (const piece of ['Blue ', 'Blue<a', 'Blue<a>', 'Blue****** ', 'Blue______', 'Blue-  \n   ', 'Blue\n>>>>', 'Blue\n13\t', 'Blue\n+ // ', 'Blue\n      ', 'Blue\n1234567', 'a\n1:', 'a-\n1:', 'a-', 'a-\n', 'a-\n>', 'aaaa ', 'Muel', "O'", '&uuml', '%C3', '<', '\u0308', 'a\u0308']) {
     const text = piece.repeat(Math.ceil(100_000 / piece.length))
     const start = performance.now()
     placesIn(rule, text)

@@ -7,7 +7,7 @@ For who runs the installation, and for an Owner who brings the [company map](com
 | | Why | Who sees to it |
 | --- | --- | --- |
 | A model of the organisation, under **Settings**, **AI** | Asking needs one. Without it the map can be written, read and decided, and the programs still find tables, links and notes | An Owner or an Admin |
-| An account in each database that can only read | The platform refuses an account that can change something | Whoever looks after the database |
+| An account in each database that can only read | The platform refuses an account that can change something. With SQL Server [two rights more](data-connections.md#rights-that-help) let the draft compare its numbers with your views | Whoever looks after the database |
 | A way to the database | It is open for the addresses of the platform, or [a relay in the company's network](data-connections.md#a-database-inside-your-network) calls it | Whoever looks after the network |
 | Two people with the right **Approve in the company map** | Nobody approves what they wrote themselves | An Owner, under [roles](roles.md) |
 
@@ -32,6 +32,10 @@ bun run admin flags list
 ```
 
 It counts within half a minute, without a new start. Each change is kept with who made it, and stands in the audit log.
+
+The second command also tries whether the rows of several sources can be put together on the machine where you run it, and says it when they cannot. Our image for the platform has what it
+needs ([what that is](../agents/questions-across.md)), so this can only happen on a machine with another processor, or where programs may not give up their files and connections. Questions to one source
+are answered there all the same.
 
 **The databases first, the map some days later.** What is asked in chats then shows which tables people need, and the people who look after the databases have said what is hidden before a map names it.
 
@@ -59,6 +63,8 @@ Try these four as the people, not as an Owner:
 
 ## What to watch
 
+![The page Quality: how many questions with a known answer are right, each one with the answer that is known and the one of now, and what the last 30 days were like under load](assets/company-map-quality.webp)
+
 **Every day in the first two weeks**
 
 | What | Where | When to do something |
@@ -76,11 +82,17 @@ Try these four as the people, not as an Owner:
 
   | Job | What it does |
   | --- | --- |
-  | `company_map.watch_due` | compares what was read from a source with what the map says, and stops what rests on something that is gone |
+  | `company_sources.due` | takes the databases that were connected while the map was off into the list of sources |
+  | `company_map.watch_due` | compares what was read from a source with what the map says, and stops what rests on something that is gone. Looks at the documents on which entries rest |
+  | `company_map.count_keys`, `company_map.count_fields` | count how many keys of a link still find a partner, and where two systems do not say the same of one customer |
   | `company_map.notes_due`, `company_map.read_notes` | makes drafts out of notes on databases and terms |
   | `company_map.draft_due`, `company_map.draft` | the agent that drafts |
   | `company_map.match_due`, `company_map.match` | compares two lists, such as the customers of two systems |
   | `company_map.measure_due`, `company_map.measure` | asks the questions with known answers again, also before a new version or another model counts |
+  | `company_map.wrong_due`, `company_map.wrong_look` | the agent that looks at an answer of which somebody said **This is wrong** |
+  | `company_map.number_due`, `company_map.number_look` | look at the [numbers that people watch](company-map-watched-numbers.md), and tell who is to hear it |
+  | `company_map.tell` | tells who uses an entry that it changes their numbers |
+  | `company_map.home_due`, `company_map.home` | brings the map and its repository into step, when it has one |
 
   A job that gives up shows as `jobs_dead_total` with its name ([jobs that gave up](../runbooks/jobs-dead.md)).
 - Answers of the map that take long or fail stand in the latency and the errors of the API, by the name of the route: `companyMap.…`, `companySources.…` ([API latency](../runbooks/api-latency.md)).

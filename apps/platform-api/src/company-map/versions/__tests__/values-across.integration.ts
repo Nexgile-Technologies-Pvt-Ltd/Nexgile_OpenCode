@@ -107,9 +107,10 @@ describe('a number that is made of several sources', () => {
   test('goes by the key rule that counted then, and by the one that counts now', async () => {
     const before = await moment()
     const { content } = await a.map(a.admin, 'GET', '/entries/thing/customer')
-    // without the sign in front no account has a partner in the ERP, and the sum of no row is 0, as in every question
+    // without the sign in front no account has a partner in the ERP: a sum of 0 would look right, so there is none, as in every question
     await a.change('thing/customer', { in: { ...content.in, crm: { object: 'account', key: 'account_no' } } })
-    expect(await short('north', before, LATER)).toEqual(both(north, ['0', '0']))
+    const { periods } = await values('north', before, LATER)
+    expect(periods.map(({ before, after }) => [before.value, after.value, after.why, after.message])).toEqual(north.map((value) => [value, null, 'other', expect.stringMatching(/^None of [\d,]+ rows of "\w+" in "ERP" has a "Account" in "CRM"/)]))
     await a.change('thing/customer', { in: content.in })
     expect(await short('north', LATER, await moment())).toEqual(both(north, north))
   })
@@ -127,6 +128,16 @@ describe('a number that is made of several sources', () => {
     expect([alone.why, alone.message]).toEqual(['not_complete', expect.stringContaining('No link of the map leads from "Visit" to "Account". Draw one.')])
     await a.write('link/visit-account', { title: 'was with', from: { object: 'visit', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' })
     expect(await short('visits-north', LATER, await revisionOf('number/visits-north'))).toEqual(both(['not_there', 'not_there'], [String(callsOf(isNorth, DECEMBER)), String(callsOf(isNorth))]))
+    // somebody approves the link before the table, as it goes when the easy ones are approved together: it lacks its table then, which waits here as well
+    await a.approve('link/visit-account')
+    expect(await short('visits-north', LATER, await revisionOf('number/visits-north'))).toEqual(both(['not_there', 'not_there'], [String(callsOf(isNorth, DECEMBER)), String(callsOf(isNorth))]))
+    // and so it is with a table that the number only passes on its way, and does not name
+    await a.write('object/room', { title: 'Room', table: 'sales.calls', key: ['id'], questions: inSource('crm'), fields: { id: { type: 'integer', description: 'Its number.', ...may('show', 'join') }, account_no: { ...TEXT, ...may('show', 'group', 'join') } } })
+    await a.write('object/guest', { title: 'Guest', table: 'sales.calls', key: ['id'], questions: inSource('crm'), fields: { id: { type: 'integer', description: 'Its number.', ...may('show', 'join') }, called_on: { type: 'string', format: 'date', description: 'A day.', ...may('show', 'group') } } })
+    await a.write('link/guest-room', { title: 'was in', from: { object: 'guest', fields: ['id'] }, to: { object: 'room', fields: ['id'] }, many: 'none' })
+    await a.write('link/room-account', { title: 'belongs to', from: { object: 'room', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' })
+    await a.write('number/guests-north', { title: 'Guests in the North', thing: 'buyer', formula: 'count_different(guest.id)', where: 'buyer.region == "North"', unit: 'guests', day: 'guest.called_on' })
+    expect(await short('guests-north', LATER, await revisionOf('number/guests-north'))).toEqual(both(['not_there', 'not_there'], [String(callsOf(isNorth, DECEMBER)), String(callsOf(isNorth))]))
     // what waits counts for nobody else: as an ordinary question there is no such number
     expect((await a.ask('SELECT visits_north()')).question.reason).toBe('not_understood')
   })
@@ -184,6 +195,7 @@ describe('where there is no value, it says why, and the other side still has its
     await a.erpShop.admin.query(`alter role ${a.erpShop.reader} connection limit 0; select pg_terminate_backend(pid) from pg_stat_activity where usename = '${a.erpShop.reader}'`)
     const away = (await values('north', LATER, LATER)).periods
     await a.erpShop.admin.query(`alter role ${a.erpShop.reader} connection limit -1`)
+    await a.x.halfAMinute()
     expect(away.flatMap(({ before, after }) => [before.why, after.why])).toEqual(['away', 'away', 'away', 'away'])
     expect(away[1]!.after.message).toContain('ERP')
     expect(await inRecord()).toHaveLength(1)
@@ -196,6 +208,17 @@ describe('where there is no value, it says why, and the other side still has its
     for (let tries = 0; tries < 60 && (await inRecord()).some(({ state }) => state === 'running'); tries++) await Bun.sleep(50)
     expect((await inRecord()).map(({ state }) => state)).toEqual(['failed', 'stopped'])
   }, 60_000)
+
+  // #2504: "it took too long" sent people to ask once more, and nothing that they can do makes it faster
+  test('somebody who has read all that one person may read in a day hears that, and not that it took too long', async () => {
+    await values('north', LATER, LATER)
+    const [{ id }] = await a.sql`select id from data_questions where connection_id = ${a.erp.id} and state = 'ok' order by asked_at desc limit 1` as unknown as [{ id: string }]
+    await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where id = ${id}`
+    const { periods } = await values('north', LATER, LATER)
+    await a.sql`update data_questions set read_bytes = null where id = ${id}`
+    for (const { after } of periods) expect([after.value, after.why, after.message]).toEqual([null, 'limit', expect.stringContaining('does not fit into what one person may read here in a day: 20 GB, of which 20 GB are used')])
+    expect((await values('north', LATER, LATER)).periods[1]!.after.why).toBeNull()
+  })
 
   test('a text that somebody writes anew while it is asked gives no value of another text', async () => {
     const waiting = await waits('number/north', { where: 'customer.region != "North"' })

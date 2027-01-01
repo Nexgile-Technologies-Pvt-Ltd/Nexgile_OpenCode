@@ -1,9 +1,11 @@
 /** The list of the sources (CMP-3): each one with its system, who reaches it, when it was read, how many entries stand on it, and how it is. */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Waypoints } from 'lucide-react'
 import type { CompanySource } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { NotRead, Pill } from '../../cloud/data/parts'
+import { loadWords } from '../../cloud/data/words'
 import { LINK } from '../../cloud/looks'
 import { useRows } from '../../cloud/use-rows'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
@@ -27,6 +29,7 @@ import { ConnectChoice } from './ConnectChoice'
 import { Entries } from './Entries'
 import { NotesCard } from '../notes/NotesCard'
 import { FoundCard } from './FoundCard'
+import { MayNotAsk } from './MayNotAsk'
 import { isInCowork, isInRuntime, placeOfWay, reachedBy, sourceProblem, stateOf, stateOfWay, systemWords } from './words'
 
 /** A source that goes away is said within a minute: a Runtime takes up to 45 seconds of it to notice and to tell. */
@@ -61,10 +64,18 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
       throw error
     }
   }, ({ key }) => key)
-  usePeriodicRefresh(() => { if (isShown) rows.again() }, REREAD_MS)
+  usePeriodicRefresh(() => { if (isShown && !rows.reading) rows.again() }, REREAD_MS)
   const changes = useChanges(null, isShown)
+  // the list stays while one source is open. What somebody did there is in it when they come back, and not after the next look
+  const wasShown = useRef(isShown)
+  useEffect(() => {
+    if (isShown && !wasShown.current) { rows.again(); changes.again() }
+    wasShown.current = isShown
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it comes back
+  }, [isShown])
   const { items } = rows
   const manages = about?.manages ?? false
+  const isRefused = rows.error !== null && sourceProblem(rows.error).notAllowed === true
   const isNothing = items?.length === 0 && query === '' && !rows.isOther
   // whoever searches keeps the field, also when one is left
   const isSearched = query !== '' || text !== '' || (about?.total ?? 0) >= SEARCH_FROM
@@ -72,7 +83,8 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
     <div className="flex min-w-0 flex-col gap-4">
       {manages && isShown && <InHead><PrimaryButton className="min-h-9 gap-2" aria-haspopup="dialog" onClick={() => setConnecting(true)} data-connect-source=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.sources.connect')}</PrimaryButton></InHead>}
       <h2 tabIndex={-1} className="sr-only" data-sources-heading="">{t('companyMap.tabs.sources')}</h2>
-      {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={sourceProblem} />}
+      {isRefused && <MayNotAsk />}
+      {rows.error !== null && !isRefused && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={sourceProblem} />}
       {!items && rows.error === null && <LoadingRows label={t('companyMap.sources.loading')} />}
       {items && (
         <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start">
@@ -136,6 +148,7 @@ function Table({ items, labelledBy, isOther, manages, changed }: { items: readon
 }
 
 function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySource; isRuntimeSaid: boolean; manages: boolean; changes: number }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { key, name, about, readAt, entries, state, ways } = source
@@ -168,6 +181,7 @@ function Row({ source, isRuntimeSaid, manages, changes }: { source: CompanySourc
         {state === 'partly' && ways.filter((way) => way.state !== 'ready').map((way) => (
           <span key={way.id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-way-down={way.kind}>{t('companyMap.sources.wayIs', { place: placeOfWay(way, t), state: t(stateOfWay(way.state).key) })}</span>
         ))}
+        {ways.flatMap(({ id, state: its, share }) => (share && (its === 'ready' || share.away) ? [[id, loadWords(share, t)] as const] : [])).map(([id, words]) => words && <span key={id} className="mt-1 block text-label-sm text-secondary wrap-anywhere" data-source-load="">{words}</span>)}
       </td>
     </tr>
   )

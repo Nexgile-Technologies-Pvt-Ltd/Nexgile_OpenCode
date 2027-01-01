@@ -3,60 +3,58 @@
  * to read and to decide. It is made of the parts of Studio's business map, with the words and the calls of the company map.
  */
 import { Map as MapIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { isLoadFailure, lazyPart, PartNotLoaded } from '@nexgile/ui/lazy-part'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
+import { lateCode, useLate } from '../shell/late-code'
 import { LoadingRows } from '../shell/LoadingState'
 import type { CurrentOrg } from '../shell/OrgRoute'
 import { navigateShell, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
+import { whenIdle } from '../shell/when-idle'
 import { EmptyState } from '../studio/EmptyState'
 import type { StudioClient } from '../studio/home-store'
-import { Decisions } from '../studio/ontology/Decisions'
-import { entryName } from '../studio/ontology/entry-words'
+import { entryName } from '../studio/ontology/entry-name'
 import { EntryStore } from '../studio/ontology/entry-store'
-import { EntryView } from '../studio/ontology/EntryView'
 import { MapList } from '../studio/ontology/MapList'
 import type { MapKey } from '../studio/ontology/map-entry'
-import { MapStore, waitingOf, waits } from '../studio/ontology/map-store'
+import { entriesOf, MapStore, waitingOf, waits } from '../studio/ontology/map-store'
 import { MapWords, useMapText } from '../studio/ontology/map-text'
 import { LINK, Problem } from '../studio/ontology/parts'
 import { keyText, sameKey } from '../studio/ontology/place'
-import { TogetherPage } from '../studio/ontology/TogetherPage'
 import { useReview } from '../studio/ontology/use-review'
 import { useNameInTitle } from '../studio/project/title'
-import { AsFile } from './AsFile'
 import { Row } from './Chips'
-import { EntryCard, PlainWords } from './EntryCard'
-import { AreaFact } from './AreaFact'
 import { useSayFacts } from './facts'
 import { FiltersBar } from './FiltersBar'
 import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
-import { MatchOfEntry } from './matches/MatchOfEntry'
 import type { MatchClient } from './matches/use-match'
-import { GivenFrom } from './GivenFrom'
-import { LeadingFields } from './leads/LeadingFields'
-import type { LeadsClient } from './leads/use-leading'
-import { FromNotes, useNotesOf } from './notes/FromNotes'
+import { readAhead, type LeadsClient } from './leads/use-leading'
+import { useNotesOf } from './notes/use-notes-of'
 import type { NotesClient } from './notes/words'
+import { readNumberAhead, type NumbersClient } from './number-ahead'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
-import { mapPath, notesPath } from './paths'
-import { problemWords } from './problem-words'
-import { type NumbersClient, SplitBy } from './SplitBy'
-import { Uses, placesIn } from './versions/Uses'
+import { mapPath, notesPath, PROPOSALS } from './paths'
+import type { WatchClient } from './watched/tasks'
 import { useUses, type VersionsClient } from './versions/use-versions'
 import type { ValuesSeen } from './versions/Values'
-import { WhatItChanges } from './versions/WhatItChanges'
 import { THUMB, versionsQuery } from './versions/place'
 import { COMPANY_WORDS, READER_WORDS } from './words'
-import { bothOf } from './write/both'
-import { EntryForm, type Writing } from './write/EntryForm'
-import { fromPerson } from './write/new'
-import { ChooseKind, NewEntry } from './write/NewEntry'
+import type { Writing } from './write/EntryForm'
+
+/** The list is there without the code of what an entry holds, which is twelve times as much. That comes as soon as the browser has nothing else to do, and with the entry for whoever is faster. */
+const openCode = lateCode(() => import('./open-entry'))
+const newCode = () => import('./write/NewEntry')
+const ChooseKind = lazyPart(() => newCode().then((code) => ({ default: code.ChooseKind })))
+const NewEntry = lazyPart(() => newCode().then((code) => ({ default: code.NewEntry })))
+const TogetherPage = lazyPart(() => import('./CompanyTogether'))
+// who comes with an address of an entry waits for both at the same time
+if (typeof window !== 'undefined' && placeOf(window.location.search).entry !== null) openCode.ask().catch(() => {})
 
 /** `database crm` is the source `crm`. */
 const sourceKey = (source: string): string => source.replace(/^\S+ /, '')
@@ -74,17 +72,28 @@ export interface EntriesTabProps {
   notes?: NotesClient
   /** What says by what a number can be split. The made-up company has no sources that could say it. */
   numbers?: NumbersClient
+  /** Asks for the numbers that this person watches (USE-6). Left out: nothing of it is there. */
+  watches?: WatchClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** The made-up company, whose decisions stand in no audit log. */
   isExample?: boolean
 }
 
+/** Brings a row into sight in the list that scrolls by itself. In a low window the page scrolls instead, and then the name of the entry, which begins beside the first row, would go above the edge. */
+function showInList(row: Element | null | undefined) {
+  const list = row?.closest('[data-keeps-place="list"]')
+  if (!row || !list || list.scrollHeight <= list.clientHeight) return
+  const [at, edge] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
+  if (at.top < edge.top) list.scrollTop -= edge.top - at.top
+  else if (at.bottom > edge.bottom) list.scrollTop += at.bottom - edge.bottom
+}
+
 export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, leads, versions, notes, numbers, watches, pathOf, isExample = false }: EntriesTabProps) {
   const leadOn = useWayFromHere()
   const t = useMapText()
   const search = useShellSearch()
@@ -93,7 +102,8 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
 
   const calls = useMemo(() => companyMap(client, org.orgId), [client, org.orgId])
   const list = useMemo(() => new MapStore<CompanyFilters>(calls, keptCount('company-map'), ALL), [calls])
-  const one = useMemo(() => new EntryStore(calls), [calls])
+  const one = useMemo(() => new EntryStore({ ...calls, get: async (key) => (await Promise.all([calls.get(key), openCode.ask()]))[0] }), [calls])
+  const code = useLate(openCode, openKey !== null)
   const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
   const { about, entries } = listed
   useKeepPlace('company-map', about ? entries.length : keptCount('company-map'))
@@ -112,6 +122,11 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
     // whoever may not approve has nothing to decide next, and looks at what they wrote
     staysAfter: () => about?.may?.approve !== true,
   })
+  // a link to a thing: its fields come together with it
+  const isThing = openKey?.kind === 'thing'
+  useEffect(() => { if (leads && isThing && openKey && !isShown) readAhead(leads, org.orgId, openKey.id) }, [leads, org.orgId, openText]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each address
+  const isNumber = openKey?.kind === 'number' && memberAllows(org, 'data.ask')
+  useEffect(() => { if (numbers && isNumber && openKey && !isShown) readNumberAhead(numbers, watches, org.orgId, openKey.id) }, [numbers, org.orgId, openText]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each address
   /** The entry whose form is open. */
   const [writes, setWrites] = useState<string | null>(null)
   const again = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -123,16 +138,35 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
     // many changes at once are one look at the list
     again.current ??= setTimeout(() => { again.current = null; void list.read(list.getSnapshot().filters) }, 400)
   })
+  const isReady = about !== null
+  const mayWrite = about?.may?.write === true
+  useEffect(() => (isReady ? whenIdle([() => void openCode.ask().catch(() => {}), () => { if (mayWrite) newCode().catch(() => {}) }]) : undefined), [isReady, mayWrite])
   // whoever comes with a link to an entry, or to the next one, sees its place in the list too
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
-  useEffect(() => { if (isListed) listing.current?.querySelector('[data-row-open]')?.scrollIntoView({ block: 'nearest' }) }, [openText, isListed])
+  useEffect(() => { if (isListed) showInList(listing.current?.querySelector('[data-row-open]')) }, [openText, isListed])
+  // whoever was sent here to decide about a change lands on it, and not on what counts today
+  const isForProposals = useRef(window.location.hash === PROPOSALS)
+  useEffect(() => {
+    if (!isShown || !isForProposals.current) return
+    isForProposals.current = false
+    const later = setTimeout(() => {
+      const waits = document.querySelector<HTMLElement>('[data-entry-part="proposals"]')
+      if (!waits) return
+      waits.tabIndex = -1
+      waits.scrollIntoView({ block: 'center' })
+      waits.focus({ preventScroll: true })
+    })
+    return () => clearTimeout(later)
+  }, [isShown])
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
-  const used = useUses(versions ?? null, org.orgId, isShown && openText && shown.entry!.state !== 'removed' ? [openText] : [])
+  // asked beside the entry and not after it: whoever comes with a link waits once. Nothing more is asked of one that turns out to be taken out
+  const asksAbout = openText !== null && !(isShown && shown.entry!.state === 'removed') && shown.error === null ? openText : null
+  const used = useUses(versions ?? null, org.orgId, asksAbout === null ? [] : [asksAbout])
   const usedAgain = useRef(used.again)
   usedAgain.current = used.again
-  const noted = useNotesOf(notes ?? null, org.orgId, isShown && shown.entry!.state !== 'removed' ? openText : null)
+  const noted = useNotesOf(notes ?? null, org.orgId, asksAbout)
   const notesAgain = useRef(noted.again)
   notesAgain.current = noted.again
   /** What is known of both values of the number that is open, while a change of it waits. */
@@ -145,7 +179,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? waitingOf(about) : 0
-  useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
+  useSayFacts(about && { entries: entriesOf(about), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   /** Somebody came for a group of a draft, and nothing of it waits any more. */
   const isDraftDecided = filters.draft !== null && filters.state === 'open' && filters.search === ''
   const isBeside = openKey !== null || page !== null || isFinished
@@ -181,7 +215,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
         </MapWords.Provider>
       </div>
       <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
-        <div role="status" className="empty:sr-only">
+        <div role="status" data-press-result="" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
               <span className="min-w-0 wrap-anywhere">{done.words}</span>{' '}
@@ -191,84 +225,86 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
           )}
         </div>
         {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden">{back}</p>}
-        {openKey && !isShown && shown.error === null && <LoadingRows label={t('companyMap.loading')} className="p-4" />}
-        {openKey && shown.error !== null && <div className="p-4" data-entry-problem=""><Problem error={shown.error} onRetry={() => void one.read()} reading={shown.reading} /></div>}
-        {openKey && isShown && (
-          <EntryView
+        {openKey && !(isShown && code) && shown.error === null && <LoadingRows label={t('companyMap.loading')} className="p-4" />}
+        {openKey && shown.error !== null && <div className="p-4" data-entry-problem="">{isLoadFailure(shown.error) ? <PartNotLoaded /> : <Problem error={shown.error} onRetry={() => void one.read()} reading={shown.reading} />}</div>}
+        {openKey && isShown && code && (
+          <code.EntryView
             ref={heading} isWriting={writes === openText} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={may.approve || may.write} hrefOf={hrefOf}
             card={(ref) => {
               const card = (chip: ReactNode = null, below: ReactNode = null) => (
-                <EntryCard
-                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip} usedBy={used.value && !used.isOther ? t('companyMap.uses.places', { count: placesIn(used.value), number: formatNumber(placesIn(used.value)) }) : undefined}
-                  area={<AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />}
+                <code.EntryCard
+                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip} usedBy={used.value && !used.isOther ? t('companyMap.uses.places', { count: code.placesIn(used.value), number: formatNumber(code.placesIn(used.value)) }) : undefined}
+                  area={<code.AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />}
                   {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })}
-                >{below}</EntryCard>
+                >{below}</code.EntryCard>
               )
               const { kind, id, revision, state, counts } = shown.entry!
-              if (kind === 'match' && matches) return <MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
+              if (kind === 'match' && matches) return <code.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
               if (kind === 'thing' && leads && state !== 'removed') {
-                return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => void change(content, approve)} /></>
+                return <>{card()}<code.LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => change(content, approve, true)} /></>
               }
-              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}</>
+              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <code.SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <code.WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <code.NumberAtWork key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} title={shown.entry!.title} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
             }}
             uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (
               <>
-                <Uses read={used} hrefOf={(path) => `/o/${encodeURIComponent(org.slug)}${path}`} />
+                <code.Uses read={used} hrefOf={(path) => `/o/${encodeURIComponent(org.slug)}${path}`} />
                 {(shown.entry!.counts || shown.entry!.approved) && <p><ShellLink href={mapPath(org.slug, 'versions', versionsQuery({ entry: openText }))} className={`${LINK} ${THUMB}`} data-entry-versions="">{t('companyMap.uses.versions')}</ShellLink></p>}
               </>
             )}
-            {...(notes && shown.entry!.state !== 'removed' && { from: <FromNotes key={openText} entry={shown.entry!} read={noted} client={notes} orgId={org.orgId} allHref={notesPath(org.slug, { entry: openText })} onChanged={() => void one.read()} /> })}
-            sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
-            givenFrom={(from) => <p className="text-label-sm"><GivenFrom {...from} /></p>}
+            {...(notes && shown.entry!.state !== 'removed' && { from: <code.FromNotes key={openText} entry={shown.entry!} read={noted} client={notes} orgId={org.orgId} allHref={notesPath(org.slug, { entry: openText })} onChanged={() => void one.read()} /> })}
+            sayProblem={(problem) => code.problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<code.AsFile entry={shown.entry!} />}
+            givenFrom={(from) => <p className="text-label-sm"><code.GivenFrom {...from} /></p>}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
           >
             {(may.approve || may.write) && (
-              <Decisions
+              <code.Decisions
                 ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} sure={sure} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
                 formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => {
                   if (!isCompanyKind(entry.kind)) return null
-                  const both = props.isOlder && before?.whole && before.from && before.text === null ? bothOf(before.from, entry.content, before.whole) : null
+                  const both = props.isOlder && before?.whole && before.from && before.text === null ? code.bothOf(before.from, entry.content, before.whole) : null
                   return (
-                    <EntryForm
+                    <code.EntryForm
                       {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
                       first={before ? { content: both?.content ?? { ...(before.whole ?? entry.content) }, text: before.text } : null} meanwhile={both}
                       onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text, from: entry.content })}
                     />
                   )
                 }}
-                onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(shown.entry!.sources.length === 0 ? { ...content, source: fromPerson(sessionStore.snapshot().session?.user) } : content, approve)} onLater={later}
+                onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(shown.entry!.sources.length === 0 ? { ...content, source: code.fromPerson(sessionStore.snapshot().session?.user) } : content, approve)} onLater={later}
               />
             )}
-          </EntryView>
+          </code.EntryView>
         )}
-        {page === 'together' && (
-          <TogetherPage
-            items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} said={(entry) => <PlainWords entry={entry} calls={calls} />} sayProblem={({ kind, content }, problem) => problemWords(t, kind, content, problem)} onTakeOut={(some) => choose(some, false)}
-            onApproved={({ approved }) => {
-              choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
-              setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
-              void list.read(list.getSnapshot().filters)
-              if (!isOpen()) return
-              // the person may look at one of the entries by now
-              const now = placeOf(window.location.search)
-              if (now.page === 'together') navigateShell(pathOf(queryOf({ ...now, page: null })), { replace: true })
-            }}
-          />
-        )}
-        {page === 'new' && may.write && make === null && <ChooseKind without={matches ? null : 'match'} hrefOf={(kind) => path({ page: 'new', make: kind })} />}
-        {page === 'new' && may.write && make !== null && (
-          <NewEntry
-            key={begin ? `${make} ${begin.source} ${begin.table}` : make} kind={make} begin={begin} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
-            onCancel={() => navigateShell(path({}), { replace: true })}
-            onMade={(entry, approve) => {
-              setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
-              void list.read(list.getSnapshot().filters)
-              leadOn(hrefOf(entry), { replace: true })
-              if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })
-            }}
-          />
-        )}
+        <Suspense fallback={<LoadingRows label={t('companyMap.loading')} className="p-4" />}>
+          {page === 'together' && (
+            <TogetherPage
+              items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
+              onApproved={({ approved }) => {
+                choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
+                setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
+                void list.read(list.getSnapshot().filters)
+                if (!isOpen()) return
+                // the person may look at one of the entries by now
+                const now = placeOf(window.location.search)
+                if (now.page === 'together') navigateShell(pathOf(queryOf({ ...now, page: null })), { replace: true })
+              }}
+            />
+          )}
+          {page === 'new' && may.write && make === null && <ChooseKind without={matches ? null : 'match'} hrefOf={(kind) => path({ page: 'new', make: kind })} />}
+          {page === 'new' && may.write && make !== null && (
+            <NewEntry
+              key={begin ? `${make} ${begin.source} ${begin.table}` : make} kind={make} begin={begin} calls={calls} client={client} orgId={org.orgId} roles={roles} areas={areas} sources={sources} mayApprove={isAlone && may.approve} hrefOf={hrefOf}
+              onCancel={() => navigateShell(path({}), { replace: true })}
+              onMade={(entry, approve) => {
+                setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
+                void list.read(list.getSnapshot().filters)
+                leadOn(hrefOf(entry), { replace: true })
+                if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })
+              }}
+            />
+          )}
+        </Suspense>
         {page === 'new' && about && !may.write && <p className="p-4 text-label">{t('companyMap.write.mayNot')}</p>}
         {openKey === null && page === null && about && (
           <EmptyState icon={MapIcon} data-map-start={waiting}>

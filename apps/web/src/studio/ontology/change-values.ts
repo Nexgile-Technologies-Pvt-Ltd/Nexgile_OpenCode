@@ -24,7 +24,7 @@ const FIRST: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['questions', 'fields'],
   number: ['object', 'thing', 'formula', 'where', 'unit', 'day', 'known', 'also'],
   example: ['question', 'query', 'also'],
-  link: ['from', 'to', 'many', 'when'],
+  link: ['from', 'to', 'many', 'when', 'missing'],
   thing: ['in', 'leading', 'leads'],
   word: ['also', 'avoid', 'language', 'stands_for'],
   match: ['from', 'to', 'compare', 'sure', 'look'],

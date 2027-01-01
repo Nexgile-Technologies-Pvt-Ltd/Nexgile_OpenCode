@@ -125,7 +125,7 @@ describe('refusals', () => {
     const named = new Set(sources.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/'(specs\.terms\.[A-Za-z.]+)'/g)].map((m) => m[1]!)))
     const has = (key: string) => Object.hasOwn(words, key) || Object.hasOwn(words, `${key}_other`)
     // (names of routes and of the server's query names look alike; only the client's calls are left out)
-    const calls = new Set(['specs.terms.list', 'specs.terms.create', 'specs.terms.update', 'specs.terms.delete', 'specs.terms.meanings'])
+    const calls = new Set(['specs.terms.list', 'specs.terms.create', 'specs.terms.update', 'specs.terms.delete', 'specs.terms.meanings', 'specs.terms.onMap'])
     expect([...named].filter((key) => !has(key) && !calls.has(key))).toEqual([])
     const written = Object.keys(words).filter((key) => key.startsWith('specs.terms.')).map((key) => key.replace(/_(one|other|personalSpace|noAi)$/, ''))
     expect([...new Set(written)].filter((key) => !named.has(key))).toEqual([])

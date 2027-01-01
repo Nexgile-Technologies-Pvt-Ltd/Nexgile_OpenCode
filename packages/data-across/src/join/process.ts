@@ -29,10 +29,16 @@ export interface ClosedStatement {
   /** The most rows of its answer. */
   limit: number
 }
-/** `first`: statements that make the tables ready for the questions, such as a column that is worked out of others. Nothing can change them after that. */
+/**
+ * `ofEach` and then `first`: statements that make the tables ready for the questions, such as a column that is worked out of others. Nothing can change them after that. Each list of `ofEach` is about
+ * one table that no other list names, so those of small tables are worked out side by side.
+ */
 export interface ClosedWork {
+  ofEach?: ReadonlyArray<ReadonlyArray<Omit<ClosedStatement, 'limit'>>>
   first?: ReadonlyArray<Omit<ClosedStatement, 'limit'>>
   questions: readonly ClosedStatement[]
+  /** What is good to know beside the answer: asked after the questions, and where it has none in `mostMs` together, the answer stays. */
+  also?: { questions: readonly ClosedStatement[]; mostMs: number }
 }
 export type ClosedStatements = readonly ClosedStatement[] | ((facts: readonly TableFacts[]) => ClosedWork)
 
@@ -56,7 +62,7 @@ export type ClosedFailure =
   | { ok: false; why: 'too_many_rows' | 'too_much' | 'too_long' | 'too_much_answer' | 'no_room' | 'stopped' | 'broken' | 'numbers' }
   | { ok: false; why: 'broken_table'; table: string; column: string }
   | { ok: false; why: 'bad_statement'; said: string }
-export type ClosedAnswer = { ok: true; answers: SaidAnswer[]; used: ClosedUse } | ClosedFailure
+export type ClosedAnswer = { ok: true; answers: SaidAnswer[]; also: Array<SaidAnswer | null>; used: ClosedUse } | ClosedFailure
 
 export interface ClosedOptions {
   /** So many are open at the same time. The others wait in their order. */
@@ -85,6 +91,8 @@ export interface ClosedProcess {
   warm(): void
   /** Ends those that wait. */
   rest(): void
+  /** Questions that have a process, questions that wait for one, and processes that wait for a question. For the one who runs this. */
+  now(): { atWork: number; waiting: number; ready: number }
   /** Why it cannot work on this machine, in a sentence for the one who runs it, or null. */
   problem(): Promise<string | null>
 }
@@ -127,11 +135,11 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
           await Promise.all(tables.map((table, at) => sendRows(talk, table, at, given)))
           await talk.send(frame(FRAME.end))
           const { facts } = heard<SaidFacts>(await talk.hear())
-          const { first = [], questions }: ClosedWork = typeof statements === 'function' ? statements(facts) : { questions: statements }
-          const asked: StatementsFrame = { first: first.map(({ sql, values = [] }) => ({ sql, values: [...values] })), questions: questions.map(({ sql, values = [], limit }) => ({ sql, values: [...values], limit })) }
+          const { ofEach = [], first = [], questions, also }: ClosedWork = typeof statements === 'function' ? statements(facts) : { questions: statements }
+          const asked: StatementsFrame = { ofEach: ofEach.map((one) => one.map(changing)), first: first.map(changing), questions: questions.map(framed), ...(also && also.questions.length > 0 && { also: { questions: also.questions.map(framed), mostMs: also.mostMs, until: 0.75 * mostMs } }) }
           await talk.send(frame(FRAME.statements, encoder.encode(JSON.stringify(asked))))
-          const { answers, ms, memoryBytes } = heard<SaidAnswers>(await talk.hear())
-          return { ok: true, answers, used: { rows: given.rows, bytes: given.bytes, ms, memoryBytes } }
+          const { answers, also: others, ms, memoryBytes } = heard<SaidAnswers>(await talk.hear())
+          return { ok: true, answers, also: others, used: { rows: given.rows, bytes: given.bytes, ms, memoryBytes } }
         }, signal && { signal })
         return answer.ok ? answer.value : answer
       } catch (error) {
@@ -144,6 +152,7 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
     },
     warm: () => workers.warm(),
     rest: () => workers.rest(),
+    now: () => workers.now(),
     async problem() {
       const { ok } = await workers.talk(async () => {})
       return ok ? null : `The program that puts the parts of several sources together does not start on this machine (${process.platform}, ${process.arch}). It needs the library of DuckDB for this processor, and a system that lets a program give up its files and connections.`
@@ -154,8 +163,11 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
 /** The one of this program. */
 const shared = closedProcess()
 export const askClosed: ClosedProcess['ask'] = (question, options) => shared.ask(question, options)
+export const closedNow: ClosedProcess['now'] = () => shared.now()
 
 const encoder = new TextEncoder()
+const changing = ({ sql, values = [] }: Omit<ClosedStatement, 'limit'>): StatementsFrame['first'][number] => ({ sql, values: [...values] })
+const framed = ({ sql, values = [], limit }: ClosedStatement): StatementsFrame['questions'][number] => ({ sql, values: [...values], limit })
 
 /** A name of the list of zones, and nothing else, because it stands in a statement there. */
 function isZone(zone: string): boolean {

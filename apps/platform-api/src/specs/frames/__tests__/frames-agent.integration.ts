@@ -110,6 +110,25 @@ describe('read_frames', () => {
     expect((await read(await turnOf(P.viewer), { document: doc.id })).frames.map((f) => f.name)).toEqual(['Pay'])
   })
 
+  test('a frame whose file moved on while nobody named it: what it showed before is said to be that, until it is read', async () => {
+    const { file, done, doc } = await shown()
+    const third = (await sources(doc)).find((s) => s.anchor === '1.3')!
+    expect((await call(P.owner, 'DELETE', `${sourcesPath(doc)}/${third.id}`)).status).toBe(204)
+    file.change(wordsIn(done, 'Thank you'), { characters: 'Paid' })
+    await nextDay()
+    world.server.fail({ path: `/v1/files/${file.key}` }, { kind: 'status', status: 429, retryAfter: 60 })
+    await rest(doc, file.link(done.id), '1.3')
+    world.server.clearFaults()
+    const before = await read(await turnOf(P.viewer), { document: doc.id, place: '1.3' })
+    expect(before.frames).toMatchObject([{ state: 'waiting', shows: '- "Thank you"', changed: [] }])
+    expect(before.said).toContain('The file changed since this was read: what it shows now is not known yet, this is what it showed before.')
+    world.w.clock.now += 60_000
+    await run()
+    const after = await read(await turnOf(P.viewer), { document: doc.id, place: '1.3' })
+    expect(after.frames).toMatchObject([{ state: 'here', shows: '- "Paid"', changed: [] }])
+    expect(after.said).not.toContain('The file changed since this was read')
+  })
+
   test('a person without a role on the project, another project, an unknown document, and the switch', async () => {
     const { doc } = await shown()
     expect(refusal(await (await turnOf(P.stranger)).call('read_frames', { document: doc.id }))).toBe('not_found')

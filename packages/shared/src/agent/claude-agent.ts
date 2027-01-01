@@ -263,6 +263,8 @@ export class ClaudeAgent extends BaseAgent {
   persistentContextKey: string | null = null;
   /** Which plugins of its own the live query's program may have (persistentPluginsKey, CTL-14); null before one starts. */
   persistentPluginsKey: string | null = null;
+  /** What the repository forbade, and the sub-agents, when the live query started (persistentRulesKey); null before one starts. */
+  persistentRulesKey: string | null = null;
 
   /** True while the single always-on consumer loop is running. */
   /** The iterator the running consumer drains; a consumer only ever serves its own query. */
@@ -653,6 +655,10 @@ export class ClaudeAgent extends BaseAgent {
 
   /** The SDK asks before an automatic condense; its PreCompact callback runs the hooks.json hooks. */
   /** The SDK's PostCompact callback hands over a condense's summary (hooks-json-sdk.ts). */
+  protected override givesClaudeMd(): boolean {
+    return true;
+  }
+
   protected override reportsCompactSummaryApart(): boolean {
     return true;
   }

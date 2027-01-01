@@ -8,6 +8,7 @@ import { ADDRESS_FORM, askApproval, askQuestion, openRun, readBefore, unknownRes
 import { installedRelease } from './installed-release.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { withoutIds } from './without-ids.ts'
 
 let t: TestInstallation
 let program: Program
@@ -490,6 +491,22 @@ describe('a decision', () => {
     }
   })
 
+  test('two people with the same name are told apart: who said yes, who asked back, who answered, and in what the next one saw', async () => {
+    const role = newRole()
+    const both = [await person('Anna Meyer', 'approver', role), await addPerson(program, 'Anna Meyer', { finance: ['approver', role] }, { isNamesake: true })] as const
+    const [one, two] = both.map(({ id }) => `Anna Meyer (${id}@acme.test)`)
+    const sara = await person('Sara', 'builder')
+    const id = await askApproval(program, { role, twoPeople: true, excluded: [sara.id] })
+    await post(both[0], `/approvals/${id}/ask-back`, { question: 'Was it paid before?' })
+    const [entry] = (await get(sara, '/inbox?for=me')).body.entries
+    expect((await get(sara, `/questions/${entry.id}`)).body.about).toMatchObject({ askedBy: one })
+    await post(sara, `/questions/${entry.id}/answer`, { answer: { text: 'No, never.' } })
+    for (const each of both) await post(each, `/approvals/${id}/decide`, { answer: 'yes' })
+    const { body } = await get(both[0], `/approvals/${id}`)
+    expect(body).toMatchObject({ state: 'given', questions: [{ askedBy: one, answeredBy: 'Sara' }], decisions: [{ person: one, isMine: true }, { person: two, isMine: false }] })
+    expect(body.decisions[1].saw).toContain(`Asked back by ${one}: Was it paid before?`)
+  })
+
   test('a question back goes to who started it, and the answer stands beside the request', async () => {
     const { role, mia } = await approver()
     const sara = await person('Sara', 'builder')
@@ -526,7 +543,7 @@ describe('equal small ones', () => {
     const [late, soon, middle] = [await small(role, { hours: 40 }), await small(role, { hours: 5 }), await small(role, { hours: 20 })]
     expect((await get(mia, `/approvals/${second}/alike`)).body.approvals.map(({ id }: { id: string }) => id)).toEqual([second, soon, middle, late, first])
     const alone = await askApproval(program, { role })
-    expect((await get(mia, `/approvals/${alone}/alike`)).body).toEqual({ reason: null, approvals: [] })
+    expect((await get(mia, `/approvals/${alone}/alike`)).body).toEqual({ reason: null, approvals: [], more: false })
   })
 
   test('each has the titles of its own release, and its values in the order of its fields', async () => {
@@ -678,7 +695,7 @@ describe('a result that nobody knows', () => {
     const id = await unknownResult(program, { run })
     const { body } = await post(olga, `/unknown-results/${id}/answer`, { saw: 'cannot_tell', where: 'the page of the card 4006 7346 9252 3202', words: 'Paid with 4006 7346 9252 3202.' })
     expect(body.result.looks).toEqual([{ person: 'Olga', at: expect.any(String), where: expect.stringMatching(/^the page of the card \[card 1 \w+\]$/), words: expect.stringMatching(/^Paid with \[card 1 \w+\]\.$/) }])
-    expect(JSON.stringify(await program.runtime.record.read({ areaId: 'finance', runId: run, after: 1, limit: 10 }))).not.toContain('4006')
+    expect(withoutIds(await program.runtime.record.read({ areaId: 'finance', runId: run, after: 1, limit: 10 }))).not.toContain('4006')
   })
 
   test('the list calls each action as the release of its own run does', async () => {

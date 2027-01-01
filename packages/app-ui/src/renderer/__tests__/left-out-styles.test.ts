@@ -1,6 +1,7 @@
 /**
  * What the app's styles leave out (`@source not` in `index.css`): the classes of these files are not in the stylesheet, so a window
- * that began to show one of them would show it without its look.
+ * that began to show one of them would show it without its look. And where they do look: a file that it does not read has no look for
+ * the classes that stand nowhere else.
  */
 import { expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -17,6 +18,24 @@ test('it leaves tests out, and names only files that are there', () => {
   expect(leftOut.filter(isTest)).toHaveLength(3)
   expect(parts.length).toBeGreaterThan(0)
   for (const path of parts) expect(existsSync(path.replace(/[\\/]\*\*$/, '')), path).toBe(true)
+})
+
+test('it reads every file that names a class', () => {
+  const css = readFileSync(join(RENDERER, 'index.css'), 'utf8')
+  const globs = [...css.matchAll(/@source "([^"]+)";/g)].map(([, path]) => new Glob(resolve(RENDERER, path!).replaceAll('\\', '/')))
+  const unread: string[] = []
+  const look = (root: string, names: RegExp, leaves: RegExp) => {
+    for (const name of new Glob('**/*.{ts,tsx}').scanSync({ cwd: root })) {
+      const file = join(root, name).replaceAll('\\', '/')
+      if (isTest(file) || leaves.test(name.replaceAll('\\', '/')) || globs.some((glob) => glob.match(file))) continue
+      if (names.test(readFileSync(file, 'utf8'))) unread.push(relative(RENDERER, file))
+    }
+  }
+  look(RENDERER, /className|\bdark:[a-z]|cva\(/, /^playground\//)
+  look(join(UI, 'components'), /className/, /^$/)
+  // the looks of a mode, and of an icon without a picture, stand in packages/shared, in records of whole class names
+  look(resolve(RENDERER, '../../../shared/src'), /^\s+(?:[\w-]+|'[\w-]+'): '(?:text|bg|border)-(?:\[\d+px\]|[a-z]+\/\d+|info|accent|success)'/m, /^$/)
+  expect(unread).toEqual([])
 })
 
 test('no part of the app uses what is left out', () => {

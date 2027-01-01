@@ -639,6 +639,10 @@ export interface SecondaryAction {
   filePath: string
 }
 
+/** How high the popover is where the window has room for it, and the least that it is, in pixels */
+const POPOVER_HEIGHT = 480
+const POPOVER_MIN_HEIGHT = 250
+
 export interface EditPopoverProps {
   /** Trigger element that opens the popover */
   trigger: React.ReactNode
@@ -897,7 +901,8 @@ export function EditPopover({
   const popoverRef = useRef<HTMLDivElement>(null)
 
   // Resize state for dynamic sizing
-  const [containerSize, setContainerSize] = useState({ width: width || 400, height: 480 })
+  // No height of its own until somebody resizes it: then it is as high as it is meant to be, or as the window has room for
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number | null }>({ width: width || 400, height: null })
   const [isResizing, setIsResizing] = useState(false)
   const resizeStartRef = useRef({ x: 0, y: 0, width: 0, height: 0 })
 
@@ -906,7 +911,7 @@ export function EditPopover({
     if (open) {
       dragOffsetRef.current = { x: 0, y: 0 }
       setDragOffset({ x: 0, y: 0 })
-      setContainerSize({ width: width || 400, height: 480 })
+      setContainerSize({ width: width || 400, height: null })
     }
   }, [open, width])
 
@@ -966,7 +971,7 @@ export function EditPopover({
       x: e.clientX,
       y: e.clientY,
       width: containerSize.width,
-      height: containerSize.height,
+      height: containerSize.height ?? popoverRef.current?.offsetHeight ?? POPOVER_HEIGHT,
     }
   }, [containerSize])
 
@@ -978,7 +983,7 @@ export function EditPopover({
       const deltaY = e.clientY - resizeStartRef.current.y
       setContainerSize({
         width: Math.max(300, resizeStartRef.current.width + deltaX),
-        height: Math.max(250, resizeStartRef.current.height + deltaY),
+        height: Math.max(POPOVER_MIN_HEIGHT, resizeStartRef.current.height + deltaY),
       })
     }
 
@@ -1076,7 +1081,8 @@ export function EditPopover({
             className="p-0 z-overlay"
             style={{
               width: containerSize.width,
-              height: containerSize.height,
+              height: containerSize.height ?? POPOVER_HEIGHT,
+              maxHeight: containerSize.height === null ? `max(${POPOVER_MIN_HEIGHT}px, var(--radix-popover-content-available-height))` : undefined,
               background: 'transparent',
               border: 'none',
               boxShadow: 'none',

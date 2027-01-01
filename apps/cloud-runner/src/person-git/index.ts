@@ -32,6 +32,7 @@ import type { PullRequestBy } from '@nexgile/server-core/github-host-hooks'
 import { verifySshSignature } from '@nexgile/shared/git/ssh-signature'
 import { isAccountNeed, type AccountAsk, type AccountNeed, type ActingAt, type GitTurnPerson, type NobodyReason, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
 import { gitSettingsEnv, OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { emptyFolder } from '../empty-folder.ts'
 import type { GitHubHost } from '../github/host.ts'
 import type { LineSocket } from '../github/line-socket.ts'
 import { startCredentialSocket, type CredentialAnswer, type CredentialSocket, type CredentialSocketOptions } from '../github/credential-socket.ts'
@@ -494,7 +495,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const head = branchOf(pull.head, repository.fullName.slice(0, repository.fullName.indexOf('/')))
     if (head === null) throw new Error('The branch of the pull request has to be in the repository itself, not in a fork of it.')
     try {
-      const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head })
+      const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head, ...(at.answer.takesByChat && turns.has(id) ? { isByChat: true } : {}) })
       keepOpened(pageOf(done.url), { as: 'person', name: acting.person.name })
       logEvent('git.person_pull', { result: 'ok', provider: server.provider, number: done.number })
       return done
@@ -597,7 +598,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
 
   async function make(id: string, who: () => Who, hasHooks: boolean): Promise<Place> {
     const folder = join(options.root, sessionGitName(id))
-    rmSync(folder, { recursive: true, force: true })
+    emptyFolder(folder)
     const gh = join(folder, SESSION_GIT_FILES.gitHubConfig)
     mkdirSync(gh, { recursive: true, mode: 0o700 })
     writeFileSync(join(gh, 'config.yml'), `version: "1"\nhttp_unix_socket: ${join(folder, SESSION_GIT_FILES.gitHub)}\n`, { mode: 0o600 })
@@ -625,14 +626,17 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     return made
   }
 
-  async function drop(id: string): Promise<void> {
+  /** `isGone`: with its session. Otherwise the folder itself stays, which the session's agent has in view. */
+  async function drop(id: string, isGone = false): Promise<void> {
     const place = places.get(id)
     places.delete(id)
     const made = await place?.catch(() => null)
     if (!made) return
     await Promise.all(made.sockets.map((socket) => socket.close()))
     // a folder of the same name may have been made meanwhile
-    if (!places.has(id)) rmSync(made.folder, { recursive: true, force: true })
+    if (places.has(id)) return
+    if (isGone) rmSync(made.folder, { recursive: true, force: true })
+    else emptyFolder(made.folder)
   }
 
   async function tidy(): Promise<void> {
@@ -705,8 +709,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       commits.forget(sessionId)
       pushesEnd(sessionId, false)
       for (const [key, { ask }] of [...waiting]) if (ask.sessionId === sessionId) waiting.delete(key)
-      void drop(sessionId)
-      void drop(shellOf(sessionId))
+      void drop(sessionId, true)
+      void drop(shellOf(sessionId), true)
     },
     commandEnv(sessionId, env) {
       return places.has(sessionId) ? sessionGitEnv(join(options.root, sessionGitName(sessionId)), env) : {}

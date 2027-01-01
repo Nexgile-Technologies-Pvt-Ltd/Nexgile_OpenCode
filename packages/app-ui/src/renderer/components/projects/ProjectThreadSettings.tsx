@@ -30,6 +30,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect, SettingsRadioGroup, SettingsRadioOption } from '@/components/settings'
 import { usePreviewsOffered } from '@/host'
 import { filesAreHere } from '@/lib/file-place'
+import { readUntilAnswered } from '@/lib/read-until-answered'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
 import { cn } from '@/lib/utils'
@@ -140,18 +141,30 @@ function useSettingsInfo(workspaceId: string, project: LoadedProject): ProjectTh
   const folder = project.config.workingDirectory
   const issuesOn = projectThreadSettings(project.config).issueThreads.on
   useEffect(() => {
-    let cancelled = false
+    let stop = () => {}
+    let isAsking = false
+    let hasChanged = false
     const load = () => {
-      window.electronAPI.threads.getSettingsInfo(workspaceId, project.config.slug)
-        .then(next => { if (!cancelled) setInfo(next) })
-        .catch((err: unknown) => console.warn('[ProjectThreadSettings] getSettingsInfo failed:', err))
+      // the threads may change more often than an answer comes: what is on its way counts, and is asked once more after it
+      if (isAsking) { hasChanged = true; return }
+      isAsking = true
+      hasChanged = false
+      stop = readUntilAnswered(
+        () => window.electronAPI.threads.getSettingsInfo(workspaceId, project.config.slug),
+        (next) => {
+          isAsking = false
+          setInfo(next)
+          if (hasChanged) load()
+        },
+        (err) => console.warn('[ProjectThreadSettings] getSettingsInfo failed:', err),
+      )
     }
     load()
     // Whether the repository's issues can be read is known a moment after New issues start threads is turned on
     const off = issuesOn
       ? window.electronAPI.threads.onChanged(event => { if (event.workspaceId === workspaceId && event.projectId === project.config.id) load() })
       : undefined
-    return () => { cancelled = true; off?.() }
+    return () => { stop(); off?.() }
   }, [workspaceId, project.config.slug, project.config.id, folder, issuesOn])
   return info
 }

@@ -19,6 +19,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -78,9 +79,9 @@ function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: s
           disabled={disabled}
           onClick={() => onChange(!on)}
           data-drift-setting={name}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}
         >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${on ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
       </div>
@@ -330,6 +331,14 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
     }
   }
 
+  const cursor = state.status === 'ready' ? state.nextCursor : null
+  const more = () => void run(async () => {
+    if (!cursor) return
+    const page = await client.call('specs.drift.checks', { params, query: { limit: DRIFT_PAGE_SIZE, cursor } })
+    setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
+  })
+  useMoreAgain('drift-checks', state.status === 'ready' ? state.checks.length : null, cursor && !busy && problem === null ? more : null)
+
   if (state.status === 'loading') return <SkeletonRows rows={4} label={t('specs.drift.settings.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />
   const ready = state
@@ -371,11 +380,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
         order.changed()
         setState(s => (s.status === 'ready' ? { ...s, checks: s.checks.map(c => (c.id === check.id ? check : c)) } : s))
       })}
-      onMore={() => void run(async () => {
-        if (!ready.nextCursor) return
-        const page = await client.call('specs.drift.checks', { params, query: { limit: DRIFT_PAGE_SIZE, cursor: ready.nextCursor } })
-        setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
-      })}
+      onMore={more}
     >
       <AfterMerges client={client} org={org} project={project} />
       {hasOthers && (

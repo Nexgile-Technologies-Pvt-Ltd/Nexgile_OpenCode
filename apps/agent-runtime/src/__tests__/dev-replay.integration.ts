@@ -477,7 +477,10 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
   await dev.line(/^INV-1 invoice: done/)
   await dev.line(/^INV-1 goods: waits for the event goods-back with the key INV-1, at the latest until \d{4}-\S+Z$/)
   const developer = await comeIn(link, 'developer@localhost')
-  while ((await developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } })).body.heard === 0) await Bun.sleep(50)
+  const came = () => developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } }, { 'idempotency-key': 'goods-1' })
+  while ((await came()).body.heard === 0) await Bun.sleep(50)
+  // the same one once more is no second event
+  expect((await came()).body.heard).toBe(1)
   await dev.line(/^INV-1\/1 sure: waits for an answer of finance-lead: /)
   const [entry] = (await developer.call('GET', '/inbox')).body.entries
   expect((await developer.call('POST', `/questions/${entry.id}/answer`, { answer: { note: 'It is' } })).body.outcome).toBe('taken')

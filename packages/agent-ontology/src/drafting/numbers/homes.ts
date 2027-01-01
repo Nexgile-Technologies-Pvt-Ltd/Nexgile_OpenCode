@@ -1,0 +1,29 @@
+/** Over which thing a number of one table can go, when it needs more than its own columns: an invoice over its order (DRF-2, docs/cloud/company-map-drafts.md). */
+import { isObjectPlace, isWay, namesInText, objectPlace, placeId, type MapForNumbers, type Reach } from '@nexgile/agent-spec/meanings'
+import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
+import { nameOver, type SaidNumber } from '../../from-queries/index.ts'
+import { everyPart, parsed } from './parts.ts'
+
+/** Things to which every row of this table leads, and how many steps it takes. */
+export const thingsFrom = (reach: Reach, { things }: Pick<MapForNumbers, 'things'>, objectId: string): { thing: MapThing; length: number }[] =>
+  [...reach.from(objectPlace(objectId))].flatMap(([place, way]) => (isWay(way) && way.length > 0 && !isObjectPlace(place) ? [{ thing: things[placeId(place)]!, length: way.length }] : []))
+
+/** Over the order of an invoice, `count()` would count orders. `key`: the column that tells the invoices apart. Null: several do, and nobody can count by them. */
+export function countedBy(text: string, key: string | null): string | null {
+  const counts = [...everyPart(parsed(text))].filter((part) => part.kind === 'call' && part.name === 'count')
+  if (counts.length === 0) return text
+  if (key === null) return null
+  return counts.toSorted((one, other) => other.from - one.from).reduce((now, one) => { const inside = now.slice(one.from + 'count('.length, one.to - 1).trim(); return `${now.slice(0, one.from)}count_different(${key}${inside === '' ? '' : `, ${inside}`})${now.slice(one.to)}` }, text)
+}
+export const onlyKey = ({ key: [key, more] }: BusinessObject): string | null => (key === undefined || more !== undefined ? null : key)
+
+/** The same number over each thing to which its rows lead, the nearest one first. */
+export function overThings({ object: _table, ...said }: SaidNumber, object: BusinessObject, { map, reach }: { map: MapForNumbers; reach: Reach }): SaidNumber[] {
+  const formula = countedBy(said.formula, onlyKey(object))
+  if (formula === null) return []
+  return thingsFrom(reach, map, object.id).toSorted((one, other) => one.length - other.length).map(({ thing }): SaidNumber => {
+    const over = (text: string, isFormula: boolean): string => (namesInText(text, { over: 'object', isFormula }) ?? []).toReversed()
+      .reduce((now, { name, from, isNumber }) => (isNumber ? now : `${now.slice(0, from)}${nameOver(map, thing, object.id, name)}${now.slice(from + name.length)}`), text)
+    return { ...said, thing: thing.id, formula: over(formula, true), ...(said.where !== undefined && { where: over(said.where, false) }), ...(said.day !== undefined && { day: nameOver(map, thing, object.id, said.day) }) }
+  })
+}

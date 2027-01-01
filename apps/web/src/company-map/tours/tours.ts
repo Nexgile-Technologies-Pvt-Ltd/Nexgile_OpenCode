@@ -16,8 +16,8 @@ export const MAP_TOURS = [
     needs: 'read',
     pages: { graph: { address: 'o/:org/map/graph', ready: '[data-map-view]' } },
     steps: [
-      // as a list it is the same map, and the first step is about it then
-      { id: 'picture', on: 'graph', places: [{ at: '[data-map-picture]', says: 'companyMap.tours.graph.picture' }, { at: '[data-map-list]', says: 'companyMap.tours.graph.list' }] },
+      // on a phone one thing stands in the middle, and as a list it is the same map: the first step is about what is there
+      { id: 'picture', on: 'graph', places: [{ at: '[data-map-picture]', says: 'companyMap.tours.graph.picture' }, { at: '[data-map-around]', says: 'companyMap.tours.graph.around' }, { at: '[data-map-list]', says: 'companyMap.tours.graph.list' }] },
       { id: 'find', on: 'graph', places: [{ at: '[data-map-find]', says: 'companyMap.tours.graph.find' }] },
       { id: 'show', on: 'graph', places: [{ at: '[data-map-show]', says: 'companyMap.tours.graph.show' }, { at: '[data-open-show]', says: 'companyMap.tours.graph.showOpen' }] },
       { id: 'colours', on: 'graph', places: [{ at: '[data-map-legend]', says: 'companyMap.tours.graph.colours' }] },

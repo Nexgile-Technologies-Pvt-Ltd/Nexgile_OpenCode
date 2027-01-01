@@ -9,6 +9,7 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { filled, inAnswer, isNotThere, isText, textOrNull } from '../common.ts'
+import { isHeldAsNumber } from '../fields.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, changeGraph, graph, loginOf, named, nodesIn, numberIn, PAGE, personFor, repoOf, wordOf } from './common.ts'
 import { part } from './server.ts'
@@ -200,6 +201,7 @@ function wantedValue(field: Field, value: string, today: string): { sent: JsonOb
   switch (KINDS[field.type]) {
     case 'number': {
       if (!/^-?\d+(?:\.\d+)?$/.test(value.trim()) || !Number.isFinite(Number(value))) throw wrong('a number, such as 12.5')
+      if (!isHeldAsNumber(value.trim())) throw wrong('a number with fewer digits, because GitHub would keep another one,')
       return { sent: { number: Number(value) }, shown: String(Number(value)) }
     }
     case 'date': {

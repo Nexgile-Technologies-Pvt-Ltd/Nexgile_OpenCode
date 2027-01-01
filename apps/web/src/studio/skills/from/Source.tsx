@@ -67,7 +67,7 @@ export function Source({ client, of: { skill, shown, mayChange }, follows, onCha
       {problem !== null && <Notice tone={isPassing(problem.code) ? 'info' : 'error'}><span data-source-words="">{problemWords(t, follows)}</span></Notice>}
       {busy === 'look' && <Reading text={t('studio.skills.from.source.looking')} />}
       <Refused error={error} />
-      <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-source-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-source-said="">{said}</p>}</SaidHere>
       {mayChange && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {problem !== null && problem.to !== null && <SecondaryButton onClick={move} disabled={isBusy} className="max-w-full wrap-anywhere" data-source-move="">{t('studio.skills.from.source.move', { name: placeName(problem.to) })}</SecondaryButton>}

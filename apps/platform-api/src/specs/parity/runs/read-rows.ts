@@ -13,7 +13,8 @@
 import { PARITY_RUN_COLUMNS, PARITY_RUN_LIMITS as LIMITS, type ParityRunColumn, type ParityRunFault } from '@nexgile/platform-client'
 import { personalColumn } from '@nexgile/shared/personal-data'
 import { sameValue } from '@nexgile/spec-model/run-differences'
-import { csvRows } from '@nexgile/file-readers/csv'
+import { csvRows, rowOfWidth } from '@nexgile/file-readers/csv'
+import { isPowerOfTen } from '@nexgile/file-readers/long-numbers'
 import { TableFileFault } from '@nexgile/file-readers/table-file'
 import { readTableText } from '../../table-text/thread.ts'
 
@@ -67,6 +68,7 @@ function* fromCsv(text: string): Generator<Raw> {
   if (!lines) throw new RunFault('not_a_table')
   let at: Map<ParityRunColumn, number> | null = null
   let width = 0
+  let needed: number[] = []
   const others: Array<{ title: string; index: number; values: string[] }> = []
   /** An empty title with nothing under it is the separator that a program wrote at the end of each line. */
   const refuseOthers = () => {
@@ -76,11 +78,11 @@ function* fromCsv(text: string): Generator<Raw> {
     if (wrong[0]) throw new RunFault('column_unknown', { column: wrong[0].title })
   }
   let row = 0
-  for (const cells of lines) {
+  for (const fields of lines) {
     row += 1
-    if (cells.every((c) => c.trim() === '')) continue
+    if (fields.every((c) => c.trim() === '')) continue
     if (!at) {
-      const titles = cells.map((c) => c.replace(/^\ufeff/, '').trim())
+      const titles = fields.map((c) => c.replace(/^\ufeff/, '').trim())
       at = new Map()
       width = titles.length
       for (const [index, title] of titles.entries()) {
@@ -91,9 +93,11 @@ function* fromCsv(text: string): Generator<Raw> {
       }
       const missing = PARITY_RUN_COLUMNS.find((c) => c !== 'group' && !at!.has(c))
       if (missing) throw new RunFault('column_missing', { column: missing })
+      needed = [...at].flatMap(([column, index]) => (column === 'group' ? [] : [index]))
       continue
     }
-    if (cells.length !== width) throw new RunFault('cells', { row })
+    const cells = rowOfWidth(fields, width, needed)
+    if (!cells) throw new RunFault('cells', { row })
     if (others.length > 0) {
       for (const o of others) {
         const value = cells[o.index]!.trim()
@@ -147,7 +151,7 @@ const PART_BYTES = 128 * 1024 * 1024
 export async function readRunRows(bytes: Uint8Array, opts: { json: boolean; decimal: 'point' | 'comma' }): Promise<{ rows: RunRow[]; same: number }> {
   let text: string
   try {
-    text = await readTableText(bytes, { columns: [['case', 'field', 'old', 'new']], decimal: opts.decimal, rows: LIMITS.rows, partBytes: PART_BYTES })
+    text = await readTableText(bytes, { columns: [['case', 'field', 'old', 'new']], decimal: opts.decimal, marksRounded: true, rows: LIMITS.rows, partBytes: PART_BYTES })
   } catch (err) {
     if (!(err instanceof TableFileFault)) throw err
     throw new RunFault(err.fault === 'empty' || err.fault === 'one_column' ? 'not_a_table' : err.fault)
@@ -166,6 +170,8 @@ export async function readRunRows(bytes: Uint8Array, opts: { json: boolean; deci
       const most = column === 'case' ? LIMITS.caseChars : column === 'field' ? LIMITS.fieldChars : column === 'group' ? LIMITS.groupChars : LIMITS.valueChars
       if (raw[column].length > most) throw new RunFault('too_long', { column, row, most })
     }
+    // another case than the one that was compared, and perhaps the same as its neighbour
+    if (isPowerOfTen(raw.case)) throw new RunFault('rounded', { column: 'case', row })
     if (!CASE_KEY.test(raw.case)) throw new RunFault(hasEmail(raw.case) || personalColumn('name', [raw.case]) ? 'personal_data' : 'case_key', { column: 'case', row })
     if (raw.field === '') throw new RunFault('field_missing', { column: 'field', row })
     if (hasEmail(raw.field)) throw new RunFault('personal_data', { column: 'field' })
@@ -179,7 +185,11 @@ export async function readRunRows(bytes: Uint8Array, opts: { json: boolean; deci
     if (now !== '') values.push(now)
     if (raw.group !== '') groups.add(raw.group)
     const difference: RunRow = { case: raw.case, field: raw.field, old: old || null, new: now || null, group: raw.group || null }
-    if (sameValue(difference.old, difference.new)) same += 1
+    if (sameValue(difference.old, difference.new)) {
+      // they differ in the digits that the spreadsheet has dropped, or the file would not name them
+      if (isPowerOfTen(raw.old)) throw new RunFault('rounded', { column: 'old', row })
+      same += 1
+    }
     else rows.push(difference)
   }
   for (const [name, values] of fields) if (values.some(hasEmail) || personalColumn(name, values)) throw new RunFault('personal_data', { field: name })

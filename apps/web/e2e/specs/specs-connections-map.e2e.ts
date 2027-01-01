@@ -491,7 +491,8 @@ test.describe('everything connected', () => {
         const small = await content(phone).locator('button').evaluateAll((all) => all.flatMap((one) => (one.getBoundingClientRect().height < 40 ? [one.textContent] : [])))
         expect(small).toEqual([])
         await expectNoSeriousViolations(phone, { include: '[data-side-sheet]' })
-        await list(phone).locator('[data-list-row]').nth(1).tap()
+        // not the row at the place where the menu was pressed a moment ago: two taps there are a double click, and the second one does nothing
+        await list(phone).locator('[data-list-row]').nth(2).tap()
         await expect(detail(phone)).toBeVisible()
         await back(phone).tap()
         await expect(list(phone)).toBeVisible()

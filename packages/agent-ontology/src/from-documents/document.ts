@@ -7,6 +7,8 @@
  * pages.
  */
 
+import { startOf } from '@nexgile/agent-spec/cut'
+
 export interface WrittenDocument {
   /** The name of the file. The drafts name it as their source. */
   name: string
@@ -337,9 +339,10 @@ function cutLine(line: Line): Line[] {
   if (line.text.length <= LONGEST_BLOCK) return [line]
   const parts: Line[] = []
   for (let from = 0; from < line.text.length; ) {
-    const piece = line.text.slice(from, from + LONGEST_BLOCK)
-    const last = piece.length < LONGEST_BLOCK ? piece.length : Math.max(piece.lastIndexOf('. ') + 1, piece.lastIndexOf('。') + 1)
-    const length = last > LONGEST_BLOCK / 2 || piece.length < LONGEST_BLOCK ? last : piece.lastIndexOf(' ') > 0 ? piece.lastIndexOf(' ') : piece.length
+    const piece = startOf(line.text.slice(from, from + LONGEST_BLOCK + 1), LONGEST_BLOCK)
+    const isLast = from + piece.length === line.text.length
+    const last = isLast ? piece.length : Math.max(piece.lastIndexOf('. ') + 1, piece.lastIndexOf('。') + 1)
+    const length = last > LONGEST_BLOCK / 2 || isLast ? last : piece.lastIndexOf(' ') > 0 ? piece.lastIndexOf(' ') : piece.length
     parts.push({ from: line.from + from, to: line.from + from + length, text: line.text.slice(from, from + length) })
     from += length
   }
@@ -380,7 +383,7 @@ export function placeOf(document: ReadDocument, from: number, to: number): strin
   const path = block.kind === 'heading' ? [...block.headings, block.text.replace(/^[\s#]+|(?<![\s#])[\s#]+$/g, '')] : block.headings
   // The title of the document says nothing about the place
   const named = path.length > 1 ? path.slice(1) : path
-  return named.length > 0 ? named.join(', ').replace(/\s+/g, ' ').slice(0, 300) : `paragraph ${block.id}`
+  return named.length > 0 ? startOf(named.join(', ').replace(/\s+/g, ' '), 300) : `paragraph ${block.id}`
 }
 
 /** The block that holds this place, or the next one after it. */

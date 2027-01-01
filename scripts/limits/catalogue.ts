@@ -24,7 +24,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_HOME_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, NUMBER_WATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -514,6 +514,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.get', 'PLT-03'],
   ['me.update', 'PLT-03'],
   ['me.sessions.*', 'PLT-03'],
+  ['me.broken_page', 'END-5'],
   ['me.currentOrg.*', 'PLT-04'],
   ['me.personalSpace.*', 'PLT-04'],
   ['me.company.*', 'PLT-04'],
@@ -577,7 +578,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapNotes.*', 'CMP-6'],
   ['companyMapVersions.*', 'CMP-7'],
   ['companyMapNumbers.*', 'USE-9'],
+  ['companyMapWatched.*', 'USE-6'],
   ['companyMapFiles.*', 'USE-9'],
+  ['companyMapHome.*', 'USE-9'],
   ['companyMapTours.*', 'PRV-5'],
   ['companyMapWords.*', 'USE-1'],
   ['coworkTours.*', 'LST-6'],
@@ -2405,7 +2408,7 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Converting one knowledge file, or one page of a PDF or part of a long Word file or text (DRD-12)', 'file or part', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', `${failed('timeout')}; a page or part is left out, and past ${num(STOPPED_MAX)} of them the file fails`),
     row('Text of one knowledge file, or of one page or part', 'file or part', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
-    { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'it is read once more, then not at all; the others are'), owner: 'DRD-5' },
+    { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'it is read once more, with three times as long, then not at all; the others are'), owner: 'DRD-5' },
     { ...row('Scanned pages that are read', 'file', num(k.ocrMaxPages), 'KNOWLEDGE_OCR_MAX_PAGES', '—', 'the pages after them are not read, and the file says so'), owner: 'DRD-5' },
     { ...row('One recording of a meeting', 'file', bytes(k.recordingMaxBytes), 'KNOWLEDGE_RECORDING_MAX_BYTES', '—', '413 `payload_too_large`'), owner: 'DRD-14' },
     { ...row('Length of one recording', 'file', `${num(k.recordingMaxMinutes)} minutes`, 'KNOWLEDGE_RECORDING_MAX_MINUTES', '—', unheard('too_long')), owner: 'DRD-14' },
@@ -2844,6 +2847,8 @@ function companyMapArea(): LimitArea {
       row('Decisions of the past in one answer', 'request', num(m.history), 'the answer says that there are more'),
       row('Open pages that hear what changes', 'person and instance', num(m.streams), '429 `limit_reached` (`details.limit`: `company_map_streams`)'),
       row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
+      { ...row('Files that changed in the home of the map since the last look', 'commit', num(COMPANY_MAP_HOME_LIMITS.files), 'nothing of it comes in, and the page says so (`too_many`): bring the map in as an archive first'), owner: 'USE-9' },
+      { ...row('Time between two looks at the home of the map, when nobody tells of a push', 'organisation', `${COMPANY_MAP_HOME_LIMITS.lookMinutes} min`, '**Look now** on its page'), owner: 'USE-9' },
       row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
       { ...row('Boxes of the graph that are moved at once', 'request', num(COMPANY_MAP_GRAPH_LIMITS.places), invalid), owner: 'GRF-1' },
       { ...row('Entries of which the graph says at once what is in them', 'request', num(COMPANY_MAP_GRAPH_LIMITS.whole), 'with more it comes short, and `…/graph/parts` says it of the ones that are asked for'), owner: 'GRF-5' },
@@ -2921,6 +2926,24 @@ function mapWrongArea(): LimitArea {
       row('Changes of the map that the agent tries for one', 'answer', '40 by the program and 10 by the model', 'it says that it found nothing'),
       row('What the model may cost for one', 'answer', 'US$0.50', 'it ends with what it has'),
       row('How long it is kept after it ended', 'answer', `${num(w.keptDays)} days`, 'it is deleted, with what people wrote'),
+    ],
+  }
+}
+
+/** USE-6: numbers that somebody watches (docs/cloud/company-map-watched-numbers.md). */
+function watchedNumbersArea(): LimitArea {
+  const n = NUMBER_WATCH_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'USE-6' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Numbers that somebody watches',
+    intro: 'USE-6 ([company-map-watched-numbers.md](company-map-watched-numbers.md)): each look asks its number like any other question to the company map, with the rights and the limits of whoever made the watch.',
+    limits: [
+      row('Watches of one person', 'organisation', num(n.ofPerson), '422 `limit_reached` (`details.limit`: `watched_numbers`)'),
+      row('Other people and channels that hear it', 'watch', `${num(n.people)} and ${num(n.rooms)}`, invalid),
+      row('The days that its value is over, and the days of silence after it was told', 'watch', `${num(n.days)} and ${num(n.quietDays)}`, invalid),
+      row('How long it is tried again when a source is away', 'look', '12 hours, and never into the next look', 'the look is left out, and whoever made the watch is told once'),
+      row('How long a look with its value is kept', 'look', `${num(n.looksKeptDays)} days`, 'it is deleted'),
     ],
   }
 }
@@ -3842,6 +3865,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     companyNoteArea(),
     mapMatchArea(),
     mapQualityArea(),
+    watchedNumbersArea(),
     mapWrongArea(),
     threadsArea(config),
     studioArea(),

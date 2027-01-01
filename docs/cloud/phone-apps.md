@@ -134,8 +134,13 @@ Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no
 
 - The phone's program runs in a sandbox of its own: it alone gets `/dev/kvm`, it has the Android tools read-only, writes only the phones'
   folder, and does not see the workspace's files or secrets. A command of a thread or a terminal does not see `/dev/kvm`.
-- Its control channel (gRPC) is on the sandbox's own network, and the runner alone reaches it: the ports that commands get do not have it.
-  A command reaches the phone by `adb`, as a developer does.
+- A command reaches the phone by `adb`, as a developer does, and `adb` may do everything on it: see its screen, touch it, read what the
+  apps keep and what is typed. That goes on while a person or another thread has the phone: **Take over** holds up the agents' own tool,
+  not a command. So type nothing on a phone that the members of the workspace may not know.
+- The emulator's control channel (gRPC) is not among the ports that commands get. Whoever goes round through the phone, where the
+  emulator's own computer is `10.0.2.2`, finds it there, and can do no more with it than with `adb`.
+- Commands write in `~/.android` too. The runner follows no link there, and when a command put something else in the place of the folder of the
+  tools, they stay as they are: the log has `phone.tools_refused` with the reason. An app is installed from the file that was looked at, whatever takes its place meanwhile.
 - An app on the phone is a program that the workspace wrote, and reaches what the workspace reaches, no more.
 - **For whoever runs the machine:** with `/dev/kvm` a workspace's container reaches one more part of the machine's kernel. That is
   why it is off until its administrator turns it on, and why smaller workspaces never get it.

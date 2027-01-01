@@ -1,4 +1,5 @@
 /** A text is cut into parts, each with the place where it stands, and the parts that fit a question best are chosen from several documents. */
+import { startOf } from '../cut/index.ts'
 import { Turns } from './turns.ts'
 import type { Block, Converted, FileText, NotRead, Scans } from './blocks.ts'
 import { cutText, fitted, shortened } from './fit.ts'
@@ -79,7 +80,7 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
       const here = placeOfHeadings(headings)
       if (!isNames || here !== place || text.length + name.length >= room) flush()
       ;[place, before, isNames] = [here, '', true]
-      text += text === '' ? name.slice(0, room) : `\n${name}`
+      text += text === '' ? startOf(name, room) : `\n${name}`
       for (const heading of headings) heading.isSaid = true
     }
   }
@@ -91,7 +92,7 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
       before = ''
       leave(block.level)
       const name = written(block.text).replaceAll('\n', ' ')
-      headings.push({ level: block.level, text: name.slice(0, MOST_PLACE), isSaid: false })
+      headings.push({ level: block.level, text: startOf(name, MOST_PLACE), isSaid: false })
       chapter = placeOfHeadings(headings)
       if (name.length <= MOST_HEADING) continue
     }

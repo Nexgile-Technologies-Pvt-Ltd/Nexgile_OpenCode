@@ -285,7 +285,7 @@ test('what goes wrong says so, nothing is lost, and a rule holds without the swi
   const away = { status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'made-up' } }) }
   await page.route(`**/data-connections/${id}`, (route) => (route.request().method() === 'PATCH' ? route.fulfill(away) : route.fallback()))
   await page.locator('[data-save-rows]').click()
-  await expect(page.getByText(en('cloud.common.offline'))).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(en('cloud.errors.unavailable'))).toBeVisible({ timeout: 30_000 })
   await page.unroute(`**/data-connections/${id}`)
   await expect(table(page, 'erp.invoices')).toHaveAttribute('data-rows-sees', 'own')
   await saveRows(page)
@@ -336,7 +336,7 @@ test('what goes wrong says so, nothing is lost, and a rule holds without the swi
   for (const { request } of [admin, asMia]) await request.dispose()
 })
 
-test('1,000 tables, several at once, a narrow window and the keyboard alone', async ({ page, org, addMember }) => {
+test('1,000 tables, several at once, a narrow window and the keyboard alone', async ({ page, org, browserName, addMember }) => {
   test.slow()
   await page.setViewportSize(WIDE)
   await inShop(shop, `do $$ begin for n in 1..998 loop execute format('create table erp.%I (id int primary key, region text)', 'part_' || lpad(n::text, 4, '0')); end loop; end $$; grant select on all tables in schema erp to ${shop.user}`)
@@ -376,6 +376,8 @@ test('1,000 tables, several at once, a narrow window and the keyboard alone', as
   await whose(page).locator('[data-rows-is]').selectOption('field')
   await whose(page).locator('[data-rows-field]').focus()
   await page.keyboard.type('region')
+  // in Safari the first Enter takes the name that the field proposes, and the next one sends
+  if (browserName === 'webkit') await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(whose(page)).toHaveCount(0)
   await page.locator('[data-save-rows]').focus()

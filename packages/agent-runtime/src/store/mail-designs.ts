@@ -53,7 +53,7 @@ export interface MailDesignChoice {
 /** Null: nobody has chosen one yet. */
 export async function getMailDesignChoice(tx: AreaTx): Promise<MailDesignChoice | null> {
   return one(await sqlOf(tx)<MailDesignChoice>`
-    select c.design, c.reason, c.set_by as "setBy", p.name as "setByName", c.set_at as "setAt" from mail_design_choices c join people p on p.id = c.set_by where c.area_id = ${tx.area}`)
+    select c.design, c.reason, c.set_by as "setBy", shown_name(p) as "setByName", c.set_at as "setAt" from mail_design_choices c join people p on p.id = c.set_by where c.area_id = ${tx.area}`)
 }
 export async function putMailDesignChoice(tx: AreaTx, { design, reason, by, at }: { design: string | null; reason: string; by: string; at: Date }): Promise<void> {
   await sqlOf(tx)`
@@ -70,7 +70,7 @@ export interface MailFront {
 }
 export async function listMailFronts(tx: AreaTx): Promise<MailFront[]> {
   return all(await sqlOf(tx)<MailFront>`
-    select f.address, f.reason, f.added_by as "addedBy", p.name as "addedByName", f.added_at as "addedAt" from mail_fronts f join people p on p.id = f.added_by where f.area_id = ${tx.area} order by f.address`)
+    select f.address, f.reason, f.added_by as "addedBy", shown_name(p) as "addedByName", f.added_at as "addedAt" from mail_fronts f join people p on p.id = f.added_by where f.area_id = ${tx.area} order by f.address`)
 }
 export async function isMailFront(tx: AreaTx, address: string): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from mail_fronts where area_id = ${tx.area} and address = ${address}`).length > 0

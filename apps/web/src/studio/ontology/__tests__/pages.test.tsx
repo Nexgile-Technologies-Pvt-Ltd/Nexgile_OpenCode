@@ -111,7 +111,7 @@ describe('an entry', () => {
     expect(names.length).toBeGreaterThan(14)
     // one check can have a row for each thing that it asks
     // and those of the company map (apps/platform-api/src/company-map/checks.ts)
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days'].toSorted())
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days', 'one name', 'joins', 'leads'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {
@@ -197,6 +197,16 @@ describe('an entry', () => {
     expect(reader).not.toContain('data-entry-blocks')
     expect(textOf(reader)).toContain('Only owners, admins and Studio approvers can approve entries.')
     expect(reader).not.toMatch(/data-(decide|open)=/)
+  })
+
+  test('a person who is responsible has their name in what an entry says, and nobody reads an id', () => {
+    const owner = `person:${IDS.user}`
+    const base = entry()
+    const said = textOf(view(entry({ owner, ownerPerson: { id: IDS.user, name: 'Mia' }, content: { ...base.content, owner } })))
+    expect(said).toContain('Who is responsible Mia')
+    expect(said).not.toContain(IDS.user)
+    // somebody whose name this page does not know
+    expect(textOf(view(entry({ owner, ownerPerson: null, content: { ...base.content, owner } })))).toContain('Who is responsible a person who works here')
   })
 
   test('the approved version and what is different since, and what a program found, with what to do about it', () => {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import i18n from 'i18next'
 import { ERROR_SENTENCES } from '../../agent/error-sentences'
 import { agentProcessEndedError, cloudConnectionError, createAgentError, ERROR_DEFINITIONS, parseError, sharedConnectionError } from '../../agent/errors'
-import { BUILT_IN, builtInKey, builtInLine } from '../built-in'
+import { BUILT_IN, builtIn, BUILT_IN_AREAS, builtInKey, builtInLine, builtInOn } from '../built-in'
 import { PERSONAL_SPACE_CONTEXT } from '../contexts'
 import de from '../locales/de.json'
 import en from '../locales/en.json'
@@ -80,5 +80,29 @@ describe('a line that is put together', () => {
       for (const error of Object.values(ERRORS)) expect(shownAs(line(error), PERSONAL_SPACE_CONTEXT)).not.toMatch(others)
       expect(shownAs(line(ERRORS.network))).toMatch(others)
     }
+  })
+})
+
+describe('a text that stands on pages without the shared app', () => {
+  const PLAN = 'Default'
+
+  it('has its area in its key, and is found in each of them', async () => {
+    expect(BUILT_IN_AREAS.filter((area) => builtInKey(PLAN, area) in en)).toEqual(['settings.'])
+    await i18n.changeLanguage('de')
+    expect(builtIn(PLAN)).toBe((de as Record<string, string>)[builtInKey(PLAN, 'settings.')]!)
+    expect(shownAs(PLAN)).toBe(builtIn(PLAN))
+    for (const area of BUILT_IN_AREAS) {
+      const text = `Only in ${area || 'the app'}`
+      i18n.addResourceBundle('de', 'translation', { [builtInKey(text, area)]: `Nur dort: ${area}` }, true, true)
+      expect(builtIn(text)).toBe(`Nur dort: ${area}`)
+    }
+  })
+
+  it('reads otherwise in a personal space, in English too, and an unknown one is shown as it is', async () => {
+    const text = 'Whether the organisation uses AI at all'
+    await i18n.changeLanguage('en')
+    expect(builtInOn(i18n, text)).toBe(text)
+    expect(builtInOn(i18n, text, { context: PERSONAL_SPACE_CONTEXT })).toBe('Whether your personal space uses AI at all')
+    expect(builtInOn(i18n, 'Something new', { context: PERSONAL_SPACE_CONTEXT })).toBe('Something new')
   })
 })

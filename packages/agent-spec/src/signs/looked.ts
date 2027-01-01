@@ -15,6 +15,15 @@ const OTHER = new RegExp(`[${Object.keys(OTHER_SIGNS).join('')}]`, 'g')
  */
 export const lookedFor = (text: string): string => text.replaceAll('´', "'").normalize('NFKD').replace(/[\u0300-\u036f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g, '').toLowerCase().replace(OTHER, (sign) => OTHER_SIGNS[sign]!)
 
+/** The vowels above and below the letters of Arabic and Hebrew, and the hamza on an alef: whoever types leaves them out. */
+const VOWELS = '\\u0591-\\u05BD\\u05BF\\u05C1\\u05C2\\u05C4\\u05C5\\u05C7\\u0610-\\u061A\\u064B-\\u065F\\u0670'
+const UNTYPED = new RegExp(`['${VOWELS}]`, 'g')
+/**
+ * A text as the words of a search are compared in a list: as `lookedFor` has it, and without what many people leave out, so that "oconnor" finds "O’Connor"
+ * too. `holdsWords` of `apps/platform-api/src/text-search` is the same for a table of a database.
+ */
+export const wordForm = (text: string): string => lookedFor(text).replace(UNTYPED, '')
+
 /** What can stand behind each letter and is not looked for: marks of their own, and signs that nobody sees. */
 const BETWEEN = '[\\u0300-\\u036F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF]*'
 /** Only the signs of ASCII stand there as they are: a database with an older character set takes no text with a letter that it does not have. */

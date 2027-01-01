@@ -7,7 +7,7 @@ import { mapWorld, type MapWorld, type SignIn } from './map-world.ts'
 let a: MapWorld
 let eddie: SignIn
 beforeAll(async () => { a = await mapWorld(); eddie = await a.signIn(a.editor) }, 120_000)
-afterAll(() => a?.close())
+afterAll(() => a?.close(), 60_000)
 
 const word = (title: string, more: object = {}) => ({ kind: 'word', content: { title, description: 'Of a test.', ...more }, from: 'the handbook of sales' })
 const propose = (who: SignIn, proposals: object[], more: object = {}) => a.use(who, 'company_map_propose', { proposals, ...more })

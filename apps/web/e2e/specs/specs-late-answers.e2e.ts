@@ -50,6 +50,9 @@ async function moved(page: Page, team: SpecsTeam, address: string, { below, ther
     await steady(kept, 500, { what: 'the kept sizes' })
     return Math.abs(after - before)
   }
+  // the page that is open now writes its own a moment after it was drawn: taken away before, they would be there again
+  await expect.poll(kept).not.toBeNull()
+  await steady(kept, 500, { what: 'the sizes of the page that is open' })
   await page.evaluate(() => localStorage.removeItem('nexgile.specs.rooms'))
   return { first: await once(), second: await once() }
 }

@@ -2,7 +2,7 @@
 import { resolve } from 'node:path'
 import type { PermissionRequest } from '@nexgile/core/types'
 import type { McpElicitationRequest, UserQuestionRequest } from '@nexgile/shared/protocol'
-import { approvalReason } from '@nexgile/shared/threads/approvals'
+import { approvalReason, valuesBeside } from '@nexgile/shared/threads/approvals'
 import { permissionToolName } from '@nexgile/ui/chat/tool-display'
 import type { Ask, Chat } from '../chat/chat'
 import { shownPath } from '../screen/conversation'
@@ -107,7 +107,7 @@ export function permissionFacts(request: PermissionRequest, folder: string): Per
   const why = request.alwaysAsk === 'rules' ? t('chat.alwaysAskRulesTip') : request.alwaysAsk === 'own_rights' ? t('chat.alwaysAskOwnRightsTip') : request.alwaysAsk ? t('chat.alwaysAskTip') : null
   return {
     title: request.type === 'computer_use' ? (request.appName ? t('chat.computerUsePermissionTitle', { app: request.appName }) : t('chat.computerUseScreenTitle'))
-      : change ? 'Allow this change?' : command ? 'Allow this command?' : `Allow ${permissionToolName(request.toolName)}?`,
+      : change ? 'Allow this change?' : command && request.type !== 'api_mutation' ? 'Allow this command?' : `Allow ${permissionToolName(request.toolName)}?`,
     file,
     command,
     reason: approvalReason(request.description, request.toolName, request.command) || null,
@@ -161,7 +161,7 @@ function permission(request: PermissionRequest, { chat, reply }: AskPlace): Dial
       const lines = wrap(title, cells)
       if (reason) lines.push(...indent(wrap([{ text: cleanVisibly(reason), style: QUIET }], cells - 2)))
       if (command && !short) lines.push(...shownCommand(command, cells))
-      for (const argument of request.arguments ?? []) {
+      for (const argument of valuesBeside(request.type, request.command, request.arguments)) {
         lines.push(...wrap([{ text: cleanVisibly(argument.value) || t('chat.permissionArgumentEmpty') }, ...(argument.more ? [{ text: ` ${t('chat.permissionArgumentMore', { count: argument.more })}`, style: QUIET }] : [])], cells, [{ text: `  ${cleanVisibly(argument.name)}: `, style: QUIET }], [{ text: '    ' }]))
       }
       for (const text of request.skillCommands ?? []) lines.push(...shownCommand(text, cells))

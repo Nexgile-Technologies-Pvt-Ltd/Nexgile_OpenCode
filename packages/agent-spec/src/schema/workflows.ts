@@ -30,6 +30,7 @@ import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
 import { SCRIPT_LANGUAGES, type ScriptLanguage, type ScriptLimits, USUAL_SCRIPT_LIMITS } from './script-words.ts'
+import { didYouMean, kindMeant } from './unknown-field.ts'
 import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
 import { type Workbench, WorkbenchSchema } from './workbench.ts'
@@ -462,7 +463,7 @@ const DataResultSchema: z.ZodType<DataResult> = z
         columns: atMost(z.record(FieldNameSchema, TableColumnSchema), 1, PACKAGE_LIMITS.resultFields, 'columns').describe('The columns that are needed. Each one becomes a field of the item.'),
         where: atMost(z.record(FieldNameSchema, ExpressionSchema), 1, PACKAGE_LIMITS.resultFields, 'fields').describe('Only the rows in which each of these fields has this value, or one of this list: { part: "pick(${steps.order.output.lines}, \\"part\\")" }. The others are passed over while the file is read, so it can be much longer than the list that comes out.').optional(),
       }).superRefine(({ columns, where }, ctx) => {
-        for (const field of Object.keys(where ?? {})) if (!Object.hasOwn(columns, field)) ctx.addIssue({ code: 'custom', message: `There is no field "${field}" among the columns.`, path: ['where', field] })
+        for (const field of Object.keys(where ?? {})) if (!Object.hasOwn(columns, field)) ctx.addIssue({ code: 'custom', message: `There is no field "${field}" among the columns.${didYouMean(field, Object.keys(columns))}`, path: ['where', field] })
       }),
     ],
     { error: 'A result is an expression, { value, schema } for something whose shape has to be said, { each, fields } for a list whose items get new fields, or { rows_of, columns } for the rows of a file.' },
@@ -475,8 +476,8 @@ const wordsOfTheForm = ({ form, mail }: { form: readonly FormField[]; mail?: Ask
     for (const [id, { options }] of Object.entries(words?.fields ?? {})) {
       const field = form.find((one) => one.id === id)
       const at = ['mail', 'texts', language, 'fields', id]
-      if (!field) ctx.addIssue({ code: 'custom', message: `The form has no field "${id}".`, path: at })
-      else for (const value of Object.keys(options ?? {})) if (field.kind !== 'choice' || !field.options.some((one) => one.value === value)) ctx.addIssue({ code: 'custom', message: `The field "${id}" has no choice "${value}".`, path: [...at, 'options', value] })
+      if (!field) ctx.addIssue({ code: 'custom', message: `The form has no field "${id}".${didYouMean(id, form.map((one) => one.id))}`, path: at })
+      else for (const value of Object.keys(options ?? {})) if (field.kind !== 'choice' || !field.options.some((one) => one.value === value)) ctx.addIssue({ code: 'custom', message: `The field "${id}" has no choice "${value}".${didYouMean(value, field.kind === 'choice' ? field.options.map((one) => one.value) : [])}`, path: [...at, 'options', value] })
     }
   }
 }
@@ -651,7 +652,7 @@ const STEP_SCHEMAS = [
   z
     .strictObject({
       ...head('script'),
-      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22.'),
+      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24.'),
       script: IdSchema.describe('A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result.'),
       input: ObjectDataSchema.describe('The shape of what the script gets. Without it, it gets nothing.').optional(),
       with: withSchema,
@@ -913,7 +914,7 @@ const STEP_SCHEMAS = [
 
 export const StepSchema: z.ZodType<Step> = z
   .discriminatedUnion('kind', STEP_SCHEMAS as unknown as readonly [z.ZodObject<{ kind: z.ZodLiteral<StepKind> }>], {
-    error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? `The kind of a step is one of ${STEP_KINDS.map((kind) => `"${kind}"`).join(', ')}.` : undefined),
+    error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? `The kind of a step is one of ${STEP_KINDS.map((kind) => `"${kind}"`).join(', ')}.${kindMeant(issue.input, STEP_KINDS)}` : undefined),
   })
   .meta({ id: 'Step' }) as unknown as z.ZodType<Step>
 
@@ -925,14 +926,25 @@ const triggerName = {
   id: IdSchema.describe('The name of this start.'),
   title: TitleSchema.optional(),
 }
+const limitFields = {
+  at_once: z.int().min(1).max(10_000).describe('The most runs at the same time.').optional(),
+  per_hour: z.int().min(1).max(1_000_000).describe('The most starts in an hour.').optional(),
+}
 const triggerFields = {
   case_key: ExpressionSchema.describe('The key of the case for this start, when it is another one than in "case".').optional(),
+  limit: z.strictObject(limitFields).describe('Above it, starts wait in line.').optional(),
+}
+/** For the starts where another program begins the work: it may answer what a run has done, or the run has done it itself. */
+const byPrograms = {
+  about: ExpressionSchema
+    .describe('What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself.')
+    .optional(),
   limit: z
     .strictObject({
-      at_once: z.int().min(1).max(10_000).describe('The most runs at the same time.').optional(),
-      per_hour: z.int().min(1).max(1_000_000).describe('The most starts in an hour.').optional(),
+      ...limitFields,
+      in_a_row: z.int().min(1).max(100_000).describe('The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written.').optional(),
     })
-    .describe('Above it, starts wait in line.')
+    .describe('Above it, starts wait in line, or for a person.')
     .optional(),
 }
 /** The most tries after the first run. */
@@ -1011,14 +1023,16 @@ export const TriggerSchema = z
           .describe('Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others.')
           .optional(),
       }),
-      z.strictObject(triggerHead('api')),
+      z.strictObject({ ...triggerHead('api'), ...byPrograms }),
       z.strictObject({
         ...triggerHead('event'),
+        ...byPrograms,
         ...byItself,
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
         ...triggerHead('app'),
+        ...byPrograms,
         ...byItself,
         connection: IdSchema.describe('A ready connection of connections.yaml, of the kind "app".'),
         start: IdSchema.describe('What has to happen over there, by its id in the catalogue: "task-finished".'),
@@ -1044,7 +1058,7 @@ export const TriggerSchema = z
         input: z.record(FieldNameSchema, JsonSchema).describe('The input of the run, because nobody gives one.').optional(),
       }),
     ],
-    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'A workflow starts by "manual", "api", "event", "app" or "schedule".' : undefined) },
+    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? `A workflow starts by "manual", "api", "event", "app" or "schedule".${kindMeant(issue.input, ['manual', 'api', 'event', 'app', 'schedule'])}` : undefined) },
   )
   .meta({ id: 'Trigger' })
 export type Trigger = z.infer<typeof TriggerSchema>

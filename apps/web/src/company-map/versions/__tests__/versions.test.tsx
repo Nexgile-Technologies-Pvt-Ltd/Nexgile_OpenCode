@@ -12,13 +12,13 @@ import { MapWords } from '../../../studio/ontology/map-text'
 import { madeUpMap, OLIVIA, ORG } from '../../__tests__/server'
 import { companyMap } from '../../map'
 import { COMPANY_WORDS } from '../../words'
-import { BEFORE_ALL, versionsPlaceOf, versionsQuery, withFirstPage } from '../place'
+import { BEFORE_ALL, dayOf, placeOfDay, versionsPlaceOf, versionsQuery, withFirstPage } from '../place'
 import { inOrder, placesIn, Uses } from '../Uses'
-import { isUnknown, Period } from '../Values'
+import { isUnknown, Known, Period } from '../Values'
 import { VersionList } from '../VersionList'
 import { isChangeOfNumber } from '../WhatItChanges'
 import WorkedOutWith from '../WorkedOutWith'
-import { changeOfValues, pairName, periodName, versionSays } from '../words'
+import { changeOfValues, pairName, periodName, versionName, versionSays } from '../words'
 
 setupI18n()
 const t = i18n.t
@@ -41,6 +41,17 @@ describe('the address', () => {
     for (const bad of ['now', '12', '2026-13-45T00:00:00Z', '2026-12-20', "'; drop table", '<b>', '9'.repeat(400)]) expect([bad, versionsPlaceOf(`?to=${encodeURIComponent(bad)}`).to]).toEqual([bad, null])
     for (const bad of ['turnover', 'number/', 'table/turnover', 'number/a,number/b', 'number/a b', `number/${'a'.repeat(65)}`]) expect([bad, versionsPlaceOf(`?entry=${encodeURIComponent(bad)}`).entry]).toEqual([bad, null])
     expect(versionsPlaceOf('?to=2026-12-20T09:02:00%2B01:00').to).toBe(at(2))
+  })
+
+  test('a day means what counted at its end, by the clock of the reader; today means now', () => {
+    const now = new Date(2026, 11, 20, 9, 30)
+    const june = placeOfDay('2026-06-30', now)!.to!
+    expect([dayOf(new Date(june)), new Date(june).getHours(), dayOf(new Date(Date.parse(june) + 1))]).toEqual(['2026-06-30', 23, '2026-07-01'])
+    expect(versionsPlaceOf(`?${versionsQuery({ to: june })}`).to).toBe(june)
+    expect(placeOfDay('2026-12-20', now)).toEqual({ to: null })
+    expect(placeOfDay('2024-02-29', now)).not.toBeNull()
+    // somebody types the year, the field is empty, a day that is still to come or never was
+    for (const none of ['0002-06-30', '0202-06-30', '', '2026-12-21', '2027-01-01', 'June']) expect([none, placeOfDay(none, now)]).toEqual([none, null])
   })
 
   test('a list that was read in pages keeps them when its first page is read again', () => {
@@ -81,6 +92,10 @@ describe('the words of a version', () => {
     const unnamed = pairName(t, mark(null, 1), mark(null, 2))
     expect(unnamed).toMatch(/2026.* to .*2026/)
     expect(unnamed).not.toMatch(RAW)
+    // one approval after the other, within a minute
+    const names = ['05', '42'].map((seconds) => versionName(t, { at: `2026-12-20T10:15:${seconds}.000Z`, number: null }))
+    expect(new Set(names).size).toBe(2)
+    expect(names[0]).toMatch(/:15:05/)
   })
 
   test('the list says which one counts, which one is open, and nothing as markup', () => {
@@ -95,6 +110,8 @@ describe('the words of a version', () => {
     // nobody did it, and a list that is whole has no button for more
     const whole = html(<VersionList list={{ versions: [version(null, 3, { by: null })], next: null }} open={null} hrefOf={() => '/v'} isMore={false} moreError={null} onMore={() => {}} />)
     expect(whole).not.toContain('data-versions-more')
+    // few versions are all in sight, so nobody looks for a day
+    expect([markup.includes('data-versions-day'), whole.includes('data-versions-day')]).toEqual([true, false])
     expect(textOf(whole)).not.toMatch(RAW)
   })
 })
@@ -144,6 +161,17 @@ describe('both values of a number', () => {
     expect(shown(of(null, null, 'not_complete', 'No column "a".'), of(null, null, 'not_complete', 'No column "b".'))).toMatch(/No column "a"\..*No column "b"\./)
     // what the source says is a text
     expect(html(<Period period={{ period: 'all', from: null, until: null, before: of(null, null, 'other', '<script>x</script>'), after: of('1', null) }} second="change" />)).not.toContain('<script>')
+  })
+
+  test('a known answer that does not come out any more stands out, with both values and what there is to decide', () => {
+    const shown = (comesTo: CompanyMapValue, isRight: boolean | null, days = { from: '2026-11-01' as string | null, until: '2026-11-30' as string | null }) => html(<Known known={{ ...days, is: '42483535.19', comesTo, isRight }} />)
+    const wrong = shown(of('43660000.50'), false)
+    expect(wrong).toContain('data-known-answer="wrong"')
+    expect(textOf(wrong)).toMatch(/Nov 1\s–\s30, 2026: the known answer is €42,483,535\.19, and this text comes to €43,660,000\.50 Either the change is not right/)
+    expect(textOf(shown(of(null), false))).toContain('this text comes to no value, because no row counts')
+    const right = shown(of('42483535.19'), true, { from: null, until: null })
+    expect([right.includes('data-known-answer="right"'), textOf(right).includes('Over everything: it comes to €42,483,535.19, which is the known answer.')]).toEqual([true, true])
+    for (const why of COMPANY_MAP_NO_VALUE) { const text = textOf(shown(of(null, null, why, 'ERP says "no".'), null)); expect([why, RAW.exec(text)?.[0] ?? null, text.includes('Nobody could hold it against this text: ')]).toEqual([why, null, true]) }
   })
 
   test('only a source that did not say it leaves the one who approves in the dark', () => {
@@ -229,6 +257,8 @@ describe('an answer that was worked out with the map', () => {
     expect(textOf(long)).toBe('Worked out with version 31 of the company map, also when it is asked again. See what counted then')
     expect(versionsPlaceOf(/href="[^"?]*\/map\/versions\?([^"]*)"/.exec(long)![1]!).to).toBe(at(31))
     expect(textOf(show({ at: at(31), number: 31 }, true))).toBe('with version 31')
+    // a page over the company map asks it anew each time
+    expect(textOf(html(<WorkedOutWith slug="acme" version={{ at: at(31), number: 31 }} asksTheMap />))).toBe('Kept with version 31 of the company map. Each time it is asked again, it counts as the map says it on that day. See what counted then')
     // who is not told the number reads the moment
     expect(textOf(show({ at: at(31), number: null }))).toMatch(/^Worked out with the version of Dec 20, 2026.* of the company map/)
   })

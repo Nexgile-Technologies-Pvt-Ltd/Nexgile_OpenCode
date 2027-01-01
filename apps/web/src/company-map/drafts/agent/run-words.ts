@@ -5,15 +5,17 @@ import type { TFunction } from 'i18next'
 import { activeLanguage, formatDateTime, formatList, formatNumber, numberFormat } from '../../../format'
 import { choicesOf, choiceWords } from './number-words'
 
-export type RunState = Pick<CompanyMapDraftRunSummary, 'state' | 'pause' | 'seconds'>
+export type RunState = Pick<CompanyMapDraftRunSummary, 'state' | 'pause' | 'seconds'> & { why?: CompanyMapDraftRunSummary['why'] }
 export const isActive = ({ state }: Pick<CompanyMapDraftRunSummary, 'state'>): boolean => state === 'waiting' || state === 'asking'
 const counted = (t: TFunction, what: string, count: number): string => t(`companyMap.agent.count.${what}`, { count, number: formatNumber(count) })
 type Subject = Pick<CompanyMapDraftRunSummary, 'sources' | 'paperCount'>
 /** What it works with: "CRM, ERP and 3 documents". */
 export const subjectWords = (t: TFunction, { sources, paperCount }: Subject): string => formatList([...sources.map(({ name }) => written(name)), ...(paperCount > 0 ? [counted(t, 'papers', paperCount)] : [])])
+/** Whether it ended before it came to any of its documents. */
+export const readNone = (run: Pick<CompanyMapDraftRun, 'state' | 'papers'>): boolean => !isActive(run) && run.papers.length > 0 && run.papers.every(({ state }) => state !== 'read')
 /** "The agent drafts: CRM and ERP". Without a source it only reads documents. */
-export const titleWords = (t: TFunction, run: Subject & Pick<CompanyMapDraftRunSummary, 'state'>): string =>
-  t(`companyMap.agent.title.${run.sources.length === 0 ? (isActive(run) ? 'reads' : 'hasRead') : isActive(run) ? 'works' : 'over'}`, { sources: subjectWords(t, run) })
+export const titleWords = (t: TFunction, run: Subject & Pick<CompanyMapDraftRunSummary, 'state'> & { papers?: CompanyMapDraftRun['papers'] }): string =>
+  t(`companyMap.agent.title.${run.sources.length === 0 ? (isActive(run) ? 'reads' : run.papers && readNone({ ...run, papers: run.papers }) ? 'notRead' : 'hasRead') : isActive(run) ? 'works' : 'over'}`, { sources: subjectWords(t, run) })
 
 /** "40 sec", "6 min", "2 hr 5 min". */
 export function timeWords(seconds: number): string {
@@ -25,16 +27,22 @@ export function timeWords(seconds: number): string {
 
 export type Tone = 'busy' | 'warn' | 'good' | 'quiet' | 'bad'
 /** How it is, in a few words. */
-export function stateWords(t: TFunction, { state, pause, seconds }: RunState): { text: string; tone: Tone } {
+export function stateWords(t: TFunction, { state, pause, seconds, why = null }: RunState): { text: string; tone: Tone } {
   const time = timeWords(seconds)
   if (pause !== null) return { text: t('companyMap.agent.state.paused'), tone: 'warn' }
+  // programs wrote what the agent did not come to: it is over, and not everything was done
+  if (state === 'done' && why !== null) return { text: t('companyMap.agent.state.failed', { time }), tone: 'warn' }
   const tone = { waiting: 'busy', asking: 'warn', done: 'good', failed: 'bad', stopped: 'quiet' } as const
   return { text: t(`companyMap.agent.state.${state}`, { time }), tone: tone[state] }
 }
 
+const DAY_MS = 86_400_000
+/** When the new day of a source begins that has given all that it gives in one: at midnight UTC, and the draft looks again by then. */
+const newDay = (next: string): Date => new Date(Math.ceil(Date.parse(next) / DAY_MS) * DAY_MS)
+
 /** Why it waits, or ended before everything was done. Null: there is nothing to say. */
 export function whyWords(t: TFunction, run: Pick<CompanyMapDraftRunSummary, 'state' | 'why' | 'pause' | 'person' | 'sources'>): string | null {
-  if (run.pause !== null) return t(`companyMap.agent.pause.${run.pause.why}`, { source: written(run.sources.find(({ key }) => key === run.pause!.source)?.name ?? run.pause.source), time: formatDateTime(run.pause.next) })
+  if (run.pause !== null) return t(`companyMap.agent.pause.${run.pause.why}`, { source: written(run.sources.find(({ key }) => key === run.pause!.source)?.name ?? run.pause.source), time: formatDateTime(run.pause.why === 'day' ? newDay(run.pause.next).toISOString() : run.pause.next) })
   if (run.why !== null) return t(`companyMap.agent.why.${run.why}`, { name: run.person?.name ?? t('companyMap.agent.somebody') })
   return run.state === 'stopped' ? t('companyMap.agent.why.stopped') : null
 }
@@ -51,18 +59,20 @@ export function costWords(t: TFunction, { model, usd, mostUsd }: Pick<CompanyMap
 }
 
 type Do = CompanyMapDraftStep['do']
-export interface StepLine { do: Do; is: 'done' | 'now' | 'later'; text: string }
+/** `not`: it is over, and nothing of it was done. */
+export interface StepLine { do: Do; is: 'done' | 'now' | 'later' | 'not'; text: string }
 const ORDER: readonly Do[] = ['papers', 'read', 'found', 'tried', 'named', 'numbers', 'rest']
-type Steps = Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'sources' | 'paperCount' | 'person'>
+type Steps = Pick<CompanyMapDraftRun, 'steps' | 'state' | 'why' | 'model' | 'sources' | 'paperCount' | 'person'>
 /** What a draft of this kind does: one without documents reads none, and one without a source has nothing to look for. */
 const stepsOf = ({ sources, paperCount, model }: Steps): Do[] => ORDER.filter((what) => (what === 'papers' ? paperCount > 0 : what === 'rest' ? true : sources.length > 0 && (what !== 'named' || model !== null)))
 /** Every step that it takes, also those that are still to come. After its end only what it did. */
 export function stepLines(t: TFunction, run: Steps): StepLine[] {
-  const there = new Map(run.steps.map((step) => [step.do, step]))
+  // whoever ended early does not know that nothing stays open
+  const there = new Map(run.steps.filter((step) => run.why === null || !(step.do === 'rest' && step.points === 0)).map((step) => [step.do, step]))
   const own = stepsOf(run)
   return ORDER.filter((what) => there.has(what) || (isActive(run) && own.includes(what))).map((what) => {
     const step = there.get(what)
-    const is = step?.isDone ? 'done' : step && isActive(run) ? 'now' : 'later'
+    const is = step?.isDone ? (step.do === 'papers' && step.papers === 0 ? 'not' : 'done') : step && isActive(run) ? 'now' : 'later'
     return { do: what, is, text: step ? stepWords(t, step, run.sources.length, is, run.person?.name ?? t('companyMap.agent.somebody')) : t(`companyMap.agent.step.${what}.later`) }
   })
 }
@@ -74,7 +84,11 @@ function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is:
       const done = t('companyMap.agent.step.read.done', { sources: of('sources', step.sources), tables: of('tables', step.tables), columns: of('columns', step.columns) })
       return step.partly ? `${done}. ${t('companyMap.agent.step.read.partly', { tables: of('tables', step.partly), name })}` : done
     }
-    case 'found': return !step.isDone ? t('companyMap.agent.step.found.later') : step.several === 0 ? t('companyMap.agent.step.found.done', { things: of('things', step.things) }) : t(sources === 2 ? 'companyMap.agent.step.found.both' : 'companyMap.agent.step.found.several', { things: of('things', step.things), count: step.several, number: formatNumber(step.several) })
+    case 'found': {
+      if (!step.isDone) return t('companyMap.agent.step.found.later')
+      const done = step.several === 0 ? t('companyMap.agent.step.found.done', { things: of('things', step.things) }) : t(sources === 2 ? 'companyMap.agent.step.found.both' : 'companyMap.agent.step.found.several', { things: of('things', step.things), count: step.several, number: formatNumber(step.several) })
+      return step.unheard ? `${done}. ${t('companyMap.agent.step.found.unheard', { tables: of('tables', step.unheard) })}` : done
+    }
     case 'tried': return step.isDone ? t('companyMap.agent.step.tried.done', { links: of('links', step.links), count: step.hold, hold: formatNumber(step.hold), dropped: formatNumber(step.dropped) }) : step.links > 0 ? t('companyMap.agent.step.tried.now', { links: of('links', step.links) }) : t('companyMap.agent.step.tried.later')
     case 'named': return step.isDone || is === 'later' ? t('companyMap.agent.step.named.done', { tables: of('tables', step.tables) }) : t('companyMap.agent.step.named.now', { done: formatNumber(step.tables), all: formatNumber(step.of) })
     case 'numbers': {
@@ -83,6 +97,7 @@ function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is:
       return step.isDone ? t('companyMap.agent.step.numbers.done', { places, count: step.found, found: formatNumber(step.found), proposed: formatNumber(step.proposed) }) : t('companyMap.agent.step.numbers.now', { places })
     }
     case 'papers': {
+      if (is === 'not') return t('companyMap.agent.step.papers.none')
       if (is === 'later') return t('companyMap.agent.step.papers.later')
       if (!step.isDone) return t('companyMap.agent.step.papers.now', { done: formatNumber(step.papers), all: formatNumber(step.of) })
       const values = { papers: of('papers', step.papers), sentences: of('sentences', step.sentences), dropped: formatNumber(step.dropped) }
@@ -105,7 +120,13 @@ export function progressOf(run: Steps & Pick<CompanyMapDraftRun, 'openQuestions'
 /** Questions that nobody has answered, the oldest first, and what somebody said already, the last one first. */
 export const openQuestions = ({ questions }: Pick<CompanyMapDraftRun, 'questions'>): CompanyMapDraftQuestion[] => questions.filter(({ answer }) => answer === null)
 export const answeredQuestions = ({ questions }: Pick<CompanyMapDraftRun, 'questions'>): CompanyMapDraftQuestion[] => questions.filter(({ answer }) => answer !== null).sort((a, b) => (b.answeredAt ?? '').localeCompare(a.answeredAt ?? ''))
-export function questionWords(t: TFunction, { asks, text, source, options, numbers }: CompanyMapDraftQuestion, nameOf: (key: string) => string, run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+export function questionWords(t: TFunction, { asks, text, source, options, numbers, rows }: CompanyMapDraftQuestion, nameOf: (key: string) => string, run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+  if (rows) {
+    const of = { like: written(rows.like), column: written(rows.column), table: written(rows.table), numbers: formatList(numbers.flatMap((id) => { const own = run.numbers.find((one) => one.id === id); return own ? [`“${written(own.title)}”`] : [] })) }
+    return rows.values === null ? t('companyMap.agent.asks.marked', of) : t('companyMap.agent.asks.rows', { ...of, values: formatList(rows.values.map((value) => `“${written(value)}”`), { type: 'disjunction' }) })
+  }
+  const limited = asks === 'limit' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
+  if (limited !== undefined) return t('companyMap.agent.asks.limit', { name: written(limited) })
   const title = asks === 'which_number' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
   if (title !== undefined) return t('companyMap.agent.asks.whichNumber', { source: nameOf(source ?? ''), name: written(title), count: numbers.length, number: formatNumber(numbers.length) })
   return asks === 'which_table' ? t('companyMap.agent.asks.which', { source: nameOf(source ?? ''), first: written(options[0]!.text), other: written(options[1]!.text) }) : written(text)
@@ -121,7 +142,8 @@ export function answerWords(t: TFunction, question: CompanyMapDraftQuestion, run
   return (option && optionWords(t, question, option, run)) || t('companyMap.agent.asks.unknown')
 }
 /** What an answer says. Between numbers it is the place of each, and last that every one of them counts. */
-export function optionWords(t: TFunction, question: Pick<CompanyMapDraftQuestion, 'asks' | 'numbers'>, { id, text }: CompanyMapDraftQuestion['options'][number], run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+export function optionWords(t: TFunction, question: Pick<CompanyMapDraftQuestion, 'asks' | 'numbers' | 'rows'>, { id, text }: CompanyMapDraftQuestion['options'][number], run: Pick<CompanyMapDraftRun, 'numbers'>): string {
+  if (question.rows) return t(id === 'out' ? 'companyMap.agent.asks.leaveOut' : 'companyMap.agent.asks.counts')
   if (question.asks !== 'which_number') return written(text)
   if (id === 'each') return t('companyMap.agent.asks.each')
   const number = run.numbers.find((one) => one.id === question.numbers[Number(id) - 1])

@@ -17,6 +17,7 @@ import { formatNumber, lowerCase } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { figureWords, isCertain } from '../rule-samples/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { holdsWords } from '../../shell/find-words'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -75,8 +76,7 @@ export function areasInAll(areas: ReadonlyArray<{ rules: number }>): number {
 
 /** The areas whose name has these words. */
 export function areasFound<T extends { title: string }>(areas: readonly T[], words: string): readonly T[] {
-  const typed = lowerCase(words.trim())
-  return typed === '' ? areas : areas.filter((a) => lowerCase(a.title).includes(typed))
+  return words.trim() === '' ? areas : areas.filter((a) => holdsWords(words, a.title))
 }
 /** So many areas are found by their names more quickly than by looking. */
 export const FIND_FROM = 8

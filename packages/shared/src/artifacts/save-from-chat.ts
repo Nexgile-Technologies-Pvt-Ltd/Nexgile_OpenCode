@@ -140,7 +140,7 @@ export function deriveSavedArtifactName(text: string, type: ArtifactType, title?
       continue;
     }
     if (inFence) continue;
-    const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    const heading = /^\s{0,3}#{1,6}\s+(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$/.exec(line);
     if (heading?.[1]) {
       const fromHeading = nameFromWords(plainLine(heading[1]), type);
       if (fromHeading) return fromHeading;

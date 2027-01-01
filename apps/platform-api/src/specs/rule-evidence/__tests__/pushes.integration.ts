@@ -881,6 +881,10 @@ describe('which pushes are followed', () => {
       expect((await run()).filter(Boolean)).toEqual([])
       expect(await states(f.documentId, ids)).toEqual(['changed refund.ts:4 now refund.ts:5', 'checked refund.ts:14', 'checked refund.ts:10', 'checked refund.ts:14', 'checked refund.ts:6-8', 'changed refund.ts:4-5 now refund.ts:5-6'])
       expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toContain('const limit = 900')
+      // #2506: what is named once that job has begun gets another one in the same minute, which ended already
+      await name(f.documentId, 2, path, 12, 12, { commit: before })
+      expect(await waiting()).toBe(1)
+      expect((await run()).filter(Boolean)).toEqual([])
       // more in the next minute gets a job of its own
       w.clock.now += 60_000
       await name(f.documentId, 1, path, 12, 12, { commit: before })

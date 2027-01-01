@@ -2,7 +2,7 @@
 import { PERMISSION_MODE_ORDER, type PermissionMode } from '@nexgile/shared/agent/mode-types'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 
-export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'acp', 'setup', 'doctor', 'cloud', 'update', 'help', 'version'] as const
+export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'acp', 'setup', 'doctor', 'cloud', 'data', 'update', 'help', 'version'] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export interface Args {
@@ -125,8 +125,8 @@ export function parseArgs(argv: string[]): Args {
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]!
     if (isWords || !word.startsWith('-') || word === '-') {
-      // What follows belongs to the commands for the cloud, which have options of their own (`cloud/args.ts`)
-      if (word === 'cloud' && !isWords && !args.rest.length && args.command === 'chat') return { ...args, command: 'cloud', rest: [...argv.slice(0, i), ...argv.slice(i + 1)] }
+      // What follows belongs to the commands for the cloud and for data, which have options of their own (`cloud/args.ts`, `data/args.ts`)
+      if ((word === 'cloud' || word === 'data') && !isWords && !args.rest.length && args.command === 'chat') return { ...args, command: word, rest: [...argv.slice(0, i), ...argv.slice(i + 1)] }
       args.rest.push(word)
       continue
     }
@@ -174,6 +174,7 @@ const pages: Record<string, string[]> = {
     'nexgile setup                  Take over what you have in other tools',
     'nexgile doctor                 Look whether everything works on this computer',
     'nexgile cloud                  Threads in Nexgile Cloud: start, watch, answer, and bring their change here',
+    'nexgile data "question"        A number out of the sources of your organisation: turnover of December by country',
     'nexgile update [version]       Get the newest version, or go back to an older one',
   ],
 }

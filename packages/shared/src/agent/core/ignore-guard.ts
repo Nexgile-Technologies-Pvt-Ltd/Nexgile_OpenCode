@@ -19,6 +19,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import {
+  resolveToolPath,
   filterIgnoredOutput,
   formatIgnoreBlockReason,
   type AgentIgnoreChecker,
@@ -28,6 +29,7 @@ import { getAgentIgnoreChecker } from '../../ignore/loader.ts';
 import type { AgentReadScope } from '../../ignore/scope.ts';
 import type { PiIgnoreResultFilter } from '../backend/pi/protocol.ts';
 import { expandPath, isDirectory } from '../../utils/paths.ts';
+import { linkedPlace } from '../../utils/file-place.ts';
 import { shellPathArguments } from './shell-path-arguments.ts';
 
 /** Tools whose path arguments name a file the tool reads or writes. */
@@ -117,7 +119,8 @@ export function checkToolAgainstAgentIgnore(
   if (!checker.hasRules) return null;
   const cwd = ctx.workingDirectory ?? ctx.workspaceRootPath;
   for (const target of toolTargetPaths(toolName, input, cwd)) {
-    const match = checker.check(target.path, { cwd: target.cwd });
+    const place = linkedPlace(resolveToolPath(target.path, target.cwd), checker.projectRoot);
+    const match = checker.check(target.path, { cwd: target.cwd }) ?? (place ? checker.check(place) : null);
     if (match) return { reason: formatIgnoreBlockReason(match, toolName), match };
   }
   return null;

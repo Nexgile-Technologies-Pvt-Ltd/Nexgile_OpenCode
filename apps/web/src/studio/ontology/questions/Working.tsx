@@ -18,7 +18,7 @@ export function Working({ snapshot, store, isDraft = false, children }: { snapsh
   const isGoing = work !== null && !isOver(work)
   return (
     <div className={isDraft && (isGoing || work?.state === 'failed') ? CARD : 'contents'} data-work={work?.state ?? (asking ? 'asking' : 'none')}>
-      <SaidHere>
+      <SaidHere isResult>
         {asking && <LoadingStatus>{t('studio.map.questions.work.asking')}</LoadingStatus>}
         {isGoing && <LoadingStatus>{t(work.state === 'waiting' ? 'studio.map.questions.work.waiting' : `studio.map.questions.work.${work.do}`, { runtime: work.runtime })}</LoadingStatus>}
         {work?.state === 'stopped' && <p>{t('studio.map.questions.work.stopped')}</p>}

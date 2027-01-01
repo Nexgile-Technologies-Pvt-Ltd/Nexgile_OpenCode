@@ -112,7 +112,7 @@ export async function storePerson(tx: OrgTx, sourceId: string, ref: string, foun
   const [member] = found?.address
     ? await tx.named('knowledge.owners.member')<{ id: string }>`
         select u.id from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId}
-        where u.primary_email = ${found.address} and u.email_verified and u.deleted_at is null and u.disabled_at is null`
+        where u.id in (select people_with_address(array[${found.address}::citext])) and u.email_verified and u.deleted_at is null and u.disabled_at is null`
     : []
   return storeFound(tx, tx.fragment`f.source_id = ${sourceId} and f.owner_source_ref = ${`${PERSON}${ref}`}`, { ref: `${PERSON}${ref}`, userId: member?.id ?? null, label: member ? null : (found?.name ?? null) }, at)
 }

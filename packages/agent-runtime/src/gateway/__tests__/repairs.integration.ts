@@ -149,7 +149,7 @@ describe('a read whose sign-in is refused', () => {
     const other = await w.newRun()
     expect(codeOf(await w.gateway.act(invoice(other)))).toBe('needs_worker')
     expect([tests.length, w.finance.reads.length]).toEqual([1, before])
-    expect((await inFinance((tx) => listWaitsFor(tx, [scope.runId, other.runId]))).filter(({ about }) => about === 'connection').map(({ runId, name, key, until }) => ({ runId, name, key, until }))).toEqual([
+    expect((await inFinance((tx) => listWaitsFor(tx, [scope.runId, other.runId]))).filter(({ about }) => about === 'connection').map(({ runId, name, key, until }) => ({ runId, name, key, until })).sort((a, b) => a.runId.localeCompare(b.runId))).toEqual([
       { runId: scope.runId, name: 'ledgerly', key: null, until: null },
       { runId: other.runId, name: 'ledgerly', key: null, until: null },
     ])

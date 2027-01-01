@@ -19,9 +19,10 @@
  * - A try takes the memory of an application, a browser and one more agent. On a small machine a second one beside it waits until there is room (`room`).
  */
 import { execFile } from 'node:child_process'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { randomBytes } from 'node:crypto'
 import { dirname, join, relative, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import type { TryItOutToolInput } from '@nexgile/session-tools-core'
 import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
 import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
@@ -138,7 +139,7 @@ export const tryAppId = (threadId: string): string => `${threadId}-try`
 /** `git` in `folder`: its output, or null when it failed. */
 function git(folder: string, args: readonly string[]): Promise<string | null> {
   return new Promise(done => {
-    execFile('git', args as string[], { cwd: folder, maxBuffer: 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
+    execFile(programOnPath('git'), args as string[], { cwd: folder, maxBuffer: 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
   })
 }
 

@@ -36,7 +36,7 @@ export function ShowsPeople({ orgId, isShown, onTurned }: { orgId: string; isSho
           <p id="people-shown-about" className="text-label-sm text-secondary">{t('web.settings.people.shown.about')}</p>
         </div>
       </div>
-      <p role="status" className="text-label-sm empty:hidden">{said === null ? '' : t(said ? 'web.settings.people.shown.isOn' : 'web.settings.people.shown.isOff')}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden">{said === null ? '' : t(said ? 'web.settings.people.shown.isOn' : 'web.settings.people.shown.isOff')}</p>
       <ProblemNotice problem={problem} />
       {asking && (
         <ConfirmDialog

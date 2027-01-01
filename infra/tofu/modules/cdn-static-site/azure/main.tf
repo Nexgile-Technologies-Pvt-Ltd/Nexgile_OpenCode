@@ -553,7 +553,8 @@ resource "azurerm_cdn_frontdoor_security_policy" "this" {
 
 locals {
   outputs = {
-    cdn_host_name = azurerm_cdn_frontdoor_endpoint.this.host_name
-    dns_records   = [{ type = "CNAME", values = [azurerm_cdn_frontdoor_endpoint.this.host_name] }]
+    api_cdn_origin_id = null
+    cdn_host_name     = azurerm_cdn_frontdoor_endpoint.this.host_name
+    dns_records       = [{ type = "CNAME", values = [azurerm_cdn_frontdoor_endpoint.this.host_name] }]
   }
 }

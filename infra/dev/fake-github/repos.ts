@@ -53,6 +53,7 @@ function unsuffix(dir: string): void {
 function serve(dest: string, env: Record<string, string>): void {
   gitOk(['config', 'http.receivepack', 'true'], { cwd: dest, env })
   gitOk(['config', 'uploadpack.allowFilter', 'true'], { cwd: dest, env })
+  keepMoves(dest)
 }
 
 /** A bare repository without a commit, as `POST /orgs/{org}/repos` makes one (BLD-8). */
@@ -95,13 +96,36 @@ export function ensureFixtureRepos(gitRoot: string, fixtures: FakeGitHubFixtures
   for (const repo of fixtures.repositories) {
     const dest = bareRepoPath(gitRoot, repo.fullName)
     if (existsSync(dest)) {
-      if (!opts.force) continue
+      // one from before Git wrote down who moved a branch
+      if (!opts.force) { keepMoves(dest); continue }
       rmSync(dest, { recursive: true, force: true })
     }
     buildFixtureRepo(repo, dest, repoRoot)
     built.push(repo.fullName)
   }
   return built
+}
+
+// ── who moved a branch ──────────────────────────────────────────────────────
+
+/** From now on Git writes down every change of a branch, whichever program makes it. */
+export const keepMoves = (gitDir: string): string => gitOk(['config', 'core.logAllRefUpdates', 'always'], { cwd: gitDir })
+
+/** Whoever moves a branch with this, as `branchMoves` names them. */
+export const movedBy = (name: string): Record<string, string> => ({ GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: 'moves@fakes.test' })
+
+/** One change of a branch. `by`: who made it by `movedBy`; null: nobody said so. */
+export interface BranchMove { before: string | null; after: string; by: string | null; at: Date }
+
+/** The changes of a branch that is there, the newest first. */
+export function branchMoves(gitDir: string, branch: string): BranchMove[] {
+  const log = join(gitDir, 'logs', 'refs', 'heads', branch)
+  if (!existsSync(log)) return []
+  const commit = (sha: string) => (/^0+$/.test(sha) ? null : sha)
+  return readFileSync(log, 'utf8').split('\n').flatMap((line): BranchMove[] => {
+    const m = /^([0-9a-f]+) ([0-9a-f]+) (.*) <([^>]*)> (\d+) /.exec(line)
+    return m ? [{ before: commit(m[1]!), after: m[2]!, by: m[4] === 'moves@fakes.test' ? m[3]! : null, at: new Date(Number(m[5]) * 1000) }] : []
+  }).reverse()
 }
 
 export interface Branch { name: string; sha: string }

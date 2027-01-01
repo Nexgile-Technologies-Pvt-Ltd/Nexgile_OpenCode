@@ -12,6 +12,7 @@ import { activeLanguage, dateTimeFormat, listFormat, lowerCase, startSentence } 
 import { summariseUserAgent } from '../../../pages/user-agent'
 import { shortName } from '../../../shell/display'
 import { formatShortDateTime } from '../../format'
+import { holdsWords } from '../../../shell/find-words'
 
 export type Change = (list: AddressList) => SetAddressListBody
 
@@ -161,7 +162,7 @@ export function matching(entries: readonly AddressEntry[], text: string, t: TFun
   if (needle === '') return entries
   const address = readAddress(needle)
   return entries.filter((one) => {
-    if (one.range.includes(needle) || lowerCase(one.name, locale).includes(needle) || one.for.some((group) => lowerCase(groupName(group, t), locale).includes(needle))) return true
+    if (holdsWords(text, one.range, one.name, ...one.for.map((group) => groupName(group, t)))) return true
     if (!address) return false
     const range = readRange(one.range)
     return typeof range !== 'string' && narrowestOf([{ range }], address) !== null

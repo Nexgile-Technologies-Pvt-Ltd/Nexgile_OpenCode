@@ -145,8 +145,8 @@ export async function nodeOf(tx: AreaTx, source: string, id: string): Promise<{ 
 export async function addressesOfPages(tx: AreaTx, source: string, titles: readonly string[]): Promise<Map<string, string>> {
   if (titles.length === 0) return new Map()
   const rows = all(await sqlOf(tx)<{ title: string; url: string }>`
-    select t.title, n.url from jsonb_array_elements_text(${saveableJson(titles)}::text::jsonb) as t (title)
-      join knowledge_source_nodes n on ${ofSource(tx, source)} and n.kind = 'page' and lower(left(n.name, 200)) = lower(left(t.title, 200)) and lower(n.name) = lower(t.title)
+    select t.title, n.url from pages_with_titles(${source}::uuid, array(select jsonb_array_elements_text(${saveableJson(titles)}::text::jsonb))) t
+      join knowledge_source_nodes n on ${ofSource(tx, source)} and n.node_id = t.node_id
     where n.url is not null`)
   return new Map(rows.map(({ title, url }) => [title, url]))
 }

@@ -25,15 +25,18 @@ export function isProjectDocKind(kind: SpecDocumentKind | null | undefined): kin
  * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08, and skills, SSK-1; 200 KB for a
  * knowledge note, KB-3; 2 MB for an API contract, DSI-1). `keepsCopy` is false when the browser refused to keep the offline copy.
  * `onlyReads`: this person changes nothing here, so nothing of theirs is kept or sent (#2231).
+ * `noChanges`: the server answers, and takes no change at the moment (or has what was typed and cannot store it): nobody is offline then.
  */
-export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind, keepsCopy = true, onlyReads = false): StatusLine {
+export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind, keepsCopy = true, onlyReads = false, noChanges = false): StatusLine {
   switch (status) {
     case 'connecting':
     case 'connected':
       return { key: 'specs.editor.status.connecting', tone: 'busy', status }
     case 'synced':
+      if (noChanges) return { key: keepsCopy ? 'specs.editor.status.noChanges' : 'specs.editor.status.noChangesNotKept', tone: 'warning', status }
       return pending > 0 ? { key: 'specs.editor.status.saving', tone: 'busy', status: 'saving' } : { key: 'specs.editor.status.saved', tone: 'neutral', status }
     case 'offline':
+      if (noChanges) return { key: onlyReads && pending === 0 ? 'specs.editor.status.noChangesReading' : keepsCopy ? 'specs.editor.status.noChanges' : 'specs.editor.status.noChangesNotKept', tone: 'warning', status }
       return { key: onlyReads && pending === 0 ? 'specs.editor.status.offlineReading' : keepsCopy ? 'specs.editor.status.offline' : 'specs.editor.status.offlineNotKept', tone: 'warning', status }
     case 'read-only':
       return reason === 'feature_disabled'

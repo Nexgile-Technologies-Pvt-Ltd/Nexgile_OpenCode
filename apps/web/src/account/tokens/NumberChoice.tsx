@@ -6,6 +6,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API_TOKEN_NUMBER_LIMITS, type ApiTokenNumberChoice, type CompanyMapNumberOffer } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { LoadFailed } from '../../settings/components/LoadFailed'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
@@ -106,6 +107,8 @@ export default function NumberChoice({ orgId, chosen, onChoose, error, fieldId, 
 
 const BOX = 'mt-0.5 size-4 shrink-0 accent-accent-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
 
+/** "Refunds" that are counted in refunds: the title says it. */
+const isInTitle = ({ title, unit }: Pick<CompanyMapNumberOffer, 'title' | 'unit'>): boolean => unit !== null && title.toLowerCase().includes(unit.toLowerCase())
 export function NumberRow({ number, chosen, isFull, id, onTick, onSplit }: {
   number: CompanyMapNumberOffer
   chosen: ChosenNumbers[number] | null
@@ -124,7 +127,7 @@ export function NumberRow({ number, chosen, isFull, id, onTick, onSplit }: {
         <input id={id} type="checkbox" className={BOX} disabled={isOff} checked={chosen !== null} aria-labelledby={`${id}-name`} aria-describedby={`${id}-more`} onChange={event => onTick(event.target.checked)} data-token-number-box="" />
         <span className="min-w-0 flex-1 wrap-anywhere">
           <span id={`${id}-name`} className="font-medium">
-            <span dir="auto">{number.title}</span>{number.unit !== null && <span className="text-secondary"> {number.unit}</span>}
+            <span dir="auto">{number.title}</span>{number.unit !== null && !isInTitle(number) && <span className="text-secondary"> {number.unit}</span>}
           </span>
           <span id={`${id}-more`} className="mt-0.5 block text-secondary">
             <code className="font-mono text-caption">{number.id}</code>
@@ -138,10 +141,10 @@ export function NumberRow({ number, chosen, isFull, id, onTick, onSplit }: {
           <legend className="mb-1 text-secondary">{t(number.noDays === null ? 'web.apiTokens.numbers.splitsAndTime' : 'web.apiTokens.numbers.splits')}</legend>
           {splits.length === 0 && <p className="text-secondary">{t('web.apiTokens.numbers.noSplits')}</p>}
           <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
-            {splits.map(({ by, title }) => (
+            {splits.map(({ by, title, way }) => (
               <label key={by} htmlFor={`${id}-${by}`} className="flex min-h-6 min-w-0 cursor-pointer items-start gap-2">
                 <input id={`${id}-${by}`} type="checkbox" className={BOX} checked={chosen.by.includes(by)} disabled={!chosen.by.includes(by) && chosen.by.length >= API_TOKEN_NUMBER_LIMITS.splitsOfToken} onChange={event => onSplit(by, event.target.checked)} data-token-number-split={by} />
-                <span dir="auto" className="min-w-0 wrap-anywhere">{title}</span>
+                <span dir="auto" className="min-w-0 wrap-anywhere">{title}{way.length > 0 && <span className="text-secondary" data-token-number-way="">{` ${t('web.apiTokens.numbers.over', { way: formatList(way) })}`}</span>}</span>
               </label>
             ))}
           </div>

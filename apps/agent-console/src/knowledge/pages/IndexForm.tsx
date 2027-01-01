@@ -268,7 +268,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
             {t(isLook ? 'bases.index.look' : 'bases.index.test')}
           </Button>
           {held === null && edit.save}
-          <Said when={found} className="min-w-0 text-label empty:hidden">
+          <Said isResult when={found} className="min-w-0 text-label empty:hidden">
             {found === 'asks' ? (
               t('bases.index.asks', { store: visible(store.title) })
             ) : tested?.ok ? (

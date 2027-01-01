@@ -9,8 +9,9 @@
  * really inside the working directory, never through a link.
  */
 
-import { copyFile, lstat, mkdir, realpath } from 'node:fs/promises'
+import { lstat, mkdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { readProjectFile, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** Where a saved preview goes, relative to the person's folder. */
 export const PROJECT_UI_PREVIEW_DIR = join('agent_generated', 'ui-preview')
@@ -95,7 +96,7 @@ export async function saveUiPreviewToProject(args: {
     if (!inside(realDir, folder)) return { success: false, error: 'unsafe_destination' }
     const destination = join(realDir, name)
     if (await isLink(destination)) return { success: false, error: 'unsafe_destination' }
-    await copyFile(source, destination)
+    writeProjectFile(destination, await readProjectFile(source))
     return { success: true, savedPath: destination }
   } catch (error) {
     return { success: false, error: 'failed', message: error instanceof Error ? error.message : String(error) }

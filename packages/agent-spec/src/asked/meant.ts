@@ -4,6 +4,7 @@
  */
 import { rightsOf } from '../meanings/index.ts'
 import { openColumns, type Askable, type AskableTable } from './askable.ts'
+import { placeOf } from './things.ts'
 import { fold, Question, wordsOf } from './words.ts'
 
 /** What a word can mean: a number, a thing, a table of one source, or a column of a table. */
@@ -40,8 +41,14 @@ export function tablesOf({ tables }: Askable): Called[] {
   const inThings = new Set(tables.flatMap(({ thing }) => thing?.parts.map(({ table }) => table.id) ?? []))
   return tables.filter(({ id, thing }) => thing || !inThings.has(id)).map(({ id, name, title, description, also, thing }) => ({ meaning: { kind: thing ? 'thing' : 'object', id, field: null, name, title, description }, words: unique([title, ...also]), tells: [name.replaceAll('_', ' ')] }))
 }
-function columnsOf(table: AskableTable): Called[] {
-  return openColumns(table).filter((column) => rightsOf(table.fields[column]!).includes('add_up')).map((column) => {
+/** Every column that a question may name. What a part adds to its thing is the column of that thing, and not a second one of the same name. */
+export function columnsIn(tables: readonly AskableTable[]): Array<{ table: AskableTable; column: string }> {
+  const all = tables.flatMap((table) => openColumns(table).map((column) => ({ table, column, place: placeOf(table, column) })))
+  const inThings = new Set(all.flatMap(({ table, place: { object, field } }) => (table.thing ? [`${object}\n${field}`] : [])))
+  return all.filter(({ table, column }) => table.thing || !inThings.has(`${table.id}\n${column}`))
+}
+function calledIn(tables: readonly AskableTable[]): Called[] {
+  return columnsIn(tables).filter(({ table, column }) => rightsOf(table.fields[column]!).includes('add_up')).map(({ table, column }) => {
     const field = table.fields[column]!
     return { meaning: { kind: table.thing ? 'thing' : 'object', id: table.id, field: column, name: `${table.name}.${column}`, title: field.title ?? column.replaceAll('_', ' '), description: field.description ?? null }, words: unique([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])]), tells: [table.title, ...table.also] }
   })
@@ -67,7 +74,7 @@ function saidWhich(means: readonly Called[], question: Question, said: readonly 
 /** What stands under this key today. Null: nothing, or nothing that this person may ask. */
 export function meaningOf(askable: Askable, key: string): Meaning | null {
   const [, kind, id, field = null] = /^(number|thing|object)\/([^#]+)(?:#(.+))?$/.exec(key) ?? []
-  const all = kind === 'number' ? numbersOf(askable) : field === null ? tablesOf(askable) : askable.tables.filter((table) => table.id === id).flatMap(columnsOf)
+  const all = kind === 'number' ? numbersOf(askable) : field === null ? tablesOf(askable) : askable.tables.filter((table) => table.id === id).flatMap((table) => calledIn([table]))
   return all.find(({ meaning }) => meaningKey(meaning) === key)?.meaning ?? null
 }
 /** What sets it apart from another one of the same title, in the words of the map. */
@@ -106,6 +113,6 @@ export function meantBy(askable: Askable, said: readonly string[], chosen: Chose
   const isNumber = new Set(numbers.flatMap(({ words }) => words.filter((word) => question.has(word)).map(fold)))
   const without = (all: readonly Called[]): Called[] => all.map((one) => ({ ...one, words: one.words.filter((word) => !isNumber.has(fold(word))) }))
   ask(without(named(tablesOf(askable), question)))
-  ask(without(askable.tables.flatMap(columnsOf)))
+  ask(without(calledIn(askable.tables)))
   return { numbers: [...left.values()], several, settled }
 }

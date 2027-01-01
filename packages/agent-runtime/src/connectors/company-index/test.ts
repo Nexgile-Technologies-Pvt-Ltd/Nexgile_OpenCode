@@ -5,7 +5,7 @@ import { SIGN_IN_NEEDED } from '../failure.ts'
 
 /** These say that the store, or the service that gives access to it, does not take the secret, or that there is none. */
 const NO_TO_THE_SIGN_IN: ReadonlySet<string> = new Set([SIGN_IN_NEEDED, 'no_login', 'no_secret', 'bad_secret', 'sign_in_not_possible'])
-const NO_WAY_THERE: ReadonlySet<string> = new Set([...NOBODY_ANSWERED, 'timeout', 'away', 'proxy_refused', 'canceled'])
+const NO_WAY_THERE: ReadonlySet<string> = new Set([...NOBODY_ANSWERED, 'timeout', 'away', 'proxy_refused', 'host_refused', 'canceled'])
 const ONLY_READ = 'What of the index is ours is said by its settings: one that a company has already is only read. A test changes nothing.'
 
 /** `isEncrypted`: there is a certificate on the way. `title`: of the store. `notMadeYet`: the Runtime is to make the index, and has not begun, so it cannot be there. */

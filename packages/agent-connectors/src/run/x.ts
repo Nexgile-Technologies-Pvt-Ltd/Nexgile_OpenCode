@@ -5,6 +5,7 @@
  * with a new post and calls it "best effort", so a post is also looked for among the own ones before it is written again. A message has no such key and
  * is found again by its text and its time.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotAllowed, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
@@ -523,7 +524,7 @@ export const RUN: AppFunctions[string] = {
       })
       return { found: one === null ? [] : [personFrom(one)], more: false }
     }
-    const query = text.replace(/[^\p{L}\p{M}\p{N}\p{Zs}_'’.@&"-]+/gu, ' ').trim().slice(0, 50)
+    const query = startOf(text.replace(/[^\p{L}\p{M}\p{N}\p{Zs}_'’.@&"-]+/gu, ' ').trim(), 50)
     if (query === '') throw new BadInput('X searches accounts by letters and digits.')
     const { all, more } = await listed<User>((token, count) => ask({ method: 'GET', path: '/users/search', query: { query: '${input.query}', 'user.fields': USER_FIELDS, max_results: '${input.count}', ...(token !== undefined && { next_token: '${input.token}' }) } }, { query, count, ...(token !== undefined && { token }) }), limit)
     return { found: all.map(personFrom), more }

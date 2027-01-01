@@ -69,14 +69,30 @@ service:
 ingress:
   enabled: false
   className: ""
-  # It has to let requests of 50 MB through, and answers that take 100 seconds. For ingress-nginx, which takes 1 MB and waits 60 seconds:
+  # It has to let requests of 50 MB through, and answers that take 100 seconds. For ingress-nginx, which takes 1 MB and waits 60 seconds (nobody
+  # repairs it since March 2026: take another controller, or a gateway, see below):
   #  nginx.ingress.kubernetes.io/proxy-body-size: 50m
   #  nginx.ingress.kubernetes.io/proxy-read-timeout: "100"
+  # On OpenShift the chart writes haproxy.router.openshift.io/timeout: 100s by itself
   annotations: {}
   host: ""
   path: /
-  # A Secret of the type kubernetes.io/tls
+  # A Secret of the type kubernetes.io/tls. On OpenShift it can stay empty: the cluster has a certificate for the names below its own
   tlsSecret: ""
+
+# The same way in as a route of the Gateway API (HTTPRoute), when a gateway leads into your cluster: Envoy Gateway, NGINX Gateway Fabric, Traefik,
+# Istio, Cilium, or one of a cloud. What each of them needs beside it: docs/agents/install.md, "The way into your cluster"
+gateway:
+  enabled: false
+  # The gateway and its listener for https. It has to take routes of this namespace (allowedRoutes), and it has the certificate
+  parents: []
+  #  - { name: company, namespace: gateways, sectionName: https }
+  host: ""
+  path: /
+  annotations: {}
+  # The gateway sets no end to an answer: one may take 100 seconds, and a conversation is written for 10 minutes. The Runtime ends each of them
+  # itself. Without this line Envoy Gateway ends every answer after 15 seconds. null leaves it out, for a gateway that does not know it (Google)
+  timeouts: { request: 0s }
 
 # The gRPC interface for programs (docs/agents/grpc.md). It is there when the settings have the part "grpc", at the port that stands there, with a
 # Service of its own: <release>-grpc
@@ -106,6 +122,20 @@ network:
   dns:
     - namespaceSelector: {}
       podSelector: { matchLabels: { k8s-app: kube-dns } }
+    # Where each machine has one of its own: as a pod, or at an address that leads no further than this machine. Where it listens at the address
+    # of the Service itself, as on Amazon EKS Auto Mode, you name that one: docs/agents/install.md, "The name service of your cluster"
+    - namespaceSelector: {}
+      podSelector: { matchLabels: { k8s-app: node-local-dns } }
+    # NodeLocal DNSCache
+    - ipBlock: { cidr: 169.254.20.10/32 }
+    # LocalDNS of Azure AKS
+    - ipBlock: { cidr: 169.254.10.10/32 }
+    - ipBlock: { cidr: 169.254.10.11/32 }
+    # Cloud DNS of Google GKE. At this port nobody gets the role of the machine there
+    - ipBlock: { cidr: 169.254.169.254/32 }
+  # true: your cluster has Cilium, and a name service on each machine, as Azure AKS Automatic. For Cilium no rule above fits what runs on the machine
+  # itself, so the chart makes a CiliumNetworkPolicy for it beside them
+  cilium: false
 
 # With "tests" in "studio.orders", the tests of a draft need as much memory again while they run
 resources:
@@ -130,6 +160,8 @@ boxes:
   keySecret:
     name: ""
     key: boxes-key
+    # While the key is changed: the entry of the same Secret that has the one of before. It counts as well until you empty this again
+    oldKey: ""
   # Where the boxes are. The service may make and delete pods there, and nowhere else, so nothing else belongs there
   namespace:
     # Without a name, that of the Runtime with "-boxes" behind it
@@ -225,12 +257,19 @@ office:
   keySecret:
     name: ""
     key: office-key
+    # While the key is changed: the entry of the same Secret that has the one of before. It counts as well until you empty this again
+    oldKey: ""
   replicas: 1
   # So many files one pod opens at the same time. Each takes a second or two, a processor, and up to 1 GB of memory
   atOnce: 2
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 2560Mi }
+
+# Red Hat OpenShift gives each project numbers of its own for its user and its files, and refuses a pod that names another one. There the pods name none,
+# and may ask the name service of OpenShift. The chart sees by itself where it is. `true` or `false` says it where it cannot, as in `helm template`
+# (docs/agents/install.md, "Red Hat OpenShift")
+openshift: null
 
 podAnnotations: {}
 # Such as azure.workload.identity/use: "true"

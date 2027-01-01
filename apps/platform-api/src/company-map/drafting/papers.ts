@@ -7,25 +7,28 @@
  *   something is written: what a document said that was closed in between is dropped.
  * - **Placing.** When the tables are in the map, each sentence goes to the thing, the number, the word or the table that it is about, and else becomes a word of its own. Where two documents say
  *   something else, the newer one comes first and a person is asked to look.
+ * - **Which system is right.** "For the country, the ERP is right" is more than a sentence beside a thing that stands in several systems: the thing takes its country from there, and a person is
+ *   asked whether that is so.
  *
  * Without a model, or when its money is spent, documents stay unread, and the run says so. With databases in the same run documents get at most half of the money.
  */
-import { addedOf, type Against, againstQuestions, checkMeanings, type DocumentPart, type FromPaper, groupsOf, halves, holdsFromOf, joinReadings, type Meaning, otherNumbers, type PaperGroup, type PaperOrigin, paperParts, type PaperReading, type PaperSentence, type PlaceEntry, placeQuestions, readAgainst, readPlaces, standsIn, wordFind } from '@nexgile/agent-ontology/papers'
+import { addedOf, type Against, againstQuestions, checkMeanings, type DocumentPart, type FromPaper, groupsOf, halves, holdsFromOf, joinReadings, leadsAdded, leadsQuestion, type Meaning, otherNumbers, type PaperGroup, type PaperOrigin, paperParts, type PaperReading, type PaperSentence, type PlaceEntry, placeQuestions, readAgainst, readLeads, readPlaces, type SaidLead, standsIn, wordFind } from '@nexgile/agent-ontology/papers'
 import { type Added, type EntryContent, entryKey, textDigest } from '@nexgile/agent-ontology/entry'
 import { QuoteBook, readDocument } from '@nexgile/agent-ontology/from-documents'
-import { type DraftModelRequest, jsonIn } from '@nexgile/agent-ontology/from-sql'
+import type { DraftModelRequest } from '@nexgile/agent-ontology/from-sql'
+import { sourceOfPart } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
-import type { CompanyMapDraftWhy } from '@nexgile/platform-client'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { type CitedPassage, keepPassages, passageKey } from '../../knowledge/passages/store.ts'
 import { validityMarksOf } from '../../knowledge/validity/store.ts'
-import type { Viewer } from '../access.ts'
+import { askerOf, type Viewer } from '../access.ts'
 import { type CompanyFind, mapSeenBy, putFinds } from '../drafts.ts'
 import { withoutPapers } from '../papers/hide.ts'
 import { closedPapers, filesNamed, papersAreRead } from '../papers/store.ts'
 import { paperText } from '../papers/text.ts'
+import { sourceByKey } from '../sources/store.ts'
 import { lockMap } from '../store.ts'
-import { askModel, type Ready, readerOf, type Words, wordsOf } from './model.ts'
+import { asReader, askForJson, ENDS_ASKING, type Ready, readerOf, type Words, wordsOf } from './model.ts'
 import { type DraftWork, NoDraft } from './run.ts'
 import * as store from './store.ts'
 
@@ -37,8 +40,6 @@ const MOST_HALVES = 4
 const MOST_QUOTES = 4
 /** As the table of passages takes it. */
 const LONGEST_PASSAGE = 1_000
-/** The reading ends, and the rest of the run goes on. */
-const ENDS_READING: ReadonlySet<CompanyMapDraftWhy> = new Set(['money', 'budget', 'model', 'no_model', 'rules'])
 
 /** What a document said, until the run ends. */
 interface Found {
@@ -54,9 +55,13 @@ interface Found {
 const FOUND = 'paper '
 const PIECE = 'piece '
 const PLACED = 'papers placed'
+const LED = 'papers led'
 
 /** The person may not open it any more, or its label keeps it from the model now. */
 class Closed extends Error { constructor(readonly state: 'closed' | 'kept') { super(state) } }
+
+/** `meaning`: what stands together in a document. */
+export interface PaperLine { key: string; meaning: string; fileId: string; paper: string; dated: string | null; word: string; text: string }
 
 export class DraftPapers {
   private rows: store.PaperRow[] = []
@@ -81,7 +86,7 @@ export class DraftPapers {
       this.words = await wordsOf(work)
       await this.sideBySide(waiting, this.ready, this.words)
     } catch (error) {
-      if (!(error instanceof NoDraft) || !ENDS_READING.has(error.why)) throw error
+      if (!(error instanceof NoDraft) || !ENDS_ASKING.has(error.why)) throw error
       for (const row of waiting) if (row.state === 'waiting') row.state = 'later'
       this.says(true)
       await work.save('papers_later', async (tx) => {
@@ -194,12 +199,7 @@ export class DraftPapers {
     return [...await this.piece(smaller[0], `${name}.0`, book, of, depth + 1), ...await this.piece(smaller[1], `${name}.1`, book, of, depth + 1)]
   }
 
-  private async ask(request: DraftModelRequest, { ready, words }: { ready: Ready; words: Words }, mostUsd = this.mostUsd) {
-    const instructions = `${request.instructions}\n\nThe schema of your answer:\n${JSON.stringify(request.answer)}`
-    const { said, cut, counted } = await askModel(this.work, ready, { instructions, messages: [{ role: 'user', content: await words.clean(request.text), timestamp: this.work.env.now() }], maxTokens: request.maxOutputTokens }, mostUsd)
-    const answer = said.content.flatMap((one) => (one.type === 'text' ? [one.text] : [])).join('')
-    return { json: cut ? null : jsonIn(await words.putBack(answer)), counted }
-  }
+  private ask(request: DraftModelRequest, { ready, words }: { ready: Ready; words: Words }, mostUsd = this.mostUsd) { return askForJson(this.work, ready, words, request, mostUsd) }
   private get mostUsd(): number { const { mostUsd, sources } = this.work.run; return sources.length > 0 ? mostUsd / 2 : mostUsd }
 
   private says(isDone: boolean): void {
@@ -218,6 +218,15 @@ export class DraftPapers {
     return papers.filter(([fileId]) => open.has(fileId)).flatMap(([fileId, { meanings }]) => [...new Map(meanings.flatMap(({ sentences }) => sentences).filter(({ text }) => isNamed(text)).map((one) => [one.text, one])).values()].map(({ text, place }) => ({ fileId, quote: text, place }))).slice(0, MOST_QUOTES)
   }
 
+  /** Every sentence that this person may open and this model may read now, the newest document first, each under the name by which `place` knows it. */
+  async sentences(): Promise<PaperLine[]> {
+    const { work, ready } = this
+    const papers = this.newest()
+    if (!ready || papers.length === 0) return []
+    const open = await work.read('paper_sentences', (tx) => asReader(tx, ready, work.userId, () => readableKnowledgeFiles(tx, work.userId, papers.map(([fileId]) => fileId))))
+    return papers.filter(([fileId]) => open.has(fileId)).flatMap(([fileId, { meanings, name, dated }]) => meanings.flatMap(({ word, sentences }, index) => sentences.map(({ text }, at) => ({ meaning: `${fileId} ${index}`, key: `${fileId} ${index} ${at}`, fileId, paper: name, dated, word, text }))))
+  }
+
   // ── placing ────────────────────────────────────────────────────────────────
 
   /** What was read, the newest document first. One of which nobody knows the day is the oldest. */
@@ -226,15 +235,20 @@ export class DraftPapers {
     return [...this.found].filter(([fileId]) => place.has(fileId)).sort(([a, { dated: one }], [b, { dated: two }]) => (one === two ? place.get(a)! - place.get(b)! : (one ?? '') < (two ?? '') ? 1 : -1))
   }
 
-  /** Puts the sentences into the map, all in one step. How many are about tables that the map does not have. Until the last time only those that belong to an entry which is there. */
-  async place({ isLast }: { isLast: boolean }): Promise<number> {
+  /**
+   * Puts the sentences into the map, all in one step. How many are about tables that the map does not have. Until the last time only those that belong to an entry which is there. `belongs`: what
+   * is known already, because a number was read out of this sentence. */
+  async place({ isLast, belongs }: { isLast: boolean; belongs: ReadonlyMap<string, string> }): Promise<number> {
     const { work, ready } = this
     const papers = this.newest()
     const before = new Set((work.kept(PLACED) as string[] | undefined) ?? [])
     const all: FromPaper[] = papers.flatMap(([fileId, { meanings }], paper) => meanings.flatMap((meaning, index) => (before.has(`${fileId} ${index}`) ? [] : [{ paper, meaning }])))
     const names = papers.flatMap(([fileId, { meanings }]) => meanings.flatMap((_, index) => (before.has(`${fileId} ${index}`) ? [] : [`${fileId} ${index}`])))
-    if (all.length === 0 || !ready) return 0
-    const entries = await work.read('places', async (tx) => placesIn(tx, await work.rights(tx), ready, work.userId))
+    if (!ready) return 0
+    // once in a run, when everything is in the map. Without an answer the sentences stand at the thing all the same
+    const leads = isLast ? await this.leads(ready, papers) : []
+    if (all.length === 0 && leads.length === 0) return 0
+    const entries = all.length === 0 ? [] : await work.read('places', async (tx) => placesIn(tx, await work.rights(tx), ready, work.userId))
     const places = new Map<number, string | null>()
     const against: Against[] = []
     try {
@@ -250,18 +264,37 @@ export class DraftPapers {
         await work.save('papers_asked', () => Promise.resolve(), counted)
         if (json) against.push(...readAgainst(json, all, asked))
       }
-    } catch (error) { if (!(error instanceof NoDraft) || !ENDS_READING.has(error.why)) throw error }
+    } catch (error) { if (!(error instanceof NoDraft) || !ENDS_ASKING.has(error.why)) throw error }
+    for (const [index, name] of names.entries()) { const entry = belongs.get(name); if (entry !== undefined && entries.some((one) => one.name === entry)) places.set(index, entry) }
     const { groups: every, withoutPlace } = groupsOf(all, entries, places)
     const groups = isLast ? every : every.filter(({ entry }) => entry !== null)
     against.push(...otherNumbers(all, groups).filter(({ newer, older }) => !against.some((one) => one.newer === newer && one.older === older)))
     await work.save('papers_placed', async (tx) => {
-      await this.write(tx, ready, all, groups, against)
+      await this.write(tx, ready, all, groups, against, leads)
+      if (isLast) await store.putWork(tx, work.run.id, LED, true)
       await store.putWork(tx, work.run.id, PLACED, [...before, ...groups.flatMap(({ of }) => of.map((index) => names[index]!))])
     })
     return isLast ? withoutPlace.length : 0
   }
 
-  private async write(tx: OrgTx, ready: Ready, all: readonly FromPaper[], groups: readonly PaperGroup[], against: readonly Against[]): Promise<void> {
+  /** For which fields of a thing that several systems have these documents say which one is right. */
+  private async leads(ready: Ready, papers: readonly (readonly [fileId: string, found: Found])[]): Promise<SaidLead[]> {
+    const { work } = this
+    if (papers.length === 0 || work.kept(LED) === true) return []
+    const { entries, names, open } = await work.read('papers_leads', async (tx) => {
+      const viewer = await work.rights(tx)
+      return { ...await thingsIn(tx, viewer), open: await asReader(tx, ready, work.userId, () => readableKnowledgeFiles(tx, work.userId, papers.map(([fileId]) => fileId))) }
+    })
+    const asked = leadsQuestion(entries, papers.flatMap(([fileId, { meanings }], paper) => (open.has(fileId) ? meanings.flatMap(({ sentences }) => sentences.map((sentence) => ({ paper, sentence }))) : [])), (key) => names.get(key) ?? null)
+    if (!asked) return []
+    try {
+      const { json, counted } = await this.ask(asked.request, { ready, words: this.words ??= await wordsOf(work) }, work.run.mostUsd)
+      await work.save('papers_asked', () => Promise.resolve(), counted)
+      return json ? readLeads(json, asked) : []
+    } catch (error) { if (!(error instanceof NoDraft) || !ENDS_ASKING.has(error.why)) throw error; return [] }
+  }
+
+  private async write(tx: OrgTx, ready: Ready, all: readonly FromPaper[], groups: readonly PaperGroup[], against: readonly Against[], leads: readonly SaidLead[]): Promise<void> {
     const { work } = this
     const { env, run } = work
     const papers = this.newest()
@@ -275,6 +308,11 @@ export class DraftPapers {
     const own = groups.flatMap(({ entry, of }) => { const left = of.filter((index) => open.has(papers[all[index]!.paper]![0])); return left.length === 0 ? [] : [{ entry, word: all[left[0]!]!.meaning.word, of: left }] })
     const readAt = at.toISOString()
     const beside = new Map(own.flatMap((group): [string, Added][] => (group.entry === null ? [] : [[group.entry, addedOf(all, origins, group, against, readAt)]])))
+    for (const [thing, said] of Map.groupBy(leads.filter(({ by }) => open.has(papers[by.paper]![0])), (one) => one.thing)) {
+      const [name, { sources, leads: which }] = [entryKey('thing', thing), leadsAdded(said, origins, readAt)]
+      const more = beside.get(name)
+      beside.set(name, { ...more, sources: [...sources, ...(more?.sources ?? []).filter(({ ref, quote }) => !sources.some((one) => one.ref === ref && one.quote === quote))], ...(which && { leads: which }) })
+    }
     const finds = own.flatMap((group) => (group.entry === null ? [wordFind(all, origins, group, against, readAt) as CompanyFind] : []))
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
     const documents = Object.fromEntries(papers.map(([fileId], index) => [origins[index]!.ref, fileId]))
@@ -312,8 +350,6 @@ async function inTurn<Item, Result>(items: readonly Item[], atOnce: number, work
 /** After everything that came out of the sources. */
 const PLACE_OF_WORDS = 1_000_000
 
-const asReader = <T>(tx: OrgTx, ready: Ready, userId: string, read: () => Promise<T>): Promise<T> => tx.readForModel(readerOf(ready), () => tx.readFilesAs({ userId }, read))
-
 /** The entries to which a sentence can belong, without what the model may not read of them. */
 async function placesIn(tx: OrgTx, viewer: Viewer, ready: Ready, userId: string): Promise<PlaceEntry[]> {
   const closed = await asReader(tx, ready, userId, () => closedPapers(tx, [userId]))
@@ -331,6 +367,14 @@ async function placesIn(tx: OrgTx, viewer: Viewer, ready: Ready, userId: string)
       ...(standsFor !== undefined && entries.some((one) => entryKey(one.kind, one.content.id) === standsFor) && { standsFor }),
     }]
   })
+}
+/** The things of the map with the tables in which they stand, and what people call the sources that have them. */
+async function thingsIn(tx: OrgTx, viewer: Viewer): Promise<{ entries: Array<{ kind: string; content: EntryContent }>; names: Map<string, string> }> {
+  const entries = (await mapSeenBy(tx, viewer)).entries.filter(({ kind }) => kind === 'thing' || kind === 'object')
+  const keys = new Set(entries.flatMap(({ kind, content }) => { const parts = kind === 'thing' ? Object.entries(content.in as Record<string, { object: string; source?: string }>) : []; return parts.length > 1 ? parts.map(([name, part]) => sourceOfPart(name, part)) : [] }))
+  const names = new Map<string, string>()
+  for (const key of keys) { const source = await sourceByKey(tx, key, askerOf(viewer)); if (source) names.set(key, source.name) }
+  return { entries, names }
 }
 /** `dbo.VBAK`, and `VBAK` alone, as people write it. */
 function tablesOf({ source, table }: EntryContent): string[] {

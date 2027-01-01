@@ -6,7 +6,7 @@
  * sends a code, and only the code opens the question.
  */
 import { type MailToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
-import { AROUND, type MailLanguage, untilWords, withoutLinks } from '@nexgile/agent-spec/mails'
+import { AROUND, inMailWidth, MAIL_FONT, mailButton, type MailLanguage, untilWords, withoutLinks } from '@nexgile/agent-spec/mails'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import type { OutsideMailKind } from '../../store/index.ts'
 import { inDesign } from '../mail/in-design.ts'
@@ -72,25 +72,25 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 type Block = { text: string; is?: 'small' | 'code' } | { button: string; before: string; link: string; /** Below the button, for whoever says no. */ no?: { words: string; link: string } } | { facts: Facts }
 type Facts = ReadonlyArray<{ label: string; value: string }>
 
-/** The same content twice: as plain text, and with a button for whoever reads HTML. Nothing in it is loaded from anywhere. */
+/** The same content twice: as plain text, and with a button for whoever reads HTML. Nothing in it is loaded from anywhere. A long word that somebody typed makes no telephone wider. */
 export function written(language: MailLanguage, subject: string, blocks: readonly Block[]): Written {
   const text = blocks.map((block) => {
     if ('facts' in block) return block.facts.map(({ label, value }) => `${label}: ${value}`).join('\n')
     return 'button' in block ? [`${block.before}\n${block.link}`, ...(block.no ? [`${block.no.words}:\n${block.no.link}`] : [])].join('\n\n') : block.text
   }).join('\n\n')
   const html = blocks.map((block) => {
-    if ('facts' in block) return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:16px;color:#1f2933">${block.facts.map(({ label, value }) => `<tr><td style="padding:4px 16px 4px 0;color:#52606d;vertical-align:top">${escaped(label)}</td><td style="padding:4px 0;vertical-align:top">${escaped(value)}</td></tr>`).join('')}</table>`
+    if ('facts' in block) return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1f2933">${block.facts.map(({ label, value }) => `<tr><td dir="auto" valign="top" style="padding:4px 16px 4px 0;color:#52606d;overflow-wrap:anywhere">${escaped(label)}</td><td dir="auto" valign="top" style="padding:4px 0;overflow-wrap:anywhere">${escaped(value)}</td></tr>`).join('')}</table>`
     if ('button' in block) {
-      const no = block.no ? `<p style="margin:0 0 24px"><a href="${escaped(block.no.link)}" style="color:#0f766e">${escaped(block.no.words)}</a></p>` : ''
-      return `<p style="margin:24px 0${no === '' ? '' : ' 16px'}"><a href="${escaped(block.link)}" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:600">${escaped(block.button)}</a></p>${no}`
+      const no = block.no ? `<p dir="auto" style="margin:0 0 24px"><a href="${escaped(block.no.link)}" style="color:#0f766e">${escaped(block.no.words)}</a></p>` : ''
+      return `${mailButton({ link: escaped(block.link), words: escaped(block.button), ground: '#0f766e', letters: '#ffffff', margin: no === '' ? '24px 0' : '24px 0 16px' })}${no}`
     }
     const style = block.is === 'small' ? 'margin:0 0 12px;font-size:14px;color:#52606d' : block.is === 'code' ? 'margin:0 0 16px;font-size:18px' : 'margin:0 0 16px'
-    return `<p style="${style}">${escaped(block.text).replaceAll('\n', '<br>')}</p>`
+    return `<p dir="auto" style="${style}">${escaped(block.text).replaceAll('\n', '<br>')}</p>`
   })
   return {
     subject,
     text: `${text}\n`,
-    html: `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escaped(subject)}</title></head><body style="margin:0;padding:24px 16px;background:#ffffff"><div style="max-width:560px;margin:0 auto;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1f2933">${html.join('')}</div></body></html>`,
+    html: `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escaped(subject)}</title></head><body style="margin:0;padding:24px 16px;background-color:#ffffff">${inMailWidth(560, `<div style="font-family:${MAIL_FONT};font-size:16px;line-height:1.5;color:#1f2933;overflow-wrap:anywhere">${html.join('')}</div>`)}</body></html>`,
   }
 }
 

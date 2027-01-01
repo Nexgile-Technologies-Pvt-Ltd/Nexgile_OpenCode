@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ListFilter, Plus, type LucideIcon } from 'lucide-react'
+import { WaitsBeside } from '../../shell/LoadingState'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import { ListSearch } from '../components/ListSearch'
 import { menuRow } from '../components/SpecMenu'
@@ -33,9 +34,11 @@ export interface TreeHeadProps {
   addLabel?: string
   /** How much a long tree has in all, as a number and in words. */
   count?: { number: string; words: string } | null
+  /** What can be added is known with an answer that is on its way: the search keeps its place until then. */
+  waits?: boolean
 }
 
-export function TreeHead({ title, count = null, filterId, isFilterOpen, isFiltered, onFilter, adds, addLabel }: TreeHeadProps) {
+export function TreeHead({ title, count = null, filterId, isFilterOpen, isFiltered, onFilter, adds, addLabel, waits = false }: TreeHeadProps) {
   const { t } = useTranslation()
   const words = t(isFilterOpen ? 'specs.tree.filter.close' : 'specs.tree.filter.open')
   return (
@@ -47,6 +50,7 @@ export function TreeHead({ title, count = null, filterId, isFilterOpen, isFilter
           <span className="sr-only">{count.words}</span>
         </span>
       )}
+      {waits && <WaitsBeside />}
       <button type="button" className="frame-button" aria-label={words} title={words} aria-expanded={isFilterOpen} aria-controls={isFilterOpen ? filterId : undefined} onClick={onFilter} data-tree-filter-button="" data-on={isFiltered ? '' : undefined}>
         <ListFilter aria-hidden="true" />
       </button>

@@ -89,7 +89,7 @@ export function ArrivingMeetings({ client, orgId, orgSlug, projectId, projectKey
   }
   return (
     <div className="flex min-w-0 flex-col gap-6 font-sans text-foreground" data-arrivals={isOn ? 'on' : 'off'}>
-      <p ref={top} tabIndex={-1} role="status" className={`rounded text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${said === '' ? 'sr-only' : ''}`} data-arrivals-said="">{said}</p>
+      <p ref={top} tabIndex={-1} role="status" data-press-result="" className={`rounded text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${said === '' ? 'sr-only' : ''}`} data-arrivals-said="">{said}</p>
       {data.places.length > 0 && <p className="text-label text-foreground/75">{t('specs.knowledge.arrivals.intro')} {guide}</p>}
       {!isOn && (data.places.length > 0 || !canBring) && <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-arrivals-off="">{offWords}</p>}
       <SpecsProblemNotice problem={problem} />
@@ -223,7 +223,7 @@ export function ArrivingMeetingsEntry({ client, orgId, orgSlug, projectId, proje
   const { t } = useTranslation()
   const id = useId()
   const isOn = useSetFlag(ARRIVING_FLAG, orgId)
-  const { data } = useArrivals(client, orgId, isOn ? projectId : null)
+  const { data, problem } = useArrivals(client, orgId, isOn ? projectId : null)
   const row = useCallback(({ words }: { words: ReturnType<typeof entryWords> }): RowWords => ({
     id: 'arriving-meetings',
     name: t('specs.knowledge.arrivals.title'),
@@ -231,6 +231,7 @@ export function ArrivingMeetingsEntry({ client, orgId, orgSlug, projectId, proje
     symbol: <CalendarClock aria-hidden="true" className="size-4" />,
     href: arrivingMeetingsPath(orgSlug, projectKey),
   }), [t, orgSlug, projectKey])
+  if (isOn && !data && !problem) return <div data-answer-waits="" />
   if (!isOn || !data?.enabled || (data.places.length === 0 && !data.mayConnect)) return null
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-arrivals-entry={data.waiting.length}>

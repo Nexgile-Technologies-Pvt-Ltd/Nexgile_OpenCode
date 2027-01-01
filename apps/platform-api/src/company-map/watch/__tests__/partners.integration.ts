@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapSourceChanges } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { COUNT_TITLE, countEntry } from '../count.ts'
 import { lookAfterRead, lookAtWhatIsDue, orderCounts } from '../jobs.ts'
@@ -257,6 +258,7 @@ describe('what is no change', () => {
     await press()
     await w.work()
     await lookAtWhatIsDue(w.env)
+    await whileShut(w.w.t.admin, w.A, async () => expect(await orderCounts(w.env)).toBe(0))
     await orderCounts(w.env)
     const key = (await w.ordered()).find(({ id }) => id === at.thing)!
     await at.fill('erp', erpWith(0))

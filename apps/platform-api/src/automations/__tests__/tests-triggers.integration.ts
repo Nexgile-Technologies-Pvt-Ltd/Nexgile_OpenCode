@@ -303,6 +303,28 @@ describe('a test case edited, and its quiet period', () => {
     expect(await runsOf(auto.id)).toHaveLength(2)
   })
 
+  test('a quiet time that is made longer while an edit waits: one run when the longer time is over, and one that is made shorter loses nothing', async () => {
+    const p = await project()
+    const tc = await aCase(p)
+    await deliver()
+    const longer = await automation(p, { type: 'test_case_edited', quietMinutes: 10 })
+    const shorter = await automation(p, { type: 'test_case_edited', quietMinutes: 30 })
+    const t0 = Math.ceil(w.clock.now / 60_000) * 60_000 + 60_000
+    await editCase(tc.id, 'Checkout applies the coupon of May', t0)
+    await runJobs(ACTIVITY_JOB)
+    for (const [id, quietMinutes] of [[longer.id, 30], [shorter.id, 10]] as const) {
+      expect((await call(P.admin, 'PATCH', `${org()}/automations/${id}`, { trigger: { type: 'test_case_edited', quietMinutes } })).status).toBe(200)
+    }
+    // the job of the ten minutes comes, and finds that it is thirty now
+    expect(await runDebounceDue(longer.id, t0 + 10 * 60_000)).toBe(1)
+    expect(await runsOf(longer.id)).toEqual([])
+    expect((await jobsOf(DEBOUNCE_JOB, 'automationId', longer.id)).map((j) => j.runAt.getTime())).toEqual([t0 + 30 * 60_000])
+    for (const { id } of [longer, shorter]) {
+      expect(await runDebounceDue(id, t0 + 31 * 60_000)).toBe(1)
+      expect((await runsOf(id)).map((r) => r.summary.lastEditAt)).toEqual([new Date(t0).toISOString()])
+    }
+  })
+
   test('a case deleted during its quiet period starts nothing; a refused edit and another case of another automation start nothing', async () => {
     const p = await project()
     const tc = await aCase(p)

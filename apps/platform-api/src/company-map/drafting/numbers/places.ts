@@ -2,6 +2,7 @@
  * DRF-2 (#2447): where the company counts today, as far as this person may look (docs/cloud/company-map-drafts.md).
  *
  * - **Views**: those that they may ask, by the text that the catalogue has. A view that reads something which is not open for them says only that, and never what it is.
+ * - **Procedures**: their text, where the account may read it, and never by running one. Of one that reads a table which is not open for them nothing is said, not even that it is there.
  * - **Kept answers** of Cowork that they may open.
  * - **Questions** that were asked again and again: everybody's for whoever looks after the databases, and else their own. Who asked them, and in which words, goes nowhere.
  *
@@ -10,8 +11,8 @@
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import type { CountingPlace } from '@nexgile/agent-ontology/drafting/numbers'
 import type { DraftSource } from '@nexgile/agent-ontology/drafting'
-import { isTangled, placeOf, tableKey, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { numbersIn, type Query, queryIn, type QueryTable, type Tables } from '@nexgile/agent-ontology/from-queries'
+import { isTangled, placeOf, SqlFailed, tableKey, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { countedIn, numbersIn, type Query, queryIn, type QueryTable, type Tables } from '@nexgile/agent-ontology/from-queries'
 import type { OrgTx } from '@nexgile/db'
 import { type SystemKind, WRITING } from '../../../data-connections/statement/systems.ts'
 import { isOpenFor } from '../../../data-connections/store.ts'
@@ -35,10 +36,14 @@ export async function readQuery(system: SystemKind, text: string): Promise<Query
   return queryOf(system, text)
 }
 function queryOf(system: SystemKind, text: string): Query | null {
+  const tree = treeOf(system, text)
+  return tree === null ? null : queryIn(tree)
+}
+function treeOf(system: SystemKind, text: string): unknown {
   if (text.length > MOST_LETTERS || isTangled(text)) return null
   try {
     const statements = JSON.parse(Parser.parseToJson(text.trim().replace(/;\s*$/, ''), WRITING[system].dialect)) as unknown[]
-    return statements.length === 1 ? queryIn(statements[0]) : null
+    return statements.length === 1 ? statements[0] : null
   } catch { return null }
 }
 
@@ -103,6 +108,25 @@ export async function viewsThatCount(source: SourceOfNumbers): Promise<Set<strin
     const columns = query === null ? [] : numbersIn(query, known).columns
     return columns.length > 0 && columns.every(({ is }) => is === 'number' || is === 'group') && columns.some(({ is }) => is === 'number') ? [name!] : []
   }))
+}
+
+/** What its procedures count. Null: the source does not say now how they are made. */
+export async function readProcedures({ connection, counts }: SourceOfNumbers, known: Tables): Promise<CountingPlace[] | null> {
+  await (ready ??= init())
+  const places: CountingPlace[] = []
+  const routines = await counts.procedures().catch((error: unknown) => { if (error instanceof SqlFailed) return null; throw error })
+  if (routines === null) return null
+  for (const [at, { schema, name, ...routine }] of routines.entries()) {
+    if (at % IN_ONE_GO === IN_ONE_GO - 1) await new Promise((go) => setImmediate(go))
+    const queries = countedIn(routine, (text) => treeOf(counts.system, text)).filter((query) => !isClosed(query, known))
+    for (const [nth, query] of queries.entries()) places.push({ id: `procedure ${schema}.${name}${nth === 0 ? '' : ` ${nth + 1}`}`, kind: 'procedure', connection, name: `${schema}.${name}`, query })
+  }
+  return places
+}
+/** It reads something that is not open for this person. */
+function isClosed(query: Query, known: Tables): boolean {
+  const { refused, columns } = numbersIn(query, known)
+  return refused?.code === 'closed_column' || columns.some((one) => one.is === 'left' && one.why.code === 'closed_column')
 }
 
 interface Written { id: string; statement: string }

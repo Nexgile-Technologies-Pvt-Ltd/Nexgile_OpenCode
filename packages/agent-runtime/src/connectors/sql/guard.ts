@@ -57,8 +57,19 @@ export async function guarded<T>({ signal, timeoutMs, isUsable, stop, undo, drop
   }
 }
 
-/** Opens something within the time that `signal` gives, and closes it again when it comes too late. */
-export async function openedInTime<T>(signal: AbortSignal, open: () => Promise<T>, close: () => void, failure: (error: unknown) => unknown): Promise<T> {
+/** What a database says until it has let an account in has some KB. */
+export const MOST_BEFORE_IN = 1024 * 1024
+/** One value of a row that is larger is not read: it would stand in the memory of the whole program several times. */
+export const MOST_IN_ONE = 64 * 1024 * 1024
+const LOOK_MS = 20
+/** Another program answers at this address. Its words have no end for a database that waits for the end of them, and would fill the memory of the whole program. */
+export const speaksOtherwise = (): SqlFailure => new SqlFailure('not_sent', 'not_reachable', 'What answers at this address does not speak as this database does. Look at the host and the port of the connection.')
+
+/**
+ * Opens something within the time that `signal` gives, and closes it again when it comes too late, or when more comes than a database says before it
+ * lets somebody in. `lineOf`: the line to it, for a driver that takes whatever comes.
+ */
+export async function openedInTime<T>(signal: AbortSignal, open: () => Promise<T>, close: () => void, failure: (error: unknown) => unknown, lineOf?: () => { bytesRead?: number } | null | undefined): Promise<T> {
   signal.throwIfAborted()
   const over = Promise.withResolvers<never>()
   over.promise.catch(() => {})
@@ -67,6 +78,11 @@ export async function openedInTime<T>(signal: AbortSignal, open: () => Promise<T
     over.reject(signal.reason as Error)
   }
   signal.addEventListener('abort', stop, { once: true })
+  const look = lineOf && setInterval(() => {
+    if ((lineOf()?.bytesRead ?? 0) <= MOST_BEFORE_IN) return
+    close()
+    over.reject(speaksOtherwise())
+  }, LOOK_MS)
   try {
     const opened = open()
     opened.catch(() => {})
@@ -76,6 +92,7 @@ export async function openedInTime<T>(signal: AbortSignal, open: () => Promise<T
     if (signal.aborted) throw signal.reason
     throw failure(error)
   } finally {
+    clearInterval(look)
     signal.removeEventListener('abort', stop)
   }
 }
@@ -105,6 +122,13 @@ export class Rows {
   /** So many were added, and one of them can be more than the limit. */
   get count(): number {
     return this.goneOn.rows + this.all.length
+  }
+
+  /** Throws when this row is too much. A driver that gets many rows at once asks with each of them, so that what nobody takes never fills the memory. `before`: the bytes of those that it holds already. */
+  bytesWith(row: ReadonlyArray<string | null>, before: number): number {
+    const bytes = before + sizeOf(row)
+    if (this.bytes + bytes > (this.into?.mostBytes ?? MAX_ANSWER_BYTES)) throw tooLarge(this.into?.mostBytes)
+    return bytes
   }
 
   /** False: there are more rows than the limit, and no other one is needed. */

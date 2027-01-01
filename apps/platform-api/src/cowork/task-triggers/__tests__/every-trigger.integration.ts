@@ -24,8 +24,11 @@ import { KINDS, type Project, triggersWorld, type TriggersWorld } from './trigge
 
 setDefaultTimeout(60_000)
 
-/** What only the workspace itself can know: its clock, and GitHub's events of the tasks from before the triggers. */
-const NOT_HERE: readonly string[] = ['schedule', 'once', 'github_event']
+/**
+ * What only the workspace itself can know: its clock, and GitHub's events of the tasks from before the triggers. A watched number needs databases and a map: the same is asked of it in
+ * `company-map/watched-numbers/__tests__/start.integration.ts`.
+ */
+const NOT_HERE: readonly string[] = ['schedule', 'once', 'github_event', 'number_watched']
 const ROUNDS = 29
 const MIA: NewsPerson = { id: '1', login: 'mia', name: 'Mia Member', isProgram: false }
 

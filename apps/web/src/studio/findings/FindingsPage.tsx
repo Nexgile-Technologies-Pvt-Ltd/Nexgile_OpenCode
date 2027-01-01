@@ -3,11 +3,12 @@
  * projects that the person sees or of one agent, with the look at it beside them. What is searched stands in the address (`address.ts`). The page of one of them has its
  * history and the change that was tried.
  */
-import { useCallback, useId, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingList, type StudioFindingState } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDateTime, formatDay, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -33,6 +34,7 @@ import { askedOf, askedPath, isAsked, LIST_ONLY, queryOf, type Asked } from './a
 import { OfAgent, useAgentLine } from './OfAgent'
 import { FindingStateMark } from './parts'
 import { agentName, isNamedKind, KINDS, localDay, shareWords, STATES } from './words'
+import { useKeptMost } from '../kept-place'
 
 const REFRESH_MS = 60_000
 /** Findings that show at first, and with each "more". */
@@ -118,7 +120,7 @@ export function FindingsView({ orgSlug, agentName: nameOfOne, beside, asked, onA
           <search className="flex min-w-0 flex-wrap items-end gap-3">
             <div className="flex w-full min-w-0 flex-col gap-1 sm:w-72">
               <label htmlFor={`${id}-search`} className={LABEL}>{t('studio.findings.search')}</label>
-              <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><input id={`${id}-search`} type="search" value={words} maxLength={200} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-findings-search="" /></span>
+              <span className="relative flex min-w-0"><Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" /><LookFor id={`${id}-search`} value={words} maxLength={200} onLook={setWords} className={`${FIELD} h-9 w-full ps-8`} data-findings-search="" /></span>
             </div>
             {choice('state', t('studio.findings.filter.state'), asked.state, [['', `${t('studio.findings.filter.open')}${count(['new', 'back', 'seen', 'working'])}`], ...STUDIO_FINDING_STATES.map((state) => [state, `${t(STATES[state])}${count([state])}`] as const), ['all', `${t('studio.findings.filter.all')}${count(STUDIO_FINDING_STATES)}`]], (state) => onAsked({ ...asked, state: state as Asked['state'] }))}
             {choice('severity', t('studio.findings.filter.severity'), asked.severity, [['', t('studio.findings.filter.any')], ...STUDIO_SEVERITIES.map((one) => [one, severityWord(t, one)] as const)], (severity) => onAsked({ ...asked, severity: severity as Asked['severity'] }))}
@@ -148,8 +150,7 @@ function OpenFindings({ client }: { client: StudioClient }) {
   const facts = useAgentLine(client, orgId, project, agent)
   const line = facts.value
   const key = askedPath(slug, asked)
-  const [most, setMost] = useState({ of: key, count: SHOWN })
-  const count = most.of === key ? most.count : SHOWN
+  const [count, setCount] = useKeptMost('findings', SHOWN, key, true)
   const { value, error, reading, again } = useKeptFresh(useCallback(async (signal: AbortSignal) => {
     const params = { orgId }
     const [, search = ''] = key.split('?')
@@ -173,7 +174,7 @@ function OpenFindings({ client }: { client: StudioClient }) {
       agentName={agent && written(line?.title ?? value?.list.findings.find((one) => one.agent === agent)?.agentTitle ?? agent)}
       beside={project !== null && agent !== null && <OfAgent key={`${project} ${agent}`} client={client} orgId={orgId} orgSlug={slug} project={project} agent={agent} facts={facts} mayEdit={memberAllows(org, 'studio.package.edit') && line?.isThere !== false} />}
       orgSlug={slug} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} list={value?.list ?? null} isOther={value !== null && value.key !== key}
-      error={error} reading={reading} onRetry={again} onMore={() => setMost({ of: key, count: count + SHOWN })}
+      error={error} reading={reading} onRetry={again} onMore={() => setCount(count + SHOWN)}
     />
   )
 }

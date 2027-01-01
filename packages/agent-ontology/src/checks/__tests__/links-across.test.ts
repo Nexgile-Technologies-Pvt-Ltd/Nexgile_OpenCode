@@ -37,7 +37,7 @@ function sources(rows: Rows = {}): Record<string, MadeTable[]> {
       made('dbo.KNA1', { KUNNR: 'text', NAME1: 'text', LAND1: 'text', KLIMK: 'decimal', VWERK: 'integer', VKBUR: 'text?' }, of('erp.KNA1', () => [...CUSTOMERS.slice(20), 90_001, 90_002, 90_003].map(kna1))),
       made('dbo.INVOICES', { INVNO: 'integer', CUSTNO: 'integer', XBLNR: 'text', POSREF: 'text', LAND1: 'text', NETWR: 'decimal', STATE: 'text', FKDAT: 'date' },
         of('erp.INVOICES', () => Array.from({ length: 400 }, (_, at) => ({ INVNO: String(at + 1), CUSTNO: String(CUSTOMERS[20 + (at % 180)]), XBLNR: `so-00${ORDERS[at % 120]}/26`, POSREF: at % 3 === 0 ? 'all' : '10.0', LAND1: 'DE', NETWR: '5.00', STATE: 'open', FKDAT: '2026-12-01' })))),
-      made('dbo.VBAP', { VBELN: 'text', POSNR: 'text', LAND1: 'text', WERKS: 'text' }, of('erp.VBAP', () => ORDERS.map((n) => ({ VBELN: pad(n, 10), POSNR: '000010', LAND1: 'DE', WERKS: '1000' })))),
+      made('dbo.VBAP', { VBELN: 'text', POSNR: 'text', LAND1: 'text', WERKS: 'text', ZOLLB: 'decimal' }, of('erp.VBAP', () => ORDERS.map((n) => ({ VBELN: pad(n, 10), POSNR: '000010', LAND1: 'DE', WERKS: '1000', ZOLLB: '1.00' })))),
       made('dbo.T001W', { WERKS: 'text', NAME1: 'text', LAND1: 'text' }, of('erp.T001W', () => [{ WERKS: '1000', NAME1: 'Hamburg', LAND1: 'DE' }, { WERKS: '2000', NAME1: 'Linz', LAND1: 'AT' }])),
     ],
     support: [made('support.clients', { ref: 'text', name: 'text', country: 'text', happy: 'integer' }, of('support.clients', () => CUSTOMERS.slice(0, 60).map((n, at) => ({ ref: at % 2 === 0 ? `c${n}` : `C ${n}`, name: `Name ${n}`, country: 'DE', happy: '4' }))))],

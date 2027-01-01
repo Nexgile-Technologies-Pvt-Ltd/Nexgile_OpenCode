@@ -1,4 +1,4 @@
-/** In which variants of its decision table a test went wrong (STP-2, docs/agents/decision-tables.md#variants): one table with each of them and the first reason. */
+/** In which variants of its decision table a test went wrong (STP-2, docs/agents/decision-tables.md#variants-for-a-region-a-customer-or-a-plan): one table with each of them and the first reason. */
 import { useTranslation } from 'react-i18next'
 import type { StudioTestReport } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'

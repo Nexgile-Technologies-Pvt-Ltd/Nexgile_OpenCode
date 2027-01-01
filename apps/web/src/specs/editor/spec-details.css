@@ -77,7 +77,7 @@
   padding: .4rem .15rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 [data-grouped-editor] [data-side-panel-tab]:hover {
@@ -123,7 +123,7 @@
 }
 
 [data-grouped-editor] .spec-editor :is([data-spec-editor-content], [data-variant-text]):focus-visible {
-  box-shadow: 0 0 0 2px var(--accent-solid);
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 [data-grouped-editor] .spec-editor :is([data-spec-editor-content], [data-variant-text]) :is(h1, h2, h3) {
@@ -138,7 +138,7 @@
 [data-spec-editor-content="system_design"] .spec-front-matter .spec-text-block-label {
   margin-block-end: .375rem;
   font-size: .8125rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   color: var(--text-secondary);
 }
 

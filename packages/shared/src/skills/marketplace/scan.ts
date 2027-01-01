@@ -10,7 +10,7 @@
  */
 
 import { createHash } from 'crypto';
-import { lstatSync, readdirSync } from 'fs';
+import { lstatSync, readdirSync } from '../../utils/guarded-fs.ts';
 import { join } from 'path';
 import { scanPackage } from '../../security-scan/scanner.ts';
 import type { ScanSeverity } from '../../security-scan/types.ts';

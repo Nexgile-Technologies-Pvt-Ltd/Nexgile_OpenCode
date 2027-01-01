@@ -18,9 +18,9 @@
  * its session starts (a dispatch gate on the runner; see spec-task-hooks.ts)
  * and after it finishes.
  */
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, join } from 'path'
-import { atomicWriteFileSync, createLogger } from '@nexgile/shared/utils'
+import { createLogger } from '@nexgile/shared/utils'
 import { runDir, saveTaskSpec, type RunLogEntry } from '@nexgile/shared/tasks'
 import {
   buildSpecRunPlan,
@@ -40,6 +40,7 @@ import {
   type SpecTaskHookContext,
   type SpecTaskHookDeps,
 } from './spec-task-hooks'
+import { readProjectText, replaceProjectFile } from '@nexgile/shared/agent/project-files'
 
 const log = createLogger('spec-task-runner')
 
@@ -159,7 +160,7 @@ export class SpecTaskRunController {
     if (running) throw new Error(`Spec "${req.specName}" already has tasks running; stop them before starting another run.`)
 
     // A previous run that crashed may have left queued / in-progress markers behind.
-    const original = readFileSync(tasksMdPath, 'utf-8')
+    const original = readProjectText(tasksMdPath)
     const markdown = clearTransientStatuses(original)
     const parsed = parseTasksMd(markdown)
     const plan = buildSpecRunPlan({
@@ -193,7 +194,7 @@ export class SpecTaskRunController {
     } catch (err) {
       this.bindings.delete(key)
       this.active.delete(slug)
-      this.writeTasks(binding, clearTransientStatuses(readFileSync(tasksMdPath, 'utf-8')))
+      this.writeTasks(binding, clearTransientStatuses(readProjectText(tasksMdPath)))
       throw err
     }
     // The run directory exists once the run has started (run-started is logged synchronously).
@@ -257,7 +258,7 @@ export class SpecTaskRunController {
   private hookContext(binding: SpecRunBinding, taskId: string, extra: Partial<SpecTaskHookContext> = {}): SpecTaskHookContext {
     let taskTitle: string | undefined
     try {
-      taskTitle = parseTasksMd(readFileSync(binding.tasksMdPath, 'utf-8')).byId.get(taskId)?.title
+      taskTitle = parseTasksMd(readProjectText(binding.tasksMdPath)).byId.get(taskId)?.title
     } catch {
       // the title is optional
     }
@@ -338,7 +339,7 @@ export class SpecTaskRunController {
     if (!update && !ended) return
     try {
       if (!existsSync(binding.tasksMdPath)) return
-      let md = readFileSync(binding.tasksMdPath, 'utf-8')
+      let md = readProjectText(binding.tasksMdPath)
       if (update) md = setTaskStatuses(md, update)
       if (ended) {
         // Nothing of this run is still queued or running.
@@ -361,9 +362,9 @@ export class SpecTaskRunController {
   }
 
   private writeTasks(binding: SpecRunBinding, md: string): void {
-    const current = existsSync(binding.tasksMdPath) ? readFileSync(binding.tasksMdPath, 'utf-8') : null
+    const current = existsSync(binding.tasksMdPath) ? readProjectText(binding.tasksMdPath) : null
     if (current === md) return
-    atomicWriteFileSync(binding.tasksMdPath, md)
+    replaceProjectFile(binding.tasksMdPath, md)
     this.deps.onTasksChanged?.(binding.specName, binding.tasksMdPath)
   }
 }

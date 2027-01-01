@@ -32,6 +32,7 @@ import { PartPlace } from '../contents/PartPlace'
 import { SCOPE_KEYS } from '../design-docs/links-model'
 import { CopyLinkEntry } from '../editor/CopyLinkEntry'
 import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
+import { AlertsToCome } from '../editor/DocumentAlerts'
 import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { DocumentName, isSameName } from '../editor/DocumentName'
 import { DocumentPageBar, type DocumentBar } from '../editor/DocumentPageBar'
@@ -126,7 +127,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onM
         <InFrame part="phases"><PlaceLine list={{ name: t(LIST_KEYS[tab]), href: LIST_PATH[tab](org.slug, project.key) }} kind={kindWords} /></InFrame>
         {/* a document brings the bar itself, with the people who are in it */}
         {!ready && <InFrame part="bar"><DocumentPageBar bar={bar} /></InFrame>}
-        {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
+        {doc.status === 'loading' && <><SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} /><AlertsToCome /></>}
         {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void onReload(false)} comesBack={() => onReload(true)} />}
         {empty && (
           <>

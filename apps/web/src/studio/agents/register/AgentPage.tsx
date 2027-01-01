@@ -237,7 +237,7 @@ export function OpenAgent({ client, projectId, agent }: { client: StudioClient; 
           <ShellLink href={pathOfAgent(org.slug, item.agent, mayEdit && !item.onlyLooks)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-background px-4 py-1.5 text-label font-semibold hover:bg-fill-hover" data-open-agent="">{t(!item.agent.inNewest ? 'studio.registry.page.toVersions' : mayEdit && !item.onlyLooks && !item.agent.isBroken ? 'studio.registry.page.toForm' : 'studio.registry.page.toFile')}</ShellLink>
         </div>}
       </Header>
-      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {error !== null && <Problem isPage={!page} error={error} reading={reading} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.registry.page.loading')} />}
       {page && item && (
         <>

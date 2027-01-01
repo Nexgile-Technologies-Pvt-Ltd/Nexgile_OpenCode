@@ -2,6 +2,7 @@
  * A test set that was saved as a file is taken in again (EVA-6): choose it, look at what it would change, keep it. Nothing is stored before the last step. The page packs the file itself, so that a set of
  * 10,000 cases goes over a slow line. Into a set, or as a new one.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { packed } from '@nexgile/agent-spec/make-tests'
@@ -101,7 +102,7 @@ export function SavedPage({ client, params, heading, tests, set, first, onShown,
       // a small file that was chosen after a large one is read before it
       if (mine !== turn.current) return
       setFile(next)
-      if (title === '') setTitle(chosen.name.replace(/\.[^.]*$/, '').slice(0, STUDIO_TESTS_LIMITS.title))
+      if (title === '') setTitle(startOf(chosen.name.replace(/\.[^.]*$/, ''), STUDIO_TESTS_LIMITS.title))
       await look(next)
     } catch {
       if (mine !== turn.current) return

@@ -1,0 +1,58 @@
+/**
+ * Which buttons count when the notices look for a place in a chat (`buttonsNear`, toast-place.ts), in Chromium, which knows what is seen and what scrolls.
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Browser, Page } from '@playwright/test'
+
+const HELPER = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../toast-place.ts'), 'utf8')).replace(/^export /gm, '')
+
+async function launch(): Promise<Browser | string> {
+  if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
+  try {
+    const { chromium } = await import('@playwright/test')
+    return await chromium.launch()
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const browser = await launch()
+if (typeof browser === 'string') console.warn(`toast-place.browser.test.ts skipped: ${browser}`)
+const page = (typeof browser === 'string' ? null : await browser.newPage({ viewport: { width: 1000, height: 600 } })) as Page
+afterAll(async () => {
+  if (typeof browser !== 'string') await browser.close()
+})
+
+/** A chat that ends 100 px above the lower edge, where its message box stands, and is scrolled down but for so many pixels. */
+async function counted(atTheEnd: string, left = 0): Promise<string[]> {
+  await page.setContent(`<!doctype html><style>* { margin: 0; box-sizing: border-box } button { height: 30px } .row { height: 40px } main { height: 500px; overflow-y: auto }</style>
+    <main><div style="height:900px">An answer</div>${atTheEnd}</main><div data-message-box style="height:100px"><button>Send</button></div><script>${HELPER}; window.near = buttonsNear</script>`)
+  return page.evaluate((rest) => {
+    const main = document.querySelector('main')!
+    main.scrollTop = main.scrollHeight - main.clientHeight - rest
+    const near = (window as unknown as { near(corner: object, right: number): DOMRect[] }).near({ left: 10, width: 356, bottom: 108 }, 1000)
+    return near.map(({ left: x, top }) => document.elementFromPoint(x + 5, top + 5)!.textContent!)
+  }, left)
+}
+
+describe.skipIf(typeof browser === 'string')('the buttons that notices keep free', () => {
+  test('are those of the last card, at both ends of the box, and not that of the box itself', async () => {
+    expect(await counted('<div class="row"><button>Start</button><button>Edit</button><button style="float:right">More</button></div>')).toEqual(['Start', 'Edit', 'More'])
+  })
+
+  test('are not those that the person can scroll out from under them, nor any of an answer far above', async () => {
+    const card = '<div class="row"><button>Start</button></div>'
+    expect(await counted(card, 20)).toEqual(['Start'])
+    expect(await counted(`${card}<div style="height:400px">And so on</div>`, 380)).toEqual([])
+    expect(await counted(`<div class="row"><button>Old</button></div><div style="height:420px">And so on</div>${card}`)).toEqual(['Start'])
+  })
+
+  test('are not those that nobody sees, or that have only a picture, such as Copy', async () => {
+    expect(await counted(`<div class="row"><button aria-label="Copy"><svg width="16" height="16"></svg></button><button style="opacity:0">Later</button><button hidden>Off</button><span role="button">Merge</span></div>`))
+      .toEqual(['Merge'])
+  })
+})

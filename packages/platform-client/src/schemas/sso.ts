@@ -195,8 +195,20 @@ export const SsoProvider = z.strictObject({
   kind: z.enum(SSO_PROVIDER_KINDS),
   displayName: z.string().max(80),
   state: z.enum(SSO_PROVIDER_STATES),
-  /** The client secret is never returned: `hasClientSecret` says whether one is stored. */
-  oidc: z.strictObject({ issuer: z.string().max(2048), clientId: z.string().max(512), hasClientSecret: z.boolean(), redirectUri: z.string().max(2048) }).nullable(),
+  /**
+   * The client secret is never returned: `hasClientSecret` says whether one is stored. `nextClientSecret`: an owner has given another one to the provider
+   * that is on, and no sign-in has worked with it yet; `refusedAt`: the identity provider did not know it, and people sign in with the one before.
+   */
+  oidc: z
+    .strictObject({
+      issuer: z.string().max(2048),
+      clientId: z.string().max(512),
+      hasClientSecret: z.boolean(),
+      clientSecretEndsOn: z.iso.date().nullable(),
+      nextClientSecret: z.strictObject({ since: z.iso.datetime(), endsOn: z.iso.date().nullable(), refusedAt: z.iso.datetime().nullable() }).nullable(),
+      redirectUri: z.string().max(2048),
+    })
+    .nullable(),
   /**
    * The identity provider (entity id, single sign-on URL of the HTTP-Redirect binding, signing certificates) and this
    * service as the identity provider must be told: its entity id (which is also its metadata URL) and its assertion
@@ -254,6 +266,8 @@ const CreateOidcProviderBody = z.strictObject({
   oidcIssuer: z.url().max(2048),
   oidcClientId: z.string().trim().min(1).max(512),
   oidcClientSecret: z.string().min(1).max(512),
+  /** The last day of the secret, as the identity provider says it where it is made. The owners hear of it 30, 7 and 1 days before. */
+  oidcClientSecretEndsOn: z.iso.date().nullable().optional(),
   attributeMap: ProviderSettings.attributeMap.optional(),
   jitEnabled: ProviderSettings.jitEnabled.optional(),
   defaultRole: ProviderSettings.defaultRole.optional(),
@@ -298,7 +312,10 @@ export const UpdateSsoProviderBody = z
     displayName: ProviderSettings.displayName.optional(),
     oidcIssuer: z.url().max(2048).optional(),
     oidcClientId: z.string().trim().min(1).max(512).optional(),
-    oidcClientSecret: z.string().min(1).max(512).optional(),
+    /** For the provider that is on, with the same issuer and client id: it is tried first from the next sign-in on, and takes the place of the one before as soon as it works. Null: the one that waits for that is taken away. */
+    oidcClientSecret: z.string().min(1).max(512).nullable().optional(),
+    /** The last day of the secret that comes with it, or of the newest one that is there. Null: nobody knows it. */
+    oidcClientSecretEndsOn: z.iso.date().nullable().optional(),
     samlMetadataXml: SamlConnection.samlMetadataXml.optional(),
     samlIdpEntityId: SamlConnection.samlIdpEntityId.optional(),
     samlSsoUrl: SamlConnection.samlSsoUrl.optional(),

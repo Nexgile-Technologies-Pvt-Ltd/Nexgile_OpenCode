@@ -1,6 +1,7 @@
 /** Asks a person line by line, for the commands and for the plain reading. A key that is typed is never shown. */
 import { clearLine, createInterface, cursorTo, type Interface } from 'node:readline'
 import { Writable } from 'node:stream'
+import { harmless } from '../screen/text'
 
 export class Prompter {
   private readonly rl: Interface
@@ -74,7 +75,7 @@ export class Prompter {
 
   /** The number of the row that was chosen, or null. */
   async choose(title: string, options: string[]): Promise<number | null> {
-    this.write([title, ...options.map((option, i) => `  ${i + 1}. ${option}`)].join('\n'))
+    this.write(harmless([title, ...options.map((option, i) => `  ${i + 1}. ${option}`)].join('\n')))
     for (;;) {
       const line = (await this.line(`Number (1 to ${options.length}): `))?.trim()
       if (line === undefined || line === '') return null

@@ -7,10 +7,12 @@
  *
  * The workspace and the organisation come from the runner's credential, never from the request. A no has `details.reason`
  * (`SIGN_REFUSALS`): 404 for a repository of another workspace, 400 for a text that is no commit, 409 for another committer and for a key that is gone. What a
- * workspace asked that it may not is in the audit log, about once in ten minutes for each workspace and reason.
+ * workspace asked that it may not is in the audit log, about once in ten minutes for each workspace and reason, with the person whom it named while they work
+ * there: a runner that was taken over puts nobody else's name there.
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { SIGNED_COMMIT_MAX, type SignRefusal } from '@nexgile/platform-client/internal'
+import { worksHere } from '../../../cowork/access.ts'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -68,8 +70,8 @@ export function commitSigningRunnerHandlers(deps: AppDeps): {
         if (reason !== 'no_key' && (await deps.rateLimitStore.hit(`git.signing.refused:${workspaceId}:${reason}`, 1, TOLD_SECONDS)).allowed) {
           await db.withOrg(
             orgId,
-            (tx) => deps.auditSink.record({
-              action: 'git.commit_signature_refused', orgId: tx.orgId, actor: userId ? { type: 'user', id: userId } : { type: 'system', id: null }, target: { type: 'workspace', id: workspaceId }, outcome: 'denied',
+            async (tx) => deps.auditSink.record({
+              action: 'git.commit_signature_refused', orgId: tx.orgId, actor: userId && (await worksHere(tx, workspaceId, userId, new Date(deps.now()))) ? { type: 'user', id: userId } : { type: 'system', id: null }, target: { type: 'workspace', id: workspaceId }, outcome: 'denied',
               details: { reason }, requestId: ctx.requestId,
             }, tx),
             { name: 'git.signing.refused' },

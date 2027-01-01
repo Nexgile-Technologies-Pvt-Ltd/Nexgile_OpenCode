@@ -1,11 +1,12 @@
 /**
  * Why a call over the network has no answer, in words for whoever runs it: for the systems of an area as for each other service that the Runtime asks.
  */
+import { HostNotNamed, ProxyProblem, whyNotNamed } from './problem.ts'
 
 export interface Broken {
   /** `not_sent`: the call never left. `not_known`: it may have arrived. */
   kind: 'not_sent' | 'not_known'
-  code: 'not_reachable' | 'not_trusted' | 'proxy_refused' | 'connection_lost'
+  code: 'not_reachable' | 'not_trusted' | 'proxy_refused' | 'host_refused' | 'connection_lost'
   message: string
   /** The same call can work in a moment. */
   mayPass: boolean
@@ -18,6 +19,10 @@ const NOT_TRUSTED = /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)|HOSTNAME_MISMATCH/
 
 /** What a `fetch` that rejected says about the call. Whatever is not proven to have stayed here may have arrived. */
 export function whyBroken(error: unknown, system: string): Broken {
+  const notNamed = causesOf(error).find((one) => one instanceof HostNotNamed)
+  if (notNamed) return hostRefused(system, notNamed.host)
+  const byProxy = causesOf(error).find((one) => one instanceof ProxyProblem)
+  if (byProxy) return noTunnel(byProxy, system)
   const code = codeOf(error)
   if (NOT_REACHED.test(code)) return { kind: 'not_sent', code: 'not_reachable', message: `${system} cannot be reached (${code}).`, mayPass: true }
   if (NOT_TRUSTED.test(code)) return { kind: 'not_sent', code: 'not_trusted', message: `The certificate of ${system} is not trusted (${code}). For a company's own certificate authority, add its certificate to the settings of the network.`, mayPass: false }
@@ -26,8 +31,22 @@ export function whyBroken(error: unknown, system: string): Broken {
   return { kind: 'not_known', code: 'connection_lost', message: `The connection to ${system} broke before the answer was there.`, mayPass: true }
 }
 
+/** The same, for whoever has words of its own for a service that does not answer. Null: nobody answers, or the line broke, and no setting of the network decides that. */
+export function whyHeldBack(error: unknown, system: string): string | null {
+  const { code, message } = whyBroken(error, system)
+  return code === 'not_reachable' && codeOf(error) !== 'ERR_PROXY_TUNNEL' || code === 'connection_lost' ? null : asSentence(message)
+}
+
+export const asSentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+
+/** This program does not call the host, whoever asks: only its settings change that, and it reads them when it starts. */
+export const hostRefused = (system: string, host: string): Broken => ({ kind: 'not_sent', code: 'host_refused', message: whyNotNamed(system, host), mayPass: false })
+
 function noTunnel(error: unknown, system: string): Broken {
-  const status = /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
+  if (error instanceof ProxyProblem && error.said === 'away') {
+    return { kind: 'not_sent', code: 'not_reachable', message: `The proxy on the way to ${system} cannot be reached, so nothing was sent. Its address stands in "network.proxy" of the settings, or in HTTPS_PROXY.`, mayPass: true }
+  }
+  const status = error instanceof ProxyProblem ? String(error.said) : /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
   if (status === '407') return whyProxyRefused((error as { headers?: unknown }).headers, system)
   return noWay(status, system)
 }
@@ -47,9 +66,13 @@ export function whyProxyRefused(headers: unknown, system: string): Broken {
 }
 
 function codeOf(error: unknown): string {
-  for (let at = error; typeof at === 'object' && at !== null; at = (at as { cause?: unknown }).cause) {
-    const { code } = at as { code?: unknown }
-    if (typeof code === 'string' && /^\w{1,60}$/.test(code)) return code
-  }
+  for (const { code } of causesOf(error) as { code?: unknown }[]) if (typeof code === 'string' && /^\w{1,60}$/.test(code)) return code
   return ''
+}
+
+/** The error and what it was made of. */
+function causesOf(error: unknown): object[] {
+  const causes: object[] = []
+  for (let at = error; typeof at === 'object' && at !== null && causes.length < 20; at = (at as { cause?: unknown }).cause) causes.push(at)
+  return causes
 }

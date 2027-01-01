@@ -10,14 +10,17 @@
  * Every entry of the browser's history has a name in `history.state`; what is kept is in the tab only (`sessionStorage`), and gone when the
  * person signs out. It holds numbers, ids and addresses, and no text of anybody.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { LISTS } from '../steady-place'
 import { keepPlaces } from './router'
 
 /** How far down a list was. What is not in the window has only about its height (`content-visibility`), so the numbers of pixels alone would not do. */
 interface Spot {
   top: number
+  /** How far to the side, such as the columns of a board. */
+  left?: number
   /** What stood at the upper edge: the way to it, each time the number of the child, and how far from the edge it began. Empty: nothing did. */
   path: readonly number[]
   off: number
@@ -28,8 +31,9 @@ interface Kept {
   spots: Record<string, Spot>
   /** The `<details>` that were open. */
   unfolded: readonly string[]
-  /** The address of the link that had the focus, and its number among those that lead there: the menu may have one too. */
+  /** The address of the link that had the focus, the list that it stood in, and its number among those of this list that lead there: the menu may have one too. */
   link: string | null
+  linkIn?: string
   linkAt?: number
   values: Record<string, unknown>
 }
@@ -49,7 +53,9 @@ function entries(): Map<string, Kept> {
   return known
 }
 /** A tab that is open since another version of the page may have kept it in another form. */
-const isKept = (kept: Partial<Kept> | null): boolean => typeof kept?.spots === 'object' && Object.values(kept.spots).every((spot) => Array.isArray(spot.path)) && Array.isArray(kept.unfolded) && typeof kept.values === 'object'
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isSpot = (spot: unknown): boolean => isGroup(spot) && Array.isArray(spot.path) && typeof spot.top === 'number' && typeof spot.off === 'number'
+const isKept = (kept: unknown): boolean => isGroup(kept) && isGroup(kept.spots) && Object.values(kept.spots).every(isSpot) && Array.isArray(kept.unfolded) && isGroup(kept.values)
 function store(): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify([...entries()].slice(-MOST)))
@@ -79,22 +85,34 @@ function likeOf(one: Element): string {
   for (let at = 0; at < words.length && at < 400; at++) sum = (sum * 31 + words.charCodeAt(at)) | 0
   return `${one.tagName} ${sum}`
 }
+/** The part of a list that `one` belongs to and that stays at the edge while the rest scrolls, such as the choice of a page on a phone, or the head of a table. */
+function staying(list: HTMLElement, one: Element): Element | null {
+  for (let up: Element | null = one; up && up !== list; up = up.parentElement) if (/^(?:sticky|fixed)$/.test(getComputedStyle(up).position)) return up
+  return null
+}
 function spotOf(list: HTMLElement): Spot {
   const { top: edge, left, width } = list.getBoundingClientRect()
   const top = Math.round(list.scrollTop)
-  const at = top === 0 ? null : document.elementFromPoint(left + width / 2, edge + 1)
-  if (!at || at === list || !list.contains(at)) return { top, path: [], off: 0, like: '' }
+  const aside = list.scrollLeft === 0 ? {} : { left: Math.round(list.scrollLeft) }
+  // What stays says nothing about how far down the list was: the line that comes out below it does
+  let from = edge
+  const hit = () => document.elementFromPoint(left + width / 2, from + 1)
+  let at = top === 0 ? null : hit()
+  for (let stays = at && staying(list, at); stays; stays = at && staying(list, at)) {
+    const { bottom } = stays.getBoundingClientRect()
+    at = bottom > from ? (from = bottom, hit()) : null
+  }
+  if (!at || at === list || !list.contains(at)) return { top, ...aside, path: [], off: 0, like: '' }
   // Between two rows the point hits what is around them: down to the smallest thing that the edge goes through, or that begins just below it
   let one = at
-  const offOf = () => one.getBoundingClientRect().top - edge
-  while (offOf() < 0) {
-    const inside = [...one.children].find((child) => child.getBoundingClientRect().bottom > edge + 1)
+  while (one.getBoundingClientRect().top < from) {
+    const inside = [...one.children].find((child) => child.getBoundingClientRect().bottom > from + 1)
     if (!inside) break
     one = inside
   }
   const path: number[] = []
   for (let up = one; up !== list; up = up.parentElement!) path.unshift([...up.parentElement!.children].indexOf(up))
-  return { top, path, off: offOf(), like: likeOf(one) }
+  return { top, ...aside, path, off: one.getBoundingClientRect().top - edge, like: likeOf(one) }
 }
 /** How far a list still is from where it was. */
 function missing(list: HTMLElement, { top, path, off, like }: Spot): number {
@@ -115,8 +133,9 @@ function folds(list: HTMLElement): Map<string, HTMLDetailsElement> {
   return found
 }
 /** What the page still has to bring again. Null: all of it is there, or the person has gone on. */
-let waiting: { spots: Map<string, Spot>; unfolded: Set<string>; link: string | null; linkAt: number; end(): void } | null = null
-const linksTo = (href: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`:is(${LISTS}) a[href="${CSS.escape(href)}"]`)]
+let waiting: { spots: Map<string, Spot>; unfolded: Set<string>; link: string | null; linkIn?: string; linkAt: number; end(): void } | null = null
+const listOf = (link: Element): string => nameOf(link.closest<HTMLElement>(LISTS)!)
+const linksTo = (href: string, list?: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`:is(${LISTS}) a[href="${CSS.escape(href)}"]`)].filter((link) => list === undefined || listOf(link) === list)
 
 /** A menu that is made of a `<details>` lies over the page. Nobody who comes back wants to see it open again. */
 const isMenu = (one: HTMLDetailsElement): boolean => [...one.children].some((part) => getComputedStyle(part).position === 'absolute')
@@ -130,7 +149,7 @@ function leave(): void {
     // Whoever goes on before a list was there again still wants it where it was
     spots: { ...Object.fromEntries(all.map((list) => [nameOf(list), spotOf(list)])), ...Object.fromEntries(waiting?.spots ?? []) },
     unfolded: [...new Set([...all.flatMap((list) => [...folds(list)].flatMap(([name, one]) => (one.open && !isMenu(one) ? [name] : []))), ...(waiting?.unfolded ?? [])])],
-    ...(link && href ? { link: href, linkAt: linksTo(href).indexOf(link) } : { link: waiting?.link ?? null, linkAt: waiting?.linkAt }),
+    ...(link && href ? { link: href, linkIn: listOf(link), linkAt: linksTo(href, listOf(link)).indexOf(link) } : { link: waiting?.link ?? null, linkIn: waiting?.linkIn, linkAt: waiting?.linkAt }),
     values: Object.fromEntries([...values].map(([name, now]) => [name, now()])),
   }
   // The last one is at the end
@@ -165,8 +184,8 @@ const DRAWN = 10
 /** What has not come by then is no part of coming back any more: a page that goes on by itself, such as an agent's answer, moves as it wants. */
 const COMES_WITHIN_MS = 30_000
 
-function bringAgain({ spots, unfolded, link, linkAt = 0 }: Kept): void {
-  const wanted = waiting = { spots: new Map(Object.entries(spots)), unfolded: new Set(unfolded), link, linkAt, end }
+function bringAgain({ spots, unfolded, link, linkIn, linkAt = 0 }: Kept): void {
+  const wanted = waiting = { spots: new Map(Object.entries(spots)), unfolded: new Set(unfolded), link, linkIn, linkAt, end }
   /** Again after each change of the page: the lists come one after the other, and one that is read again is empty for a moment. */
   const put = () => {
     for (const list of lists()) {
@@ -176,6 +195,7 @@ function bringAgain({ spots, unfolded, link, linkAt = 0 }: Kept): void {
       const spot = wanted.spots.get(nameOf(list))
       const by = spot ? missing(list, spot) : 0
       if (Math.abs(by) > 1) list.scrollTop += by
+      if (spot?.left && Math.abs(list.scrollLeft - spot.left) > 1) list.scrollLeft = spot.left
     }
     putFocus()
   }
@@ -192,7 +212,7 @@ function bringAgain({ spots, unfolded, link, linkAt = 0 }: Kept): void {
    */
   const putFocus = () => {
     if (link === null || !(isFocusLost() || document.activeElement?.matches('h1, h2, main'))) return
-    const there = linksTo(link)[linkAt]
+    const there = linksTo(link, linkIn)[linkAt]
     there?.focus({ preventScroll: true })
     if (there) wasThere = true
     else if (wasThere && isFocusLost()) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
@@ -266,6 +286,12 @@ export function keptCount(name: string): number {
   return typeof count === 'number' ? Math.min(count, KEPT_AT_MOST) : 0
 }
 
+/** Pairs of a name and a value, as a `Map` takes them. */
+export function keptPairs<Value>(name: string): [string, Value][] {
+  const kept = keptPlace(name)
+  return Array.isArray(kept) ? kept.filter((one): one is [string, Value] => Array.isArray(one) && one.length === 2 && typeof one[0] === 'string') : []
+}
+
 /** Keeps `value` with the place. Undefined: nothing. While a list is still read again, give what `keptPlace` said. */
 export function useKeepPlace(name: string, value: unknown): void {
   const now = useRef(value)
@@ -281,9 +307,80 @@ export function useKeepPlace(name: string, value: unknown): void {
   }, [name])
 }
 
-/** Something that was opened, such as a row of a list. */
-export function useKeptOpen(name: string): [isOpen: boolean, setOpen: (isOpen: boolean) => void] {
-  const [isOpen, setOpen] = useState(() => keptPlace(name) === true)
-  useKeepPlace(name, isOpen || undefined)
+/**
+ * How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first`
+ * again. `isRead`: the lines are read from the service, as many as that. Without it all of them are at hand, and are there once somebody searches the page (Ctrl+F).
+ */
+export function useKeptMost(name: string, first: number, of = '', isRead = false): [most: number, setMost: (next: number) => void] {
+  const [now, setNow] = useState(() => ({ of, most: Math.max(first, keptCount(name)) }))
+  const most = now.of === of ? now.most : first
+  useKeepPlace(name, most > first ? most : undefined)
+  return [useLinesShown(most, !isRead), useCallback((next: number) => setNow({ of, most: next }), [of])]
+}
+
+/** For a list that reads itself again as long as it is: so many lines are wanted, as many as there were for whoever comes back. `count`: null before the first answer. */
+export function useKeptLength(name: string, count: number | null): number {
+  const [first] = useState(() => keptCount(name))
+  useKeepPlace(name, count ?? (first || undefined))
+  return count ?? first
+}
+
+/** What the person opened (true) and closed in a list, by the ids of its lines. */
+export function useKeptTurned(name: string): [turned: ReadonlyMap<string, boolean>, setTurned: Dispatch<SetStateAction<ReadonlyMap<string, boolean>>>] {
+  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(() => new Map(keptPairs<boolean>(name)))
+  useKeepPlace(name, turned.size > 0 ? [...turned] : undefined)
+  return [turned, setTurned]
+}
+
+/** The lines of a list that are open, or those that are folded, by their ids. */
+export function useKeptLines(name: string): [lines: ReadonlySet<string>, setLines: Dispatch<SetStateAction<ReadonlySet<string>>>] {
+  const [lines, setLines] = useState<ReadonlySet<string>>(() => {
+    const kept = keptPlace(name)
+    return new Set(Array.isArray(kept) ? kept.filter((one): one is string => typeof one === 'string') : [])
+  })
+  useKeepPlace(name, lines.size > 0 ? [...lines] : undefined)
+  return [lines, setLines]
+}
+
+/** The one line of a list that is open, by its id. */
+export function useKeptLine(name: string): [line: string | null, setLine: (line: string | null) => void] {
+  const [line, setLine] = useState<string | null>(() => {
+    const kept = keptPlace(name)
+    return typeof kept === 'string' ? kept : null
+  })
+  useKeepPlace(name, line ?? undefined)
+  return [line, setLine]
+}
+
+/**
+ * For a list that asks for its next part itself: whoever comes back gets as many lines as there were, one part after the other. `count`: the lines that stand
+ * there, null before the first answer. `more`: asks for the next part; null while there is none, or while one is on its way.
+ */
+export function useMoreAgain(name: string, count: number | null, more: (() => void) | null): void {
+  const wanted = useRef(keptCount(name))
+  const isShort = count === null || (count < wanted.current && count > 0)
+  useKeepPlace(name, isShort && wanted.current > 0 ? wanted.current : count)
+  const ask = useRef(more)
+  useLayoutEffect(() => { ask.current = more })
+  const isFree = more !== null
+  /** A part that did not come is asked for once more, and not again and again. */
+  const asked = useRef({ at: 0, times: 0 })
+  useEffect(() => {
+    if (count === null) return
+    if (!isShort) wanted.current = 0
+    if (!isShort || !isFree) return
+    asked.current = { at: count, times: asked.current.at === count ? asked.current.times + 1 : 1 }
+    if (asked.current.times > 2) wanted.current = 0
+    else ask.current?.()
+  }, [count, isShort, isFree])
+}
+
+/** Something that was opened, such as a row of a list. `isFirst`: whether it is open for somebody who comes by a link. */
+export function useKeptOpen(name: string, isFirst = false): [isOpen: boolean, setOpen: (isOpen: boolean) => void] {
+  const [isOpen, setOpen] = useState(() => {
+    const kept = keptPlace(name)
+    return typeof kept === 'boolean' ? kept : isFirst
+  })
+  useKeepPlace(name, isOpen === isFirst ? undefined : isOpen)
   return [isOpen, useCallback((next: boolean) => setOpen(next), [])]
 }

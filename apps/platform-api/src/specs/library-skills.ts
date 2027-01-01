@@ -37,6 +37,9 @@ import { publishVersion, versionSkillText, type LibraryActor, type LibraryEnv } 
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { placeHunk } from './agent-jobs/block-diff.ts'
 import { insertCopy } from './builtin-skills.ts'
+import { onlyChangedBySince } from './collab/authors.ts'
+import { runMaterializedHandlers } from './collab/materialize.ts'
+import { writeDocumentVersion } from './collab/versions.ts'
 import { createThread, type CommentActor, type CommentsEnv } from './comments.ts'
 import { planLibraryMerge } from './library-merge.ts'
 import { checkRoom, documentCounts, requireProjectDoc, type ProjectDocRow } from './project-docs.ts'
@@ -124,27 +127,37 @@ export interface PublishSkillEnv {
   db: Db
   library: LibraryEnv
   specs: SpecsContext
+  versions: VersionsEnv
 }
 
 /**
  * **Publish to organisation**: a new version of the Specs-agent library skill (see the file comment). 422
  * `skill_front_matter_invalid` for a skill whose front matter the list says would not work; the library's own
  * refusals (`bundle_invalid` for a secret, `scan_blocked`, 409 `name_taken` for a name a coding agent skill holds).
+ * `revision`: the text that stood there when the person was asked; 409 `stale_revision` when somebody else changed it since.
+ * What goes out is a version of the skill, with what was typed up to this moment: the stored text is two seconds behind the page.
  */
-export async function publishProjectSkill(env: PublishSkillEnv, actor: { specs: SpecsChangeActor; library: LibraryActor }, orgId: string, projectId: string, documentId: string): Promise<{ result: LibraryPublishResult; doc: ProjectDocRow }> {
+export async function publishProjectSkill(env: PublishSkillEnv, actor: { specs: SpecsChangeActor; library: LibraryActor }, orgId: string, projectId: string, documentId: string, revision?: number): Promise<{ result: LibraryPublishResult; doc: ProjectDocRow }> {
   const prepared = await env.db.withOrg(
     orgId,
     async (tx) => {
+      const found = await requireProjectDoc(tx, documentId)
+      if (found.kind !== 'skill' || found.projectId !== projectId) throw new ApiError('not_found')
+      const { events, maxDocumentBytes, metrics } = env.versions
+      const { materialized } = await writeDocumentVersion(tx, documentId, { kind: 'auto', createdBy: actor.specs.userId }, { ...events, maxDocumentBytes, onVersionWritten: (kind) => metrics.written.inc({ kind }) })
       const doc = await requireProjectDoc(tx, documentId)
-      if (doc.kind !== 'skill' || doc.projectId !== projectId) throw new ApiError('not_found')
+      // what the person wrote themself since they were asked is no change of somebody else
+      if (revision !== undefined && revision !== doc.revision && !(revision < doc.revision && (await onlyChangedBySince(tx, { specId: null, documentId, revision, userId: actor.specs.userId }))))
+        throw new ApiError('stale_revision', 'Somebody changed the skill since you were asked.', { details: { revision: doc.revision } })
       const issues = skillIssues(readSkillFrontMatter(doc.markdown))
       if (issues.length > 0) throw new ApiError('skill_front_matter_invalid', "Fix what the page Skills says about this skill's front matter, then publish it.", { details: { issues } })
       const sourceId = librarySkillIdOf(doc.skillSource)
       const source = sourceId ? (await libraryInfoOf(tx, [sourceId])).get(sourceId) : undefined
-      return { doc, name: source?.name ?? doc.name ?? '' }
+      return { doc, name: source?.name ?? doc.name ?? '', materialized }
     },
     { userId: actor.specs.userId, name: 'specs.library_skills.publish.read' },
   )
+  if (prepared.materialized) await runMaterializedHandlers(prepared.materialized, env.versions.logger)
   const markdown = skillExportText(prepared.doc.markdown, prepared.name)
   const tar = packLibraryBundle(prepared.name, [{ path: 'SKILL.md', bytes: enc.encode(markdown) }])
   const result = await publishVersion(env.library, actor.library, { orgId, tar, from: { kind: 'specs_project', specsProjectId: projectId, source: 'project' }, target: 'specs_agent' })

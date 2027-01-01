@@ -52,14 +52,87 @@ describe('colour classes of a role', () => {
   })
 })
 
+/** What the rules for the focus say of lines and edges, also rules inside of others. */
+function focusLines(styles: string): string[] {
+  const rules: string[] = []
+  const found: string[] = []
+  for (const [, words, end] of styles.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)([{};])/g)) {
+    if (end === '{') rules.push(words!.replace(/:not\(:focus[^)]*\)/g, ''))
+    else if (/^\s*(?:outline|box-shadow|border|stroke)(?:-color)?\s*:/.test(words!) && rules.some((rule) => rule.includes(':focus'))) found.push(words!.trim())
+    if (end === '}') rules.pop()
+  }
+  return found
+}
+
 describe('the line of the focus', () => {
   it('has a colour of its own, with 3 to 1 on every ground: the accent itself has 2.6 to 2.9 in light', async () => {
-    for (const name of ['ring', 'outline']) expect(css).toContain(`--${name}-color-accent: var(--focus-ring);`)
+    for (const name of ['ring', 'outline', 'border']) expect(css).toContain(`--${name}-color-accent: var(--focus-ring);`)
     const pale: string[] = []
     for (const folder of [...SOURCES, 'apps/agent-console/src']) {
       for await (const file of new Bun.Glob('**/*.css').scan({ cwd: join(root, folder) })) {
         const text = await Bun.file(join(root, folder, file)).text()
         for (const m of text.matchAll(/(?<![\w-])(?:outline(?:-color)?|box-shadow):[^;{}()]*\svar\(--accent\)/g)) pale.push(`${folder}/${file}: ${m[0]}`)
+      }
+    }
+    expect(pale).toEqual([])
+  })
+
+  it('is not taken away by the word beside it: `outline-none` also empties each `outline-2` of the same thing, and nothing is drawn', async () => {
+    const isGone = (classes: string) => /(?<![\w:-])outline-none(?![\w-])/.test(classes) && /(?<![\w-])(?:[^\s'"`:]*:)*outline-(?:\d|\[\d)/.test(classes) && !/outline-solid/.test(classes)
+    expect(['outline-none focus-visible:outline-2', 'focus-visible:outline-2', 'outline-none focus-visible:ring-2', 'outline-none aria-pressed:outline-2 aria-pressed:outline-solid', 'outline-2 focus-visible:outline-none'].map(isGone)).toEqual([true, false, false, false, false])
+    const gone: string[] = []
+    for (const folder of [...SOURCES, 'apps/agent-console/src']) {
+      for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(root, folder) })) {
+        if (file.includes('__tests__')) continue
+        const text = await Bun.file(join(root, folder, file)).text()
+        if (!text.includes('outline-none')) continue
+        for (const [classes] of text.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) if (isGone(classes)) gone.push(`${folder}/${file}: ${classes.slice(0, 120)}`)
+      }
+    }
+    expect(gone).toEqual([])
+  })
+
+  it('does not take the colour of a filled button either: it is made for the words on it, and has less than 3 to 1 on a dark page in six of the themes', async () => {
+    expect(focusLines('.a { &:focus-visible { outline: 2px solid var(--x); } &:not(:focus-visible) { box-shadow: none; } } .b:focus { color: red; border-color: blue }')).toEqual(['outline: 2px solid var(--x)', 'border-color: blue'])
+    const pale: string[] = []
+    for (const folder of [...SOURCES, 'apps/agent-console/src']) {
+      for await (const file of new Bun.Glob('**/*.{css,ts,tsx}').scan({ cwd: join(root, folder) })) {
+        if (file.includes('__tests__')) continue
+        const text = await Bun.file(join(root, folder, file)).text()
+        const lines = file.endsWith('.css') ? focusLines(text).filter((line) => /var\(--accent-(?:solid|raw)\)/.test(line)) : [...text.matchAll(/focus[a-z-]*:(?:ring|outline|border)-accent-(?:solid|raw)\b/g)].map(([name]) => name)
+        pale.push(...lines.map((line) => `${folder}/${file}: ${line}`))
+      }
+    }
+    expect(pale).toEqual([])
+  })
+})
+
+/** The lines and edges in the colour of a filled button, in rules and classes that do not fill their element with it. */
+function unfilledLines(text: string, isStyles: boolean): string[] {
+  if (!isStyles) return [...text.matchAll(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g)].filter(([words]) => !/(?<!-)bg-accent-solid/.test(words!)).flatMap(([words]) => words!.match(/(?<![\w-])(?:border(?:-[a-z])?|ring|inset-ring|outline)-accent-solid\b/g) ?? [])
+  const rules: string[][] = [[]]
+  const found: string[] = []
+  const close = () => {
+    const own = rules.pop() ?? []
+    if (!own.some((line) => /^(?:background(?:-color)?|fill)\s*:\s*var\(--accent-solid\)/.test(line))) found.push(...own.filter((line) => /^(?:outline|box-shadow|border|stroke|text-decoration)[a-z-]*\s*:/.test(line) && /(?<!color-mix\(in [a-z]+, )var\(--accent-solid\)/.test(line)))
+  }
+  for (const [, words, end] of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)([{};])/g)) {
+    if (end === '{') rules.push([])
+    else if (words!.trim()) rules.at(-1)!.push(words!.trim())
+    if (end === '}') close()
+  }
+  return found
+}
+
+describe('a line that says something', () => {
+  it('does not take the colour of a filled button, unless it is the edge of one: in six of the themes it has less than 3 to 1 on a dark page', async () => {
+    expect(unfilledLines('.a { border: 1px solid var(--accent-solid); &:hover { background: var(--accent-solid); border-color: var(--accent-solid); } } .b { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-solid) 14%, transparent) }', true)).toEqual(['border: 1px solid var(--accent-solid)'])
+    expect(unfilledLines("on ? 'border-accent-solid bg-accent-solid' : 'border-accent-solid bg-accent-tint'", false)).toEqual(['border-accent-solid'])
+    const pale: string[] = []
+    for (const folder of SOURCES) {
+      for await (const file of new Bun.Glob('**/*.{css,ts,tsx}').scan({ cwd: join(root, folder) })) {
+        if (file.includes('__tests__')) continue
+        pale.push(...unfilledLines(await Bun.file(join(root, folder, file)).text(), file.endsWith('.css')).map((line) => `${folder}/${file}: ${line}`))
       }
     }
     expect(pale).toEqual([])

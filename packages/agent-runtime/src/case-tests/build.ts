@@ -3,10 +3,11 @@
  * remembered, and what came out. `data` has everything that can be of a person, and `shape` the rest: the names of reads, steps and roles, which
  * have to stay what they are in the package.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { inTestOrder, lateFor, SaidByOthers, type WaitInTime } from '@nexgile/agent-spec/make-tests'
 import { askedAgentOf, type CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, connectionsOfRead, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, type Judged, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, answeringConnectionsOf, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, type Judged, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { type JudgedAgent, placesOfJudges } from '../evals/judged-in-test.ts'
@@ -86,7 +87,7 @@ export interface BuiltCase {
 export const FILE = '$file'
 const fileIn = ({ name, text }: SeenFile): JsonObject => {
   const [, base = name, ending = ''] = /^(.*?)(\.[A-Za-z0-9]{1,10})?$/s.exec(name)!
-  return { [FILE]: base === '' ? 'file' : base, ending, ...(text !== null && { text: text.slice(0, PACKAGE_LIMITS.documentText) }) }
+  return { [FILE]: base === '' ? 'file' : base, ending, ...(text !== null && { text: startOf(text, PACKAGE_LIMITS.documentText) }) }
 }
 
 const STATES = { done: 'done', failed: 'failed', overdue: 'overdue' } as const
@@ -281,7 +282,7 @@ class Builder {
     for (const { at, event, end } of calls) {
       const { kind, id } = event.tool
       const tool = kind === 'read' ? this.pkg.reads[id] : this.pkg.actions[id]
-      const connections = tool ? connectionsOfRead(tool).flatMap((name) => this.pkg.connections?.connections[name] ?? []) : []
+      const connections = tool ? answeringConnectionsOf(tool).flatMap((name) => this.pkg.connections?.connections[name] ?? []) : []
       if (connections.every((one) => HELD_KINDS.has(one.kind))) continue
       if (!end) {
         if (kind === 'action') this.notes.add('no_known_end')
@@ -290,8 +291,8 @@ class Builder {
       // the Runtime itself said no, and will say it again
       if ('refused' in end && !end.isOfSystem) continue
       const asked = this.asked(tool ? inputWithoutPerson(tool.input, event.input) : event.input, event.agentId !== null)
-      const data = { ...(Object.keys(asked).length > 0 && { with: asked }), ...('refused' in end ? { message: end.refused.message.slice(0, PACKAGE_LIMITS.reason) || end.refused.code } : kind === 'read' || end.gave !== null ? { gave: end.gave } : {}) }
-      all.push({ at, question: canonicalJson([kind, id, asked]), answer: canonicalJson(data), isFailed: 'refused' in end, shape: { kind, id, ...('refused' in end && { code: end.refused.code.slice(0, PACKAGE_LIMITS.title) }) }, data })
+      const data = { ...(Object.keys(asked).length > 0 && { with: asked }), ...('refused' in end ? { message: startOf(end.refused.message, PACKAGE_LIMITS.reason) || end.refused.code } : kind === 'read' || end.gave !== null ? { gave: end.gave } : {}) }
+      all.push({ at, question: canonicalJson([kind, id, asked]), answer: canonicalJson(data), isFailed: 'refused' in end, shape: { kind, id, ...('refused' in end && { code: startOf(end.refused.code, PACKAGE_LIMITS.title) }) }, data })
     }
     for (const run of this.seen.runs) {
       for (const { step, kind, state, input, output, startedAt } of run.steps) {
@@ -343,7 +344,7 @@ class Builder {
         const known = found.get(address ?? one.title)
         const text = typeof one.place === 'string' && one.place !== '' ? `# ${one.place.split(' > ').at(-1)}\n${one.text}` : one.text
         if (known) {
-          if (!known.data.text.includes(one.text)) known.data.text = `${known.data.text}\n\n${text}`.slice(0, PACKAGE_LIMITS.documentText)
+          if (!known.data.text.includes(one.text)) known.data.text = startOf(`${known.data.text}\n\n${text}`, PACKAGE_LIMITS.documentText)
           continue
         }
         const about = end.documents.find(({ title }) => title === one.title)
@@ -351,7 +352,7 @@ class Builder {
         const changedAt = typeof one.changed_at === 'string' ? one.changed_at : about?.changedAt
         found.set(address ?? one.title, {
           shape: { ...(kind === 'sharepoint' && typeof one.version === 'string' && { version: one.version }), ...(approval && { owner: `role:${approval.owner.replace(/^role:/, '')}` }) },
-          data: { ...(address !== undefined && { address }), title: one.title, text: text.slice(0, PACKAGE_LIMITS.documentText), ...(changedAt && { changed_at: changedAt }), ...(approval && { until: approval.until, ...(Object.keys(approval.holdsFor).length > 0 && { for: approval.holdsFor }) }) },
+          data: { ...(address !== undefined && { address }), title: one.title, text: startOf(text, PACKAGE_LIMITS.documentText), ...(changedAt && { changed_at: changedAt }), ...(approval && { until: approval.until, ...(Object.keys(approval.holdsFor).length > 0 && { for: approval.holdsFor }) }) },
         })
       }
     }
@@ -442,8 +443,8 @@ class Builder {
       if (refused && byQuestion.get(question)?.isFailed === false) continue
       byQuestion.set(question, {
         isFailed: refused !== undefined,
-        shape: { ...of, ...(refused && { code: refused.code.slice(0, PACKAGE_LIMITS.title) }), ...(takes && { takes }) },
-        data: { ...(Object.keys(asked).length > 0 && { with: asked }), ...(refused ? { message: refused.message.slice(0, PACKAGE_LIMITS.reason) || refused.code } : gave !== undefined && gave !== null ? { gave: this.withFiles(gave) } : {}) },
+        shape: { ...of, ...(refused && { code: startOf(refused.code, PACKAGE_LIMITS.title) }), ...(takes && { takes }) },
+        data: { ...(Object.keys(asked).length > 0 && { with: asked }), ...(refused ? { message: startOf(refused.message, PACKAGE_LIMITS.reason) || refused.code } : gave !== undefined && gave !== null ? { gave: this.withFiles(gave) } : {}) },
       })
     }
     return [...byQuestion.values()].map(({ shape, data }) => ({ shape, data })).sort((a, b) => Object.keys(b.data.with ?? {}).length - Object.keys(a.data.with ?? {}).length)
@@ -490,7 +491,7 @@ class Builder {
       const after = durationText(one.at.getTime() - (isStandIn ? ask.standInAskedAt! : ask.askedAt).getTime())
       const shape = { step, ...(one.person.startsWith('outside:') ? { by: 'outside' } : role(isStandIn ? ask.standIn : (one.role ?? ask.role))), ...(ask.kind === 'approval' && { answer: one.answer === 'yes' ? ('yes' as const) : ('no' as const) }), ...(after && { after }) }
       const wanted = one.wanted === null ? '' : ` (${JSON.stringify(one.wanted)})`
-      const reason = `${one.reason ?? ''}${wanted}`.trim().slice(0, PACKAGE_LIMITS.reason)
+      const reason = startOf(`${one.reason ?? ''}${wanted}`.trim(), PACKAGE_LIMITS.reason)
       out.push({ shape, data: { ...(ask.kind === 'question' && { value: this.withFiles(ask.answer ?? {}) }), ...(reason !== '' && { reason }) } })
     }
     // the time of the run was over first

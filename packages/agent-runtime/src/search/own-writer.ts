@@ -16,6 +16,7 @@ import {
   addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, ownIndexIsGone, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readParts, readSearchDocuments, sayHowOwnIndexIs,
   oneWritten, ownIndexIsMade, setOwnIndexState, settleTroubles, sizeOfVectors, startOwnIndexAnew, stateOfOwnIndex, type Store, takeOwnIndex, type ToWrite, type Written,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { SearchLog } from './indexer.ts'
 import { OwnFilesWay } from './own-files.ts'
 import type { OwnIndexPlace, OwnIndexPlaces } from './own-index.ts'
@@ -100,6 +101,7 @@ export class OwnIndexWriter {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
   private readonly told = new Map<string, { words: string; at: number }>()
   /** Bases whose index gave no answer to a question. */
@@ -117,6 +119,7 @@ export class OwnIndexWriter {
   constructor(private readonly parts: OwnWriterParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
     const { store, clock, log } = parts
+    this.where = whereWaits(parts, 'own_index.where', ['ownIndexes'])
     const tools: OwnTools = {
       store, clock, mayGoOn: (at, signal) => this.mayGoOn(at, signal), waitFor: (place, perMinute) => this.waitFor(place, perMinute), textsOf: (areaId, keys) => this.textsOf(areaId, keys), areWritten: (at, documents) => this.areWritten(at, documents),
       areRemoved: ({ areaId, row }, documents) => store.inArea(areaId, (tx) => documentsAreRemoved(tx, row.id, documents.map(({ document }) => document)), 'own_index.removed'),
@@ -146,7 +149,8 @@ export class OwnIndexWriter {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void works.run(areaId, () => this.timed(areaId, signal))
+      // a base with an index of its own is looked at each time: its documents can have changed
+      for (const areaId of await this.where.among(areas(), this.parts.places.isIn)) void works.run(areaId, () => this.timed(areaId, signal))
       await pause(clock, Math.min(LOOK_EVERY_MS, Math.max(REST_MS, 4 * this.tookMs)), signal).catch(() => {})
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])

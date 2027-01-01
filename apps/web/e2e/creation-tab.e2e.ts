@@ -23,6 +23,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { toastsHere } from './support/toasts.ts'
 
 const PLAN_NAME = 'WEB05 plan'
 const PLAN_TEXT = 'Open the creation on the workspace runner.'
@@ -88,7 +89,7 @@ test.describe('a creation in a tab of its own', () => {
     expect(readFileSync(await savedAt(file), 'utf8')).toContain(PLAN_TEXT)
 
     // The download's notice goes on its own; axe reads the tab without it
-    await expect(tab.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+    await expect(toastsHere(tab)).toHaveCount(0, { timeout: 15_000 })
     for (const width of [1280, 390]) {
       await tab.setViewportSize({ width, height: 800 })
       await expect(tab.getByTestId('artifact-browser-window')).toBeVisible()
@@ -305,7 +306,7 @@ test.describe('a creation in a tab of its own', () => {
       // Its rows are there when it opens, with no question; a change is refused and said so
       await victor.goto(address(made.points))
       await expect(drawn(victor).getByText('Regal 7')).toBeVisible({ timeout: 60_000 })
-      await expect(victor.locator('[data-sonner-toast]')).toHaveCount(0)
+      await expect(toastsHere(victor)).toHaveCount(0)
       await drawn(victor).getByRole('button', { name: 'Add' }).click()
       await expect(drawn(victor).getByText('read_only')).toBeVisible()
       await expect(notice(victor, 'cloud.workspace.viewOnlyRefused')).toBeVisible()

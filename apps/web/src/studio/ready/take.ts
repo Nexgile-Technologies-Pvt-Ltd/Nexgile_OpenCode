@@ -6,7 +6,8 @@ import { entryFromApp, newestOf, startFromApp, takesBack, type AppFacts, type Ne
 import type { Command } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, type Json } from '@nexgile/agent-spec/schema'
-import { idOf, idsOf, newThing, ownerOf } from '../edit/new-things'
+import { idOf, idsOf, newThing } from '../edit/new-things'
+import { ownerOf } from '../edit/owner'
 import type { Thing } from '../edit/things'
 
 export interface What {

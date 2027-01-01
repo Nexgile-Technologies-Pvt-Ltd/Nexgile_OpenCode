@@ -26,6 +26,7 @@ import type { SessionStatusId, SessionStatus } from '@/config/session-status-con
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { LabelMenuItems, StatusMenuItems } from './SessionMenuParts'
 import { ProjectMenuItems, type SessionMenuProjectOption } from './ProjectMenuItems'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 type MultiSelectEntityType = 'automation' | 'session' | 'skill' | 'source'
 
@@ -84,7 +85,7 @@ export function MultiSelectPanel({
 
   const commandClick = (
     <KbdGroup>
-      <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+      <Kbd>{isMac ? '⌘' : ctrlKeyName()}</Kbd>
       <Kbd>{clickLabel}</Kbd>
     </KbdGroup>
   )

@@ -1,6 +1,6 @@
 /** ACR-3 (#2458): one question over two real databases: the answer, its record, and everything that holds for a question to one of them. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { DataConnection } from '@nexgile/platform-client'
+import { DATA_ACROSS_LIMITS, type DataConnection } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { WAYS, WHOLE_ROWS } from '../../../data-connections/statement/__tests__/ways.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -21,6 +21,8 @@ const both = (): string[][] => [['North', ofRegion('North')], ["South's", ofRegi
 /** A number of an account, of a debtor, or what somebody earns with them. */
 const A_KEY = /C-0\d|\b0000\d{6}\b/
 const ended = ({ question, answer }: AskedAcross) => ({ state: question.state, reason: question.reason, answer: answer?.rows ?? null })
+/** The parts that the answer is made of, and not those that only count what found no partner. */
+const forIt = ({ question }: AskedAcross) => question.parts.filter(({ isExtra }) => !isExtra)
 const looksAt = (row: AcrossRow, who: Person, manages: boolean, ...open: DataConnection[]) => acrossView(row, { userId: who.userId, manages, open: new Set(open.map(({ id }) => id)) })
 
 describe('an answer', () => {
@@ -29,20 +31,24 @@ describe('an answer', () => {
     expect(question.message).toBe(null)
     expect(answer!.rows).toEqual([[openTurnover()]])
     expect(answer!.columns.map(({ title, unit }) => [title, unit])).toEqual([['turnover', 'EUR']])
-    expect(answer!.plan).toEqual(['First CRM: Complaint, already added up.', 'Then CRM: Account, only what belongs to Complaint.', 'Then ERP: Invoice, already added up, only what belongs to Account.', 'At the end the rows of ERP and CRM are put together, and nothing of them is kept.'])
+    expect(answer!.plan).toEqual(['First CRM: Complaint, already added up.', 'Then CRM: Account, only what belongs to Complaint.', 'Then ERP: Invoice, already added up, only what belongs to Account.', 'Beside it ERP: Debtor, keys and counts alone, to see which rows have no partner.', 'At the end the rows of ERP and CRM are put together, and nothing of them is kept.'])
     expect(question.parts.map(({ name, title, rows, keys, questions, state }) => [name, title, rows, keys, questions, state])).toEqual([
       ['CRM', 'Complaint', OPEN.length, null, 1, 'ok'], ['CRM', 'Account', OPEN.length, OPEN.length, 1, 'ok'], ['ERP', 'Invoice', OPEN.length, OPEN.length, 1, 'ok'],
+      // the one that only counts who of them has no partner
+      ['ERP', 'Debtor', OPEN.length, OPEN.length, 1, 'ok'],
     ])
     expect(question).toMatchObject({ state: 'ok', rows: 1, question: TURNOVER_OF_OPEN, mapVersionAt: expect.any(Date), together: { ms: expect.any(Number), bytes: expect.any(Number), memoryBytes: expect.any(Number) } })
-    expect(question.uses.map(({ kind, id }) => `${kind}/${id}`).sort()).toEqual(['link/complaint-account', 'link/invoice-debtor', 'object/account', 'object/complaint', 'object/invoice', 'thing/customer'])
+    expect(question.uses.map(({ kind, id }) => `${kind}/${id}`).sort()).toEqual(['link/complaint-account', 'link/invoice-debtor', 'object/account', 'object/complaint', 'object/debtor', 'object/invoice', 'thing/customer'])
     // each question to a source stands in the record as every other one, of this person, and says which one it belongs to
-    const sent = await a.sent(question.id)
-    expect(sent.map(({ part, name, state, userId, title }) => [part, name, state, userId === a.editor.userId, title])).toEqual(question.parts.map(({ id, name }) => [id, name, 'ok', true, 'A question over two sources']))
-    expect(JSON.stringify(sent)).not.toMatch(A_KEY)
+    const all = await a.sent(question.id)
+    const sent = await a.sentForIt(question.id)
+    expect(sent.map(({ part, name, state, userId, title }) => [part, name, state, userId === a.editor.userId, title])).toEqual(question.parts.slice(0, 3).map(({ id, name }) => [id, name, 'ok', true, 'A question over two sources']))
+    expect(all.map(({ part, name, state, userId, title }) => [part, name, state, userId === a.editor.userId, title]).sort()).toEqual(question.parts.map(({ id, name }) => [id, name, 'ok', true, 'A question over two sources']).sort())
+    expect(JSON.stringify(all)).not.toMatch(A_KEY)
     expect(sent[2]!.statement).toContain(`-- It was asked for ${OPEN.length} keys of another source.`)
     expect(JSON.stringify(question)).not.toMatch(A_KEY)
     const [audit] = await a.sql`select actor_id as actor, outcome, details from audit_events where action = 'data.asked_across' and target_id = ${question.id}`
-    expect({ ...audit }).toEqual({ actor: a.editor.userId, outcome: 'success', details: { state: 'ok', reason: null, connections: ['CRM', 'ERP'], questions: 3, workspace: null, rows: 1 } })
+    expect({ ...audit }).toEqual({ actor: a.editor.userId, outcome: 'success', details: { state: 'ok', reason: null, connections: ['CRM', 'ERP'], questions: 4, workspace: null, rows: 1 } })
   })
   test('by a field of one source with a sum of the other is right to the cent, also for a name with an apostrophe', async () => {
     const asked = await a.ask(BY_REGION)
@@ -58,21 +64,47 @@ describe('an answer', () => {
   test('with no row at all says 0 and not nothing, and does not ask for what nobody has a key for', async () => {
     const asked = await a.ask(TURNOVER_OF_OPEN.replace("'open'", "'lost'").replace('sum(i.amount) as turnover', 'count(*) as n'))
     expect(ended(asked)).toEqual({ state: 'ok', reason: null, answer: [['0']] })
-    expect(asked.question.parts.map(({ state, rows }) => [state, rows])).toEqual([['ok', 0], ['ok', 0], ['ok', 0]])
-    expect((await a.sent(asked.question.id)).map(({ name }) => name)).toEqual(['CRM'])
+    expect(forIt(asked).map(({ state, rows }) => [state, rows])).toEqual([['ok', 0], ['ok', 0], ['ok', 0]])
+    expect((await a.sentForIt(asked.question.id)).map(({ name }) => name)).toEqual(['CRM'])
+  })
+  test('over a table with nothing in it is 0 or no line, and over one with a single row it is that row', async () => {
+    const { admin } = a.erpShop
+    const COUNT = TURNOVER_OF_OPEN.replace('sum(i.amount) as turnover', 'count(*) as n')
+    await admin.query('create table sales.kept as select * from sales.invoices; delete from sales.invoices')
+    try {
+      expect(ended(await a.ask(COUNT))).toEqual({ state: 'ok', reason: null, answer: [['0']] })
+      // no line stands there for a region without an invoice
+      expect(ended(await a.ask(TURNOVER_OF_OPEN))).toEqual({ state: 'ok', reason: null, answer: [['0']] })
+      expect(ended(await a.ask(BY_REGION))).toEqual({ state: 'ok', reason: null, answer: [] })
+      const { customer } = OPEN[0]!
+      await admin.query('insert into sales.invoices select * from sales.kept where customer_no = $1 order by no limit 1', [debtorNo(customer)])
+      const first = INVOICES.find((one) => one.customer === customer)!
+      expect(ended(await a.ask(COUNT))).toEqual({ state: 'ok', reason: null, answer: [['1']] })
+      expect(ended(await a.ask(BY_REGION))).toEqual({ state: 'ok', reason: null, answer: [[regionOf(customer), euros(first.cents)]] })
+    } finally {
+      await admin.query('delete from sales.invoices; insert into sales.invoices select * from sales.kept; drop table sales.kept')
+    }
+    expect((await a.ask(BY_REGION)).answer?.rows).toEqual(both())
   })
   test('comes in portions when a source gives few rows at once, and is the same', async () => {
     await a.limits(a.crm, { rows: 90 })
     await a.limits(a.erp, { rows: 70 })
-    const asked = await a.ask(BY_REGION)
+    const few = { env: { linesAtOnce: 90 } }
+    const asked = await a.ask(BY_REGION, few)
     expect(ended(asked)).toEqual({ state: 'ok', reason: null, answer: both() })
-    expect(asked.question.parts.reduce((sum, { questions }) => sum + questions, 0)).toBeGreaterThan(8)
+    const questions = ({ question: { parts } }: typeof asked): number => parts.reduce((sum, one) => sum + one.questions, 0)
+    expect(questions(asked)).toBeGreaterThan(8)
+    // nobody sees the lines of a part: in fact it gets many more of them at once than an answer may have, so that a source reads its table once
+    const atOnce = await a.ask(BY_REGION)
+    expect(ended(atOnce)).toEqual(ended(asked))
+    expect(questions(atOnce)).toBe(atOnce.question.parts.length)
+    expect(Math.max(...(await a.sent(atOnce.question.id)).map(({ rows }) => rows ?? 0))).toBeGreaterThan(90)
     expect(JSON.stringify(await a.sent(asked.question.id))).not.toMatch(A_KEY)
-    // one that gives five at once would be asked 80 times
+    // and in all of its portions it has at most as many as 60 answers
     await a.limits(a.erp, { rows: 5 })
     const no = await a.ask(BY_REGION)
     expect(ended(no)).toEqual({ state: 'over_limit', reason: 'too_much', answer: null })
-    expect(no.question.message).toContain('needs more than 60 questions, because this source gives 5 rows at once')
+    expect(no.question.message).toContain('has more than 300 lines for this question, which is 60 times the rows that this connection gives in one answer')
     await a.limits(a.crm, a.crm.limits)
     await a.limits(a.erp, a.erp.limits)
   }, 30_000)
@@ -90,7 +122,7 @@ describe('the same question', () => {
     expect(two.filter(({ answer }) => answer !== null)).toHaveLength(1)
     const again = await a.ask(TURNOVER_OF_OPEN, { id })
     expect([again.answer, again.question.state]).toEqual([null, 'ok'])
-    expect((await a.sent(id)).map(({ part }) => part).sort()).toEqual(['p0', 'p1', 'p2'])
+    expect((await a.sent(id)).map(({ part }) => part).sort()).toEqual(['p0', 'p1', 'p2', 'p3'])
     expect((await a.sql`select 1 from audit_events where action = 'data.asked_across' and target_id = ${id}`).length).toBe(1)
   })
   test('of somebody else has no id twice, and what it says of it is nothing', async () => {
@@ -215,7 +247,7 @@ describe('in the middle of a question', () => {
     await a.set(a.erp, { audience: { of: 'everyone', people: [] } })
     expect(ended(asked)).toEqual({ ...whole, reason: 'rights' })
     expect(asked.question.message).not.toContain('ERP')
-    expect((await a.sent(id)).map(({ name }) => name)).not.toContain('ERP')
+    expect((await a.sentForIt(id)).map(({ name }) => name)).not.toContain('ERP')
   }, 30_000)
   test('a description of a source is no reason to lose an answer', async () => {
     const id = Bun.randomUUIDv7()
@@ -235,7 +267,7 @@ describe('in the middle of a question', () => {
     gone.abort()
     const asked = await answer
     expect(ended(asked)).toEqual({ ...whole, reason: 'stopped' })
-    expect(asked.question.parts.map(({ state }) => state)).toEqual(['ok', 'ok', 'stopped'])
+    expect(forIt(asked).map(({ state }) => state)).toEqual(['ok', 'ok', 'stopped'])
     const until = Date.now() + 5_000
     for (;;) {
       const { rows } = await a.erpShop.admin.query(`select count(*)::int as n from pg_stat_activity where usename = '${a.erpShop.reader}' and state = 'active'`)
@@ -244,7 +276,8 @@ describe('in the middle of a question', () => {
       await Bun.sleep(50)
     }
     await release()
-    expect((await a.sent(id)).at(-1)).toMatchObject({ name: 'ERP', state: 'stopped' })
+    expect((await a.sentForIt(id)).at(-1)).toMatchObject({ name: 'ERP', state: 'stopped' })
+    expect((await a.sent(id)).map(({ state }) => state)).not.toContain('running')
   }, 30_000)
 })
 
@@ -281,10 +314,23 @@ describe('a source that gives no answer', () => {
     await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where connection_id = ${a.erp.id}`
     const no = await a.ask(TURNOVER_OF_OPEN)
     expect(ended(no)).toEqual({ state: 'over_limit', reason: 'part', answer: null })
-    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC/)
+    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC.* Without it can be asked: "Complaint" in "CRM" and "Account" in "CRM"\.$/s)
+    expect(no.instead).toEqual({ alone: [{ of: 'Complaint', in: 'CRM' }, { of: 'Account', in: 'CRM' }] })
+    // of a question to one source nothing is left
+    const alone = await a.ask(ONE_SOURCE)
+    expect([alone.question.reason, alone.question.message!.includes('Without it'), alone.instead]).toEqual(['part', false, undefined])
     expect(await a.sent(no.question.id)).toEqual([])
-    expect(no.question.parts.map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'waiting', null], ['CRM', 'waiting', null], ['ERP', 'over_limit', 'day']])
+    expect(forIt(no).map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'waiting', null], ['CRM', 'waiting', null], ['ERP', 'over_limit', 'day']])
   })
+  test('because it needs more parts than one question may have: none is asked, and it says how many', async () => {
+    const of = (many: number) => `select count(*) as n from customer c where ${Array.from({ length: many }, (_, at) => `exists (select 1 from invoice i${at} where i${at}.customer_no = c.customer_no and i${at}.amount > ${at})`).join(' and ')}`
+    const most = DATA_ACROSS_LIMITS.parts
+    expect((await a.ask(of(most - 8))).question.state).toBe('ok')
+    const no = await a.ask(of(most))
+    expect(ended(no)).toEqual({ state: 'over_limit', reason: 'too_much', answer: null })
+    expect(no.question.message).toBe(`This question needs ${most + 1} parts, and one question may have ${most}. Ask for less at once.`)
+    expect(await a.sent(no.question.id)).toEqual([])
+  }, 30_000)
   test('because two parts together are more than the rest of its day: none of them is asked', async () => {
     await a.ask('select count(*) as n from account')
     const rest = async (bytes: number) => a.sql`update data_questions set read_bytes = ${a.crm.limits.personDayBytes - bytes} where connection_id = ${a.crm.id}`
@@ -336,10 +382,21 @@ describe('whose rows they are', () => {
     expect(ended(await answer)).toEqual({ state: 'stopped', reason: 'map_changed', answer: null })
     expect((await a.ask(BY_REGION, { who: mia })).answer?.rows).toEqual([both()[1]!])
   }, 30_000)
+  test('an answer that only this person reads does not look for others in our own database, and one in a workspace does', async () => {
+    const seen: string[] = []
+    const db = Object.create(a.x.env.db, { withOrg: { value: (orgId: string, work: never, options: { name: string }) => { seen.push(options.name); return a.x.env.db.withOrg(orgId, work, options) } } }) as typeof a.x.env.db
+    const looks = async (more: Parameters<typeof a.ask>[1]) => { seen.length = 0; const { answer } = await a.ask(BY_REGION, { who: mia, env: { db }, ...more }); return [answer?.rows, ['data.estimate_readers', 'data.readers'].map((name) => seen.includes(name))] }
+    expect(await looks({})).toEqual([[both()[1]!], [false, false]])
+    expect(await looks({ workspaceId: await a.x.workspace(mia) })).toEqual([[both()[1]!], [true, true]])
+  }, 30_000)
   test('an answer for a channel is not given out of a source in which everybody gets their own rows', async () => {
     const no = await a.ask(BY_REGION, { who: mia, isForOthers: true })
     expect(ended(no)).toMatchObject({ state: 'refused', reason: 'part', answer: null })
     expect((await a.sent(no.question.id)).filter(({ state }) => state === 'ok')).toEqual([])
+    // of that source alone, which nobody looks at before it is asked
+    const alone = 'select count(*) as n from account'
+    expect((await a.ask(alone, { who: mia })).question.state).toBe('ok')
+    expect(ended(await a.ask(alone, { who: mia, isForOthers: true }))).toMatchObject({ state: 'refused', reason: 'part', answer: null })
   })
 })
 
@@ -354,8 +411,8 @@ describe('the record', () => {
     await a.x.due()
     const row = (await a.record(id))!
     expect(row).toMatchObject({ state: 'stopped', reason: 'lost', message: expect.stringContaining('Ask it once more') })
-    expect(looksAt(row, a.editor, false, a.crm, a.erp).parts.map(({ state }) => state)).toEqual(['stopped', 'stopped', 'stopped'])
-    expect((await a.sent(id)).map(({ state }) => state).sort()).toEqual(['ok', 'ok', 'stopped'])
+    expect(looksAt(row, a.editor, false, a.crm, a.erp).parts.map(({ state }) => state)).toEqual(['stopped', 'stopped', 'stopped', 'stopped'])
+    expect((await a.sent(id)).map(({ state }) => state).sort()).toEqual(['ok', 'ok', 'ok', 'stopped'])
     expect((await a.record(other.question.id))!.state).toBe('running')
     expect((await a.sql`select outcome from audit_events where action = 'data.asked_across' and target_id = ${id} order by occurred_at, id`).map(({ outcome }: { outcome: string }) => outcome)).toEqual(['success', 'failure'])
     // whoever asks with its id once more hears that it was lost, and nothing is asked again
@@ -366,13 +423,13 @@ describe('the record', () => {
     const { question: { id: young } } = await a.ask(TURNOVER_OF_OPEN)
     await a.sql`update data_questions_across set asked_at = ${new Date(a.x.w.clock.now - 181 * DAY)} where id = ${id}`
     await a.x.due()
-    expect([await a.record(id), (await a.sent(id)).length, (await a.record(young))?.state, (await a.sent(young)).length]).toEqual([null, 0, 'ok', 3])
+    expect([await a.record(id), (await a.sent(id)).length, (await a.record(young))?.state, (await a.sent(young)).length]).toEqual([null, 0, 'ok', 4])
   })
   test('of a person who is gone stays without them, and of a source that is gone without the source', async () => {
     const { question: { id } } = await a.ask(TURNOVER_OF_OPEN)
     await a.sql`update data_questions_across set user_id = null where id = ${id}`
     expect((await a.record(id))!.person).toEqual({ id: null, name: null })
-    expect(looksAt((await a.record(id))!, a.editor, false, a.crm)).toMatchObject({ message: null, parts: [{ connection: { name: 'CRM' } }, { connection: { name: 'CRM' } }, { connection: null, title: null }] })
+    expect(looksAt((await a.record(id))!, a.editor, false, a.crm)).toMatchObject({ message: null, parts: [{ connection: { name: 'CRM' } }, { connection: { name: 'CRM' } }, { connection: null, title: null }, { connection: null, title: null }] })
   })
 })
 

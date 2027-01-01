@@ -223,6 +223,11 @@ describe('more is riskier, less is safer', () => {
     says(WORKFLOW, [['at_once: 10', 'at_once: 20']], ['riskier trigger.limit.at_once changed from-mailbox'])
     says(WORKFLOW, [['    kind: manual\n', '    kind: manual\n    open_to: [role:employee]\n']], ['riskier trigger.open_to added by-hand'])
     says(WORKFLOW, [['    limit: { at_once: 10 }\n', '']], ['riskier trigger.limit.at_once removed from-mailbox'])
+    // how often programs may answer each other before a person looks: 20 when nothing is written
+    says(WORKFLOW, [['at_once: 10', 'at_once: 10, in_a_row: 50']], ['riskier trigger.limit.in_a_row changed from-mailbox'])
+    expect(between(refund, edited(WORKFLOW, [['at_once: 10', 'at_once: 10, in_a_row: 20']])).changes).toEqual([])
+    // a start of another kind, and its limit is still a change of its own
+    says(WORKFLOW, [['kind: api\n    limit: { at_once: 10 }', 'kind: manual\n    limit: { at_once: 20 }']], ['unclear trigger.kind changed from-mailbox', 'riskier trigger.limit.at_once changed from-mailbox'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 240h'], ['keep: 30d', 'keep: 7d']], ['riskier workflow.case.keep changed'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 11d']], ['riskier workflow.deadline changed'])
   })

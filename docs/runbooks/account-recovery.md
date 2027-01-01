@@ -1,6 +1,6 @@
 ---
 owner: PLT-03
-last_reviewed: 2026-12-03
+last_reviewed: 2027-01-01
 alerts: []
 ---
 # A person cannot sign in
@@ -50,12 +50,41 @@ has an account to someone who is not verified. A request that looks like someone
 | `state_invalid`, `binding_mismatch` | The sign-in took longer than 10 minutes, was opened twice, or the browser blocks cookies. Ask them to start again in one tab, with cookies allowed for the site. |
 | `token_invalid` | The provider's answer did not verify. One person: try again; many: a configuration change (issuer, client, clock), page the PLT-03 owner. |
 | `denied` | They declined at the provider. Nothing to fix. |
-| `account_exists` | Another account already has this email (no linking by email). Find which one; the person may have signed up twice with different providers. Merging accounts is not offered: escalate. |
+| `account_exists` | Another account already has this email (no linking by email). Find which one; the person may have signed up twice with different providers. Merging accounts is not offered: escalate. Nobody who comes through their organisation with an address at its verified domain sees this: see [the next section](#somebody-has-an-empty-account-or-one-that-is-not-theirs). |
 | `user_disabled` | The account was disabled (OPS-07's deletion, OPS-13). `disabled_at` and the audit rows say by what. A deletion in progress is not undone here ([privacy-requests.md](privacy-requests.md)). |
 | `account_suspended` | An operator suspended the person ([abuse.md](abuse.md)). Only the suspension's owner lifts it. |
 | `domain_not_allowed` | Their email is not a verified address of a domain the environment allows (`PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`, beta). Tell them which address to use, or add them to the beta (OPS-10). |
 | `signup_limited` | Too many new accounts from their address in an hour (OPS-13). Existing accounts still sign in; a new one can try again in an hour. |
 | `sso_unavailable`, `attribute_missing`, `seats_full` | Their organisation's single sign-on: no active provider, the provider sent no email, or no free seat. An owner of the organisation fixes it ([sso.md](sso.md)). |
+
+## Somebody has an empty account, or one that is not theirs
+
+Through an organisation's own provider an account belongs to the number that the provider gives the person, and the address follows it
+([When an address goes to somebody else](../cloud/single-sign-on.md#when-an-address-goes-to-somebody-else)). So
+
+- **"Everything of mine is gone":** they were given a new number. Mostly an administrator deleted their account at the provider and made a new one.
+  The audit row of that sign-in names the account that had the address until then:
+
+  ```sql
+  select occurred_at, org_id, details->>'user_id' as new_account, details->>'address_from' as account_before from audit_events
+    where action = 'auth.sso.sign_in.succeeded' and details ? 'address_from' and occurred_at > now() - interval '30 days'
+    order by occurred_at desc limit 20;
+  ```
+
+  Whether the two are one person only the organisation knows: an owner of it confirms it, and gives the new account its role and projects.
+  Accounts are not merged, and the address is not put back in the database: with the next sign-in it would go to the new one again.
+- **"I see the work of somebody who has left":** before this rule (migration 0845) a new colleague with such an address came into the account of the
+  one before. What was mixed then stays mixed. These accounts have two numbers of one provider:
+
+  ```sql
+  select user_id, provider, count(*) as numbers, min(created_at) as first, max(created_at) as second from user_identities
+    where provider like 'org:%' and subject not like 'email:%' and subject::citext is distinct from email
+    group by user_id, provider having count(*) > 1 order by second desc;
+  ```
+
+  It can also be one person whose organisation changed the client at its provider; an owner knows. When it is two, treat it as
+  [security-incident.md](security-incident.md): the new colleague saw what was the other one's. The organisation takes the account out of its
+  members, and the new colleague signs in again only after support has deleted the newer row of the two: then they get an account of their own.
 
 ## Path A: the Nexgile account server (D4 as built today)
 

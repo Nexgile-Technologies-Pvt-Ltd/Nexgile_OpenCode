@@ -257,7 +257,7 @@ export class SavedChannels {
 
   private aboutApp(areaId: string, kind: string): AppAbout {
     const { clock, settings: { address: { origin, path }, areas } } = this.options
-    return { area: areas.find(({ id }) => id === areaId)!.name, address: `${origin}${path}`, events: eventsAddress({ origin, path }, areaId, kind), at: clock.now() }
+    return { area: areas.find(({ id }) => id === areaId)!.name, areaId, address: `${origin}${path}`, events: eventsAddress({ origin, path }, areaId, kind), at: clock.now() }
   }
 
   /** Why nobody gives this secret here. Null: it is one of the bot's own. */

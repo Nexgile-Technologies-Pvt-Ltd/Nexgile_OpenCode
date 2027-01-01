@@ -18,6 +18,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptOpen } from '../../shell/kept-place'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { cloudRunPath, testCasePath, testRunPath } from '../paths'
@@ -76,7 +77,7 @@ export function ItemLines({ item, withOwn, tests, ...rest }: ItemLinesProps) {
 function Line({ at, line, also, tick, itemKey, isDone, tests, onTick, now, locale, orgSlug, projectKey }: Pick<ItemLinesProps, 'tests' | 'onTick' | 'now' | 'locale' | 'orgSlug' | 'projectKey'> & { at: number | null; line: ItemLine; itemKey: string; isDone: boolean; also: readonly string[]; tick: ReturnType<typeof tickOf> }) {
   const { t } = useTranslation()
   const id = useId()
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useKeptOpen(`line.${at ?? line.criterion}`)
   /** What was pressed shows at once; the answer says how it is. */
   const [pressed, setPressed] = useState<boolean | null>(null)
   /** Why a change of its tests was refused. It is kept here: the line may get other words in the same moment. */

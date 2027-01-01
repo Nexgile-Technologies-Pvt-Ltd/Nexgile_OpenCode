@@ -7,7 +7,8 @@ import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SpecsProjectEvent } from '@nexgile/platform-client'
-import { ownAccessEvent, ReadRows, streamObjectType, ToldLately, toProjectEvent, Turns } from '../events.ts'
+import { ownAccessEvent, ReadRows, streamObjectType, ToldLately, toProjectEvent } from '../events.ts'
+import { Turns } from '../../../http/turns.ts'
 import { parseMembershipChange } from '../../../modules/orgs/store.ts'
 
 const ROOT = join(import.meta.dir, '../../../../../..')

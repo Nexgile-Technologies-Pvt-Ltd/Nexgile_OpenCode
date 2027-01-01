@@ -1,5 +1,6 @@
-/** What is drawn only when it comes near the eye: until then a space of about its height stands there. Once drawn, it stays. */
+/** What is drawn only when it comes near the eye: until then a space of about its height stands there. Once drawn, it stays. Whoever searches the page with the browser finds all of it. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 
 /** So far from the edge of the window it is drawn already. */
 const NEAR = '1200px 0px'
@@ -19,7 +20,7 @@ function watch(element: Element, tell: () => void): () => void {
 export function Near({ height, isNeeded, onNear, children }: { /** About so high it will be, in pixels. */ height: number; /** Somebody goes there: it is drawn at once. */ isNeeded: boolean; onNear?: () => void; children: ReactNode }) {
   const [isNear, setNear] = useState(typeof IntersectionObserver === 'undefined')
   const place = useRef<HTMLDivElement>(null)
-  const isThere = isNear || isNeeded
+  const isThere = usePageSearch(!isNear) || isNear || isNeeded
   const tell = useRef(onNear)
   tell.current = onNear
   useEffect(() => {

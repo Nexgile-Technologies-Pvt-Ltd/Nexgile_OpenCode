@@ -11,9 +11,10 @@ import { RETURNED_FILE_LIMITS, type PlatformClient, type ReturnedDocument, type 
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { apart } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
-import { addBatch, batchesOf, choiceOf, FAILURE_KEYS, firstChoice, KIND_KEYS, outcomeOf, readReturnedFile, refusedReturnedFile, returnedProblem, type Batch, type Outcome } from './returned-model'
+import { addBatch, batchesOf, choiceOf, FAILURE_KEYS, firstChoice, kindKey, outcomeOf, readReturnedFile, refusedReturnedFile, returnedProblem, type Batch, type Outcome } from './returned-model'
 import { shortText } from '../../short-text'
 
 type Client = Pick<PlatformClient, 'call'>
@@ -23,7 +24,7 @@ const SHOWN_CHARS = 1000
 const shown = (text: string) => shortText(text, SHOWN_CHARS)
 
 const writtenBy = (by: { author: string; at: string | null }, t: Translate): string =>
-  [by.author || t('specs.docFiles.returned.noName'), by.at ? formatDateTime(by.at, { timeZone: 'UTC' }) : ''].filter(Boolean).join(' · ')
+  [by.author ? apart(by.author) : t('specs.docFiles.returned.noName'), by.at ? formatDateTime(by.at, { timeZone: 'UTC' }) : ''].filter(Boolean).join(' · ')
 
 /** The words an item is on, or takes out and adds. */
 function Words({ item }: { item: ReturnedItem }) {
@@ -43,6 +44,15 @@ function Words({ item }: { item: ReturnedItem }) {
       </>
     )
   }
+  if (item.paragraph === 'split' || item.paragraph === 'joined') {
+    return (
+      <>
+        {item.text && <p className={words} dir="auto"><ins className="decoration-accent">{shown(item.text)}</ins></p>}
+        <p className={words}>{t(item.paragraph === 'split' ? 'specs.docFiles.returned.paragraph.split' : 'specs.docFiles.returned.paragraph.joined', { words: shown(item.words) })}</p>
+      </>
+    )
+  }
+  if (item.paragraph === 'picture' && !item.words && !item.text) return <p className={words}>{t(item.kind === 'delete' ? 'specs.docFiles.returned.paragraph.noPicture' : 'specs.docFiles.returned.paragraph.picture')}</p>
   return (
     <p className={words} dir="auto">
       {item.words && <del className="text-foreground/70">{shown(item.words)}</del>}
@@ -81,7 +91,7 @@ function ItemRow({ item, checked, disabled, onChange }: { item: ReturnedItem; ch
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p id={`${id}-by`} className="min-w-0 break-words">
-          <span className="font-medium">{t(KIND_KEYS[item.kind])}</span> {writtenBy(item, t)}
+          <span className="font-medium">{t(kindKey(item))}</span> {writtenBy(item, t)}
           {item.resolved && ` · ${t('specs.docFiles.returned.resolved')}`}
         </p>
         <div id={`${id}-words`} className="flex min-w-0 flex-col gap-1">

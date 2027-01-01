@@ -145,7 +145,7 @@ export function ScreenFilmCard({ film }: { film: ScreenFilmBlock }) {
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onError={() => { setSrc(null); setState('failed') }}
-          className="block max-h-[60vh] w-full bg-sunken"
+          className="block max-h-[60vh] w-full bg-sunken focus-visible:-outline-offset-2"
           data-testid="screen-film-video"
         />
       )}

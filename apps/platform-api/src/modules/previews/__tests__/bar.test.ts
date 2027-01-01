@@ -1,11 +1,12 @@
 /** The visitor's bar in an app's page (SHW-2): where its script goes, what stays as it was, and what a content security policy lets in. */
 import { describe, expect, test } from 'bun:test'
-import { askWhole, headersWithBar, isDocument, openPolicy, pageStart, pageWithBar, takesBar, type BarAbout } from '../bar.ts'
+import { TRANSLATED_LANGUAGES } from '@nexgile/shared/i18n/app-languages'
+import { askWhole, barWords, headersWithBar, isDocument, openPolicy, pageStart, pageWithBar, takesBar, type BarAbout } from '../bar.ts'
 
 const ORIGIN = 'https://brave-otter-41.previews.example.net'
 const FRAME = 'https://comment.previews.example.net'
 const needs = { nonce: 'bm9uY2U=', origin: ORIGIN, frame: FRAME }
-const about: BarAbout = { maker: 'Zoë "Z" <b>', branch: 'größe-🧪', commit: 'a'.repeat(40), until: '2027-01-13T10:00:00.000Z', gone: 'https://app.example.net/previews/brave-otter-41', comments: { origin: FRAME } }
+const about: BarAbout = { maker: 'Zoë "Z" <b>', branch: 'größe-🧪', commit: 'a'.repeat(40), until: '2027-01-13T10:00:00.000Z', gone: 'https://app.example.net/previews/brave-otter-41', comments: { origin: FRAME }, ...barWords('en') }
 
 const stream = (chunks: Uint8Array[], waitMs = 0): ReadableStream<Uint8Array> => {
   let at = 0
@@ -138,5 +139,24 @@ describe('which answers get it', () => {
     const asked = new Headers({ 'accept-encoding': 'gzip, br', 'if-none-match': '"1"', range: 'bytes=0-1' })
     askWhole(asked)
     expect(Object.fromEntries(asked)).toEqual({ 'accept-encoding': 'identity' })
+  })
+})
+
+describe('its words', () => {
+  test('each language has each of them, with the same places for what only the page knows', () => {
+    const places = (text: string) => (text.match(/\{\{\w+\}\}/g) ?? []).sort()
+    const english = barWords('en').words
+    for (const code of TRANSLATED_LANGUAGES) {
+      const { language, words } = barWords(code)
+      expect([language, Object.keys(words)]).toEqual([code, Object.keys(english)])
+      for (const [word, text] of Object.entries(words)) {
+        expect([code, word, text !== '', /web\.preview/.test(text)]).toEqual([code, word, true, false])
+        expect([code, word, places(text)]).toEqual([code, word, places(english[word as keyof typeof english])])
+      }
+    }
+  })
+  test('the script uses each of them, and no other', async () => {
+    const script = await Bun.file(new URL('../browser/bar.js', import.meta.url)).text()
+    expect([...new Set([...script.matchAll(/\bwords\.(\w+)/g)].map(([, word]) => word!))].sort()).toEqual(Object.keys(barWords('en').words).sort())
   })
 })

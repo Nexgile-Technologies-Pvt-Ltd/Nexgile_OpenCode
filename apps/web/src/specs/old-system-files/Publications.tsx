@@ -5,6 +5,7 @@ import { Download, LoaderCircle } from 'lucide-react'
 import { OLD_SYSTEM_FILE_LIMITS, type OldSystemChangedRules, type OldSystemFileChanges, type OldSystemFilesView, type OldSystemPublication } from '@nexgile/platform-client'
 import { formatBytes, formatDate, formatList, formatNumber } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_BADGE, SPECS_LINK_ACTION, SPECS_LINK_WRAP, SPECS_LIST } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -48,7 +49,7 @@ export function ChangedRules({ found }: { found: OldSystemChangedRules }) {
 function Changes({ client, at, changes, before }: { client: SpecsClient; at: ProjectParams & { systemId: string; publicationId: string }; changes: OldSystemFileChanges; before: number | null }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`publication.${at.publicationId}`)
   const [found, setFound] = useState<OldSystemChangedRules | null>(null)
   const [problem, setProblem] = useState<PublishProblem | null>(null)
   const [asked, setAsked] = useState(0)

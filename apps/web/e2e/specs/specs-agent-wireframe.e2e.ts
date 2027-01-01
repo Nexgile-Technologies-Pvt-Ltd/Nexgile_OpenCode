@@ -51,7 +51,7 @@ import { en } from '../support/session-checks.ts'
 import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { askedChat, callTool, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
+import { askedChat, callTool, isToAnswer, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { DESIGN_SYSTEM_SCENARIO, designSystemColourMisses, WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
 import { designSystemCss, designSystemLowContrast, designSystemOf, designSystemProblems } from '@nexgile/spec-model/skills/design-system'
@@ -380,7 +380,7 @@ test('UX-2: with two screens attached in the chat box, the turn looks at both an
         const [chat] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: {} })).items
         if (!chat) return false
         const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })
-        const answer = detail.messages.find((m) => m.role === 'agent' && m.status === 'streaming')
+        const answer = detail.messages.find(isToAnswer)
         files = detail.messages.find((m) => m.role === 'person')?.attachments?.map((a) => ({ id: a.id, name: a.name })) ?? []
         turn = { chatId: chat.id, messageId: answer?.id ?? '' }
         return turn.messageId !== '' && files.length === 2
@@ -565,7 +565,7 @@ test('UX-3: the Design system note from two screens, created once from the chat;
         if (!chat) return false
         const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })
         files = detail.messages.find((m) => m.role === 'person')?.attachments?.map((a) => ({ id: a.id, name: a.name })) ?? []
-        turn = { chatId: chat.id, messageId: detail.messages.find((m) => m.role === 'agent' && m.status === 'streaming')?.id ?? '' }
+        turn = { chatId: chat.id, messageId: detail.messages.find(isToAnswer)?.id ?? '' }
         return turn.messageId !== '' && files.length === 2
       }, { timeout: 30_000 })
       .toBe(true)

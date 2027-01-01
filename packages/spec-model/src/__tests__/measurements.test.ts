@@ -59,6 +59,15 @@ describe('units', () => {
     expect([read('4:50', 'time'), read('04:50:30', 'Uhrzeit'), read('2026-11-30T05:25:00Z', 'clock'), read('24:00', 'time'), read('5:25 Uhr', 'time')]).toEqual([290, 290.5, 325, 0, 325]);
     for (const value of ['25:00', '4:60', '24:01', '450', '4.50']) expect([value, read(value, 'time')]).toEqual([value, null]);
   });
+
+  test('a day of two halves, as a spreadsheet in America writes times and lengths of time', () => {
+    expect(['10:00:00 PM', '7:30 am', '12:00 AM', '12:15 PM', '11:59\u202fp.m.', '2026-11-30 4:50:30 AM'].map((value) => read(value, 'time'))).toEqual([1320, 450, 0, 735, 1439, 290.5]);
+    // 7:30 hours, half an hour and 22 hours: what the cell shows, when its format is that of a time of day
+    expect(['7:30:00 AM', '12:30:00 AM', '10:00:00 PM'].map((value) => read(value, 'hh:mm'))).toEqual([read('7:30', 'hh:mm'), read('0:30', 'hh:mm'), read('22:00', 'hh:mm')]);
+    for (const value of ['13:00 PM', '0:30 AM', '22:00 PM', '10:00 XM', '10 PM', 'PM']) expect([value, read(value, 'time'), read(value, 'hh:mm')]).toEqual([value, null, null]);
+    // minutes and seconds have no halves
+    expect(read('7:30 AM', 'mm:ss')).toBeNull();
+  });
 });
 
 describe('periods', () => {

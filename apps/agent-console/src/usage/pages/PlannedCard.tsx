@@ -2,12 +2,14 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Changing } from '../../alerts/pages/AlertList.tsx'
 import { withLateTexts } from '../../i18n/index.ts'
+import { isWithoutSettings, NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -40,10 +42,10 @@ export function PlannedCard({ area, me, asked, columns }: PlannedCardProps) {
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   /** The name of the one that is open. Null: none. */
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useOpened<string | null>('planned report', null)
   const known = useAnswer('usage.planned', { params: { area: area.id } }, { every: EVERY_MS })
   const { data } = known
-  const isAnything = data ? data.canChange || data.reports.length > 0 : area.roles.includes('administrator') || known.error !== null
+  const isAnything = data ? data.canChange || data.reports.length > 0 || isWithoutSettings(area) : area.roles.includes('administrator') || known.error !== null
   if (!isAnything) return null
   return (
     <section aria-labelledby={id} data-tour-at="planned-reports" className={`min-w-0 rounded-lg border bg-paper pb-4 ${open === null ? '' : 'lg:col-span-2'}`}>
@@ -55,7 +57,10 @@ export function PlannedCard({ area, me, asked, columns }: PlannedCardProps) {
           (data.canChange ? (
             <Changeable area={area} me={me} data={data} asked={asked} columns={columns} open={open} setOpen={setOpen} refresh={() => void known.refresh()} toHeading={() => heading.current} />
           ) : (
-            <PlannedTable area={area.id} data={data} changing={null} open={null} onOpen={null} />
+            <>
+              {(data.reports.length > 0 || !isWithoutSettings(area)) && <PlannedTable area={area.id} data={data} changing={null} open={null} onOpen={null} />}
+              <div className="mt-3 px-4 empty:hidden"><NoSettingsHere area={area} /></div>
+            </>
           ))}
       </KnownPart>
       <p className="mt-3 px-4 text-label text-secondary">

@@ -3,6 +3,7 @@
  * stand. What it costs is paid out of money of its own, which the area has for a day. It reads no document, and what it writes is looked up in the list of the
  * bases, so nothing that it makes up is ever asked.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import type { Decimal } from '../../contracts/index.ts'
 import { holdChoosingMoney, settleChoosingMoney, type Store } from '../../store/index.ts'
@@ -71,7 +72,7 @@ export class ChoosesByModel {
 
 const cardOf = ({ id, title, about, examples }: AboutBase): string => {
   const line = (text: string) => text.replace(/\s+/g, ' ').trim()
-  const what = [line(title), line(about).slice(0, MOST_ABOUT)].filter((one) => one !== '').join('. ')
+  const what = [line(title), startOf(line(about), MOST_ABOUT)].filter((one) => one !== '').join('. ')
   return `- ${id}: ${what}${examples.length === 0 ? '' : ` It answers: ${examples.map(line).join(' | ')}`}`
 }
 

@@ -301,6 +301,20 @@ describe('switches', () => {
     expect((await app.call(null, 'PATCH', `/api/v1/orgs/${A()}/studio/groups/${group.id}`, { description: 'x' }, { authorization: `Bearer ${who.token}` })).status).toBe(401)
   })
 
+  test('without the company map nothing of the list names it, and everything else stays in it (#2424)', async () => {
+    const who = await everything()
+    const list = async () => (await ask(who, 'GET', '')).body as { kinds: Array<{ kind: string; area: string }>; not: Array<{ name: string }> }
+    const all = await list()
+    await turn('cloud.company_map', false)
+    try {
+      const off = await list()
+      expect(JSON.stringify(off)).not.toMatch(/company.?map|pairs of a match/i)
+      expect(all.kinds.filter(({ kind }) => !off.kinds.some((one) => one.kind === kind)).map(({ kind }) => kind)).toEqual(['company-map-entries'])
+      expect(all.not.filter(({ name }) => !off.not.some((one) => one.name === name)).length).toBe(6)
+    } finally { await turn('cloud.company_map', true) }
+    expect(await list()).toEqual(all)
+  })
+
   test('the switch of the page closes its kind here too, and the list says so', async () => {
     const who = await everything()
     await turn('cloud.repository_wiki', false)

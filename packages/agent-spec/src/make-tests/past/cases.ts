@@ -6,6 +6,7 @@
  * two decisions are a question for the owner of the cases. Neither is decided here.
  */
 import { canonical, equal } from '../../changes/values.ts'
+import { startOf } from '../../cut/index.ts'
 import { parseDay, writeDay } from '../../expr/dates.ts'
 import { bytesOf, own } from '../../release/bytes.ts'
 import { checkData, withNulls } from '../../schema/data-check.ts'
@@ -310,7 +311,7 @@ export function testOfPastCase(pkg: AgentPackage, tests: PastReading['tests'], p
   const day = dayOfTest(pkg, tests, past.day)
   return {
     id: `${tests.id.slice(0, PACKAGE_LIMITS.id - 22).replace(/-+$/, '')}-past-${past.id}`,
-    title: `${tested.title.slice(0, 80)}: a past case${past.day === null ? '' : ` of ${past.day}`}`,
+    title: `${startOf(tested.title, 80)}: a past case${past.day === null ? '' : ` of ${past.day}`}`,
     description: 'A settled case. What is expected is what a person decided.',
     [tests.kind]: tests.id,
     ...(day !== null && { at: noon(day) }),

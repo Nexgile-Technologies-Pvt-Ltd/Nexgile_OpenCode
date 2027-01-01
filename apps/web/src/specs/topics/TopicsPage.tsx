@@ -308,6 +308,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const check = (from: Element | null) => askAboutTopics(params, t('specs.topics.agent.check'), TOPICS_SKILL_SOURCE, from)
   const own: OwnInBar = {
     fact: t('specs.topics.fact'),
+    waits: state.status === 'loading',
     action: mayCheck && { id: 'check', label: t('specs.topics.agent.checkButton'), icon: ListChecks, data: { 'data-topics-check': '' }, onSelect: check },
     entries: [{ id: 'orgTopics', label: t('specs.topics.ownLink'), icon: List, href: orgTopicsPath(org.slug), data: { 'data-topics-own': '' } }],
   }

@@ -28,13 +28,14 @@
  * Everything here reads only the document's own project, which anyone who can read the document may read (SPC-01's
  * project role gives `specs.document.read`, SAG-02's `knowledge.read` and SAG-05's `feedback.read` alike).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { MENTION_LIMITS, type Backlink, type DocumentMention, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { headingOfHref, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { filesNotSharedWith, ofProject } from '../../knowledge/shared/rule.ts'
+import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
 import { effectiveAccess, findLiveDocumentProject } from '../authz.ts'
 import { designRoots, documentFilePath } from './export-path.ts'
 import type { FoundLink } from './links.ts'
@@ -291,24 +292,14 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
 // ── the picker ──────────────────────────────────────────────────────────────
 
 /**
- * The LIKE pattern of a query: its words in their order, with anything between them (`late train requirements` finds
- * "Compensation for a late train: Requirements"). `%`, `_` and `\` are taken literally.
- */
-export const likeOf = (q: string): string =>
-  `%${q
-    .replace(/[\\%_]/g, (c) => `\\${c}`)
-    .split(/\s+/)
-    .join('%')}%`
-
-/**
  * What `@` offers for `q` in the project (see the file comment): each kind's best matches, a title that starts with
  * the query first, then the shorter title. A work item, feedback item or theme is also found by its key (`NEX-41`,
  * `41`; a whole key finds its own kind only). `more` names the kinds of which others match too.
  */
 export async function mentionTargets(tx: OrgTx, projectId: string, q: string, kinds: readonly MentionTargetKind[]): Promise<{ items: MentionTarget[]; more: MentionTargetKind[] }> {
   const query = q.trim()
-  const like = likeOf(query)
-  const prefix = `${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  const has = (text: SqlFragment) => holdsWords(tx, text, query)
+  const begins = (text: SqlFragment) => beginsWith(tx, text, query)
   const byKey = /^(?:([A-Za-z][A-Za-z0-9]{0,5})-)?(\d{1,9})$/.exec(query)
   // one more than is given, to know whether there are others
   const take = MENTION_LIMITS.targetsPerKind + 1
@@ -337,12 +328,12 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind <> 'knowledge'
-        -- the first is the name the picker shows, "<spec>: <document>", so typing what one sees finds it
-        and (concat_ws(': ', s.title, d.title) ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
+        -- the first is the name the picker shows, "<spec>: <document>", so typing what one sees finds it; its words may stand in any order
+        and ${has(tx.fragment`concat_ws(' ', concat_ws(': ', s.title, d.title), d.name, s.slug)`)}
       -- A project document has no spec, so s.title ilike is null, and so is the "or" when the title of the document
       -- does not start with the query. Null sorts first in desc, ahead of every title that does: the built-in skills
       -- of SSK-3.1 (Review design) came before the Design of a spec, which 8 such skills could push off the list.
-      order by coalesce(d.title ilike ${prefix} or s.title ilike ${prefix}, false) desc, length(coalesce(s.title, d.title)), d.id
+      order by (${begins(tx.fragment`d.title`)} or ${begins(tx.fragment`s.title`)}) desc, length(coalesce(s.title, d.title)), d.id
       limit ${take}`
     for (const r of given('document', rows)) {
       out.push({
@@ -369,25 +360,25 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       kind === 'work_item'
         ? await tx.named('specs.mentions.targets.work_items')<{ id: string; number: number; title: string; status: string }>`
             select id, number, title, status from work_items
-            where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
-            order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+            where org_id = ${tx.orgId} and project_id = ${projectId} and (${has(tx.fragment`title`)} or number::text = ${digits ?? ''})
+            order by (number::text = ${digits ?? ''}) desc, ${begins(tx.fragment`title`)} desc, number desc limit ${take}`
         : kind === 'feedback'
           ? await tx.named('specs.mentions.targets.feedback')<{ id: string; number: number; title: string; status: string }>`
               select id, number, title, status from feedback_items
-              where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
-              order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+              where org_id = ${tx.orgId} and project_id = ${projectId} and (${has(tx.fragment`title`)} or number::text = ${digits ?? ''})
+              order by (number::text = ${digits ?? ''}) desc, ${begins(tx.fragment`title`)} desc, number desc limit ${take}`
           : await tx.named('specs.mentions.targets.themes')<{ id: string; number: number; title: string; status: string }>`
               select id, number, title, status from feedback_themes
-              where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
-              order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+              where org_id = ${tx.orgId} and project_id = ${projectId} and (${has(tx.fragment`title`)} or number::text = ${digits ?? ''})
+              order by (number::text = ${digits ?? ''}) desc, ${begins(tx.fragment`title`)} desc, number desc limit ${take}`
     for (const r of given(kind, rows)) out.push(item(kind, `${prefixes[kind]}-${r.number}`, r.title, r.status, r.id))
   }
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {
     const rows = await tx.named('specs.mentions.targets.knowledge')<{ id: string; name: string; status: string; ofOrganisation: boolean }>`
       select f.id, f.name, f.status, f.project_id is null as "ofOrganisation" from knowledge_files f
-      where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and f.name ilike ${like}
-      order by (f.name ilike ${prefix}) desc, (f.project_id is null), length(f.name), f.id limit ${take}`
+      where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and ${has(tx.fragment`f.name`)}
+      order by ${begins(tx.fragment`f.name`)} desc, (f.project_id is null), length(f.name), f.id limit ${take}`
     for (const r of given('knowledge', rows)) out.push({ ...item('knowledge', r.id, r.name, r.status, r.id), ...(r.ofOrganisation ? { ofOrganisation: true as const } : {}) })
   }
   if (want.has('feedback')) await keyed('feedback')
@@ -400,10 +391,10 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
         from spec_design_components c
         join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
         left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and (d.spec_id is null or s.deleted_at is null) and c.name ilike ${like}
+        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and (d.spec_id is null or s.deleted_at is null) and ${has(tx.fragment`c.name`)}
         order by c.name_key, (d.spec_id is not null), d.name, d.id, c.position
       ) n
-      order by (name ilike ${prefix}) desc, length(name), name_key limit ${take}`
+      order by ${begins(tx.fragment`name`)} desc, length(name), name_key limit ${take}`
     for (const r of given('component', rows)) out.push({ ...item('component', r.name, r.name, r.kind), specTitle: r.title.slice(0, 200) })
   }
   return { items: out, more }

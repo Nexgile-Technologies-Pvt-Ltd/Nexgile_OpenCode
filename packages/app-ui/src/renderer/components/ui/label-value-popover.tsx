@@ -312,7 +312,7 @@ export function LabelValuePopover({
                 'w-full flex items-center gap-2 px-2 min-h-row-menu rounded-md',
                 'text-label text-foreground',
                 'hover:bg-fill-hover focus:bg-fill-hover',
-                'cursor-pointer outline-none'
+                'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
               )}
             >
               <ExternalLink className="w-3.5 h-3.5" />
@@ -330,7 +330,7 @@ export function LabelValuePopover({
               'w-full flex items-center gap-2 px-2 min-h-row-menu rounded-md',
               'text-label text-destructive',
               'hover:bg-destructive-tint focus:bg-destructive-tint',
-              'cursor-pointer outline-none'
+              'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
             )}
           >
             <Trash2 className="w-3.5 h-3.5" />

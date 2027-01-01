@@ -261,7 +261,7 @@
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$",
           "maxLength": 64,
-          "description": "In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part."
+          "description": "In place of a rule, where this source has no number of the others: the match in ontology/matches/ that finds the same ones by name, address and phone. It goes from this object to the object of another part."
         },
         "fields": {
           "type": "object",
@@ -276,6 +276,25 @@
             "maxLength": 64
           },
           "description": "Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object."
+        },
+        "missing": {
+          "type": "object",
+          "properties": {
+            "beside": {
+              "description": "From more than so many percent on it stands beside the number, and not only below the answer.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "no_number": {
+              "description": "From more than so many percent on there is no number. 100: there is always one.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "description": "What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20."
         }
       },
       "required": [

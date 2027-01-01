@@ -14,6 +14,9 @@ export type Condition =
   | { column: string; is: 'is_empty' | 'is_not_empty' }
 export type Scalar = string | number | boolean
 
+/** A condition leaves out the rows with nothing in this column. So an order by it has no such rows to put at the end, and an index of the table has the same order. */
+export const isAlwaysThere = (where: readonly Condition[], name: string): boolean => where.some(({ column, is }) => column === name && is !== 'not_equals' && is !== 'is_empty')
+
 /** What a read asks for, with every value beside the text and never in it. */
 export type Question =
   | {
@@ -31,6 +34,8 @@ export type Question =
       values: ReadonlyMap<string, Scalar | Scalar[] | null>
       /** A program has read it with a parser of this SQL and has written it anew, so nobody looks at its words here once more (WIS-4). Such an answer can have two columns with one name. */
       isRead?: true
+      /** Each table of it stands in a list that the database works out first. Then no index helps to find the partner of a row, and looking through the whole list for each row can take hours. */
+      isInLists?: true
     }
 
 /** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */
@@ -101,6 +106,8 @@ export interface RawAnswer {
   kinds?: ColumnKind[][]
   /** What a reader has to know about this answer, in the words of the system. */
   notes?: string[]
+  /** Of a system that says it after each question: whether rules left rows out, and whether something else stood in the place of a value (a mask). Undefined: it does not say. */
+  hides?: { rows: boolean; values: boolean }
   /** There were more rows than the limit. */
   more: boolean
   /** What the question took over there, from a system that says it. */
@@ -172,6 +179,8 @@ export interface Session {
   destroy(): void
   /** False when the connection cannot be used for another read. */
   readonly usable: boolean
+  /** After a read that was stopped: whether the server has ended it, once it said so. False: it did not, so the read goes on there until its time is over. Absent: the system does not say it. */
+  readonly isOver?: Promise<boolean> | null
 }
 
 export interface AccountReport {

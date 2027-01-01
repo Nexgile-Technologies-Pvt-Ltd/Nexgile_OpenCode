@@ -3,11 +3,12 @@
  * tells the same is tested in `apps/agent-runtime`. Run by `bun run test:platform studio/improve/__tests__/findings` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { STUDIO_FINDING_LIMITS, StudioAgentFinding } from '@nexgile/platform-client'
+import { STUDIO_FINDING_LIMITS, StudioAgentFinding, StudioRuntimeDeleteLook } from '@nexgile/platform-client'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
 import { FINDINGS_FILE, findingsPart, MY_FINDINGS_FILE, myFindingsPart } from '../privacy.ts'
+import { promotionsWorld } from '../../promotions/__tests__/promotions-world.ts'
 import { DAY_MS, findingsWorld, type FindingsWorld, type Groups, type Improve, twoAgents } from './findings-world.ts'
 
 setDefaultTimeout(60_000)
@@ -125,6 +126,21 @@ describe('a mistake', () => {
     await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/improve/looks`, { runtimeId: w.runtime.id, area: 'finance', days: 14, usd: '1.50' }, 201)
     expect((await w.order<Groups>('groups')).groups.known).toEqual([{ id: one.id, name: NAME, cause: 'instructions', kind: 'value' }])
   })
+})
+
+test('a page goes on behind the last one of the page before, also when somebody has closed that one since then', async () => {
+  await w.look(Array.from({ length: 7 }, (_, nth) => w.group(`Mistake ${nth}`, [nth + 1])))
+  const all = (await w.list(`projectId=${w.project}`)).findings.map(({ id }) => id)
+  const first = await w.list(`projectId=${w.project}&limit=3`)
+  expect([first.findings.map(({ id }) => id), first.total, first.isMore]).toEqual([all.slice(0, 3), 7, true])
+  await w.say(all[2]!, { state: 'dismissed', why: 'We do it like that.' })
+  const second = await w.list(`projectId=${w.project}&limit=3&after=${all[2]}`)
+  expect([second.findings.map(({ id }) => id), second.total, second.isMore]).toEqual([all.slice(3, 6), 6, true])
+  const last = await w.list(`projectId=${w.project}&limit=3&after=${all[5]}`)
+  expect([last.findings.map(({ id }) => id), last.isMore]).toEqual([all.slice(6), false])
+  // a word, and one that was never there: from the beginning
+  expect((await w.list(`projectId=${w.project}&q=mistake&after=${all[5]}`)).findings).toHaveLength(1)
+  expect((await w.list(`projectId=${w.project}&after=${crypto.randomUUID()}`)).findings).toHaveLength(6)
 })
 
 describe('that is repaired', () => {
@@ -284,6 +300,10 @@ describe('what a text cannot repair', () => {
     const { finding } = await w.finding(NAME)
     await w.say(finding.id, { state: 'repaired' })
     expect((await w.get(finding.id)).finding.state).toBe('repaired')
+    // the owner is that of the project, also when the agent is tried out of one of its branches
+    const branch = await promotionsWorld({ call: (who, method, path, body) => w.j.call(who!, method, path, body as object) }, w.A.editor).branch(w.project, 'more-languages')
+    w.project = branch
+    expect((await needs({ kind: 'document', what: 'What holds for returns from abroad.' })).finding.needs!.goesTo).toEqual({ role: 'refund-lead', person: null })
   })
 })
 
@@ -469,4 +489,29 @@ test('1,500 findings are listed and searched in less than half a second, and a p
   const [{ n }] = await admin`select count(*)::int as n from studio_findings where project_id = ${w.project}`
   expect(n).toBe(STUDIO_FINDING_LIMITS.kept)
   expect((await w.finding('One more')).finding.cases).toBe(3)
+})
+
+// the last one: the Runtime of all these tests goes
+test('before a Runtime is removed the page says what goes with it, also of projects that the person does not see, and then it is gone', async () => {
+  const one = w.group(NAME, [2])
+  await w.look([one, w.group('Sounds annoyed', [1])])
+  await takeOver(one.id)
+  await w.j.ok(w.A.editor, 'PUT', `/projects/${w.project}/access`, { access: 'people', was: 'everyone' })
+  const { admin } = w.j.m.w.t
+  const needs = { tests: false, second: false, people: [], title: null, judge: null }
+  const steps = (runtimeId: string) => [
+    { id: crypto.randomUUID(), name: 'Development', branch: { kind: 'others' }, needs, places: [] }, { id: crypto.randomUUID(), name: 'Live', branch: { kind: 'main' }, needs, places: [{ runtimeId, area: 'finance' }] },
+  ]
+  for (const [name, runtimeId] of [['To finance', w.runtime.id], ['Elsewhere', crypto.randomUUID()]] as const) {
+    await admin`insert into studio_ways (org_id, id, name, is_default, steps, made_at, changed_at) values (${w.org}, ${crypto.randomUUID()}, ${name}, false, (${{ all: steps(runtimeId) }}::jsonb)->'all', now(), now())`
+  }
+  const count = async (table: string): Promise<number> => (await admin.unsafe(`select count(*)::int as n from ${table} where org_id = '${w.org}'`))[0].n
+  const [findings, improvements] = [await count('studio_findings'), await count('studio_improvements')]
+  expect([findings >= 2, improvements >= 1]).toEqual([true, true])
+  const at = `/runtimes/${w.runtime.id}`
+  await w.j.refused(w.A.viewer, 'GET', `${at}/delete`, undefined, 403, 'forbidden')
+  expect(StudioRuntimeDeleteLook.parse(await w.j.ok(w.A.admin, 'GET', `${at}/delete`))).toEqual({ findings, tries: 0, rounds: 0, improvements, ways: { total: 1, names: ['To finance'] } })
+  await w.j.ok(w.A.admin, 'DELETE', at, undefined, 204)
+  expect([await count('studio_findings'), await count('studio_improvements')]).toEqual([0, 0])
+  await w.j.refused(w.A.admin, 'GET', `${at}/delete`, undefined, 404, 'not_found')
 })

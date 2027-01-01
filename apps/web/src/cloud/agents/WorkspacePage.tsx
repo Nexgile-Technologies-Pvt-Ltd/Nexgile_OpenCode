@@ -71,6 +71,7 @@ import { hostAllWork } from '../all-work/waiting'
 import { CoworkTours } from '../tours'
 import { hostOverviews } from './cowork-places'
 import { hostTalk, useMayTalk } from '../../talk/host'
+import { hostCompanyMap } from '../data/host-company-map'
 import { hostDatabases } from '../data/host-databases'
 import { hostComputers } from '../computers/host-computers'
 import { hostChatShares } from '../shared/host-chat-shares'
@@ -421,6 +422,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // WIS-4: the databases that its chats ask
   const mayAsk = memberAllows(org, 'data.ask')
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
+  // USE-2: what a chat asked the company map on a computer, before it came here
+  const companyMap = useMemo(() => hostCompanyMap({ orgId: org.orgId, slug: org.slug, userId: memberId }), [memberId, org.orgId, org.slug])
   // SHW-4: one of its chats for people who have no place in it. In a personal space there is nobody to share with
   const mayShare = !org.personal && mayInWorkspace(knownWorkspace, 'cowork.threads.start')
   const chatShares = useMemo(() => hostChatShares({ client: platform, orgId: org.orgId, orgSlug: org.slug, orgName: org.name, workspaceId, mayShare }), [mayShare, org.orgId, org.name, org.slug, workspaceId])
@@ -563,6 +566,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         computerEditor={creation ? undefined : computerEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
+        companyMap={companyMap}
         chatShares={chatShares}
         rules={rules}
         allWork={allWork}

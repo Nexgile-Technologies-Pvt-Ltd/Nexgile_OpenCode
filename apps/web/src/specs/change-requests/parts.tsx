@@ -1,13 +1,15 @@
 /** Pieces the pages of change requests share, a guest's included (SCP-3): the state, the facts, the effect, the decisions. */
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { testCaseKey, type ChangeEffect, type ChangeKind, type ChangeRequest, type ChangeRequestVerdict, type OpenPointDocument, type PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { documentPath } from '../agent/chat/answer-changes'
 import { approverName } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
 import { ShellLink } from '../components/parts'
+import { ChangedSince } from '../components/SavedMeanwhile'
 import { demandsHref } from '../demands/model'
 import { shownText } from '../editor/shown-text'
 import { useDocumentNames } from '../hooks/useDocumentNames'
@@ -137,6 +139,41 @@ export function CostFacts({ request: r, children }: { request: Facts; children?:
   )
 }
 
+/** A request as its page shows it, a guest's included: what somebody decides about or sends. */
+export type AskedRequest = Facts & Pick<ChangeRequest, 'key' | 'title' | 'why' | 'what' | 'risk' | 'places' | 'suggestions' | 'version'> & { release: string | null; named: readonly OpenPointDocument[] }
+
+/** Everything that is asked for, each with the name that the page gives it. */
+export function useAskedFields() {
+  const { t } = useTranslation()
+  const costs = useCosts()
+  return (r: AskedRequest): (readonly [string, string])[] => {
+    const nameOf = (documentId: string) => {
+      const document = r.named.find((d) => d.id === documentId)
+      return document ? documentTitle(document, t) : t('specs.changes.places.gone')
+    }
+    const places = r.places.map((p) => `${nameOf(p.documentId)}, ${p.anchor === null ? t('specs.changes.places.whole') : anchorName(p.anchor, null, t)}: ${t(CHANGE_KEYS[p.change])}${p.words ? `. ${p.words}` : ''}`)
+    const suggestions = r.suggestions.map((s) =>
+      [nameOf(s.documentId), s.before && `${t('specs.suggestions.panel.before')} ${shownText(s.before, t, s.after)}`, s.after && `${t('specs.suggestions.panel.after')} ${shownText(s.after, t, s.before)}`].filter(Boolean).join(' '),
+    )
+    return [
+      [t('specs.changes.form.title'), r.title],
+      [t('specs.changes.form.askedBy'), r.askedBy ?? ''],
+      [t('specs.changes.form.effort'), r.effortDays === null ? '' : costs.effort(r.effortDays)],
+      [t('specs.changes.form.cost'), r.cost === null ? '' : costs.cost(r.cost)],
+      [t('specs.changes.form.date'), costs.date(r) ?? ''],
+      [t('specs.changes.form.release'), r.release ?? ''],
+      [t('specs.changes.form.why'), r.why ?? ''],
+      [t('specs.changes.form.what'), r.what ?? ''],
+      [t('specs.changes.form.risk'), r.risk ?? ''],
+      [t('specs.changes.form.places'), places.join('\n')],
+      [t('specs.changes.places.suggestions'), suggestions.join('\n')],
+    ]
+  }
+}
+
+/** In a dialog about a request: what the author changed in it while the dialog was open. */
+export const AskedOtherwise = ({ request }: { request: AskedRequest }) => <ChangedSince row={request} fields={useAskedFields()} />
+
 /** A document's name, with a link to where the reader opens it. */
 export function DocumentName({ document, at, hrefOf }: { document: OpenPointDocument; at: Place; hrefOf?: (documentId: string) => string }) {
   const { t } = useTranslation()
@@ -152,7 +189,7 @@ export const SHOWN = 10
 /** `rest`: what is counted and not in `items`; without any items it is what only named people can open (SCP-2). */
 function EffectList<T>({ name, title, total, items, rest = total - items.length, children }: { name: string; title: string; total: number; items: readonly T[]; rest?: number; children(item: T): ReactNode }) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen(`effect.${name}`)
   if (total === 0) return null
   const shown = all ? items : items.slice(0, SHOWN)
   return (

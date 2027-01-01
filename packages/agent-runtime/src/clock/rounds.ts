@@ -16,7 +16,7 @@ export class AreaRounds {
   }
 
   /** Goes on until the signal ends it, and waits then for what is under way. An area in which much is to do does not keep the others waiting. */
-  async run({ clock, everyMs, areas }: { clock: Clock; everyMs: number; areas: () => readonly string[] }, work: (areaId: string) => Promise<void>, signal: AbortSignal): Promise<void> {
+  async run({ clock, everyMs, areas, where }: { clock: Clock; everyMs: number; areas: () => readonly string[]; /** Says in which of them something waits. Left out: each of them is looked at every time. */ where?: { among(areas: readonly string[]): Promise<string[]> } }, work: (areaId: string) => Promise<void>, signal: AbortSignal): Promise<void> {
     const works = new Ones(signal)
     const wait = () => {
       const stop = new AbortController()
@@ -33,7 +33,7 @@ export class AreaRounds {
         next.stop.abort()
         next = wait()
       }
-      for (const areaId of areas()) if (due === null || due.has(areaId)) void works.run(areaId, () => work(areaId))
+      for (const areaId of due !== null ? areas().filter((id) => due.has(id)) : where ? await where.among(areas()) : areas()) void works.run(areaId, () => work(areaId))
       await Promise.race([this.bell.promise, next.end])
     }
     await works.all()

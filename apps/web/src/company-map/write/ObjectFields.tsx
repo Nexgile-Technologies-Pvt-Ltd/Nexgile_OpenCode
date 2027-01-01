@@ -12,7 +12,7 @@ import { LABEL } from '../../studio/ontology/parts'
 import { fieldsOf, INPUT, itemsOf, Labelled, TEXT_BUTTON, textOf, withField, WordsField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { ColumnsForm, TableFields } from '../../studio/ontology/questions/TableFields'
 import { sourceOf, useSources, type SourceCalls, type TableName } from '../sources'
-import { Combo } from './Combo'
+import { Combo } from '../../shell/Combo'
 import { KeyFields } from './KeyFields'
 import { SourceField } from './SourceField'
 
@@ -160,7 +160,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
             ? <input id={`${id}-table`} type="text" dir="ltr" autoComplete="off" spellCheck={false} value={place} disabled={disabled} aria-describedby={`${id}-hint`} onChange={({ target }) => onChange(withField(source === '' ? content : asked(content, source), 'table', target.value || undefined))} className={`${INPUT} font-mono text-label-sm`} data-write="table" />
             : (
               <Combo
-                id={`${id}-table`} label={t('studio.form.label.table')} describedBy={`${id}-hint`} placeholder={t('companyMap.write.object.find', { source: known.name })} none={t('companyMap.write.object.none', { source: known.name })} value={written(place)} picked={place} disabled={disabled} find={find} keyOf={({ schema, name }) => `${schema}.${name}`}
+                id={`${id}-table`} label={t('studio.form.label.table')} describedBy={`${id}-hint`} placeholder={t('companyMap.write.object.find', { source: known.name })} failed={t('companyMap.write.pickFailed')} none={t('companyMap.write.object.none', { source: known.name })} value={written(place)} picked={place} disabled={disabled} find={find} keyOf={({ schema, name }) => `${schema}.${name}`}
                 optionOf={({ schema, name, about }) => <><span className="font-medium">{written(name)}</span> <span className="text-secondary">{[written(schema), about && written(about)].filter(Boolean).join(' · ')}</span></>}
                 onChoose={(one) => (one === null ? onChange(withField(content, 'table', undefined)) : choose(one))}
               />

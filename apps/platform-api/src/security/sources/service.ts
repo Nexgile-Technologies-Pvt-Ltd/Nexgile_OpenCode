@@ -8,6 +8,7 @@ import {
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { EncryptForOrg } from '../../notifications/email-data.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 import type { OpenRepositories } from '../findings/access.ts'
 import { inOpenRepository } from '../findings/rows.ts'
 import { settle } from '../findings/settle.ts'
@@ -285,7 +286,7 @@ export async function shownProjects(
   if (!(await readSource(tx, sourceId))) throw new ApiError('not_found')
   const after = cursor === undefined ? null : readCursor(cursor)
   const from = tx.fragment`from security_source_projects p left join repositories r on r.org_id = p.org_id and r.id = p.repository_id where p.org_id = ${tx.orgId} and p.source_id = ${sourceId} and ${seenProjects(tx, sees)}
-    ${id ? tx.fragment`and p.id = ${id}` : tx.fragment`and p.is_there`} ${query ? tx.fragment`and position(lower(${query}) in lower(concat_ws(' ', p.name, r.full_name))) > 0` : tx.fragment``}
+    ${id ? tx.fragment`and p.id = ${id}` : tx.fragment`and p.is_there`} and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.name, r.full_name)`, query)}
     ${only === 'unplaced' ? tx.fragment`and p.repository_id is null and p.is_on` : only === 'troubled' ? tx.fragment`and p.problem is not null and p.is_on` : tx.fragment``}`
   const rows = await tx.named('security.source_projects')<ShownProjectRow>`
     select p.id, p.name, p.url, p.branch, p.repository_id as "repositoryId", r.full_name as "repositoryName", p.is_on as "isOn", p.is_there as "isThere", p.problem, p.last_read_at as "lastReadAt", p.open

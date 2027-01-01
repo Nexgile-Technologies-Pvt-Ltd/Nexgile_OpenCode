@@ -60,7 +60,7 @@ describe('what is kept about me', () => {
     expect([now.count, now.entries[0]]).toMatchObject([3, { text: 'Any room.', version: 2, by: { id: me.id, name: 'Mia' }, older: [{ version: 1, text: 'Wants a room far from the lift.' }] }])
 
     const file = await fetch(`${program.url}${MINE}/export`, { headers: me.headers })
-    expect([file.status, file.headers.get('content-type'), file.headers.get('content-disposition'), file.headers.get('cache-control')]).toEqual([200, 'application/json', 'attachment; filename="memory-about-me.json"', 'no-store'])
+    expect([file.status, file.headers.get('content-type'), file.headers.get('content-disposition'), file.headers.get('cache-control')]).toEqual([200, 'application/json', 'attachment; filename="memory-about-me-finance.json"', 'no-store'])
     expect(await file.json()).toEqual({ format: 'nexgile.my-memory/v1', objectedAt: null, entries: now.entries, proposals: [] })
     for (const [language, title] of [['en', 'What is kept about me'], ['de', 'Was über mich behalten wird']]) {
       const text = await (await fetch(`${program.url}${MINE}/export?format=markdown&language=${language}`, { headers: me.headers })).text()

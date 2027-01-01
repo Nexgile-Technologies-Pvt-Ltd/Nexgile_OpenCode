@@ -7,7 +7,7 @@ import { type MailDesign, MailDesignSchema } from '@nexgile/agent-spec/mail-desi
 import type { StudioMailDesign } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 import { useKeptFresh } from '../tests/use-kept'
-import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
+import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 
 export interface Written {
   title: string
@@ -16,7 +16,13 @@ export interface Written {
 interface Kept extends Written {
   revision: number
 }
-const isKept = (kept: unknown): kept is Kept => isGroup(kept) && typeof kept.revision === 'number' && isText(kept.title) && isGroup(kept.design) && isGroup(kept.design.colours) && isGroup(kept.design.texts)
+/** A tab that is open since before an update may have kept it in another form, and a page that stops on it would stop each time. */
+const isPicture = (value: unknown): boolean => isGroup(value) && isText(value.type) && isText(value.data) && isText(value.alt)
+const maybe = (value: unknown, is: (value: unknown) => boolean): boolean => value === undefined || is(value)
+export const isDesign = (value: unknown): value is MailDesign =>
+  isGroup(value) && isTyped(value.colours) && isText(value.colours.header) && isText(value.colours.button) && isGroup(value.texts) && Object.values(value.texts).every(isTyped) && maybe(value.logo, isPicture)
+  && maybe(value.html, isText) && maybe(value.front, isText) && maybe(value.pictures, (all) => isGroup(all) && Object.values(all).every(isPicture))
+const isKept = (kept: unknown): kept is Kept => isGroup(kept) && typeof kept.revision === 'number' && isText(kept.title) && isDesign(kept.design)
 
 /** What the service has checked, before it said it. */
 const designOf = (content: Record<string, unknown>): MailDesign => content as unknown as MailDesign

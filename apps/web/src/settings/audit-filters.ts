@@ -22,6 +22,7 @@ import {
   type AuditListFilters,
   type AuditOverviewRequest,
 } from '@nexgile/platform-client'
+import { browserTimeZone } from '../format'
 import { shortText } from '../short-text'
 import { spreadsheetSeparator } from '../specs/spreadsheet'
 
@@ -239,7 +240,7 @@ export function auditOverviewQuery(values: AuditFilterValues, timeZone: string):
 /** `audit.export`'s body: the same filters, in `jsonl`, or in `csv` for the spreadsheet of this person. */
 export function auditExportBody(values: AuditFilterValues, format: 'jsonl' | 'csv'): AuditExportRequest {
   const filters = { ...(values.family ? { action: [`${values.family}.*`] } : {}), ...common(values) }
-  return { format, ...(format === 'csv' && { separator: spreadsheetSeparator() }), ...auditRange(values), ...(Object.keys(filters).length > 0 ? { filters } : {}) }
+  return { format, ...(format === 'csv' && { separator: spreadsheetSeparator(), timeZone: browserTimeZone() ?? 'UTC' }), ...auditRange(values), ...(Object.keys(filters).length > 0 ? { filters } : {}) }
 }
 
 /** One string per set of filters, so the table reads its first page again when they change. */

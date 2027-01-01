@@ -7,10 +7,13 @@
  */
 
 import { execFile } from 'child_process';
-import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync } from 'fs';
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { isAbsolute, join, normalize, resolve, sep } from 'path';
+import { isAbsolute, join } from 'path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
+import { isPathInside } from '../config/trusted-folders.ts';
 import { networkProblemText } from '../utils/network-refusal.ts';
+import { removeFolderNow } from '../utils/remove-folder.ts';
 
 /** A Git location: what to clone, which ref and which folder inside it */
 export interface GitPluginLocation {
@@ -28,6 +31,15 @@ export function normalizeRepoSubpath(path: string | undefined): string | undefin
   const parts = path.split(/[\\/]+/).filter(p => p && p !== '.');
   if (parts.some(p => p === '..')) throw new Error('The plugin path cannot leave the repository');
   return parts.length > 0 ? parts.join('/') : undefined;
+}
+
+/** The folder `sub` of a repository at its real place, or why it cannot be used: a link in a repository can lead to any folder of this computer. */
+export function folderInRepository(dir: string, sub: string | undefined): string {
+  const path = sub ? join(dir, sub) : dir;
+  if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`Folder "${sub}" not found in the repository`);
+  const real = realpathSync(path);
+  if (!isPathInside(realpathSync(dir), real)) throw new Error(`The folder "${sub}" is a link that leads out of the repository`);
+  return real;
 }
 
 /**
@@ -113,7 +125,7 @@ export function gitTransport(url: string): { config: string[]; shallow: string[]
 /** Run a git command without prompts; rejects with git's last error lines */
 export function runGit(args: string[], cwd?: string): Promise<string> {
   return new Promise((resolvePromise, reject) => {
-    execFile('git', args, {
+    execFile(programOnPath('git'), args, {
       cwd,
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 4 * 1024 * 1024,
@@ -159,7 +171,7 @@ export function removeGitClone(dir: string): void {
     const code = (e as NodeJS.ErrnoException).code;
     if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) throw e;
     makeWritable(dir);
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeFolderNow(dir);
   }
 }
 
@@ -194,13 +206,7 @@ export async function cloneGitPlugin(location: GitPluginLocation): Promise<Clone
     }
     const commit = (await runGit(['rev-parse', 'HEAD'], dir)).trim();
     const sub = normalizeRepoSubpath(location.path);
-    const pluginDir = sub ? resolve(dir, sub) : dir;
-    if (pluginDir !== dir && !normalize(pluginDir).startsWith(normalize(dir) + sep)) {
-      throw new Error('The plugin path cannot leave the repository');
-    }
-    if (!existsSync(pluginDir) || !statSync(pluginDir).isDirectory()) {
-      throw new Error(`Folder "${sub}" not found in the repository`);
-    }
+    const pluginDir = sub ? folderInRepository(dir, sub) : dir;
     return { dir, pluginDir, commit, cleanup };
   } catch (e) {
     cleanup();

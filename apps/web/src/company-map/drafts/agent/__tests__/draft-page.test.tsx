@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { MAP_DRAFT_NOT_TRIED, MAP_DRAFT_NUMBER_WHYS, MAP_DRAFT_PAPER_STATES, MAP_DRAFT_WHYS, type CompanyMapDraftPaper, type CompanyMapDraftRun } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { formatDateTime } from '../../../../format'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { MapWords } from '../../../../studio/ontology/map-text'
 import { HeadPlace } from '../../../in-head'
@@ -16,7 +17,7 @@ import { paperWords, progressOf, stateWords, stepLines, timeWords, titleWords, w
 import { RunView } from '../RunView'
 import { firstSources, readDollars, StartForm, type StartFormProps } from '../StartForm'
 import type { RunState } from '../use-runs'
-import { APART, draft, number, QUESTION, WHICH_NUMBER } from './runs'
+import { APART, CHURN, draft, LIMIT, LOST, number, PAPER, PIECES, QUESTION, ROWS, WHICH_NUMBER } from './runs'
 
 setupI18n()
 const t = i18n.t.bind(i18n)
@@ -46,6 +47,10 @@ describe('one draft of the agent', () => {
     expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([46, 67, 100])
     // tables of which each person sees their own rows
     expect(linesOf(draft({ steps: [{ do: 'read', isDone: true, sources: 2, tables: 74, columns: 1120, partly: 1 }] }))[0]).toBe('done: Read 2 sources: 74 tables, 1,120 columns, no row kept. Of 1 table it saw only the rows that Olivia Owner may see')
+    // and what it could not compare, which nobody may take for "nothing in common" (#2507)
+    const found = { do: 'found' as const, isDone: true, things: 21, several: 4 }
+    expect(linesOf(draft({ steps: [{ ...found, unheard: 2 }] })).find((line) => line.startsWith('done'))).toBe('done: Found 21 things, 4 of them in both sources. A source did not answer in time about 2 tables. What the sources have in common there can be missing; let the agent draft once more')
+    expect(linesOf(draft({ steps: [{ ...found, several: 0, unheard: 1 }] })).find((line) => line.startsWith('done'))).toContain('Found 21 things. A source did not answer in time about 1 table.')
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()
   })
   test('asks which of two tables counts, with why, and lets nobody answer who may not', () => {
@@ -80,7 +85,18 @@ describe('one draft of the agent', () => {
     expect(textOf(pause('source'))).toContain('waits for a source')
     expect(textOf(pause('source'))).toMatch(/ERP gives no answer\. The agent tries again by itself at .+2027/)
     expect(pause('source')).not.toContain('animate-spin')
-    expect(textOf(pause('day'))).toContain('ERP has answered as much as it may in one day')
+    // at ten it looks whether somebody raised the limit, and the day of the source ends at midnight UTC
+    expect(textOf(pause('day'))).toContain(`ERP has answered as much as it may in one day. The next day begins at ${formatDateTime('2027-01-02T00:00:00.000Z')}, and the agent goes on then. If somebody raises the limit before, it goes on within an hour.`)
+    const midnight = whyWords(t, draft({ pause: { why: 'day', source: 'erp', next: '2027-01-02T00:00:00.000Z' } }))
+    expect(midnight).toContain(formatDateTime('2027-01-02T00:00:00.000Z'))
+    // the agent ended before its first question: it says so, and nothing that it did not do
+    const early = draft({ state: 'done', why: 'money', seconds: 0, usd: 0, mostUsd: 0.02, sources: [], groups: [], drafts: 0, openDrafts: 0, questions: [], paperCount: 1, papers: [{ file: '019c2b0a-0000-7000-8000-0000000000f1', name: 'sales-handbook.md', state: 'later', from: null, dated: null, used: 0, dropped: 0, newer: 0, quotes: [] }], steps: [{ do: 'papers', isDone: true, papers: 0, of: 1, sentences: 0, dropped: 0 }, { do: 'rest', isDone: true, points: 0 }] })
+    expect([stateWords(t, early), linesOf(early)]).toEqual([{ text: 'ended early, 0 sec', tone: 'warn' }, ['not: Read none of the documents']])
+    const earlyPage = textOf(page(early))
+    for (const words of ['The agent has not read 1 document', 'The agent has not read these documents', 'It wrote nothing.', 'The next question to the model could have cost more than its limit leaves, so the agent ended before.']) expect(earlyPage).toContain(words)
+    for (const words of ['finished', 'The agent read', 'It read', 'Read 0', 'Nothing stayed open', 'It found no sentence']) expect(earlyPage).not.toContain(words)
+    // beside databases it goes on without them, and says so at once
+    expect(linesOf(draft({ paperCount: 2, steps: [{ do: 'papers', isDone: true, papers: 0, of: 2, sentences: 0, dropped: 0 }, ...draft().steps] }))[0]).toBe('not: Read none of the documents')
     expect(linesOf(draft({ state: 'stopped' })).at(-1)).toBe('later: Gave names and meanings to 10 tables')
     expect(linesOf(draft({ state: 'stopped', steps: [] }))).toEqual([])
     expect(textOf(page(draft({ state: 'stopped', groups: [], drafts: 0, openDrafts: 0, questions: [], may: { stop: false, answer: false } })))).toMatch(/Somebody stopped it\..*It wrote nothing\./)
@@ -171,13 +187,15 @@ describe('the form with which one begins', () => {
     html(<StartForm client={{ call: () => { throw new Error('nothing is sent while it is drawn') } } as never} orgId={ORG.orgId} runs={[]} choices={{ sources: [source('crm'), source('erp')], areas: ['Sales'], models: [{ id: 'deepseek-flash', isPriced: true }], ...choices }} sourcesHref="/sources" modelHref={modelHref} onStarted={() => {}} onRefused={() => {}} />)
   test('offers every source that can be asked, the model, the most that it may cost, and the areas of the map', () => {
     const text = textOf(form())
-    for (const said of ['CRM 10 tables', 'ERP 10 tables', 'deepseek-flash', 'Without a model', 'At most, in US dollars', 'Sales', 'You are responsible for what it finds, from today on.', 'Let the agent draft']) expect(text).toContain(said)
+    for (const said of ['CRM 10 tables', 'ERP 10 tables', 'deepseek-flash', 'Without a model', 'At most, in US dollars', 'Sales', 'You are responsible for what it finds, from today on. A day begins by the clock of ', 'Let the agent draft']) expect(text).toContain(said)
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()
   })
   test('a source that somebody else uses or that does not answer cannot be chosen, and says why', () => {
     const markup = form({ sources: [source('crm', { isTaken: true }), source('erp', { isReady: false }), source('wms', { inMap: 4 })] })
     expect([...markup.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([input]) => input.includes('disabled=""'))).toEqual([true, true, false])
     for (const said of ['another draft works with it', 'cannot be asked now', '10 tables, 4 in the map already']) expect(textOf(markup)).toContain(said)
+    // its own page says what to do. Somebody who uses it is a matter of minutes, and needs none
+    expect([...markup.matchAll(/<a [^>]*data-why-not="([^"]+)"/g)].map(([link, key]) => [key, /href="([^"]+)"/.exec(link)?.[1], /aria-label="([^"]+)"/.exec(link)?.[1]])).toEqual([['erp', '/sources/erp', 'Why can ERP not be asked now?']])
   })
   test('without a source it leads to the sources, and without a model to where one is connected', () => {
     expect(textOf(form({ sources: [] }))).toContain('No source can be asked yet')
@@ -207,7 +225,7 @@ describe('the numbers that it proposes (DRF-2)', () => {
   const found = (numbers: CompanyMapDraftRun['numbers'], more: Partial<CompanyMapDraftRun> = {}) => draft({ numbers, ...more })
 
   test('each one stands with how it is counted, where it was found and what the try gave', () => {
-    const markup = page(found([number('v_sales_month'), number('v_open', { title: 'Open orders', unit: null, formula: 'count()', where: null, places: [...number('v_open').places, { kind: 'question', source: 'crm', name: null, column: null, answer: null, times: 3 }] })], { steps: [...draft().steps, step] }))
+    const markup = page(found([number('v_sales_month'), number('v_open', { title: 'Open orders', unit: null, formula: 'count()', where: null, places: [...number('v_open').places, { kind: 'question', source: 'crm', name: null, column: null, file: null, answer: null, times: 3 }] })], { steps: [...draft().steps, step] }))
     const text = textOf(markup)
     for (const said of [
       'Numbers it proposes 2 of 2', "Net sales How: sum(net), where status = 'posted' Where it found it: view v_sales_month · CRM €683,736.19, as the view November 2026",
@@ -230,12 +248,36 @@ describe('the numbers that it proposes (DRF-2)', () => {
     // one view that counts two things under one name
     const column = (name: string) => number('v_orders', { ...APART[0], id: name, places: [{ ...number('v_orders').places[0]!, column: name }] })
     expect(textOf(page(found([column('a'), column('b')], { questions: [{ ...WHICH_NUMBER, numbers: ['a', 'b'] }] })))).toContain('v_orders.a v_orders.b Each counts')
-    const chat = (id: string) => number('v_orders', { ...APART[0], id, places: [{ kind: 'answer', source: 'crm', name: null, column: null, answer: draft().id, times: null }] })
+    const chat = (id: string) => number('v_orders', { ...APART[0], id, places: [{ kind: 'answer', source: 'crm', name: null, column: null, file: null, answer: draft().id, times: null }] })
     expect(textOf(page(found([chat('a'), chat('b')], { questions: [{ ...WHICH_NUMBER, numbers: ['a', 'b'] }] })))).toContain('a kept answer (1) a kept answer (2) Each counts')
   })
   test('an answer says which one it was', () => {
     const answered = (answer: string) => textOf(page(found(APART, { openQuestions: 0, questions: [{ ...WHICH_NUMBER, answer, answeredBy: draft().person, answeredAt: '2027-01-01T09:05:00.000Z' }] })))
     expect([answered('2').includes('Olivia Owner: v_orders_all'), answered('each').includes('Olivia Owner: Each counts: they are different numbers')]).toEqual([true, true])
+  })
+  test('one out of a document names it for whoever may open it, and one that nobody counts has its value and why nothing was compared', () => {
+    const markup = page(found([LOST, { ...LOST, id: 'closed', title: 'Quiet customers', places: [{ ...PAPER, name: null, file: null }] }, number('v_sales_month', { title: 'Turnover', places: [PAPER, ...number('v_sales_month').places] }), { ...PIECES, state: 'proposed' }]))
+    const text = textOf(markup)
+    for (const said of [
+      'Lost parcels How: count(), where days_between(sent, today()) &gt; 30 Where it found it: sales-handbook.md 239 parcels Not compared: nobody counts it anywhere yet.', 'Quiet customers How: count(), where days_between(sent, today()) &gt; 30 Where it found it: a document 239',
+      // the value beside it is the one of the view, and not of the document
+      '€683,736.19, as the view', 'Pieces sold How: sum(pieces) Where it found it: table pieces · CRM',
+    ]) expect(text).toContain(said)
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+  })
+  test('what nobody has written down is no number yet: it says what is not clear, and a person answers', () => {
+    const run = found([CHURN, PIECES], { questions: [LIMIT, ROWS], openQuestions: 2 })
+    const markup = page(run)
+    const text = textOf(markup)
+    for (const said of [
+      'Churn How: count(days_between(last_order, today()) &gt; ?) Where it found it: sales-handbook.md not clear: 30, 60, or 90? Answer', 'Pieces sold How: sum(pieces) Where it found it: table pieces · CRM not clear: does “X” count? Answer',
+      'Nobody has written down where the limit of “Churn” is. Which one counts? After how many days without an order is a customer lost? count(days_between(last_order, today()) &gt; ?) 30 60 90 I do not know', '“Turnover” leaves out what has “X” as “State” in “Order”. Does it count in “Pieces sold”? No, leave it out Yes, it counts I do not know',
+    ]) expect(text).toContain(said)
+    expect(markup).toContain('aria-label="Answer what is not clear about “Churn”"')
+    expect(textOf(page(found([PIECES], { questions: [{ ...ROWS, rows: { ...ROWS.rows!, column: 'Test account', table: 'Customer', values: null } }] })))).toContain('“Turnover” leaves out what is marked as “Test account” in “Customer”. Does it count in “Pieces sold”?')
+    expect(textOf(page(found([PIECES], { openQuestions: 0, questions: [{ ...ROWS, answer: 'out', answeredBy: draft().person, answeredAt: '2027-01-01T09:05:00.000Z' }] })))).toContain('Olivia Owner: No, leave it out')
+    expect(reasonWords(t, { ...CHURN, state: 'left', why: { code: 'nobody_knows', name: null } })).toBe('Nobody could say where its limit is.')
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
   })
   test('without the right to see every row there is no value, and it still says whether both are the same', () => {
     const hidden = { from: '2026-11-01', to: '2026-11-30', value: null, there: null, percent: null }

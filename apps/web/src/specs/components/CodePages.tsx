@@ -115,7 +115,7 @@ function RepositoryCodePage({ orgId, projectId, repository, client, on }: Props 
         </select>
         {chosen !== saved && on && <SecondaryButton type="submit" disabled={busy} data-code-page-save="">{t(busy ? 'specs.codePage.saving' : 'specs.codePage.save')}</SecondaryButton>}
       </div>
-      <div role="status" className="empty:hidden" data-code-page-notice="">
+      <div role="status" data-press-result="" className="empty:hidden" data-code-page-notice="">
         {done && <Notice tone="info">{t(saved ? 'specs.codePage.saved' : 'specs.codePage.savedNone', { name: repository.fullName })}</Notice>}
       </div>
       <SpecsProblemNotice problem={problem} />

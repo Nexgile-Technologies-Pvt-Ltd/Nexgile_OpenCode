@@ -574,6 +574,9 @@ describe('working folders (RUN-03)', () => {
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml('/h') }])).toEqual(['/h'])
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml() }])).toEqual([])
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: ': not yaml [' }])).toEqual([])
+    // The chat that writes a task's plan works there, and its folder becomes one of the workspace's
+    expect(foldersOf(RPC_CHANNELS.tasks.GENERATE, ['ws', { goal: 'g', cwd: '/i' }])).toEqual(['/i'])
+    expect(foldersOf(RPC_CHANNELS.tasks.GENERATE, ['ws', { goal: 'g' }])).toEqual([])
     // SAG-01: an agent job's session works in the project's checkout; a project without one sends none
     expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: '/data/workspace/acme/app' }])).toEqual(['/data/workspace/acme/app'])
     expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).toEqual([])

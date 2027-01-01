@@ -69,7 +69,7 @@ export function CompactSourceSelector({
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder={t('common.search')}
-                className="w-full h-11 pl-10 pr-3 rounded-[10px] bg-foreground/5 text-base outline-none focus:bg-foreground/[0.07] transition-colors"
+                className="w-full h-11 pl-10 pr-3 rounded-[10px] border border-[color:var(--border-control)] bg-foreground/5 text-base outline-none focus:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-accent transition-colors"
               />
             </div>
           </div>

@@ -2,14 +2,16 @@
  * ONE-5 (#2445): which system leads for a field, on the local stack (docs/agents/who-counts.md): the card below the key rules with its numbers, a decision that somebody else approves, the records
  * that differ and their file. The rows are made up (support/two-clients.ts), so each number that the page shows is counted there.
  */
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { setCompanyMap } from './support/company-map-ask.ts'
 import { answerOf } from './support/company-map-match.ts'
 import { change, checked, closeShop, inShop, setDatabases } from './support/databases.ts'
 import { dialog, inBothThemes, shot, WIDE } from './support/databases-page.ts'
+import { savedAt } from './support/downloads'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { STAGING_DIR } from './support/people.ts'
+import { signInEnds, STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { CLIENTS, PLANTED as P, THING, twoClients, type TwoClients } from './support/two-clients.ts'
@@ -47,7 +49,7 @@ test('the fields with their numbers, the records and their file, a decision that
   await expect(row(page, 'name')).toContainText(words('spelling', { number: P.spelling }))
   await expect(row(page, 'name')).toContainText(words('counts.two', { system: 'CRM' }))
   await expect(row(page, 'country')).toContainText(of(P.country, IN_BOTH - P.countryEmpty))
-  await expect(row(page, 'country')).toContainText(words('empty', { number: P.countryEmpty, system: 'ERP' }))
+  await expect(row(page, 'country')).toContainText(words('empty_other', { number: P.countryEmpty + P.onlyInCrm, system: 'ERP' }))
   await expect(row(page, 'credit')).toContainText(words('only', { system: 'ERP' }))
   await expect(row(page, 'in_charge')).toContainText(words('nobody'))
   await expect(row(page, 'in_charge')).toContainText(of(P.inCharge))
@@ -70,7 +72,7 @@ test('the fields with their numbers, the records and their file, a decision that
   await inBothThemes(page)
   const [file] = await Promise.all([page.waitForEvent('download'), list.locator('[data-differences-save]').click()])
   expect(file.suggestedFilename()).toBe('Country that differs.csv')
-  const lines = (await readFile(await file.path(), 'utf8')).replace('\uFEFF', '').trimEnd().split('\r\n')
+  const lines = (await readFile(await savedAt(file), 'utf8')).replace('\uFEFF', '').trimEnd().split('\r\n')
   expect(lines).toHaveLength(P.country + 2)
   expect(lines[0]).toBe(`Key,Name,CRM,ERP (${words('list.counts')}),${words('list.newest')}`)
   expect(lines[1]).toBe(`K-00001,'=1+1,DE,AT,CRM`)
@@ -81,7 +83,9 @@ test('the fields with their numbers, the records and their file, a decision that
   await expect(list).toHaveCount(0)
   await expect(row(page, 'country').locator('[data-leading-list]')).toBeFocused()
 
-  // the program proposes, and a person decides
+  // the program proposes, and a person decides. Something else waits in the map, and it does not open by itself: there are more fields to decide here
+  await platformClient(page.request).call('companyMap.create', { params: { orgId: org.id }, body: { kind: 'word', content: { title: 'Waits for somebody', means: 'Made up.' } } as never })
+  await page.reload()
   await row(page, 'in_charge').locator('[data-leading-decide]').click()
   const decide = dialog(page, 'map-leads')
   await expect(decide.locator('[data-lead-choice="crm"]')).toContainText(words('dialog.proposed'))
@@ -96,6 +100,8 @@ test('the fields with their numbers, the records and their file, a decision that
   await expect(row(page, 'in_charge').locator('[data-leading-waits="crm"]')).toBeVisible()
   await expect(row(page, 'in_charge')).toContainText(words('nobody'))
   await expect(page.locator('[data-decide="approve"]')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`entry=thing(/|%2F)${THING}$`))
+  await expect(row(page, 'in_charge').locator('[data-leading-decide]')).toBeFocused()
   await shot(page, 'waits')
 
   await signInAs(page, org.owner.email, pathOf(org))
@@ -233,4 +239,56 @@ test('on a phone and with the keyboard alone, with a long name, after an answer 
   await checked(page.request, org, clients.ids.erp)
   await list.getByRole('button', { name: en('common.retry') }).click()
   await expect(list.locator('[data-difference]')).toHaveCount(P.country, { timeout: 60_000 })
+})
+
+test('a space of one person: what was chosen is there again after a sign-in that ended, one press decides, and it fits at 200 % zoom', async ({ org, browser, consoleGuard }) => {
+  test.setTimeout(240_000)
+  consoleGuard.allow(/Failed to load resource: the server responded with a status of 401/)
+  const context = await browser.newContext({ viewport: { width: 640, height: 400 } })
+  const page = await context.newPage()
+  const email = `sam@alone-${randomUUID().slice(0, 8)}.test`
+  await signInAs(page, email)
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, userId: (await platformClient(page.request).call('me.get', {})).user.id, email } }
+  let own: TwoClients | undefined
+  const speaksOfNobodyElse = async (where: string) =>
+    expect(await page.locator('[data-leading-fields], [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|somebody else|who can decide/i)
+  try {
+    own = await twoClients(page, space, email)
+    await page.goto(pathOf(space))
+    await expect(row(page, 'in_charge')).toContainText(of(P.inCharge))
+    await speaksOfNobodyElse('the card')
+    await expectNoSidewaysScroll(page, 'the card at 200 %')
+    await shot(page, 'zoom')
+    await row(page, 'in_charge').locator('[data-leading-decide]').click()
+    const decide = dialog(page, 'map-leads')
+    await decide.locator('[data-lead-choice="erp"]').click()
+    await speaksOfNobodyElse('the dialog')
+    await expectNoSidewaysScroll(page, 'the dialog at 200 %')
+    await shot(page, 'zoom-decide', false)
+    const entry = () => platformClient(page.request).call('companyMap.get', { params: { orgId: space.id, kind: 'thing', entryId: THING } as never })
+    const before = await entry()
+
+    await signInEnds(page, decide.locator('[data-lead-save="approve"]'))
+    await signInAs(page, email, pathOf(space))
+    expect((await entry()).revision).toBe(before.revision)
+    await row(page, 'in_charge').locator('[data-leading-decide]').click()
+    await expect(decide.locator('[data-lead-choice="erp"] input')).toBeChecked()
+
+    await decide.locator('[data-lead-save="approve"]').click()
+    await expect(page.getByText('You approved')).toBeVisible()
+    await page.goto(pathOf(space))
+    await expect(row(page, 'in_charge')).toHaveAttribute('data-leading-is', 'decided')
+    await expect(row(page, 'in_charge').locator('[data-leading-waits]')).toHaveCount(0)
+    expect((await entry()).content.leads).toEqual({ name: 'crm', country: 'erp', in_charge: 'erp' })
+  } finally {
+    if (own) {
+      const client = platformClient(page.request)
+      await signInAs(page, email, '/account')
+      for (const connectionId of Object.values(own.ids)) await client.call('data.delete', { params: { orgId: space.id, connectionId } })
+      await closeShop(own.shop)
+    }
+    await Promise.all([setDatabases(page.request, space, false), setCompanyMap(page, space, false)])
+    await context.close()
+  }
 })

@@ -5,6 +5,7 @@ import type { MailDesigns } from '../../mail-designs/index.ts'
 import { designFile, FRONT, GREEN, mailDesigns, RED } from '../../mail-designs/testing/index.ts'
 import { newRulesKey } from '../../organization-rules/testing/index.ts'
 import { MailRefused } from '../index.ts'
+import { inRow } from '../../store/index.ts'
 import { asks, outsideWorld, type OutsideWorld, supplier, suppliers } from './outside-world.ts'
 import { HOUR, refundRequest } from './world.ts'
 
@@ -208,6 +209,20 @@ describe('an email to people of the area', () => {
     // a text of a case is a text, and never HTML
     expect(own!.html).toContain('Refund &lt;b&gt;4711&lt;/b&gt;')
     expect(own!.html).not.toContain('<b>4711</b>')
+    await o.clean()
+    // when the object store has lost these words, the person still hears that something waits, and gets everything else
+    await o.clean()
+    const before = inRow.mostBytes
+    inRow.mostBytes = 40
+    try {
+      await inside({ subject: 'Refund 4711', text: 'Please look at it.' })
+    } finally {
+      inRow.mostBytes = before
+    }
+    await o.w.t.store.objects.deleteUnder('finance/runs/')
+    const without = await later()
+    expect(without).toHaveLength(2)
+    for (const { text } of without) expect([text.includes('An approval waits for you.'), text.includes('4711')]).toEqual([true, false])
     await o.clean()
     // nor does an address in it become a link
     await inside({ subject: 'Refund 4711', text: 'For Ada, www.evil.test: see www.partner.test.', foreign: ['www.evil.test:'] })

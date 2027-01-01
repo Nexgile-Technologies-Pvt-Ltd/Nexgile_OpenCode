@@ -7,9 +7,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { generateKeys, keySigner, readPublicKey } from '@nexgile/agent-spec/release'
-import { STUDIO_RELEASE_LIMITS, type StudioSetKey, type StudioSigning } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_LIMITS, type StudioSetKey, type StudioSigning, type StudioSigningSet } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import type { StudioActor } from '../projects/service.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
@@ -56,9 +57,10 @@ export async function setKey(env: ReleaseEnv, tx: OrgTx, actor: Person, body: St
   return signingOf(tx, true)
 }
 
-export async function updateSigning(env: ReleaseEnv, tx: OrgTx, actor: Person, days: number | null): Promise<StudioSigning> {
+export async function updateSigning(env: ReleaseEnv, tx: OrgTx, actor: Person, { reportDays: days, was }: StudioSigningSet): Promise<StudioSigning> {
   await lockNumbers(tx)
   const from = await reportDays(tx)
+  refuseOverwriting<Pick<StudioSigning, 'reportDays'>>({ reportDays: from }, { reportDays: days }, was)
   if (from !== days) {
     await setReportDays(tx, days)
     await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.signing.changed', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...actor.meta, details: { reportDays: { from, to: days } } }, tx)

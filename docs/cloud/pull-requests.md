@@ -22,6 +22,7 @@ All of them but your template have a switch of their own, which whoever runs the
 - Each new commit of a pull request is read. What is wrong stands beside its lines, as **Must be fixed**, **Should be fixed** or **Note**, with the reason and, where it is possible, the change that repairs it.
 - The check "Nexgile review" is red while something must be fixed, where you want that. To hold a merge back, ask for that check in the rules of the branch at your Git host.
 - Write what matters to your team into a file `REVIEW.md` in the repository. It is read from the branch that the pull request goes into, so nobody can change the rules for their own.
+- The page of a pull request says whether the review found nothing, runs, or was left out at a limit. **Review again** has it read once more.
 - Who answers **Not a problem** teaches it. **Let an agent fix it** gives a finding to an agent, which offers the repair as a pull request.
 - **What it costs:** all reviews of one pull request together at most 2 US dollars, until you set another limit for a pull request, a day or a month. What one costs depends on your model and on the size of the change: the page has the cost of each pull request.
 - **Who may do it:** Owners and Admins turn it on and set the limits. Editors answer findings. Who may read the repository reads them.

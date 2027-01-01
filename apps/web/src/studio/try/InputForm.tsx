@@ -1,6 +1,7 @@
 /** What goes into a try (STU-10): a field for each value of the form that the package has, or all of it as JSON, typed or from a file. */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { schemaAt } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { formatBytes } from '../../format'
@@ -50,7 +51,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled, her
       return setRefused(t('studio.try.input.fileUnreadable', { name: chosen.name }))
     }
     try {
-      const value: unknown = JSON.parse(text)
+      const value: unknown = parseJson(text)
       onChange(text.length > LONGEST_TYPED ? { as: 'file', name: chosen.name, bytes: chosen.size, value } : { as: 'json', text })
     } catch {
       setRefused(t('studio.try.input.fileNotJson', { name: chosen.name }))
@@ -60,7 +61,7 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled, her
   const inFields = (): InputDraft | null => {
     if (draft.as === 'fields') return null
     try {
-      const next = draftOf(schema, fields, draft.as === 'file' ? draft.value : JSON.parse(draft.text), '')
+      const next = draftOf(schema, fields, draft.as === 'file' ? draft.value : parseJson(draft.text), '')
       return next.as === 'fields' ? next : null
     } catch {
       return draft.as === 'json' && draft.text.trim() === '' ? { as: 'fields', typed: {} } : null

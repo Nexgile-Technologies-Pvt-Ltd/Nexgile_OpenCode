@@ -13,7 +13,7 @@
  * - The chat says when a call waits for a yes at the computer. A Stop of the person stops the call there too.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, realpath, writeFile } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Message } from '@nexgile/core/types'
@@ -31,6 +31,7 @@ import type { ManagedSession } from './managed-session'
 import { translated } from './project-usage'
 import { sessionLog } from './runtime'
 import { gitPersonOf } from './turn-persons'
+import { makeProjectFolder, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 export interface ComputerAsk {
   /** The same for a call that is sent once more. */
@@ -242,8 +243,8 @@ async function keepCopy(managed: ManagedSession, computerId: string, path: strin
   const folder = join(getSessionDataPath(managed.workspace.rootPath, managed.id), 'computer', createHash('sha256').update(fileKey(computerId, path)).digest('hex').slice(0, 8))
   const name = nameOfCopy(path.split(/[\\/]/).at(-1) ?? '')
   try {
-    await mkdir(folder, { recursive: true })
-    await writeFile(join(folder, name), content)
+    makeProjectFolder(folder)
+    writeProjectFile(join(folder, name), content)
     return join(folder, name)
   } catch (error) {
     sessionLog.warn(`Session ${managed.id}: the copy of a file of a computer could not be kept: ${error instanceof Error ? error.message : String(error)}`)

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { SPEC_ACTIVITY_AREAS, SpecActivityQuery, type SpecActivityEntry } from '@nexgile/platform-client'
 import { activityRows } from '../../components/ActivityList'
 import { en } from '../../__tests__/fixtures'
-import { activityFiltersOfSearch, activityQuery, NO_FILTERS, placeOfEntry, searchOfActivity, searchOfVersions, showsOfSearch, type TimelineDocument } from '../timeline-model'
+import { activityFiltersOfSearch, activityQuery, newerThan, NO_FILTERS, placeOfEntry, searchOfActivity, searchOfVersions, showsOfSearch, type TimelineDocument } from '../timeline-model'
 
 const MIA = '00000000-0000-4000-8000-0000000000e1'
 const SPEC = '00000000-0000-4000-8000-0000000000e3'
@@ -120,4 +120,18 @@ test('entries that say the same about two documents are two lines, and one about
   expect(rows((one) => placeOfEntry(one, at)?.href ?? '')).toEqual([['4', 2], ['2', 2]])
   // without places they say the same, so they are one line
   expect(rows()).toEqual([['4', 4]])
+})
+
+test('what came after the newest line that is shown', () => {
+  const shown = [{ id: '5' }, { id: '4' }, { id: '3' }]
+  const page = (ids: string, nextCursor: string | null = null) => ({ items: [...ids].map((id) => ({ id })), nextCursor })
+  const ids = (ofPage: ReturnType<typeof page>, known = shown) => { const { entries, isAll } = newerThan(ofPage, known); return [entries.map(({ id }) => id).join(''), isAll] }
+  expect(ids(page('76543', 'c'))).toEqual(['76', true])
+  expect(ids(page('543', 'c'))).toEqual(['', true])
+  // the newest one shown is gone meanwhile, or the answer is older than the lines
+  expect(ids(page('7643', 'c'))).toEqual(['76', true])
+  expect(ids(page('43', 'c'))).toEqual(['', true])
+  // more than a page came: there may be others below it
+  expect(ids(page('98', 'c'))).toEqual(['98', false])
+  expect(ids(page('98'))).toEqual(['98', true])
 })

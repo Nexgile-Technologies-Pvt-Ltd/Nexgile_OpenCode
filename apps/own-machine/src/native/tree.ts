@@ -30,7 +30,7 @@ const kill = (pids: readonly number[]): void => {
 
 export async function endTree(pid: number): Promise<void> {
   if (process.platform === 'win32') {
-    await run(['taskkill.exe', '/PID', String(pid), '/T', '/F'], { timeoutMs: 20_000 }).catch(() => null)
+    await run([`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\taskkill.exe`, '/PID', String(pid), '/T', '/F'], { timeoutMs: 20_000 }).catch(() => null)
     return
   }
   const ps = process.platform === 'darwin' ? '/bin/ps' : 'ps'

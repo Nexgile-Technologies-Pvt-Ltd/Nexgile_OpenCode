@@ -168,7 +168,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
       looked.add(id)
       await scanner.check(stopped.signal).catch((err: unknown) => {
         if (stopped.signal.aborted) return
-        log.warn('virus_scanner_away', { area: id, scanner: scanner.name, why: err instanceof ScannerAway ? err.message : String(err) })
+        log.warn('virus_scanner_away', { area: id, scanner: scanner.name, ...(err instanceof ScannerAway ? { why: err.message } : errorWords(err)) })
       })
     }
   }

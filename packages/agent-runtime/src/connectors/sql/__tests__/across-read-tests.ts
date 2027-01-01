@@ -112,7 +112,7 @@ export function acrossReadTests(system: string, put: (rows: FigureRows) => Promi
     /** `isLarge`: each table says that it has millions of rows, and then no system that can choose them is asked for all. */
     async function ask(query: string, { roles = ['finance-lead'], signal = AbortSignal.timeout(120_000), isLarge = false, taking }: { roles?: readonly string[]; signal?: AbortSignal; isLarge?: boolean; taking?: (into: RowsInto, connection: string) => RowsInto } = {}): Promise<Answered> {
       const { question, tables } = checked(query, roles)
-      const all = { question, tables, asker: { ...MIA, roles: [...roles] }, limit: LIMIT, others: () => ({}), outputSchema: null }
+      const all = { question, tables, matches: {}, asker: { ...MIA, roles: [...roles] }, limit: LIMIT, others: () => ({}), seesAll: () => true, outputSchema: null }
       const planned = planOf(all)
       if (!planned.ok) throw new Error(planned.message)
       return askAcross(all, planned.plan, {
@@ -143,6 +143,16 @@ export function acrossReadTests(system: string, put: (rows: FigureRows) => Promi
       }
       expect(several).toBeGreaterThan(8)
     }, 300_000)
+
+    test('the orders that have no customer there are counted, and the answer says it (#2461)', async () => {
+      const counted = async (query: string) => { const { outcome, told } = await ask(query); return { outcome, partners: told.partners } }
+      const of = { connection: 'warehouse', object: 'order' }
+      const turnover = await counted(QUERIES[0]!)
+      // one with a number that no customer has, and one without any. Small letters, an accent and a blank make no partner
+      expect(turnover.partners).toMatchObject([{ kind: 'lost', of, partner: { connection: 'crm', object: 'customer' }, rows: rows.order.filter(({ state }) => state !== 'cancelled').length, without: 2, keys: 1, level: 'below', why: null }])
+      expect((turnover.outcome as { notes: string[] }).notes.join(' ')).toContain('have no "Customers" in the connection "crm", so they are not in this answer.')
+      expect((await counted(QUERIES[1]!)).partners).toMatchObject([{ kind: 'empty', of, rows: rows.order.length, without: 2, keys: 1, level: 'below' }])
+    }, 120_000)
 
     test('the keys of the PostgreSQL go to it as values, and no statement holds one', async () => {
       sent.length = 0

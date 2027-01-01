@@ -55,7 +55,7 @@ function Papers({ client, orgId, slug, set, rules, sets }: Omit<PapersPageProps,
   if (!papers) return error === null ? <LoadingRows label={t('studio.contentRules.reading')} /> : <Problem error={error} onRetry={again} />
   return (
     <div className="flex min-w-0 flex-col gap-4" data-papers={set} data-files={papers.files.length} data-states={papers.states.length} data-seen={sets.seen ? '' : undefined}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-papers-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-papers-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
       <Shown client={client} orgId={orgId} slug={slug} set={set} rules={rules} sets={sets} papers={papers} onSaid={setSaid} onChanged={(words) => { setSaid(words); again() }} onMoved={again} />
@@ -106,7 +106,7 @@ function Shown({ rules, sets, onSaid, ...of }: ShownProps) {
           options={[['points', words('points', points.length)], ['controls', words('controls', controls.length)], ['files', words('files', papers.files.length)]]}
         />
         <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1 basis-64"><TextField id="papers-find" type="search" label={t('studio.contentRules.papers.find')} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" /></div>
+          <div className="min-w-0 flex-1 basis-64"><TextField id="papers-find" type="search" label={t('studio.contentRules.papers.find')} value={typed} onLook={setTyped} autoComplete="off" /></div>
           {tab !== 'files' && (
             <Choice<Filter> name="papers-filter" label={t('studio.contentRules.papers.filter')} value={filter} options={FILTERS.map((one) => [one, t(`studio.contentRules.papers.filter.${one}`)] as const)} onChange={setFilter} className="w-52 max-sm:w-full" />
           )}

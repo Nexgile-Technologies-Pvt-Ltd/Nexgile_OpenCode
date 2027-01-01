@@ -29,9 +29,9 @@ import { requireTracker } from '../../trackers/sync/settings.ts'
 import type { TrackerRow } from '../../trackers/store.ts'
 import { automationsOf } from '../lines.ts'
 import { AUTOMATION_COLUMNS, uuidArray, type AutomationRow } from '../store.ts'
-import { likePattern } from '../test-runs.ts'
 import { askAccounts } from './decide.ts'
 import { agentProject, noteProblem, saveAccounts, saveAgentProject, saveWriting, writingOf, type AgentProject } from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** The label that a project gets when "Build it" is switched on. */
 const labelToBe = (): string => {
@@ -152,8 +152,7 @@ export const writesJson = async (tx: OrgTx): Promise<TicketWritingSettings> => {
 /** A page of the list, by the names of tracker, project and Specs project. */
 export async function listTicketStarts(tx: OrgTx, viewer: Viewer, query: PageQuery & { q?: string | undefined }): Promise<TicketStartsList> {
   const limit = Number(query.limit ?? 25)
-  const like = likePattern(query.q)
-  const found = tx.fragment`${FROM(tx, viewer)} and (${like}::text is null or t.name ilike ${like}::text or t.key ilike ${like}::text or p.name ilike ${like}::text)`
+  const found = tx.fragment`${FROM(tx, viewer)} and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.key, t.name, p.name)`, query.q)}`
   let after: { name: string; id: string } | null = null
   if (query.cursor !== undefined) {
     const id = Buffer.from(query.cursor, 'base64url').toString('utf8')

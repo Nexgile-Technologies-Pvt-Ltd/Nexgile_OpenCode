@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioJudgeTry, StudioJudgeTryFrom, StudioJudgeTryNew, StudioRuntime } from '@nexgile/platform-client'
+import { parseJson, rawJson } from '@nexgile/agent-spec/json-text'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -127,9 +128,9 @@ export function TryProgram({ client, params, version, name, place, program, mayE
       {mayEdit && places.isKnown && !area && <NoCodePlace ready={places.ready} notReady={places.notReady} />}
       {mayTry && <CodeAreaField id={`${id}-where`} areas={places.areas} area={area} disabled={busy !== null || running} onChoose={setChosen} />}
       <Refused error={error} />
-      <SaidHere>{tried && running && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-trying-judge={tried.state}>{t(tried.state === 'waiting' ? 'studio.judges.program.try.waiting' : 'studio.judges.program.try.running', { runtime: tried.runtime, area: tried.area })}</p>}</SaidHere>
+      <SaidHere isResult>{tried && running && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-trying-judge={tried.state}>{t(tried.state === 'waiting' ? 'studio.judges.program.try.waiting' : 'studio.judges.program.try.running', { runtime: tried.runtime, area: tried.area })}</p>}</SaidHere>
       {lastId !== null && last.error !== null && !tried && <p className="text-label-sm text-secondary" data-try-gone="">{t('studio.judges.program.try.gone')}</p>}
-      {tried && !running && <Tried tried={tried} isOther={kept!.is !== is} hrefOfTry={hrefOfTry} onLine={onLine} />}
+      {tried && !running && <div className="min-w-0" data-press-result=""><Tried tried={tried} isOther={kept!.is !== is} hrefOfTry={hrefOfTry} onLine={onLine} /></div>}
     </Card>
   )
 }
@@ -206,7 +207,7 @@ function Seen({ title, seen, printed }: { title: string; seen: string; printed: 
 /** Its beginning alone is no whole JSON, and stands as it came. */
 function pretty(text: string): string {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2)
+    return JSON.stringify(parseJson(text, (digits) => rawJson?.(digits) ?? digits), null, 2)
   } catch {
     return text
   }

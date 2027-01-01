@@ -10,6 +10,7 @@ import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SKILL
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
 import { STUDIO_PROGRESS_ROUTES } from '@nexgile/platform-client/schemas/studio-progress'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
+import '../../company-map/watched/tasks'
 import { SHELL_API_ROUTES } from '../api-routes'
 import { addRouteParts, createWebPlatformClient } from '../platform'
 import { fakeFetch, meBody } from './fake-fetch'
@@ -71,6 +72,17 @@ describe('the routes the shell starts with', () => {
     })
   }
 
+  test('and no other file of the app does: the account and the page Git waited half a second for it, to see whether a route is there that every version has', () => {
+    const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((name) => name.replace(/\\/g, '/')).filter((name) => /\.tsx?$/.test(name) && !name.includes('__tests__/'))
+    const named = files.filter((name) => {
+      const text = readFileSync(resolve(SRC, name), 'utf8')
+      const values = [...text.matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'@nexgile\/platform-client(?:\/routes)?'/gm)].flatMap((match) => match[1]!.split(',').map((one) => one.trim()))
+      return values.some((one) => /^(?:ROUTES|createPlatformClient)\b/.test(one)) || /^import\s+(?!type\b)\*\s+as\s+\w+\s+from\s+'@nexgile\/platform-client'/m.test(text)
+    })
+    expect(named).toEqual([])
+    expect(files.filter((name) => readFileSync(resolve(SRC, name), 'utf8').includes("'@nexgile/platform-client/routes'"))).toEqual(['shell/all-routes.ts'])
+  })
+
   test('no page of a project waits for the list of all ready connections, which has 800 KB and grows with each of them', () => {
     for (const entry of ['studio/routes.tsx', 'studio/project/ProjectPage.tsx', 'studio/ontology/MapView.tsx', 'studio/code/check-worker.ts', 'studio/as-file/reading-worker.ts']) {
       const listed = [...loadedWith(entry)].filter(([, code]) => /^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-connectors\/(?:catalogue|all)'/m.test(code))
@@ -87,8 +99,8 @@ describe('the routes the shell starts with', () => {
 
   test('Studio starts without the checker of its projects: 1.8 MB, which one small function brought before every page', () => {
     const brought = [...loadedWith('studio/routes.tsx')].flatMap(([name, text]) => [...text.matchAll(/^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-spec(?:\/([\w-]+))?'/gm)].map(([, part = 'all of it']) => `${part} in ${name}`))
-    // the marks around a word that somebody wrote, and nothing that reads a file
-    expect(brought.filter((one) => !one.startsWith('signs in '))).toEqual([])
+    // the marks around a word that somebody wrote, the beginning of a text, and nothing that reads a file
+    expect(brought.filter((one) => !/^(?:signs|cut) in /.test(one))).toEqual([])
     expect(brought).not.toEqual([])
   })
 
@@ -247,6 +259,10 @@ describe('the routes the shell starts with', () => {
       const known = (id: string) => Object.hasOwn(SHELL_API_ROUTES, id) || Object.hasOwn(COMPANY_MAP_AREA_ROUTES, id) || Object.hasOwn(COMPANY_SOURCE_ROUTES, id) || Object.hasOwn(STUDIO_AREA_ROUTES, id)
       for (const [, id] of (await Bun.file(join(root, file)).text()).matchAll(/\.(?:call|download)\('([\w.]+)'/g)) if (!known(id!)) others.push(`${file.replaceAll('\\', '/')} ${id}`)
     }
-    expect(others.toSorted()).toEqual(['quality/QuestionDialog.tsx data.pages', 'sources/SourceRows.tsx data.list', 'sources/SourceRows.tsx data.update'])
+    expect(others.toSorted()).toEqual([
+      'quality/QuestionDialog.tsx data.pages', 'sources/SourceRows.tsx data.list', 'sources/SourceRows.tsx data.update',
+      // each of them comes with a part of its own: the routes of the data, and those that watched/tasks.ts names
+      'watched/Tells.tsx data.places', 'watched/WatchForm.tsx tasks.triggers.add', 'watched/WatchForm.tsx tasks.triggers.remove', 'watched/tasks.ts tasks.list', 'watched/tasks.ts workspaces.list',
+    ])
   })
 })

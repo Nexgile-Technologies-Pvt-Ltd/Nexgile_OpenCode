@@ -2,6 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -23,7 +24,7 @@ export function rowKeys(entries: readonly { id: string }[]): string[] {
 export function useNoteList<T>(entries: readonly T[], textOf: (entry: T) => string, isOn: boolean): { shown: readonly T[]; search: ReactNode; more: ReactNode } {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
-  const [most, setMost] = useState(AT_A_TIME)
+  const [most, setMost] = useMoreLines(AT_A_TIME)
   const words = folded(query).split(/\s+/).filter(Boolean)
   const hasSearch = isOn && entries.length > SEARCH_FROM
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `words` is made of the query, and `textOf` says the same each time

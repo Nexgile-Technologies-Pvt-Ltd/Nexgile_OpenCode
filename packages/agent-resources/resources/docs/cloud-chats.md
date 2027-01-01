@@ -44,7 +44,8 @@ was finished in the last seven days.
 
 - **A question** comes with its suggestions as buttons, and with **Write an answer**. What you write below counts as the answer too.
 - **An approval** comes with **Approve once**, **Allow for this thread** and **Deny** when the channel may show code. Otherwise the
-  bot says that it is answered in the app, with the link. Writing "yes" approves nothing.
+  bot says that it is answered in the app, with the link. Writing "yes" approves nothing. A merge, a push to the main branch, a push
+  by force and the end of a branch are always approved in the app, also after **Allow for this thread** here.
 - **In the app.** Open the thread with **Open in Cowork** and go on there. The conversation in Slack says that somebody answered in
   Cowork, and shows the words only when the channel may show reports.
 

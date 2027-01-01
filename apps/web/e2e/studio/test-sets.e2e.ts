@@ -360,13 +360,16 @@ test('@speed 500 runs: on the page within a second, with the keyboard alone, on 
   if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-run]')).toHaveCount(50)
   // the keys go on over the end of the page, and none is lost that comes before the next page does
+  let comes = () => {}
+  const next = new Promise<void>((come) => { comes = come })
   await page.route(({ pathname, searchParams }) => pathname.endsWith('/cases') && searchParams.has('after'), async (route) => {
-    await new Promise((later) => setTimeout(later, 1_500))
+    await next
     await route.continue()
   })
   await nameOf(page, 1).focus()
   for (let press = 0; press < 55; press++) await page.keyboard.press('ArrowDown')
   await expect(nameOf(page, 50)).toBeFocused()
+  comes()
   await expect(page.locator('[data-run]').nth(55).locator('[data-run-name]')).toBeFocused()
 
   for (const [width, height] of [[720, 450], [390, 760], [320, 640]] as const) {

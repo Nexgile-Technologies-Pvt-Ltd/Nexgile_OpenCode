@@ -13,6 +13,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 /** As much of a window as the address needs. */
 function windowAt(url: string) {
   const steps = [new URL(url)]
+  const states: unknown[] = [null]
   let at = 0
   let popped: () => void = () => undefined
   return {
@@ -28,9 +29,13 @@ function windowAt(url: string) {
     get location() {
       return steps[at]! as unknown as Location
     },
+    scrollY: 0,
     history: {
-      pushState: (_: unknown, __: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), undefined),
-      replaceState: (_: unknown, __: string, to: string) => void (steps[at] = new URL(to, steps[0])),
+      get state() {
+        return states[at]
+      },
+      pushState: (state: unknown, _: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), states.splice(at, Infinity, state)),
+      replaceState: (state: unknown, _: string, to?: string) => void ((states[at] = state), to !== undefined && (steps[at] = new URL(to, steps[0]))),
     } as unknown as History,
     addEventListener: ((_: string, listener: () => void) => void (popped = listener)) as Window['addEventListener'],
     removeEventListener: (() => undefined) as Window['removeEventListener'],
@@ -60,12 +65,13 @@ describe('the connection', () => {
     const waits: number[] = []
     // the time that it asks for, and not the time that a busy machine takes
     const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms: number) => {
+      if (ms === 500_000) return 0 // only says it on the page
       waits.push(ms)
       if (waits.length < 6) queueMicrotask(run)
       return waits.length
     }) as unknown as typeof setTimeout)
     try {
-      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
+      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, saidAfterMs: 500_000, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
       connection.heard(AWAY)
       for (let i = 0; i < 100; i++) await Promise.resolve()
       connection.close()
@@ -75,13 +81,39 @@ describe('the connection', () => {
     // each is up to a quarter shorter or longer, so that not all pages ask at once
     expect(waits.map((ms) => [8, 16, 32].find((wait) => ms >= wait * 0.75 && ms <= wait * 1.25))).toEqual([8, 16, 32, 32, 32, 8])
   })
+  test('the page says it only when it has been away for a while, each time anew, and takes it back at once', async () => {
+    let now = 1000
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, saidAfterMs: 20, now: () => now, probe: async () => undefined })
+    const told: Array<number | null> = []
+    connection.subscribe(() => told.push(connection.get().saidSince))
+    // one request got lost, twice, and both times the next one is answered
+    for (const answer of [AWAY, WELL, AWAY, WELL]) connection.heard(answer)
+    await sleep(40)
+    expect(told).toEqual([null, null, null, null])
+    connection.heard(AWAY)
+    now = 9000
+    connection.heard({ ...AWAY, isBetween: true })
+    expect(connection.get()).toMatchObject({ awaySince: 1000, saidSince: null })
+    await sleep(40)
+    expect(connection.get()).toMatchObject({ awaySince: 1000, saidSince: 1000, isBetween: true })
+    connection.heard(AWAY)
+    expect(connection.get().saidSince).toBe(1000)
+    connection.heard(WELL)
+    expect(connection.get()).toMatchObject({ awaySince: null, saidSince: null })
+    connection.heard(AWAY)
+    expect(connection.get()).toMatchObject({ awaySince: 9000, saidSince: null })
+    // a page that is gone says nothing any more
+    connection.close()
+    await sleep(40)
+    expect(connection.get().saidSince).toBeNull()
+  })
   test('while it is away, the page knows whether something in between answers in its place, and each change of that is told', () => {
     const connection = new Connection({ build: 'b1', firstMs: 60_000, now: () => 1000, probe: async () => undefined })
     const told: boolean[] = []
     connection.subscribe(() => told.push(connection.get().isBetween))
     for (const answer of [AWAY, AWAY, { ...AWAY, isBetween: true }, { ...AWAY, isBetween: true }, AWAY, { ...AWAY, isBetween: true }, WELL, WELL]) connection.heard(answer)
     expect(told).toEqual([false, true, false, true, false])
-    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false })
     connection.close()
   })
   test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
@@ -93,7 +125,7 @@ describe('the connection', () => {
     connection.heard(AWAY)
     expect(connection.get()).toMatchObject({ signedOut: true })
     connection.heard(WELL)
-    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false })
     expect(backs).toBe(1)
     connection.close()
   })
@@ -222,6 +254,35 @@ describe('what the Runtime answered last', () => {
     for (const answer of open) answer()
     await Promise.all(asks)
     expect(held).toBe(0)
+  })
+  test('the page knows what holds when all that it has asked since the last change has its answer, and waits for nothing else', async () => {
+    const { answers, open, key } = asked()
+    answers.subscribe(key, () => {})
+    void answers.ask('me.get', undefined)
+    await new Promise((done) => setTimeout(done, 2))
+    answers.changed()
+    // what was asked before the change says nothing of it
+    expect(answers.isCatchingUp()).toBe(false)
+    await answers.whatHolds(60_000)
+    void answers.ask('me.get', undefined)
+    expect(answers.isCatchingUp()).toBe(true)
+    // and nobody looks at this one
+    void answers.ask('inbox.count', { params: { area: 'finance' } })
+    const went: string[] = []
+    const knows = answers.whatHolds(60_000).then(() => went.push('knows'))
+    open[0]!.answer('before')
+    await Promise.resolve()
+    expect(went).toEqual([])
+    open[1]!.answer('now')
+    await knows
+    expect([answers.get(key).data, answers.isCatchingUp()]).toEqual(['now', false])
+    // a test of another system says nothing of a change either
+    void answers.ask('me.get', undefined, 60_000)
+    expect(answers.isCatchingUp()).toBe(false)
+    open[3]!.answer('now')
+    // on a slow line nobody waits for ever
+    void answers.ask('me.get', undefined)
+    await answers.whatHolds(5)
   })
   test('whoever asked first waits for the answer to the later question too', async () => {
     const { answers, open, key } = asked()
@@ -640,6 +701,33 @@ describe('the address', () => {
     window.back()
     address.go('areas/finance/access')
     expect(address.cameBackFrom).toBeNull()
+  })
+  test('after "back", it knows which one of several links to the same page was pressed', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/releases')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/releases/a', { nth: 1 })
+    expect(address.cameBackBy).toBe(0)
+    address.go('areas/finance/runs/b')
+    window.back()
+    expect([address.cameBackFrom, address.cameBackBy]).toEqual(['/agents/areas/finance/runs/b', 0])
+    window.back()
+    expect([address.cameBackFrom, address.cameBackBy]).toEqual(['/agents/areas/finance/releases/a', 1])
+  })
+  test('what somebody opened on a page is there again after "back" and "forward", and not on a new visit or for another question', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/models')
+    const address = new Address({ base: '/agents/', window })
+    expect(address.kept('models')).toBeUndefined()
+    address.keep('models', 120)
+    address.keep('roles', 40)
+    address.go('areas/finance/models/a')
+    expect(address.kept('models')).toBeUndefined()
+    window.back()
+    expect([address.kept('models'), address.kept('roles')]).toEqual([120, 40])
+    address.go('areas/finance/models?maker=a', { replace: true })
+    expect(address.kept('models')).toBeUndefined()
+    window.on()
+    address.go('areas/finance/models')
+    expect(address.kept('models')).toBeUndefined()
   })
   test('what a page does later than its person leads on only while they are still on it', () => {
     const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')

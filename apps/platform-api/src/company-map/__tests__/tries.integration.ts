@@ -21,7 +21,7 @@ beforeAll(async () => {
   const { digest: seen, revision } = await m.entry(THING)
   await m.decide(THING, { decision: 'approve', seen, revision, note: 'The ERP calls it KUNNR' })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 describe('a thing in two sources, for somebody who may ask one of them', () => {
   const readers = (): Person[] => [m.viewer, m.editor]

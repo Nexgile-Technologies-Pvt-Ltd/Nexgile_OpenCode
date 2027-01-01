@@ -17,7 +17,7 @@ const BOTH = 'select c.name, count(*) from order o join customer c on o.customer
 function asking(query: string, more: Partial<AskedAcross> = {}): AskedAcross {
   const found = checkQuestion(query, askable, { today: FIGURES_TODAY, limit: 100 })
   if (!found.ok) throw new Error(JSON.stringify(found.problems))
-  return { question: found.question, tables: askable.tables, asker: { id: 'mia', email: 'mia@acme.test' }, limit: 100, others: () => ({}), outputSchema: null, ...more }
+  return { question: found.question, tables: askable.tables, matches: {}, asker: { id: 'mia', email: 'mia@acme.test' }, limit: 100, others: () => ({}), seesAll: () => true, outputSchema: null, ...more }
 }
 const TAKES: PartsTaken = { mostKeys: 1_000, readsWhole: false, anyCapitals: false, canChoose: true, rows: new Map() }
 /** The orders come first, and then the other two at the same time. */
@@ -67,8 +67,9 @@ describe('a source that gives no rows', () => {
       const message = (outcome as { message: string }).message
       expect([outcome.kind, (outcome as { code: string }).code, failed, told!.rows, told!.together, told!.code]).toEqual([kind, code, from, null, null, code])
       expect(message).toStartWith(`"${from === 'crm' ? 'Customers' : 'Orders'}" in the connection "${from}": It says no.`)
-      // only one that had too much to do is told how to ask for less
-      expect([code, message.endsWith('It says no.')]).toEqual([code, !isTooMuch])
+      // what the other one holds of the question is named, and only for one that had too much to do how to ask for less
+      const rest = ` Without it can be asked: "${from === 'crm' ? 'Orders' : 'Customers'}" in the connection "${from === 'crm' ? 'warehouse' : 'crm'}".`
+      expect([code, message.endsWith(rest), message.endsWith(`It says no.${rest}`)]).toEqual([code, true, !isTooMuch])
     }
   })
 
@@ -87,7 +88,9 @@ describe('a source that gives no rows', () => {
   test('before it is asked for a row leaves the others alone', async () => {
     for (const connection of ['warehouse', 'crm']) {
       const { outcome, failed, told, heard } = await ask(BOTH, {}, { about: { [connection]: { kind: 'failed', code: 'not_reachable', message: 'Away.' } as never } })
-      expect([outcome, failed, told, heard]).toMatchObject([{ kind: 'failed', code: 'not_reachable' }, connection, null, []])
+      expect([outcome, failed, heard]).toMatchObject([{ kind: 'failed', code: 'not_reachable' }, connection, []])
+      // the record says all the same which of them would have been asked
+      expect(told).toMatchObject({ rows: null, together: null, code: 'not_reachable', parts: [{ connection: 'warehouse', times: 0 }, { connection: 'crm', times: 0 }], partners: [] })
     }
   })
 
@@ -110,4 +113,14 @@ test('a source gets what the package says for it beside the question, and not wh
   const { heard } = await ask(BOTH, {}, { others: (connection) => (connection === 'crm' ? { person: 'row_rules' } : {}) })
   for (const { connection, operation } of heard) expect([connection, operation.person]).toEqual([connection, connection === 'crm' ? 'row_rules' : undefined] as never)
   expect(heard.length).toBeGreaterThan(0)
+})
+
+test('whoever sees only their own rows of a source hears that something can be there which looks as if it were not', async () => {
+  const WITHOUT = 'select count(*) as n from customer c where not exists (select 1 from order o where o.customer = c.customer_no)'
+  const notes = async (query: string, sees: (connection: string) => boolean) => ((await ask(query, {}, { seesAll: sees })).outcome as Extract<ToolOutcome, { kind: 'done' }>).notes
+  const says = (one: string): boolean => one.includes('there can be one that the person who asks may not see')
+  expect((await notes(WITHOUT, (connection) => connection !== 'warehouse')).filter(says)).toEqual(['Where a row of "Customers" has no "Orders" here, there can be one that the person who asks may not see: they see only some rows of "Orders".'])
+  expect((await notes(WITHOUT, () => true)).filter(says)).toEqual([])
+  // who is not in the answer without a partner is another matter, and is said already
+  expect((await notes(BOTH, (connection) => connection !== 'crm')).filter(says)).toEqual([])
 })

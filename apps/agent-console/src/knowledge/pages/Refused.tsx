@@ -14,6 +14,9 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   bad_question: 'bases.refused.badQuestion', bad_place: 'bases.refused.noPlace', too_many_questions: 'bases.refused.tooManyQuestions', nothing_to_measure: 'bases.refused.nothingToMeasure', bad_settings: 'bases.refused.badSettings', no_search: 'bases.refused.noSearch', deleted: 'bases.refused.deleted',
   has_index: 'bases.refused.hasIndex', has_graph: 'bases.refused.hasGraph', stands_outside: 'bases.refused.standsOutside', index_away: 'bases.refused.indexAway', index_wrong: 'bases.refused.indexWrong',
   bad_source: 'bases.refused.badSource', host_inside: 'bases.refused.hostInside', host_never: 'bases.refused.hostNever', bad_sign_in: 'bases.refused.badSignIn', source_exists: 'bases.refused.sourceExists', system_away: 'bases.refused.systemAway', system_wrong: 'bases.refused.systemWrong', place_gone: 'bases.refused.placeGone', rights_there: 'bases.refused.rightsThere', too_many_sources: 'bases.refused.tooManySources', from_source: 'bases.refused.fromSource',
+  is_there: 'bases.refused.isThere', too_many_things: 'bases.refused.tooManyThings', switched_off: 'bases.refused.acrossOff', list_off: 'bases.refused.acrossOff', list_stopped: 'bases.refused.listStopped', list_no_person: 'bases.refused.listNoPerson',
+  list_no_thing: 'bases.refused.listNoThing', list_no_rights: 'bases.refused.listNoRights', list_no_access: 'bases.refused.listNoAccess', list_no_connection: 'bases.refused.listNoConnection', list_not_connected: 'bases.refused.listNotConnected',
+  list_no_package: 'bases.refused.listNoPackage', list_away: 'bases.refused.listAway',
   no_browser: 'bases.refused.noBrowser', area_stopped: 'bases.refused.areaStopped', too_many_tries: 'bases.refused.tooManyTries',
 }
 

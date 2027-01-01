@@ -98,7 +98,7 @@ test('an archive becomes read-only code of the project, the next one its next ve
   await page.keyboard.press('Enter')
   await expect(form(page).locator('[data-upload-file-error]')).toHaveText(en('specs.uploads.form.fileRequired'))
   await expect(form(page).locator('[data-upload-file]')).toBeFocused()
-  await expect(form(page).getByText(en('specs.uploads.form.nameRequired'))).toBeVisible()
+  await expect(form(page).getByText(en('specs.uploads.form.nameRequired')).first()).toBeVisible()
   await expectNoSeriousViolations(page)
   await form(page).locator('[data-upload-file]').setInputFiles(zip('Shop 4.1.zip', FIRST))
   await expect(form(page).locator('[data-upload-file-error]')).toHaveCount(0)

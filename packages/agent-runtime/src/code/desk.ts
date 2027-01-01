@@ -28,8 +28,10 @@ export type CodeSwitch = CodeSwitchRow
 export interface AreaCode {
   /** Null: nobody has ever turned it on. */
   switch: CodeSwitch | null
-  /** `none`: the settings name no service. `silent`: it does not answer. */
+  /** `none`: the settings name no service. `silent`: nobody can say how it is. */
   service: BoxState | 'none' | 'silent'
+  /** With `silent`: what it said instead. Null: it does not answer. */
+  why: string | null
   /** Since midnight in the time zone of the area, by the limit that they came to. */
   brokenOff: Array<{ limit: BoxLimit; times: number }>
 }
@@ -55,8 +57,9 @@ export class CodeDesk {
 
   async look(areaId: string): Promise<AreaCode> {
     const { store, clock, boxes } = this.options
-    const [state, own] = await Promise.all([boxes?.state(), store.inArea(areaId, async (tx) => ({ switch: await getCodeSwitch(tx), brokenOff: await brokenOffToday(tx, clock.now()) }), 'code.look')])
-    return { ...own, service: boxes === null ? 'none' : (state ?? 'silent') }
+    const [there, own] = await Promise.all([boxes && (boxes.look?.() ?? boxes.state().then((state) => ({ state, why: null }))), store.inArea(areaId, async (tx) => ({ switch: await getCodeSwitch(tx), brokenOff: await brokenOffToday(tx, clock.now()) }), 'code.look')])
+    if (there === null) return { ...own, service: 'none', why: null }
+    return { ...own, service: there.state ?? 'silent', why: 'why' in there ? there.why : null }
   }
 
   /** `same`: it stood so already, and nothing was written. */

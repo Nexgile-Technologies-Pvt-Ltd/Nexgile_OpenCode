@@ -25,6 +25,7 @@ import { extractLabelId } from '@nexgile/shared/labels'
 import { deleteChats } from '@/lib/confirm-delete'
 import { LabelMenuItems, StatusMenuItems } from './SessionMenuParts'
 import { hasTransferTargets } from './transfer-targets'
+import { useMayChangeChat, useRoleAllows } from '@/host'
 
 export interface BatchSessionMenuProps {
   /** Callback to open Send to Workspace dialog for the selected sessions */
@@ -164,6 +165,8 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
     : null
 
   const count = selectedIds.size
+  const mayChange = useMayChangeChat()
+  const mayDelete = useRoleAllows('sessions:delete')
 
   return (
     <>
@@ -171,66 +174,70 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
       <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">
         {t('multiSelect.selected.session', { count })}
       </div>
-      <Separator />
+      {mayChange && (
+        <>
+          <Separator />
 
-      {/* Status submenu */}
-      <Sub>
-        <SubTrigger className="pr-2">
-          {statusIcon ? (
-            <span style={{ color: getStateColor(activeStatusId!, sessionStatuses) ?? 'var(--foreground)' }}>
-              {statusIcon}
-            </span>
-          ) : (
-            <span className="h-3.5 w-3.5" />
+          {/* Status submenu */}
+          <Sub>
+            <SubTrigger className="pr-2">
+              {statusIcon ? (
+                <span style={{ color: getStateColor(activeStatusId!, sessionStatuses) ?? 'var(--foreground)' }}>
+                  {statusIcon}
+                </span>
+              ) : (
+                <span className="h-3.5 w-3.5" />
+              )}
+              <span className="flex-1">{t("sessionMenu.status")}</span>
+            </SubTrigger>
+            <SubContent>
+              <StatusMenuItems
+                sessionStatuses={sessionStatuses}
+                activeStateId={activeStatusId ?? undefined}
+                onSelect={handleBatchSetStatus}
+                menu={{ MenuItem }}
+              />
+            </SubContent>
+          </Sub>
+
+          {/* Labels submenu */}
+          {labels.length > 0 && (
+            <Sub>
+              <SubTrigger className="pr-2">
+                <Tag className="h-3.5 w-3.5" />
+                <span className="flex-1">{t("sidebar.labels")}</span>
+              </SubTrigger>
+              <SubContent>
+                <LabelMenuItems
+                  labels={labels}
+                  appliedLabelIds={appliedLabelIds}
+                  onToggle={handleBatchToggleLabel}
+                  menu={{ MenuItem, Separator, Sub, SubTrigger, SubContent }}
+                />
+              </SubContent>
+            </Sub>
           )}
-          <span className="flex-1">{t("sessionMenu.status")}</span>
-        </SubTrigger>
-        <SubContent>
-          <StatusMenuItems
-            sessionStatuses={sessionStatuses}
-            activeStateId={activeStatusId ?? undefined}
-            onSelect={handleBatchSetStatus}
-            menu={{ MenuItem }}
-          />
-        </SubContent>
-      </Sub>
 
-      {/* Labels submenu */}
-      {labels.length > 0 && (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <Tag className="h-3.5 w-3.5" />
-            <span className="flex-1">{t("sidebar.labels")}</span>
-          </SubTrigger>
-          <SubContent>
-            <LabelMenuItems
-              labels={labels}
-              appliedLabelIds={appliedLabelIds}
-              onToggle={handleBatchToggleLabel}
-              menu={{ MenuItem, Separator, Sub, SubTrigger, SubContent }}
-            />
-          </SubContent>
-        </Sub>
+          {/* Flag/Unflag */}
+          {allFlagged ? (
+            <MenuItem onClick={handleBatchUnflag}>
+              <FlagOff className="h-3.5 w-3.5" />
+              <span className="flex-1">{t("sessionMenu.unflagAll")}</span>
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={handleBatchFlag}>
+              <Flag className="h-3.5 w-3.5 text-info" />
+              <span className="flex-1">{t("sessionMenu.flagAll")}</span>
+            </MenuItem>
+          )}
+
+          {/* Archive */}
+          <MenuItem onClick={handleBatchArchive}>
+            <Archive className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("sessionMenu.archive")}</span>
+          </MenuItem>
+        </>
       )}
-
-      {/* Flag/Unflag */}
-      {allFlagged ? (
-        <MenuItem onClick={handleBatchUnflag}>
-          <FlagOff className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sessionMenu.unflagAll")}</span>
-        </MenuItem>
-      ) : (
-        <MenuItem onClick={handleBatchFlag}>
-          <Flag className="h-3.5 w-3.5 text-info" />
-          <span className="flex-1">{t("sessionMenu.flagAll")}</span>
-        </MenuItem>
-      )}
-
-      {/* Archive */}
-      <MenuItem onClick={handleBatchArchive}>
-        <Archive className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.archive")}</span>
-      </MenuItem>
 
       {/* Send to Workspace */}
       {canSendToWorkspace && (
@@ -240,13 +247,17 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
         </MenuItem>
       )}
 
-      <Separator />
+      {mayDelete && (
+        <>
+          <Separator />
 
-      {/* Delete */}
-      <MenuItem onClick={handleBatchDelete} variant="destructive">
-        <Trash2 className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("common.delete")}</span>
-      </MenuItem>
+          {/* Delete */}
+          <MenuItem onClick={handleBatchDelete} variant="destructive">
+            <Trash2 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("common.delete")}</span>
+          </MenuItem>
+        </>
+      )}
     </>
   )
 }

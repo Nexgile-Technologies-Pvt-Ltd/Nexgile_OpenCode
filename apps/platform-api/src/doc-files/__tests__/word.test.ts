@@ -354,6 +354,15 @@ describe('around the text', () => {
     expect(languageTag('')).toBe('en-US')
   })
 
+  test('a line that begins with a name in Arabic and is held in its place runs from the left, and what follows the name is not of its run (#2509)', async () => {
+    const line = '\u200eشركة\u200e, 30 December'
+    const { file } = await word([{ type: 'paragraph', place: 0, inline: [{ type: 'text', text: line }] }])
+    const xml = file.xml('word/document.xml')
+    const paragraph = /<w:p>(?:(?!<\/w:p>).)*شركة.*?<\/w:p>/s.exec(xml)![0]
+    expect(paragraph).not.toContain('<w:bidi/>')
+    expect([...paragraph.matchAll(/<w:r>(.*?)<\/w:r>/gs)].map(([, run]) => [run!.includes('<w:rtl/>'), /<w:t[^>]*>(.*)<\/w:t>/s.exec(run!)![1]])).toEqual([[false, '\u200e'], [true, 'شركة'], [false, '\u200e, 30 December']])
+  })
+
   test('characters XML cannot hold are left out', async () => {
     const made = await word([{ type: 'paragraph', place: 0, inline: [{ type: 'text', text: 'a\u0000b\u0007c\ud800d\ufffee 🛡️' }] }])
     expect(made.file.text).toContain('🛡')

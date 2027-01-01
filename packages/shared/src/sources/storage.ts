@@ -10,7 +10,7 @@
 
 import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { isMcpServersEnabled } from '../mcp-config/servers-enabled.ts';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'fs';
 import { join, basename } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { randomUUID } from 'crypto';
@@ -32,6 +32,7 @@ import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
 // not at module-eval time.
 import { getSourceCredentialManager } from './credential-manager.ts';
 import { ownSignInRuleOf } from './own-sign-ins.ts';
+import { isNameOfOwnServer } from '../mcp/own-server-names.ts';
 import { heldBackHere } from '../plugins/roots.ts';
 import {
   validateIconValue,
@@ -40,6 +41,7 @@ import {
   needsIconDownload,
   isIconUrl,
 } from '../utils/icon.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 // ============================================================
 // Directory Utilities
@@ -259,7 +261,7 @@ export function loadSourceGuide(workspaceRootPath: string, sourceSlug: string): 
   if (!existsSync(guidePath)) return null;
 
   try {
-    const raw = readFileSync(guidePath, 'utf-8');
+    const raw = readProjectText(guidePath);
     return parseGuideMarkdown(raw);
   } catch {
     return null;
@@ -494,9 +496,9 @@ export function generateSourceSlug(workspaceRootPath: string, name: string): str
     slug = 'source';
   }
 
-  // Check for existing slugs and append number if needed
+  // Check for existing slugs and append number if needed. The names of the app's own servers count as taken
   const sourcesDir = getWorkspaceSourcesPath(workspaceRootPath);
-  const existingSlugs = new Set<string>();
+  const existingSlugs = new Set<string>(isNameOfOwnServer(slug) ? [slug] : []);
   if (existsSync(sourcesDir)) {
     const entries = readdirSync(sourcesDir, { withFileTypes: true });
     for (const entry of entries) {

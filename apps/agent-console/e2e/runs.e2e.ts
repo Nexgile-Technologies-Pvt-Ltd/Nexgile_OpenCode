@@ -50,7 +50,7 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   await page.goto(`${bench.address}/areas/finance/runs`)
   await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
   await expectAccessible(page)
-  await page.getByRole('searchbox', { name: 'Case, receipt or number of a run' }).fill(key.toLowerCase())
+  await page.getByRole('searchbox', { name: 'Case or a number' }).fill(key.toLowerCase())
   await page.keyboard.press('Enter')
   const rows = page.locator('main ul > li').filter({ has: page.getByRole('link') })
   await expect(rows).toHaveCount(2)
@@ -170,47 +170,42 @@ test('a role without the right to the values reads the same story without them, 
   expect(answers.join()).not.toContain('Ada Example')
 })
 
-test.describe('the page to print', () => {
-  // A recording of Playwright puts a script into each page, and the policy of this one refuses every script
-  test.use({ isRefusal: /^Blocked script execution in '[^']*\/decision\/page\?/ })
-
-  test('a decision about a person has a page to print, in both languages, for whoever may read it', async ({ page, context, bench }) => {
-    const message = 'You do not get the money back. There is nothing to give back.'
-    const events = [started(), begin('refused', 'end'), end('refused', { result: 'refused', message }), finished]
-    const { id } = await bench.tell('run', { caseKey: 'INV-decided', isOfRefund: true, events })
-    await reader(bench, context)
-    await open(page, bench, id)
-    await expect(main(page).getByText('Decision record')).toBeVisible()
-    await expectAccessible(page)
-    const pages: string[] = []
-    for (const [language, question] of [['English', 'You can ask that a person looks at the decision again.'], ['Deutsch', 'Sie können verlangen, dass ein Mensch']] as const) {
-      await page.getByRole('link', { name: language }).click()
-      await expect(main(page).getByText(message).first()).toBeVisible()
-      await expect(main(page).getByText(question).first()).toBeVisible()
-      await expect(page.locator('html')).toHaveAttribute('lang', language === 'English' ? 'en' : 'de')
-      await page.setViewportSize({ width: 320, height: 640 })
-      await noSideways(page)
-      await page.setViewportSize({ width: 1280, height: 720 })
-      pages.push(await page.content())
-      await page.goBack()
-    }
-    // a run that decides about nobody, and somebody who may not
-    const { id: other } = await bench.tell('run', { caseKey: 'INV-other' })
-    await open(page, bench, other)
-    await expect(page.getByRole('heading', { level: 1, name: 'INV-other' })).toBeVisible()
-    await expect(main(page).getByText('Decision record')).toHaveCount(0)
-    await reader(bench, context, 'approver')
-    await open(page, bench, id)
-    await expect(story(page).last()).toContainText('The run is done.')
-    await expect(main(page).getByText('Decision record')).toHaveCount(0)
-    // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one. It is a new one, because
-    // WebKit keeps the policy of the page before
-    const empty = await context.newPage()
-    for (const html of pages) {
-      await empty.setContent(html)
-      await expectAccessible(empty)
-    }
-  })
+test('a decision about a person has a page to print, in both languages, for whoever may read it', async ({ page, context, bench }) => {
+  const message = 'You do not get the money back. There is nothing to give back.'
+  const events = [started(), begin('refused', 'end'), end('refused', { result: 'refused', message }), finished]
+  const { id } = await bench.tell('run', { caseKey: 'INV-decided', isOfRefund: true, events })
+  await reader(bench, context)
+  await open(page, bench, id)
+  await expect(main(page).getByText('Decision record')).toBeVisible()
+  await expectAccessible(page)
+  const pages: string[] = []
+  for (const [language, question] of [['English', 'You can ask that a person looks at the decision again.'], ['Deutsch', 'Sie können verlangen, dass ein Mensch']] as const) {
+    await page.getByRole('link', { name: language }).click()
+    await expect(main(page).getByText(message).first()).toBeVisible()
+    await expect(main(page).getByText(question).first()).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', language === 'English' ? 'en' : 'de')
+    await page.setViewportSize({ width: 320, height: 640 })
+    await noSideways(page)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    pages.push(await page.content())
+    await page.goBack()
+  }
+  // a run that decides about nobody, and somebody who may not
+  const { id: other } = await bench.tell('run', { caseKey: 'INV-other' })
+  await open(page, bench, other)
+  await expect(page.getByRole('heading', { level: 1, name: 'INV-other' })).toBeVisible()
+  await expect(main(page).getByText('Decision record')).toHaveCount(0)
+  await reader(bench, context, 'approver')
+  await open(page, bench, id)
+  await expect(story(page).last()).toContainText('The run is done.')
+  await expect(main(page).getByText('Decision record')).toHaveCount(0)
+  // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one. It is a new one, because
+  // WebKit keeps the policy of the page before
+  const empty = await context.newPage()
+  for (const html of pages) {
+    await empty.setContent(html)
+    await expectAccessible(empty)
+  }
 })
 
 test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', { tag: '@speed' }, async ({ page, context, bench }) => {
@@ -253,6 +248,8 @@ test('a run with 2,000 steps, and 500 items in one line', { tag: '@speed' }, asy
   await page.getByRole('link', { name: 'Steps' }).click()
   await expect(page.getByRole('row').last()).toContainText('s-2000')
   await expectAccessible(page)
+  await page.goBack()
+  await expect(main(page).getByText('“s-399” is done.')).toBeVisible()
 
   await open(page, bench, each)
   const line = main(page).getByText('“orders”: 499 items done, 1 item failed.')
@@ -420,7 +417,7 @@ test('an answer of 8 MB: the pages open at once and say how large it is, and it 
   const download = page.waitForEvent('download')
   await link.click()
   const file = await download
-  expect(file.suggestedFilename()).toBe('event-3.json')
+  expect(file.suggestedFilename()).toBe(`run-${id}-event-3.json`)
   const saved = JSON.parse(await text(await file.createReadStream()))
   expect([saved.events.length, saved.events[0].number, saved.events[0].event.output.rows.length]).toEqual([1, 3, 8_000_000])
 

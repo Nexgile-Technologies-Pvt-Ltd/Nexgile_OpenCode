@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { useTranslation } from 'react-i18next'
 import { memberAllows } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../pages/page-parts'
+import { useKeptPlaces } from '../shell/kept-place'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -20,11 +21,13 @@ import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
 import { MapSources } from './sources'
-import { MAP_TABS, type MapTab } from './tabs'
+import { loadAhead, MAP_TABS, type MapTab } from './tabs'
+
+if (typeof window !== 'undefined') void loadAhead(window.location.pathname)
 
 /** A made-up company, to try everything before anything is connected. */
 const ExamplePage = lazy(() => import('./example/ExamplePage'))
-/** One for the graph and one for Ask. They come after the page. */
+/** One for the graph and one for Ask, and the guide of the tab under Help. They come after the page. */
 const MapTours = lazy(() => import('./tours/MapTours'))
 
 const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current]:bg-background aria-[current]:font-semibold'
@@ -60,6 +63,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
     if (open && row) nav.current!.scrollLeft += open.left < row.left ? open.left - row.left : Math.max(0, open.right - row.right)
   }, [tab.id])
   return (
+    // on a screen that is not high (a phone on its side, the page at 400 %) the head would leave no room for the rest, so all of it scrolls in the page and the head goes away
     <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground" data-company-map={tab.id}>
       <header className="shrink-0 bg-accent-tint px-4 pt-3 sm:px-6">
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -82,7 +86,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
           {tabs.filter(({ under }) => under === undefined).map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : id === tab.under ? true : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
         </nav>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto" data-tour-room="">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-visible" data-keeps-place="map" data-tour-room="">
         <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><Page rest={rest} /></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
       </div>
     </div>
@@ -90,6 +94,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
 }
 
 export default function MapPage({ params }: ShellPageProps) {
+  useKeptPlaces()
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const [name = '', ...rest] = (params['*'] ?? '').split('/')
@@ -105,7 +110,7 @@ export default function MapPage({ params }: ShellPageProps) {
   return (
     <>
       <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
-      <Suspense fallback={null}><MapTours /></Suspense>
+      <Suspense fallback={null}><MapTours guide={(tab ?? first).guide} /></Suspense>
     </>
   )
 }

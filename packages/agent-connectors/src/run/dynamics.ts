@@ -16,6 +16,7 @@
  * - A change of a row that is not there makes a new one. So each change says that the row has to be there, and each new row that it must not.
  * - A choice is a number here, and people know its words. Both are taken, and both are given.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
@@ -563,7 +564,7 @@ const answerCase: AppFunction = async (parts) => {
   await ask({ method: 'DELETE', path: '/emails({mail})' }, { mail }, { takes: [404], prepares: true }).catch(() => parts.note('A draft of this answer stays at the case.'))
   throw new BadInput(`Dynamics 365 did not send the mail: ${saidIn(sent.value)}`)
 }
-const saidIn = (value: Json | undefined): string => String(((value ?? {}) as { error?: { message?: string } }).error?.message ?? 'it did not say why.').slice(0, 500)
+const saidIn = (value: Json | undefined): string => startOf(String(((value ?? {}) as { error?: { message?: string } }).error?.message ?? 'it did not say why.'), 500)
 
 /** The way from a note to its record is called after the table: `objectid_incident`. */
 async function aboutRecord(parts: PrepareParts, set: string, lookup: string, kind: string, id: string): Promise<[string, string]> {

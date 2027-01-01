@@ -30,6 +30,7 @@ import {
 import { DockerRunnerProvider } from './providers/docker.ts'
 import { RESOURCE_CLASSES } from './provider.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
+import { OwnMachineRunnerProvider } from './providers/own-machines.ts'
 import type { WorkspaceRow } from './store.ts'
 
 const BASE: Record<string, string> = {
@@ -164,6 +165,11 @@ describe('runnerEnv (PLT-07 step 5)', () => {
   test('NEXGILE_RUNNER_EXTENSION_STORE_URL only when RUNNER_EXTENSION_STORE_URL is set', () => {
     expect(runnerEnv(loadConfig({ ...BASE, RUNNER_EXTENSION_STORE_URL: 'https://extensions.example.com' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_EXTENSION_STORE_URL).toBe('https://extensions.example.com')
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_EXTENSION_STORE_URL')
+  })
+
+  test('NEXGILE_RUNNERS_ON_ONE_HOST only when more than one share the machine', () => {
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNERS_ON_ONE_HOST: '12' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNERS_ON_ONE_HOST).toBe('12')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNERS_ON_ONE_HOST')
   })
 
   test('NEXGILE_RUNNER_PHONES_ON_TRIAL only when RUNNER_PHONES_ON_TRIAL is set', () => {
@@ -351,6 +357,26 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     const list = (p: DockerRunnerProvider | FakeRunnerProvider) => runnerEnv(config, p, c).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',').slice(STARTING_EGRESS_HOSTS.length)
     expect(list(docker)).toEqual(['host.docker.internal:4111', 'gitlab.acme.example'])
     expect(list(fake)).toEqual(['localhost:4111', 'gitlab.acme.example'])
+  })
+
+  test('MCH-9: on a machine of a customer a list names this service by the one address that is known there, for what a thread pushes in a person\'s name', () => {
+    const machine = (serviceUrl: string, isLocal = false) => new OwnMachineRunnerProvider({ orgId: 'o', machineId: 'm' } as never, { serviceUrl, isLocal } as never)
+    const hosts = (serviceUrl: string, isLocal: boolean, c: RunnerEnvContext) => {
+      const remove = registerRunnerEgressHosts('interactive', () => egressHostsOf(serviceUrl))
+      try {
+        return runnerEnv(loadConfig(BASE), machine(serviceUrl, isLocal), c).NEXGILE_EGRESS_ALLOWED_DOMAINS!.split(',').slice(STARTING_EGRESS_HOSTS.length)
+      } finally {
+        remove()
+      }
+    }
+    for (const c of [ctx(), ctx({ workspace: workspace({ kind: 'thread' }) })]) {
+      expect(hosts('https://cowork.acme.test/mcp', false, c)).toEqual(['platform.machine.internal:4101'])
+      // a developer's computer, where this service is plain
+      expect(hosts('http://localhost:4100/mcp', true, c)).toEqual(['platform.machine.internal:4101'])
+    }
+    // what an organisation allows itself is no name of ours
+    expect(hosts('https://cowork.acme.test/mcp', false, ctx({ orgEgressHosts: ['git.acme.test'] }))).toEqual(['git.acme.test', 'platform.machine.internal:4101'])
+    expect(reachableHost(machine('https://cowork.acme.test/mcp'), 'cowork.acme.test:8443')).toBe('cowork.acme.test:8443')
   })
 
   test('the host of an address, as the list has it: with its port when that is not 443', () => {

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TryPlan, TryStep } from '@nexgile/agent-spec/studio-link'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 
@@ -93,6 +94,7 @@ const CHIP = 'inline-flex min-w-0 items-center truncate rounded-full border bord
  * come out. A card is a button, so there are only words in it.
  */
 export function PlanOnCard({ step, most, goal, what }: { step: Pick<TryStep, 'plan' | 'state'> | null; most: MostOfPlan; goal: string; what: string }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const plan = step?.plan
   const { shown, more } = plan ? linesOnCard(linesOf(t, plan, step.state)) : { shown: [], more: 0 }
@@ -119,6 +121,7 @@ export function PlanOnCard({ step, most, goal, what }: { step: Pick<TryStep, 'pl
 
 /** The whole plan, in the side page of the step and in the view of a try. */
 export function PlanBox({ step, children }: { step: Pick<TryStep, 'plan' | 'state'>; children?: ReactNode }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   if (!step.plan) return null
   const { plan } = step

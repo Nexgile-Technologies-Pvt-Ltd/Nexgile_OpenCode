@@ -3,7 +3,9 @@
  * person said about them ("Change anyway") holds until the page is loaded anew or the token writes the setting again.
  */
 import type { ManagedSetting, SettingsKind } from '@nexgile/platform-client'
+import { builtInOn } from '@nexgile/shared/i18n/built-in'
 import { statusOf } from '../../shell/errors'
+import { spaceWording } from '../../shell/space-wording'
 
 export const SETTINGS_API_FLAG = 'cloud.settings_api'
 /** So often a page asks again: a token writes while the page is open. */
@@ -29,8 +31,8 @@ export interface KeptGroup {
   kinds: KeptKind[]
 }
 
-/** The titles come from the platform, which says "the organisation"; a personal space is none (ADR 0014). */
-export const titleIn = (title: string, personal: boolean, space: string): string => (personal ? title.replace(/\bthe organisation\b/g, space) : title)
+/** The titles and reasons come from the platform in English. A page shows them in its language, and in a personal space, which is no organisation, in their wording for one (ADR 0014). */
+export const titleIn = (title: string, personal: boolean, i18n: Parameters<typeof builtInOn>[0]): string => builtInOn(i18n, title, spaceWording({ personal }))
 
 /** What the card of a page is about: all of it, or, where the page shows its settings in several places, only these kinds. */
 export const onlyOf = (items: readonly ManagedSetting[], kinds: readonly SettingsKind[] | undefined): readonly ManagedSetting[] => (kinds ? items.filter(({ kind }) => kinds.includes(kind)) : items)

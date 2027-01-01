@@ -51,6 +51,8 @@ Search: answer time,640,ms,2026-11-30,Web server
   your Excel expects. A workbook keeps its numbers and days without such a question.
 - A day with slashes, such as `11/05/2026`, is read only when another day of the file shows which number is the month
   (`11/30/2026`). Else write `2026-11-05`.
+- A time of day, and a length of time, may also stand there as `10:00:00 PM`, as a spreadsheet in America saves it: `7:30:00 AM` in `hh:mm`
+  is seven and a half hours.
 - **Nothing about people.** A column that is not in the table, and a cell that looks like an email address, are refused with
   the line and the column. A name of a person can still slip through: leave it out.
 
@@ -184,6 +186,12 @@ next file go by the new limit, also in another unit (`within 2 hours`). A criter
 does not say its limit to a program: the page then shows the one it was set with, and says that the words are others now.
 
 Deleting a file takes its values off the page. Requirements that were set from them keep what they were set from.
+
+## Targets for numbers of the company map
+
+A requirement can name a number of [the company map](terms.md#the-value-of-a-number) as its target: "the number returns paid on time SHALL stay above 95 %". While the map is on, **What was measured** lists these requirements
+with the target of each, a minute or two after they were written. **Ask for its value** asks the sources with your rights and says whether the target is reached, before the release and again after it. Nobody has to bring a file for it, and nothing of the answer is
+kept. Who may not ask databases sees the targets without the button, and who may not see a number does not see its line.
 
 ## Results
 

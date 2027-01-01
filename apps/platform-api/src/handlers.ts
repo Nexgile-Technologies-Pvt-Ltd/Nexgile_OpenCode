@@ -220,9 +220,11 @@ import { opsHandlers } from './admin/ops-handlers.ts'
 import { companyMapHandlers } from './company-map/routes.ts'
 import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
 import { companyMapTourHandlers } from './company-map/tours.ts'
+import { companyMapHomeHandlers } from './company-map/files/home/routes.ts'
 import { companyMapFileHandlers } from './company-map/files/routes.ts'
 import { coworkTourHandlers } from './cowork/tours.ts'
 import { companyMapNumberHandlers } from './company-map/numbers/routes.ts'
+import { companyMapWatchedHandlers } from './company-map/watched-numbers/routes.ts'
 import { companyMapValueHandlers, companyMapVersionHandlers } from './company-map/versions/routes.ts'
 import { mapPaperChangeHandlers } from './company-map/papers/changes/handlers.ts'
 import { mapChangeHandlers } from './company-map/watch/handlers.ts'
@@ -237,6 +239,7 @@ import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 import { acrossHandlers } from './company-map/across/handlers.ts'
 import { companyMapWordHandlers } from './company-map/across/words-routes.ts'
 import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
+import { goalRunnerHandlers } from './company-map/watched-numbers/goal-runner.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
@@ -334,6 +337,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...wikiRunnerHandlers(deps),
     ...dataRunnerHandlers(deps),
     ...acrossRunnerHandlers(deps),
+    ...goalRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),
@@ -403,7 +407,9 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...coworkTourHandlers(),
     ...companyMapValueHandlers(deps),
     ...companyMapFileHandlers(deps),
+    ...companyMapHomeHandlers(deps),
     ...companyMapNumberHandlers(deps),
+    ...companyMapWatchedHandlers(deps),
     ...companyModelHandlers(deps),
     ...mapChangeHandlers(deps),
     ...mapPaperChangeHandlers(deps),

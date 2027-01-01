@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { Preview, PreviewApp, PreviewAudience, PreviewList } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../../format'
-import { codeOf, detailString } from '../../shell/errors'
+import { codeOf, detailString, serviceWords } from '../../shell/errors'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
 /** What one Share is about: the app beside it. */
@@ -101,6 +101,8 @@ export function shareProblem(error: unknown): AgentsProblem {
   if (reason !== undefined && Object.hasOwn(known, reason)) return { key: known[reason]! }
   if (code === 'limit_reached') return { key: 'cloud.share.problem.tooMany' }
   if (code === 'not_found') return { key: 'cloud.share.problem.ended' }
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable') return { key: 'cloud.share.problem.noAnswer' }
   return agentsProblem(error)
 }

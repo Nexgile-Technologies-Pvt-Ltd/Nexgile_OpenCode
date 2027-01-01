@@ -22,7 +22,7 @@ import type { PlatformApp } from './http/app.ts'
 import type { AppDeps } from './http/deps.ts'
 import { ApiError, toErrorResponse } from './http/errors.ts'
 import { resolveClientIp } from './http/middleware/client-ip.ts'
-import { edgeAllows } from './http/middleware/edge-secret.ts'
+import { edgeAllows, showsEdgeSecret } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
 import { PERSON_PUSH_MAX_BYTES } from './modules/git/person/proxy.ts'
@@ -313,6 +313,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         // ADR 0015: before anything reads the request, so a WebSocket upgrade is held to it too
         if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
         const allowSilence = (seconds: number) => server.timeout(req, seconds)
+        // What comes around the edge and may is a health check of the host (EDGE_EXEMPT_PATHS): the platform's own, whatever name it asks for
+        if (config.edgeSecrets.length > 0 && !showsEdgeSecret(req, config.edgeSecrets)) return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence }))
         // SHW-1: nor have those of the previews. An answer of an app gets none of our headers.
         const preview = forPreviews?.nameOf(req) ?? null
         if (forPreviews && preview !== null) {
@@ -365,7 +367,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
           if (new URL(req.url).pathname === COMPUTER_PEER_PATH) return finish(await deps.computers.hub.answer(req))
           const route = internalWebSockets.match(new URL(req.url))
           if (route) return await handleUpgrade(route, req, server as Server<WebSocketData>)
-          return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
+          return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence: (seconds: number) => server.timeout(req, seconds) }))
         } finally {
           inFlight--
         }

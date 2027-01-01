@@ -33,8 +33,11 @@ export function withoutParts(thing: Content, names: readonly string[]): Record<s
 }
 
 export const keyNamesOf = (part: Content): string[] => textsOf(part.key)
-/** How a part makes the common key of its own: everything that it says beside its object, its source, its fields and the field of its key. */
-export const ruleOf = (part: Content): Record<string, unknown> => Object.fromEntries(Object.entries(part).filter(([name]) => !['source', 'object', 'key', 'fields'].includes(name)))
+/** What a part says beside the rule for its key: where it lies, which of its rows count, and what it calls its fields. */
+export const ABOUT_PART = ['source', 'object', 'key', 'moved_to', 'first_by', 'match', 'missing', 'fields'] as const
+const isAbout: ReadonlySet<string> = new Set(ABOUT_PART)
+/** How a part makes the common key of its own. Nothing else of it is in here, so a link and a question to a source can take it as it is. */
+export const ruleOf = (part: Content): Record<string, unknown> => Object.fromEntries(Object.entries(part).filter(([name]) => !isAbout.has(name)))
 
 /** What a part is, whatever it is called in the thing. */
 const partText = (name: string, { fields: _fields, ...part }: Content): string => { try { return canonicalText({ ...part, source: textOf(part.source) || name }) } catch { return `${name}?` } }

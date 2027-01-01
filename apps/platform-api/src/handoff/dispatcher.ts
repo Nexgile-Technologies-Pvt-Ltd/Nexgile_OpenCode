@@ -171,7 +171,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const requestedBy = await requesterName()
   const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
   const waitsFor = story ? deps.waitsFor.filter((d) => !items.some((row) => row.id === d.id)) : deps.waitsFor
-  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger })
+  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger, words: { flagEnabled: env.flagEnabled, now: env.now } })
   const acceptance = asked.lines.map((line) => line.text)
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'

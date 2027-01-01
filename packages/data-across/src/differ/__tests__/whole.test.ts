@@ -34,7 +34,7 @@ describe('the fields of a thing that several systems have', () => {
       // agents never hear what the ERP has there, and people may know that the two differ
       ['secret', 'crm', 1, 1, 0, 0],
     ].toSorted((a, b) => fields.findIndex(({ field }) => field === a[0]) - fields.findIndex(({ field }) => field === b[0])))
-    expect(fields.find(({ field }) => field === 'country')!.parts).toMatchObject({ erp: { there: 3, filled: 2, alone: 0 }, crm: { there: 3, filled: 3, alone: 1 }, shop: { there: 3, filled: 3, alone: 1 } })
+    expect(fields.find(({ field }) => field === 'country')!.parts).toMatchObject({ erp: { there: 3, filled: 2, missing: 1 }, crm: { there: 3, filled: 3, missing: 0 }, shop: { there: 3, filled: 3, missing: 0 } })
   })
   test('one field with each difference, by the name of the record', async () => {
     const { list, fields } = await look(thingOf(), { list: { field: 'country', kinds: ['different'], most: 10 } })
@@ -50,6 +50,16 @@ describe('the fields of a thing that several systems have', () => {
     const { of, parts } = whole(thingOf(), { columnsOf })!
     expect(of.parts.map(({ name, changed }) => [name, changed])).toEqual([['crm', null], ['erp', { at: parts[1]!.asks.columns.length - 1, zone: 'Europe/Berlin', isDay: false }], ['shop', null]])
     expect(parts[1]!.tables[0]!.fields).toMatchObject({ 'changed last': { column: 'AEDAT' } })
+  })
+  test('and where that system keeps the day as 20261104, when the map says so', () => {
+    const columnsOf: ColumnsOf = (object) => [...all(object)!, ...(object === 'debtor' ? [{ name: 'AEDAT', kind: 'integer' as const }] : [])]
+    const thing = thingOf()
+    const withField = (field: object) => ({ ...thing, thing: { ...thing.thing!, parts: thing.thing!.parts.map((part) => (part.name !== 'erp' ? part : { ...part, table: { ...part.table, fields: { ...part.table.fields, changed_on: { column: 'aedat', ...field } as never } } })) } })
+    const number = whole(withField({ type: 'integer' }), { columnsOf })!
+    expect(number.of.parts[1]!.changed).toBeNull()
+    const { of, parts } = whole(withField({ type: 'string', format: 'date', written: 'yyyymmdd' }), { columnsOf })!
+    expect(of.parts[1]!.changed).toMatchObject({ isDay: true })
+    expect(parts[1]!.tables[0]!.fields).toMatchObject({ 'changed last': { type: 'string', format: 'date', column: 'AEDAT', written: 'yyyymmdd' } })
   })
 })
 

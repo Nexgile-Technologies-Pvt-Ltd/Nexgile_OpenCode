@@ -385,7 +385,7 @@ test('what stands in the way is said before the button is pressed, and after it 
   // an area without connections and without a model
   const { releaseId } = await bench.tell('bookingRelease', { area: 'purchasing' })
   const page = await open(bench, context, 'purchasing')
-  await expect(main(page).getByText('No release is active in this area. Install one, and activate it.')).toBeVisible()
+  await expect(main(page).getByText('No release is active in this area yet. Install one below, and activate it.')).toBeVisible()
   await page.goto(`${bench.address}/areas/purchasing/releases/${releaseId}`)
   await expect(main(page)).toContainText(/It cannot be activated here now.*This area does not have these connections: ledgerly\..*The settings name no model for these roles: main\./s)
   await expect(region(page, 'What it does that the active one does not')).toContainText('No other release of this package is active')

@@ -21,8 +21,8 @@ export function platformSource(client: GraphClient, orgId: string): GraphSource 
   const params = { orgId }
   return {
     async read(signal) {
-      const { may, short, ...graph } = await client.call('companyMapGraph.get', { params }, { signal })
-      return { ...said(graph), mayWrite: may.write, mayApprove: may.approve, ...(short && { isShort: true }) }
+      const { may, short, beside, ...graph } = await client.call('companyMapGraph.get', { params }, { signal })
+      return { ...said(graph), mayWrite: may.write, mayApprove: may.approve, ...(short && { isShort: true }), ...(beside && { beside }) }
     },
     async parts(keys, isNear, signal) {
       const { more, ...graph } = await client.call('companyMapGraph.parts', { params, query: { of: keys.join(','), ...(isNear && { near: 'true' as const }) } }, { signal })

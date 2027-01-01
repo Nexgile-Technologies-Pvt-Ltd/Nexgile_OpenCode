@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Plus, X } from 'lucide-react'
-import { endsOf, type StudioRegistryList } from '@nexgile/platform-client'
+import { endsOf, STUDIO_REGISTRY_LIMITS, type StudioRegistryList } from '@nexgile/platform-client'
 import type { StudioClient } from '../../home-store'
 import { BetweenPanel } from './Between'
 import { asksOf, chipsOf, flipped, withFilters, withoutChip, wordsOf, type ChipKey, type FilterName, type Filters } from './filters'
@@ -57,7 +57,7 @@ export function FilterBar({ client, orgId, said, filters, onFilters }: FilterBar
       return offer && <NoteFilter {...shared} client={client} orgId={orgId} offer={offer} people={said.people} asked={asksOf(filters, chip)} onAsk={(asked) => ask(chip, asked)} />
     }
     const name = chip as FilterName
-    return <ManyMenu {...shared} id={`${id}-${chip}`} options={optionsOf(t, chip, said, filters)} chosen={new Set(wordsOf(filters, name))} onTake={(key) => onFilters(flipped(filters, name, key))} />
+    return <ManyMenu {...shared} id={`${id}-${chip}`} options={optionsOf(t, chip, said, filters)} most={STUDIO_REGISTRY_LIMITS.choices} chosen={new Set(wordsOf(filters, name))} onTake={(key) => onFilters(flipped(filters, name, key))} />
   }
 
   return (

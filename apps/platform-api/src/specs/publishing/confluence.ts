@@ -1,12 +1,14 @@
 /**
  * SRC-17 (#920): the calls that make and change pages in one space of Confluence. It changes a page only by an id that it is
- * given, which is always one that `create` answered (publish.ts keeps them in `published_pages`): nothing looks for a page
- * by its title to write into it.
+ * given, which is always one that `create` answered (publish.ts keeps them in `published_pages`). The one page that is looked for
+ * by its title is a new one of ours whose answer got lost (`lost`): it is ours only if it says what we sent, and nothing else.
  *
  * Two versions of the API do the same: Cloud's `/api/v2/pages`, and Data Center's `/rest/api/content`. The pictures of a page
  * are attached through the first version in both.
  */
+import { createHash } from 'node:crypto'
 import { PUBLISHING_LIMITS } from '@nexgile/platform-client'
+import { pageBlocks } from '../../doc-files/page-edits.ts'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { asJson, objectOf, text } from '../../knowledge/connections/check.ts'
 import { isCloud } from '../../knowledge/connections/kinds.ts'
@@ -38,6 +40,15 @@ export function titleOf(base: string, projectKey: string, attempt: number): stri
 export const TITLE_ATTEMPTS = 50
 /** Whether a page's title is one of those of `base`: then it keeps it. */
 export const isTitleOf = (title: string, base: string, projectKey: string): boolean => Array.from({ length: TITLE_ATTEMPTS }, (_, i) => titleOf(base, projectKey, i)).includes(title)
+
+/** What a page that is new says at most, which is the lines above its text; Confluence writes them a little longer than we do. */
+const FIRST_CHARS = 20_000
+
+/** What a page says and where its links lead, in whatever way Confluence writes that: its macros get numbers and its signs other names. */
+export function markOf(storage: string): string {
+  const links = [...storage.matchAll(/\shref="([^"]*)"/g)].map(([, href]) => href!.replaceAll('&amp;', '&'))
+  return createHash('sha256').update(JSON.stringify([pageBlocks(storage).map((b) => b.text), links])).digest('hex')
+}
 
 export class ConfluencePages {
   private readonly cloud: boolean
@@ -83,6 +94,21 @@ export class ConfluencePages {
     const storage = res.status === 200 ? (objectOf(res)?.body as { storage?: { value?: unknown } } | undefined)?.storage?.value : null
     if (typeof storage !== 'string') throw new PublishProblem('refused')
     return { ...this.pageOf(res), storage }
+  }
+
+  /**
+   * A page that an earlier run asked for and had no answer about: null when it is not there, when somebody wrote in it since, or
+   * when it is another one. `mark`: `markOf` of what was sent.
+   */
+  async lost(title: string, mark: string): Promise<PageThere | null> {
+    const res = await this.called(title, 'current')
+    const results = res.status === 200 ? objectOf(res)?.results : null
+    if (!Array.isArray(results)) throw refusal(res)
+    const id = text(String((results[0] as { id?: unknown } | undefined)?.id ?? ''), 100)
+    const page = id && /^\d+$/.test(id) ? await this.text(id, null) : null
+    if (!page || page.title !== title || page.version !== 1 || page.storage.length > FIRST_CHARS || markOf(page.storage) !== mark) return null
+    const { storage: _storage, ...there } = page
+    return there
   }
 
   /** `taken`: the space has a page of this title. */
@@ -133,11 +159,16 @@ export class ConfluencePages {
     throw refusal(res)
   }
 
+  /** Pages of this title. Of a Data Center it is asked in just these words: a customer's relay lets no others through (relay/confluence-requests.ts). */
+  private called(title: string, status?: 'current'): Promise<SafeResponse> {
+    const query = new URLSearchParams(this.cloud ? { title, limit: '1', ...(status && { status }) } : { spaceKey: this.place.key, title, type: 'page', limit: '1' })
+    return this.session.request(this.cloud ? `/api/v2/spaces/${encodeURIComponent(this.place.id)}/pages?${query}` : `/rest/api/content?${query}`)
+  }
+
   private async isTaken(res: SafeResponse, title: string): Promise<boolean> {
     if (res.status !== 400 && res.status !== 409) return false
     if (/already exists/i.test(res.text().slice(0, 5000))) return true
-    const query = new URLSearchParams(this.cloud ? { title, limit: '1' } : { spaceKey: this.place.key, title, type: 'page', limit: '1' })
-    const found = await this.session.request(this.cloud ? `/api/v2/spaces/${encodeURIComponent(this.place.id)}/pages?${query}` : `/rest/api/content?${query}`)
+    const found = await this.called(title)
     const results = found.status === 200 ? objectOf(found)?.results : null
     return Array.isArray(results) && results.length > 0
   }

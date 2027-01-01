@@ -6,7 +6,7 @@ import { featuresOf, type Route, type Who } from './routes.ts'
 
 type JsonSchema = Record<string, unknown>
 
-const ErrorBody = z.object({
+export const ErrorBody = z.object({
   error: z.object({
     code: z.enum(Object.keys(HTTP_ERRORS) as [HttpErrorCode, ...HttpErrorCode[]]),
     message: z.string(),
@@ -22,7 +22,7 @@ const ErrorBody = z.object({
 })
 
 /** The same for a route with `errorsAs: 'json-rpc'`: an error of JSON-RPC 2.0, with the HTTP status as its number and the code that programs read in `data`. */
-const RpcErrorBody = z.object({
+export const RpcErrorBody = z.object({
   jsonrpc: z.literal('2.0'),
   id: z.null(),
   error: z.object({

@@ -22,7 +22,8 @@ export const tooLarge = (bytes: number, part?: PartName): string =>
 
 export function decode(bytes: Uint8Array): { ok: true; file: TextFile } | { ok: false; code: 'too_large' | 'wrong_value'; message: string } {
   if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) return { ok: false, code: 'too_large', message: tooLarge(bytes.byteLength) }
-  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return { ok: false, code: 'wrong_value', message: 'This file is saved as UTF-16. Save it as UTF-8.' }
+  // without its mark it has a zero beside each letter of our alphabet
+  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes.byteLength > 3 && ((bytes[0] === 0 && bytes[2] === 0) || (bytes[1] === 0 && bytes[3] === 0)))) return { ok: false, code: 'wrong_value', message: 'This file is saved as UTF-16. Save it as UTF-8.' }
   let raw: string
   try {
     raw = decoder.decode(bytes)

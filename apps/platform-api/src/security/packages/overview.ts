@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import { PACKAGE_ANSWER_LIMITS as L, CODE_FINDING_SEVERITIES, type MarkPackageVersionBody, type PackageNews, type PackageOverview, type PackagePlace, type PackageRepositories, type PackageRepository } from '@nexgile/platform-client'
 import { isWeak } from '@nexgile/shared/package-versions'
 import { ApiError } from '../../http/errors.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 import type { OpenRepositories } from '../findings/access.ts'
 import { inOpenRepository } from '../findings/rows.ts'
 import { byWhom } from '../findings/take.ts'
@@ -97,7 +98,7 @@ export async function overview(tx: OrgTx, open: OpenRepositories, { now, isOn, i
 /** The repositories by name, each with its default branch and the versions that people marked. */
 export async function repositories(tx: OrgTx, open: OpenRepositories, now: Date, { q = '', cursor, limit, unread, id }: { q?: string | undefined; cursor?: string | undefined; limit: number; unread?: 'true' | undefined; id?: string }): Promise<PackageRepositories> {
   const after = cursor ? Buffer.from(cursor, 'base64url').toString('utf8') : null
-  const wanted = tx.fragment`${connected(tx)} and ${inOpenRepository(tx, tx.fragment`r.id`, open)} and strpos(lower(r.full_name), ${q.toLowerCase()}) > 0 and ${id === undefined ? tx.fragment`true` : tx.fragment`r.id = ${id}`}
+  const wanted = tx.fragment`${connected(tx)} and ${inOpenRepository(tx, tx.fragment`r.id`, open)} and ${holdsWords(tx, tx.fragment`r.full_name`, q)} and ${id === undefined ? tx.fragment`true` : tx.fragment`r.id = ${id}`}
     and ${unread ? tx.fragment`exists (select 1 from security_package_places p where p.org_id = r.org_id and p.repository_id = r.id and (p.problem in ('no_access', 'not_found', 'host_away') or exists (select 1 from security_package_files f where f.org_id = p.org_id and f.place_id = p.id and f.problem is not null)))` : tx.fragment`true`}`
   const [total] = await tx.named('security.packages_repositories_total')<{ n: number }>`select count(*)::int as n from repositories r where ${wanted}`
   const rows = await tx.named('security.packages_repositories_page')<{ id: string; fullName: string; at: string }>`

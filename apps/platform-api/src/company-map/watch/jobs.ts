@@ -5,6 +5,7 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { SECOND_LOOK_MS } from '@nexgile/agent-ontology/watch'
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { beginCheck } from '../../data-connections/check.ts'
 import { connectionById, lockConnection } from '../../data-connections/store.ts'
@@ -131,12 +132,12 @@ export function registerMapWatchJobs(registry: JobRegistry, envOf: () => WatchEn
     maxAttempts: 3,
     // each one asks two or more databases of the organisation, and nobody waits for it
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 8)) },
-    async handler({ kind, id }, ctx) {
+    handler: unlessHalted(async ({ kind, id }, ctx) => {
       const env = envOf()
       if (!ctx.orgId || (kind !== 'thing' && kind !== 'link' && kind !== 'match') || typeof id !== 'string' || !env.isOn(ctx.orgId)) return
       const outcome = await countEntry(env, ctx.orgId, { kind, id }, ctx.signal)
       ctx.log.info('The keys of an entry of the company map were counted', { event: COUNT_JOB, outcome })
-    },
+    }),
   })
   registerFieldJobs(registry, envOf)
 }

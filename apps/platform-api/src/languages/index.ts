@@ -25,9 +25,11 @@ export function languageToWrite(speaks: Speaks | undefined, who: { orgId?: strin
   return languageOf({ language: knownLanguage(person?.language), browserLanguage: knownLanguage(person?.browser_language) }, standard)
 }
 
-/** What `me.get` says about languages; null while the flag is off for this person everywhere. */
+/** What `me.get` says about languages; null while the flag is off in all of this person's organisations, and for somebody who is in none yet while it is off for them. */
 export function myLanguages(flags: Pick<FlagService, 'isEnabled'>, userId: string, person: PersonLanguages, memberships: ReadonlyArray<{ orgId: string; suspended?: true; language?: AppLanguageCode | null }>): MyLanguages | null {
-  const orgs = Object.fromEntries(memberships.filter(({ orgId, suspended }) => !suspended && flags.isEnabled(LANGUAGES_FLAG, { orgId, userId })).map(({ orgId, language }) => [orgId, language ?? null]))
-  if (Object.keys(orgs).length === 0 && !flags.isEnabled(LANGUAGES_FLAG, { userId })) return null
+  const open = memberships.filter(({ suspended }) => !suspended)
+  const speaking = open.filter(({ orgId }) => flags.isEnabled(LANGUAGES_FLAG, { orgId, userId }))
+  if (open.length > 0 ? speaking.length === 0 : !flags.isEnabled(LANGUAGES_FLAG, { userId })) return null
+  const orgs = Object.fromEntries(speaking.map(({ orgId, language }) => [orgId, language ?? null]))
   return { mine: person.language, browser: person.browserLanguage, orgs }
 }

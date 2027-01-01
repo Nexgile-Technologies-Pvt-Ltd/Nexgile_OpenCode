@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { CalendarDays, Clock, PenLine, Send } from 'lucide-react'
 import type { ProgrammeWeeks, ProgrammeWeekSummary } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { wayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -98,11 +99,18 @@ function Weeks({ org, project, client }: ProgrammePlace & { client: SpecsClient 
   const [asking, setAsking] = useState(false)
   const writing = useOneAction(programmeProblem)
   const more = useOneAction(programmeProblem)
-  if (state.status === 'loading') return <SkeletonRows rows={3} label={t('specs.programmes.weeks.loading')} />
+  const first = state.status === 'ready' ? state.value : null
+  const shown = first && older && older.after === first.nextCursor ? older : null
+  const cursor = (shown ?? first)?.nextCursor
+  const readMore = () =>
+    void more.run(async () => {
+      if (!first?.nextCursor || !cursor) return
+      const page = await client.call('specs.programmeWeeks.list', { params, query: { limit: WEEKS_PAGE, cursor } })
+      setOlder({ after: first.nextCursor, items: [...(shown?.items ?? []), ...page.items], nextCursor: page.nextCursor })
+    })
+  useMoreAgain('programme-weeks', first && first.items.length + (shown?.items.length ?? 0), cursor && !more.busy && !more.problem ? readMore : null)
   if (state.status === 'error') return <SpecsProblemNotice problem={programmeProblem(state.error)} onRetry={() => void reload(false)} />
-  const first = state.value
-  const shown = older && older.after === first.nextCursor ? older : null
-  const cursor = shown ? shown.nextCursor : first.nextCursor
+  if (!first) return <SkeletonRows rows={3} label={t('specs.programmes.weeks.loading')} />
   const write = async () => {
     const leadOn = wayFromHere()
     const week = await client.call('specs.programmeWeeks.write', { params })
@@ -124,12 +132,7 @@ function Weeks({ org, project, client }: ProgrammePlace & { client: SpecsClient 
         <SecondaryButton
           className="self-center"
           disabled={more.busy}
-          onClick={() =>
-            void more.run(async () => {
-              const page = await client.call('specs.programmeWeeks.list', { params, query: { limit: WEEKS_PAGE, cursor } })
-              setOlder({ after: first.nextCursor!, items: [...(shown?.items ?? []), ...page.items], nextCursor: page.nextCursor })
-            })
-          }
+          onClick={readMore}
           data-programme-weeks-more=""
         >
           {more.busy ? t('specs.programmes.weeks.loading') : t('specs.programmes.weeks.more')}

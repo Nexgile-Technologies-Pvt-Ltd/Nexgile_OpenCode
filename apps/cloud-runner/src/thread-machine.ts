@@ -23,7 +23,7 @@ import {
   RunnerThreadLineAnswer, RunnerThreadMachineAnswer, RunnerThreadMachines, THREAD_HOME_ROUTE, THREAD_MACHINES_ROUTE,
   type RunnerThreadHome, type RunnerThreadMachineCall, type RunnerThreadMachineRest, type RunnerThreadMachineStart,
 } from '@nexgile/platform-client/internal'
-import { PLAIN_RESOURCE_CLASS_NAMES, RESOURCE_CLASS_SIZES } from '@nexgile/platform-client'
+import { PLAIN_RESOURCE_CLASS_NAMES, RESOURCE_CLASS_SIZES } from '@nexgile/platform-client/schemas/workspaces'
 import type { IScreenHost } from '@nexgile/server-core/handlers'
 import { CodedError, RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall, type PushTarget, type ScreenState } from '@nexgile/shared/protocol'
 import type { z } from 'zod'

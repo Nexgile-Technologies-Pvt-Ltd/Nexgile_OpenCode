@@ -146,6 +146,10 @@ export async function holdFile(tx: OrgTx, fileId: string, until: Date | null, no
     update rule_sample_files set busy_until = ${until} where org_id = ${tx.orgId} and id = ${fileId} and (${until === null} or busy_until is null or busy_until <= ${now}) returning id`
   return rows.length > 0
 }
+/** Whether the file is still held until this very moment, so by the same server, and nobody else gets it while this transaction writes. */
+export async function isHeldUntil(tx: OrgTx, fileId: string, until: Date): Promise<boolean> {
+  return (await tx.named('specs.verdict_files.still_held')`select 1 from rule_sample_files where org_id = ${tx.orgId} and id = ${fileId} and busy_until = ${until} for share`).length > 0
+}
 export async function holdOn(tx: OrgTx, fileId: string, until: Date): Promise<void> {
   await tx.named('specs.verdict_files.hold_on')`update rule_sample_files set busy_until = ${until} where org_id = ${tx.orgId} and id = ${fileId}`
 }

@@ -69,6 +69,7 @@ test.beforeEach(async ({ page, browser, specsTeam }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 test.afterEach(async ({ page }) => {
+  await page.goto('about:blank').catch(() => {})
   company?.close()
   second?.close()
   if (team) await setDatabases(page.request, team.org, false)

@@ -4,6 +4,7 @@
  */
 import { forNobody, type OrgTx, type Tx } from '@nexgile/db'
 import type { StudioOwnChanges, StudioSkillFollows, StudioSkillLicence, StudioSkillRef, StudioSourceProblem } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../../authz/halted.ts'
 import type { GitAbilities } from '../../../specs/repo-sync/open-git.ts'
 import { uuidList } from '../../lists.ts'
 import { filesAt } from '../../texts/store.ts'
@@ -162,6 +163,8 @@ export async function stopFollowing(tx: OrgTx, textId: string): Promise<boolean>
 }
 /** A source that no skill follows. */
 export async function forgetSource(tx: OrgTx, id: string): Promise<void> {
+  // held by a statement of its own: one that waited here for a skill that has just begun to follow would delete what it follows, and with it that it does
+  await forNobody(tx, () => tx.named('studio.skills.hold_source')`select from studio_skill_sources where org_id = ${tx.orgId} and id = ${id} for update`)
   await forNobody(tx, () => tx.named('studio.skills.forget_source')`
     delete from studio_skill_sources s where s.org_id = ${tx.orgId} and s.id = ${id} and not exists (select 1 from studio_skill_follows f where f.org_id = s.org_id and f.source_id = s.id)`)
 }
@@ -214,12 +217,11 @@ export interface Due {
 /** Organisations with a source that somebody has to look at. */
 export async function dueOrganizations(tx: Tx, at: Date): Promise<string[]> {
   const rows = await tx.named('studio.skills.due_organizations')<{ id: string }>`
-    select s.org_id as id from studio_skill_sources s join organizations o on o.id = s.org_id and o.deleted_at is null where s.next_at <= ${at} group by s.org_id order by min(s.next_at), s.org_id`
+    select s.org_id as id from studio_skill_sources s where s.next_at <= ${at} and ${isOpenOrg(tx, tx.fragment`s.org_id`)} group by s.org_id order by min(s.next_at), s.org_id`
   return rows.map(({ id }) => id)
 }
 /** Those that wait longest. Until `until` nobody else takes them. */
 export const claimDue = (tx: Tx, organizations: readonly string[], at: Date, until: Date, limit: number): Promise<Due[]> =>
   tx.named('studio.skills.claim_due')<Due>`
-    update studio_skill_sources s set next_at = ${until}
-    from (select org_id, id from studio_skill_sources where org_id = any(array(select jsonb_array_elements_text((${{ organizations }}::jsonb)->'organizations')::uuid)) and next_at <= ${at} order by next_at, id limit ${limit} for update skip locked) due
-    where s.org_id = due.org_id and s.id = due.id returning s.org_id as "orgId", s.id`
+    with due as materialized (select org_id, id from studio_skill_sources where org_id = any(array(select jsonb_array_elements_text((${{ organizations }}::jsonb)->'organizations')::uuid)) and next_at <= ${at} order by next_at, id limit ${limit} for update skip locked)
+    update studio_skill_sources s set next_at = ${until} from due where s.org_id = due.org_id and s.id = due.id returning s.org_id as "orgId", s.id`

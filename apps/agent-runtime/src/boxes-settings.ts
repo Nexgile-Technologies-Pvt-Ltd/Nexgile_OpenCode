@@ -44,6 +44,8 @@ export interface BoxesSettings {
   listen: { host: string; port: number }
   /** The Runtime sends it with each request. */
   key: string
+  /** The one before, which counts as well while the programs of the Runtime get the new one. Null: there is none. */
+  oldKey: string | null
   image: string
   maker: BoxMakerSettings
   /** Of two services on one machine, each has its own, and takes away its own boxes only. */
@@ -76,7 +78,7 @@ const IMAGE = /^[a-z0-9][a-z0-9._:/-]*(?:@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 const HOST = /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9a-fA-F:]+)$/
 
-function schemas(source: SettingsSource) {
+export function schemas(source: SettingsSource) {
   const secret = secretsFrom(source)
   const count = (least: number, most: number, usual: number) => z.int().min(least).max(most).default(usual)
   const words = z.string().min(1).max(253)
@@ -90,6 +92,7 @@ function schemas(source: SettingsSource) {
   return {
     listen: listenAt(BOXES_PORT),
     key: serviceKey(secret),
+    oldKey: serviceKey(secret).optional().transform((v) => v ?? null),
     image,
     docker: z
       .strictObject({

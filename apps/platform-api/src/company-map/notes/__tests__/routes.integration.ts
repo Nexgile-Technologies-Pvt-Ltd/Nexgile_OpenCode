@@ -11,7 +11,7 @@ let n: NotesWorld
 let sales: string
 beforeAll(async () => { n = await notesWorld(); sales = (await n.connect('Sales')).id }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 /** A term that says something else than the entry, for somebody to decide about. */
 async function contradiction(who: Person = n.P.editor) {

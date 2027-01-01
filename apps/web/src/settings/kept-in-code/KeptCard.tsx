@@ -69,7 +69,7 @@ const forgetProblem = (error: unknown): SettingsProblem => (error === NOTHING_CH
 
 /** Which of them are not kept in code any more. With one kind there is nothing to choose. */
 export function ForgetDialog({ group, personal, forget, onClose, onDone }: { group: KeptGroup; personal: boolean; forget(item: ManagedSetting): Promise<unknown>; onClose(): void; onDone(): void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [chosen, setChosen] = useState<readonly string[]>(group.kinds.length === 1 ? [group.kinds[0]!.kind] : [])
   const gone = useRef(new Set<ManagedSetting>())
   return (
@@ -93,7 +93,7 @@ export function ForgetDialog({ group, personal, forget, onClose, onDone }: { gro
           {group.kinds.map(({ kind, title }) => (
             <label key={kind} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 text-label-sm">
               <input type="checkbox" className="size-4 shrink-0 accent-accent-solid" checked={chosen.includes(kind)} onChange={() => setChosen(chosen.includes(kind) ? chosen.filter((k) => k !== kind) : [...chosen, kind])} data-forget-kind={kind} />
-              <span className="min-w-0 wrap-anywhere">{titleIn(title, personal, t('web.settings.keptInCode.yourSpace'))}</span>
+              <span className="min-w-0 wrap-anywhere">{titleIn(title, personal, i18n)}</span>
             </label>
           ))}
         </fieldset>

@@ -2,6 +2,7 @@
  * The shared texts for one project (#1771): takes one over, or its newer version, and says which agents read it. Where the project has words
  * of its own in the same place, the person decides, and nothing is lost before that.
  */
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
@@ -122,7 +123,7 @@ function Taking({ client, project, files, version, of, onTaken, onStale, onBack 
   useEffect(() => { if (isThere) void telling.current() }, [isThere])
   const take = (conflicts: Conflicts) => () => void run('take', async () => {
     setSent(conflicts)
-    const message = t(has && has.version === text.version && conflicts !== 'replace' ? library.messageAgents : library.message, { name: text.title, version: text.version }).slice(0, STUDIO_PROJECT_LIMITS.message)
+    const message = textStart(t(has && has.version === text.version && conflicts !== 'replace' ? library.messageAgents : library.message, { name: text.title, version: text.version }), STUDIO_PROJECT_LIMITS.message)
     const body: StudioTextTake = { textId: text.id, version: text.version, base: version, agents, ...(always.length > 0 && { always }), conflicts, message }
     try {
       await once(body, (idempotencyKey) => client.call('studio.texts.take', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
@@ -192,7 +193,7 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
     >
       <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
         {!one && <p className="text-label-sm text-secondary">{t(library.about)}</p>}
-        <SaidHere>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
         {error !== null && <Problem error={error} onRetry={again} />}
         {!value && error === null && <LoadingRows label={t(library.loading)} />}
         {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug, { project: project.id })} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}

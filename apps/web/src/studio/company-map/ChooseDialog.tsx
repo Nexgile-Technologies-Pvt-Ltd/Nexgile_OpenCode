@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_COMPANY_MAP_LIMITS as L, STUDIO_SHARED_KINDS, type StudioMapEntriesPage, type StudioMapEntryToTake, type StudioSharedKey, type StudioSharedKind, type StudioSaved, type StudioTakeEffect } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -10,7 +11,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { MoreButton, Problem, Reading, SaidHere } from '../changes/parts'
 import { useKeptAnswer, useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
-import { kindWord } from '../ontology/entry-words'
+import { kindWord } from '../ontology/entry-name'
 import { FIELD, useStep } from '../release/parts'
 import { Badge } from '../skills/parts'
 import { Entry } from './parts'
@@ -87,11 +88,11 @@ export function ChooseDialog({ client, project, sources, source: first, onClose,
       }
     >
       <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <input
-          type="search" dir="auto" value={words} maxLength={L.search} aria-label={t('studio.companyMap.choose.search')} placeholder={t('studio.companyMap.choose.search')} enterKeyHint="search" className={`${FIELD} h-9 w-full pointer-coarse:h-11`} data-choose-search=""
-          onChange={({ target }) => setWords(target.value)}
+        <LookFor
+          dir="auto" value={words} maxLength={L.search} aria-label={t('studio.companyMap.choose.search')} placeholder={t('studio.companyMap.choose.search')} enterKeyHint="search" className={`${FIELD} h-9 w-full pointer-coarse:h-11`} data-choose-search=""
+          onLook={setWords}
           // Enter looks at once, and does not go on with what is chosen already
-          onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); setSearch(words.trim()) } }}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); setSearch(event.currentTarget.value.trim()) } }}
         />
         <select value={kind} aria-label={t('studio.companyMap.choose.kind')} onChange={({ target }) => setKind(target.value as StudioSharedKind | '')} className={`${FIELD} h-9 min-w-0 pointer-coarse:h-11`} data-choose-kind="">
           <option value="">{t('studio.companyMap.choose.everyKind')}</option>

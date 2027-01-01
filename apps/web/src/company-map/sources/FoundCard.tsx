@@ -2,8 +2,10 @@
  * What waits for a word of whoever looks after the databases (CMP-3): a database that seems to be the same system as a source that is there, and one that a Runtime
  * tells of and nobody has taken in. Nothing of it happens by itself, because a Runtime in a house of its own can tell anything.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { createIdempotencyKey, type CompanySourceFound, type CompanySourceSide, type CompanySourceWayRef } from '@nexgile/platform-client'
 import { NotRead, Refused } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
@@ -25,7 +27,7 @@ const isFitting = (one: CompanySourceFound): one is Fitting => one.fits !== null
 const isWay = (side: CompanySourceSide): side is CompanySourceWayRef => side.kind !== 'source'
 /** A name of somewhere else has signs in it that nobody can see, or is there already. */
 const NAMES_TRIED = 9
-const cleanName = (name: string): string => name.replace(/[\p{Cc}\p{Cf}]+/gu, '').trim().slice(0, 190) || 'Source'
+const cleanName = (name: string): string => startOf(withoutStrange(name.replace(/\p{Cc}+/gu, '')).trim(), 190) || 'Source'
 
 /** "They are one": the one becomes a part of the source that is there, or both begin a new one. The answer: its key. */
 async function makeOne(orgId: string, { side, fits }: Fitting): Promise<string> {
@@ -85,7 +87,7 @@ export function FoundCard({ waiting, isShown, onChanged }: { waiting: number; is
     <section aria-labelledby="sources-found" className={`${CARD} flex flex-col gap-3 p-4`} data-sources-found={waiting}>
       <h3 id="sources-found" className={waiting > 0 ? 'text-label-lg font-semibold' : 'sr-only'}>{t('companyMap.sources.found.title')}</h3>
       {done && (
-        <p ref={said} tabIndex={-1} role="status" className="rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere outline-none" data-sources-done="">
+        <p ref={said} tabIndex={-1} role="status" data-press-result="" className="rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere outline-none" data-sources-done="">
           {done.words}{done.key !== null && <>{' '}<ShellLink href={sourcesPath(slug, done.key)} className={LINK}>{t('companyMap.sources.done.look')}</ShellLink></>}
         </p>
       )}

@@ -311,7 +311,7 @@ const OLIVIA = { id: '019b6000-0000-7000-8000-000000000002', name: 'Olivia Owner
 const READY: StudioHosted = {
   id: '019b6000-0000-7000-8000-000000000001', state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'small', steps: STUDIO_HOSTED_STEPS.map((name) => ({ step: name, doneAt: at(-60) })), edits: 7, orderedBy: OLIVIA,
   orderedAt: at(-600), readyAt: at(-500), address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'own', provider: 'aws-kms', id: 'arn:aws:kms:eu-central-1:111122223333:key/one', renewedAt: at(-60) },
-  signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' }, goesOutFrom: ['203.0.113.14', '203.0.113.15'],
+  signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] }, goesOutFrom: ['203.0.113.14', '203.0.113.15'],
   addresses: ['api.stripe.example', 'acme.service-now.example', 'acme.sharepoint.example', 'erp.acme.example'].map((address) => ({ address, note: '', addedBy: OLIVIA, addedAt: at(-400) })),
   ownAddresses: [{ address: new URL(stack.web).host, why: 'studio' }, { address: 'login.acme.example', why: 'sign_in' }],
   domain: { name: 'agents.acme.example', state: 'used', target: 'abcdefghijabcdefghij.eu.hosted.example.net', problem: null, lookedAt: at(-5), validUntil: at(60 * 24 * 80) },

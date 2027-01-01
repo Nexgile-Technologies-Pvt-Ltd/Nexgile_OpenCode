@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { LawSetId, WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { memberAllows, type PlatformClient, type StudioContentRulesAt, type StudioContentRulesPage } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -150,6 +151,7 @@ const standsOf = ({ draft, newest }: StudioContentRulesPage): string => `${draft
 const isView = (word: string | null): word is LawsView => word !== null && Object.hasOwn(VIEWS, word)
 
 export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, sets, set, view = null, asked = null, mayReport = false }: ViewProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { title, intro } = view ? VIEWS[view] : { title: 'studio.contentRules.pageTitle', intro: 'studio.contentRules.intro' }
@@ -197,7 +199,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
           )}
         </div>
       </header>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.contentRules.reading')} />}
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}

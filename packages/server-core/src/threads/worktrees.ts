@@ -32,8 +32,9 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
@@ -55,6 +56,7 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { PLAIN_NAMES } from '../services/git'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
@@ -120,7 +122,7 @@ export interface GitRun {
 export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string>; input?: string } = {}): Promise<GitRun> {
   return new Promise((done) => {
     const child = execFile(
-      'git',
+      programOnPath('git'),
       [...PLAIN_NAMES, '-C', dir, ...args],
       {
         timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
@@ -157,7 +159,7 @@ export function gitFromFile(dir: string, args: string[], file: string, options: 
 
 function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number; env?: Record<string, string> }): Promise<Omit<GitRun, 'stdout'>> {
   return new Promise((done) => {
-    const child = spawn('git', ['-C', dir, ...args], {
+    const child = spawn(programOnPath('git'), ['-C', dir, ...args], {
       stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
       timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
       windowsHide: true,
@@ -171,7 +173,7 @@ function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out',
       closeSync(fd)
       done({ ok: code === 0, code, stderr: stderr.trim() || problem })
     }
-    child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64 * 1024) stderr += text })
     child.on('error', error => finish(null, error.message))
     child.on('close', (code, signal) => finish(code, signal ? `git ${args[0]} was stopped (${signal})` : code === 0 ? '' : `git ${args[0]} failed`))
   })
@@ -509,7 +511,7 @@ export class ThreadWorktrees {
     const remove = () => git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
     // Git refuses a folder that it had only begun; without the folder it takes its own entry away
     if (!(await remove()).ok) {
-      rmSync(worktree, { recursive: true, force: true })
+      await removeFolder(worktree)
       await remove()
     }
     const tip = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${note.branch}`])
@@ -613,7 +615,7 @@ export class ThreadWorktrees {
     const candidates = listed.stdout.split('\0').filter(Boolean)
     if (candidates.length === 0) return []
     const ignored = await new Promise<string[]>((done) => {
-      const child = execFile('git', ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+      const child = execFile(programOnPath('git'), ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
         // Exit 1: none ignored.
         done(String(stdout).split('\0').filter(Boolean))
       })
@@ -684,18 +686,18 @@ export class ThreadWorktrees {
         done({ state: 'failed', output, at: new Date().toISOString() })
         return
       }
-      const add = (chunk: Buffer) => {
-        output += chunk.toString()
+      const add = (text: string) => {
+        output += text
         if (output.length > 4 * 16_000) output = output.slice(-2 * 16_000)
       }
-      child.stdout?.on('data', add)
-      child.stderr?.on('data', add)
+      child.stdout?.setEncoding('utf8').on('data', add)
+      child.stderr?.setEncoding('utf8').on('data', add)
       const kill = () => {
         try {
           if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
           // On Windows killing cmd.exe leaves what it started running: end the whole tree
           else if (process.platform === 'win32' && child.pid) {
-            execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
+            execFile(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
           } else child.kill('SIGTERM')
         } catch { /* already gone */ }
       }
@@ -705,7 +707,7 @@ export class ThreadWorktrees {
         setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
       }, timeoutMs)
       child.on('error', (error) => {
-        add(Buffer.from(`${childStartFailure(error, cwd)}\n`))
+        add(`${childStartFailure(error, cwd)}\n`)
         finish('failed')
       })
       child.on('close', (code) => {

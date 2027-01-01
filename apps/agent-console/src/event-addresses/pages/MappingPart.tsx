@@ -1,4 +1,5 @@
 /** Which value of the run comes out of which place of the message, chosen from one that has arrived or that somebody has pasted. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useId } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { InputFields } from '../../starts/pages/InputFields.tsx'
@@ -173,7 +174,7 @@ function There({ name, event, isShape }: { name: string; event: Event; isShape: 
   const shown = kind ? t(kind) : visible(typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
   return (
     <p className="text-label text-secondary wrap-anywhere">
-      {t('addresses.map.there')} <bdi className={kind ? '' : 'font-mono text-mono-ui text-foreground'}>{shown.length > 200 ? `${shown.slice(0, 200)}…` : shown === '' ? '“”' : shown}</bdi>
+      {t('addresses.map.there')} <bdi className={kind ? '' : 'font-mono text-mono-ui text-foreground'}>{shown.length > 200 ? `${startOf(shown, 200)}…` : shown === '' ? '“”' : shown}</bdi>
       {problem && <span className="block font-medium text-destructive">{t('addresses.why.value.wrong', { place: visible(shortPlace(problem.place ?? name)) })}</span>}
     </p>
   )

@@ -165,7 +165,7 @@ export function GraphForm({ area, me, base, data, lies, settings, proposals, at,
           <Button disabled={isBusy} onClick={() => void look()}>
             {t(there?.there ? 'bases.graph.look.again' : 'bases.graph.look')}
           </Button>
-          <Said when={asks === 'look' ? asks : seen} className="min-w-0 text-label empty:hidden">
+          <Said isResult when={asks === 'look' ? asks : seen} className="min-w-0 text-label empty:hidden">
             {asks === 'look' ? t('bases.graph.asks', { title }) : there?.there ? <span className="sr-only">{t('bases.graph.labels', { count: there.there.labels.length })}</span> : null}
           </Said>
         </div>
@@ -181,7 +181,7 @@ export function GraphForm({ area, me, base, data, lies, settings, proposals, at,
             {t('bases.graph.test.go')}
           </Button>
           {held === null && edit.save}
-          <Said when={asks === 'test' ? asks : found} className="min-w-0 text-label empty:hidden">
+          <Said isResult when={asks === 'test' ? asks : found} className="min-w-0 text-label empty:hidden">
             {asks === 'test' ? (
               t('bases.graph.asks', { title })
             ) : tested?.ok ? (

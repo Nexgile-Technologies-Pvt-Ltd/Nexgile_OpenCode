@@ -206,7 +206,7 @@ function done(agentId: string, output: Json, lists: Lists | undefined): ToolOutc
 
 /** `did`: a sentence about what it did before it failed. */
 function failed(agentId: string, { code, message }: { code: string; message: string }, did: string): ToolOutcome {
-  const text = `The helper failed (${code}) and gave no answer. ${did} Why it failed:\n${markAsData(`helper ${agentId}`, shorten(message).text)}`
+  const text = `The helper failed (${code}) and gave no answer. ${did} Why it failed:\n${markAsData(`helper ${agentId}`, shorten(message).text)}\nDo not guess what it would have said. The same question gets the same end: ask it something else, or say in your answer what is missing.`
   return { kind: 'told', text, isError: true, receipt: null, ms: 0 }
 }
 

@@ -60,7 +60,10 @@ def look():
         say('top', top)
     root.after(50, look)
 
-def shown():
+def shown(tries=100):
+    # On a busy machine the title bar comes later than the window, and moves everything below it
+    if tries and root.winfo_rooty() == 80:
+        return root.after(50, shown, tries - 1)
     for name, widget in (('text', text), ('list', prices)):
         where(name, widget)
     where('button', root.winfo_children()[1])

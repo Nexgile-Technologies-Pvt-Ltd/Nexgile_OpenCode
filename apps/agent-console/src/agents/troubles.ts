@@ -18,6 +18,7 @@ export const TROUBLES = [
   'budget.used_up',
   'channel.agent_gone',
   'channel.button_changed',
+  'channel.certificate_ends',
   'channel.file_not_read',
   'channel.login',
   'channel.not_answered',
@@ -27,12 +28,14 @@ export const TROUBLES = [
   'check.away',
   'connection.account',
   'connection.certificate_ends',
+  'connection.changed',
   'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
   'content.harm',
   'content.rule',
   'event.refused',
+  'event_address.certificate_ends',
   'event_address.workflow_gone',
   'files.office_away',
   'files.scanner_away',
@@ -51,6 +54,7 @@ export const TROUBLES = [
   'memory.service_changed',
   'memory.service_keeps',
   'model.away',
+  'model.certificate_ends',
   'model.ends_soon',
   'model.model_gone',
   'model.no_pictures',
@@ -95,6 +99,9 @@ export const TROUBLES = [
   'secret.new_refused',
   'secret.renew_soon',
   'secret.unreadable',
+  'settings.ends_soon',
+  'start.changed',
+  'start.in_circles',
   'start.not_asked',
   'start.not_told',
   'start.refused',
@@ -155,6 +162,8 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }
   if (group === 'event_address' || (code === 'event.refused' && about.trigger)) return { parts: ['starts', 'systems'], open: about.trigger, text: 'problems.to.addresses' }
+  // whoever lets one of them go on, or cancels it, does that on the page of the run
+  if (code === 'start.in_circles') return { parts: ['runs'], query: 'state=paused', text: 'problems.to.runs' }
   if (group === 'event' || group === 'start') return { parts: ['starts'], text: 'problems.to.starts' }
   return null
 }

@@ -3,10 +3,17 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { test as base, type BrowserContext } from '@playwright/test'
+import { composedTyping, withComposedTyping } from '@nexgile/ui/composed-typing'
+import { savesSigns } from '@nexgile/ui/from-right-looks'
+import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
 import { looksAtEnd } from '@nexgile/ui/looks-at-end'
+import { lowWindow, withLowWindow } from '@nexgile/ui/low-window'
+import { withOpeningAgain } from '@nexgile/ui/opens-again'
+import { withScrollBars } from '@nexgile/ui/scroll-bars'
 import { withWideText } from '@nexgile/ui/wide-text'
+import { withWritingOn } from '@nexgile/ui/writes-on'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 
 type Roles = Record<string, string[]>
@@ -45,8 +52,8 @@ export class Bench {
 export const TOO_LARGE_FOR_NGINX = { status: 413, contentType: 'text/html', body: '<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n' }
 
 export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegExp | null }, { bench: Bench }>({
-  /** With `NEXGILE_E2E_LATE_DRAWING=120` the Console draws each answer that much later, as on a slow computer. With `NEXGILE_E2E_LATE_ANSWERS=900` each comes up to that much later, as over a slow line. With `NEXGILE_E2E_WRONG_CLOCK=120` the computer of the person is two hours ahead. With `NEXGILE_E2E_WIDE_TEXT=<file>` each page says what it loses with wider spaces. */
-  browser: [async ({ browser }, use) => use(withWideText(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock()))), { scope: 'worker' }],
+  /** With `NEXGILE_E2E_LATE_DRAWING=120` the Console draws each answer that much later, as on a slow computer. With `NEXGILE_E2E_LATE_ANSWERS=900` each comes up to that much later, as over a slow line. With `NEXGILE_E2E_WRONG_CLOCK=120` the computer of the person is two hours ahead. With `NEXGILE_E2E_WIDE_TEXT=<file>` each page says what it loses with wider spaces. With `NEXGILE_E2E_SCROLL_BARS=<file>` a scroll bar takes room as on Windows, and each page says what goes wrong with it. */
+  browser: [async ({ browser }, use) => use(withScrollBars(withLowWindow(withOpeningAgain(withWritingOn(withComposedTyping(withJumps(withWideText(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock()))), composedTyping()))), lowWindow()))), { scope: 'worker' }],
   bench: [
     async ({}, use) => {
       const child = spawn('bun', [resolve(import.meta.dirname, '../../../agent-runtime/src/__tests__/bench.ts')], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -70,12 +77,17 @@ export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegEx
       // An answer such as 401, a Runtime that is away, and a picture for the tab that only Firefox asks for, are no mistakes of the page; the
       // browser writes them down itself. WebKit gives some of them as errors of the page, also for a request that a click on a link ends
       const ofTheBrowser = /Failed to load resource|NetworkError|favicon\.ico|due to access control checks|Loading failed for the module|disallowed MIME type/
+      // A recording of Playwright (`trace`) puts a script of its own into each frame, and one that shows a file or an email refuses every script
+      const ofTheRecording = /^Blocked script execution in '[^']*' because the document's frame is sandboxed/
       const note = (text: string) => {
-        if (!ofTheBrowser.test(text) && !isRefusal?.test(text)) mistakes.push(text)
+        if (!ofTheBrowser.test(text) && !ofTheRecording.test(text) && !isRefusal?.test(text)) mistakes.push(text)
       }
       context.on('weberror', (error) => note(String(error.error())))
       context.on('console', (message) => {
         if (message.type() === 'error') note(message.text())
+      })
+      context.on('request', (request) => {
+        if (savesSigns(request)) mistakes.push(`${request.method()} ${request.url()} saves the signs that hold a name in its place on the screen (docs/agents/console.md, "Names from right to left")`)
       })
       await use()
       await looksAtEnd(context.pages(), title)

@@ -9,6 +9,7 @@ import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
 import { withOnly } from './helpers/own-role.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
+import { whileShut } from './helpers/shut-organisation.ts'
 import { addMember, type Person } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
@@ -361,6 +362,22 @@ describe('people without an account', () => {
     expect((await unlock({ name: open.name, password: 'a completely new one' })).status).toBe(403)
   })
 
+  test('find the door shut while the organisation is suspended, deleted or without its own key, also with a pass that they have', async () => {
+    await rules({ owners: 'public' })
+    const open = await newApp({ audience: 'public', password: PASSWORD })
+    const url = new URL((await unlock({ name: open.name, password: PASSWORD, seen: true })).body.url as string)
+    const entered = await all.go(open, `${url.pathname}${url.search}`, { headers: { ...PAGE, 'sec-fetch-site': 'cross-site' } })
+    const cookie = entered.headers.getSetCookie()[0]!.split(';')[0]!
+    const answers = async () => [(await unlock({ name: open.name, password: PASSWORD })).status, (await all.go(open, '/', { cookie, headers: PAGE })).status]
+    expect(await answers()).toEqual([200, 200])
+    await whileShut(all.w.t.admin, all.ctx.orgA.id, async (state) => {
+      later()
+      expect([state, ...(await answers())]).toEqual([state, 403, 303])
+    })
+    later()
+    expect(await answers()).toEqual([200, 200])
+  })
+
   test('guess a few times from one place, and one address does not take guesses without end', async () => {
     const from = { 'x-test-ip': '203.0.113.77' }
     const said: number[] = []
@@ -458,6 +475,60 @@ describe('an app that does not run', () => {
   })
 })
 
+describe('the language of a visitor (EVR-5)', () => {
+  const ANY = { accept: 'text/html,application/xhtml+xml', 'accept-language': 'de-AT,de;q=0.9,en;q=0.8' }
+  const barOf = (text: string) => JSON.parse(/data-nexgile="([^"]+)"/.exec(text)![1]!.replaceAll('&#34;', '"').replaceAll('&amp;', '&')) as { language: string; words: Record<string, string> }
+  const speaks = async (on: boolean) => {
+    await all.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.languages', ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+      on conflict (key) do update set rules = excluded.rules, updated_at = excluded.updated_at`
+    for (let i = 0; i < 2; i++) await all.app.deps.flags.refresh()
+    later()
+  }
+
+  test('the bar, the card of a comment and the pages of the door are in it; a guest is asked in the language of their browser; English while the switch is off', async () => {
+    const { viewer, admin } = people()
+    await all.w.t.admin`update users set language = 'de' where id = ${viewer.userId}`
+    const one = await newApp()
+    const mine = (await all.enter(one, viewer)).cookie
+    const theirs = (await all.enter(one, admin)).cookie
+    const read = async (cookie: string, headers: Record<string, string> = PAGE) => barOf(await (await all.go(one, '/', { cookie, headers })).text())
+    try {
+      expect(await read(mine)).toMatchObject({ language: 'en', words: { comment: 'Leave a comment here', of: 'Preview of {{name}}' } })
+      await speaks(true)
+      expect(await read(mine)).toMatchObject({ language: 'de', words: { comment: 'Hier kommentieren', of: 'Vorschau von {{name}}', cancel: 'Abbrechen' } })
+      expect((await read(theirs)).language).toBe('en')
+
+      const frame = await all.go(one, '/.nexgile/comment', { cookie: mine, headers: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-origin' } })
+      const at = new URL(frame.headers.get('location')!)
+      const card = async (search: string) => (await all.go({ name: `comment.${PREVIEWS_HOST}` }, `/${one.name}${search}`, { headers: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-site' } })).text()
+      const german = await card(at.search)
+      expect(german).toContain('<html lang="de"')
+      for (const words of ['Was soll hier anders sein?', 'An den Thread senden', 'Abbrechen', 'Dieses Bild mitsenden']) expect(german).toContain(words)
+      // An address that somebody changed says it in English, and carries nothing into the page
+      for (const search of ['', '?lang=xx', '?lang="><b>']) expect((await card(search)).slice(0, 200)).toContain('<html lang="en"')
+
+      // The runner has no app there any more
+      all.listening.splice(all.listening.findIndex((app) => app.port === one.port && app.owner === one.chat), 1)
+      all.engine.start = { state: 'unknown', command: null }
+      const page = await (await all.go(one, '/', { cookie: mine, headers: PAGE })).text()
+      expect(page).toContain('<html lang="de">')
+      expect(page).toContain(`Auf Port ${one.port} antwortet nichts`)
+
+      // Who has no account
+      await rules({ owners: 'public' })
+      const open = await newApp({ audience: 'public', password: PASSWORD })
+      const url = new URL((await all.app.call(null, 'POST', '/api/v1/previews/unlock', { name: open.name, password: PASSWORD, seen: true })).body.url as string)
+      const guest = (await all.go(open, `${url.pathname}${url.search}`, { headers: { ...PAGE, 'sec-fetch-site': 'cross-site' } })).headers.getSetCookie()[0]!.split(';')[0]!
+      const shown = async (headers: Record<string, string>) => barOf(await (await all.go(open, '/', { cookie: guest, headers: { ...PAGE, ...headers } })).text()).language
+      expect([await shown(ANY), await shown({ 'accept-language': 'xx, ;;q=1,*' }), await shown({ 'accept-language': `${'a,'.repeat(5_000)}de` })]).toEqual(['de', 'en', 'en'])
+    } finally {
+      await speaks(false)
+      await rules({})
+      await all.w.t.admin`update users set language = null where id = ${viewer.userId}`
+    }
+  })
+})
+
 describe('a comment', () => {
   /** The frame of this visitor: its token and what it can send. */
   const frameOf = async (one: Shared, cookie: string) => {
@@ -465,7 +536,7 @@ describe('a comment', () => {
     if (frame.status !== 303) return { status: frame.status, send: null }
     const url = new URL(frame.headers.get('location')!)
     expect(url.origin).toBe(`http://comment.${PREVIEWS_HOST}`)
-    expect(url.search).toBe('')
+    expect(url.search).toBe('?lang=en')
     const token = url.hash.slice(1)
     const send = async (body: unknown, headers: Record<string, string> = {}, name = one.name) => {
       const answer = await all.go({ name: `comment.${PREVIEWS_HOST}` }, `/${name}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { origin: url.origin, 'content-type': 'application/json', authorization: `Bearer ${token}`, ...headers } })

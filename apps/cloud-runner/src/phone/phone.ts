@@ -207,14 +207,15 @@ export class Phone {
     }, SETTLE_MS * this.o.scale)
   }
 
-  async act(action: PhoneAction): Promise<void> {
+  async act(action: PhoneAction): Promise<string | void> {
     const { device } = this
     if (!device) return
     this.usedAt = this.o.now()
-    await device.act(action)
+    const said = await device.act(action)
     this.surface.eager()
     await pause(SETTLE_MS * this.o.scale / 2)
     await this.read()
+    return said
   }
 
   wasInstalled(app: string, seconds: number): void {

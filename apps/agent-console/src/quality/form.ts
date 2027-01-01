@@ -1,5 +1,6 @@
 /** What a person writes about the work that is judged, the setting `quality.<name>` that becomes of it, and what it is going to cost (docs/agents/quality.md). */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { notFurther, type Severity, uselessIn } from '@nexgile/agent-spec/severity'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -194,7 +195,7 @@ export function newName({ package: name, agent }: Pick<QualityValue, 'package' |
   const whose = `${name}-${agent}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+/, '')
   for (let count = 1; ; count++) {
     const more = count === 1 ? '' : `-${count}`
-    const one = `${whose.slice(0, LONGEST_NAME - more.length)}${more}`
+    const one = `${startOf(whose, LONGEST_NAME - more.length)}${more}`
     if (!taken.has(one)) return one
   }
 }

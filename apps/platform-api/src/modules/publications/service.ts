@@ -257,11 +257,16 @@ interface Wanted { audience: PublicationAudience; people: string[] | null; expir
 /** The organisation, or a set of rules, says how far. Administrators read who wanted more. */
 const refusedByReach = (message: string, audiences: readonly PublicationAudience[]) => new AuthzRefusal('publication.publish', 'reach', 'forbidden', { message, details: { reason: 'reach', audiences } })
 
-/** What the page is to be after this, or why it can not: what is not named stays, and what is named has to be allowed. */
-async function wantedOf(tx: OrgTx, row: PublicationRow | null, may: PublicationMay, body: Settings, page: Pick<PublicationRow, 'declares' | 'needs'>, at: Date): Promise<Wanted> {
+/** What the page is to be after this, or why it can not: what is not named stays, and what is named has to be allowed. `bringsPage`: another version is out after it. */
+async function wantedOf(tx: OrgTx, row: PublicationRow | null, may: PublicationMay, body: Settings, page: Pick<PublicationRow, 'declares' | 'needs'>, at: Date, bringsPage: boolean): Promise<Wanted> {
   const audience = body.audience ?? row?.audience ?? 'org'
   if ((body.audience !== undefined && body.audience !== row?.audience) || row === null) {
     if (!may.audiences.includes(audience)) throw refusedByReach('The rules of the organisation do not allow to publish this far.', may.audiences)
+  } else if (bringsPage) {
+    // Another page at an address that a colleague opened further than this person may: they would publish it that far
+    const { rules } = await readRules(tx)
+    const now = await opensTo(tx, rules, row)
+    if (now !== 'nobody' && !may.audiences.includes(now)) throw refusedByReach('This page opens to more people than the rules of the organisation allow you to publish for. Choose fewer people, or ask who published it.', may.audiences)
   }
   if (body.people !== undefined && audience !== 'people') throw wrong('body.people', 'goes with the audience people alone')
   let people: string[] | null = null
@@ -302,7 +307,7 @@ export async function publish(deps: PublishingDeps, at: At, by: Publisher, body:
       : { audiences: publicationAudiencesWithin(await reachOf(tx, rules, at.workspaceId, by.userId)), days: rules.days, asksModel: rules.asksModel, change: true, end: true }
     // Nothing goes out while the rules let nobody publish, also not a next version
     if (rules.reach === 'nobody' || may.audiences.length === 0) throw refusedByReach('The rules of the organisation let nobody publish a creation.', [])
-    return { now, row, wanted: page ? await wantedOf(tx, row, may, body, page, now) : null, standing }
+    return { now, row, wanted: page ? await wantedOf(tx, row, may, body, page, now, true) : null, standing }
   }
 
   const first = await deps.db.withOrg(at.orgId, (tx) => settle(tx, null), { userId: by.userId, name: 'publications.publish_check' })
@@ -389,7 +394,7 @@ export async function update(deps: PublishingDeps, orgId: string, id: string, by
     if (body.revision !== row.revision) throw changedMeanwhile()
     const version = body.version ?? row.version
     if (version !== row.version && !(await versionsOf(tx, id)).some(({ n }) => n === version)) throw conflict('version_gone', 'This version is not kept any more. Publish the creation again.')
-    const wanted = await wantedOf(tx, row, may, body, row, at)
+    const wanted = await wantedOf(tx, row, may, body, row, at, version !== row.version)
     await changePublication(tx, id, { ...wanted, version })
     if (wanted.people) await setPeople(tx, id, wanted.people, at)
     if (body.newAddress) {

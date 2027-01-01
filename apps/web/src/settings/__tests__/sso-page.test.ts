@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { CreateSsoProviderBody, UpdateSsoSettingsBody, PlatformApiError, SIGN_IN_ERRORS, type PlatformErrorCode, type SsoProvider } from '@nexgile/platform-client'
+import { CreateSsoProviderBody, UpdateSsoProviderBody, UpdateSsoSettingsBody, PlatformApiError, SIGN_IN_ERRORS, type PlatformErrorCode, type SsoProvider } from '@nexgile/platform-client'
 import {
   activeProviderOf,
   createBody,
@@ -22,6 +22,9 @@ import {
   metadataProblem,
   providerActions,
   PROVIDER_STATE_KEYS,
+  secretBody,
+  secretFault,
+  secretState,
   SESSION_HOURS_MAX,
   SESSION_HOURS_MIN,
   sessionHours,
@@ -49,9 +52,9 @@ function apiError(status: number, code: PlatformErrorCode, details?: unknown) {
 
 describe('providerActions', () => {
   test('a draft is tested or removed; a tested one is activated only while no other is active', () => {
-    expect(providerActions(provider('draft'), false)).toEqual(['test', 'remove'])
-    expect(providerActions(provider('tested'), false)).toEqual(['test', 'activate', 'remove'])
-    expect(providerActions(provider('tested'), true)).toEqual(['test', 'remove'])
+    expect(providerActions(provider('draft'), false)).toEqual(['test', 'secret', 'remove'])
+    expect(providerActions(provider('tested'), false)).toEqual(['test', 'activate', 'secret', 'remove'])
+    expect(providerActions(provider('tested'), true)).toEqual(['test', 'secret', 'remove'])
   })
 
   test('a SAML one takes new metadata, also while it is on, because its certificates expire; not once it is off', () => {
@@ -66,7 +69,7 @@ describe('providerActions', () => {
   })
 
   test('the active one is tested again, disabled or removed; a disabled one is only removed', () => {
-    expect(providerActions(provider('active'), false)).toEqual(['test', 'disable', 'remove'])
+    expect(providerActions(provider('active'), false)).toEqual(['test', 'secret', 'disable', 'remove'])
     expect(providerActions(provider('disabled'), true)).toEqual(['remove'])
   })
 })
@@ -120,22 +123,50 @@ describe('testOutcomeFromQuery', () => {
   })
 })
 
+const NOW = Date.parse('2027-03-10T23:30:00Z')
+
+describe('the client secret and its last day', () => {
+  test('a day that is known: it goes on, ends within 30 days, or is over; on the day itself it still works', () => {
+    expect([null, '2027-04-10', '2027-04-09', '2027-03-10', '2027-03-09'].map(day => secretState(day, NOW))).toEqual([null, 'ends', 'soon', 'soon', 'ended'])
+  })
+
+  test('a new one, a new one with its day, or only the day; nothing at all and a day that is over are refused', () => {
+    expect(secretFault({ secret: '', endsOn: '' }, NOW)).toBe('nothing')
+    expect(secretFault({ secret: '   ', endsOn: '' }, NOW)).toBe('nothing')
+    expect(secretFault({ secret: 'next', endsOn: '2027-03-09' }, NOW)).toBe('over')
+    for (const draft of [{ secret: 'next', endsOn: '' }, { secret: 'next', endsOn: '2027-03-10' }, { secret: '', endsOn: '2029-03-01' }]) {
+      expect(secretFault(draft, NOW)).toBeNull()
+      expect(UpdateSsoProviderBody.safeParse(secretBody(draft)).success).toBe(true)
+    }
+    expect(secretBody({ secret: 'next', endsOn: '' })).toEqual({ oidcClientSecret: 'next' })
+    expect(secretBody({ secret: '', endsOn: '2029-03-01' })).toEqual({ oidcClientSecretEndsOn: '2029-03-01' })
+  })
+
+  test('the new provider form takes the day too', () => {
+    const draft = { ...EMPTY_DRAFT, displayName: 'Okta', oidcIssuer: 'https://acme.okta.example', oidcClientId: 'client-1', oidcClientSecret: 'secret', oidcClientSecretEndsOn: '2027-03-09' }
+    expect(draftFaults(draft, NOW)).toEqual(['oidcClientSecretEndsOn'])
+    const right = { ...draft, oidcClientSecretEndsOn: '2029-03-09' }
+    expect(draftFaults(right, NOW)).toEqual([])
+    expect(CreateSsoProviderBody.parse(createBody(right))).toMatchObject({ oidcClientSecretEndsOn: '2029-03-09' })
+  })
+})
+
 describe('the new provider form', () => {
   const oidc = { ...EMPTY_DRAFT, displayName: ' Okta ', oidcIssuer: ' https://acme.okta.example ', oidcClientId: ' client-1 ', oidcClientSecret: ' secret ' }
   const saml = { ...EMPTY_DRAFT, kind: 'saml' as const, displayName: 'Entra ID', samlMetadataXml: '<EntityDescriptor/>' }
 
   test('an empty draft names every field of its protocol', () => {
-    expect(draftFaults(EMPTY_DRAFT)).toEqual(['displayName', 'oidcIssuer', 'oidcClientId', 'oidcClientSecret'])
-    expect(draftFaults({ ...EMPTY_DRAFT, kind: 'saml' })).toEqual(['displayName', 'samlMetadataXml'])
+    expect(draftFaults(EMPTY_DRAFT, NOW)).toEqual(['displayName', 'oidcIssuer', 'oidcClientId', 'oidcClientSecret'])
+    expect(draftFaults({ ...EMPTY_DRAFT, kind: 'saml' }, NOW)).toEqual(['displayName', 'samlMetadataXml'])
   })
 
   test('limits: a name over 80, an issuer that is not http(s), metadata over 256 KiB', () => {
-    expect(draftFaults({ ...oidc, displayName: 'x'.repeat(81) })).toEqual(['displayName'])
-    expect(draftFaults({ ...oidc, oidcIssuer: 'acme.okta.example' })).toEqual(['oidcIssuer'])
-    expect(draftFaults({ ...oidc, oidcIssuer: 'javascript:alert(1)' })).toEqual(['oidcIssuer'])
-    expect(draftFaults({ ...saml, samlMetadataXml: 'x'.repeat(262_145) })).toEqual(['samlMetadataXml'])
-    expect(draftFaults(oidc)).toEqual([])
-    expect(draftFaults(saml)).toEqual([])
+    expect(draftFaults({ ...oidc, displayName: 'x'.repeat(81) }, NOW)).toEqual(['displayName'])
+    expect(draftFaults({ ...oidc, oidcIssuer: 'acme.okta.example' }, NOW)).toEqual(['oidcIssuer'])
+    expect(draftFaults({ ...oidc, oidcIssuer: 'javascript:alert(1)' }, NOW)).toEqual(['oidcIssuer'])
+    expect(draftFaults({ ...saml, samlMetadataXml: 'x'.repeat(262_145) }, NOW)).toEqual(['samlMetadataXml'])
+    expect(draftFaults(oidc, NOW)).toEqual([])
+    expect(draftFaults(saml, NOW)).toEqual([])
   })
 
   test("the bodies pass the route's own schema: trimmed, the secret as typed, email and name mapped", () => {

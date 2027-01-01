@@ -5,7 +5,8 @@
  *
  * A connection that is free again goes to whoever holds the fewest (LST-4). One organisation that starts hundreds of threads at once would else have
  * all of them, and everybody else would wait behind everything it asked for. While nobody else waits it may have them all. Of those that hold the same,
- * it goes to the one whose request came first (`waited.ts`).
+ * it goes to the one whose last turn is the longest ago (END-5): with few connections all may hold one, and one with a thousand questions in the line would
+ * else go first until the last of them. What one of them asks goes in the order in which its requests came (`waited.ts`).
  *
  * After an outage everybody asks at once, more than can be served in time. If all of them stood in the line, each would get some of its answers and be
  * given up before the last one: the database works, nobody is served, all come again, and the line never gets shorter (LST-4). So a request that
@@ -43,13 +44,28 @@ function count(those: Map<string, number>, of: string, more: 1 | -1): void {
   else those.delete(of)
 }
 
+/** Those who wait, and whoever came first is the first of them. */
+type Line = Waiter[]
+
+/** It nearly always came last. A question of a request that has waited before goes to the place of its request. */
+function putIn(line: Line, waiter: Waiter): void {
+  let at = line.length
+  while (at > 0 && line[at - 1]!.since > waiter.since) at--
+  line.splice(at, 0, waiter)
+}
+
 export class PoolGate {
   private active = 0
-  private readonly queue: Waiter[] = []
+  /** Those who wait and hold none, a line for each `of`. Thousands may wait, and each connection that is free again looks at the first of each line only. */
+  private readonly lines = new Map<string, Line>()
+  /** Those who wait and hold a connection already. */
+  private readonly holding: Line = []
+  private inAll = 0
   /** Connections that each one holds now. */
   private readonly held = new Map<string, number>()
-  /** How many of each one wait. */
-  private readonly inLine = new Map<string, number>()
+  /** When each one had its last turn since somebody waits, as a number that grows. */
+  private readonly last = new Map<string, number>()
+  private turns = 0
   /** How long a connection is held, on average. */
   private heldMs = 0
   /** How many of the turns are the first one of their request: with every fifth, a request takes five turns. */
@@ -76,7 +92,7 @@ export class PoolGate {
   }
 
   get waiting(): number {
-    return this.queue.length
+    return this.inAll
   }
 
   /** Wait for a slot; resolves with a release function. `of`: whose transaction it is. `holdsOne`: whoever asks holds a connection already. */
@@ -94,7 +110,7 @@ export class PoolGate {
     const limitMs = Math.min(this.acquireTimeoutMs, (waited?.mostMs ?? Infinity) - before)
     if (limitMs <= 0) throw new DbPoolTimeoutError(name, Math.round(before), this.againMs())
     // only what somebody waits for and can ask again: a job has nobody who would
-    if (waited && isFirst && !holdsOne && this.turnInMs(of) > limitMs) throw new DbPoolTimeoutError(name, 0, this.againMs(), this.queue.length)
+    if (waited && isFirst && !holdsOne && this.turnInMs(of) > limitMs) throw new DbPoolTimeoutError(name, 0, this.againMs(), this.inAll)
     const started = performance.now()
     const done = waited?.begin()
     await new Promise<void>((resolve, reject) => {
@@ -105,31 +121,47 @@ export class PoolGate {
         reject,
         holdsOne,
         timer: setTimeout(() => {
-          const i = this.queue.indexOf(waiter)
-          if (i >= 0) this.queue.splice(i, 1)
-          this.wait(of, -1)
+          this.leave(waiter)
           this.changed()
           reject(new DbPoolTimeoutError(name, Math.round(performance.now() - started), this.againMs()))
         }, limitMs),
       }
-      this.queue.push(waiter)
-      this.wait(of, 1)
+      this.enter(waiter)
       this.changed()
     }).finally(done)
     return this.turnOf(of, waited, isFirst)
   }
 
   private hasRoom = (holdsOne: boolean): boolean => this.active < (holdsOne ? this.max : this.open)
-  private hold = (of: string, more: 1 | -1): void => count(this.held, of, more)
-  private wait = (of: string, more: 1 | -1): void => count(this.inLine, of, more)
+  private hold(of: string, more: 1 | -1): void {
+    count(this.held, of, more)
+    if (this.inAll === 0) this.last.clear()
+    else if (more === 1) this.last.set(of, ++this.turns)
+  }
+
+  private enter(waiter: Waiter): void {
+    const { of, holdsOne } = waiter
+    const line = holdsOne ? this.holding : (this.lines.get(of) ?? [])
+    if (!holdsOne && line.length === 0) this.lines.set(of, line)
+    putIn(line, waiter)
+    this.inAll++
+  }
+
+  private leave(waiter: Waiter): void {
+    const { of, holdsOne } = waiter
+    const line = holdsOne ? this.holding : this.lines.get(of)!
+    line.splice(line.indexOf(waiter), 1)
+    if (!holdsOne && line.length === 0) this.lines.delete(of)
+    this.inAll--
+  }
 
   /**
    * When the turn of one more of `of` would come, about: the connections go round between all who wait, and each of those before it needs
    * as many turns as requests need at the moment.
    */
   private turnInMs(of: string): number {
-    const all = this.inLine.size + (this.inLine.has(of) ? 0 : 1)
-    const ahead = Math.min(this.queue.length, (this.inLine.get(of) ?? 0) * all)
+    const all = this.lines.size + (this.lines.has(of) ? 0 : 1)
+    const ahead = Math.min(this.inAll, this.holding.length + (this.lines.get(of)?.length ?? 0) * all)
     return (ahead * this.heldMs) / Math.max(this.firstShare, ONE_MORE) / this.open
   }
 
@@ -145,15 +177,16 @@ export class PoolGate {
     return this.releaser(of)
   }
 
-  /** The one whose turn it is: who holds one already, then who holds the fewest, and of those who came first. */
+  /** The one whose turn it is: who holds one already, then who holds the fewest, and of those who had none for the longest time. */
   private next(): Waiter | undefined {
-    let [at, fewest, earliest] = [-1, Infinity, Infinity]
-    for (const [i, { of, since, holdsOne }] of this.queue.entries()) {
-      if (!this.hasRoom(holdsOne)) continue
-      const holds = holdsOne ? -1 : (this.held.get(of) ?? 0)
-      if (holds < fewest || (holds === fewest && since < earliest)) [at, fewest, earliest] = [i, holds, since]
+    if (this.holding.length > 0 && this.hasRoom(true)) return this.holding[0]
+    if (!this.hasRoom(false)) return undefined
+    let [next, fewest, longest]: [Waiter | undefined, number, number] = [undefined, Infinity, Infinity]
+    for (const [of, [first]] of this.lines) {
+      const [holds, last] = [this.held.get(of) ?? 0, this.last.get(of) ?? 0]
+      if (holds < fewest || (holds === fewest && (last < longest || (last === longest && first!.since < next!.since)))) [next, fewest, longest] = [first, holds, last]
     }
-    return at < 0 ? undefined : this.queue.splice(at, 1)[0]
+    return next
   }
 
   private releaser(of: string): () => void {
@@ -168,7 +201,7 @@ export class PoolGate {
       const next = this.next()
       if (next) {
         clearTimeout(next.timer)
-        this.wait(next.of, -1)
+        this.leave(next)
         // at once, and not when it goes on: another connection may be free before that
         this.hold(next.of, 1)
         this.active++
@@ -179,6 +212,6 @@ export class PoolGate {
   }
 
   private changed(): void {
-    this.onChange?.(this.active, this.queue.length)
+    this.onChange?.(this.active, this.inAll)
   }
 }

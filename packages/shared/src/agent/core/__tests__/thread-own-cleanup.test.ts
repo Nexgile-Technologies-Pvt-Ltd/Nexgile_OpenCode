@@ -107,6 +107,20 @@ describe('threadOwnCleanup: files in its own worktree', () => {
     }
   });
 
+  it('asks when the line deletes more than its first path', () => {
+    const own = (command: string) => ({ command, own: threadOwnCleanup(command, grant(), ctx()) });
+    for (const command of ['find bin -delete', 'find bin -name "*.o" -exec rm {} +', 'find bin src/scratch.txt -delete', 'nice rm -rf bin', 'git rm -rf bin', 'mv src/main.go kept.go; rm -rf bin']) expect(own(command)).toEqual({ command, own: true });
+    for (const command of [`find bin ${q(ELSEWHERE)} -delete`, `find bin ${q(ELSEWHERE)} -exec rm -rf {} +`, `find -D tree bin ${q(ELSEWHERE)} -delete`, `find ${q(ELSEWHERE)} -exec nice rm {} \\; ; rm -rf bin`, 'find bin src -delete',
+      // A link below it leads elsewhere, and a file may name the folders
+      'find -L bin -delete', 'find bin -follow -delete', 'find bin -files0-from list -delete', `find bin -exec rm -rf {} ${q(ELSEWHERE)} \\;`, 'find bin -exec rm -rf {}/../src \\;', 'find bin -execdir rm app \\;',
+      `git -C ${q(ELSEWHERE)} rm -rf bin`, `git --work-tree=${ELSEWHERE} rm -rf bin`, "git rm -rf ':!bin'", "git rm -rf ':/src'", `env -C ${q(ELSEWHERE)} rm -rf bin`, 'env -C src rm -rf main.go',
+      // What the other shells make of a word, and another person's home
+      'rm -rf bin,src', 'rd /s /q bin,src', 'rm @list', 'rd /s /q %USERPROFILE%', 'rd /s /q !HOME!', 'rm -rf ~root/x', 'rm -rf .GIT', 'rm -rf bin -- src',
+      // What was not there when the check looked
+      `mv ${q(ELSEWHERE)} bin/kept; rm -rf bin`, 'mv src bin/ && rm -rf bin', 'mv -t bin src; rm -rf bin/src', `ln -s ${q(ELSEWHERE)} way; rm -rf way/x`, `ln -s ${q(ELSEWHERE)} bin/way && rm -rf bin/way/x`, 'mv src "$X"; rm -rf bin',
+      `T=$(mktemp -d); mv src "$T"; rm -rf "$T"`, 'T=$(mktemp -d); cd "$T" && mv ../x . ; rm -rf "$T"'].filter((command) => process.platform !== 'win32' || !command.includes('--work-tree='))) expect(own(command)).toEqual({ command, own: false });
+  });
+
   it('asks for a link, even one inside the worktree', () => {
     link(ELSEWHERE, join(worktree, 'link'));
     expect(threadOwnCleanup('rm -rf link', grant(), ctx())).toBe(false);
@@ -165,6 +179,7 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
       `cd ${q(worktree)} && tmp="$(mktemp -d -t shop.XXXXXX)" && echo x > "$tmp/a" && rm -rf "\${tmp}"`,
       'out=`mktemp`; sort README.md > $out; rm -f $out bin/app',
       'T=$(mktemp -d) || exit 1; U=$(mktemp); rm -rf "$T" "$U"',
+      `T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cp -r src "$T/src"`,
       'T=$(mktemp -d); cd "$T" && touch a && rm -f a; rm -rf "$T"',
     ]) {
       expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: true });

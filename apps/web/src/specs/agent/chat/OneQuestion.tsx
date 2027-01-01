@@ -143,6 +143,7 @@ export function OneQuestion(props: OneQuestionProps) {
       <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (
         <AskHere
+          place={`question.ask.${messageId}.${q.id}`}
           ask={props.ask}
           isBusy={busy}
           sendLabel={isLast ? t('specs.agent.chat.course.askSend') : undefined}
@@ -308,6 +309,7 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
           <textarea
             ref={field}
             rows={1}
+            enterKeyHint="send"
             value={pick.text}
             readOnly={isLocked}
             aria-label={label}
@@ -315,7 +317,7 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
             aria-invalid={tooLong || undefined}
             aria-describedby={tooLong ? `${id}-too-long` : undefined}
             onChange={(event) => type(event.target.value)}
-            className={`field-sizing-content max-h-60 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${tooLong ? 'border-destructive' : chosen === OWN ? 'border-accent-solid' : 'border-[color:var(--border-control)]'}`}
+            className={`field-sizing-content max-h-60 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${tooLong ? 'border-destructive' : chosen === OWN ? 'border-accent' : 'border-[color:var(--border-control)]'}`}
             data-course-own=""
             data-keeps-itself=""
           />
@@ -331,11 +333,13 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
 }
 
 /** Who may know it: the form of the walk through a document, with the people of the project, who are read when it opens. */
-function AskHere({ ask, isBusy, sendLabel, onAsk, onCancel }: { ask: AskPeople; isBusy: boolean; sendLabel: string | undefined; onAsk(personId: string, note: string): void; onCancel(): void }): ReactNode {
-  const { mention } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
+function AskHere({ place, ask, isBusy, sendLabel, onAsk, onCancel }: { place: string; ask: AskPeople; isBusy: boolean; sendLabel: string | undefined; onAsk(personId: string, note: string): void; onCancel(): void }): ReactNode {
+  const { mention, unread } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
   return (
     <AskSomebody
+      place={place}
       people={mention}
+      unread={unread}
       userId={ask.userId}
       isBusy={isBusy}
       onAsk={(person, note) => {

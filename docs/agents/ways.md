@@ -70,7 +70,7 @@ When two steps shall have their own numbers for releases, `version` in `agent-pa
 | `GET …/studio/ways` | who sees projects | all ways; for whoever may change them also the areas and the people to choose from |
 | `POST …/studio/ways` | Owner, Admin | makes one: `name`, `isDefault`, `steps` |
 | `PUT …/studio/ways/:wayId?version=` | Owner, Admin | changes it, when `version` is still the newest one |
-| `DELETE …/studio/ways/:wayId?version=` | Owner, Admin | its projects go the default way again |
+| `DELETE …/studio/ways/:wayId?version=` | Owner, Admin | its projects go the default way again, or none when it was the default one. The question says how many they are, also those that one does not see |
 | `GET …/studio/projects/:projectId/way` | who sees the project | its way, which branch each step is, what waits for the next step, and what was released last from it |
 | `PUT …/studio/projects/:projectId/way` | Owner, Admin | `choice`: `default`, `own` with `wayId`, or `none` |
 | `GET …/way/values` | who sees the project | the values of the steps |

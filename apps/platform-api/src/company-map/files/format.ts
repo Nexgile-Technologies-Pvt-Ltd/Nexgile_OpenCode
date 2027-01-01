@@ -5,7 +5,6 @@
  * Each entry has a file in the format of a package, `ontology/numbers/turnover.yaml`. Two things are not in a package: a match across two lists has a folder of its own, and the head `company-map.yaml`
  * says to which area an entry belongs, which is no part of what it says. The same map gives the same bytes, whoever asks and whenever: nothing about a state, an approval or a day stands in them.
  */
-import { MatchEntrySchema } from '@nexgile/data-across/match'
 import { canonicalText, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { readYamlFile, yamlFileOf, type PackageFiles, type YamlProblem } from '@nexgile/agent-spec/files'
 import { idProblem, PACKAGE_PARTS, readPart, type PartName } from '@nexgile/agent-spec/schema'
@@ -16,10 +15,10 @@ export const HEAD = 'company-map.yaml'
 const FORMAT = 'nexgile.company-map/v1'
 const ROOT = 'ontology/'
 
-const FOLDERS: Readonly<Record<CompanyMapKind, string>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
+const FOLDERS: Readonly<Record<CompanyMapKind, PartName>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
 const KIND_OF: ReadonlyMap<string, CompanyMapKind> = new Map(COMPANY_MAP_KINDS.map((kind) => [FOLDERS[kind], kind]))
 /** What the file of an entry of this kind can say. */
-export const schemaOf = (kind: CompanyMapKind): z.ZodType => (kind === 'match' ? MatchEntrySchema : PACKAGE_PARTS[FOLDERS[kind] as PartName].schema as z.ZodType)
+export const schemaOf = (kind: CompanyMapKind): z.ZodType => PACKAGE_PARTS[FOLDERS[kind]].schema as z.ZodType
 
 export const fileOf = ({ kind, id }: CompanyMapKey): string => `${ROOT}${FOLDERS[kind]}/${id}.yaml`
 /** The entry of a file, or null: no entry has a file of this name. */
@@ -48,12 +47,19 @@ export class NoFile extends Error {
 
 export const bytesOfEntry = ({ kind, content }: Pick<FiledEntry, 'kind' | 'content'>, before?: Uint8Array): Uint8Array => yamlFileOf(withoutState(content), schemaOf(kind), before)
 
-export function headOf(entries: readonly FiledEntry[], before?: Uint8Array): Uint8Array {
+/** The text of a head that says nothing about areas yet. Null: it does, or it is written in a way that this does not know. */
+function withoutAreas(before: Uint8Array): string | null {
+  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(before)
+  return /^\uFEFF?format: *\S+[ \t]*\r?$/m.test(text) && !/areas|[\0\uFFFD{]|^(\.\.\.|---)/m.test(text) ? text : null
+}
+export function headOf(entries: ReadonlyArray<Omit<FiledEntry, 'content'>>, before?: Uint8Array): Uint8Array {
   const areas = entries.flatMap(({ kind, id, area }) => (area === null ? [] : [[`${kind}/${id}`, area] as const])).sort(([left], [right]) => (left < right ? -1 : 1))
-  if (before || areas.length === 0) return yamlFileOf({ format: FORMAT, ...(areas.length > 0 && { areas: Object.fromEntries(areas) }) }, HeadSchema, before)
+  const start = before ? withoutAreas(before) : `format: ${FORMAT}\n`
+  if (start === null || areas.length === 0) return yamlFileOf({ format: FORMAT, ...(areas.length > 0 && { areas: Object.fromEntries(areas) }) }, HeadSchema, before)
   // a line for each entry, also for two of them: two people who add one each do not change the same line
   const lines = new TextDecoder().decode(yamlFileOf(Object.fromEntries(areas), undefined)).trimEnd().split('\n')
-  return new TextEncoder().encode(`format: ${FORMAT}\nareas:\n${lines.map((line) => `  ${line}\n`).join('')}`)
+  const end = start.includes('\r\n') ? '\r\n' : '\n'
+  return new TextEncoder().encode([`${start}${start.endsWith('\n') ? '' : end}areas:`, ...lines.map((line) => `  ${line}`), ''].join(end))
 }
 
 /** The files of these entries. Throws `NoFile`. */
@@ -67,7 +73,24 @@ export function filesOfMap(entries: readonly FiledEntry[]): Map<string, Uint8Arr
   return files
 }
 /** As a reader takes it: `PACKAGE_LIMITS.fileBytes`. */
-const PACKAGE_FILE_BYTES = 1024 * 1024
+export const PACKAGE_FILE_BYTES = 1024 * 1024
+
+/** An entry for a file that is there already, or that is new. */
+export interface InPlace {
+  path: string
+  entry: FiledEntry
+  before?: Uint8Array
+}
+/** These files as they have to be now: what people wrote around an entry, such as a remark, stays. `head`: the areas of all entries. Throws `NoFile`. */
+export function filesInPlace(files: readonly InPlace[], head: { path: string; before?: Uint8Array; areas: ReadonlyArray<Omit<FiledEntry, 'content'>> } | null): Map<string, Uint8Array> {
+  const written = new Map(files.map(({ path, entry, before }) => {
+    const bytes = bytesOfEntry(entry, before)
+    if (bytes.byteLength > PACKAGE_FILE_BYTES) throw new NoFile({ kind: entry.kind, id: entry.id })
+    return [path, bytes] as const
+  }))
+  if (head) written.set(head.path, headOf(head.areas, head.before))
+  return written
+}
 
 // ── in ───────────────────────────────────────────────────────────────────────
 
@@ -94,6 +117,8 @@ export interface ReadMap {
   /** Files that are none of the map, such as a README. */
   others: string[]
   hasHead: boolean
+  /** What the head says about areas, by `number/turnover`, also of entries that have no file here. */
+  areas: Record<string, string>
 }
 
 const fieldOf = (path: readonly (string | number)[]): string => path.join('.')
@@ -103,6 +128,11 @@ const isGroup = (value: unknown): value is Record<string, unknown> => typeof val
 
 /** macOS and Windows do not tell small letters from capital ones, and both endings of YAML are in use. */
 const plainPath = (path: string): string => path.toLowerCase().replace(/\.yml$/, '.yaml')
+export const isHead = (path: string): boolean => plainPath(path) === HEAD
+/** Whether somebody means this file as one of the map, rightly or not. */
+export const isOfMap = (path: string): boolean => isHead(path) || (plainPath(path).startsWith(ROOT) && !plainPath(path).endsWith('.md'))
+/** The entry that a file is, as `readMap` takes its name. */
+export const keyOfPath = (path: string): CompanyMapKey | null => keyOfFile(plainPath(path))
 const FOLDER_NAMES = [...KIND_OF.keys()].map((folder) => `"${ROOT}${folder}/"`).join(', ')
 
 function wrongPlace(path: string): string {
@@ -143,7 +173,7 @@ export function readMap(files: PackageFiles): ReadMap {
   // the head can come after the files that it speaks of
   const known = new Map(entries.map((entry) => [`${entry.kind}/${entry.id}`, entry]))
   for (const [name, { area }] of areas) { const entry = known.get(name); if (entry) entry.area = area }
-  return { entries, mistakes, others, hasHead: head !== null }
+  return { entries, mistakes, others, hasHead: head !== null, areas: Object.fromEntries([...areas].map(([name, { area }]) => [name, area])) }
 }
 
 function readHead(file: string, bytes: Uint8Array, areas: Map<string, { area: string; line: number; column: number }>, mistakes: FileMistake[]): void {
@@ -179,7 +209,7 @@ export function readContent(key: CompanyMapKey, value: Record<string, unknown>):
   const file = fileOf(key)
   const wrongId = idProblem(key.id)
   const read = wrongId === null ? entryIn(file, key, value, (problem) => ({ ...problem, line: 1, column: 1 })) : { problems: [mistakeIn(file, wrongId, 'id')] }
-  return 'problems' in read ? { entries: [], mistakes: read.problems, others: [], hasHead: false } : { entries: [{ ...read, area: null }], mistakes: [], others: [], hasHead: false }
+  return 'problems' in read ? { entries: [], mistakes: read.problems, others: [], hasHead: false, areas: {} } : { entries: [{ ...read, area: null }], mistakes: [], others: [], hasHead: false, areas: {} }
 }
 
 /** What stands in the file of an entry. */

@@ -409,13 +409,14 @@ function DebugConsole({ debugKey, canEvaluate }: { debugKey: string; canEvaluate
         }}
       >
         <input
+          spellCheck={false}
           type="text"
           value={expression}
           onChange={(e) => setExpression(e.target.value)}
           disabled={!canEvaluate}
           aria-label={t('debug.evaluate')}
           placeholder={canEvaluate ? t('debug.evaluatePlaceholder') : t('debug.evaluateUnavailable')}
-          className="h-7 w-full rounded-md border border-subtle bg-background px-2 font-mono text-[0.75rem] text-foreground outline-none placeholder:text-tertiary focus-visible:border-focus disabled:opacity-60"
+          className="h-7 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 font-mono text-[0.75rem] text-foreground outline-none placeholder:text-tertiary focus-visible:border-focus disabled:opacity-60"
         />
       </form>
     </Section>
@@ -475,7 +476,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           // The agent, or anybody, may have written launch.json since the panel opened
           onPointerEnter={readConfigs}
           onFocus={readConfigs}
-          className="h-7 w-full rounded-md border border-subtle bg-background px-1.5 text-label text-foreground"
+          className="h-7 w-full rounded-md border border-[color:var(--border-control)] bg-background px-1.5 text-label text-foreground"
         >
           <option value={CURRENT_FILE}>
             {activeFile ? t('debug.runCurrentFileNamed', { name: getPathBasename(activeFile) }) : t('debug.runCurrentFile')}

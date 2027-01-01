@@ -7,6 +7,7 @@
  * - A new name is taken over as the name of the thing. What the documents call it stays another name.
  * - What stands in a document is never changed by a graph: such a value can only be put back.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Clock } from '../../contracts/index.ts'
 import { BaseRefused } from '../../knowledge-bases/allowed.ts'
 import { actorOf, madeByOf } from '../../knowledge-bases/of-version.ts'
@@ -85,9 +86,10 @@ export class FactGraphDesk {
         const rows = await listDifferences(tx, graph.id, { after: last, limit: LISTED })
         for (const row of rows) {
           const view = await this.seen(tx, who, graph, row, may.set)
+          // the page is full, and only now it is sure that another one comes: it is the first of the next page
+          if (view && differences.length === LISTED) return { differences, hidden, next: last }
           view ? differences.push(view) : hidden++
           last = { at: row.seenAt, what: row.what, id: row.id }
-          if (differences.length === LISTED) return { differences, hidden, next: last }
         }
         if (rows.length < LISTED) return { differences, hidden, next: null }
         seen += rows.length
@@ -170,5 +172,5 @@ export class FactGraphDesk {
 /** What of it is another value there than here. The names of properties are those that the graph has. */
 function changedValues(thing: ThingRow | null, fact: FactRow | null, theirs: Record<string, unknown>, graph: FactGraphRow): Record<string, string | null> {
   const here: Record<string, unknown> = thing ? { name: thing.name, called: graph.names?.kinds[thing.kind] ?? '' } : fact ? { words: fact.words, place: fact.place, document: fact.document.title, document_name: fact.document.name, called: graph.names?.links[fact.link] } : {}
-  return Object.fromEntries(Object.entries(here).flatMap(([name, value]) => (theirs[name] === value ? [] : [[name, theirs[name] === undefined || theirs[name] === null ? null : String(theirs[name]).slice(0, 500)]])))
+  return Object.fromEntries(Object.entries(here).flatMap(([name, value]) => (theirs[name] === value ? [] : [[name, theirs[name] === undefined || theirs[name] === null ? null : startOf(String(theirs[name]), 500)]])))
 }

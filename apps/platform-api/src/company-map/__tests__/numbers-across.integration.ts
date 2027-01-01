@@ -27,7 +27,7 @@ beforeAll(async () => {
   await m.addApproved('object/kna1', { source: from('erp', 'dbo.KNA1'), fields: fieldsWith({ weight: { type: 'string', format: 'decimal', title: 'Weight', agents_may: ['show', 'add_up'] } }) }, m.owner)
   await m.addApproved('thing/customer', CUSTOMER, m.owner)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const status = async (key: string, who = m.editor) => (await m.w.call(who, 'GET', m.url(`/entries/${key}`))).status
 const needs = async (key: string) => { const [kind, id] = key.split('/') as [CompanyMapKey['kind'], string]; return (await m.inA((tx) => readEntry(tx, { kind, id })))!.needs }

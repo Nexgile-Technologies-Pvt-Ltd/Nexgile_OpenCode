@@ -13,6 +13,7 @@
  */
 import { proposeThings, type Proposals } from '@nexgile/agent-ontology/across'
 import { type Decisions, type Double, type DraftSource, type Inside, linksInstead, lookInside, noDecisions, objectsIn, type Outcome, type Part, partsOfRef, Pool, type Ref, refOf, type Selection, without } from '@nexgile/agent-ontology/drafting'
+import type { Standing } from '@nexgile/agent-ontology/entry'
 import { type DraftProgress, linkName, placeOf } from '@nexgile/agent-ontology/from-sql'
 import { type OrgTx, throughOutage } from '@nexgile/db'
 import { type CompanyMapDraftLeftOut, type CompanyMapDraftPoint, type CompanyMapDraftStep, type CompanyMapDraftWhy, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
@@ -24,7 +25,7 @@ import { memberNamed } from '../people.ts'
 import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
-import type { DraftEnv } from './env.ts'
+import { type DraftEnv, enqueueDraft } from './env.ts'
 import type { DraftNumbers } from './numbers/numbers.ts'
 import { viewsThatCount } from './numbers/places.ts'
 import type { DraftPapers } from './papers.ts'
@@ -70,6 +71,8 @@ export interface AgentState {
   rounds: number
   /** `finished`: it said so itself. `ended`: it may not go on. */
   state: 'works' | 'finished' | 'ended'
+  /** Why it may not go on. */
+  why?: CompanyMapDraftWhy
   /** Tables with its words. */
   named: number
   /** Questions that it asked a person. */
@@ -170,7 +173,7 @@ export class DraftWork {
       await numbers.propose()
     }
     // while nobody has said which one of two tables or numbers counts, the thing or the number is not there, and a sentence about it would become a word beside it
-    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 && !numbers.isAsking })) ?? 0
+    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 && !numbers.isAsking, belongs: numbers.belongs })) ?? 0
     return this.end()
   }
   /** Sentences of documents about tables that the map does not have. */
@@ -216,7 +219,7 @@ export class DraftWork {
     const names = namesOf(found.sources)
     const title = DRAFT_TITLE
     for (const { key, about, connectionId } of found.sources) {
-      const source: PersonSource = await sourceOfPerson(env, { orgId, userId, manages: found.manages }, connectionId, {
+      const source: PersonSource = await sourceOfPerson(env, { orgId, userId, manages: found.manages, isProgram: true }, connectionId, {
         title, signal: this.signal, onAsked: () => { this.asked++ }, onRefused: (why, isAway) => { if (why === 'day' || isAway) this.awayOf = { source: key, why: why === 'day' ? 'day' : 'source' }; if (why === 'day') this.stop.abort(new NoDraft('day', key)) },
       })
       this.sources.push({ ...source, name: names.get(key)!, connection: key, ...(about && { about }) })
@@ -328,8 +331,8 @@ export class DraftWork {
         const own = (this.decisions.inside[question.source!] ??= [])
         own.push(...moved.filter((link) => !own.some((one) => linkName(one) === linkName(link))))
         told.push(said === MAP_DRAFT_UNKNOWN
-          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so you can write it now, and ${other} stays out.`
-          : `A person said that in ${question.source} the table ${counts} counts. You can write it now, and ${not} stays out.`)
+          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so write it now with write_tables, and ${other} stays out.`
+          : `A person said that in ${question.source} the table ${counts} counts. Write it now with write_tables, and ${not} stays out.`)
       } else if (asks === 'agent') told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
     }
     // somebody has to write what was waiting
@@ -359,7 +362,7 @@ export class DraftWork {
     }
     const gone = new Set(out)
     const own = this.sources.map((source) => without(source, this.insides.get(source.connection)!, new Set([...gone].flatMap((ref) => { const one = partsOfRef(ref); return one.connection === source.connection ? [one.place] : [] }))))
-    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
+    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], unheard: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
     this.signal.throwIfAborted()
     this.comparison = { without: out, proposals }
     this.newPool()
@@ -381,7 +384,9 @@ export class DraftWork {
     const out = new Set(pool.leftOut.map(({ connection, table }) => refOf(connection, table)))
     const tables = [...this.insides].flatMap(([connection, { drafts }]) => drafts.tables.map((table) => refOf(connection, placeOf(table)))).filter((ref) => !out.has(ref) && !(this.waiting.has(ref) && !pool.thingWith(ref) && this.questions.some(({ question, isUsed }) => !isUsed && question.source && refOf(question.source, question.other!) === ref)))
     const things = pool.things
-    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length })
+    // a comparison that was kept before there was this list has none
+    const unheard = (this.comparison!.proposals as Partial<Proposals>).unheard?.length ?? 0
+    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length, ...(unheard > 0 && { unheard }) })
     const drafts = [...this.insides.values()].map((inside) => inside.drafts)
     const hold = drafts.reduce((sum, { links }) => sum + links.length, 0) + this.comparison!.proposals.links.length + Object.values(decisions.inside).reduce((sum, links) => sum + links.length, 0) + decisions.across.length
     const dropped = drafts.reduce((sum, one) => sum + one.dropped.length, 0) + Math.max(0, this.comparison!.proposals.tried.links - this.comparison!.proposals.links.length) + Math.max(0, decisions.tried - Object.values(decisions.inside).flat().length - decisions.across.length)
@@ -398,11 +403,13 @@ export class DraftWork {
     this.map = await mapSeenBy(tx, viewer)
     this.pool.knows(this.map)
     const at = new Date(env.now())
-    const { finds } = this.pool.finds(selection, at.toISOString())
+    const { finds, opened } = this.pool.finds(selection, at.toISOString())
     if (finds.length === 0) return { tables: 0, links: 0, things: 0 }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
     const standing = await this.standing(tx)
     const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), standing, writer: null })
+    // these say all of a table that the map has: a draft gets it at once, and beside a table that somebody has approved it waits for them
+    if (opened.length > 0) await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: opened as CompanyFind[], writer: null, named: true })
     const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), ...rowOf(part) }] : [] })
     await store.putEntries(tx, run.id, written, at)
     this.map = await mapSeenBy(tx, viewer)
@@ -412,9 +419,9 @@ export class DraftWork {
   }
 
   /** Who is responsible for what it writes, and from when on that holds. Whoever was responsible may have left since the start: then it is the person in whose name the sources are asked. */
-  async standing(tx: OrgTx): Promise<store.DraftAbout['standing']> {
-    const { owner, valid } = this.run.about.standing
-    return { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid }
+  async standing(tx: OrgTx): Promise<Standing> {
+    const { standing: { owner, valid }, timeZone } = this.run.about
+    return { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid, ...(timeZone !== undefined && { time_zone: timeZone }) }
   }
 
   /** Tables are written before anybody says what the things are called, or that two of them are no thing together. */
@@ -483,7 +490,8 @@ export class DraftWork {
       const questions = await store.questionsOf(tx, this.run.id)
       const at = new Date(this.env.now())
       await store.change(tx, this.run.id, { leftOut, openPoints, steps: this.steps })
-      if (questions.some((one) => one.answer !== null && !one.isUsed)) { await store.waits(tx, this.run.id, at); return 'asking' }
+      const late = questions.find((one) => one.answer !== null && !one.isUsed)
+      if (late) { await store.waits(tx, this.run.id, at); await enqueueDraft(this.env, tx, this.run.id, `late:${late.id}`); return 'asking' }
       if (questions.some((one) => one.answer === null && !one.isUsed)) { await store.asks(tx, this.run.id); return 'asking' }
       await store.ends(tx, this.run.id, { state: 'done', why: null }, at)
       return 'done'

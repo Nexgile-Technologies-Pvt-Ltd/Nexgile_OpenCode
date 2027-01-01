@@ -4,7 +4,7 @@
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import type { Store } from '@nexgile/agent-runtime/store'
+import { listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -30,7 +30,6 @@ export interface UsageBase {
 }
 
 export function createUsage({ settings, areaSettings, store, clock, log }: UsageBase, { lookEveryMs = LOOK_EVERY_MS, breathMs = BREATH_MS, reports }: { lookEveryMs?: number; breathMs?: number; reports?: Omit<BeingMadeOptions, 'clock'> } = {}): { usage: UsageDesk; useReports: UseReports; part: Part } {
-  const areas = settings.areas.map(({ id }) => id)
   const isOn = (area: string): boolean => hasFeature(settings, area, 'usage')
   const usage = new UsageDesk({ store, clock, rulesOf: (area) => (isOn(area) ? areaSettings.of(area, 'usage') : null) })
   const stopped = new AbortController()
@@ -52,7 +51,13 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
       let wait = lookEveryMs
-      for (const area of areas) {
+      // also the closed ones: whoever has left gets a number in place of their name there too
+      const areas = await store.asAdministrator((tx) => listAreas(tx), 'usage.areas').catch((err: unknown) => {
+        wait = AGAIN_MS
+        if (!stopped.signal.aborted) log.warn('usage_not_looked_at', errorWords(err))
+        return []
+      })
+      for (const { id: area } of areas) {
         // what goes wrong in one area does not stop the others
         try {
           await look(area)

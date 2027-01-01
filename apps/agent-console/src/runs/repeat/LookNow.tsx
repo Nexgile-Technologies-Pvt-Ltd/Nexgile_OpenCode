@@ -24,7 +24,7 @@ export function LookNow({ area, action, wasDone, times, of }: { area: string; ac
       <Button disabled={state.kind === 'sends'} aria-describedby={of} onClick={() => void look()}>
         {t(state.kind === 'sends' ? 'repeat.look.now' : 'repeat.look')}
       </Button>
-      <Said when={found?.at}>
+      <Said isResult when={found?.at}>
         {said && (
           <span className="inline-flex items-center gap-2">
             <Dot tone={said.tone} />

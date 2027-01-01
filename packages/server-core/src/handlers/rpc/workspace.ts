@@ -1,12 +1,14 @@
-import { existsSync } from 'node:fs'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId, addWorkspace, setActiveWorkspace } from '@nexgile/shared/config'
 import { perf } from '@nexgile/shared/utils'
+import { isSandboxForced } from '@nexgile/shared/sandbox'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { isValidWorkspaceRootPath } from '../../utils/path-validation'
+import { readProjectBytes } from '@nexgile/shared/agent/project-files'
 
 export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.workspaces.GET,
@@ -140,8 +142,8 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error('Workspace not found')
 
-    const { readFileSync, existsSync } = await import('fs')
-    const { join, normalize } = await import('path')
+    const { readFileSync, existsSync, realpathSync } = await import('@nexgile/shared/utils/guarded-fs')
+    const { join, normalize, sep } = await import('path')
 
     // Security: validate path
     // - Must not contain .. (path traversal)
@@ -168,9 +170,13 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
     if (!existsSync(absolutePath)) {
       return null  // Missing optional files - silent fallback to default icons
     }
+    // On a runner more people look than could put a link there: what is behind one is no picture of the workspace
+    if (isSandboxForced() && !realpathSync(absolutePath).startsWith(realpathSync(workspace.rootPath) + sep)) {
+      throw new Error('Invalid path: outside workspace directory')
+    }
 
     // Read file as buffer
-    const buffer = readFileSync(absolutePath)
+    const buffer = readProjectBytes(absolutePath)
 
     // If SVG, return as UTF-8 string (caller will use as innerHTML)
     if (ext === '.svg') {
@@ -196,7 +202,7 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error('Workspace not found')
 
-    const { writeFileSync, existsSync, unlinkSync, readdirSync } = await import('fs')
+    const { writeFileSync, existsSync, unlinkSync, readdirSync } = await import('@nexgile/shared/utils/guarded-fs')
     const { join, normalize, basename } = await import('path')
 
     // Security: validate path

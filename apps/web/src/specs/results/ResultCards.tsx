@@ -34,7 +34,7 @@ export interface ResultCardsProps {
 export function ResultCards({ shown = RESULT_NUMBERS, numbers, points, linkOf, isCounting, onRetry }: ResultCardsProps) {
   const { t } = useTranslation()
   return (
-    <ul aria-label={t('specs.results.cards')} className="grid min-w-0 grid-cols-1 gap-3.5 @xl:grid-cols-2 @4xl:grid-cols-3" data-results-cards={numbers ? 'ready' : 'loading'}>
+    <ul aria-label={t('specs.results.cards')} className="grid min-w-0 grid-cols-1 gap-3.5 @xl:grid-cols-2 @4xl:grid-cols-3" data-results-cards={numbers ? 'ready' : 'loading'} data-answer-waits={numbers === null ? '' : undefined}>
       {shown.map((name) => (
         <li key={name} className="min-w-0">
           {numbers ? <Card name={name} n={numbers[name]} points={points} linkOf={linkOf} isCounting={isCounting} onRetry={onRetry} /> : <Skeleton />}
@@ -44,11 +44,12 @@ export function ResultCards({ shown = RESULT_NUMBERS, numbers, points, linkOf, i
   )
 }
 
-const CARD = `${SPECS_PANEL} relative flex h-full min-w-0 flex-col gap-1.5 px-4 py-3`
+/** As high before its number is there as after: a card with little to say would pull up what stands below it. */
+const CARD = `${SPECS_PANEL} relative flex h-full min-h-47 min-w-0 flex-col gap-1.5 px-4 py-3`
 
 function Skeleton() {
   const bar = (size: string) => <span className={`block max-w-full rounded bg-foreground/[0.07] motion-safe:animate-pulse ${size}`} />
-  return <div aria-hidden="true" className={`${CARD} min-h-44 gap-3`}>{bar('h-4 w-44')}{bar('h-7 w-24')}{bar('h-5 w-20')}{bar('h-3 w-52')}{bar('h-3 w-64')}</div>
+  return <div aria-hidden="true" className={`${CARD} gap-3`}>{bar('h-4 w-44')}{bar('h-7 w-24')}{bar('h-5 w-20')}{bar('h-3 w-52')}{bar('h-3 w-64')}</div>
 }
 
 function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNumberName; n: ResultNumber } & Omit<ResultCardsProps, 'numbers' | 'shown'>) {
@@ -63,7 +64,7 @@ function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNu
   return (
     <section
       aria-labelledby={`result-${name}`}
-      className={`${CARD} ${isFailed ? '' : 'hover:border-foreground/25 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-accent'}`}
+      className={`${CARD} ${isFailed ? '' : 'hover:border-foreground/25 has-[:is(a,button):focus-visible]:ring-2 has-[:is(a,button):focus-visible]:ring-accent'}`}
       data-result={name}
       data-result-state={n.state}
     >

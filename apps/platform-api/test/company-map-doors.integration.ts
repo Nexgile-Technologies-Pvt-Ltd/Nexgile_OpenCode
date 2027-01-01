@@ -72,8 +72,10 @@ async function asked(id: string, route: AnyRouteDef, who: Caller) {
   const not = await send(nothing.of(good.path), good.body && JSON.parse(nothing.of(JSON.stringify(good.body))))
   const there = await send(good.path, good.body)
   const said = `${good.path} ${JSON.stringify(good.body ?? '')}`
+  // they are in this organisation and know it: `companyMap.places` names it
+  const own = [ctx.orgA.id, ctx.orgA.slug]
   if (process.env.SHOW_DOORS) console.info(id, there.status, there.text.slice(0, 200))
-  return { status: there.status, text: there.text, isTheSame: there.status === not.status && there.tells === nothing.back(not.tells), told: ids.filter((one) => there.text.includes(one) && !said.includes(one)) }
+  return { status: there.status, text: there.text, isTheSame: there.status === not.status && there.tells === nothing.back(not.tells), told: ids.filter((one) => there.text.includes(one) && !said.includes(one) && !own.includes(one)) }
 }
 
 describe('somebody who may write and approve, and not ask the source', () => {
@@ -110,7 +112,7 @@ describe('a token', () => {
     const bearer = await token('all but one', 'personal', API_TOKEN_SCOPE_NAMES.filter((scope) => !route.scopes!.includes(scope)))
     const { method, path, body } = requestFor(route, { params: { orgId: ctx.orgA.id } })
     const answer = await app.call(null, method, path, body, { authorization: `Bearer ${bearer}` })
-    expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([403, 'forbidden', { requiredScopes: route.scopes }])
+    expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([403, 'forbidden', { requiredScopes: route.scopes!.filter((scope) => (API_TOKEN_SCOPE_NAMES as readonly string[]).includes(scope)) }])
   })
 
   test.each(closed)('%s is for a person who is signed in', async (_id, route) => {

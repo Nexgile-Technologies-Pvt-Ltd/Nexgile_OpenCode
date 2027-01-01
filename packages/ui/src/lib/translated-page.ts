@@ -10,12 +10,16 @@
  * first `<font>` there, nothing of the browser is changed.
  *
  * The editors of documents and code ask translators to leave them alone (`translate="no"`), so nobody's text is changed.
- * Code that the page only shows (`CODE`) gets that attribute here, when it is drawn: a command, a path or a line of a
- * program in other words is wrong, and somebody copies it.
+ * What the page only shows and nobody may say in other words (`AS_WRITTEN`) gets that attribute here, when it is drawn: a
+ * command, a path, a key, the name of a field, and the name that somebody has to type before something is deleted.
+ * Somebody copies or types it, and in other words it is wrong.
  */
 
-/** Code. A `<pre>` with somebody's words is none: it has the direction of those words (`dir="auto"`) or no look of code. */
-const CODE = ':is(code, pre[dir="ltr"], [dir="ltr"] > pre, pre.font-mono:not([dir="auto"])):not([translate])'
+/**
+ * Code, and everything in letters of one width, which is how the pages show such names. What has the direction of its words
+ * (`dir="auto"`), or a `<pre>` without the look of code, is a text that somebody wrote: that is translated.
+ */
+const AS_WRITTEN = ':is(code, pre[dir="ltr"], [dir="ltr"] > pre, .font-mono:not([dir="auto"])):not([translate])'
 
 export function installTranslatedPage(doc: Document = document): () => void {
   const view = doc.defaultView
@@ -59,13 +63,16 @@ export function installTranslatedPage(doc: Document = document): () => void {
     }
   }
 
+  const keep = (root: Element): void => {
+    if (root.matches(AS_WRITTEN)) return root.setAttribute('translate', 'no')
+    for (const one of root.querySelectorAll(AS_WRITTEN)) one.setAttribute('translate', 'no')
+  }
+
   const page = new MutationObserver((records) => {
     for (const { target, addedNodes, removedNodes, previousSibling, nextSibling } of records) {
       if ((target as Element).closest?.('[translate="no"]')) continue
       for (const node of addedNodes) {
-        if (node.nodeType !== prototype.ELEMENT_NODE) continue
-        if ((node as Element).matches(CODE)) (node as Element).setAttribute('translate', 'no')
-        else for (const code of (node as Element).querySelectorAll(CODE)) code.setAttribute('translate', 'no')
+        if (node.nodeType === prototype.ELEMENT_NODE) keep(node as Element)
       }
       for (const text of removedNodes) {
         if (text.nodeType !== prototype.TEXT_NODE || text.parentNode) continue
@@ -78,6 +85,8 @@ export function installTranslatedPage(doc: Document = document): () => void {
     }
   })
   page.observe(doc.body, { childList: true, subtree: true })
+  // the page may have been drawn before this came
+  keep(doc.body)
 
   return () => {
     page.disconnect()

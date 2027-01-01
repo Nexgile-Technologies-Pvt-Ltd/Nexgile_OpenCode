@@ -201,6 +201,32 @@ describe('who may', () => {
   })
 })
 
+describe('a token that was revoked, since somebody else may have it', () => {
+  const revoke = (token: Token) => T.w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${token.id}`
+
+  test('a thread that it asked for and that has not begun never begins; one that works goes on', async () => {
+    const token = await T.token('personal', T.P.ravi)
+    const works = await working(token)
+    const { id } = await start(token)
+    await revoke(token)
+    await T.jobs(WORK_JOB, id)
+    expect(T.at.has(id)).toBe(false)
+    expect(await T.get('threads.read', ravi, { threadId: id })).toMatchObject({ state: 'stopped', error: { code: 'access_lost', message: 'The API token that asked for it was revoked before it began.' } })
+    await T.say(works.id, T.report('finished', 'Done.'))
+    expect((await T.get('threads.read', ravi, { threadId: works.id })).state).toBe('finished')
+  })
+
+  test('a message of it that has not arrived is refused, and the next one is given; one that only ended is no reason', async () => {
+    const [stolen, ended] = [await T.token('personal', T.P.ravi), await T.token('personal', T.P.ravi)]
+    const thread = await working(ravi)
+    for (const [who, text] of [[stolen, 'From somebody else.'], [ended, 'From a script.'], [ravi, 'From Ravi.']] as const) await T.get('threads.send', who, { threadId: thread.id, body: { text } })
+    await revoke(stolen)
+    await T.w.t.admin`update api_tokens set expires_at = now() - interval '1 minute', created_at = now() - interval '1 day' where id = ${ended.id}`
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told.slice(1)).toEqual(['From a script.', 'From Ravi.'])
+  })
+})
+
 describe('a token of the organisation', () => {
   test('does nothing until an administrator named workspaces; then only there, for that administrator, and the thread says so', async () => {
     const ci = await T.token('service', T.P.owner, undefined, { name: 'ci' })

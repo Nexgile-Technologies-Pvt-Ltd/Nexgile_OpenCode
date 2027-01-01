@@ -36,7 +36,7 @@ export function Shell({ title, acts, running, isOpen, place }: ShellProps) {
     <div
       ref={box} role="region" aria-label={t('workbenches.terminal', { step: t('runs.quoted', { text: visible(title) }) })} tabIndex={0} data-shell
       onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (isAtEnd.current = scrollHeight - scrollTop - clientHeight < 24)}
-      className="max-h-112 min-h-40 overflow-y-auto rounded-lg bg-[#14191b] px-4 py-3 font-mono text-mono-ui leading-relaxed text-[#e6eceb] [font-variant-ligatures:none] print:max-h-none"
+      className="max-h-112 min-h-40 overflow-y-auto rounded-lg bg-[#14191b] px-4 py-3 font-mono text-mono-ui leading-relaxed text-[#e6eceb] [font-variant-ligatures:none] print:max-h-none print:border print:text-foreground print:**:text-foreground"
     >
       {shown.length === 0 && running.length === 0 ? <p className={DIM}>{t('workbenches.terminal.empty')}</p> : (
         <ol className="space-y-1">

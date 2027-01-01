@@ -78,7 +78,7 @@ test('somebody without any role finds what is kept about them, corrects one entr
   const text = page.waitForEvent('download')
   await page.getByRole('link', { name: 'To read (Markdown)' }).click()
   const markdown = await readFile(await (await text).path(), 'utf8')
-  expect([(await text).suggestedFilename(), markdown.includes('Any room will do.'), markdown.includes('wheelchair')]).toEqual(['memory-about-me.md', true, false])
+  expect([(await text).suggestedFilename(), markdown.includes('Any room will do.'), markdown.includes('wheelchair')]).toEqual(['memory-about-me-annals.md', true, false])
   if (!(await page.getByRole('link', { name: 'For another program (JSON)' }).isVisible())) await page.getByText('Save as a file').click()
   const json = page.waitForEvent('download')
   await page.getByRole('link', { name: 'For another program (JSON)' }).click()

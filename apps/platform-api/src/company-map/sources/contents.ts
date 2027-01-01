@@ -54,16 +54,17 @@ export const ofRuntime = (row: ToldTable): SourceTable => ({ ...row, columns: ro
 const without = (table: SourceTable, isSeen: (name: TableName) => boolean): SourceTable => ({ ...table, references: table.references && table.references.filter(({ to }) => isSeen(to)) })
 
 /** All tables of a source, or those of these names. Null: no such source for this person. An empty list with `readAt` null: nobody has read it yet. */
-export async function tablesOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, names: readonly TableName[] | null = null): Promise<{ readAt: Date | null; way: SourceWay | null; tables: SourceTable[] } | null> {
+export async function tablesOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, names: readonly TableName[] | null = null): Promise<{ readAt: Date | null; way: SourceWay | null; system: string; tables: SourceTable[] } | null> {
   const found = await waysTo(env, tx, key, asker)
   if (!found) return null
   const way = readingWay(found.ways, asker)
-  if (!way) return { readAt: null, way: null, tables: [] }
-  if (way.kind === 'runtime') return { readAt: way.readAt, way, tables: (await toldTables(tx, way, names)).map(ofRuntime) }
+  const { system } = found.source
+  if (!way) return { readAt: null, way: null, system, tables: [] }
+  if (way.kind === 'runtime') return { readAt: way.readAt, way, system, tables: (await toldTables(tx, way, names)).map(ofRuntime) }
   const all = (await allTables(tx, way.connectionId!)).filter(({ state }) => asker.manages || isAskedState(state))
   const seen = new Set(all.map(tableKey))
   const wanted = names && new Set(names.map(tableKey))
-  return { readAt: way.readAt, way, tables: all.filter((row) => wanted?.has(tableKey(row)) ?? true).map((row) => without(ofCowork(row, asker), (to) => asker.manages || seen.has(tableKey(to)))) }
+  return { readAt: way.readAt, way, system, tables: all.filter((row) => wanted?.has(tableKey(row)) ?? true).map((row) => without(ofCowork(row, asker), (to) => asker.manages || seen.has(tableKey(to)))) }
 }
 
 export async function tableOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, name: TableName): Promise<SourceTable | null> {

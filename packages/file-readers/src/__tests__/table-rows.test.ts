@@ -23,6 +23,10 @@ describe('a cell', () => {
     expect(one(formatted(1234.5, 0), { formats: ['#,##0'] })).toEqual({ kind: 'number', shown: '1,235', exact: '1234.5' })
     // 15 digits, as Excel has them: no trace of how a computer keeps 0.3
     expect(one(0.1 + 0.2)).toEqual({ kind: 'number', shown: '0.3', exact: '0.3' })
+    // other spreadsheets keep a 16th digit of a whole number: that of a card loses nothing. Of more digits nobody has the last ones
+    expect(one(4012345678901234)).toEqual({ kind: 'number', shown: '4012345678901234', exact: '4012345678901234' })
+    expect(one(formatted(-4012345678901234, 0), { formats: ['0.00'] })).toEqual({ kind: 'number', shown: '-4012345678901234.00', exact: '-4012345678901234' })
+    expect(one(40123456789012345)).toMatchObject({ exact: '40123456789012300' })
     expect(one(-1.5e-7)).toEqual({ kind: 'number', shown: '-0.00000015', exact: '-0.00000015' })
     // hidden by its format, and there all the same
     expect(one(formatted(12, 0), { formats: [';;;'] })).toEqual({ kind: 'number', shown: '12', exact: '12' })
@@ -103,6 +107,14 @@ describe('a table that is written as text', () => {
   test('empty cells at the end do not count, and one column needs no sign', () => {
     expect(csv('part,price,,\nP-10,5,,\nP-20,,,\n')).toEqual([[1, 2, '0:part', '1:price'], [2, 2, '0:P-10', '1:5'], [3, 1, '0:P-20']])
     expect(csv('part\nP-10\n"P ""20"""\n')).toEqual([[1, 1, '0:part'], [2, 1, '0:P-10'], [3, 1, '0:P "20"']])
+  })
+  test('a sign before a cell that a spreadsheet would change is no part of it, and every other one is', () => {
+    const back = (cells: string[]) => csv(`a;b\n${cells.map((cell) => `"${cell}";x`).join('\n')}`).slice(1).map((row) => String(row[2]).slice(2))
+    for (const text of ['+49 30 1234', '- by hand', '-12.50', '=SUM(A1:A9)', "=IF(A1='x',1,2)", '@home', ' +1', '＝1', '004711', '12345678901234567', '3-4', '1/2', '5.10', '10:30', '50 %', '€ 12', '(5)', '2E7', 'MAR-1', '\tx']) expect(back([`'${text}`])).toEqual([text])
+    const own = ["'t Hof", "'s-Hertogenbosch", "'90s", "'-5 °C' is cold", "'=' means equal", "'12' and more", "'Mac 12", "''=1", '+49 30', "-10 o'clock", 'x', "it's"]
+    expect(back(own)).toEqual(own)
+    // also in the head of the table, where somebody called a column so
+    expect(csv("\"'-1 day\";b\nx;y")[0]).toEqual([1, 2, '0:-1 day', '1:b'])
   })
   test('of an old program is read in its own characters, and bytes that are no text are an error', () => {
     expect(csv(new Uint8Array([...'Stra'].map((c) => c.charCodeAt(0)).concat(0xdf, 0x65, 0x3b, 0x4f, 0x72, 0x74, 0x0a, 0x4d, 0xfc, 0x68, 0x6c, 0x65, 0x3b, 0x42)))).toEqual([[1, 2, '0:Straße', '1:Ort'], [2, 2, '0:Mühle', '1:B']])

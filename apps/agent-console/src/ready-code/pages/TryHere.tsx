@@ -84,7 +84,7 @@ export function TryHere({ area, me, facts, found, wish, own }: ReadyProps & { wi
         <span className="min-w-0 text-label text-secondary wrap-anywhere">{t('readyCode.try.as', { name: visible(me.name) })} {t(isAgent ? 'readyCode.try.real.agent' : 'readyCode.try.real.workflow')}</span>
       </div>
       {went?.request && (
-        <section aria-labelledby={id} className="space-y-2">
+        <section aria-labelledby={id} data-press-result="" className="space-y-2">
           <h2 id={id} className="sr-only">{t('readyCode.try.what')}</h2>
           <details>
             <summary className="min-h-6 cursor-pointer text-label underline underline-offset-2 pointer-coarse:min-h-11">{t('readyCode.try.request')}</summary>

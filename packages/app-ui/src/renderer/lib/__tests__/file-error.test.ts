@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { fileErrorText, isConnectionLoss, isNeverSent, wordConnectionLoss } from '../file-error'
+import { fileErrorText, isConnectionLoss, isNeverSent, wordConnectionLoss, wordFullDisk } from '../file-error'
 
 setupI18n()
 const say = (message: string) => fileErrorText(i18n.t, new Error(message), '/data/workspace/magma/a.proto')
@@ -42,6 +42,13 @@ describe('fileErrorText: why a file could not be read or written, for people (#1
     expect(say("Error invoking remote method 'file:read': Error: ENOENT: no such file or directory, open 'x'")).toStartWith('There is no file at')
     expect(say("EACCES: permission denied, open 'x'")).toBe("The app isn't allowed to read or change /data/workspace/magma/a.proto.")
     expect(say('ENOSPC: no space left on device, write')).toBe('The disk is full.')
+  })
+
+  test('a disk without room gets the words of the place, not a folder that nobody knows', () => {
+    const said = (message: string) => { const error = new Error(message); wordFullDisk(error, 'This cloud workspace is out of disk space.'); return error.message }
+    expect(said("ENOSPC: no space left on device, mkdir '/data/config/workspaces/cloud/made'")).toBe('This cloud workspace is out of disk space.')
+    expect(said('EDQUOT: disk quota exceeded, write')).toBe('This cloud workspace is out of disk space.')
+    expect(said('The file says "no space left on device"')).toBe('The file says "no space left on device"')
   })
 
   test('anything else stays as it came', () => {

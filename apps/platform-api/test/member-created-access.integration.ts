@@ -1,12 +1,12 @@
 /**
  * LST-5 (#2419): the leftovers a member created that outlive their membership — task-start addresses, open
- * invitations and feedback-alarm addresses — surfaced so an admin can withdraw them by hand at removal time, with an
+ * invitations, feedback-alarm addresses and handed-over steps of the setup — surfaced so an admin can withdraw them by hand at removal time, with an
  * audit row and never the address itself. Admin-only (the removal permission), org-scoped, and scoped to the one
  * member. Run by `bun run test:platform member-created-access`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from './helpers/two-orgs.ts'
+import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
 beforeAll(async () => {
@@ -56,6 +56,17 @@ async function anAlarm(orgId: string, madeBy: string): Promise<{ projectId: stri
     insert into feedback_alarm_addresses (org_id, project_id, secret_hash, ends, made_by, made_at, enabled)
     values (${orgId}, ${projectId}, ${hex64()}, 'cd34', ${madeBy}, now(), true)`
   return { projectId, projectName }
+}
+
+/** A step of the setup that the given member handed to somebody; `daysLeft` below 0: its days are over. */
+async function aHandover(orgId: string, handedBy: string, step = 'git', daysLeft = 7): Promise<{ id: string; email: string }> {
+  const id = Bun.randomUUIDv7()
+  const email = `handed-${++n}@outside.test`
+  const ends = new Date(Date.now() + daysLeft * 86_400_000)
+  await w.t.admin`
+    insert into setup_handovers (id, org_id, step, email, token_hash, handed_by, created_at, expires_at)
+    values (${id}, ${orgId}, ${step}, ${email}, ${Buffer.from(hex64(), 'hex')}, ${handedBy}, ${new Date(ends.getTime() - 7 * 86_400_000)}, ${ends})`
+  return { id, email }
 }
 
 async function auditCount(orgId: string, targetId: string): Promise<{ n: number; kinds: string[] }> {
@@ -128,12 +139,37 @@ describe('a removed member’s leftovers (LST-5 #2419)', () => {
     expect((await w.t.admin<{ n: number }[]>`select count(*)::int as n from cowork_task_starts where org_id = ${ctx.orgA.id} and task_id = ${otherTs.taskId}`)[0].n).toBe(1)
   })
 
+  test('a step of the setup that they handed to somebody is among them, as long as it is open; withdrawn, what it opened stops at once', async () => {
+    const ctx = await twoOrgs(w, 'lst5-handed')
+    const { owner, admin } = ctx.members.A
+    const base = `/api/v1/orgs/${ctx.orgA.id}/members/${admin.userId}/created-access`
+    const outsider = await w.signIn(uniqueEmail('handed', 'outside.test'))
+    const open = await aHandover(ctx.orgA.id, admin.userId)
+    await aHandover(ctx.orgA.id, admin.userId, 'limits', -1)
+    const ownersOwn = await aHandover(ctx.orgA.id, owner.userId, 'limits')
+    await w.t.admin`update setup_handovers set accepted_by = ${outsider.userId}, accepted_at = now() where id = ${open.id}`
+    const works = () => w.call(outsider, 'GET', `/api/v1/orgs/${ctx.orgA.id}/git/installations`).then((r) => r.status)
+    expect(await works()).toBe(200)
+    // the person who handed it over goes; the step stays with the other one
+    expect((await w.call(owner, 'DELETE', `/api/v1/orgs/${ctx.orgA.id}/members/${admin.userId}`)).status).toBe(204)
+    expect(await works()).toBe(200)
+    const left = await w.call(owner, 'GET', base)
+    expect(left.body.handovers).toEqual([expect.objectContaining({ id: open.id, email: open.email, step: 'git' })])
+
+    expect((await w.call(owner, 'POST', `${base}/withdraw`, { kind: 'handover', handoverId: ownersOwn.id })).status).toBe(404)
+    const gone = await w.call(owner, 'POST', `${base}/withdraw`, { kind: 'handover', handoverId: open.id })
+    expect(gone).toMatchObject({ status: 200, body: { handovers: [] } })
+    expect(await works()).toBe(404)
+    expect(await auditCount(ctx.orgA.id, admin.userId)).toEqual({ n: 1, kinds: ['handover'] })
+    expect((await w.call(owner, 'GET', base)).status).toBe(404)
+  })
+
   test('somebody who has gone is there as long as something of theirs is; an id of another organisation, or one that nobody has, is not there', async () => {
     const ctx = await twoOrgs(w, 'lst5-gone')
     const { owner, editor } = ctx.members.A
     const read = (userId: string, orgId = ctx.orgA.id, by = owner) => w.call(by, 'GET', `/api/v1/orgs/${orgId}/members/${userId}/created-access`)
     // a member who has made nothing
-    expect(await read(editor.userId)).toMatchObject({ status: 200, body: { taskStarts: [], invitations: [], alarms: [] } })
+    expect(await read(editor.userId)).toMatchObject({ status: 200, body: { taskStarts: [], invitations: [], alarms: [], handovers: [] } })
     // members of the other organisation, also when they have made something there, and an id that nobody has
     await anInvitation(ctx.orgA.id, editor.userId)
     const strangers = [await read(editor.userId, ctx.orgB.id, ctx.members.B.owner), await read(ctx.members.B.editor.userId), await read(Bun.randomUUIDv7())]
@@ -143,7 +179,7 @@ describe('a removed member’s leftovers (LST-5 #2419)', () => {
     const left = await read(editor.userId)
     expect(left.body.invitations).toHaveLength(1)
     const last = await w.call(owner, 'POST', `/api/v1/orgs/${ctx.orgA.id}/members/${editor.userId}/created-access/withdraw`, { kind: 'invitation', invitationId: left.body.invitations[0].id })
-    expect(last).toMatchObject({ status: 200, body: { taskStarts: [], invitations: [], alarms: [] } })
+    expect(last).toMatchObject({ status: 200, body: { taskStarts: [], invitations: [], alarms: [], handovers: [] } })
     expect((await read(editor.userId)).status).toBe(404)
   })
 

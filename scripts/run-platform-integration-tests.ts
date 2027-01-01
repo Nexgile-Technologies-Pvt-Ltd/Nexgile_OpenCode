@@ -36,9 +36,10 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
 import { databasePassword } from '../packages/db/src/url.ts'
+import { evenPart, readPart } from './ci/even-parts.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/company-map', 'scripts/deploy'] // gitleaks:allow: names of folders; the generic rule takes what follows "api" for a key
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/company-map', 'infra/load/cowork', 'infra/load/specs', 'scripts/company-map', 'scripts/deploy'] // gitleaks:allow: names of folders; the generic rule takes what follows "api" for a key
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -86,6 +87,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/schedules-killed.integration.ts': 371,
   'apps/agent-runtime/src/__tests__/salesforce-killed.integration.ts': 311,
   'infra/load/cowork/walk.integration.ts': 300,
+  'infra/load/company-map/walk.integration.ts': 295,
   'apps/platform-api/test/area-routes.integration.ts': 298,
   'apps/agent-runtime/src/__tests__/studio-improving-killed.integration.ts': 296,
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,
@@ -191,16 +193,9 @@ export const OTHER_FILE = 25
  */
 export function shardOf(files: string[], shard: string | undefined): string[] {
   if (shard === undefined) return files
-  const [, i, n] = /^(\d+)\/(\d+)$/.exec(shard)?.map(Number) ?? []
-  if (!i || !n || i > n) throw new Error(`--shard is <i>/<n>, from 1/n to n/n; got ${JSON.stringify(shard)}`)
-  const seconds = (file: string) => LONG_FILES[file] ?? OTHER_FILE
-  const shards = Array.from({ length: n }, () => ({ files: new Set<string>(), seconds: 0 }))
-  for (const file of [...files].sort((a, b) => seconds(b) - seconds(a))) {
-    const least = shards.reduce((a, b) => (b.seconds < a.seconds ? b : a))
-    least.files.add(file)
-    least.seconds += seconds(file)
-  }
-  return files.filter((file) => shards[i - 1]!.files.has(file))
+  const part = readPart(shard)
+  if (!part) throw new Error(`--shard is <i>/<n>, from 1/n to n/n; got ${JSON.stringify(shard)}`)
+  return evenPart(files, part, (file) => LONG_FILES[file] ?? OTHER_FILE)
 }
 
 /** How many files run at a time: `--jobs=<n>`, else one. */
@@ -305,11 +300,14 @@ interface FileResult {
   ms: number
 }
 
+/** So many tests of a file go beside each other, where it says so (`test.concurrent`), and not Bun's twenty: each may have a whole program with eight connections, and a server of PostgreSQL gives 97. */
+const MOST_BESIDE = 10
+
 /**
  * How one file is run. A test or a hook without a time of its own may take half a minute and not Bun's five seconds: the first file after a new
  * migration makes the database that the others copy, and that alone takes longer than five seconds on a busy machine.
  */
-export const testCommand = (file: string): string[] => [process.execPath, 'test', '--timeout', '30000', `./${file}`]
+export const testCommand = (file: string): string[] => [process.execPath, 'test', '--timeout', '30000', '--max-concurrency', String(MOST_BESIDE), `./${file}`]
 
 /** Runs one file. Its output goes to this process's as it comes, or with `whole` in one piece once the file is done. */
 async function runFile(file: string, sink: string[], env: Record<string, string | undefined>, whole = false): Promise<FileResult> {

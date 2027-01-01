@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check, Minus } from 'lucide-react'
 import type { Finding } from '@nexgile/agent-spec/check'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { BEGINNINGS, type BeginningId } from '@nexgile/agent-spec/judges'
 import { SCRIPT_LANGUAGES, type JudgeValue, type ScriptLanguage } from '@nexgile/agent-spec/schema'
@@ -29,10 +30,11 @@ import { SUMMARY } from '../layout'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { useIsApart } from '../units/Belongs'
-import { isGroup, keepUnsent, unsentOf } from '../unsent'
+import { isGroup, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { problemsOf, realWorkOf, type Draft } from './fields'
 import { IntoLibrary } from './IntoLibrary'
 import { JudgeForm } from './JudgeForm'
+import { isJudgeDraft } from './kept-draft'
 import { BADGE, Card, Chips, FIELD, Refused, Segments } from './parts'
 import {
   aboutAgent, begin, BEGINNING_WORDS, beginningOf, filesWith, inLanguage, isProgram, isSameProgram, judgePath, newName, programIn, scriptPath, textNow, whole, withText, withValue, type CodeDraft, type Program,
@@ -75,8 +77,7 @@ interface Kept {
 }
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === 'string'
 const isKept = (kept: unknown): kept is Kept =>
-  isGroup(kept) && isGroup(kept.program) && isGroup(kept.was) && isTextOrNull(kept.was.judge) && isTextOrNull(kept.was.code) && isGroup(kept.program.texts) && isGroup(kept.program.draft)
-  && isGroup(kept.program.draft.code) && typeof (kept.program.draft as { title?: unknown }).title === 'string'
+  isGroup(kept) && isGroup(kept.program) && isGroup(kept.was) && isTextOrNull(kept.was.judge) && isTextOrNull(kept.was.code) && isTyped(kept.program.texts) && isJudgeDraft(kept.program.draft) && isProgram(kept.program.draft)
 export const placeOfProgram = (projectId: string, name: string | null): string => `judge.program.${projectId}.${name ?? 'new'}`
 export const hasUnsavedProgram = (projectId: string, name: string): boolean => unsentOf(placeOfProgram(projectId, name), isKept) !== null
 
@@ -180,7 +181,7 @@ export function ProgramPage(props: ProgramPageProps) {
     const { changed, deleted } = filesWith(files, to, one, isNew && isWanted ? true : undefined)
     void run('save', async () => {
       if (changed.length > 0 || deleted.length > 0) {
-        const body = { base: version, message: t(isNew ? 'studio.judges.program.message.new' : 'studio.judges.program.message.changed', { title }).slice(0, STUDIO_PROJECT_LIMITS.message), files: changed, deleted }
+        const body = { base: version, message: startOf(t(isNew ? 'studio.judges.program.message.new' : 'studio.judges.program.message.changed', { title }), STUDIO_PROJECT_LIMITS.message), files: changed, deleted }
         try {
           await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
         } catch (caught) {

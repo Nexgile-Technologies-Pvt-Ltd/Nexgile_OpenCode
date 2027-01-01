@@ -1,6 +1,7 @@
 /** People talk with the agents of an area in their chat program (CHN-1): the desk that takes what comes in and gives the answers, and the part that keeps it at work. docs/agents/channels.md is the page. */
 import { type Asks, ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks, type WaitsForPerson } from '@nexgile/agent-runtime/channels'
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
+import { eachOf } from '@nexgile/agent-runtime/clock'
 import type { BotOfChannel } from '@nexgile/agent-runtime/connectors'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
@@ -16,7 +17,7 @@ import { hasFeature } from './features.ts'
 import { type AnswersThere, asksThere, NOTHING_THERE } from './inbox/cards/settings.ts'
 import type { Log } from './log.ts'
 import { AfterParts } from './new-parts/where-on.ts'
-import type { Part } from './parts.ts'
+import { AREAS_AT_ONCE, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 export interface ChannelsBase {
@@ -192,8 +193,8 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
     part: {
       name: 'channels',
       start: async () => {
-        for (const { id } of settings.areas) await store.inArea(id, (tx) => setChannels(tx, toKeep(id), clock.now()), 'channels.set')
-        for (const { id } of settings.areas) await setAsking(id)
+        await eachOf(settings.areas, AREAS_AT_ONCE, ({ id }) => store.inArea(id, (tx) => setChannels(tx, toKeep(id), clock.now()), 'channels.set'))
+        await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id }) => void (await setAsking(id)))
         isStarted = true
         begin()
       },

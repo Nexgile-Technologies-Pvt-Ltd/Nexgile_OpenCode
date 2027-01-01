@@ -5,9 +5,10 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
-import { Suspense, useCallback, useEffect, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import { FeatureDisabledPage } from '../shell/FlagGate'
@@ -121,8 +122,13 @@ function WithGap({ group, loading: words, children }: { group: StudioGapsGroup; 
   return state === 'wait' ? loading : <Suspense fallback={loading}>{children}</Suspense>
 }
 
-/** Projects that go from one organisation to others (LIB-4) have a switch of their own: `studio.given_projects`. */
+/** Projects that go from one organisation to others (LIB-4) come from the library (`studio.gaps.lib`), and have a switch of their own beside it: `studio.given_projects`. */
 function WithGiven({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  return <WithGap group="lib" loading={t('studio.store.loadingOne')}><WithOthers>{children}</WithOthers></WithGap>
+}
+
+function WithOthers({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const state = useFlagOffByDefault('studio.given_projects', useCurrentOrg().orgId)
   if (state === 'off') return <FeatureDisabledPage flag="studio.given_projects" />
@@ -243,10 +249,12 @@ export function StudioArea({ params }: ShellPageProps) {
   const route = matchStudioRoute(params['*'] ?? '')
   useKeptPlaces()
   useEffect(watchForms, [])
+  const area = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => fillsFromAbove(area.current!), [])
   const hasTours = useGap('lib', useCurrentOrg().orgId)
   return (
     // A project fills the window, and what is in it scrolls by itself
-    <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="">
+    <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="" ref={area}>
       <ScrollDialogBodyContext.Provider value={true}>
         <StudioPage route={route} />
       </ScrollDialogBodyContext.Provider>

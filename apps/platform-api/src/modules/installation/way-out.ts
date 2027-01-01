@@ -3,19 +3,7 @@
  * files follow HTTPS_PROXY and NO_PROXY. A WebSocket takes a proxy only by name, and the SDK of AWS opens its connections past both, so each of them asks here.
  */
 import { FetchHttpHandler } from '@smithy/fetch-http-handler'
-
-type Env = Record<string, string | undefined>
-
-const said = (name: string, env: Env): string => (env[name] ?? env[name.toLowerCase()] ?? '').trim()
-
-/** NO_PROXY as `fetch` reads it: names with everything below them, `*`, and an address as it stands. */
-function isDirect({ hostname, port }: URL, list: string): boolean {
-  return list.split(',').map((one) => one.trim().toLowerCase()).filter(Boolean).some((one) => {
-    if (one === '*') return true
-    const [, name = '', at] = /^\*?\.?(.*?)(?::(\d+))?$/.exec(one) ?? []
-    return (at === undefined || at === (port || '443')) && (hostname === name || hostname.endsWith(`.${name}`))
-  })
-}
+import { type Env, isDirect, said } from './held-back.ts'
 
 /** What `new WebSocket` takes beside the address. An address without TLS is one of our own programs. */
 export function throughProxy(address: string | URL, env: Env = process.env): { proxy?: string } {

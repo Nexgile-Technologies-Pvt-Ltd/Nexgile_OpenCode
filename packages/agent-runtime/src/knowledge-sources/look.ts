@@ -2,6 +2,7 @@
  * What one page of a website says (KNW-3): its text as the website gives it, or as a browser shows it after its scripts have run. A reading and the button
  * "Try it with one page" both go through here, so whoever tries a page sees what the reading would take. Nothing is saved here.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { HowRead } from '../store/index.ts'
 import { hasRoute, LONGEST_ADDRESS, withoutRoute } from './addresses.ts'
 import { leftOut, type Opened } from './in-browser.ts'
@@ -59,7 +60,7 @@ export async function lookAtPage({ reader, settings: { read: way, waitsFor, leav
   const led = (seen: ReadPage | null, written: string): LookedAt | null => {
     const to = addresses.asWritten(written)
     if (to?.href === address) return null
-    return to && addresses.hosts.has(to.host) ? ended(seen, { kind: 'moved', to: to.href }) : no(seen, 'broken', 'other_site', 200, to?.href ?? written.slice(0, LONGEST_ADDRESS))
+    return to && addresses.hosts.has(to.host) ? ended(seen, { kind: 'moved', to: to.href }) : no(seen, 'broken', 'other_site', 200, to?.href ?? startOf(written, LONGEST_ADDRESS))
   }
   if (!plain) return no(null, 'other', 'unreadable')
   if (plain.goesTo !== null && addresses.asWritten(plain.goesTo)) {

@@ -5,7 +5,7 @@
  */
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { gitEnv } from './repos.ts'
+import { gitEnv, movedBy } from './repos.ts'
 
 /** `/<owner>/<repo>.git/<rest>` (also under the `/git/` alias): the repository and the CGI path. */
 export function parseGitPath(pathname: string): { fullName: string; pathInfo: string; push: boolean } | null {
@@ -35,6 +35,7 @@ export async function gitHttpBackend(req: Request, opts: { gitRoot: string; path
     REMOTE_USER: opts.remoteUser,
     REMOTE_ADDR: '127.0.0.1',
     SERVER_PROTOCOL: 'HTTP/1.1',
+    ...movedBy(opts.remoteUser),
     ...(req.headers.get('git-protocol') ? { GIT_PROTOCOL: req.headers.get('git-protocol')! } : {}),
     ...(opts.protectedBranches?.length
       ? { FAKE_GITHUB_PROTECTED: opts.protectedBranches.join('\n'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: join(import.meta.dir, 'hooks') }

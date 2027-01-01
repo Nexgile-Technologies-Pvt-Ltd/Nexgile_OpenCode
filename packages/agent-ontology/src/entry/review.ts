@@ -4,7 +4,7 @@
  * What can do harm comes first: actions, rules and numbers about money, and who sees which data. Then what a machine guessed, then links, and names last. Within the same
  * risk, what a model wrote comes before what a key of the database proves.
  */
-import type { AnyKind, EntryKind } from '../kinds.ts'
+import type { EntryKind } from '../kinds.ts'
 import type { EntryContent, MapEntry } from './entry.ts'
 import { RISKS, type Risk } from './open.ts'
 
@@ -27,7 +27,7 @@ export function hasMoney(value: unknown): boolean {
 
 const withoutSource = ({ source: _source, ...content }: EntryContent): unknown => content
 
-type Reviewed = Pick<MapEntry, 'content' | 'open' | 'ofMoney'> & { kind: AnyKind }
+type Reviewed = Pick<MapEntry, 'content' | 'open' | 'ofMoney'> & { kind: EntryKind }
 
 /** The reason why this entry has to be decided alone, or null. */
 export function aloneBecause({ kind, content, open, ofMoney }: Reviewed): Alone | null {
@@ -57,7 +57,7 @@ export function riskOf(entry: Reviewed): Risk {
 
 const KINDS: readonly EntryKind[] = ['action', 'rule', 'number', 'example', 'link', 'read', 'object']
 /** A kind that comes where another one does. With a place of its own, every entry after it would change its place, and the places are kept in a database. */
-const LIKE: Partial<Record<AnyKind, EntryKind>> = { variant: 'rule', thing: 'number', word: 'object', match: 'number' }
+const LIKE: Partial<Record<EntryKind, EntryKind>> = { variant: 'rule', thing: 'number', word: 'object', match: 'number' }
 /** From the way that proves the least to the one that proves the most. Nothing: a person wrote it. */
 const METHODS = ['model', 'match', 'description', 'person', undefined, 'key']
 

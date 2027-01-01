@@ -13,11 +13,12 @@
  * - **Compared with** a branch: from where the thread's work and that branch last met.
  */
 
-import { existsSync, mkdirSync, lstatSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, lstatSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { realpathSync } from 'node:fs'
+import { realpathSync } from '@nexgile/shared/utils/guarded-fs'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { threadIdKey } from '@nexgile/shared/threads/worktrees'
 import type { ThreadRecord, ThreadTurnStart } from '@nexgile/shared/threads/types'
@@ -65,7 +66,7 @@ function removeEmptyFolders(folder: string, top: string, keep: readonly string[]
 function catFileBatch(dir: string, specs: readonly string[]): Promise<Array<Buffer | null>> {
   if (specs.length === 0) return Promise.resolve([])
   return new Promise((done, fail) => {
-    const child = execFile('git', ['-C', dir, 'cat-file', '--batch'], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, windowsHide: true, timeout: BIG_TIMEOUT_MS }, (error, stdout) => {
+    const child = execFile(programOnPath('git'), ['-C', dir, 'cat-file', '--batch'], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024, windowsHide: true, timeout: BIG_TIMEOUT_MS }, (error, stdout) => {
       if (error) return fail(error)
       const out: Array<Buffer | null> = []
       let at = 0
@@ -409,7 +410,7 @@ export class ThreadReviewGit {
   private async objectSizes(top: string, specs: readonly string[]): Promise<number[]> {
     if (specs.length === 0) return []
     const out = await new Promise<string>((done) => {
-      const child = execFile('git', ['-C', top, 'cat-file', '--batch-check=%(objectsize)'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_e, stdout) => done(String(stdout)))
+      const child = execFile(programOnPath('git'), ['-C', top, 'cat-file', '--batch-check=%(objectsize)'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_e, stdout) => done(String(stdout)))
       child.stdin?.end(specs.map(s => `${s}\n`).join(''))
     })
     return out.split('\n').slice(0, specs.length).map(line => (/^\d+$/.test(line.trim()) ? Number(line.trim()) : Infinity))

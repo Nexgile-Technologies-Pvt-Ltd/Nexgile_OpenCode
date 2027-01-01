@@ -9,10 +9,10 @@
  */
 import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } from '../../expr/index.ts'
 import type { PackageNumber } from '../../schema/numbers.ts'
-import type { BusinessObject, ObjectField, Rates } from '../../schema/objects.ts'
+import type { ObjectField, Rates } from '../../schema/objects.ts'
 import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
 import { checkFormulaTree, checkNumber, type NumberProblem } from '../number.ts'
-import { checkRowsTree, columnOf, currencyOf, fixedIn, isNever, partsOf } from '../rows.ts'
+import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
 
@@ -47,6 +47,8 @@ export interface NumberPart {
   where: Expr | null
   /** By which day a row counts, for "last month" and for a split by months. Null: nobody has said one. */
   day: FieldAt | null
+  /** `90 days`: the time that ends with the day which somebody asks for. Without it, its rows count on the days that are asked for. */
+  looksBack?: string
   /** The other objects that it needs, each with the way that leads there. */
   ways: Map<string, readonly Step[]>
   /** For each call the field that names the currency of its amount, or the currency itself. Null: nothing of it is changed. */
@@ -91,6 +93,22 @@ interface Made { name: string; type: ExprType | null; formula: Expr | null }
 /** Conditions of the numbers around this one, which hold for its rows too. */
 interface Around { text: string; expr: Expr; number: string; over: Over }
 
+/**
+ * Whether somebody without a single row of a table fulfils a condition. "An order that was not cancelled" asks for an order, and so does one that was not sent yet, as people say it. What speaks of the
+ * customer alone does not, unless the day is one of the order, and the key of an order is missing only where there is none.
+ */
+function fitsWithNone(expr: Expr, around: { fields: ReadonlyMap<string, FieldAt>; isFar(object: string): boolean; keyOf(object: string): readonly string[]; hasDay: boolean }, wanted = true): boolean {
+  const far = (name: string | null): FieldAt | undefined => { const at = around.fields.get(name ?? ''); return at && around.isFar(at.object) ? at : undefined }
+  if (expr.kind === 'not') return fitsWithNone(expr.of, around, !wanted)
+  if (expr.kind === 'logic') {
+    const [left, right] = [fitsWithNone(expr.left, around, wanted), fitsWithNone(expr.right, around, wanted)]
+    return (expr.op === 'and') === wanted ? left && right : left || right
+  }
+  const asked = expr.kind === 'call' && expr.name === 'is_missing' ? far(columnOf(expr.args[0])) : undefined
+  if (asked && around.keyOf(asked.object).includes(asked.field)) return wanted
+  return !around.hasDay && !columnsIn(expr).some((name) => far(name) !== undefined)
+}
+
 /** For an object the thing over which a number reaches it. */
 type Over = ReadonlyMap<string, string>
 const overOf = (fields: Iterable<FieldAt>): Map<string, string> => new Map([...fields].flatMap(({ object, over }) => (over === undefined ? [] : [[object, over] as const])))
@@ -132,6 +150,7 @@ class Across {
     if (currency !== null && number.unit !== undefined && number.unit !== currency) this.say(['unit'], 'wrong_currency', `This number comes out in ${currency}, and "unit" says "${number.unit}". Write ${currency}${CURRENCY.test(number.unit) ? `, or name a table of rates that changes into ${number.unit}` : ''}.`)
     if (type !== null && number.known?.from !== undefined && this.parts.every(({ day }) => day === null)) this.say(['day'], 'not_allowed', 'The known answer is about some days, and nobody knows on which day a row counts. Name the field with "day".')
     else if (type !== null && number.known?.from !== undefined) { const why = whyNoDays(this.map, this.parts); if (why !== null) this.say(['known', 'from'], 'not_allowed', `The known answer is about some days. ${why}`) }
+    if (type !== null && number.looks_back !== undefined && !this.parts.some((part) => part.number === id)) this.say(['looks_back'], 'not_allowed', 'It is made of other numbers alone, and each of them looks back as its own file says. Take "looks_back" out here, and write it there.')
     if (type !== null && number.known?.where !== undefined) this.knownRows(number.known.where)
     const isGood = type !== null && !this.problems.some(({ severity }) => severity === 'error')
     this.used.delete(id)
@@ -243,10 +262,12 @@ class Across {
     const added = { fields: {} as Record<string, ObjectField> }
     for (const [name, { object, schema }] of fields) {
       const holder = schema.type === 'string' ? schema.currency_field : undefined
-      const beside = holder === undefined ? undefined : ([...fields.values()].find((one) => one.object === object && one.field === holder)?.written ?? `${inNames(object)}.${holder}`)
+      const at = holder === undefined ? undefined : this.holderOf(object, holder)
+      if (at === null) { this.say(['formula'], 'unknown_field', `The amounts in "${name}" are in the currency that "${holder}" names, and the map has no such field. So nobody can add them up.`); return end() }
+      const beside = at && ([...fields.values()].find((one) => one.object === at.object && one.field === at.field)?.written ?? (holder!.includes('.') ? holder! : `${inNames(object)}.${holder}`))
       const shown = beside === undefined ? schema : ({ ...schema, currency_field: beside } as ObjectField)
       table.fields[name] = shown
-      if (beside !== undefined && !Object.hasOwn(table.fields, beside)) table.fields[beside] = own(this.map.objects, object)!.fields[holder!]!
+      if (at && beside !== undefined && !Object.hasOwn(table.fields, beside)) table.fields[beside] = own(this.map.objects, at.object)!.fields[at.field]!
       const isAmount = schema.type === 'string' && (schema.currency !== undefined || holder !== undefined)
       added.fields[name] = changing && isAmount ? (({ currency_field: _, ...rest }) => ({ ...rest, currency: changing.rates.into }) as ObjectField)(schema as ObjectField & { currency_field?: string }) : shown
     }
@@ -316,14 +337,20 @@ class Across {
    * Where a field with this name is. A name alone is a field of the thing: with the tables beside it, a link that somebody draws later could give the name another
    * meaning, and the number another value. Null: nothing has it.
    */
-  private find(thing: MapThing, name: string): FieldAt | null {
-    if (!name.includes('.')) return this.inThing(thing, name)
+  private find(thing: MapThing | null, name: string): FieldAt | null {
+    if (!name.includes('.')) return thing && this.inThing(thing, name)
     const [table, column] = name.split('.') as [string, string]
     const named = Object.values(this.map.things).find((one) => inNames(one.id) === table)
     const ofThing = named && this.inThing(named, column)
     if (ofThing) return ofThing
     const object = Object.values(this.map.objects).find((one) => inNames(one.id) === table)
     return object && Object.hasOwn(object.fields, column) ? { object: object.id, field: column } : null
+  }
+
+  /** Where the currency of an amount stands: beside it, or in the table that the map names, such as `order.currency` for the lines of an order. Null: nowhere in this map. */
+  private holderOf(object: string, holder: string): FieldAt | null {
+    const found = holder.includes('.') ? this.find(null, holder) : { object, field: holder }
+    return found !== null && own(this.map.objects, found.object)?.fields[found.field]?.type === 'string' ? found : null
   }
 
   /** `article.cost` for `cost`, which the thing does not have: the nearest things and tables with such a field. */
@@ -389,7 +416,7 @@ class Across {
     const bases = new Map<string, { object: string; once: string | undefined; calls: Expr[]; places: Expr[] }>()
     const placed = new Map<Expr, Expr>()
     for (const call of calls) {
-      const found = this.baseOf(call, thing, where, fields)
+      const found = this.baseOf(call, thing, where, fields, day)
       if (found === null) return null
       const key = `${found.object}\n${found.once ?? ''}`
       const group = bases.get(key) ?? { object: found.object, once: found.once, calls: [], places: [] }
@@ -405,9 +432,10 @@ class Across {
 
   /**
    * The table through whose rows a function goes: the one that has its amount, and for `count()` the part of the thing that leads. A value that counts
-   * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first.
+   * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first,
+   * and at last in those of a condition or of the day: the different customers with an order, each of them once.
    */
-  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>): { object: string; call: Expr; once?: string } | null {
+  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>, day: FieldAt | null): { object: string; call: Expr; once?: string } | null {
     const at = (expr: Expr | undefined | null): string[] => (expr ? [...new Set([...partsOf(expr)].flatMap((part) => { const name = columnOf(part); return name === null ? [] : [fields.get(name)?.object ?? '']  }))].filter((one) => one !== '') : [])
     if (call.name === 'count') {
       const part = thing.in[leadingPart(thing)]!
@@ -428,18 +456,32 @@ class Across {
       const [name] = key as [string]
       return { object: part.object, call: { ...call, name: 'count_different', args: [{ kind: 'reference', reference: { root: 'row', path: [part.object, name] }, from: call.from, to: call.to }, ...call.args] } }
     }
-    const over = overOf(fields.values())
+    const over = new Map([...overOf(day === null ? [] : [day]), ...overOf(fields.values())])
     const leads = (from: string, to: string): boolean => isWay(this.reach.to(from, to, over.get(to)))
     const mine = at(call.args[0])
     const needs = [...new Set([...mine, ...at(call.args[1]), ...at(where)])]
     const first = own(this.map.objects, thing.in[leadingPart(thing)]!.object)
     const isSameTwice = call.name === 'count_different' || call.name === 'min' || call.name === 'max'
-    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return { object: first.id, call, ...this.onceOf(first.id, thing.id) }
+    const besides = (): { object: string; call: Expr; once?: string } | null => {
+      const all = [...new Set([...needs, ...(day === null ? [] : [day.object])])]
+      const object = isSameTwice ? all.find((one) => all.every((other) => leads(one, other))) : undefined
+      return object === undefined ? null : { object, call, ...this.onceOf(object, over.get(object)) }
+    }
+    /** With a day to which its rows do not lead it is none, and then the rows that have the day can be. */
+    const orWithDay = (one: { object: string; call: Expr; once?: string }) => (day === null || leads(one.object, day.object) ? one : besides() ?? one)
+    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return orWithDay({ object: first.id, call, ...this.onceOf(first.id, thing.id) })
     const fits = mine.filter((object) => needs.every((other) => leads(object, other)))
     if (fits.length > 0) {
       const [object] = fits as [string]
       const named = [...partsOf(call.args[0]!)].flatMap((part) => fields.get(columnOf(part) ?? '') ?? []).find((one) => one.object === object && one.over !== undefined)
-      return { object, call, ...this.onceOf(object, named?.over) }
+      return orWithDay({ object, call, ...this.onceOf(object, named?.over) })
+    }
+    const beside = besides()
+    if (beside !== null && first !== undefined) {
+      const isFar = (object: string): boolean => !leads(first.id, object)
+      const conditions = [where, call.args[1]].flatMap((one) => one ?? [])
+      const none = needs.find((one) => isFar(one) && conditions.length > 0 && conditions.every((expr) => fitsWithNone(expr, { fields, isFar, keyOf: (object) => this.map.objects[object]!.key, hasDay: day !== null && isFar(day.object) })))
+      return none === undefined ? beside : this.say(['formula'], 'not_allowed', this.whoHasNone(call, thing, none, fields, conditions), call)
     }
     const [amount] = mine as [string]
     const other = needs.find((one) => !mine.some((object) => leads(object, one))) ?? needs.find((one) => one !== amount)!
@@ -453,6 +495,19 @@ class Across {
   }
 
   /** In the words of the map, why a row of one table does not lead to one row of another. */
+  /** Over the orders nobody finds the customers who have none, and `is_missing(order.order_no)` would be 0 without a word. */
+  private whoHasNone({ name, args }: Extract<Expr, { kind: 'call' }>, thing: MapThing, other: string, fields: ReadonlyMap<string, Named>, conditions: readonly Expr[]): string {
+    const { title, key: [key] } = this.map.objects[other]!
+    const start = `In ${nameOf(thing)} one without any "${title}" fulfils this condition too, and over the rows of "${title}" it would not count.`
+    if (key === undefined) return start
+    const isThere = `not is_missing(${inNames(other)}.${key})`
+    const value = columnOf(args[0])
+    const at = fields.get(value ?? '')
+    const isOneEach = name === 'count_different' && Object.values(thing.in).some((part) => part.object === at?.object && keyFields(part).join('\n') === at.field)
+    const isAsked = conditions.some((one) => [...partsOf(one)].some((part) => part.kind === 'call' && part.name === 'is_missing' && fields.get(columnOf(part.args[0]) ?? '')?.object === other))
+    return `${start} When only those with one count, write "${isThere}" beside it, with "and".${isOneEach && isAsked ? ` Those without one are all of them less the ones that have one: count_different(${value}) - count_different(${value}, ${isThere}).` : ''}`
+  }
+
   private whyNot(from: string, to: string, over?: string): string { return whyIn(this.map, this.reach, from, to, over) ?? '' }
 
   private part(number: string, object: string, calls: readonly Expr[], where: readonly Expr[], fields: ReadonlyMap<string, Named>, day: FieldAt | null, around: readonly Around[], changing: ChangedWith | null, file?: PackageNumber, once?: string): Expr[] | null {
@@ -503,18 +558,20 @@ class Across {
         const [of, field] = one.reference.path as [string, string]
         const schema = own(this.map.objects, of)!.fields[field]!
         if (schema.type !== 'string') return []
-        return schema.currency_field !== undefined ? [{ object: of, field: schema.currency_field }] : schema.currency !== undefined ? [schema.currency] : []
+        return schema.currency_field !== undefined ? [this.holderOf(of, schema.currency_field)!] : schema.currency !== undefined ? [schema.currency] : []
       })
-      const different = [...new Map(amounts.map((one) => [JSON.stringify(one), one])).values()]
+      const different = [...new Map(amounts.map((one) => [typeof one === 'string' ? one : `${one.object}\n${one.field}`, one])).values()]
       if (different.length > 1) this.say(['formula'], 'wrong_currency', `"${call.name}" puts amounts together here whose currencies stand in different places. Write a function for each of them: sum(one) + sum(other).`, call)
       const [one] = different
-      return one === undefined || one === changing.rates.into ? null : one
+      if (one === undefined || one === changing.rates.into) return null
+      if (typeof one !== 'string') lead(one.object, one.over, (reason) => this.say(['formula'], 'not_allowed', `The currency of these amounts stands in "${inNames(one.object)}.${one.field}", and nothing leads there from each of them. ${reason}`, call))
+      return one
     })
     const isChanged = changed.some((one) => one !== null)
     if (changing && isChanged && !lead(changing.day.object, changing.day.over, (reason) => this.say(['rates', 'day'], 'not_allowed', `The day of the rate is no day of these amounts. ${reason}`))) return null
     if (this.problems.some(({ severity }) => severity === 'error') && isTop) return null
     const all = conditions.reduce<Expr | null>((left, right) => (left === null ? right : { kind: 'logic', op: 'and', left, right, from: 0, to: 0 }), null)
-    this.parts.push({ name, number, object, ...(once !== undefined && { once }), calls: inside, where: all, day, ways, changed, with: isChanged ? changing : null })
+    this.parts.push({ name, number, object, ...(once !== undefined && { once }), calls: inside, where: all, day, ...(file?.looks_back !== undefined && { looksBack: file.looks_back }), ways, changed, with: isChanged ? changing : null })
     return formulas
   }
 

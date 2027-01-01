@@ -8,6 +8,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto'
 import { isForVisitors, languageFor, type PublicAgent, type PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { digitsIn } from '@nexgile/agent-spec/signs'
 import type { Clock, Json, RunScope } from '../contracts/index.ts'
 import type { VisitorDesk, VisitorOfAgent } from '../gateway/parts.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
@@ -50,8 +51,14 @@ export type Typed = { kind: 'proven' } | { kind: 'wrong'; left: number } | { kin
 export type SentAgain = { kind: 'sent'; nextAt: Date } | { kind: 'wait'; until: Date } | { kind: 'unknown' }
 
 const isSame = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
-/** An address and a number as people write them: with blanks, with dots, in capitals. */
-export const plainValue = (kind: PublicProofRow['kind'], value: string): string => (kind === 'email' ? value.trim().toLowerCase() : value.normalize('NFKC').replace(/[\s.\-/]/g, '').toUpperCase())
+/**
+ * An address and a number as people write them: with blanks, with dots, in capitals. Most copy them out of an email or a letter, where a number has the
+ * hyphen of a printer (`K‑5512`), and signs come along that nobody sees.
+ */
+export const plainValue = (kind: PublicProofRow['kind'], value: string): string => {
+  const seen = value.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFKC')
+  return kind === 'email' ? seen.trim().toLowerCase() : seen.replace(/[\s.\p{Pd}\u2212/]/gu, '').toUpperCase()
+}
 
 export class VisitorProofs implements VisitorDesk {
   private readonly digests: ReturnType<typeof keyedDigests>
@@ -120,7 +127,7 @@ export class VisitorProofs implements VisitorDesk {
       const whose = [{ who: `visitor ${visitorId}`, most: MOST_WRONG.visitor }, { who: `network ${network}`, most: MOST_WRONG.network }, ...(row.value === null ? [] : [{ who: `value ${row.value}`, most: MOST_WRONG.value }])]
       for (const { who, most } of whose) if ((await readPublicCount(tx, { ...about, who })) >= most) return { kind: 'wait' }
       const isRight = row.kind === 'email'
-        ? row.code !== null && row.sentAt !== null && now.getTime() - row.sentAt.getTime() < CODE_MS && isSame(row.code, this.codeDigest(row.id, typed.replace(/\s/g, '')))
+        ? row.code !== null && row.sentAt !== null && now.getTime() - row.sentAt.getTime() < CODE_MS && isSame(row.code, this.codeDigest(row.id, digitsIn(typed)))
         : row.value !== null && this.valuesOf('number', row.tool, plainValue('number', typed)).some((one) => isSame(one, row.value!))
       if (isRight) {
         await changePublicProof(tx, row.id, { ...row, code: null, address: null, state: 'proven', provenAt: now })

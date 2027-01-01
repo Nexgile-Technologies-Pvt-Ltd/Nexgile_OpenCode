@@ -148,6 +148,60 @@ test('another run asks for the same after it was taken back: who decides reads w
   await Promise.all([english.close(), german.close()])
 })
 
+test('the number of the refund in the other system leads here: which action, who said yes, and that it was taken back since, in both languages', async ({ context, browser, bench }) => {
+  const refund: Refund = await bench.tell('refund', { amount: '1200.00' })
+  const page = await open(bench, context, refund, 'Otto Meyer')
+  const answer = await page.request.get(`${bench.address}/api/v1/areas/finance/actions/${refund.receipt}`)
+  const { id } = (await answer.json()).output as { id: string }
+  const found = (at: Page) => main(at).getByRole('region', { name: id })
+
+  // as somebody types it who reads it off another screen
+  await page.goto(`${bench.address}/areas/finance/runs`)
+  await page.getByRole('searchbox', { name: 'Case or a number' }).fill(` ${id.toUpperCase()} `)
+  await page.keyboard.press('Enter')
+  await expect(found(page).getByRole('listitem')).toHaveCount(1)
+  await expect(found(page)).toContainText(/Book a refund · Done.*Approved by lead, /)
+  await expect(found(page)).not.toContainText('Taken back since')
+  await expect(main(page).locator('ul > li').filter({ has: page.getByRole('link') })).toHaveCount(2)
+  await expectAccessible(page)
+  await fits(page)
+  await found(page).getByRole('link', { name: 'What was sent and answered' }).click()
+  await expect(page).toHaveURL(actionAt(bench, refund))
+  await settled(page)
+  await button(page).click()
+  // so much needs the yes of another person, also on the way back
+  const approval = (await main(page).getByRole('link', { name: 'Open the approval' }).getAttribute('href'))!.split('/').at(-1)
+  const other = await browser.newContext()
+  const { id: person } = await bench.signInAs(other, 'Hana', { finance: ['finance-head'] })
+  expect(await bench.tell('decide', { approval, person, answer: 'yes' })).toMatchObject({ kind: 'taken' })
+  await other.close()
+  await expect(standing(page)).toContainText('Another person said yes')
+  await button(page).click()
+  await expect(standing(page)).toHaveText(/^Otto Meyer took it back on /)
+
+  // what took it back stands above it
+  await page.goto(`${bench.address}/areas/finance/runs?search=${id}`)
+  await expect(found(page).getByRole('listitem')).toHaveCount(2)
+  await expect(found(page).getByRole('listitem').first()).toContainText(/Cancel a refund · Done.*Approved by Hana, /)
+  await expect(found(page).getByRole('listitem').last()).toContainText('Book a refund · Done · Taken back since')
+  await found(page).getByRole('link', { name: /^Run: / }).last().click()
+  await expect(page).toHaveURL(runAt(bench, refund))
+
+  // somebody who reads no values has no link to them, and a number that nobody has shows nothing
+  const german = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
+  await bench.signInAs(german, 'Berta', { finance: ['builder'] })
+  const hers = await german.newPage()
+  await hers.goto(`${bench.address}/areas/finance/runs?search=${id}`)
+  await expect(found(hers)).toContainText(/In anderen Systemen unter „.+“ getan.*Freigegeben von lead, .*Lauf: /)
+  await expect(found(hers).getByRole('link', { name: 'Was gesendet und geantwortet wurde' })).toHaveCount(0)
+  await fits(hers)
+  await expectAccessible(hers)
+  await hers.goto(`${bench.address}/areas/finance/runs?search=${id}0`)
+  await expect(main(hers).getByText(/^Kein Lauf passt\. Die Suche findet .* die ganze Nummer eines Auftrags/)).toBeVisible()
+  await expect(found(hers)).toHaveCount(0)
+  await german.close()
+})
+
 test('a no holds, and the page says so in place of a button', async ({ context, bench }) => {
   const refund: Refund = await bench.tell('refund', { amount: '1200.00' })
   const page = await open(bench, context, refund)

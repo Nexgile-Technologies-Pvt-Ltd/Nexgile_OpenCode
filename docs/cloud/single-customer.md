@@ -9,7 +9,7 @@ from the same images, for one organisation alone.
 | deciding whether you want one | [What an installation is](#what-an-installation-is), [What it costs in a month](#what-it-costs-in-a-month), [Who does what](#who-does-what) |
 | building one | [Before you begin](#before-you-begin), then [Building one](#building-one), step by step |
 | trying one without a cloud account | [On one machine](#on-one-machine) |
-| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
+| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Another sign-in service](#another-sign-in-service), [Another address](#another-address), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
 
 > **Tried with made-up services.** Every part runs in tests: the plan for both clouds against made-up providers, the
 > platform with the settings that OpenTofu gives it, the secrets against a made-up `aws` and `az`, the first set-up of
@@ -29,7 +29,7 @@ One customer gets its own of everything, all in one account at AWS or Azure, whi
 | Workspaces | Each in a small virtual machine of its own, on machines that come and go with the work |
 | Database, files, keys, secrets | PostgreSQL 16, the cloud's file storage, each encrypted with a key of the installation |
 | Email | The cloud's mail service for your domain, a mail server of yours, or none |
-| Names and certificates | Two domains of yours. The certificates renew themselves |
+| Names and certificates | Two domains of yours, and a third one for [previews of apps](#previews-of-apps) if you want them. The certificates renew themselves |
 | Warnings | The cloud writes an email when something is not well, or when the month costs more than you said |
 
 What it does not have is anything of ours in between: no account of ours, no deploy of ours that reaches into it, no copy of
@@ -259,6 +259,7 @@ It leaves alone what has a value, prints none, and may run at any time. To chang
   to the communication service ([Microsoft's steps](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/email/send-email-smtp/smtp-authentication)).
   The value is `smtp://<user name>:<secret of the application>@smtp.azurecomm.net:587?requireTLS=true`.
 - *A mail server of yours* (`mail = { service = "own" }`): `smtps://<user>:<password>@<host>:465`.
+- *A mailbox of Microsoft 365*, which takes no password any more: [an application signs in](notifications.md#a-mailbox-of-microsoft-365).
 - *None* (`mail = { service = "none" }`): the secret does not exist. [Without a mail server](#without-a-mail-server) says what
   changes.
 
@@ -322,6 +323,76 @@ From here on everything happens in the product: the Owner invites the others, an
 4. Take your own address out of `administrator_addresses`, run `tofu apply` once more, and put the file and the one beside it where you keep
    such things. The next person needs both.
 
+## Previews of apps
+
+An app that runs in a workspace can have an address that colleagues open: [previews of apps](previews.md). An installation in a
+cloud has none until you give it **one more domain**, now or at any later time. Without it everything else works, and the pages
+offer no previews.
+
+The domain is registered for nothing else, such as `shop-previews.example`, because there runs the code of whoever wrote the app. A
+name below the product's domain or the frames' domain is refused. Ask for an entry in the
+[Public Suffix List](previews.md#switch-it-on) soon, because browsers learn it only with their next versions.
+
+**1. Say it in the file**, `customers/shop1.tfvars`:
+
+```hcl
+  previews_domain = "shop-previews.example"
+```
+
+*On AWS* that is all: the cloud makes the certificate for every name below the domain, and renews it.
+
+*On Azure* the certificate is yours, because Front Door does not renew one for every name below a domain. Get one for
+`*.shop-previews.example` from an [authority that Microsoft trusts](https://learn.microsoft.com/en-us/azure/frontdoor/domain), with
+an RSA key and everything between it and its authority in one PFX file. Put it into a key vault that holds nothing else, because Front
+Door may read all of that vault, in the same subscription:
+
+```sh
+az group create --name shop1-previews --location germanywestcentral
+az keyvault create --name shop1-previews --resource-group shop1-previews --location germanywestcentral --enable-rbac-authorization true
+az role assignment create --role "Key Vault Certificates Officer" --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --scope "$(az keyvault show --name shop1-previews --query id -o tsv)"
+az keyvault certificate import --vault-name shop1-previews --name previews --file previews.pfx --password "$(cat previews.password)"
+az keyvault show --name shop1-previews --query id -o tsv            # the key_vault_id of the next lines
+```
+
+```hcl
+  previews_certificate = { key_vault_id = "/subscriptions/…/vaults/shop1-previews", name = "previews" }
+```
+
+**Renewing it is yours too.** Import the next one under the same name a week before the old one ends: Front Door takes it by itself within
+three days. Put the date into a calendar that two people read, or let the key vault
+[order it from the authority by itself](https://learn.microsoft.com/en-us/azure/key-vault/certificates/how-to-integrate-certificate-authority).
+
+**2. The domain.** Make its zone first, and let whoever owns the domain delegate it, as in [step 3](#3-the-ground-and-your-domains):
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars -target='module.installation.module.dns_previews[0].aws_route53_zone.this'    # AWS
+tofu apply -var-file=customers/shop1.tfvars -target='module.installation.module.dns_previews[0].azurerm_dns_zone.this'    # Azure
+tofu state show 'module.installation.module.dns_previews[0].aws_route53_zone.this'                 # name_servers; azurerm_dns_zone on Azure
+```
+
+**3. Everything else**, when `dig +short NS shop-previews.example` answers from anywhere:
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars
+tofu output previews_address
+```
+
+On Azure, let the front door in once more, as in [step 5](#5-everything-else). If Azure says that Front Door may not read the
+certificate, wait five minutes and run the apply again: the right was given in that moment.
+
+**4. The web app and the switch.** Write the web app's files [again](#7-the-database-and-the-first-start) with one name more,
+`--previews shop-previews.example`, and copy them to their places. Then switch the part on:
+
+```sh
+bun infra/deploy/task.ts -- admin flags set cloud.previews --enabled true --allow-org shop --reason "previews of apps" --operator you@shop.example
+```
+
+**To take it away**, delete the lines from the file and run `tofu apply`: every address stops at once, and the apps and the work on them
+stay.
+
+This was tried against made-up clouds only. What a real account has to show stands with its steps in the owner's list.
+
 ## On one machine
 
 The whole product also runs on one Linux machine with Docker, from the same images as in a cloud: to try an installation before there is a cloud account, for a place without any cloud, and for the
@@ -384,10 +455,13 @@ docker compose run --rm machine nexgile-machine pair <key> --no-service
 echo COMPOSE_PROFILES=machine >> .env && docker compose up -d --wait
 ```
 
+Agents that work for the company, such as the [automatic review](automatic-review.md) and the search for weaknesses, get workspaces there as well, one for each repository, which sleep between two pieces of work. When the
+machine has no more room, a start is refused with the reason. To let it wait for its turn instead, put the machine into [a pool](own-machines.md#pools) that is used for **All workspaces**.
+
 ### The web app
 
 It is built once for all installations, with three names that lead nowhere (`infra/deploy/web-env/installation.json`). Nobody builds it for a customer: on one machine the front door puts your names in
-their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any, writes the files for the bucket.
+their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any ([below a domain of their own](#previews-of-apps)), writes the files for the bucket.
 
 ### The walk
 
@@ -403,7 +477,13 @@ cd apps/web && bunx playwright test --config e2e/walks/installation/playwright.c
 On the way, people with every role come in through the company's sign-in, and a program of the company starts a thread with a token. Each of them tries what they may not do, past the pages and
 at both copies of the platform (`people.ts` beside the walk).
 
-It needs Docker with 12 GB of memory and 30 GB of disk, and takes about a quarter of an hour.
+Then [the long walk from a message outside to a merged pull request](walks.md#from-a-message-outside-to-a-merged-pull-request) is told here too, in the same words (`apps/web/e2e/walks/story.ts`) and through
+all three doors: a message in Slack, over the line that the platform opens by itself; a ticket in the company's own Jira; and a call of a program. Each one wakes a workspace, becomes a pull request in the name
+of who asked, is reviewed, and is repaired three times: after the review, after a check that failed, and after what a colleague wrote at the preview. Somebody who may not ask gets nothing. Slack is the
+one name outside that the made-up company lets through. On a machine of its own company a thread works in the workspace and gets
+[no machine of its own](own-machines.md#what-is-different-from-a-workspace-in-our-cloud); that is the only step that is different.
+
+It needs Docker with 12 GB of memory and 30 GB of disk, and takes about 20 minutes.
 
 ## Nothing goes home
 
@@ -424,7 +504,7 @@ and the page **Settings, Sign-in and data** read the same list (`apps/platform-a
 | Our error reports | The place in our program where it failed, without texts and names of people | the platform | `SENTRY_DSN` | **off** | `error_reports` |
 | Your sign-in | That somebody signs in, and the question who they are | the platform, a person's browser | `PLATFORM_OIDC_ISSUER` | always on |  |
 | Your own cloud | Files, keys, and the machines of the workspaces | the platform, a person's browser | `OBJECT_STORAGE_ENDPOINT`, `PLATFORM_KMS_ENDPOINT`, `RUNNER_PROVIDER` | always on |  |
-| Your mail server | Invitations, codes and messages, with their text | the platform | `PLATFORM_SMTP_URL` | on | `mail` |
+| Your mail server | Invitations, codes and messages, with their text | the platform | `PLATFORM_SMTP_URL`, `PLATFORM_SMTP_MICROSOFT_TENANT` | on | `mail` |
 | The services of phones and browsers for messages | That something waits. Only the device of the person can read what | the platform | the maker of each device and browser | on | `push` |
 | Chat programs that you connect | Answers and questions of the agent, messages about work | the platform | Settings, Chat programs | on | `chat` |
 | Programs that your people connect | Questions for documents, tickets, designs, data and findings, with the sign-in of whoever connected them | the platform, a workspace | whoever connects one, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` | on | `sources` |
@@ -474,11 +554,12 @@ What goes out of an installation can go through your network's own rules. In a c
 
 | Your network has | What to say | What follows it |
 |---|---|---|
-| **A proxy that is the only way out** | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` of platform-api (the value `proxy`; on one machine `COWORK_PROXY`, `COWORK_PROXY_NOT_FOR`): `http://<host>:<port>`, without a name and a password | Every call of the platform, also to your key service and to chat programs. In a cloud account the cloud's own key service and file storage stay inside the cloud's network. The [egress gateway](runner-hosting.md) of each workspace in the cluster holds its own list first and then hands the connection to the proxy. Mail goes straight to the mail server, and a database of your own network straight to its address |
+| **A proxy that is the only way out** | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` of platform-api (the value `proxy`; on one machine `COWORK_PROXY`, `COWORK_PROXY_NOT_FOR`): `http://<host>:<port>`, without a name and a password | Every call of the platform, also to your key service and to chat programs. In a cloud account the cloud's own key service and file storage stay inside the cloud's network. The [egress gateway](runner-hosting.md) of each workspace in the cluster holds its own list first and then hands the connection to the proxy. Mail goes straight to the mail server, and a database of your own network straight to its address. When the proxy refuses a call, or the certificate on the way is not trusted, a person reads that the host cannot be reached, and the log of the platform says why: `installation_call_held_back` with `host` and `why` (`proxy_refused`, `proxy_login`, `proxy_away`, `certificate`) |
 | **A name service that knows no name outside** | `PLATFORM_PROXY_RESOLVES=1` beside the proxy | The platform looks up each address that a person enters, and refuses one inside your network. A name that it cannot look up then goes to the proxy, so the proxy has to refuse by itself what nobody may reach through it |
 | **An authority for certificates** | `NODE_EXTRA_CA_CERTS`: a file with its certificates (PEM; on one machine `secrets/company.pem`) | The platform, and every program in a workspace in the cluster: the certificates stand in the list that Git, curl, Python and the package managers read, beside the public ones |
+| **No way in from outside** | For Slack: **This platform opens the line itself** ([slack.md](slack.md#when-nothing-may-come-in-from-outside)). A ticket system or a Git host inside your network needs nothing: it reaches the installation there | Slack works, and nothing is opened in your firewall. Microsoft Teams cannot work so: Microsoft has to reach the address of its bot ([teams.md](teams.md)) |
 | **A time server** | Nothing to the product. Give it to the machines (`server time.example.com iburst` in `/etc/chrony/chrony.conf`); in AWS and Azure the nodes take the time of the cloud, inside its network | Sign-ins, links that end and the order of the records. Everything takes the time of its machine and asks nobody. `docker compose run --rm check` says when the clock is more than a minute away from the one of your sign-in |
-| **A Git host or documents at an address inside** | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS`, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS`: that part of the network (`10.20.0.0/16`) | The platform. Workspaces reach addresses inside from a [machine of yours](own-machines.md) (`network.reach` in its settings) or through a [relay](inner-systems.md) |
+| **A Git host, tickets, documents or a database at an address inside** | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for the Git host, `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for everything else that people connect: that part of the network (`10.20.0.0/16`) | The platform, over HTTPS. Addresses that somebody writes down for a webhook or a callback are never called inside: a program in your network asks instead ([api-threads.md](api-threads.md)). Workspaces reach addresses inside from a [machine of yours](own-machines.md) (`network.reach` in its settings) or through a [relay](inner-systems.md) |
 | **A model of your own** | Its address under **Settings, AI** | Workspaces: each asks it from its next start. The platform itself asks only the providers that it knows, so what it writes without a workspace (the answer to a question before one runs, a summary) needs a connection to one of those |
 
 **An authority of your own in a cloud account.** Its file goes in as a secret, and a setting names the place where the platform finds it. On AWS the database has an authority that
@@ -494,6 +575,78 @@ Fill it as in [step 6](#6-the-secrets), from a file `COMPANY_AUTHORITIES` in tha
 
 A machine of yours has the same in its own settings (`proxy`, `noProxy`, `certificates`; [your own machines](own-machines.md#through-a-proxy-with-certificates-of-your-own)). Platform-api stops at
 its start, and says why, when the proxy has a name and a password or the file holds no certificate.
+
+## Another sign-in service
+
+Your company takes another sign-in service, the same one gets another address, or the installation gets another client there. Everybody has another
+number at the new one then, and a number is how the platform knows a person. So it finds an account by its address once more: whoever comes with an
+address that the new service calls verified, and that the one of before had called verified too, is the person they were, with their sessions of agents,
+their API tokens, their roles and what waits for them. From then on the new number counts, also with another address.
+
+1. At the new service, register the installation with the redirect address `https://app.<domain>/api/v1/auth/callback`, as in
+   [Before you begin](#before-you-begin). It has to send `email` and `email_verified: true`. Without that, nobody is found.
+2. Give platform-api the new `PLATFORM_OIDC_ISSUER`, `PLATFORM_OIDC_CLIENT_ID` and `PLATFORM_OIDC_CLIENT_SECRET`, and start it again. The line
+   `own_sign_in` in its log says how many people are known only through the service of before (`people_from_before`). Whoever is signed in stays
+   signed in.
+3. Sign in yourself in another browser before you close the service of before. The way back is the same: the values of before find everybody again.
+
+| Who comes through the new service | What happens |
+|---|---|
+| Somebody whose address nobody had here | As with every first sign-in: an account, when somebody has invited them |
+| Somebody with the address of a person who was taken out of the organisation | A new colleague: an account of their own, when somebody has invited them, and the one of before goes on without the address |
+| Somebody with a number that a person of the service before had, and another address | Somebody else, when two services can give the number by chance, such as `12` or `j.miller`. With a long number at random it is the same person |
+| Somebody whose account was disabled | Stays outside |
+
+**Change it after this version has started once with the service of before**, not together with the update to it. Only then does the platform know from
+where the numbers of people are who were not here since. Otherwise they read that another person has their address (`account_exists`), and the log has
+`sign_in_number_unknown` with the account.
+
+**When a new colleague gets the address of somebody who has left,** and the service is the same one, they get an account of their own, and the account of
+the one before goes on without the address, as [with single sign-on](single-sign-on.md#when-an-address-goes-to-somebody-else). Take whoever leaves out
+of the organisation all the same.
+
+[Single sign-on](single-sign-on.md) of the organisation is something else: a second provider beside this one. With another provider there, an account is found by its address as well.
+
+A Runtime has a sign-in of its own, and wants to hear whether the people are the same: [another sign-in service](../agents/change-sign-in.md).
+
+## Another address
+
+Your company has another name, so the installation gets another domain. It stays the same one: nothing of its data, its keys and its record is touched, and links that it writes from then on
+lead to the new address. Who else knows the address has to hear the new one, and some of it before the change.
+
+**Before.** Nobody can sign in at the new address until your sign-in service sends people back there. It takes several addresses, so add these beside the ones of before:
+
+| Where | What to add |
+|---|---|
+| The company's sign-in service | `https://app.<new domain>/api/v1/auth/callback` |
+| [Single sign-on](single-sign-on.md) of the organisation | With OpenID Connect `https://app.<new domain>/api/v1/auth/sso/oidc/callback`. With SAML the provider takes one address: change it in the same hour as the domain |
+
+**The change.** Take an evening for it. In a cloud account, write the new `domain` into the file of the installation. `tofu plan` then shows a new zone, new certificates, another domain for mail, and the new address in the
+rules of the two buckets and in the settings of the platform. It shows no database, no bucket and no key: stop when it does. The new zone has other name servers, so the order is the one of a new installation:
+the zone first, then whoever owns the domain delegates it, then everything ([step 3](#3-the-ground-and-your-domains) and [step 5](#5-everything-else)). Then the files of the web app once more with the new names
+([the web app](#the-web-app)). From the first apply until the certificates are there nobody gets in. On [one machine](#on-one-machine): the new name in `.env`, a certificate for it, and
+`docker compose up -d --wait`.
+
+**After it**, each as its page in the settings shows it now:
+
+| Who knows the address | What to enter there, and what happens until then |
+|---|---|
+| Everybody's browser | Nothing. People sign in once more, because a browser keeps a sign-in for one address, and switch the messages on their screen on again |
+| [The GitHub App](github-app.md) | Its callback, setup and webhook addresses. Until then Nexgile does not hear of a push or a pull request |
+| Webhooks that somebody made by hand, at [GitLab, Azure DevOps, Bitbucket](git-hosts.md) and for projects of a tracker | The address. The secret stays |
+| [People's own accounts at a Git host](git-server.md), [data connections](data-connections.md), meetings, and systems where your IT has registered Nexgile | The address to which people come back. Who is connected already goes on |
+| [The directory](directory.md) | The base address. Until then nobody new comes, and nobody who leaves goes |
+| [Slack](slack.md) and [Microsoft Teams](teams.md) | The address in the app |
+| Whatever starts an [automation](automations.md) by its address | The same address with the new name in it |
+| The app on people's computers, and [assistants that connect over MCP](../specs/mcp.md) | They are connected once more, with the new address |
+| [Your own machines](own-machines.md) | `server` in the settings of each, and start it again. It stays the same machine, with its workspaces. Until then it gets no work, and `nexgile-machine status` says why |
+| [Runtimes](../agents/connect-studio.md) that are connected | `studio.address` in the settings of each |
+| Clouds that [trust this installation](cloud-sign-in.md) | With `PLATFORM_IDENTITY_ISSUER` of its own: nothing. Without it, the new address as the issuer in each cloud |
+
+By itself it goes on with the webhooks that Nexgile made at trackers, which it makes again within a day, and with systems where it registered itself: the next person who signs in there makes it do so once more, and whoever
+is signed in stays so. It tells Figma the new address within a week, and asks for changes of the frames once a day until then.
+
+Let the old name lead on to the new one for some months. Pages: a permanent redirect to the same path, so that links in emails, pull requests and documents work. What other systems send does not follow a redirect everywhere: pass it on to the platform, or enter the new address there first.
 
 ## Versions
 
@@ -519,6 +672,8 @@ tofu apply -var-file=customers/shop1.tfvars       # with both new digests in tha
 ```
 
 and the files of its web app as in [step 7](#7-the-database-and-the-first-start). Back is the same without the first line: the two digests and the web app of the version before.
+Add the files of the new version to those that are there, and delete none below `assets/`: a page that was open before the update loads the rest of its own code from there. Files of versions that
+you will not go back to can go a day later.
 
 On one machine, unpack the version into the same folder, which changes nothing yet, and say:
 
@@ -526,7 +681,8 @@ On one machine, unpack the version into the same folder, which changes nothing y
 sh update.sh 2027.1.1        # forwards, and in the same way back: sh update.sh 2027.1.0
 ```
 
-The platform answers all the time. The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on. A message that somebody
+The platform answers all the time. A page that was open before the update works on with its own version: the front door serves the code of the version that lies beside the new one in `versions/` too.
+The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on. A message that somebody
 sends in that very moment is refused: the page says so, and the words are back in the box.
 
 **Three versions back to today.** The check takes each of the three versions before with its own code, fills a database with it as people would, records the answers of its API, brings the database to

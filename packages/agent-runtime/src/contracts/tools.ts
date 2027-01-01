@@ -1,3 +1,4 @@
+import type { DoneThere } from './app-starts.ts'
 import type { ConnectionTest, TestAsked } from './connection-test.ts'
 import type { ContentShape, PersonalFields } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
@@ -30,6 +31,50 @@ export interface RowsInto {
    */
   take(rows: Array<Array<string | null>>): Promise<void> | void
 }
+
+/** A record that a document names, as its own source has it at this moment for the person who asks. Nothing of it is kept. */
+export interface NamedRecord {
+  /** The id of the thing of the business map, and its title. */
+  thing: string
+  title: string
+  /** The source in which it lies, as the package calls it. */
+  connection: string
+  /** As the source writes its key. Null: agents may not say it. */
+  key: string | null
+  name: string | null
+  /** In which list its keys mean something. Two keys of two spaces are never the same. */
+  space: string
+  /** The keys that documents may have beside them: its own one first. */
+  keys: readonly string[]
+}
+
+/** How a search in documents hears of the records that they name (docs/agents/knowledge-facts.md). Each question goes to the source with the rights of the person, over the way of every call. */
+export interface RecordsOfCall {
+  /** In the order of the package. */
+  things: ReadonlyArray<Pick<NamedRecord, 'thing' | 'title' | 'connection' | 'space'>>
+  /**
+   * What somebody means with a number or a name. One that is not there and one that this person may not see are the same: nothing. `hasMore`: others fit, too.
+   * `away`: the sources that could not be asked, each with the reason in words.
+   *
+   * - Repeat: each question asks the source anew.
+   * - Restart: nothing of it is kept, and the search asks again.
+   * - Cancel: the question to the source ends, and it throws.
+   */
+  find(said: string, within: WithinOfRecords): Promise<{ records: NamedRecord[]; hasMore: boolean; away: RecordsAway[] }>
+  /**
+   * The records behind keys that stand beside documents, in the same order. Null: it is not there, or this person may not see it.
+   *
+   * - Repeat: each question asks the source anew, so a record that is gone since is gone here.
+   * - Restart: nothing of it is kept, and the search asks again.
+   * - Cancel: the question to the source ends, and it throws.
+   */
+  seen(keys: ReadonlyArray<{ space: string; key: string }>, within: WithinOfRecords): Promise<{ records: Array<NamedRecord | null>; away: RecordsAway[] }>
+}
+/** `message`: in words for whoever asked. */
+export interface NoRecordsHere { code: string; message: string }
+/** `withinMs`: a source that takes longer is away for this question. */
+export interface WithinOfRecords { signal: AbortSignal; withinMs?: number }
+export interface RecordsAway { connection: string; title: string; message: string }
 
 /** One call to a business system. Everything in it is checked by the gateway before. */
 export interface ToolCall {
@@ -91,6 +136,8 @@ export interface ToolCall {
   mostOfAFile?: number
   /** For a part of a question over several sources (docs/agents/questions-across.md): its rows go on as they come, and the outcome holds none of them. Not there: the outcome is the whole answer. */
   rowsInto?: RowsInto
+  /** For a search whose package says which things of the business map its documents may be about (`things`). Else why nobody can be asked for them here: the documents are found all the same, and the answer says it. */
+  records?: RecordsOfCall | NoRecordsHere
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
@@ -406,6 +453,8 @@ export type ToolOutcome = (
       placed?: PlacedFile
       /** From an action that took a file away over there: what the system called it by. */
       takenAway?: string
+      /** From an action: what it has worked on. With it a start sees that what begins a run is the answer to it. */
+      things?: readonly DoneThere[]
     }
   /** The system answered no, so nothing was changed. */
   | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
@@ -469,7 +518,7 @@ export type DocumentOutcome =
 /** What a look for the work of one attempt shows. */
 export type FoundWrite =
   /** `times` above 1: the system did it more than once. The rest is as in the answer to the write. */
-  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string }
+  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string; things?: readonly DoneThere[] }
   /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */

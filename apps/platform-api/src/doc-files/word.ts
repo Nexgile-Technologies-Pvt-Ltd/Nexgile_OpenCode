@@ -6,17 +6,18 @@
  * What a file has:
  * - a title, lines with the project, the version, the state and the date, and the contents: a field of Word with an entry
  *   for every heading, each linked to it. The page numbers are worked out by `docx/layout`, which lays the pages out as
- *   Word does; where it cannot (a font it has no widths of, a character it does not know, a very long file) they are left
- *   out, and Word writes them when a person updates the contents;
+ *   Word does. Where it cannot measure the text exactly (kerned text, headings in a font it has no widths of), they are
+ *   worked out nearly. They are left out of a very long file, and of a file of more than a few pages whose text has a font
+ *   without known widths, until a person updates the contents in Word;
  * - each document with its headings as headings; in a set each starts on a page of its own;
  * - a file of one page (`head.isOnePage`) has no contents, and type as small as it takes by the same layout;
  * - the header with the title, the version and the state, the footer with the label and the page: or the template's, in
  *   which `{{title}}`, `{{project}}`, `{{version}}`, `{{state}}`, `{{date}}` and `{{label}}` are filled in;
  * - properties by which a returned file is recognised: `nexgile.document.<n>` holds a document's id and its revision.
  */
-import { Document, Packer, Paragraph, patchDocument, TextRun } from 'docx'
+import { Document, Packer, Paragraph, patchDocument, TextRun, type PatchedTemplate, type TemplatePageNumberEstimator } from 'docx'
 import { estimatePageNumbers, estimatePageNumbersWith } from 'docx/layout'
-import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate } from 'fflate'
+import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate, zipSync } from 'fflate'
 import type { TreeBlock } from '@nexgile/spec-editor'
 import type { DocFileHead } from './content.ts'
 import { appendixHeadings, hasTitle, headingsOf, levelShift, shiftOf, type FileHeading, type FileItem } from './items.ts'
@@ -188,11 +189,57 @@ class PackageWriter {
 /** Above this many characters of its XML, a file's page numbers are left for Word: laying it out takes seconds and much memory. */
 const LAID_OUT_CHARS = 6_000_000
 
-/** The page each entry of the contents is on, as far as it can be worked out. */
+/** On more pages than this with text whose widths are not known, the numbers would be more than about one page off. */
+const MOST_UNKNOWN_PAGES = 5
+
+/**
+ * The page each entry of the contents is on, as far as it can be worked out. The layout stops at the first text that it
+ * cannot measure exactly, which is the first line with the template of a current Word: its text is kerned, and its
+ * headings are in Aptos Display. Then the pages are worked out once more without the kerning, which moves hardly a line,
+ * and with the headings in the font of the text. A contents without any number is of less use than one where a number
+ * may be one off, which Word corrects with F9. Where the text itself has an unknown font, or letters whose widths are
+ * not known in theirs, only a short file gets numbers.
+ */
 async function pagesOf(file: Uint8Array, entries: number): Promise<string[]> {
+  const exact = await laidOutPages(file, entries, estimatePageNumbers)
+  if (exact.every((n) => n !== '')) return exact
+  let unknown = 0
+  const near = estimatePageNumbersWith({ guess: true })
+  const pages = await laidOutPages(plainlySet(file), entries, (laidOut: PatchedTemplate) => {
+    const found = near(laidOut)
+    unknown = new Set(found.guesses?.map((guess) => guess.page)).size
+    return found
+  })
+  return unknown > MOST_UNKNOWN_PAGES ? exact.map(() => '') : pages
+}
+
+/** A copy of the file to measure: its text not kerned and without ligatures, its headings in the font of the text. */
+function plainlySet(file: Uint8Array): Uint8Array {
+  const parts = unzipSync(file)
+  const whole = strFromU8(parts['word/styles.xml']!).replace(/<w:kern\b[^>]*\/>|<w14:ligatures\b[^>]*\/>/g, '')
+  const STYLE = /<w:style\b[^>]*>(?:(?!<\/w:style>)[\s\S])*<\/w:style>/g
+  const idOf = (style: string) => /^[^>]*\sw:styleId="([^"]*)"/.exec(style)?.[1] ?? ''
+  const isOfText = (style: string) => /^[^>]*\sw:default="(?:1|true|on)"/.test(style)
+  const styles = new Map([...whole.matchAll(STYLE)].map(([style]) => [idOf(style), style]))
+  const ofHeadings = new Set<string>()
+  for (const [id, style] of styles) {
+    if (!/<w:name w:val="(?:title|subtitle|toc heading|heading \d)"/i.test(style)) continue
+    // a heading often has its font from the style that it is based on
+    for (let at: string | undefined = id; at !== undefined && !ofHeadings.has(at); ) {
+      const one = styles.get(at)
+      if (one === undefined || isOfText(one)) break
+      ofHeadings.add(at)
+      at = /<w:basedOn w:val="([^"]*)"/.exec(one)?.[1]
+    }
+  }
+  const xml = whole.replace(STYLE, (style) => (ofHeadings.has(idOf(style)) ? style.replace(/<w:rFonts\b[^>]*\/>/g, '') : style))
+  return zipSync({ ...parts, 'word/styles.xml': strToU8(xml) }, { level: 0 })
+}
+
+async function laidOutPages(file: Uint8Array, entries: number, pageNumbers: TemplatePageNumberEstimator): Promise<string[]> {
   const none = Array.from({ length: entries }, () => '')
   try {
-    const laidOut = await patchDocument({ outputType: 'uint8array', data: file, patches: {}, pageNumbers: estimatePageNumbers })
+    const laidOut = await patchDocument({ outputType: 'uint8array', data: file, patches: {}, pageNumbers })
     const xml = strFromU8(unzipSync(laidOut, { filter: (f) => f.name === 'word/document.xml' })['word/document.xml']!)
     const shown = [...xml.matchAll(/PAGEREF _Toc[^<]*<\/w:instrText>[\s\S]*?<\/w:p>/g)].map((m) => /<w:t\b[^>]*>(\d+)<\/w:t>/.exec(m[0])?.[1] ?? '')
     return shown.length === entries ? shown : none

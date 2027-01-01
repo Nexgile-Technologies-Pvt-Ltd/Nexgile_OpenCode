@@ -231,6 +231,12 @@ describe('Algolia', () => {
 
   describe('changing', () => {
     const PRICE = change('chair-17', value('price', '139.50'), value('colours', '["oak"]'))
+    test('a number with more digits than one can hold is refused, and never another one is written', async () => {
+      for (const one of [value('price', '1234567890123456789'), value('price', '1234567890123456.78'), value('colours', '[1234567890123456789]')]) {
+        await notDone('change-records', change('chair-17', one), /digits than a number can hold/)
+      }
+      expect(rowOf('chair-17')).toMatchObject({ price: 149, colours: ['oak', 'black'] })
+    })
     test('only what is named, and what stood there comes back so that it can be written again', async () => {
       const [before, outcome] = [structuredClone(rowOf('chair-17')), await done('change-records', PRICE)]
       expect(outcome).toEqual({ index: 'products', records: ['chair-17'], before: [{ record: 'chair-17', values: [{ field: 'price', value: '149', as: 'number' }, { field: 'colours', value: '["oak","black"]', as: 'json' }] }], isVisible: true })

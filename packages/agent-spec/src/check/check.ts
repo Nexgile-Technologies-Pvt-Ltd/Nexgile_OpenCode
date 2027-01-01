@@ -5,6 +5,7 @@ import { checkExpressions, type PackageExprProblem } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import { filePath, PACKAGE_PARTS, partOfPath, type Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
+import { BranchWords, checkApprovals } from './approvals.ts'
 import { checkApps } from './apps.ts'
 import { checkBasesAsOne } from './bases-as-one.ts'
 import { checkChats, checkTalks } from './chats.ts'
@@ -116,6 +117,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
 
   const known = new Known(pkg, broken, apps, files)
   const conditions = new Conditions(known)
+  const branchWords = new BranchWords(known)
   const writes = new Writes(known, add)
   const unsent = new Unsent(known, add)
   const unfilled = new Unfilled(known, add)
@@ -125,6 +127,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const inExpressions = checkExpressions(pkg, (place, check) => {
     between()
     conditions.see(place, check)
+    branchWords.see(place, check)
     writes.see(place, check)
     unsent.see(place, check)
     unfilled.see(place)
@@ -201,6 +204,8 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   writtenFiles.check()
   between()
   checkFacts(known, add)
+  checkApprovals(known, add)
+  branchWords.report(add)
   checkRights(known, cedar, add)
   between()
   checkPeople(known, add)

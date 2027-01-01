@@ -1,5 +1,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { CALL_PACKAGE, CALL_TITLES } from '@nexgile/agent-runtime/schedules'
+import { CALL_PACKAGE, CALL_TITLES, CALL_WORKFLOW } from '@nexgile/agent-runtime/schedules'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import type { Titled } from '@nexgile/agent-runtime/store'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -35,6 +37,26 @@ export function titlesIn(packages: readonly AgentPackage[]): { workflow: TitleOf
     workflow: titleIn((pkg) => pkg.workflows), tool: titleIn((pkg) => pkg.reads, (pkg) => pkg.actions), agent: titleIn((pkg) => pkg.agents),
     package: (packageName) => packageName === CALL_PACKAGE ? CALL_TITLES.package : packages.find(({ manifest }) => manifest.name === packageName)?.manifest.title ?? null,
   }
+}
+
+/** Everything with a title in which this stands. People look for the name that they see in a list, and the tables know only its id. */
+export function titledAs(packages: readonly AgentPackage[], search: string): Titled[] {
+  const [titles, looked] = [titlesIn(packages), lookedFor(search)]
+  const found: Titled[] = []
+  const look = (packageName: string, of: Titled['of'], id: string, title: string | null): void => {
+    if (title !== null && lookedFor(title).includes(looked)) found.push({ package: packageName, of, id })
+  }
+  for (const name of new Set(packages.map(({ manifest }) => manifest.name))) {
+    const own = packages.filter(({ manifest }) => manifest.name === name)
+    const idsOf = (...parts: Array<(pkg: AgentPackage) => object>): string[] => [...new Set(own.flatMap((pkg) => parts.flatMap((part) => Object.keys(part(pkg)))))]
+    look(name, 'package', name, titles.package(name))
+    for (const id of idsOf((pkg) => pkg.agents)) look(name, 'agent', id, titles.agent(name, id))
+    for (const id of idsOf((pkg) => pkg.workflows)) look(name, 'workflow', id, titles.workflow(name, id))
+    for (const id of idsOf((pkg) => pkg.reads, (pkg) => pkg.actions)) look(name, 'tool', id, titles.tool(name, id))
+  }
+  look(CALL_PACKAGE, 'package', CALL_PACKAGE, CALL_TITLES.package)
+  look(CALL_PACKAGE, 'workflow', CALL_WORKFLOW, CALL_TITLES.workflow)
+  return found
 }
 
 /** The titles of workflows for the list of starts. */

@@ -44,9 +44,10 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
   return (await sqlOf(tx)`update areas set closed_at = ${at} where id = ${areaId} and closed_at is null returning id`).length > 0
 }
 
+/** Without those that were deleted (`closed-areas.ts`). */
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
-    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas where deleted_at is null order by id`).map(toArea)
 }
 
 /** The parts that each area began with when it was made. Those that began with none are not named. */
@@ -97,11 +98,12 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
   // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
   await sqlOf(tx)`
-    insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
+    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
     on conflict do nothing`
   const [row] = await sqlOf(tx)<PersonRow>`
-    insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
+    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
     on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
+      email_since = case when lower(people.email) is distinct from lower(excluded.email) then excluded.email_since else people.email_since end,
       directory_id = coalesce(${person.directoryId ?? null}, people.directory_id),
       deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
     returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
@@ -120,17 +122,22 @@ export async function countPeopleSince(tx: AdminTx, { issuer, since }: { issuer:
   return row!
 }
 
-/** Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. Null: nobody who was ever here. */
-export async function findPersonOfToken(tx: AdminTx, { issuer, subject, directoryId }: { issuer: string; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
+/**
+ * Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. `issuers`: the service of today first, then
+ * those of before with the same numbers. Null: nobody who was ever here.
+ */
+export async function findPersonOfToken(tx: AdminTx, { issuers, subject, directoryId }: { issuers: readonly string[]; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
   const rows = await sqlOf(tx)<PersonRow>`
     select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
-    where issuer = ${issuer} and (subject = ${subject} or directory_id = ${directoryId}::text) order by subject = ${subject} desc limit 1`
+    where issuer in (select jsonb_array_elements_text(${JSON.stringify(issuers)}::text::jsonb)) and (subject = ${subject} or directory_id = ${directoryId}::text) order by issuer = ${issuers[0]!} desc, subject = ${subject} desc limit 1`
   return rows[0] ?? null
 }
 
 /** The name and the address as the sign-in service says them now. It is no visit of the person. */
-export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }): Promise<void> {
-  await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
+export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }, at = new Date()): Promise<void> {
+  await sqlOf(tx)`
+    update people set name = ${now.name}, email = ${now.email}, email_since = case when lower(email) is distinct from lower(${now.email}::text) then ${at}::timestamptz else email_since end
+    where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
 }
 
 /** Of made-up people whose id is like this, whom nobody has used since then, the name and the address are deleted. The number stays, for what was done as them. */
@@ -158,7 +165,8 @@ export async function closeAccount(tx: AdminTx, personId: string, at: Date): Pro
   await endSignInsOf(tx, personId, at)
 }
 
-async function endSignInsOf(tx: AdminTx, personId: string, at: Date): Promise<void> {
+/** Signs somebody out everywhere. */
+export async function endSignInsOf(tx: AdminTx, personId: string, at: Date): Promise<void> {
   await sqlOf(tx)`update sign_ins set ended_at = ${at} where person_id = ${personId} and ended_at is null`
 }
 
@@ -179,10 +187,10 @@ export async function hasOtherEverywhere(tx: AdminTx, { personId, role, areas }:
 }
 
 /** Those who signed in with this address, the last one first: somebody can have an account at two sign-in services. */
-export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[]> {
+export async function findPeople(tx: AdminTx, email: string): Promise<Array<PersonRow & { shownName: string }>> {
   return all(
-    await sqlOf(tx)<PersonRow>`
-      select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+    await sqlOf(tx)<PersonRow & { shownName: string }>`
+      select id, issuer, subject, email, name, shown_name(p) as "shownName", created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people p
       where lower(email) = lower(${email}) and deactivated_at is null order by last_seen_at desc nulls last, id limit 20`,
   )
 }
@@ -239,7 +247,7 @@ export async function appendAreaEventIn(tx: AdminTx, area: string, make: (place:
  * Whether an administrator has said that somebody has left the area (`role.taken` with `hasLeft`), and nobody has given them a role there since, or said that they
  * are here again (`person.back`). `area` and `person`: what stands for them in the query.
  */
-const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFragment => {
+export const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFragment => {
   const part = partOf(tx)
   return part`coalesce((
     select e.details ->> 'hasLeft' = 'true' and not exists (select from area_events b where b.area_id = e.area_id and b.type = 'person.back' and b.details ->> 'person' = e.details ->> 'person' and b.number > e.number)
@@ -250,6 +258,26 @@ const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFra
 export async function hasLeft(tx: AdminTx, area: string, personId: string): Promise<boolean> {
   const part = partOf(tx)
   return (await sqlOf(tx)<{ left: boolean }>`select ${hasLeftNow(tx, part`${area}`, part`${personId}`)} as "left"`)[0]!.left
+}
+
+/**
+ * Those of these roles that the settings give to an address, and that were meant for somebody else: a person of the same sign-in service had the address
+ * before, was not here any more when this one came with it, and has left (their account is closed, or an administrator has said it). `before`: who that was.
+ * What this person has already, or has had through their address, stays theirs.
+ */
+export async function rolesOfWhoLeft(tx: AdminTx, personId: string, roles: readonly RoleOfSettings[]): Promise<Array<{ area: string; role: string; before: string }>> {
+  const byAddress = roles.filter(({ through }) => through === 'email')
+  if (byAddress.length === 0) return []
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<{ area: string; role: string; before: string }>`
+    select distinct on (x.area, x.role) x.area, x.role, o.id as before from jsonb_to_recordset(${JSON.stringify(byAddress)}::text::jsonb) as x (area text, role text)
+      join people p on p.id = ${personId}
+      join people o on lower(o.email) = lower(p.email) and o.issuer = p.issuer and o.id <> p.id and coalesce(p.email_since, p.created_at) > greatest(o.last_seen_at, o.email_since)
+        and (o.directory_id is null or o.directory_id is distinct from p.directory_id)
+    where (o.deactivated_at is not null or ${hasLeftNow(tx, part`x.area`, part`o.id`)})
+      and not exists (select from area_roles r where r.area_id = x.area and r.person_id = p.id and r.role = x.role)
+      and not exists (select from area_events e where e.area_id = x.area and e.type = 'role.given' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id and e.details ->> 'role' = x.role and e.details ->> 'through' = 'email')
+    order by x.area, x.role, o.last_seen_at desc`)
 }
 
 /**
@@ -373,9 +401,9 @@ export async function takeSignInsToCheck(tx: AdminTx, due: { id?: string; before
   if (due.id) await sqlOf(tx)`select 1 from sign_ins where id = ${due.id} for update`
   const rows = await sqlOf(tx)<{ id: string; personId: string; subject: string; refreshToken: Uint8Array }>`
     update sign_ins s set checking_until = ${due.until} from people p
-    where p.id = s.person_id and s.id in (
+    where p.id = s.person_id and s.id = any(array(
       select id from sign_ins where ended_at is null and ends_at > ${due.now} and refresh_token is not null and checked_at < ${due.before} and (checking_until is null or checking_until <= ${due.now}) and (${due.id ?? null}::text is null or id = ${due.id ?? null})
-      order by checked_at limit ${due.limit} for update skip locked)
+      order by checked_at limit ${due.limit} for update skip locked))
     returning s.id, s.person_id as "personId", p.subject, s.refresh_token as "refreshToken"`
   return rows.map((row) => ({ ...row, refreshToken: new Uint8Array(row.refreshToken) }))
 }
@@ -997,6 +1025,11 @@ export async function beginRecoveries(tx: AdminTx, recovery: { id: string; why: 
   return rows.map(({ area }) => area).sort()
 }
 
+/** Nobody waits for an operator any more: what the copy was made for is another thing. */
+export async function endOpenRecoveries(tx: AdminTx, { at, by }: { at: Date; by: string }): Promise<void> {
+  await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = ${by}, reason = 'The copy was set apart.', look_until = ${at}, told_at = coalesce(told_at, ${at}) where opened_at is null`
+}
+
 /** Everybody signs in again. After a restore, a session that was ended since the backup would be there again. */
 export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
   return (await sqlOf(tx)`update sign_ins set ended_at = ${at} where ended_at is null returning 1 as ok`).length
@@ -1137,12 +1170,13 @@ export async function deleteKnownKey(tx: AdminTx, name: string): Promise<void> {
   await sqlOf(tx)`delete from encryption_keys where name = ${name}`
 }
 
-/** What is encrypted beside the areas: the connection with Studio, and what the sign-in service gave for each session. */
+/** What needs a key beside the areas: the connection with Studio and what people decided about it, the rules of the organisation, and what the sign-in service gave for each session. */
 export async function countKeyUsesBesides(tx: AdminTx): Promise<KeyUseRow[]> {
   return all(await sqlOf(tx)<KeyUseRow>`
     select key_id as "keyId", use, count(*)::int as count from (
       select key_id, 'studio' as use from studio_link
       union all select key_id, 'studio_trust' from studio_trust
+      union all select key_id, 'organization_rules' from organization_rules
       union all select convert_from(substring(refresh_token from 1 for position('\\x00'::bytea in refresh_token) - 1), 'UTF8'), 'session' from sign_ins where refresh_token is not null
     ) encrypted group by 1, 2 order by 1, 2`)
 }
@@ -1230,6 +1264,17 @@ export async function addOrganizationRules(tx: AdminTx, row: RulesRow): Promise<
   await sqlOf(tx)`
     insert into organization_rules (change, kind, number, organization, digest, file, takes, by_id, reason, at, key_id, seal)
     values (${row.change}, ${row.kind}, ${number}, ${organization}, ${digest}, ${file}, ${takes}, ${row.by}, ${row.reason}, ${row.at}, ${row.keyId}, ${row.seal})`
+}
+
+/** The changes that one of these keys has sealed, the oldest first. Each version has its whole file. */
+export async function takeSealedRules(tx: AdminTx, { keys, after, limit }: { keys: readonly string[]; after: number; limit: number }): Promise<RulesRow[]> {
+  return all(await sqlOf(tx)<RawRules>`
+    select ${rulesColumns(tx)} from organization_rules where change > ${after} and key_id in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) order by change limit ${limit}`).map(toRulesRow)
+}
+
+/** The seal of a change with another key of the settings. Nothing else of it can be another one. */
+export async function putRulesSeal(tx: AdminTx, { change, keyId, seal }: Pick<RulesRow, 'change' | 'keyId' | 'seal'>): Promise<void> {
+  await sqlOf(tx)`update organization_rules set key_id = ${keyId}, seal = ${seal} where change = ${change}`
 }
 
 /** What each change after `after` was, without its file, for the record of an area. */
@@ -1421,8 +1466,8 @@ export async function takeLeftOutsideSessions(tx: AdminTx, { holdSeconds, limit 
   const sql = sqlOf(tx)
   await sql`delete from outside_sessions where ends_at < now() - interval '1 minute' and held_until < now()`
   const rows = all(await sql<Omit<OutsideSessionRow, 'settings'> & { settings: string }>`
-    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds})
-    from (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked) one
+    with one as materialized (select area_id, id from outside_sessions where held_until < now() order by held_until limit ${limit} for update skip locked)
+    update outside_sessions s set held_until = now() + make_interval(secs => ${holdSeconds}) from one
     where s.area_id = one.area_id and s.id = one.id
     returning s.area_id as "areaId", s.id::text as id, s.place, s.settings::text as settings, s.theirs, extract(epoch from now() - s.began_at)::float8 as "beganSecondsAgo"`)
   return rows.map((row) => ({ ...row, settings: JSON.parse(row.settings) as Json }))

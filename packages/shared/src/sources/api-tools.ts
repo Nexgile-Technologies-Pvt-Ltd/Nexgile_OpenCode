@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { ApiConfig } from './types.ts';
 import { debug } from '../utils/debug.ts';
 import { redactUrlForLog } from '../utils/redaction.ts';
+import { leadsElsewhere } from './api-call.ts';
 import { guardLargeResult } from '../utils/large-response.ts';
 import { MAX_DOWNLOAD_SIZE, formatBytes } from '../utils/binary-detection.ts';
 import type { ApiCredential } from './credential-manager.ts';
@@ -85,6 +86,8 @@ function buildUrl(
   auth: ApiConfig['auth'],
   credential: ApiCredential
 ): string {
+  // What was judged is the path as written, so a path that would become another one is not sent
+  if (leadsElsewhere(path)) throw new Error('The path of an API call is written as it is meant: without ".." or "." between its slashes, and without a backslash or a line break');
   // Normalize: remove trailing slash from baseUrl and ensure path starts with /
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;

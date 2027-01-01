@@ -5,6 +5,7 @@ import { open } from 'node:fs/promises'
 import { getSessionFilePath } from '@nexgile/shared/sessions'
 import { WORK_LIMITS } from '@nexgile/shared/all-work/types'
 import type { ChatNow } from '../sessions/session-manager/all-work'
+import { ownFileFlags } from '@nexgile/shared/sandbox/own-files'
 
 const TAIL_BYTES = 128 * 1024
 const AT_ONCE = 8
@@ -15,7 +16,7 @@ const cut = (text: string): string => text.slice(0, WORK_LIMITS.question * 2)
 type Kept = { of: string | null; text: string | null }
 
 async function readTail(path: string): Promise<string> {
-  const file = await open(path, 'r')
+  const file = await open(path, ownFileFlags())
   try {
     const { size } = await file.stat()
     const length = Math.min(size, TAIL_BYTES)

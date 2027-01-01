@@ -20,8 +20,11 @@ const PLACE = /^(.{1,1000}?)(?::|#)L?(\d{1,7})(?:\s?[-–]\s?L?(\d{1,7}))?(?:,.{
 const CODE = /`([^`\n]{3,1100})`/g
 /** In plain words: a path with a folder and an ending. */
 const PLAIN = /(?<![\w./\\:@`-])((?:[\w.@+~()[\]-]+\/)+[\w.@+~()[\]-]*\w\.\w{1,12}:\d{1,7}(?:[-–]\d{1,7})?)(?![\w/])/g
+/** The signs that one can stand in, and what may touch it. A longer run of them is no path, and looking at it from each of its signs would take long. */
+const RUN = /[\w.@+~()[\]/\\:`–-]+/g
+const RUN_CHARS = 2000
 /** A piece of code as an answer shows it: what stands there names nothing. */
-const FENCES = /^(?: {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^(?: {0,3})\1[`~]*\s*$|(?![\s\S]))/gm
+const FENCES = /^(?: {0,3})(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^(?: {0,3})\1[`~]*\s*$|(?![\s\S]))/gm
 
 export function placesIn(answer: string): NamedPlace[] {
   const found = new Map<string, NamedPlace>()
@@ -34,7 +37,7 @@ export function placesIn(answer: string): NamedPlace[] {
   }
   const words = answer.replace(FENCES, '\n')
   for (const [, code] of words.matchAll(CODE)) add(code!)
-  for (const [, place] of words.replace(CODE, ' ').matchAll(PLAIN)) add(unwrapped(place!))
+  for (const [run] of words.replace(CODE, ' ').matchAll(RUN)) if (run.length <= RUN_CHARS) for (const [, place] of run.matchAll(PLAIN)) add(unwrapped(place!))
   return [...found.values()]
 }
 

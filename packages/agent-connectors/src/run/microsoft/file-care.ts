@@ -5,6 +5,7 @@
  * SharePoint keeps every version, so going back to an old one makes a new one of it, and nothing is lost. The bin of a site is not in Graph
  * (`driveItem/restore` is for the containers of SharePoint Embedded), so it is asked at SharePoint's own interface.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, sent } from '../asking.ts'
@@ -339,7 +340,7 @@ const bringBack: AppFunction = async (parts) => {
     const all = await thrownIn(parts, place, 5_000)
     // the newest with this name, for whoever has thrown it away and does not know its number in the bin
     const found = GUID.test(text) ? all.find(({ Id }) => Id.toLowerCase() === text.toLowerCase()) : all.find((each) => nameOfThrown(each).toLowerCase() === text.toLowerCase())
-    if (!found) throw new BadInput(`The bin of this site has no "${text.slice(0, 200)}" that this account may see.`)
+    if (!found) throw new BadInput(`The bin of this site has no "${startOf(text, 200)}" that this account may see.`)
     one = { Id: found.Id, LeafName: nameOfThrown(found), DirName: found.DirName ?? '' }
     await writeDown({ ...one, place })
   }

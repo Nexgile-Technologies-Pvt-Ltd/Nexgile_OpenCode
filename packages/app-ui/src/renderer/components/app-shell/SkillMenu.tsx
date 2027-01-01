@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { showFileLabel } from '@/lib/file-place'
+import { useRoleAllows } from '@/host'
 
 export interface SkillMenuProps {
   /** Skill slug */
@@ -60,6 +61,7 @@ export function SkillMenu({
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator } = useMenuComponents()
+  const mayDelete = useRoleAllows('skills:delete')
 
   return (
     <>
@@ -83,13 +85,17 @@ export function SkillMenu({
         </MenuItem>
       )}
 
-      <Separator />
+      {mayDelete && (
+        <>
+          <Separator />
 
-      {/* Delete */}
-      <MenuItem onClick={canDelete ? onDelete : undefined} variant="destructive" disabled={!canDelete}>
-        <Trash2 className="h-3.5 w-3.5" />
-        <span className="flex-1">{deleteLabel || t("sidebarMenu.deleteSkill")}</span>
-      </MenuItem>
+          {/* Delete */}
+          <MenuItem onClick={canDelete ? onDelete : undefined} variant="destructive" disabled={!canDelete}>
+            <Trash2 className="h-3.5 w-3.5" />
+            <span className="flex-1">{deleteLabel || t("sidebarMenu.deleteSkill")}</span>
+          </MenuItem>
+        </>
+      )}
     </>
   )
 }

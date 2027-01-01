@@ -5,7 +5,7 @@
  * and file mentions.
  */
 
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';

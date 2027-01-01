@@ -1,7 +1,7 @@
 /** GitLab, in the cloud and as a server of the company. https://docs.gitlab.com/api/ */
 import type { CheckOfServer, CommentOfServer, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, recordIn, textAt } from './api.ts'
-import { endOfLog, type Host, MOST_READ } from './host.ts'
+import { endOfLog, type Host, MOST_READ, newestOf, NOT_READ } from './host.ts'
 
 const projectOf = (repository: string): string => `/projects/${encodeURIComponent(repository)}`
 const STATES: Readonly<Record<string, PullRequest['state']>> = { opened: 'open', locked: 'open', merged: 'merged' }
@@ -33,7 +33,7 @@ async function jobsOf(api: Api, project: string, { commit, number }: { commit: s
   const ofRequest = number === null ? [] : listIn((await api.getIfThere(`${project}/merge_requests/${number}/pipelines`, { per_page: 20 })) ?? [], api.system.name)
   const newest = ofRequest.find((one) => textAt(one, 'sha') === commit || textAt(one, 'ref').startsWith('refs/merge-requests/')) ?? listIn((await api.getIfThere(`${project}/pipelines`, { sha: commit, per_page: 1 })) ?? [], api.system.name)[0]
   if (newest === undefined) return []
-  const jobs = await api.pages(`${project}/pipelines/${textAt(newest, 'id')}/jobs`, {}, 300)
+  const jobs = await api.every(`${project}/pipelines/${textAt(newest, 'id')}/jobs`, {})
   // it was made a moment ago, and has no job yet
   return jobs.length > 0 ? jobs : [{ id: 0, name: 'pipeline', status: textAt(newest, 'status'), web_url: textAt(newest, 'web_url') }]
 }
@@ -51,23 +51,26 @@ export const gitlab: Host = {
     let read = 0
     for (const job of jobs) {
       const state = stateOf(job)
-      const log = state === 'red' && textAt(job, 'id') !== '0' && read++ < MOST_READ ? await api.log(`${project}/jobs/${textAt(job, 'id')}/trace`) : null
-      checks.push({ name: textAt(job, 'name'), state, address: textAt(job, 'web_url'), words: log === null ? textAt(job, 'failure_reason') : endOfLog(log) })
+      const hasLog = state === 'red' && textAt(job, 'id') !== '0'
+      const isRead = hasLog && read++ < MOST_READ
+      const log = isRead ? await api.log(`${project}/jobs/${textAt(job, 'id')}/trace`) : null
+      checks.push({ name: textAt(job, 'name'), state, address: textAt(job, 'web_url'), words: log !== null ? endOfLog(log) : textAt(job, 'failure_reason') || (hasLog && !isRead ? NOT_READ : '') })
     }
     // what other services say about the commit. The jobs of a pipeline stand there too
     const known = new Set(jobs.map((job) => textAt(job, 'id')))
-    const told = listIn((await api.getIfThere(`${project}/repository/commits/${commit}/statuses`, { per_page: 100 })) ?? [], api.system.name)
+    const told = await api.every(`${project}/repository/commits/${commit}/statuses`, {}, { mayBeAway: true })
     return [...checks, ...told.filter((one) => !known.has(textAt(one, 'id')) && !checks.some(({ name }) => name === textAt(one, 'name'))).map((one) => ({ name: textAt(one, 'name'), state: stateOf(one), address: textAt(one, 'target_url'), words: textAt(one, 'description') }))]
   },
   async comments(api, repository, number, most) {
-    const talks = await api.pages(`${projectOf(repository)}/merge_requests/${number}/discussions`, {}, most)
-    return talks.flatMap((talk) => listIn(at(talk, 'notes'), api.system.name).filter((note) => at(note, 'system') !== true).map((note): CommentOfServer => {
+    // an old talk can have the newest answer, so all of them are read
+    const talks = await api.newest(`${projectOf(repository)}/merge_requests/${number}/discussions`, {})
+    return newestOf(talks.entries.flatMap((talk) => listIn(at(talk, 'notes'), api.system.name).filter((note) => at(note, 'system') !== true).map((note): CommentOfServer => {
       const line = at(note, 'position', 'new_line') ?? at(note, 'position', 'old_line')
       return {
         id: `${textAt(talk, 'id')}:${textAt(note, 'id')}`, author: textAt(note, 'author', 'username'), text: textAt(note, 'body'), file: textAt(note, 'position', 'new_path'), line: typeof line === 'number' ? line : null,
         at: textAt(note, 'created_at'), is_done: at(note, 'resolved') === true,
       }
-    })).sort((a, b) => a.at.localeCompare(b.at)).slice(-most)
+    })), most, talks.isAll)
   },
   async answer(api, repository, number, { text, to }) {
     const request = `${projectOf(repository)}/merge_requests/${number}`

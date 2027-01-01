@@ -12,6 +12,7 @@
  * Titles are plain text. The inbox reads the list again after a change of its own, a decision on a proposal, and
  * when a new item was sent from here.
  */
+import { useMoreAgain } from '../../shell/kept-place'
 import { ListSearch } from '../components/ListSearch'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -415,6 +416,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
       setList((current) => ({ ...current, status: 'error', problem: feedbackProblem(error), more: false }))
     }
   }
+  useMoreAgain('feedback', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   async function bulk(change: BulkChange) {
     if (bulkBusy || selected.size === 0) return

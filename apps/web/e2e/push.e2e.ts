@@ -208,6 +208,10 @@ test('a press opens where the thread runs: in a new window when the app is close
     // somebody writes there: their page stays
     await page.goto('/account')
     await page.getByLabel(en('web.account.name.label')).fill('A name that is still being typed')
+    // and then looks at another page. Typing gives a page the focus, and in the one in front the app says it itself. Chromium takes the focus
+    // away only when the other page was not already the last one brought to the front
+    await page.bringToFront()
+    await away.bringToFront()
     await say(org, 'thread.needs_you', { threadId: 'thread-9', title: 'Open me beside' })
     await arrive(browser)
     await expect.poll(() => titles(browser)).toEqual([line('Open me beside')])

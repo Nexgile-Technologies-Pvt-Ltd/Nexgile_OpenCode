@@ -117,11 +117,11 @@ export async function runCode(desk: CodeDesk, call: CodeCall): Promise<CodeAnswe
   for (const note of notes) await write(desk, call, note.place === 'to_system' ? 'content-in' : 'content-out', { type: 'content.checked', v: 2, step: null, requestKey: key, ...note })
   const ran = answer.kind === 'ended' || answer.kind === 'broke_off' ? answer : null
   await write(desk, call, 'ended', {
-    type: 'code.ended', v: 1, step, requestKey: key,
+    type: 'code.ended', ...(way === 'e2b' ? { v: 2, way } : { v: 1, way }), step, requestKey: key,
     result: answer.kind === 'ended' ? (answer.exit === 0 ? 'done' : 'failed') : answer.kind,
     limit: answer.kind === 'broke_off' ? answer.limit : null,
     refusal: answer.kind === 'refused' ? answer.code : null,
-    way, limits, times: ran?.times ?? null, exit: answer.kind === 'ended' ? answer.exit : null,
+    limits, times: ran?.times ?? null, exit: answer.kind === 'ended' ? answer.exit : null,
     output: ran?.output ?? '', errors: ran?.errors ?? '',
     files: answer.kind === 'ended' ? answer.files.map(({ name, bytes, digest }) => ({ name, bytes, digest })) : [],
   })

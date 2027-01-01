@@ -4,7 +4,7 @@
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { BEAT_EVERY_MS, dropDoneSince, Installation, isNotOurs, type OwnObjects, readDoneSince, Recoveries } from '@nexgile/agent-runtime/recovery'
+import { BEAT_EVERY_MS, dropDoneSince, Installation, isNotOurs, type OwnObjects, type Place, readDoneSince, Recoveries, worksHere } from '@nexgile/agent-runtime/recovery'
 import { currentSigner, RecordLists, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { type ObjectStore, type Store, wentBackTo } from '@nexgile/agent-runtime/store'
@@ -27,9 +27,11 @@ interface Base {
   copies: ObjectStore | null
   clock: Clock
   log: Log
+  /** Where this program works, for a copy of its database that is started somewhere else. */
+  place: Place
 }
 
-export function createRecovery({ isDevelopment, store, objects, questions, keys, copies, clock, log }: Base): { installation: Installation; recoveries: Recoveries; doneSince: Runtime['doneSince']; part: Part } {
+export function createRecovery({ isDevelopment, place, store, objects, questions, keys, copies, clock, log }: Base): { installation: Installation; recoveries: Recoveries; doneSince: Runtime['doneSince']; part: Part } {
   const installation = new Installation({ store, clock })
   const lists = new RecordLists({ store, clock, signer: currentSigner(keys), ...(copies ? { copies } : {}) })
   const recoveries = new Recoveries({ store, questions, clock, lostLists: (areaId) => lists.lost(areaId) })
@@ -96,6 +98,9 @@ export function createRecovery({ isDevelopment, store, objects, questions, keys,
       async start() {
         if (isDevelopment) return
         await beat(true)
+        // from here on the database knows where it is, and a copy of it notices that it is somewhere else
+        const apart = (await worksHere(store, place))?.apart
+        if (apart) log.warn('runtime_is_a_copy', { from: apart.from, since: apart.at.toISOString(), hint: 'it was set apart, and writes only to people who have signed in here since' })
         await recoveries.round().catch((err: unknown) => log.warn('operators_not_told', errorWords(err)))
         loop = run()
       },

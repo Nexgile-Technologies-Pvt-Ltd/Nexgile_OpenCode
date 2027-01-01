@@ -23,6 +23,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
+import { useBeforePaint } from '../components/before-paint'
 import { lookSoon } from '../hooks/looks-in-a-row'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
@@ -86,6 +87,7 @@ async function readItems(client: SpecsClient, orgId: string, projectId: string, 
 export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }: { ctx: SpecDocumentContext; editor: Editor | null; orgSlug: string; client?: SpecsClient }) {
   const specId = ctx.kind === 'tasks' ? ctx.specId : null
   const [items, setItems] = useState<WorkItem[] | null>(null)
+  const [isUnread, setUnread] = useState(false)
   const [lines, setLines] = useState<TaskLine[]>([])
   const [slots, setSlots] = useState<Array<{ el: HTMLElement; key: string }>>([])
   const [busy, setBusy] = useState(false)
@@ -102,6 +104,7 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
       setItems(await readItems(client, orgId, projectId, id))
     } catch {
       // the chips wait for the next change; the document itself is unaffected
+      setUnread(true)
     }
   }, [client])
 
@@ -123,10 +126,12 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
   useEffect(() => {
     if (!editor || !specId) return
     let timer: ReturnType<typeof setTimeout> | null = null
+    let hasLines = false
     const read = () => {
       timer = null
       if (editor.isDestroyed) return
       const next = taskLinesOf(editor.state.doc)
+      hasLines = next.length > 0
       setLines(next)
       const found: Array<{ el: HTMLElement; key: string }> = []
       const rows = Array.from(editor.view.dom.querySelectorAll<HTMLElement>('li[data-type="spec-task"]'))
@@ -137,8 +142,10 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
       })
       setSlots(found)
     }
+    // the text that comes when the page opens is drawn with its chips: a moment later they would push down what somebody reads
     const soon = () => {
-      if (timer === null) timer = setTimeout(read, 300)
+      if (!hasLines) read()
+      else if (timer === null) timer = setTimeout(read, 300)
     }
     read()
     editor.on('update', soon)
@@ -147,6 +154,10 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
       if (timer !== null) clearTimeout(timer)
     }
   }, [editor, specId])
+
+  // on a phone a chip takes a line of its own: the text comes with them
+  const isAsked = specId !== null && items === null && !isUnread
+  useBeforePaint(() => void editor?.view.dom.closest('.spec-editor')?.toggleAttribute('data-waits-for-chips', isAsked), [editor, isAsked])
 
   if (!specId || items === null) return null
   const byKey = new Map(items.map(i => [i.key, i]))

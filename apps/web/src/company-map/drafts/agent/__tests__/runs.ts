@@ -5,7 +5,7 @@ export const OLIVIA = { id: '019c2b0a-0000-7000-8000-0000000000a1', name: 'Olivi
 const entry = (kind: CompanyMapDraftEntry['kind'], id: string, title: string, more: Partial<CompanyMapDraftEntry> = {}): CompanyMapDraftEntry => ({ kind, id, title, state: 'draft', risk: 'high', alone: null, sources: ['database crm'], isOpen: true, ...more })
 export const QUESTION: CompanyMapDraftQuestion = {
   id: '019c2b0a-0000-7000-8000-0000000000b1', asks: 'which_table', text: 'ERP has two tables of the same things, KNA1 and CUST_ALL. Which one counts?', because: '',
-  reasons: [{ sign: 'named_by', tables: 3 }, { sign: 'most_keys' }], source: 'erp', options: [{ id: '1', text: 'KNA1' }, { id: '2', text: 'CUST_ALL' }], papers: [], numbers: [], askedAt: '2027-01-01T09:01:00.000Z', answer: null, answeredBy: null, answeredAt: null,
+  reasons: [{ sign: 'named_by', tables: 3 }, { sign: 'most_keys' }], source: 'erp', options: [{ id: '1', text: 'KNA1' }, { id: '2', text: 'CUST_ALL' }], papers: [], numbers: [], rows: null, askedAt: '2027-01-01T09:01:00.000Z', answer: null, answeredBy: null, answeredAt: null,
 }
 /** The one of the picture in the issue: it works for six minutes, and asks. */
 export const draft = (over: Partial<CompanyMapDraftRun> = {}): CompanyMapDraftRun => ({
@@ -27,7 +27,7 @@ const CRM = 'database 019c2b0a-0000-7000-8000-0000000000e1'
 /** A number that a draft found in the view `sales.v_sales_month`, with what came out of the try. */
 export const number = (view: string, more: Partial<CompanyMapDraftNumber> = {}): CompanyMapDraftNumber => ({
   id: `${CRM} view sales.${view} net`, title: 'Net sales', unit: 'EUR', state: 'proposed', entry: { id: `n-${view}`, title: 'Net sales' }, formula: 'sum(net)', where: "status = 'posted'", day: 'ordered', source: 'crm',
-  places: [{ kind: 'view', source: 'crm', name: `sales.${view}`, column: 'net', answer: null, times: null }],
+  places: [{ kind: 'view', source: 'crm', name: `sales.${view}`, column: 'net', file: null, answer: null, times: null }],
   tried: { from: '2026-11-01', to: '2026-11-30', value: '683736.19', there: '683736.19', isSame: true, percent: 0 }, differs: null, notTried: null, why: null, ...more,
 })
 /** Two views that count the same in different ways, and the question about them. */
@@ -38,4 +38,20 @@ export const APART = [
 export const WHICH_NUMBER: CompanyMapDraftQuestion = {
   ...QUESTION, id: '019c2b0a-0000-7000-8000-0000000000b2', asks: 'which_number', text: 'Two places count "Orders" in different ways. Which one counts?', reasons: [], source: 'crm', numbers: APART.map(({ id }) => id),
   options: [{ id: '1', text: 'sales.v_orders_month.net' }, { id: '2', text: 'sales.v_orders_all.net' }, { id: 'each', text: 'Each of them: they are different numbers' }],
+}
+
+/** Numbers of a model: one out of a document, one out of a table, and two about which somebody has to say something first. */
+const OF_MODEL = (id: string, more: Partial<CompanyMapDraftNumber>): CompanyMapDraftNumber => number(id, {
+  id: `${CRM} model ${id} ${id}`, where: null, places: [{ kind: 'table', source: 'crm', name: `sales.${id}`, column: null, file: null, answer: null, times: null }], tried: null, ...more,
+})
+export const PAPER = { kind: 'paper', source: 'crm', name: 'sales-handbook.md', column: null, file: '019c2b0a-0000-7000-8000-0000000000f1', answer: null, times: null } as const
+export const LOST = OF_MODEL('parcels', { title: 'Lost parcels', unit: 'parcels', formula: 'count()', where: 'days_between(sent, today()) > 30', places: [PAPER], tried: { from: null, to: null, value: '239', there: null, isSame: null, percent: null }, notTried: 'no_place' })
+export const CHURN = OF_MODEL('churn', { title: 'Churn', unit: null, state: 'asks', entry: null, formula: 'count(days_between(last_order, today()) > {limit})', places: [PAPER] })
+export const PIECES = OF_MODEL('pieces', { title: 'Pieces sold', unit: 'pieces', state: 'asks', entry: null, formula: 'sum(pieces)' })
+export const LIMIT: CompanyMapDraftQuestion = {
+  ...QUESTION, id: '019c2b0a-0000-7000-8000-0000000000b3', asks: 'limit', text: 'Nobody has written down where the limit of "Churn" is. Which one counts?', because: 'After how many days without an order is a customer lost?', reasons: [], source: 'crm', numbers: [CHURN.id], options: ['30', '60', '90'].map((text, at) => ({ id: String(at + 1), text })),
+}
+export const ROWS: CompanyMapDraftQuestion = {
+  ...QUESTION, id: '019c2b0a-0000-7000-8000-0000000000b4', asks: 'limit', text: '"Turnover" leaves out what has "X" as "State" in "Order". Does it count in "Pieces sold"?', reasons: [], source: 'crm', numbers: [PIECES.id],
+  rows: { like: 'Turnover', table: 'Order', column: 'State', values: ['X'] }, options: [{ id: 'out', text: 'No, leave it out' }, { id: 'in', text: 'Yes, it counts' }],
 }

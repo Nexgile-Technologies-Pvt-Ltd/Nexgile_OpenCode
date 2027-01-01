@@ -8,6 +8,8 @@ import { type Compare, comparing, type Held, type Said, valueIn } from './same.t
 import { RowsThatCount } from './which.ts'
 
 export type DifferRow = ReadonlyArray<string | null>
+/** The row of this part that counts for this field of one thing. */
+type RowFor = (part: number, field: number) => DifferRow | undefined
 /** Places in the rows of this part. */
 export interface PartToLook {
   /** As the thing calls it. */
@@ -42,8 +44,8 @@ export interface PartOfField {
   there: number
   /** Of those: with a value. */
   filled: number
-  /** Its value is there, and the one of the part that counts is not. */
-  alone: number
+  /** Things that have no value here, or no such record at all, and one in another part. An answer over many records leaves them out when this part counts, whichever it is. */
+  missing: number
   /** Beside the part that counts. Of that one itself: 0. */
   differ: number
   spelling: number
@@ -141,7 +143,7 @@ export class Looking {
   }
 
   /** The part that counts for a field of this thing. */
-  private leaderOf(field: number, rows: ReadonlyArray<DifferRow | undefined>): number | null {
+  private leaderOf(field: number, rows: RowFor): number | null {
     const { part, by } = this.of.fields[field]!.leads
     const at = (name: string | null | undefined): number | null => { const found = this.of.parts.findIndex((one) => one.name === name); return found < 0 || !this.of.parts[found]!.fields[field] ? null : found }
     if (!by) return at(part)
@@ -149,26 +151,41 @@ export class Looking {
     const known = value === null ? undefined : Object.entries(by.parts).find(([one]) => one.toLowerCase() === value.toLowerCase())?.[1]
     return at(known ?? part)
   }
-  private valueOf(field: number, part: number | null, rows: ReadonlyArray<DifferRow | undefined>): string | null {
+  private valueOf(field: number, part: number | null, rows: RowFor): string | null {
     const own = part === null ? null : this.of.parts[part]!.fields[field]
-    return own ? valueIn(rows[part!]?.[own.at], own.held.sort) : null
+    return own ? valueIn(rows(part!, field)?.[own.at], own.held.sort) : null
+  }
+  /**
+   * The row of a part for one field. Where one system has several rows of this thing and the map does not say which one counts, the field alone decides: the one that has a value, and of two
+   * values the first one. So it is the same one whichever other columns were read: in the count of all fields, in the list of one, and in an answer with this field alone.
+   */
+  private rowsOf(key: string): RowFor {
+    const all = this.rows.map((rows) => rows.all(key))
+    return (part, field) => {
+      const [first, ...others] = all[part]!
+      if (others.length === 0) return first
+      const { fields: { [field]: own }, changed } = this.of.parts[part]!
+      const says = (row: DifferRow): DifferRow => (own ? [row[own.at] ?? null, own.currencyAt === null ? null : (row[own.currencyAt] ?? null)] : [])
+      const isLast = (row: DifferRow, than: DifferRow): boolean => changed !== null && (row[changed.at] ?? '') > (than[changed.at] ?? '')
+      return others.reduce((best, row) => (isBetter(says(row), says(best)) || (!isBetter(says(best), says(row)) && isLast(row, best)) ? row : best), first!)
+    }
   }
 
   end(): Looked {
     const { parts, fields, list } = this.of
     const found = fields.map(({ name }, field): FieldDiffers => {
       const having = parts.flatMap((part, at) => (part.fields[field] ? [{ name: part.name, at }] : []))
-      const first = this.leaderOf(field, [])
+      const first = this.leaderOf(field, () => undefined)
       return {
         field: name, beside: parts[first ?? having[0]?.at ?? 0]!.name, compared: 0, differ: 0, spelling: 0, apart: 0,
-        parts: Object.fromEntries(having.map((one) => [one.name, { there: 0, filled: 0, alone: 0, differ: 0, spelling: 0, apart: 0, newest: 0 }])),
+        parts: Object.fromEntries(having.map((one) => [one.name, { there: 0, filled: 0, missing: 0, differ: 0, spelling: 0, apart: 0, newest: 0 }])),
       }
     })
     const items: Difference[] = []
     let all = 0
     for (const key of this.rows[0]!.keys()) {
-      const rows = parts.map((_, at) => this.rows[at]!.get(key))
-      const lead = rows[0]!
+      const rows = this.rowsOf(key)
+      const lead = this.rows[0]!.get(key)!
       for (const [field, { name }] of fields.entries()) {
         const one = this.look(field, rows, found[field]!)
         if (!one || list?.field !== name || !list.kinds.includes(one.said)) continue
@@ -183,14 +200,17 @@ export class Looking {
   }
 
   /** One field of one thing. Null: nothing differs. */
-  private look(field: number, rows: ReadonlyArray<DifferRow | undefined>, count: FieldDiffers): Pick<Difference, 'said' | 'values' | 'counts' | 'newest'> | null {
+  private look(field: number, rowFor: RowFor, count: FieldDiffers): Pick<Difference, 'said' | 'values' | 'counts' | 'newest'> | null {
     const { parts } = this.of
+    const rows = parts.map((_, at) => rowFor(at, field))
     const there = parts.flatMap((part, at) => { const own = part.fields[field]; return own && rows[at] ? [{ at, name: part.name, own, value: valueIn(rows[at]![own.at], own.held.sort) }] : [] })
-    if (there.length < 2) return null
-    const leader = this.leaderOf(field, rows)
+    const leader = this.leaderOf(field, rowFor)
     const filled = there.filter((one) => one.value !== null)
-    const lead = filled.find(({ at }) => at === (leader ?? there[0]!.at))
-    for (const one of there) { const of = count.parts[one.name]!; of.there++; if (one.value !== null) { of.filled++; if (!lead) of.alone++ } }
+    // whose value an answer has: also where nobody has decided, and where that one has no such record at all, as with one system for each country
+    const lead = filled.find(({ at }) => at === (leader ?? parts.findIndex((part) => part.fields[field])))
+    if (filled.length > 0) for (const [at, part] of parts.entries()) if (part.fields[field] && !filled.some((one) => one.at === at)) count.parts[part.name]!.missing++
+    if (there.length < 2) return null
+    for (const one of there) { const of = count.parts[one.name]!; of.there++; if (one.value !== null) of.filled++ }
     if (filled.length < 2) return null
     count.compared++
     const first = lead ?? filled[0]!

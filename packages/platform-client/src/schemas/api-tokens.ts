@@ -75,8 +75,8 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   // WIS-1: scopes of their own, because the search shows lines of the code; `repos:read` gives the names of the repositories only
   { scope: 'code_index:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexRead', minRole: 'viewer' },
   { scope: 'code_index:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexWrite', minRole: 'admin', opens: ['git.installation.manage'] },
-  // WIS-4: what a chat can ask, and the record of the questions. No scope asks one: whoever asks is a person in front of their chat, or in the app
-  { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataRead', minRole: 'editor', opens: ['data.ask'] },
+  // WIS-4: what a chat can ask, and the record of the questions. USE-2, USE-8: with the company map it asks too, as its person does (`companyMap.ask`, `data_ask` at `/mcp`)
+  { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataAsk', minRole: 'editor', opens: ['data.ask'] },
   // CMP-1: what counts in the company map, of the sources that the token's person may ask; and drafts for it. No scope approves one
   { scope: 'company_map:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.companyMapRead', minRole: 'viewer' },
   { scope: 'company_map:write', area: 'organization', descriptionKey: 'web.apiTokens.scopes.companyMapWrite', minRole: 'editor', opens: ['company_map.write'] },
@@ -177,11 +177,15 @@ const numbers = ApiTokenNumberChoices.optional()
 const numbersFit = { message: `are chosen with the scope ${ASK_NUMBERS_SCOPE}, and only with it`, path: ['numbers'] }
 const haveNumbers = (b: { scopes: readonly string[]; numbers?: unknown }): boolean => b.scopes.includes(ASK_NUMBERS_SCOPE) === (b.numbers !== undefined)
 
+/** A token of the organisation acts with its role. One with a role that may not ask a database would be made, and then get no value. */
+const roleAsks = (b: { scopes: readonly string[]; role: (typeof API_TOKEN_ROLES)[number] }): boolean => !b.scopes.includes(ASK_NUMBERS_SCOPE) || memberAllows({ role: b.role }, 'data.ask')
+const roleAsksNot = { message: `may not ask a database, so a token with ${ASK_NUMBERS_SCOPE} would get no value: choose editor or admin`, path: ['role'] }
+
 export const CreatePersonalTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, expiresInDays: ExpiresInDays, numbers }).refine(lastsAsAllowed, lastsTooLong).refine(haveNumbers, numbersFit)
 export const CreateServiceTokenBody = z.strictObject({
   name: ApiTokenName,
   scopes: ApiTokenScopes.refine((scopes) => !API_TOKEN_SCOPES.some(({ scope, personalOnly }) => personalOnly && scopes.includes(scope)), { message: 'holds a scope that is only for the token of a person' }),
-  role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays, numbers }).refine(lastsAsAllowed, lastsTooLong).refine(haveNumbers, numbersFit)
+  role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays, numbers }).refine(lastsAsAllowed, lastsTooLong).refine(haveNumbers, numbersFit).refine(roleAsks, roleAsksNot)
 
 /** The only answer that holds the token (`Cache-Control: no-store`). */
 export const CreatedApiToken = z.strictObject({ token: z.string().regex(/^ng[ps]_[A-Za-z0-9_-]{49}$/), apiToken: ApiToken })

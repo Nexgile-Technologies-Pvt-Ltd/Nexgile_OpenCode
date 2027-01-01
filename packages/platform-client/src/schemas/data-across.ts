@@ -23,6 +23,8 @@ export const DATA_ACROSS_LIMITS = {
   parts: 20,
   /** Of a question about numbers that are made of several sources: each of their sums goes through its own table. */
   partsOfNumbers: 60,
+  /** With those that are asked only to see which rows have no partner (ACR-6). */
+  partsWithExtra: 180,
   /** Questions to one source for one part: a source gives only so many rows at once, and takes only so many keys. */
   questionsOfPart: 60,
   /** Entries of the map that one question rests on. */
@@ -36,9 +38,9 @@ export const DATA_ACROSS_LIMITS = {
  *
  * `not_understood`: it names something that the map does not have, or cannot be read. `not_possible`: no plan, and why. `too_much`: it needs more rows, keys, time or memory than one question
  * may have. `part`: a source gave no answer, and the reason is its own (`DataReason`). `rights`: the person lost a right while it ran. `map_changed`: something that it rests on counts no more.
- * `no_room`: this machine has no room at the moment. `stopped`: somebody stopped it. `lost`: the program ended in the middle. `failed`: a mistake here.
+ * `no_partner`: so many rows of one source have no partner in another that the number would say too little (ACR-6). `no_room`: this machine has no room at the moment. `stopped`: somebody stopped it. `lost`: the program ended in the middle. `failed`: a mistake here.
  */
-export const DATA_ACROSS_REASONS = ['not_understood', 'not_possible', 'too_much', 'part', 'rights', 'map_changed', 'no_room', 'stopped', 'lost', 'failed'] as const
+export const DATA_ACROSS_REASONS = ['not_understood', 'not_possible', 'too_much', 'part', 'rights', 'map_changed', 'no_partner', 'no_room', 'stopped', 'lost', 'failed'] as const
 export type DataAcrossReason = (typeof DATA_ACROSS_REASONS)[number]
 /** `waiting`: it has not been asked yet, because it waits for the keys of another one. */
 export const DATA_PART_STATES = ['waiting', ...DATA_QUESTION_STATES] as const
@@ -74,6 +76,18 @@ export const DataAcrossPart = z.strictObject({
   usd: z.number().min(0).nullable(),
   calls: Count.nullable(),
   ms: Count.nullable(),
+  /** ACR-9: what its person could read there in a day, when it was asked. Null: nobody knows it, or it is for that person alone. */
+  dayBytes: Count.nullable(),
+  /** So many questions of this answer the source got at the same time, and so many it takes of one person. Null: it was not asked, or nobody counts them. */
+  places: z.strictObject({ taken: Count, of: Count }).nullable(),
+  /** One of its questions waits for its turn at the source, and so many others come before it. Null: none waits. */
+  before: Count.nullable(),
+  /** When its last rows came. Not there for one of before, and for one that was not asked. */
+  at: Timestamp.optional(),
+  /** Its source is a copy, and so many seconds behind. `unknown`: a little. */
+  behind: z.union([Count, z.literal('unknown')]).optional(),
+  /** Asked for keys and counts alone, to see which rows of the others have no partner here (ACR-6 #2461). The answer does not hang on it. */
+  isExtra: z.literal(true).optional(),
 })
 export type DataAcrossPart = z.infer<typeof DataAcrossPart>
 
@@ -116,7 +130,7 @@ export const DataAcross = z.strictObject({
   sessionId: z.string().max(200).nullable(),
   /** With which version of the map it was worked out, and what of it. */
   map: z.strictObject({ version: CompanyMapVersionMark.nullable(), uses: z.array(DataAcrossUse).max(DATA_ACROSS_LIMITS.uses) }),
-  parts: z.array(DataAcrossPart).max(DATA_ACROSS_LIMITS.partsOfNumbers),
+  parts: z.array(DataAcrossPart).max(DATA_ACROSS_LIMITS.partsWithExtra),
   /** The closed process. Null: one source answered alone, or nothing was put together. `bytes` went through it, `memoryBytes` is the most that it had at one moment. */
   together: z.strictObject({ ms: Count, bytes: Count, memoryBytes: Count }).nullable(),
   /** Lines of the answer. */

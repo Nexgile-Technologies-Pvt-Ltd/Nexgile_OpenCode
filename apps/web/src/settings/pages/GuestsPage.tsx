@@ -130,11 +130,11 @@ function GuestsCard({ orgId, allowedDomains, onSaid }: { orgId: string; allowedD
         subtitle={counts && (counts.limit === null ? t('web.settings.guests.used', { count: counts.used }) : t('web.settings.guests.usedOf', { count: counts.used, limit: counts.limit }))}
         toolbar={
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label={t('web.settings.guests.show')} value={state} onChange={event => { setState(event.target.value === 'ended' ? 'ended' : 'current'); setSelected(new Set()) }} className="h-9 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full" data-guests-state="">
+            <select aria-label={t('web.settings.guests.show')} value={state} onChange={event => { setState(event.target.value === 'ended' ? 'ended' : 'current'); setSelected(new Set()) }} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm max-sm:w-full" data-guests-state="">
               <option value="current">{t('web.settings.guests.current')}</option>
               <option value="ended">{t('web.settings.guests.past')}</option>
             </select>
-            <select aria-label={t('web.settings.guests.domain')} value={domain} onChange={event => { setDomain(event.target.value); setSelected(new Set()) }} className="h-9 min-w-0 max-w-60 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full max-sm:max-w-none" data-guests-domain="">
+            <select aria-label={t('web.settings.guests.domain')} value={domain} onChange={event => { setDomain(event.target.value); setSelected(new Set()) }} className="h-9 min-w-0 max-w-60 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm max-sm:w-full max-sm:max-w-none" data-guests-domain="">
               <option value="">{t('web.settings.guests.allDomains')}</option>
               {/* the chosen one stays when nobody is left of it */}
               {domain && !counts?.domains.some(item => item.domain === domain) && <option value={domain}>{domain}</option>}
@@ -301,7 +301,7 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
             aria-invalid={fault ? true : undefined}
             aria-describedby={`${id}-domains-hint`}
             onChange={event => setDomains(event.target.value)}
-            className={`w-full min-w-0 rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${fault ? 'border-destructive' : 'border-border'}`}
+            className={`w-full min-w-0 rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${fault ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             data-guests-domains=""
           />
           <p id={`${id}-domains-hint`} className={`text-label-sm [overflow-wrap:anywhere] ${fault ? 'text-destructive' : 'text-secondary'}`}>{fault ?? t('web.settings.guests.allowedDomainsHint')}</p>
@@ -317,7 +317,7 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
           <>
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-review`} className="text-label-sm font-medium">{t('web.settings.guests.review')}</label>
-              <select id={`${id}-review`} value={reviewMonths} disabled={busy} aria-describedby={`${id}-review-hint`} onChange={event => setReviewMonths(Number(event.target.value))} className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm sm:max-w-60" data-guests-review="">
+              <select id={`${id}-review`} value={reviewMonths} disabled={busy} aria-describedby={`${id}-review-hint`} onChange={event => setReviewMonths(Number(event.target.value))} className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm sm:max-w-60" data-guests-review="">
                 {REVIEW_CHOICES.map(months => <option key={months} value={months}>{months === 0 ? t('web.settings.guests.reviewNever') : t('web.settings.guests.reviewMonths', { count: months })}</option>)}
                 {!(REVIEW_CHOICES as readonly number[]).includes(reviewMonths) && <option value={reviewMonths}>{t('web.settings.guests.reviewMonths', { count: reviewMonths })}</option>}
               </select>
@@ -341,7 +341,7 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
                   aria-invalid={answersFault ? true : undefined}
                   aria-describedby={`${id}-answers-hint`}
                   onChange={event => setAnswers(event.target.value)}
-                  className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-40 ${answersFault ? 'border-destructive' : 'border-border'}`}
+                  className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-40 ${answersFault ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
                   data-guests-agent-answers=""
                 />
                 <p id={`${id}-answers-hint`} className={`text-label-sm ${answersFault ? 'text-destructive' : 'text-secondary'}`}>{answersFault ?? t('web.settings.guests.agentAnswersHint')}</p>
@@ -352,7 +352,7 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
         {merged && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-          <p role="status" className="min-w-0 text-label-sm text-secondary empty:hidden" data-guest-rules-said="">{said}</p>
+          <p role="status" data-press-result="" className="min-w-0 text-label-sm text-secondary empty:hidden" data-guest-rules-said="">{said}</p>
           <PrimaryButton type="submit" disabled={busy || !changed || fault !== null || answersFault !== null} aria-disabled={busy || !changed || fault !== null || answersFault !== null} data-guest-rules-save="">{busy ? t('web.settings.guests.saving') : t('web.settings.guests.save')}</PrimaryButton>
         </div>
       </SettingsCard>

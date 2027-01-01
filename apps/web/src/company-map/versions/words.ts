@@ -3,10 +3,10 @@ import type { TFunction } from 'i18next'
 import type { CompanyMapUsePart, CompanyMapValue, CompanyMapValues, CompanyMapVersion, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { isPercent, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
-import { entryName } from '../../studio/ontology/entry-words'
+import { entryName } from '../../studio/ontology/entry-name'
 
-/** `32`, or its moment for who is not told that there are others between. */
-export const shortVersion = ({ number, at }: CompanyMapVersionMark): string => (number === null ? formatDateTime(at) : formatNumber(number))
+/** `32`, or its moment for who is not told that there are others between. To the second: whoever approves one entry after the other makes several versions in a minute, and each has to have a name of its own. */
+export const shortVersion = ({ number, at }: CompanyMapVersionMark): string => (number === null ? formatDateTime(at, { withSeconds: true }) : formatNumber(number))
 export const versionName = (t: TFunction, mark: CompanyMapVersionMark): string => t(mark.number === null ? 'companyMap.versions.ofTime' : 'companyMap.versions.name', { version: shortVersion(mark) })
 
 /** In the middle of a sentence. */
@@ -43,6 +43,12 @@ export const valueInWords = (value: string, unit: string | null): string => [num
 export function periodName(t: TFunction, { period, from }: Pick<CompanyMapValues['periods'][number], 'period' | 'from'>): string {
   if (period === 'all' || from === null) return t('companyMap.values.all')
   return dateTimeFormat(activeLanguage(), { timeZone: 'UTC', year: 'numeric', ...(period === 'month' && { month: 'long' }) }).format(new Date(`${from}T00:00:00Z`))
+}
+
+/** The days of a known answer, such as "Nov 1 – 30, 2026", or that it is about everything. */
+export function daysName(t: TFunction, { from, until }: Pick<NonNullable<CompanyMapValues['known']>, 'from' | 'until'>): string {
+  if (from === null || until === null) return t('companyMap.values.all')
+  return dateTimeFormat(activeLanguage(), { timeZone: 'UTC', dateStyle: 'medium' }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${until}T00:00:00Z`))
 }
 
 export interface ValueChange { kind: 'less' | 'more' | 'same' | 'other'; words: string }

@@ -13,7 +13,8 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { entryName } from '../ontology/entry-words'
+import { entryName } from '../ontology/entry-name'
+import type { EarlyAnswer } from './early'
 import { MapDialogs, type OpenDialog } from './MapDialogs'
 import { Newer } from './Newer'
 import { useProjectMap } from './use-project-map'
@@ -28,6 +29,7 @@ export interface CompanyMapLineProps {
   version: number
   /** The view of the map: the line is there always. */
   isMap: boolean
+  early?: EarlyAnswer
   /** The project has a new version, or somebody else saved one. */
   onReload(): Promise<void>
 }
@@ -35,9 +37,9 @@ export interface CompanyMapLineProps {
 const names = (t: TFunction, copies: readonly StudioMapCopy[]): string =>
   formatList([...copies.slice(0, NAMED).map((one) => `“${entryName(one)}”`), ...(copies.length > NAMED ? [t('studio.companyMap.message.more', counted(copies.length - NAMED))] : [])])
 
-export default function CompanyMapLine({ client, project, version, isMap, onReload }: CompanyMapLineProps) {
+export default function CompanyMapLine({ client, project, version, isMap, early, onReload }: CompanyMapLineProps) {
   const { orgId } = useCurrentOrg()
-  const read = useProjectMap(client, { orgId, projectId: project.id }, version)
+  const read = useProjectMap(client, { orgId, projectId: project.id }, version, early)
   if (!read) return null
   // nobody misses it on another view when it could not be read: the project works as before
   if (!read.value) return isMap && read.error !== null ? <div className="border-b border-border px-4 py-3 sm:px-8"><Problem error={read.error} onRetry={read.again} reading={read.reading} /></div> : null
@@ -81,7 +83,7 @@ function Line({ client, project, version, isMap, onReload, of, again }: CompanyM
         {newer.length > 0 && <p className="text-secondary wrap-anywhere" data-map-changed="">{t('studio.companyMap.line.changed', { names: names(t, newer) })}{has}</p>}
         {gone.length > 0 && <p className="wrap-anywhere" data-map-gone={gone.length}>{t('studio.companyMap.line.gone', { ...counted(gone.length), names: names(t, gone) })}</p>}
         {copies.length > 0 && isOffered && isMap && <p className="text-secondary wrap-anywhere" data-map-offers={offers.length}>{offered}</p>}
-        <SaidHere>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
         {refused}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">

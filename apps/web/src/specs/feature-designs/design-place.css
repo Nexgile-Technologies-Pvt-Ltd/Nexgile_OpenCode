@@ -13,7 +13,7 @@
   color: var(--text-secondary);
   font-size: var(--fs-label);
 
-  & > a { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+  & > a { color: var(--foreground); font-weight: var(--font-weight-medium, 500); text-decoration: underline; text-underline-offset: 2px; }
   & > a:hover { color: var(--accent-text); }
 }
 .design-place-begin {
@@ -55,6 +55,6 @@
     resize: none;
   }
   & > textarea::placeholder { color: var(--text-tertiary); font-style: italic; }
-  & > textarea:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
+  & > textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 }
 .design-first-says { margin: 0; color: var(--text-secondary); font-size: var(--fs-label-sm); }

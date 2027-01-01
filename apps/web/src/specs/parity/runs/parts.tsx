@@ -1,6 +1,7 @@
 /** RPL-6: the pieces of the page of the compared runs: the count of quiet runs, the kinds of differences, the days, the rules. */
+import { useKeptOpen } from '../../../shell/kept-place'
 import { SPECS_LIST } from '../../components/specs-styles'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Bug, Check, CircleHelp, Pencil, Trash2 } from 'lucide-react'
 import { openPointKey, type ParityRun, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
@@ -117,7 +118,7 @@ const DAYS = 14
 export function RunTable({ runs, runsInAll, mayEdit, busy, onDelete, onRows }: { runs: readonly ParityRun[]; runsInAll: number; mayEdit: boolean; busy: boolean; onDelete(run: ParityRun): void; onRows(run: ParityRun): void }) {
   const { t } = useTranslation()
   const { day, dateTime } = useVersionTimes()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('parity-runs')
   const shown = all ? runs : runs.slice(0, DAYS)
   const columns = [
     ['cases', t('specs.parityRuns.day.cases')],

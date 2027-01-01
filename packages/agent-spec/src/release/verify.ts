@@ -1,4 +1,5 @@
 /** Whether a release may be installed, and if not, why. */
+import { startOf } from '../cut/index.ts'
 import { readPackage, type FileProblem, type OpenPackage } from '../files/index.ts'
 import { PACKAGE_FORMAT, pathText, readPart, type AgentPackage } from '../schema/index.ts'
 import { BESIDE, RELEASE_LIMITS, REPORT_PATH, STATEMENT_PATH, unpackPackage } from './archive.ts'
@@ -70,9 +71,22 @@ export type ReleaseFiles =
 /** As `VerifyResult`, with the model alone: whoever has read the files may be somewhere else. */
 export type VerifiedRelease = Omit<Extract<VerifyResult, { ok: true }>, 'package'> & { model: AgentPackage }
 
+const newer = 'Use a newer version of this program.'
+
+/**
+ * Files that were signed and that this program cannot read. Whoever signs a release checks it before, so a field that is not known here came later than this
+ * program. Of anything else nobody can say it for sure.
+ */
+function refuseFiles(problems: FileProblem[]): never {
+  const unknown = problems.find(({ code }) => code === 'unknown_field')
+  if (unknown) throw new Refused('format_too_new', `${unknown.file} in this release has the field "${pathText(unknown.path)}", which this program does not know. ${newer}`, { problems })
+  const [{ file, message }] = problems as [FileProblem]
+  throw new Refused('package_invalid', `This release is signed, but its files are not valid for this program: ${file}: ${message} If it was made for a newer version of this program, use that one.`, { problems })
+}
+
 /** The statement of a trusted signer. */
 function readStatement({ type, body }: Envelope): Statement {
-  if (type !== STATEMENT_TYPE) throw new Refused('not_a_release', `This is a signed file of the kind "${type.slice(0, 100)}", and no release of an agent package.`)
+  if (type !== STATEMENT_TYPE) throw new Refused('not_a_release', `This is a signed file of the kind "${startOf(type, 100)}", and no release of an agent package.`)
   let value: unknown
   try {
     value = JSON.parse(textOf(body) ?? '')
@@ -81,7 +95,6 @@ function readStatement({ type, body }: Envelope): Statement {
   }
   const versionOf = (format: unknown) => (typeof format === 'string' ? Number(/^nexgile\.agents\/v(\d{1,9})$/.exec(format)?.[1]) : Number.NaN)
   const format = (value as { format?: unknown } | null)?.format
-  const newer = 'Use a newer version of this program.'
   if (versionOf(format) > versionOf(PACKAGE_FORMAT)) throw new Refused('format_too_new', `This release has the format "${format as string}", and this program knows "${PACKAGE_FORMAT}". ${newer}`)
   const read = readPart(StatementSchema, value)
   if (read.ok) return read.value
@@ -154,7 +167,7 @@ export async function verifyReleaseWith(
     if (report && (await sha256(report)) !== signed.test_report?.digest) throw new Refused('digest_differs', 'The test report of this release is not the one that was signed.', { file: REPORT_PATH })
     if (!report && (signed.test_report || test_report === 'required')) throw new Refused('test_report_missing', signed.test_report ? 'The test report that belongs to this release is missing in the file.' : 'This release has no test report. Without one it can be installed only in an area that is marked as test.')
 
-    if (!files.ok) throw new Refused('package_invalid', `This release is signed, but its files are not valid: ${files.problems[0]!.file}: ${files.problems[0]!.message}`, { problems: files.problems })
+    if (!files.ok) refuseFiles(files.problems)
     const { name, version, format } = files.model.manifest
     if (name !== signed.name || version !== signed.version || format !== signed.format) throw new Refused('package_invalid', `The statement says "${signed.name}" ${signed.version}, but the package in it is "${name}" ${version}.`)
     return { ok: true, statement: signed, model: files.model, ...(report ? { report } : {}), signed_by }

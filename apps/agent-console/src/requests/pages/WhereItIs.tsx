@@ -16,7 +16,7 @@ import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useSaw } from '../../ui/use-saw.ts'
-import { type Decision, DECISIONS, type Find, type LookedPlace, madeIn } from '../words.ts'
+import { type Decision, decisionsOf, type Find, type LookedPlace, madeIn } from '../words.ts'
 import { CopyLink, LookAgain, NotDone, type PartProps, Refused, Step } from './RequestPage.tsx'
 
 const sum = ({ found }: LookedPlace): number => Object.values(found).reduce((all, count) => all + count, 0)
@@ -30,7 +30,7 @@ export function WhereItIs(parts: PartProps) {
   const all = looked.reduce((sums, place) => sums + sum(place), 0)
   const isDone = looked.every((place) => place.state === 'looked') && work !== 'look'
   const undecided = looked.reduce((sums, { found }) => sums + found.found, 0)
-  const mayDecide = DECISIONS[what].length > 0
+  const mayDecide = decisionsOf(what).length > 0
   return (
     <Step id="places" name={t('requests.step.places')} more={mayChange && <span className="flex flex-wrap gap-2">{isDone && all > 0 && <CopyLink {...parts} />}{state === 'open' && <LookAgain {...parts} />}</span>}>
       <p className="text-label text-secondary">{t(`requests.places.${what as 'know' | 'copy' | 'correct' | 'delete' | 'explain'}`)}</p>
@@ -78,7 +78,7 @@ function OnePlace({ area, request, at, refresh, place: one, mayDecide }: PartPro
       {total > 0 && mayDecide && parts.length > 0 && <p className="mt-2 flex flex-wrap gap-1.5">{parts.map((is) => <Pill key={is} tone={TONES[is]}>{t(`requests.find.${is}.count`, { number: count(found[is]) })}</Pill>)}</p>}
       {isMany && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {DECISIONS[what].filter((as) => as !== 'not_them').map((as) => (
+          {decisionsOf(what).filter((as) => as !== 'not_them').map((as) => (
             <ReasonDialog
               key={as} confirmLook={as === 'delete' ? 'danger' : 'main'} label={t(`requests.all.${as as 'delete' | 'right' | 'stays'}`, { number: count(found.found) })} named={`${t(`requests.all.${as as 'delete' | 'right' | 'stays'}`, { number: count(found.found) })}: ${name}`}
               title={t(`requests.all.${as as 'delete' | 'right' | 'stays'}.title`, { count: found.found, number: count(found.found), place: name })} confirm={t(`requests.do.${as}`)} reasonLabel={null}
@@ -134,7 +134,7 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {mayDecide && state !== 'found' && <Pill tone={TONES[state]}>{t(`requests.find.${state}`)}</Pill>}
-                      {mayDecide && what !== null && state === 'found' && DECISIONS[request.what].map((as) => (as === 'delete' ? (
+                      {mayDecide && what !== null && state === 'found' && decisionsOf(request.what).map((as) => (as === 'delete' ? (
                         <ReasonDialog
                           key={as} confirmLook="danger" label={t('requests.do.delete')} named={`${t('requests.do.delete')}: ${name}`} title={t('requests.delete.title', { name })} confirm={t('requests.do.delete')} reasonLabel={null}
                           onOpen={saw.open} send={() => saw.send((version) => send(id, as, version)())} failed={(failure) => <NotDone {...failure} />} refresh={() => void both()} at={known.at} hasArrived={() => state !== 'found'}

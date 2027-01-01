@@ -66,6 +66,7 @@ function Question({ question, more }: { question: FolderQuestion; more: number }
         <div className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary">
           {isRun && <p className="break-all">{t('chat.localFolders.question.in', { folder: withTilde(question.folder, home) })}</p>}
           {isRun && <p className={question.isSandboxed ? undefined : 'text-foreground'}>{t(question.isSandboxed ? 'chat.localFolders.question.kept' : 'chat.localFolders.question.notKept')}</p>}
+          {question.isProtected && <p className="text-foreground">{t('chat.localFolders.question.protected')}</p>}
           <p>{t('chat.localFolders.question.until', { time: untilWords(question.until, t) })}{more > 0 && ` ${t('chat.localFolders.question.more', { count: more })}`}</p>
         </div>
         {failed && <p role="alert" className="text-label-sm text-destructive">{failed}</p>}

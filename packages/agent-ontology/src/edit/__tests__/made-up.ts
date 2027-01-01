@@ -9,7 +9,7 @@ import { type Content, groupOf, keyOf, leaderOf, type MapText, type MapTexts, pa
 import { keyNamesOf, ruleOf } from '../parts.ts'
 import { fieldsOfNumber } from '../uses.ts'
 
-const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', number: 'numbers', example: 'examples', read: 'reads', rule: 'rules', action: 'actions' }
+const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', number: 'numbers', example: 'examples', read: 'reads', rule: 'rules', action: 'actions', match: 'matches' }
 const KIND = Object.fromEntries(Object.entries(PARTS).map(([kind, part]) => [part, kind])) as Partial<Record<PartName, FileKind>>
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/one-customer')
 const filesIn = (folder: string): string[] => readdirSync(folder).flatMap((name) => { const path = join(folder, name); return statSync(path).isDirectory() ? filesIn(path) : [path] })

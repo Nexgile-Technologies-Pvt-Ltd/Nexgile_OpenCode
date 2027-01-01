@@ -34,6 +34,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { codeOf } from '../../shell/errors'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
@@ -658,20 +659,23 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       runsKey={endedRunsKey}
     />
   )
+  const areRunsRead = runsRead?.of === runsOf && !runsRead.problem
+  const moreRuns = () => void act(() => loadRuns(runs.nextCursor))
+  useMoreAgain('runs', areRunsRead ? runs.items.length : null, runs.nextCursor !== null && !busy && problem === null ? moreRuns : null)
   const history = automation && (
     <RunHistory
       orgSlug={org.slug}
       projectKey={project.key}
       runs={runs.items}
       status={status}
-      isRead={runsRead?.of === runsOf && !runsRead.problem}
+      isRead={areRunsRead}
       problem={runsRead?.of === runsOf ? runsRead.problem : null}
       onRetry={() => void readRuns()}
       hasMore={runs.nextCursor !== null}
       busy={busy}
       now={now}
       onStatus={(next) => setShownRuns({ runs: next })}
-      onMore={() => void act(() => loadRuns(runs.nextCursor))}
+      onMore={moreRuns}
     />
   )
   // an update is a decision about the form, with a list of what it changes: it stands above it, and otherwise says beside it where it comes from
@@ -688,6 +692,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
           project={project}
           title={title}
           automation={automation}
+          waits={loaded.status === 'loading'}
           canManage={rights.canManage}
           busy={busy}
           now={now}

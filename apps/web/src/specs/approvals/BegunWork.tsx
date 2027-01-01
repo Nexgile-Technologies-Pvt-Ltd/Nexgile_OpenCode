@@ -39,5 +39,5 @@ export function BegunWork({ client, orgId, projectId, specId, phase, at }: { cli
     () => (isAsked ? async () => (await client.call('specs.workItems.list', { params: { orgId, projectId }, query: { specId: [specId], status: [...IN_WORK], fields: ['title', 'assigneeName'], limit: NAMED + 1, ...(at === 'approve' ? { reworded: true } : {}) } })).items : null),
     [client, orgId, projectId, specId, isAsked, at],
   ))
-  return begun.items ? <BegunWorkLine items={begun.items} at={at} /> : <NotRead choices={begun} />
+  return begun.items ? <BegunWorkLine items={begun.items} at={at} /> : <NotRead choices={begun} waits={begun.isReading} />
 }

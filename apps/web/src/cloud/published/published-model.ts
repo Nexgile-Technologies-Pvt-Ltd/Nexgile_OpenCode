@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { PUBLICATION_AUDIENCES, type Publication, type PublicationAudience, type PublicationLook, type PublicationMay, type PublicationNeed, publicationAudiencesWithin } from '@nexgile/platform-client'
 import { formatList, dateTimeFormat, formatNumber, formatRelative } from '../../format'
 import { serverNow } from '../../server-clock'
-import { codeOf, detailString } from '../../shell/errors'
+import { codeOf, detailString, serviceWords } from '../../shell/errors'
 import { KIND_KEYS } from '../../specs/personal-data/model'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
@@ -96,6 +96,9 @@ const PROBLEMS: Record<string, string> = {
 
 /** Why it did not work, in words. */
 export function publishProblem(error: unknown): AgentsProblem {
+  // the disk of the service, not the one of the workspace
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   const reason = detailString(error, 'reason')
   if (reason !== undefined && Object.hasOwn(PROBLEMS, reason)) return { key: PROBLEMS[reason]! }
   if (codeOf(error) === 'unavailable') return { key: 'cloud.published.problem.noAnswer' }

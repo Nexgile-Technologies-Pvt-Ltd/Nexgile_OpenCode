@@ -9,9 +9,9 @@
 # that the area allows, never from here.
 #
 # The programs come from Debian with its security updates, so a new build of the image has the newest ones.
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS from-node
-# npm by itself: the one that comes with Node.js 22 (npm 10) brings cross-spawn 7.0.6 with CVE-2026-137199, which Cloud CI's scan of the images refuses.
-# This one runs with the same Node.js and has no cross-spawn. The box reaches only a mirror of the area, so npm cannot come at its first use as in infra/Dockerfile.runner
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS from-node
+# npm by itself, with its number and its digest: one that came with an older Node.js brought cross-spawn 7.0.6 with CVE-2026-137199, which Cloud CI's scan of the images
+# refuses. This one has no cross-spawn. The box reaches only a mirror of the area, so npm cannot come at its first use as in infra/Dockerfile.runner
 ARG NPM_VERSION=11.21.3
 ARG NPM_SHA256=ee5fc68e724c4bdba38db9d96d9c661d4e736e4be7001ae44d2fbbaa52159514
 RUN --mount=type=secret,id=extra_ca,required=false \

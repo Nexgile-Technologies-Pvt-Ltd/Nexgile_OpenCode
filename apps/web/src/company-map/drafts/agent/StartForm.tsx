@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { COMPANY_MAP_LIMITS, type CompanyMapDraftPaperChoice, type CompanyMapDraftRuns, MAP_DRAFT_LIMITS as L } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { Refused } from '../../../cloud/data/parts'
-import { activeLanguage, formatNumber, typedNumber } from '../../../format'
+import { activeLanguage, browserTimeZone, formatNumber, timeZones, typedNumber, zoneName } from '../../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { platform } from '../../../shell/platform'
 import { sessionStore } from '../../../shell/session'
@@ -23,6 +23,7 @@ import { useRoles } from '../use-roles'
 import { keyOfPick, PaperPicker } from './papers'
 import { draftProblem } from './problem'
 import { type DraftsClient, useStart } from './use-runs'
+import { holdsWords } from '../../../shell/find-words'
 
 type Choices = NonNullable<CompanyMapDraftRuns['start']>
 type Choice = Choices['sources'][number]
@@ -37,10 +38,12 @@ interface Order {
   model: string
   most: string
   standing: { to: Parameters<ReturnType<typeof useStanding>['setTo']>[0]; days: ReturnType<typeof useStanding>['days'] }
+  /** By which clock a day begins: `Europe/Berlin`. Empty: this browser does not say where it is, and nobody has chosen one. */
+  clock: string
 }
 const areTexts = (kept: unknown): kept is string[] => Array.isArray(kept) && kept.every(isText)
 const isPaper = (kept: unknown): kept is CompanyMapDraftPaperChoice => isGroup(kept) && ['file', 'folder', 'source'].includes(kept.kind as string) && [kept.id, kept.name, kept.from ?? ''].every(isText) && ['number', 'object'].includes(typeof kept.files)
-const isOrder = (kept: unknown): kept is Order => isGroup(kept) && areTexts(kept.sources) && Array.isArray(kept.papers) && kept.papers.every(isPaper) && areTexts(kept.areas) && [kept.typed, kept.model, kept.most].every(isText)
+const isOrder = (kept: unknown): kept is Order => isGroup(kept) && areTexts(kept.sources) && Array.isArray(kept.papers) && kept.papers.every(isPaper) && areTexts(kept.areas) && [kept.typed, kept.model, kept.most, kept.clock].every(isText)
   && isGroup(kept.standing) && isTyped(kept.standing.to) && ['to', 'role', 'person'].every((one) => one in (kept.standing as { to: object }).to) && isTyped(kept.standing.days) && ['from', 'until'].every((one) => one in (kept.standing as { days: object }).days)
 /** So many are looked through with the eye. */
 const MANY = 8
@@ -78,7 +81,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   const me = sessionStore.snapshot().session?.user
   const { form, change, forget } = useUnsentForm<Order>(`map.company.${orgId}.draft`, 'start', {
     sources: firstSources(sources), papers: [], areas: [], typed: '', model: models[0]?.id ?? NO_MODEL, most: formatNumber(L.usualUsd),
-    standing: { to: { to: 'person', role: '', person: me?.id ?? '' }, days: { from: (startOf('object').valid as { from: string }).from, until: '' } },
+    standing: { to: { to: 'person', role: '', person: me?.id ?? '' }, days: { from: (startOf('object').valid as { from: string }).from, until: '' } }, clock: browserTimeZone() ?? '',
   }, isOrder)
   const { papers, areas, most } = form
   // one that is not connected any more is no choice
@@ -103,7 +106,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
     if (isNothing) return first.current?.querySelector<HTMLInputElement>('input:not([disabled])')?.focus()
     if (amount === null) return cost.current?.focus()
     if (said === null) return
-    start({ sources: chosen, papers: canRead ? papers.map(({ kind, id: one }) => ({ kind, id: one })) : [], areas: model === NO_MODEL ? [] : [...areas], model: model === NO_MODEL ? null : model, mostUsd: amount, language: activeLanguage(), ...(said.owner !== undefined && { owner: said.owner }), ...(said.valid !== undefined && { valid: said.valid }) })
+    start({ sources: chosen, papers: canRead ? papers.map(({ kind, id: one }) => ({ kind, id: one })) : [], areas: model === NO_MODEL ? [] : [...areas], model: model === NO_MODEL ? null : model, mostUsd: amount, language: activeLanguage(), ...(said.owner !== undefined && { owner: said.owner }), ...(said.valid !== undefined && { valid: said.valid }), ...(form.clock !== '' && { timeZone: form.clock }) })
   }
   // documents alone can be read as well, when there is a model for it
   if (sources.length === 0 && models.length === 0) {
@@ -120,7 +123,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
       <fieldset ref={first} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-sources-hint${isTried && isNothing ? ` ${id}-sources-wrong` : ''}`}>
         <legend className="p-0 text-label font-semibold">{t('companyMap.agent.form.sources')}</legend>
         <p id={`${id}-sources-hint`} className="text-label-sm text-secondary">{t('companyMap.agent.form.sourcesHint')}</p>
-        {sources.length === 0 ? <p className="text-label-sm text-secondary" data-no-sources="">{t('companyMap.agent.form.none.title')}. <ShellLink href={sourcesHref} className={LINK}>{t('companyMap.agent.form.none.do')}</ShellLink></p> : <SourceList sources={sources} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />}
+        {sources.length === 0 ? <p className="text-label-sm text-secondary" data-no-sources="">{t('companyMap.agent.form.none.title')}. <ShellLink href={sourcesHref} className={LINK}>{t('companyMap.agent.form.none.do')}</ShellLink></p> : <SourceList sources={sources} href={sourcesHref} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />}
         {sources.length > L.sources && <p className="text-label-sm text-secondary">{t('companyMap.agent.form.most', { number: formatNumber(L.sources) })}</p>}
         {isTried && isNothing && <p id={`${id}-sources-wrong`} role="alert" className="text-label-sm text-destructive">{t(canRead ? 'companyMap.agent.form.nothing' : 'companyMap.agent.form.noSource')}</p>}
       </fieldset>
@@ -158,7 +161,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
 
       {model !== NO_MODEL && <Areas known={known} chosen={areas} typed={form.typed} busy={busy} onChange={(next) => change({ areas: next })} onType={(typed) => change({ typed })} />}
 
-      <Responsible standing={standing} isMe={standing.to.to === 'person' && standing.to.person === me?.id && standing.days.until === ''} orgId={orgId} busy={busy} />
+      <Responsible standing={standing} isMe={standing.to.to === 'person' && standing.to.person === me?.id && standing.days.until === ''} clock={form.clock} onClock={(clock) => change({ clock })} orgId={orgId} busy={busy} />
 
       <Refused error={error} describe={draftProblem} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
@@ -169,10 +172,10 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   )
 }
 
-function SourceList({ sources, chosen, busy, onPick }: { sources: readonly Choice[]; chosen: ReadonlySet<string>; busy: boolean; onPick(key: string, isOn: boolean): void }) {
+function SourceList({ sources, href, chosen, busy, onPick }: { sources: readonly Choice[]; /** Of the page with all of them. */ href: string; chosen: ReadonlySet<string>; busy: boolean; onPick(key: string, isOn: boolean): void }) {
   const t = useMapText()
   const [words, setWords] = useState('')
-  const shown = sources.filter(({ key, name }) => chosen.has(key) || `${name} ${key}`.toLowerCase().includes(words.trim().toLowerCase()))
+  const shown = sources.filter(({ key, name }) => chosen.has(key) || holdsWords(words, name, key))
   return (
     <>
       {sources.length > MANY && <input type="search" value={words} maxLength={100} onChange={({ target }) => setWords(target.value)} aria-label={t('companyMap.agent.form.find')} placeholder={t('companyMap.agent.form.find')} className={`${FIELD} h-9 max-w-sm`} data-find-source="" />}
@@ -181,14 +184,15 @@ function SourceList({ sources, chosen, busy, onPick }: { sources: readonly Choic
           const { key, name, tables, inMap, isReady } = source
           const isFull = !chosen.has(key) && chosen.size >= L.sources
           return (
-            <li key={key} className="border-t border-border first:border-t-0">
-              <label className="flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-label has-[:disabled]:cursor-not-allowed pointer-coarse:min-h-11">
+            <li key={key} className="flex min-w-0 items-center border-t border-border first:border-t-0">
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-label has-[:disabled]:cursor-not-allowed pointer-coarse:min-h-11">
                 <input type="checkbox" checked={chosen.has(key)} disabled={busy || !isFree(source) || isFull} onChange={({ target }) => onPick(key, target.checked)} className="size-4 shrink-0 accent-[var(--accent)]" data-draft-source={key} />
                 <bdi className="min-w-0 flex-1 font-medium wrap-anywhere">{written(name)}</bdi>
                 <span className="min-w-0 text-end text-label-sm text-secondary">
                   {!isReady ? t('companyMap.agent.form.notReady') : source.isTaken ? t('companyMap.agent.form.isTaken') : inMap > 0 ? t('companyMap.agent.form.inMap', { count: tables, number: formatNumber(tables), inMap: formatNumber(inMap) }) : t('companyMap.agent.count.tables', { count: tables, number: formatNumber(tables) })}
                 </span>
               </label>
+              {!isReady && <ShellLink href={`${href}/${encodeURIComponent(key)}`} aria-label={t('companyMap.agent.form.whyOf', { name: written(name) })} className={`${LINK} inline-flex min-h-7 shrink-0 items-center pe-3 text-label-sm pointer-coarse:min-h-11`} data-why-not={key}>{t('companyMap.agent.form.why')}</ShellLink>}
             </li>
           )
         })}
@@ -240,7 +244,7 @@ function Areas({ known, chosen, typed, busy, onChange, onType }: { known: readon
 }
 
 /** Nobody can approve an entry for which nobody is responsible, so it is said once, for all of them: the person who starts it, from today on, or what they choose. */
-function Responsible({ standing: { to, days, wrong, setTo, setDay }, isMe, orgId, busy }: { standing: ReturnType<typeof useStanding>; isMe: boolean; orgId: string; busy: boolean }) {
+function Responsible({ standing: { to, days, wrong, setTo, setDay }, isMe, clock, onClock, orgId, busy }: { standing: ReturnType<typeof useStanding>; isMe: boolean; clock: string; onClock(clock: string): void; orgId: string; busy: boolean }) {
   const t = useMapText()
   const id = useId()
   const roles = useRoles(orgId)
@@ -249,7 +253,7 @@ function Responsible({ standing: { to, days, wrong, setTo, setDay }, isMe, orgId
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-2" data-draft-responsible={isMe ? 'me' : 'other'}>
       <h3 id={`${id}-title`} className="text-label font-semibold">{t('studio.map.drafts.standing.title')}</h3>
       {!isOpen ? (
-        <p className="text-label-sm text-secondary">{t('companyMap.agent.form.you')}{' '}<button type="button" onClick={() => setOpen(true)} disabled={busy} className={`${LINK} rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11`} data-other-responsible="">{t('companyMap.agent.form.other')}</button></p>
+        <p className="text-label-sm text-secondary">{t('companyMap.agent.form.you')}{' '}{clock !== '' && `${t('companyMap.agent.form.clock', { zone: zoneName(clock) })} `}<button type="button" onClick={() => setOpen(true)} disabled={busy} className={`${LINK} rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11`} data-other-responsible="">{t('companyMap.agent.form.other')}</button></p>
       ) : (
         <div className="grid min-w-0 gap-x-8 gap-y-4 lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-2"><OwnerChoice legend={t('studio.map.drafts.standing.who')} value={to} onChange={setTo} problem={wrong.owner} client={platform} orgId={orgId} roles={roles} busy={busy} everyone /></div>
@@ -261,6 +265,14 @@ function Responsible({ standing: { to, days, wrong, setTo, setDay }, isMe, orgId
               </div>
             ))}
             {wrong.days && <p id={`${id}-days`} role="alert" className="text-label-sm text-destructive sm:col-span-2">{wrong.days}</p>}
+            <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+              <label htmlFor={`${id}-clock`} className={LABEL}>{t('studio.map.drafts.standing.clock')}</label>
+              <select id={`${id}-clock`} value={clock} disabled={busy} aria-describedby={`${id}-clock-hint`} onChange={({ target }) => onClock(target.value)} className={`${FIELD} h-9 w-full`} data-draft-clock="">
+                <option value="">{t('studio.map.questions.form.choose')}</option>
+                {timeZones(clock || 'UTC').map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
+              </select>
+              <p id={`${id}-clock-hint`} className="text-label-sm text-secondary">{t('companyMap.write.object.clockHint')}</p>
+            </div>
           </div>
         </div>
       )}

@@ -100,11 +100,14 @@ const CARD_ACTIONS: Readonly<Record<string, readonly CloudNeed[]>> = {
   update_setup: [APPROVE, SETTINGS],
 }
 
-/** AUT-7: how a goal is measured: a command runs in the workspace without a question, and a source is asked in the person's name. */
+/**
+ * AUT-7: how a goal is measured: a command runs in the workspace without a question, and a source is asked in the person's name. Whether they may ask for a number
+ * of the company map is no right of the workspace: the platform looks at it each time.
+ */
 const goalNeeds = ([, , goal]: readonly unknown[]): readonly CloudNeed[] => {
   const guards = fieldOf(goal, 'guards')
   const kinds = [goal, ...(Array.isArray(guards) ? guards : [])].map((one) => fieldOf(fieldOf(one, 'measure'), 'kind'))
-  return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
+  return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source' && kind !== 'map') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
 }
 
 /** WIS-6: a proposal of a look back is written with the right that writing it by hand needs. */

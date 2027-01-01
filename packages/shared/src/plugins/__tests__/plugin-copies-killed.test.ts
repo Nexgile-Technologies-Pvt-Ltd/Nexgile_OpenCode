@@ -40,7 +40,8 @@ test('killed thirty times, at any moment: what is there is whole, and in the end
       const program = Bun.spawn([process.execPath, join(import.meta.dir, 'fixtures/holds-plugins.ts'), root, platform], { stdout: 'pipe', stderr: 'inherit' });
       const reader = program.stdout.getReader();
       await reader.read();
-      await Bun.sleep(Math.random() * 60);
+      // where nothing is there yet, at once: with any luck of the clock all was done before the first one died
+      if (run % 10 > 0) await Bun.sleep(Math.random() * 60);
       program.kill('SIGKILL');
       await program.exited;
       died++;

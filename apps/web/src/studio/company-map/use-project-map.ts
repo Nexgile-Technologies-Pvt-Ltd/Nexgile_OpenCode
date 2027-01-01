@@ -1,4 +1,5 @@
 /** What a project has of the company map (CMP-5), and the step that takes something of it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioMapTake, type StudioProjectCompanyMap, type StudioSaved, type StudioTakeDecision, type StudioTakeEffect } from '@nexgile/platform-client'
@@ -8,6 +9,7 @@ import { useKeptAnswer, useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
+import type { EarlyAnswer } from './early'
 import { companyMapProblem, isOld, messageWords, nameOfKey } from './words'
 
 /** What somebody else approves in the map shows without a reload. */
@@ -22,10 +24,10 @@ export interface ProjectMap {
   again(): void
 }
 
-/** Null: the switch is off. `version`: another one of the project has other copies. */
-export function useProjectMap(client: StudioClient, { orgId, projectId }: { orgId: string; projectId: string }, version: number): ProjectMap | null {
+/** Null: the switch is off. `version`: another one of the project has other copies. `early`: what the page asked when it opened. */
+export function useProjectMap(client: StudioClient, { orgId, projectId }: { orgId: string; projectId: string }, version: number, early?: EarlyAnswer): ProjectMap | null {
   const isOn = useSetFlag('cloud.company_map', orgId)
-  const read = useCallback((signal: AbortSignal) => client.call('studio.companyMap.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version]) // eslint-disable-line react-hooks/exhaustive-deps -- a new version has other copies
+  const read = useCallback(async (signal: AbortSignal) => (await early?.take(version)) ?? client.call('studio.companyMap.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version, early])
   const { value, error, reading, again } = useRead(isOn ? read : null)
   const kept = useKeptAnswer({ value, error, reading })
   usePeriodicRefresh(again, REFRESH_MS)
@@ -58,7 +60,7 @@ export function useTake(client: StudioClient, params: { orgId: string; projectId
     const named = effect.entries.filter(({ chosen }) => chosen)
     const body: StudioMapTake = {
       entries: effect.entries.map(({ kind, id, at }) => ({ kind, id, at })), base: effect.projectVersion, ...saidBody(said),
-      message: messageWords(t, effect.map, named.map(({ title }) => title), isNewer).slice(0, STUDIO_PROJECT_LIMITS.message),
+      message: startOf(messageWords(t, effect.map, named.map(({ title }) => title), isNewer), STUDIO_PROJECT_LIMITS.message),
     }
     try {
       const saved = await once({ take: body.entries!.map(nameOfKey), ...saidBody(said) }, (idempotencyKey, sent: StudioMapTake) => client.call('studio.companyMap.take', { params, body: sent }, { idempotencyKey }), body)

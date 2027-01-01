@@ -64,7 +64,10 @@ const searched = new Map<string, string>()
 export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreeProps) {
   const { t } = useTranslation()
   const { state: read, reload, actions } = useSpecTree(client, orgId, project.id)
-  const state = useLastRead(`tree:${project.id}`, read)
+  const last = useLastRead(`tree:${project.id}`, read)
+  const isEditor = projectAllows(project, 'document.edit')
+  // who has just become a Viewer changes nothing any more, also before the tree is read again
+  const state = useMemo(() => (last.status === 'ready' && last.tree.mayEdit && !isEditor ? { ...last, tree: { ...last.tree, mayEdit: false } } : last), [last, isEditor])
   const path = useShellPath()
   const half = halfAt({ orgSlug, projectKey: project.key }, path)
   const [view, setView] = useViewState(project.id)
@@ -354,7 +357,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       )}
       {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
       {!tree.counted && <p className="px-1.5 text-label-sm text-foreground/70" data-tree-uncounted="">{t('specs.tree.uncounted')}</p>}
-      <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
+      <p role="status" data-press-result="" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
       {rows.length > 0 && (
         <TreeRows
           rows={rows}

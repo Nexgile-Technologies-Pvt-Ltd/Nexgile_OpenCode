@@ -21,7 +21,7 @@
 import type { BudgetEndNotice } from '@nexgile/core/types'
 import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget } from './budget-waits'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expandPath } from '@nexgile/shared/utils'
@@ -184,6 +184,7 @@ import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
 import { mayChangeWorkspace } from '../handlers/message-author'
+import { readProjectText, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {
@@ -194,6 +195,8 @@ export class ThreadStartRefusal extends Error {
 
 /** How long the coordinator's reaction waits for its chat to start (a project's first message). */
 const REACTION_SESSION_WAIT_MS = 10_000
+/** What a full disk says, also in the words of a program that wraps it. */
+const NO_ROOM = /\b(?:ENOSPC|EDQUOT)\b/
 
 /** A turn of the coordinator that a budget in money stood in the way of. */
 class BudgetEnded extends Error {
@@ -427,6 +430,8 @@ export class ProjectCoordinator {
   })
   /** The projects whose messages an earlier process left unanswered were looked for already. */
   private readonly takenUp = new Set<string>()
+  /** A full disk is asked again this often for a line of the chat that it did not take (`append` is for tests). */
+  readonly room = { againMs: 30_000, append: appendProjectChatEntry }
 
   constructor(
     private readonly host: CoordinatorHost,
@@ -1253,7 +1258,9 @@ export class ProjectCoordinator {
       this.host.sessions.setWork?.(sessionId, { kind: 'thread', goesOnBy: 'sender', ...(payer ? { askedBy: payer } : {}), from })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
-      const chat = readProjectChat(root, config.slug)
+      // What waits for a turn of its own (`ofOnePlace`) is not read before: it would be answered here, in the wrong place and language
+      const waiting = new Set(this.pending.get(key)?.flatMap(event => (event.kind === 'person' ? [event.entry.id] : [])))
+      const chat = readProjectChat(root, config.slug).filter(entry => !waiting.has(entry.id))
       const machines = this.host.machinesOffer?.() ?? null
       const wake = buildCoordinatorWake({
         project: {
@@ -1371,11 +1378,13 @@ export class ProjectCoordinator {
         this.host.changed(workspaceId, config.id)
         return
       }
-      const detail = error instanceof Error ? error.message : String(error)
-      this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${detail}`)
+      const cause = error instanceof Error ? error.message : String(error)
+      this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${cause}`)
+      // "ENOSPC: no space left on device, write" tells nobody what to do; the cloud workspace has words for its full disk
+      const detail = NO_ROOM.test(cause) ? newWorkRefusal('thread')?.message ?? cause : cause
       // THR-09: Retry sends what it carried again.
       this.failed.set(key, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))))
-      appendProjectChatEntry(root, config.slug, {
+      this.sayOnceThereIsRoom(workspaceId, project, {
         id: newThreadsId('msg'),
         at: new Date().toISOString(),
         kind: 'event',
@@ -1389,6 +1398,25 @@ export class ProjectCoordinator {
       this.noteOwed(key, project)
     }
     this.host.changed(workspaceId, config.id)
+  }
+
+  /** A full disk may take no line of the chat either: then the chat says it as soon as there is room again (#2305). */
+  private sayOnceThereIsRoom(workspaceId: string, project: LoadedProject, entry: ProjectChatEntry): void {
+    try {
+      this.room.append(project.workspaceRootPath, project.config.slug, entry)
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error)
+      if (!NO_ROOM.test(why)) throw error
+      this.host.log?.warn(`[threads] ${project.config.slug}: the chat could not say that the coordinator failed, and says it when there is room: ${why}`)
+      setTimeout(() => {
+        try {
+          this.sayOnceThereIsRoom(workspaceId, this.resolve(workspaceId, project.config.id), entry)
+          this.host.changed(workspaceId, project.config.id)
+        } catch {
+          // The workstream is gone
+        }
+      }, this.room.againMs).unref?.()
+    }
   }
 
   /** AUT-7: what the coordinator reads of the goal that is a number. */
@@ -2932,7 +2960,7 @@ function sameFolder(a: string, b: string): boolean {
 /** THR-24: the lines a `.worktreeinclude` has, trimmed; none when there is no such file. */
 function readIncludeLines(file: string): string[] {
   let text = ''
-  try { text = readFileSync(file, 'utf8') } catch { return [] }
+  try { text = readProjectText(file) } catch { return [] }
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
 }
 
@@ -2942,7 +2970,7 @@ function readIncludeLines(file: string): string[] {
  */
 function appendIncludeLines(file: string, lines: readonly string[]): string[] {
   let existing = ''
-  try { existing = readFileSync(file, 'utf8') } catch { /* a new file */ }
+  try { existing = readProjectText(file) } catch { /* a new file */ }
   const have = new Set(existing.split(/\r?\n/).map(line => line.trim()))
   const added: string[] = []
   for (const written of lines) {
@@ -2956,6 +2984,6 @@ function appendIncludeLines(file: string, lines: readonly string[]): string[] {
   if (added.length === 0) return []
   const eol = existing.includes('\r\n') ? '\r\n' : '\n'
   const lead = existing.length > 0 && !existing.endsWith('\n') ? eol : ''
-  writeFileSync(file, `${existing}${lead}${added.join(eol)}${eol}`, 'utf8')
+  writeProjectFile(file, `${existing}${lead}${added.join(eol)}${eol}`)
   return added
 }

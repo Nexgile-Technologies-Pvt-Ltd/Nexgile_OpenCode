@@ -10,6 +10,7 @@
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
 
 export * from './answer.ts';
+export * from './missing.ts';
 export * from './across.ts';
 
 export const DATABASE_TOOLS = ['database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer'] as const;

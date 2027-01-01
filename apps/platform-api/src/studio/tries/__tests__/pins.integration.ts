@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_PIN_LIMITS as L, STUDIO_TRY_PIN_ROUTES, StudioRuntimeMade, StudioRuntimeList, type StudioNewTry, type StudioNewTryPin, type StudioTryPin } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { rotateOrg } from '../../../modules/keys/rotation.ts'
 import { MadeUpRuntime, madeUpResult, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
@@ -52,12 +53,12 @@ async function orderOf(sent: Sent): Promise<Extract<StudioLinkOrder, { do: 'try'
 
 const DONE = { state: 'done', endedAt: '2026-12-26T10:00:05.000Z' } as const
 /** A try that is over, with each kind of answer in it. */
-async function tried(over: Partial<StudioNewTry> = {}): Promise<string> {
+async function tried(over: Partial<StudioNewTry> = {}, letter: unknown = { invoice: 'R-17', amount: '40.00' }): Promise<string> {
   const { id } = await orderOf(await begin(over))
   await program.progress(id, {
     steps: [
       {
-        key: 'read-letter', kind: 'agent', ...DONE, output: { value: { invoice: 'R-17', amount: '40.00' } },
+        key: 'read-letter', kind: 'agent', ...DONE, output: { value: letter },
         tools: [
           { key: 'read-letter/tool-1', kind: 'read', id: 'get-invoice', input: { value: { id: 'R-17' } }, state: 'done', output: { value: { id: 'R-17', total: '40.00' } }, problem: null },
           { key: 'read-letter/tool-2', kind: 'read', id: 'get-customer', input: { value: {} }, state: 'refused', output: null, problem: { code: 'not_named', message: 'The agent may not read this.' } },
@@ -201,6 +202,17 @@ describe('an answer is pinned', () => {
     expect(await list()).toHaveLength(1)
   })
 
+  test('pinned once more while somebody takes me out, or the try goes: neither stops the other', async () => {
+    const tryId = await tried()
+    await pin({ tryId })
+    const me = editor().userId
+    const withMember = await oneAfterTheOther(w, (tx) => tx`select 1 from memberships where org_id = ${A} and user_id = ${me} for update`, () => add({ tryId }), (tx) => tx`delete from studio_try_pins where org_id = ${A} and user_id = ${me}`)
+    expect(withMember.status).toBe(201)
+    const withTry = await oneAfterTheOther(w, (tx) => tx`select 1 from studio_tries where org_id = ${A} and id = ${tryId} for update`, () => add({ tryId }), (tx) => tx`update studio_try_pins set from_try = null where org_id = ${A} and from_try = ${tryId}`)
+    expect(withTry.status).toBe(201)
+    expect(await list()).toHaveLength(1)
+  })
+
   test('there is an end to how many and how much, for each holder', async () => {
     const tryId = await tried()
     const { userId } = editor()
@@ -215,6 +227,17 @@ describe('an answer is pinned', () => {
     // the project has a room of its own
     expect((await add({ tryId, for: 'project' }, c.members.A.admin)).status).toBe(201)
     await w.t.admin`delete from studio_try_pins`
+  })
+
+  test('one answer can be as long as the limit says, and not a byte longer', async () => {
+    const long = (bytes: number) => ({ text: 'a'.repeat(bytes - JSON.stringify({ text: '' }).length) })
+    expect((await pin({ tryId: await tried({}, long(L.bytes)) })).output).toEqual(long(L.bytes))
+    w.clock.now += 61_000
+    const over = await add({ tryId: await tried({}, long(L.bytes + 1)) })
+    expect([...refusal(over), over.body.error.details.max]).toEqual([422, 'limit_reached', 'studio_try_pin_bytes', L.bytes])
+    expect(over.body.error.message).toContain('100 KB')
+    // the one before is still there
+    expect(await list()).toHaveLength(1)
   })
 })
 
@@ -237,6 +260,12 @@ describe('the next try', () => {
     const { id } = await pin({ tryId, read: 'read-letter/tool-1' })
     const order = await orderOf(await begin({ input: undefined, from: { tryId, step: 'check' }, pins: [id] }))
     expect([order.from?.step, order.pins?.reads.length]).toEqual(['check', 1])
+  })
+
+  test('begins while somebody removes the Runtime: neither stops the other', async () => {
+    const { id } = await pin({ tryId: await tried() })
+    const sent = await oneAfterTheOther(w, (tx) => tx`select 1 from studio_runtimes where org_id = ${A} and id = ${program.id} for update`, () => begin({ pins: [id] }), (tx) => tx`update studio_try_pins set from_try = null where org_id = ${A} and id = ${id}`)
+    expect(sent.status).toBe(201)
   })
 
   test('is refused with a sentence where a pin has no place', async () => {

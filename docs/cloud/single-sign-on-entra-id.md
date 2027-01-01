@@ -59,16 +59,21 @@ under **Entra ID → Enterprise apps**, set **Assignment required?** to **Yes** 
 
 1. On **Settings → Single sign-on → Identity providers** select **Add provider**.
 2. Fill in **Name** (what your people see, for example `Microsoft`), **Protocol**: OpenID Connect, **Issuer URL**,
-   **Client ID** (the Application (client) ID) and **Client secret** (the secret's Value), and select
+   **Client ID** (the Application (client) ID), **Client secret** (the secret's Value) and its last day, and select
    **Add provider**. The secret is stored encrypted and not shown again.
 3. Continue with [Test, turn on and enforce](#test-turn-on-and-enforce).
 
 ### When the client secret expires
 
-Nexgile cannot change the secret of the provider that is on. Before the secret expires, create a new secret in Entra
-ID, add a second provider in Nexgile with it and select **Test sign-in**. Then turn the old provider off (everyone
-who signed in through it is signed out, and enforcement stops), turn the new one on and turn enforcement on again.
-Do it at a quiet time.
+After that day nobody can sign in through the provider. Before then, and while people go on working:
+
+1. In Entra ID, under **Certificates & secrets → Client secrets**, create a second secret beside the old one and copy its **Value**.
+   Entra lets both work.
+2. In Nexgile select **New client secret** at the provider, paste the value, enter its last day and save. The provider stays on, and
+   nobody is signed out. The new secret is used from the next sign-in on.
+3. To see at once that it works, select **Test sign-in**. Until a sign-in has worked with the new secret, people go on signing in with the
+   old one. If the page says that the new one wasn't accepted, check that you copied the **Value** and not the **Secret ID**.
+4. When the page shows the new last day, delete the old secret in Entra ID.
 
 ## SAML
 
@@ -98,8 +103,10 @@ afterwards.
    attributes named `email` and `name`, which is why these two are added. The Microsoft page says a URI is only
    needed in **Namespace** "if you need" one; it does not say more. The test sign-in below shows the names that
    arrived.
-5. **Unique User Identifier (Name ID)** can stay as it is. If you choose the **Persistent** format, Entra's id for the
-   person links them to their Nexgile account; with any other format the email address does.
+5. Open **Unique User Identifier (Name ID)**, choose the format **Persistent** and the source attribute **user.objectid**. Then
+   Entra's id for the person links them to their Nexgile account, also when they get another address. It is set to the sign-in name
+   otherwise, and then the email address links them: a new colleague with the address of somebody who has left would get
+   that person's account ([why](single-sign-on.md#when-an-address-goes-to-somebody-else)).
 6. Leave the token unencrypted and the assertion signed: Nexgile refuses an encrypted assertion and one without a
    signature. The Microsoft pages above do not describe Entra's signing options or their defaults; if the test
    sign-in later fails because of the signature, look there first.

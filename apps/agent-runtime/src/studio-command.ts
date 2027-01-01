@@ -45,13 +45,14 @@ export function readStudioCommand(args: string[]): StudioCommand | null {
 const AWAY: Record<string, string> = {
   certificate: 'its certificate is not trusted here. When the company looks into HTTPS, name its authority in "network.certificates"',
   proxy: 'the proxy did not let the request through: see "network.proxy" and "network.proxyLogin"',
+  host_refused: 'its host is not in "network.only", the list of the hosts that this Runtime may call',
   connection: 'no connection came to be. Look at the address, at the firewall and at "network.proxy"',
   timeout: 'nothing came back in time',
   not_studio: 'something answered that is not Studio, such as a page of a proxy',
 }
 
 /** Studio never saw the request, or did not look at the code: then the code was not used up. After every other code it can have been. */
-const NOT_USED = /^(?:certificate|handshake|proxy|http_3\d\d|http_429)$/
+const NOT_USED = /^(?:certificate|handshake|proxy|host_refused|http_3\d\d|http_429)$/
 /** Whether the code can be used again after Studio did not answer. */
 export const codeStays = ({ code }: Pick<StudioAway, 'code'>): boolean => NOT_USED.test(code)
 const LOST = 'Try the same code again. If Studio does not take it then, the first request arrived and only its answer was lost: make a new code in Studio, and remove the Runtime there from which nothing was ever heard.'
@@ -114,7 +115,7 @@ async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair'
     if (err instanceof StudioRefused && err.code === 'code_invalid') output.err(`Studio does not take this code. It is wrong, was used, or is older than ${STUDIO_LINK_LIMITS.codeMinutes} minutes. Make a new one in Studio.`)
     else if (err instanceof StudioRefused && err.code === 'studio_off') output.err('Studio is turned off there at the moment. The code can be used later, while it is fresh.')
     else if (err instanceof StudioRefused) output.err(`Studio refused it (${err.code}). Is this version of the Runtime too old for it?`)
-    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.code})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. ${codeStays(err) ? 'The code can be used again.' : LOST}`)
+    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.saidCode})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. ${codeStays(err) ? 'The code can be used again.' : LOST}`)
     else throw err
     return 1
   }

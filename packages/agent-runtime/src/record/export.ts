@@ -3,7 +3,7 @@
  * line, so an area with millions of events needs no more memory than a small one.
  */
 
-import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
+import type { Json, JsonObject, RunEvent, RunScope } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RecordTime, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
@@ -11,6 +11,7 @@ import { caseTestsOf } from './case-tests.ts'
 import { asWritten } from './event-schemas.ts'
 import { opinionsOf } from './judged.ts'
 import { listFile } from './lists.ts'
+import { isLostValue } from './private-part.ts'
 import { openCase, type OpenedCase, openRow } from './run-record.ts'
 import { sheetsIn, type SpokenTurn, spokenIn, summariesIn } from './talk.ts'
 
@@ -33,6 +34,8 @@ export interface ExportCount {
   events: number
   areaEvents: number
   lists: number
+  /** So many of the events lack something that the object store has lost: their personal data (`"personalData": "lost"`), or everything that they say (`eventLineWithout`). */
+  lostEvents: number
 }
 
 /** Few at a time: an event can hold 64 KB of personal data in its row. */
@@ -42,12 +45,13 @@ const EVENTS_AT_ONCE = 100
  * Writes the signed lists, the record of the area and the record of every run, or only that of one run or of one case. With `time`: the runs that
  * began then with all their events, also later ones, what happened in the area then, and the lists of then and of these runs. Each line has a
  * `kind`: `list`, `area-event`, `run`, `run-event`, `message`, `summary` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
- * its events are written, `record-deleted` comes after those that were still there. It waits for `write`, so a slow reader is not flooded.
+ * its events are written, `record-deleted` comes after those that were still there. An event whose values the object store has lost has a line that
+ * says so, and all others come whole. It waits for `write`, so a slow reader is not flooded.
  */
 export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string; caseId?: string; time?: RecordTime }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
   const { store } = options
   const { areaId, runId, caseId, time } = scope
-  const count: ExportCount = { runs: 0, events: 0, areaEvents: 0, lists: 0 }
+  const count: ExportCount = { runs: 0, events: 0, areaEvents: 0, lists: 0, lostEvents: 0 }
   const writeLine = (value: Json): Promise<void> | void => write(`${canonicalJson(value)}\n`)
 
   if (runId === undefined && caseId === undefined) {
@@ -81,9 +85,10 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
       count.runs++
       await writeLine({ kind: 'run', areaId, runId: run.runId, caseId: run.caseId, events: run.number, digest: run.digest, recordDeletedBy: run.deletedBy })
       if (run.deletedBy !== null) continue
-      const counted = { events: 0 }
+      const counted = { events: 0, lostEvents: 0 }
       const failure = await exportRun(options, { areaId, runId: run.runId, caseId: run.caseId }, run.number, counted, writeLine).then(() => null, (err: unknown) => ({ err }))
       count.events += counted.events
+      count.lostEvents += counted.lostEvents
       if (!failure && counted.events === run.number) continue
       // its events, or their bytes in the object store, can have gone meanwhile
       const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: run.runId, limit: 1 }), 'record.export')
@@ -106,16 +111,40 @@ export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: 
   return { kind: 'run-event', key: row.key, ...kept, event: asWritten(event), ...(event.type === 'newer' ? { formNotKnown: true } : {}), ...personalData } as unknown as Json
 }
 
+/** The line of an event whose content cannot be given: that it happened, when and by whom, and why nothing more stands there. */
+export const eventLineWithout = ({ areaId, runId, caseId }: Omit<RunScope, 'releaseDigest'>, { key, releaseDigest, type, v, number, at, actor, previousDigest, digest }: RunEventRow, problem: 'value_lost' | 'too_large'): Json =>
+  ({ kind: 'run-event', key, runId, caseId, releaseDigest, event: { type, v }, areaId, number, at: at.toISOString(), actor: { ...actor }, previousDigest, digest, problem })
+
 /** The events up to the one that the line of the run names as its last. Later ones are for the next export. */
-async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, last: number, count: { events: number }, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
-  const opened = keys ? await store.inArea(run.areaId, (tx) => openCase(keys, tx, run), 'record.export') : null
+async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, last: number, count: Pick<ExportCount, 'events' | 'lostEvents'>, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
+  const open = () => (keys ? store.inArea(run.areaId, (tx) => openCase(keys, tx, run), 'record.export') : null)
+  let opened = await open()
   const isLeftOut = keys && leftOut ? await leftOut(run.runId) : null
+  const lineOf = async (row: RunEventRow): Promise<Json> => {
+    try {
+      return await runEventLine(store, run, row, !keys || (isLeftOut !== null && (await isWithout(isLeftOut, store, run, row))) ? null : opened)
+    } catch (err) {
+      if (!isLostValue(err)) throw err
+      // the bytes go too when somebody deletes the record, which the caller looks for, or the personal data of the case. Both can happen while this is written
+      const [now] = await store.inArea(run.areaId, (tx) => listRunRecordEnds(tx, { runId: run.runId, limit: 1 }), 'record.export')
+      if (!now || now.deletedBy !== null) throw err
+      const before = opened
+      if (before?.caseKey) opened = await open()
+      if (before?.caseKey && !opened?.caseKey) return lineOf(row)
+      count.lostEvents++
+      try {
+        return { ...((await runEventLine(store, run, row, null)) as JsonObject), personalData: 'lost' }
+      } catch (error) {
+        if (!isLostValue(error)) throw error
+        return eventLineWithout(run, row, 'value_lost')
+      }
+    }
+  }
   for (let after = 0; after < last; ) {
     const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: Math.min(EVENTS_AT_ONCE, last - after) }), 'record.export')
     if (page.length === 0) return
     for (const row of page) {
-      const isOut = !keys || (isLeftOut !== null && (await isWithout(isLeftOut, store, run, row)))
-      await writeLine(await runEventLine(store, run, row, isOut ? null : opened))
+      await writeLine(await lineOf(row))
       after = row.number
       count.events++
     }

@@ -56,7 +56,7 @@ test('a promise that somebody else ends', async () => {
   expect(await good.promise).toBe(3)
   const bad = where.Promise.withResolvers<number>()
   bad.reject(new Error('no'))
-  expect(bad.promise).rejects.toThrow('no')
+  await expect(bad.promise).rejects.toThrow('no')
 })
 
 test('one signal for several: the first that ends ends it, with its reason', () => {

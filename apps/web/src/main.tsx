@@ -15,16 +15,15 @@ import { setHostClock } from '@nexgile/ui/host-clock'
 import { isInEnglish } from './languages/AppLanguage'
 import { startLanguage } from './languages/app-language'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
 import { appStringsOptions } from './app-strings'
-import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
-import { formatNumber } from './format'
 import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
 import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './browser-support/gate'
-import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
+import { BrowserSupportGate } from './browser-support/BrowserSupportGate'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { matchShellRoute } from './shell/router'
@@ -37,14 +36,18 @@ import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
-import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
+import { installPlainCopy } from '@nexgile/ui/plain-copy'
+import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
+import { NAMES_IN_PLACE, namesInPlace } from './names-in-place'
 import { installPressAfterDrag } from './press-after-drag'
+import { installSecondHalf } from './second-half'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
+import { installTypingPlace } from './typing-place'
 import { installWholeNames } from './printing'
 import { installSeldomStyles } from './seldom-styles'
 import { serverNow } from './server-clock'
@@ -53,9 +56,12 @@ import { installDialogDismissal } from './dialog-dismissal'
 import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
+// END-5: the letters of Windows have no weight 500
+setMediumWeight()
 // Before any rendering, as the desktop entry does. The build loads the shared app's strings later (app-strings.ts)
 // EVR-5: it starts in English, and `languages/` changes it for whoever reads another language
-const i18n = setupI18n([initReactI18next], appStringsOptions(() => i18n, message => webLogger.error(message)))
+// END-5: a name in Arabic or Hebrew keeps its place in the sentences of Studio
+const i18n = setupI18n([initReactI18next, namesInPlace], { ...appStringsOptions(() => i18n, message => webLogger.error(message)), postProcess: [NAMES_IN_PLACE] })
 // WEB-12: `<html lang>` follows the app's language from here on
 installHtmlLang(i18n)
 // WEB-12: right after i18n, so the unsupported page has its words
@@ -80,18 +86,20 @@ const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
 const cleanupTyping = installFocusWhileTyping()
 const cleanupSilence = silenceBehind()
-const cleanupCutPaste = installCutPasteNotice(
-  (cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }),
-  'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-md border border-border bg-background px-3 py-2 text-label text-foreground shadow-elev-2',
-)
-const cleanupOneLinePaste = installOneLinePaste()
+// Behind the first page: nobody pastes before it
+const pasting = import('./pasting').then(({ installPasting }) => installPasting(i18n), () => () => {})
+if (!import.meta.env.DEV) void import('./host/broken-page').then(({ hearBrokenPages }) => hearBrokenPages(), () => {})
+const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
+const cleanupSecondHalf = installSecondHalf()
 const cleanupPressFocus = installPressFocus()
+const cleanupPressThatMoved = installPressThatMoved()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
+const cleanupTypingPlace = installTypingPlace()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFocusClear = installFocusClear()
@@ -105,15 +113,18 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTyping)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
-if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
-if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
+if (import.meta.hot) import.meta.hot.dispose(() => void pasting.then((remove) => remove()))
+if (import.meta.hot) import.meta.hot.dispose(cleanupPlainCopy)
 if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
 if (import.meta.hot) import.meta.hot.dispose(cleanupNumberWheel)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSecondHalf)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupPressThatMoved)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
+if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)

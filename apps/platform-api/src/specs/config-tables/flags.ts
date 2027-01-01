@@ -12,6 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CONFIG_TABLE_LIMITS, type FeatureFlag, type FeatureFlagState, type FeatureFlags, type ListFeatureFlagsQuery, type RuleOfFeatureFlag } from '@nexgile/platform-client'
 import { FLAG_COLUMNS, flagStateOf, livePathOf, rulesOfFlags } from '@nexgile/spec-model/feature-flags'
 import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { columnAt, differenceOf, rowKeyOf, type TableContent, type TableDifference } from './compare.ts'
 import { importsOf, type SameSince, type TableRow, textArray } from './store.ts'
 
@@ -170,8 +171,7 @@ export async function flagsPage(tx: OrgTx, projectId: string, table: TableRow, {
     unknown: all.filter((flag) => flag.livePath === 'unknown'),
     same: all.filter((flag) => flag.sameSince !== null),
   }
-  const words = search.trim().toLowerCase()
-  const found = views[view].filter((flag) => words === '' || flag.name.toLowerCase().includes(words))
+  const found = views[view].filter((flag) => wordsStandIn(search, flag.name))
   const page = found.slice(offset, offset + limit)
   const rules = await rulesNaming(tx, projectId, table.id, page.map((flag) => flag.name))
   return {

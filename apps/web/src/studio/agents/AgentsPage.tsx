@@ -8,8 +8,10 @@ import { ArrowLeft, Bot, Eye, FileWarning, Gavel, MessageSquareText, Search, Zap
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
 import { lazyCode } from '@nexgile/ui/lazy-part'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { apart } from '../../shell/display'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useFlagOffByDefault } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -88,7 +90,7 @@ function Row({ agent, orgSlug, mayEdit }: { agent: StudioAgentItem; orgSlug: str
             </ul>
           </Said>
         )}
-        {helpers.length > 0 && <Said label={t('studio.agents.helpers')}>{helpers.slice(0, MOST).join(', ')} {more(helpers.length)}</Said>}
+        {helpers.length > 0 && <Said label={t('studio.agents.helpers')}>{helpers.slice(0, MOST).map(apart).join(', ')} {more(helpers.length)}</Said>}
         {model && <Said label={t('studio.agents.model')}>{model}</Said>}
         {release && <Said label={t('studio.agents.release')}>{t('studio.agents.releaseAt', { version: release.version, date: formatDate(release.at) })}</Said>}
         {places.length > 0 && (
@@ -160,7 +162,7 @@ export function AgentsView({ list: { said, items: agents, error, reading, readin
               <label htmlFor={id} className="text-label-sm font-medium">{t('studio.agents.words')}</label>
               <div className="relative flex min-w-0 flex-1 basis-48 items-center">
                 <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-                <input id={id} type="search" dir="auto" maxLength={L.search} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 w-full ps-8 text-label-sm`} data-find-agent="" />
+                <LookFor id={id} dir="auto" maxLength={L.search} value={words} onLook={setWords} className={`${FILTER_FIELD} h-9 w-full ps-8 text-label-sm`} data-find-agent="" />
               </div>
               <p role="status" className="text-label-sm text-secondary" data-found={reading ? undefined : said.total}>
                 {said.waiting > 0 ? t('studio.agents.waiting', { count: said.waiting, number: formatNumber(said.waiting) })

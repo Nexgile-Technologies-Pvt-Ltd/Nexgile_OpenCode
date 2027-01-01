@@ -1,4 +1,5 @@
 /** What the page of all agents shows, as it stands in its address (#1770), and where one of them leads. Without React. */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStage } from '@nexgile/platform-client'
 import { studioAgentsPath, studioProjectPath } from '../paths'
 
@@ -12,7 +13,7 @@ export interface Wanted {
 export function wantedOf(query: string): Wanted {
   const params = new URLSearchParams(query)
   return {
-    search: params.get('search')?.slice(0, L.search) ?? '',
+    search: startOfMaybe(params.get('search'), L.search) ?? '',
     does: STUDIO_AGENT_DOES.find((does) => does === params.get('does')) ?? null,
     stage: STUDIO_AGENT_STAGES.find((stage) => stage === params.get('stage')) ?? null,
   }

@@ -1,6 +1,6 @@
 /**
  * The edge of the closed network in the walk (apps/web/e2e/walks/installation): the only thing that the machine of an installation finds outside itself. It is the made-up company (its sign-in, its GitHub, its
- * model, its key service, its mail server, and with `--proxy` its proxy), its name service, and the gateway whose log says what anybody on the machine wanted from outside.
+ * model, its key service, its mail server, its Jira, and with `--proxy` its proxy) and the Slack that it lets through, its name service, and the gateway whose log says what anybody on the machine wanted from outside.
  *
  * It runs in a container of its own, on a network without a way out, which also has the addresses of the company's services (`addressOf`):
  *
@@ -22,12 +22,14 @@ import { DEV_OIDC_CLIENT_ID, DEV_OIDC_CLIENT_SECRET } from '../../../apps/platfo
 import { startFakeLlmServer } from '../../../apps/electron/e2e/support/fake-llm-server.ts'
 import { startFakeOidcServer, type FakeOidcPerson } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { certificateFor } from '../../dev/authority.ts'
+import { startFakeApps } from '../../dev/fake-apps.ts'
+import { startFakeDocuments } from '../../dev/fake-documents.ts'
 import { startFakeGitHub } from '../../dev/fake-github/server.ts'
 import { refuseOutsideDevelopment } from '../../dev/guard.ts'
 import { startKeyService } from './key-service.ts'
 import { startMailServer } from './mail-server.ts'
 import { walkModel } from './model.ts'
-import { addressOf, COMPANY, GITHUB_SECRET, MODEL, PROXY_PORT, SITE, WEBHOOK_SECRET, type Seen } from './names.ts'
+import { addressOf, ANSWERED, COMPANY, GITHUB_SECRET, hereOf, isOfSite, MESSAGES_PORT, MODEL, MORE_PEOPLE, OUTSIDE, PEOPLE_PORTS, PROXY_PORT, SITE, STORYTELLER, WEBHOOK_SECRET, type Seen } from './names.ts'
 
 refuseOutsideDevelopment('the made-up company')
 const { values } = parseArgs({ options: { state: { type: 'string' }, machine: { type: 'string' }, here: { type: 'string' }, 'only-proxy': { type: 'boolean', default: false } } })
@@ -37,28 +39,34 @@ const isOnlyProxy = values['only-proxy']!
 const log = join(state, 'gateway.jsonl')
 const seen = (one: Seen extends infer S ? (S extends Seen ? Omit<S, 'at'> : never) : never) => appendFileSync(log, `${JSON.stringify({ ...one, at: Date.now() })}\n`)
 const authority = { certificate: readFileSync(join(state, 'authority.pem'), 'utf8'), key: readFileSync(join(state, 'authority.key'), 'utf8') }
-const shown = certificateFor(authority, Object.values(COMPANY) as [string, ...string[]])
+const shown = certificateFor(authority, ANSWERED as [string, ...string[]])
 
 // ─── the company's services, on this container's own address ─────────────────────────────────────────────────────────────
 
-const people = JSON.parse(readFileSync(join(import.meta.dirname, '../../dev/seed/users.json'), 'utf8')) as FakeOidcPerson[]
+const people: FakeOidcPerson[] = [...JSON.parse(readFileSync(join(import.meta.dirname, '../../dev/seed/users.json'), 'utf8')), ...Object.values(MORE_PEOPLE)]
 const login = await startFakeOidcServer({ clientId: DEV_OIDC_CLIENT_ID, clientSecret: DEV_OIDC_CLIENT_SECRET, users: people, issuer: `https://${COMPANY.login}`, returnsBelow: 'acme.test' })
 const github = await startFakeGitHub({
-  port: 0, tlsPort: 0, dataDir: join(state, 'github'), publicUrl: `https://${COMPANY.github}`, webhookSecret: WEBHOOK_SECRET, clientSecret: GITHUB_SECRET, lazyRepos: true,
+  port: PEOPLE_PORTS.github, hostname: '0.0.0.0', tlsPort: 0, dataDir: join(state, 'github'), publicUrl: `https://${COMPANY.github}`, webhookSecret: WEBHOOK_SECRET, clientSecret: GITHUB_SECRET, lazyRepos: true,
   callbackUrl: `https://${SITE.app}/api/v1/git/github/callback`, webhookTarget: `https://${SITE.app}/api/v1/webhooks/github`, log: (line) => console.log(`[github] ${line}`),
 })
 if (!github.tlsPort) throw new Error(`the made-up GitHub has no TLS: ${github.tlsError}`)
 const models = await startFakeLlmServer({ reply: 'Yes.', model: MODEL, respond: walkModel(), autoModeReview: 'allow' })
 const keys = await startKeyService(join(state, 'key-service.key'))
+// their people are told what to do from outside the closed network (apps/web/e2e/walks/installation/doors.ts)
+await startFakeApps({ port: PEOPLE_PORTS.slack, hostname: '0.0.0.0', ownNames: ['slack'] })
+await startFakeDocuments({ port: PEOPLE_PORTS.jira, hostname: '0.0.0.0' })
 writeFileSync(join(state, 'github.json'), JSON.stringify({ id: github.appId, slug: github.appSlug, clientId: github.clientId, clientSecret: github.clientSecret, privateKey: github.privateKeyPem }), { mode: 0o600 })
 
 const portOf = (url: string) => Number(new URL(url).port)
-/** Where the names of the company are answered here. The made-up GitHub makes its links from how it was asked, so it is asked over TLS. */
-const BEHIND: Record<string, { port: number; isTls: boolean }> = {
+/** Where the names are answered here. The made-up GitHub makes its links from how it was asked, so it is asked over TLS. `below`: a program that plays several services has each of them below its name. */
+const BEHIND: Record<string, { at?: string; port: number; isTls: boolean; below?: string }> = {
   [COMPANY.login]: { port: login.port, isTls: false },
   [COMPANY.github]: { port: github.tlsPort, isTls: true },
   [COMPANY.models]: { port: portOf(models.baseUrl), isTls: false },
+  [COMPANY.storyteller]: { at: STORYTELLER.host, port: STORYTELLER.port, isTls: false },
   [COMPANY.keys]: { port: keys.port, isTls: false },
+  [COMPANY.jira]: { port: PEOPLE_PORTS.jira, isTls: false },
+  ...Object.fromEntries(Object.values(OUTSIDE).map((name) => [name, { port: PEOPLE_PORTS.slack, isTls: false, below: `/${name}` }])),
 }
 
 const front = (req: IncomingMessage, res: ServerResponse) => {
@@ -70,7 +78,8 @@ const front = (req: IncomingMessage, res: ServerResponse) => {
     note(404)
     return void res.writeHead(404).end()
   }
-  const onwards = (to.isTls ? askTls : askPlain)({ host: '127.0.0.1', port: to.port, method: req.method, path: req.url, headers: { ...req.headers, connection: 'close' }, rejectUnauthorized: false } as object, (answer: IncomingMessage) => {
+  // `agent: false`: Bun takes a line again that it asked to be closed, when the answer says keep-alive
+  const onwards = (to.isTls ? askTls : askPlain)({ host: to.at ?? '127.0.0.1', port: to.port, method: req.method, path: `${to.below ?? ''}${req.url}`, headers: { ...req.headers, connection: 'close' }, agent: false, rejectUnauthorized: false } as object, (answer: IncomingMessage) => {
     note(answer.statusCode ?? 0)
     res.writeHead(answer.statusCode ?? 502, answer.headers)
     answer.pipe(res)
@@ -84,12 +93,35 @@ const front = (req: IncomingMessage, res: ServerResponse) => {
 }
 // plain HTTP is answered too: what comes there is an entry of the log that nobody may cause
 const site = createServer(shown, front).listen(443, '0.0.0.0')
+// a line that stays open: what is said on it goes to the other end as it is
+site.on('upgrade', (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
+  const host = String(req.headers.host ?? '')
+  const to = BEHIND[host]
+  seen({ kind: 'request', to: host, method: 'line', path: new URL(req.url ?? '/', 'https://x').pathname, status: to?.below ? 101 : 404 })
+  if (!to?.below) return void socket.end('HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n')
+  const onwards = connect(to.port, '127.0.0.1', () => {
+    onwards.write(`GET ${to.below}${req.url} HTTP/1.1\r\n${Array.from({ length: req.rawHeaders.length / 2 }, (_, at) => `${req.rawHeaders[2 * at]}: ${req.rawHeaders[2 * at + 1]}`).join('\r\n')}\r\n\r\n`)
+    if (head.length > 0) onwards.write(head)
+    onwards.pipe(socket)
+    socket.pipe(onwards)
+  })
+  for (const [one, other] of [[socket, onwards], [onwards, socket]] as const) one.on('error', () => other.destroy()).on('close', () => other.destroy())
+})
+// Jira says what happens in its tickets to an address on this machine alone, as in development: from here it goes on to the installation
+createPlainServer((req, res) => {
+  const onwards = askTls(`https://${SITE.app}${req.url}`, { method: req.method, headers: { ...req.headers, host: SITE.app, connection: 'close' } }, (answer) => {
+    res.writeHead(answer.statusCode ?? 502, answer.headers)
+    answer.pipe(res)
+  })
+  onwards.on('error', () => res.writeHead(502).end())
+  req.pipe(onwards)
+}).listen(MESSAGES_PORT, '127.0.0.1')
 createPlainServer(front).listen(80, '0.0.0.0')
 await startMailServer(shown, { port: 465, host: '0.0.0.0', got: (mail) => seen({ kind: 'mail', ...mail }) })
 
 // ─── the company's proxy ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-const known = (host: string): string | null => (Object.values(SITE) as string[]).includes(host) ? machine : addressOf(host)
+const known = (host: string): string | null => isOfSite(host) ? machine : addressOf(host)
 createPlainServer((req, res) => {
   const host = new URL(req.url ?? '/', 'http://x').hostname
   seen({ kind: 'proxy', to: `${host}:80`, isKnown: false })
@@ -99,7 +131,7 @@ createPlainServer((req, res) => {
   const address = known(host)
   seen({ kind: 'proxy', to: `${host}:${port}`, isKnown: address !== null })
   if (!address) return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
-  const onwards = connect(Number(port), address, () => {
+  const onwards = connect(Number(port), ANSWERED.includes(host) ? hereOf(host) : address, () => {
     socket.write('HTTP/1.1 200 Connection established\r\n\r\n')
     if (head.length > 0) onwards.write(head)
     onwards.pipe(socket)
@@ -111,7 +143,7 @@ createPlainServer((req, res) => {
 // ─── the name service ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const names = createSocket('udp4')
-const answers = (host: string) => (isOnlyProxy && host !== COMPANY.proxy && !(Object.values(SITE) as string[]).includes(host) ? null : known(host))
+const answers = (host: string) => (isOnlyProxy && host !== COMPANY.proxy && !isOfSite(host) ? null : known(host))
 names.on('message', (question, from) => {
   let at = 12
   const labels: string[] = []

@@ -1,6 +1,6 @@
 /** Whom or what a run waits for, as sentences: `Waits for “finance lead” or Ada since 4 Dec 2026, 10:02`. */
 import type { Answer } from '../api/client.ts'
-import type { Texts } from '../i18n/index.ts'
+import { plainWord, type Texts } from '../i18n/index.ts'
 
 export type WaitsFor = Answer<'runs.list'>['runs'][number]['waitsFor'][number]
 
@@ -30,6 +30,7 @@ export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, wa
         const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null || role.startsWith('person:') ? people : [quoted(role.replaceAll('-', ' '))]))))
         return { id, text: t(about === 'approval' ? 'runs.waits.approval' : 'runs.waits.question', { who, since }) }
       }
+      default: return { id, text: plainWord(about) }
     }
   })
 }

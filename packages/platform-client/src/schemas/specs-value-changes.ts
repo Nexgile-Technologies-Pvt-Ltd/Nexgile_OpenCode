@@ -170,7 +170,11 @@ export const ValueChange = ValueChangeSummary.extend({
   allowed: z.array(z.enum(VALUE_CHANGE_ACTIONS)),
 })
 export type ValueChange = z.output<typeof ValueChange>
-export const ValueChanges = z.object({ changes: z.array(ValueChangeSummary) })
+export const ValueChanges = z.object({
+  changes: z.array(ValueChangeSummary),
+  /** So many more wait for a decision: they come when those before them are decided. */
+  more: z.number().int().min(1).optional(),
+})
 export type ValueChanges = z.output<typeof ValueChanges>
 
 export const ListValueChangesQuery = z.strictObject({ documentId: Id.optional() })

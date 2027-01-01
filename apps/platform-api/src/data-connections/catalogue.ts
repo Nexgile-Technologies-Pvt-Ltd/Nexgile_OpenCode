@@ -6,7 +6,7 @@ import { type ContentTable, type Contents, contentsOf } from '@nexgile/agent-run
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS } from '@nexgile/platform-client'
 import { keyOf, type KnownTable, markOf, whatIsSeen } from './seen.ts'
-import type { OpenPlace, DataSessions } from './sessions.ts'
+import type { DataSessions, Turned } from './sessions.ts'
 import type { SystemKind } from './statement/systems.ts'
 import { type Uses, usesOf } from './statement/uses.ts'
 import { type CataloguePlace, type ConnectionRow, type KeptTable, allTables, putStandings, putTables, putTrusted } from './store.ts'
@@ -34,7 +34,7 @@ async function usesIn(system: SystemKind, { kind, uses, definition }: ContentTab
   return uses && read ? { tables: uses.tables.map(({ schema, name }) => [schema, name]), own: [] } : read
 }
 
-export async function readContents(sessions: Pick<DataSessions, 'asking'>, open: OpenPlace, signal: AbortSignal): Promise<ReadContents> {
+export async function readContents(sessions: Pick<DataSessions, 'asking'>, open: Turned, signal: AbortSignal): Promise<ReadContents> {
   const { system } = open.place
   const found = await contentsOf(system, sessions.asking(open, signal), { mostTables: DATA_LIMITS.tablesKept, mostColumns: DATA_LIMITS.columns })
   const tables: ReadContents['tables'] = []

@@ -7,6 +7,7 @@
  *
  * Who had each one before the first try is written down. So a second try knows what it has done itself, and no record changes hands twice.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { inAnswer, isText, stillComing, textOrNull } from '../common.ts'
@@ -173,7 +174,7 @@ const byRules: AppFunction = async (parts) => {
   if (odd !== undefined) throw new BadInput(`"${odd}" in "leads" is no lead: the number of a lead begins with 00Q.`)
   const first = await ownedIn(parts, ids, 'leads')
   const way: Way = known ? structuredClone(known as unknown as Way) : { before: beforeOf(ids.map((id) => first.get(short(id))?.owner ?? null)), refused: {}, step: null }
-  const refuse = (at: number, why: string): void => { (way.refused[why.slice(0, 200)] ??= []).push(at) }
+  const refuse = (at: number, why: string): void => { (way.refused[startOf(why, 200)] ??= []).push(at) }
   if (!known) for (const [at, id] of ids.entries()) { const one = first.get(short(id)); if (!one) refuse(at, NOT_THERE); else if (one.isConverted) refuse(at, CONVERTED) }
   const isOut = (): Set<number> => new Set(Object.values(way.refused).flat())
   const send = (some: readonly number[]) => ask(

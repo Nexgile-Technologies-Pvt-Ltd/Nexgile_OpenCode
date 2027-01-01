@@ -50,7 +50,7 @@ export interface CopiesWorld {
   empty(): Promise<void>
 }
 
-const pathOf = (name: string): string => { const { kind, id } = keyOf(name); return `ontology/${{ object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words' }[kind as 'word']}/${id}.yaml` }
+const pathOf = (name: string): string => { const { kind, id } = keyOf(name); return `ontology/${{ object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words', match: 'matches' }[kind as 'word']}/${id}.yaml` }
 
 export async function copiesWorld(tag: string): Promise<CopiesWorld> {
   const m = await companyWorld(tag)

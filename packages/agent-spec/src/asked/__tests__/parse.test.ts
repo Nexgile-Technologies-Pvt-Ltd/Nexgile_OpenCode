@@ -67,6 +67,11 @@ test('what is not possible is said in a sentence that helps', () => {
   ] as const) expect([text.slice(0, 80), said(text).slice(0, wanted.length)]).toEqual([text.slice(0, 80), wanted])
 })
 
+test('a query in another one and a way over a link are refused with what can be written in their place', () => {
+  expect(said("select count(*) from customer c where c.credit < (select sum(i.amount) from invoice i)")).toBe('more_than_one: A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
+  expect(said('select count(*) from order o where not o.customer.is_test')).toBe('unknown_field: A column has one name with its table in front: order.region. A schema or a database never stands there. For a column of another table bring it in with JOIN customer ON …, and write customer.is_test.')
+})
+
 test('a mistake names its place', () => {
   const found = parseQuery('select region from order where region = @x')
   expect(found.ok ? null : 'select region from order where region = @x'.slice(found.problem.from, found.problem.to)).toBe('@')

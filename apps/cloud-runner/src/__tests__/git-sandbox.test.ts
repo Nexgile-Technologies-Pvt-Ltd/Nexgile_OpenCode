@@ -683,6 +683,24 @@ describe.skipIf(!!bwrapSkip)('the break-out (bubblewrap)', () => {
     }
   })
 
+  it('the worktree of another thread that is taken away while a call begins takes nothing from the call', async () => {
+    const own = join(cfg.workspaceRoot, 'threads')
+    const [stays, goes] = ['stays', 'goes'].map(name => join(cfg.configDir, 'worktrees', 'threads', name)) as [string, string]
+    mkdirSync(own)
+    gitDirect(own, 'init', '-q', '-b', 'main')
+    gitDirect(own, '-c', 'user.email=runner@example.com', '-c', 'user.name=runner', 'commit', '-q', '--allow-empty', '-m', 'one')
+    for (const folder of [stays, goes]) gitDirect(own, 'worktree', 'add', '-q', '--detach', folder)
+    // What stands before each call runs after it was planned and before its sandbox begins: there the folder goes
+    const limitRun = () => ['sh', '-c', 'rm -rf "$0"; exec "$@"', goes]
+    const late = await startRunnerGitSandbox({ cfg, tokenFiles: [], limitRun, dropped: new Set(['GH_TOKEN']), env: { ...env, PATH: savedPath }, dir: join(cfg.homeDir, '.nexgile', 'git-sandbox-late') })
+    try {
+      const run = await runShim(late.binDir, ['status', '--porcelain'], stays, { env: { PATH: savedPath!, HOME: cfg.homeDir } })
+      expect([run.code, run.stderr, existsSync(goes)]).toEqual([0, '', false])
+    } finally {
+      await late.stop()
+    }
+  })
+
   it('status, diff, add, commit, log, checkout and worktree calls: the planted code runs only in the sandbox', async () => {
     writeFileSync(join(repo, 'a.txt'), 'two\n')
     writeFileSync(join(repo, 'b.txt'), 'new\n')

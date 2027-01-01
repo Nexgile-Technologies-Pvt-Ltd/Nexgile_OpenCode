@@ -106,10 +106,10 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
 }
 
 /** In words, with the same sign as the border of its box: nothing is said by colour alone. */
-export function State({ entry: { state, leaving } }: { entry: Pick<GraphEntry, 'state' | 'leaving'> }) {
+export function State({ entry: { state, leaving, proposed } }: { entry: Pick<GraphEntry, 'state' | 'leaving' | 'proposed'> }) {
   const { t } = useTranslation()
   const look = state === 'approved' && !leaving ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
-  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving })}</span>
+  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving, proposed })}</span>
 }
 
 function Facts({ entry, sources, names, hasShare }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined; hasShare: boolean }) {
@@ -187,7 +187,7 @@ function GoesWith({ entry, all, hrefOf }: { entry: GraphEntry; all: Graph; hrefO
   return (
     <Part title={t('companyMap.graph.beside.goesWith')}>
       {lines.length === 0 && <p className="text-label-sm text-secondary">{t('companyMap.graph.beside.goesWithNothing')}</p>}
-      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-entry-lines={lines.length}>
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm pointer-coarse:leading-8" data-entry-lines={lines.length}>
         {some.map(({ line, other, isOut }) => {
           const [self, there]: [Other, Other] = [{ key, title: nameOf(entry), state: entry.state }, { key: other.key, title: nameOf(other.entry), state: other.state }]
           return <li key={line.key} className="min-w-0"><Sentence line={line} from={isOut ? self : there} to={isOut ? there : self} at={key} hrefOf={hrefOf} /></li>
@@ -197,17 +197,18 @@ function GoesWith({ entry, all, hrefOf }: { entry: GraphEntry; all: Graph; hrefO
     </Part>
   )
 }
-/** "Order *was placed by* Customer": what is open stands there as text, and what it goes with leads there. The word of a link leads to the link. */
+/** "Order *was placed by* Customer": what is open stands there as text, and what it goes with leads there. The word of a link leads to the link. A finger hits each of them above and below its letters too; where nothing else can be pressed, the lines stand farther apart. */
+const FINGER = 'relative pointer-coarse:py-2'
 export function Sentence({ line, from, to, at, hrefOf }: { line: GraphLine; from: Other; to: Other; at: string | null; hrefOf(key: string): string }) {
   const { t } = useTranslation()
-  const end = ({ key, title }: Other): ReactNode => (key === at ? <span dir="auto" className="font-medium">{title}</span> : <ShellLink dir="auto" href={hrefOf(key)} className={LINK} data-goes-to={key}>{title}</ShellLink>)
+  const end = ({ key, title }: Other): ReactNode => (key === at ? <span dir="auto" className="font-medium">{title}</span> : <ShellLink dir="auto" href={hrefOf(key)} className={`${LINK} ${FINGER}`} data-goes-to={key}>{title}</ShellLink>)
   const word = betweenWord(t, line)
   return (
     <span className="wrap-anywhere">
       {end(from)}{' '}
-      {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className="text-secondary underline decoration-border underline-offset-2 hover:text-foreground" data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
+      {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className={`text-secondary underline decoration-border underline-offset-2 hover:text-foreground ${FINGER}`} data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
       {end(to)}
-      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
+      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving || line.entry?.proposed) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
     </span>
   )
 }

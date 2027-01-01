@@ -5,10 +5,12 @@
  * names the state that it saw.
  */
 import { lookedForIn } from '@nexgile/agent-spec/signs'
-import type { Db, OrgTx, Tx } from '@nexgile/db'
+import type { Db, OrgTx, SqlFragment, Tx } from '@nexgile/db'
+import type { AppLanguageCode } from '@nexgile/platform-client'
 import { textList } from '../../../lists.ts'
 import { Moved } from '../store.ts'
 import type { BeginCopy } from '../spec.ts'
+import { codesWith } from './words.ts'
 
 // ── whole copies ─────────────────────────────────────────────────────────────
 
@@ -354,8 +356,10 @@ export async function forgetOfCopies(tx: OrgTx, hostedId: string, at: Date): Pro
 // ── the history ──────────────────────────────────────────────────────────────
 
 export interface Page {
-  /** A part of what stands in a line, or of a day such as 2026-12-12. */
+  /** A part of what stands in a line, or of a day such as 2026-12-12 by the clock of `timeZone`. */
   find: string
+  language: AppLanguageCode
+  timeZone: string
   after: { at: string | null; id: string | null }
   most: number
 }
@@ -364,40 +368,50 @@ export interface Found<T> {
   rows: T[]
   total: number
 }
-const DAY_AS = 'YYYY-MM-DD HH24:MI'
+/** The times that stand in a line have this text, by the clock of whoever looks. */
+const isAt = (tx: OrgTx, { find, timeZone }: Page, times: readonly SqlFragment[]): SqlFragment =>
+  tx.fragment`concat_ws(chr(10), ${times.map((at) => tx.fragment`to_char(${at} at time zone ${timeZone}, 'YYYY-MM-DD HH24:MI')`).reduce((all, one) => tx.fragment`${all}, ${one}`)}) ~ ${lookedForIn(find)}`
+/** One of the people of a line has this name. */
+const isBy = (tx: OrgTx, what: string, people: SqlFragment): SqlFragment => tx.fragment`exists (select 1 from users u where u.id in (${people}) and u.display_name ~ ${what})`
 
-export async function findCopies(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<CopyRow>> {
-  const what = lookedForIn(find)
-  const found = tx.fragment`org_id = ${tx.orgId} and hosted_id = ${hostedId} and (${find === ''} or why ~ ${what} or state ~ ${what} or version ~ ${what} or to_char(coalesce(moment, began_at) at time zone 'UTC', ${DAY_AS}) ~ ${what})`
+export async function findCopies(tx: OrgTx, hostedId: string, page: Page): Promise<Found<CopyRow>> {
+  const { find, after, most } = page
+  const [what, codes] = [lookedForIn(find), codesWith(find, page.language)]
+  const found = tx.fragment`org_id = ${tx.orgId} and hosted_id = ${hostedId} and (${find === ''} or why = any(${textList(tx, codes.why)}) or state = any(${textList(tx, codes.copies)}) or version ~ ${what}
+    or ${isAt(tx, page, [tx.fragment`coalesce(moment, began_at)`, tx.fragment`deleted_at`])})`
   const rows = await tx.named('studio.hosted.copies_found')<CopyRow>`
     select ${copyWith(tx)} where ${found} and (${after.id}::uuid is null or (began_at, id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by began_at desc, id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.copies_count')<{ n: number }>`select count(*)::int as n from studio_hosted_copies where ${found}`
   return { rows, total: all!.n }
 }
 /** Without those with which a new version was checked: they belong to the version. */
-export async function findRestores(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<RestoreRow>> {
-  const what = lookedForIn(find)
-  const found = tx.fragment`r.org_id = ${tx.orgId} and r.hosted_id = ${hostedId} and r.kind <> 'update' and (${find === ''} or r.reason ~ ${what} or r.kind ~ ${what} or r.state ~ ${what}
-    or to_char(r.asked_at at time zone 'UTC', ${DAY_AS}) ~ ${what} or to_char(r.moment at time zone 'UTC', ${DAY_AS}) ~ ${what}
-    or exists (select 1 from users u where u.id in (r.asked_by, r.confirmed_by, r.ended_by) and u.display_name ~ ${what}))`
+export async function findRestores(tx: OrgTx, hostedId: string, page: Page): Promise<Found<RestoreRow>> {
+  const { find, after, most } = page
+  const [what, codes] = [lookedForIn(find), codesWith(find, page.language)]
+  const found = tx.fragment`r.org_id = ${tx.orgId} and r.hosted_id = ${hostedId} and r.kind <> 'update' and (${find === ''} or r.reason ~ ${what}
+    or case when r.kind = 'tried' and r.ended_at is not null then case when r.state = 'done' then 'done' else 'failed' end = any(${textList(tx, codes.tried)}) else r.state = any(${textList(tx, codes.restores)}) end
+    or ${isAt(tx, page, [tx.fragment`r.asked_at`, tx.fragment`case when r.kind <> 'tried' then coalesce(r.moment, r.to_at) end`, tx.fragment`case when r.kind = 'asked' then r.confirmed_at end`, tx.fragment`case when r.kind = 'asked' then r.ended_at end`])}
+    or ${isBy(tx, what, tx.fragment`r.asked_by, r.confirmed_by, r.ended_by`)})`
   const rows = await tx.named('studio.hosted.restores_found')<RestoreRow>`
     select ${restoreWith(tx)} where ${found} and (${after.id}::uuid is null or (r.asked_at, r.id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by r.asked_at desc, r.id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.restores_count')<{ n: number }>`select count(*)::int as n from studio_hosted_restores r where ${found}`
   return { rows, total: all!.n }
 }
-export async function findUpdates(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<UpdateRow>> {
-  const what = lookedForIn(find)
-  const found = tx.fragment`v.org_id = ${tx.orgId} and v.hosted_id = ${hostedId} and (${find === ''} or v.from_version ~ ${what} or v.to_version ~ ${what} or v.state ~ ${what} or to_char(coalesce(v.ended_at, v.begins_at) at time zone 'UTC', ${DAY_AS}) ~ ${what}
-    or exists (select 1 from users u where u.id = v.asked_by and u.display_name ~ ${what}))`
+export async function findUpdates(tx: OrgTx, hostedId: string, page: Page): Promise<Found<UpdateRow>> {
+  const { find, after, most } = page
+  const [what, codes] = [lookedForIn(find), codesWith(find, page.language)]
+  const found = tx.fragment`v.org_id = ${tx.orgId} and v.hosted_id = ${hostedId} and (${find === ''} or v.from_version ~ ${what} or v.to_version ~ ${what} or case when v.state = 'copying' then 'checking' else v.state end = any(${textList(tx, codes.updates)})
+    or ${isAt(tx, page, [tx.fragment`v.announced_at`, tx.fragment`v.begins_at`, tx.fragment`v.ended_at`])} or ${isBy(tx, what, tx.fragment`v.asked_by`)})`
   const rows = await tx.named('studio.hosted.updates_found')<UpdateRow>`
     select ${updateWith(tx)} where ${found} and (${after.id}::uuid is null or (v.announced_at, v.id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by v.announced_at desc, v.id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.updates_count')<{ n: number }>`select count(*)::int as n from studio_hosted_updates v where ${found}`
   return { rows, total: all!.n }
 }
-export async function findExports(tx: OrgTx, hostedId: string, { find, after, most }: Page): Promise<Found<ExportRow>> {
-  const what = lookedForIn(find)
-  const found = tx.fragment`x.org_id = ${tx.orgId} and x.hosted_id = ${hostedId} and (${find === ''} or x.state ~ ${what} or to_char(coalesce(x.made_at, x.asked_at) at time zone 'UTC', ${DAY_AS}) ~ ${what}
-    or exists (select 1 from users u where u.id = x.asked_by and u.display_name ~ ${what}))`
+export async function findExports(tx: OrgTx, hostedId: string, page: Page): Promise<Found<ExportRow>> {
+  const { find, after, most } = page
+  const [what, codes] = [lookedForIn(find), codesWith(find, page.language)]
+  const found = tx.fragment`x.org_id = ${tx.orgId} and x.hosted_id = ${hostedId} and (${find === ''} or x.state = any(${textList(tx, codes.copies)})
+    or ${isAt(tx, page, [tx.fragment`x.asked_at`, tx.fragment`coalesce(x.deleted_at, case when x.state = 'made' then x.delete_at end)`])} or ${isBy(tx, what, tx.fragment`x.asked_by`)})`
   const rows = await tx.named('studio.hosted.exports_found')<ExportRow>`
     select ${exportWith(tx)} where ${found} and (${after.id}::uuid is null or (x.asked_at, x.id) < (${after.at}::timestamptz, ${after.id}::uuid)) order by x.asked_at desc, x.id desc limit ${most + 1}`
   const [all] = await tx.named('studio.hosted.exports_count')<{ n: number }>`select count(*)::int as n from studio_hosted_exports x where ${found}`

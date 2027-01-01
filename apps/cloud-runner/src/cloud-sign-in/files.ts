@@ -11,7 +11,7 @@
  */
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isFilledIn, type Cloud, type CloudSettings } from '@nexgile/platform-client'
+import { isFilledIn, type Cloud, type CloudSettings } from '@nexgile/platform-client/schemas/cloud-sign-ins'
 import type { RunnerIdentityTokens } from '@nexgile/platform-client/internal'
 import { SESSION_IDENTITY_FILES } from '@nexgile/shared/sandbox'
 

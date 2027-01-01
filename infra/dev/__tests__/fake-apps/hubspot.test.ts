@@ -238,7 +238,7 @@ describe('what a person does by hand', () => {
     expect(state().mails).toMatchObject([{ to: 'kim@kunde.test', text: 'We come' }])
     expect(state().notes).toMatchObject([{ hs_note_body: 'Call them' }])
     for (const [command, input] of [['change', { person: 'otto', ticket: FIRE }], ['change', { person: 'mia', ticket: 'none' }], ['change', { person: 'mia', ticket: FIRE, properties: { x: 1 } }], ['write', { customer: 'nobody', text: 'x' }], ['mark', { there: 'yes' }], ['day', { calls: -1 }]] as const) {
-      expect(apps.do('hubspot', command, input)).rejects.toThrow()
+      await expect(apps.do('hubspot', command, input)).rejects.toThrow()
     }
   })
   it('a world begins with the tickets of a test', async () => {

@@ -1,5 +1,5 @@
 /** A newer file of a service that the map knows (CNX-12): what is new, what changed and what is gone, taken over one by one or all at once. */
-import { useId, useMemo, useState, type Ref } from 'react'
+import { useId, useMemo, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -10,10 +10,11 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { MoreButton } from '../../changes/parts'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { changeLines, withSide } from '../entry-changes'
-import { entryName, kindWord } from '../entry-words'
-import { Changes, KIND_ICON, LINK } from '../parts'
+import { entryName, KIND_ICON, kindWord } from '../entry-name'
+import { Changes, LINK } from '../parts'
 import { keyText } from '../place'
 import type { Known } from './service-store'
+import { useKeptMost } from '../../kept-place'
 
 type One = StudioMapCompared['entries'][number]
 /** So many entries are drawn at first, and with each press more: each can hold a long list of changes. */
@@ -41,7 +42,7 @@ export interface ComparedProps {
 export function Compared({ compared, finds, gone, heading, hrefOf, busy, takingOne, onTake, nothing, aboutNew }: ComparedProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useKeptMost('compared', ROWS)
   const [changed, added] = useMemo(() => [changedIn(compared), newIn(compared)], [compared])
   const all = [...changed, ...added]
   const same = compared.entries.filter(({ becomes }) => becomes === 'unchanged').length

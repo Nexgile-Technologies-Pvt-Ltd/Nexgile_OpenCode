@@ -5,6 +5,7 @@
  * here, whatever anybody asks for: "public" is what YouTube takes when nobody says anything. YouTube takes no key against repeats. The way of a video
  * is written down and goes on where it broke off, and an answer to a comment is looked for before it is written once more.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
@@ -100,7 +101,7 @@ const linkOfPlaylist = (playlist: string): string => `https://www.youtube.com/pl
 
 async function channelOf(asks: Asks, value: Json | undefined, part = 'snippet'): Promise<Channel> {
   const [found] = await some<Channel>(asks, '/channels', { part, ...channelIn(value) })
-  if (found === undefined) throw new BadInput(isText(value) ? `YouTube has no channel ${value.trim().slice(0, 100)}.` : 'The account of this connection has no channel at YouTube.')
+  if (found === undefined) throw new BadInput(isText(value) ? `YouTube has no channel ${startOf(value.trim(), 100)}.` : 'The account of this connection has no channel at YouTube.')
   textIn(found.id)
   return found
 }
@@ -549,7 +550,7 @@ export const RUN: AppFunctions[string] = {
     if (all.length === 0) throw new BadInput('This video has no captions. YouTube makes some by itself when somebody speaks in it, and that can take some hours.')
     const said = [input.language, video.snippet.defaultAudioLanguage, video.snippet.defaultLanguage].find(isText)
     const one = bestOf(all, said) ?? (isText(input.language) ? undefined : bestOf(all, undefined))
-    if (one === undefined) throw new BadInput(`This video has no captions in "${String(input.language).slice(0, 20)}". There is: ${languages.join(', ')}.`)
+    if (one === undefined) throw new BadInput(`This video has no captions in "${startOf(String(input.language), 20)}". There is: ${languages.join(', ')}.`)
     const { file } = await ask({ method: 'GET', path: '/captions/{caption}', query: { tfmt: 'vtt' }, headers: { Accept: '*/*' } }, { caption: inAnswer(one.id, 'the number of the captions') }, { asFile: MOST_CAPTIONS })
     const lines = linesIn(new TextDecoder().decode(file!.bytes), isHeard(one))
     return { video: video.id, language: one.snippet.language, byMachine: isHeard(one), languages, lines: lines as unknown as Json[] }

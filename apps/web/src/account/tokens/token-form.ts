@@ -13,7 +13,7 @@
 import type { z } from 'zod'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { API_TOKEN_EXPIRY_DAYS, API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, type ApiTokenNumberChoice, mostTokenDays, PERSONAL_TOKENS_MAX, scopeFits, type ApiToken, type ApiTokenScope, type ApiTokenScopeInfo, type CreatedApiToken, type MemberStanding, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
-import { codeOf, detailsOf, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailsOf, invalidFields, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The days to choose from: fewer with a scope that a token has only for a while. */
 export const expiryDayChoices = (scopes: readonly ApiTokenScope[]): readonly number[] => {
@@ -87,10 +87,11 @@ const MAP_SCOPES: ReadonlySet<string> = new Set<ApiTokenScope>(['company_map:rea
 /**
  * The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), those of own machines while the organisation has these
  * (`cloud.own_machines`), those of threads while they can be started from outside the app (`cloud.start_outside`), those of the company map while it is on (`cloud.company_map`), and those of the settings while a
- * program may keep them (`cloud.settings_api`, CLI-10).
+ * program may keep them (`cloud.settings_api`, CLI-10). While the company map is off, the right to ask databases does not speak of it either.
  */
 export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean; threads: boolean; settings: boolean; map: boolean }): readonly ApiTokenScopeInfo[] =>
   scopes.filter(({ area, scope }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines) && (area !== 'settings' || on.settings) && (!THREAD_SCOPES.has(scope) || on.threads) && (!MAP_SCOPES.has(scope) || on.map))
+    .map((info) => (info.scope === 'data:read' && !on.map ? { ...info, descriptionKey: 'web.apiTokens.scopes.dataAskAlone' } : info))
 
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {
@@ -242,8 +243,7 @@ export function tokenProblem(error: unknown): TokenProblem {
   if (code === 'feature_disabled') return { key: 'web.apiTokens.error.studioOff', field: 'scopes' }
   if (status === 403 || code === 'forbidden') return { key: 'web.apiTokens.error.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 /** The tokens of one organisation the tab lists: not revoked, the soonest to expire first. */

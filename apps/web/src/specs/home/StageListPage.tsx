@@ -13,6 +13,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
+import { WaitsBeside } from '../../shell/LoadingState'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
@@ -90,6 +91,7 @@ export function StageList({ stage, show, place, snapshot, counts, onMore, onRetr
   return (
     <>
       <nav aria-label={t('specs.project.stages.list.choose')}>
+        {counts === null && snapshot.status === 'loading' && <WaitsBeside />}
         <ul data-specs-segments="filter" className="flex w-fit max-w-full min-w-0 flex-wrap gap-1 border border-border bg-sunken">
           {STAGE_FILTERS[stage].map((f) => (
             <li key={f.show}>

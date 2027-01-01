@@ -76,7 +76,7 @@ export interface ChannelEvent {
   isAside?: true
   /** Of the kind `marked`: the name of the sign, without what only changes how it looks. */
   mark?: string
-  /** Of the kind `changed`: the message names the bot now, and the chat program does not say whether it did so before. */
+  /** Of the kinds `changed` and `deleted`: the message names the bot, or did so until it was deleted. Nobody knows whether the bot has heard it before. */
   isCall?: true
   place: Place
   /**
@@ -90,8 +90,10 @@ export interface ChannelEvent {
   /** What it is about, for a list of tasks, where `text` says it in other words. */
   title?: string
   files: ReceivedFile[]
-  /** When it was written, where the chat program brings also what is older. ISO 8601 */
+  /** When it was written, where the chat program brings also what is older: of the kind `changed`, when it was changed. ISO 8601 */
   writtenAt?: string
+  /** Of the kinds `changed` and `deleted`: when the message of before was written, where the chat program says so and the message has the key `about`. ISO 8601 */
+  saidAt?: string
   /** What no agent can take: a spoken message, or something else that is neither a text nor a file. */
   cannotTake?: 'voice' | 'other'
   /** Several messages that somebody has sent as one, such as three photos, have the same word here. */

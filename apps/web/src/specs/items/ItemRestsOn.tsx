@@ -11,6 +11,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { formatShortDateTime } from '../../settings/format'
+import { apart } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { TextSave } from '../components/TextSave'
 import { securityFindingPath } from '../paths'
@@ -80,7 +81,7 @@ export function ItemRestsOn(props: ItemRestsOnProps) {
               </li>
             ) : hasRequirements && (
               <Rest icon={FileText} data-item-requirements={ids}>
-                {spec ? <ShellLink href={spec.href} className={LINK} data-item-spec="">{spec.title}{ids && ` ${ids}`}</ShellLink> : ids}
+                {spec ? <ShellLink href={spec.href} className={LINK} data-item-spec="">{apart(spec.title)}{ids && ` ${ids}`}</ShellLink> : ids}
                 {canChange && !isOwned && <button type="button" className="item-small" onClick={() => props.onOpen('requirements')} aria-label={t('specs.workItems.fields.change', { field: requirements })} title={t('specs.workItems.fields.change', { field: requirements })} data-item-field-open="requirementIds"><Pencil aria-hidden="true" /></button>}
               </Rest>
             )}

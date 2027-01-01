@@ -3,6 +3,7 @@
  * service one after the other, in the background. One that did not arrive is kept and sent again, and the next pairs are asked for only after it, so that the service never offers a pair that
  * is decided already. Nothing of a record stays here longer than the page is open, and a pair that has waited for some minutes is read again.
  */
+import { steadyNow } from '@nexgile/ui/steady-clock'
 import { MAP_MATCH_LIMITS, type MapMatchAnswered, type MapMatchLook, type MapMatchLooked, type MapMatchWhy } from '@nexgile/platform-client'
 import { detailsOf } from '../../shell/errors'
 
@@ -10,7 +11,8 @@ export type Said = 'same' | 'other' | 'later'
 export interface PairKeys { from: string[]; to: string[] }
 export interface LookCalls {
   look(body: { has: PairKeys[]; later: boolean }): Promise<MapMatchLook>
-  answer(body: PairKeys & { answer: Said; instead: string | null }): Promise<MapMatchAnswered>
+  /** `waits`: what is decided behind it, and what is on the page: the program takes none of it away when it learns from this answer. */
+  answer(body: PairKeys & { answer: Said; instead: string | null; waits: PairKeys[] }): Promise<MapMatchAnswered>
   back(answerId: string): Promise<MapMatchAnswered>
 }
 
@@ -24,8 +26,8 @@ export const TOO_SOON_MS = 250
 const SAID_FOR = 3
 
 export interface Done { pair: MapMatchLooked; said: Said }
-/** Somebody else was first, and said something else. */
-export interface Other extends Done { theirs: 'same' | 'other'; by: string | null; at: string; id: string }
+/** Somebody else was first, and said something else. `gone`: a match was made meanwhile, and the two that are the same for this person are no pair any more. */
+export interface Other extends Done { theirs: 'same' | 'other' | 'gone'; by: string | null; at: string; id: string }
 
 export interface Looking {
   /** Null: it is on its way (`isReading`), or there is none. */
@@ -85,7 +87,7 @@ export class LookingDesk {
   private era = 0
 
   /** `onAnswered`: the numbers of the match after an answer. `onRefused`: the service says that there is nothing to decide here any more. */
-  constructor(private readonly calls: LookCalls, private readonly on: { answered(now: MapMatchAnswered): void; refused(): void }, private readonly now: () => number = () => performance.now()) {}
+  constructor(private readonly calls: LookCalls, private readonly on: { answered(now: MapMatchAnswered): void; refused(): void }, private readonly now: () => number = steadyNow) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -240,7 +242,7 @@ export class LookingDesk {
         if (id) this.on.answered(await this.calls.back(id))
       } else {
         const { pair, said } = work.done
-        const now = await this.calls.answer({ ...keysOf(pair), answer: said, instead: work.instead })
+        const now = await this.calls.answer({ ...keysOf(pair), answer: said, instead: work.instead, waits: this.waiting() })
         this.ids.set(work.done, now.id)
         this.on.answered(now)
         if (now.taught) { this.isOld = true; this.isAll = false; this.learnedAt = this.done.length }
@@ -259,6 +261,11 @@ export class LookingDesk {
     this.show({ failure: null })
     return true
   }
+  /** What is decided behind the first one, and what is on the page or comes next. */
+  private waiting(): PairKeys[] {
+    const decided = this.work.slice(1).flatMap((one) => (one.is === 'answer' ? [keysOf(one.done.pair)] : []))
+    return [...decided, ...this.queue.map(({ pair }) => keysOf(pair))].slice(0, MAP_MATCH_LIMITS.has)
+  }
   /** Another person was first, or the pair is not there any more. There is nothing to send again then. */
   private isSettled({ is, done }: Work, error: unknown): boolean {
     const { reason, answer, by, at, id } = detailsOf(error) as { reason?: unknown; answer?: unknown; by?: unknown; at?: unknown; id?: unknown }
@@ -267,6 +274,8 @@ export class LookingDesk {
       if (answer !== done.said) this.snapshot = { ...this.snapshot, others: [...this.snapshot.others, { ...done, theirs: answer, by: typeof by === 'string' ? by : null, at: String(at), id: String(id) }] }
       this.ids.set(done, null)
     }
+    // two things is what the match says of them already. The same is not, so the person hears that it does not hold
+    if (reason === 'gone' && is === 'answer' && done.said === 'same') this.snapshot = { ...this.snapshot, others: [...this.snapshot.others, { ...done, theirs: 'gone', by: null, at: '', id: textOf(done.pair) }] }
     // what did not count cannot be taken back
     this.done = this.done.filter((one) => one !== done)
     return true

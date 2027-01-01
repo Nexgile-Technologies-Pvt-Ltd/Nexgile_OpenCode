@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'fs/promises'
+import { readFile, writeFile } from '@nexgile/shared/utils/guarded-fs-promises'
 import { join } from 'path'
 import { RPC_CHANNELS, AUTOMATIONS_LOAD_ISSUES_KEY } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'

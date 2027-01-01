@@ -17,7 +17,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createDb, type Db } from '@nexgile/db'
 import { LibrarySkillDetail, LibrarySkillList, LibrarySkillOffers, LibrarySkills, MergeLibrarySkillResult, PublishSkillResult, SkillList, SkillSummary } from '@nexgile/platform-client'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
+import { yjsAdapter } from '@nexgile/spec-editor'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
+import * as Y from 'yjs'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -25,6 +27,7 @@ import { WebSocketRouteRegistry } from '../../server.ts'
 import { publishVersion, versionSkillText, type LibraryEnv } from '../../skills-library/service.ts'
 import { librarySkillList } from '../../skills-library/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
+import { docOf, loadDocumentInTx, storeUpdates } from '../collab/persistence.ts'
 import { libraryVersionName } from '../library-skills.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -128,7 +131,8 @@ async function skills(projectId: string, who: Person = P.editor): Promise<SkillS
   return SkillList.parse(res.body).items
 }
 const skillOf = async (projectId: string, documentId: string) => (await skills(projectId)).find((s) => s.id === documentId)
-const publish = (projectId: string, documentId: string, who: Person = P.editor) => w.call(who, 'POST', `${org()}/spec-projects/${projectId}/skills/${documentId}/publish`)
+const publish = (projectId: string, documentId: string, who: Person = P.editor, revision?: number) =>
+  w.call(who, 'POST', `${org()}/spec-projects/${projectId}/skills/${documentId}/publish`, revision === undefined ? undefined : { revision })
 const published = async (projectId: string, documentId: string, who: Person = P.editor) => {
   const res = await publish(projectId, documentId, who)
   if (res.status !== 201) throw new Error(`publish answered ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`)
@@ -249,6 +253,69 @@ describe('Publish to organisation', () => {
     const v2 = await published(projectId, docId)
     expect([v2.librarySkill.id, v2.version.version, v2.skill.sourceVersion, v2.skill.newerVersion]).toEqual([out.librarySkill.id, 2, 2, null])
     expect(await libraryText(out.librarySkill.id, 2)).toContain('Answer in the language of the request.')
+  })
+
+  test('what goes out is the text that stood there when the person was asked: not what somebody else wrote since', async () => {
+    const projectId = await aProject()
+    const name = `read-first-${run}`
+    const docId = await aSkill(projectId, name, skillText(name, V1))
+    const asked = await revisionOf(docId)
+
+    // somebody else changes it while the question stands open: nothing is published, and the answer names the text that stands there now
+    await setText(docId, skillText(name, [...V1, 'Written by somebody else.']))
+    const now = await revisionOf(docId)
+    expect(now).toBeGreaterThan(asked)
+    const refused = await publish(projectId, docId, P.editor, asked)
+    expect(errorOf(refused)).toEqual([409, 'stale_revision'])
+    expect(refused.body.error.details).toEqual({ revision: now })
+    expect((await skillOf(projectId, docId))?.source).toBeNull()
+    expect(((await w.t.admin`select count(*)::int as n from library_skills where name = ${name}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    expect(await verbsOf(projectId)).not.toContain('specs.skill.published')
+    // a text that is not there yet is none that anybody has read
+    expect(errorOf(await publish(projectId, docId, P.editor, now + 1))).toEqual([409, 'stale_revision'])
+
+    // the second press is about the text of now
+    const res = await publish(projectId, docId, P.editor, now)
+    expect(res.status).toBe(201)
+    const out = PublishSkillResult.parse(res.body)
+    expect(await libraryText(out.librarySkill.id, 1)).toContain('Written by somebody else.')
+
+    // what the person wrote themself is no change of somebody else: it is stored a moment after they typed it
+    await setText(docId, skillText(name, [...V1, 'Written by the one who publishes.']), P.owner)
+    const own = await publish(projectId, docId, P.owner, now)
+    expect(own.status).toBe(201)
+    expect(await libraryText(out.librarySkill.id, 2)).toContain('Written by the one who publishes.')
+    // but it is for everybody else
+    expect(errorOf(await publish(projectId, docId, P.editor, now))).toEqual([409, 'stale_revision'])
+  })
+
+  test('what was typed a moment ago counts before the stored text follows: the own words go out, those of somebody else stop it', async () => {
+    const projectId = await aProject()
+    const name = `just-typed-${run}`
+    const docId = await aSkill(projectId, name, skillText(name, V1))
+    const asked = await revisionOf(docId)
+    /** Words at the end of the text, stored as an open page stores them; the document's Markdown follows two seconds later. */
+    const types = async (who: Person, words: string) => {
+      const loaded = await w.t.db.withOrg(A, (tx) => loadDocumentInTx(tx, docId), { userId: who.userId })
+      const doc = docOf(loaded!)
+      const before = Y.encodeStateVector(doc)
+      yjsAdapter.edit(doc, 'skill', (tr) => tr.insertText(words, tr.doc.content.size - 1), 'typing')
+      expect(await storeUpdates(w.t.db, A, docId, [{ update: Y.encodeStateAsUpdate(doc, before), actorUserId: who.userId, source: 'person' }], [])).toMatchObject({ stored: true })
+      expect(await textOf(docId)).not.toContain(words)
+    }
+
+    await types(P.editor, ' Typed by the one who publishes.')
+    const mine = await publish(projectId, docId, P.editor, asked)
+    expect(mine.status).toBe(201)
+    const { librarySkill } = PublishSkillResult.parse(mine.body)
+    expect(await libraryText(librarySkill.id, 1)).toContain('Typed by the one who publishes.')
+    const now = await revisionOf(docId)
+    expect(now).toBe(asked + 1)
+
+    await types(P.owner, ' Typed by somebody else.')
+    expect(errorOf(await publish(projectId, docId, P.editor, now))).toEqual([409, 'stale_revision'])
+    const versions = (await w.t.admin`select version from library_skill_versions where skill_id = ${librarySkill.id}`) as Array<{ version: number }>
+    expect(versions.map((v) => Number(v.version))).toEqual([1])
   })
 
   test('front matter that would not work is refused, and a name a coding agent skill holds is taken (both ways)', async () => {

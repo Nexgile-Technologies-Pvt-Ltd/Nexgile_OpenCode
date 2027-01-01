@@ -22,21 +22,27 @@ const CODE_SCAN_LABELS: Readonly<Record<string, string>> = {
   'secret.api-token': 'an API token',
 };
 
-/** Shapes added to the code scan's (from CodingAgent `artifactSecretCheck.ts` and `core/secrets`, and those of the services a project works with). */
+/**
+ * Texts of up to some megabytes from anybody are read with these, by one thread for everybody, and a name such as `sk-` can stand in a run again and
+ * again. So nothing looks further than 200 signs from a name: a made-up key has a digit long before (`apps/platform-api/src/http/__tests__/texts-from-outside.test.ts`).
+ *
+ * These are the shapes added to the code scan's (from CodingAgent `artifactSecretCheck.ts` and `core/secrets`, and those of the services a project works with).
+ */
 const ARTIFACT_ONLY_RULES: readonly ArtifactSecretRule[] = [
-  { id: 'secret.jwt', label: 'a JSON Web Token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/ },
+  // one whose head is longer holds its certificates, and is looked at from its first dot
+  { id: 'secret.jwt', label: 'a JSON Web Token', pattern: /(?:\beyJ[A-Za-z0-9_-]{8,1000}\.|\.(?<=\beyJ[A-Za-z0-9_-]{1001,}\.))eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/ },
   // A token after "Bearer": long, and holding a digit, so "Bearer token" in prose is not one
-  { id: 'secret.bearer-token', label: 'a bearer token', pattern: /\bBearer\s+(?=[A-Za-z0-9._~+/-]*\d)[A-Za-z0-9._~+/-]{20,}=*/ },
+  { id: 'secret.bearer-token', label: 'a bearer token', pattern: /\bBearer\s+(?=[A-Za-z0-9._~+/-]{0,200}\d)[A-Za-z0-9._~+/-]{20,}=*/ },
   // sk-test-…, sk-live-…, sk-svcacct-…: the key part holds a digit and a capital, so a CSS class
   // of the same shape (sk-circle-bounce-delay) is not taken for a key
-  { id: 'secret.sk-key', label: 'an API secret key', pattern: /\bsk-[a-z]{2,12}-(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}/ },
+  { id: 'secret.sk-key', label: 'an API secret key', pattern: /\bsk-[a-z]{2,12}-(?=[A-Za-z0-9_-]{0,200}\d)(?=[A-Za-z0-9_-]{0,200}[A-Z])[A-Za-z0-9_-]{20,}/ },
   { id: 'secret.stripe-key', label: 'a Stripe secret key', pattern: /\b[rs]k_(?:test|live)_[A-Za-z0-9]{16,}/ },
-  { id: 'secret.stripe-webhook', label: 'a Stripe webhook secret', pattern: /\bwhsec_(?=[A-Za-z0-9+/]*\d)[A-Za-z0-9+/]{24,}/ },
+  { id: 'secret.stripe-webhook', label: 'a Stripe webhook secret', pattern: /\bwhsec_(?=[A-Za-z0-9+/]{0,200}\d)[A-Za-z0-9+/]{24,}/ },
   // the platform's own: a person's or a service's API token, a connected app's, a runner's, a feedback sender's secret key (its public one, `nfb_`, stands in pages)
-  { id: 'secret.nexgile-token', label: 'a Nexgile token', pattern: /\b(?:ng(?:p|s|at|rt|ac)|nr[bs]|nf[sa])_(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{40,}/ },
+  { id: 'secret.nexgile-token', label: 'a Nexgile token', pattern: /\b(?:ng(?:p|s|at|rt|ac)|nr[bs]|nf[sa])_(?=[A-Za-z0-9_-]{0,200}\d)[A-Za-z0-9_-]{40,}/ },
   // of the hosts and trackers a project can be connected to
-  { id: 'secret.gitlab-token', label: 'a GitLab token', pattern: /\bgl(?:pat|dt|rt|cbt|ptt|ft|oas|soat|agent)-(?=[A-Za-z0-9_.-]*\d)[A-Za-z0-9_.-]{20,}/ },
-  { id: 'secret.atlassian-token', label: 'an Atlassian token', pattern: /\bAT(?:ATT|CTT|BB|STT)(?=[A-Za-z0-9_=-]*\d)[A-Za-z0-9_=-]{24,}/ },
+  { id: 'secret.gitlab-token', label: 'a GitLab token', pattern: /\bgl(?:pat|dt|rt|cbt|ptt|ft|oas|soat|agent)-(?=[A-Za-z0-9_.-]{0,200}\d)[A-Za-z0-9_.-]{20,}/ },
+  { id: 'secret.atlassian-token', label: 'an Atlassian token', pattern: /\bAT(?:ATT|CTT|BB|STT)(?=[A-Za-z0-9_=-]{0,200}\d)[A-Za-z0-9_=-]{24,}/ },
   { id: 'secret.github-fine-grained', label: 'a GitHub token', pattern: /\bgithub_pat_[A-Za-z0-9_]{40,}/ },
   { id: 'secret.slack-webhook', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/ },
 ];
@@ -70,7 +76,7 @@ const PASSWORD_NAME = [
   /["'`*_]{0,3}(?:\s{1,3}(?:is|now|ist|lautet|est|es|è))?\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
 ];
 /** One run of at least 8 characters with a letter and a digit. */
-const PASSWORD_VALUE = /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u; // a rule about passwords goes on in Chinese
+const PASSWORD_VALUE = /(?=[^\s|]{0,200}\p{L})(?=[^\s|]{0,200}\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u; // a rule about passwords goes on in Chinese
 const sourceOf = (...parts: RegExp[]) => parts.map((part) => part.source).join('');
 const NAMED_PASSWORD_LINE = new RegExp(
   sourceOf(
@@ -171,14 +177,34 @@ export interface CredentialLines {
 
 const KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 const KEY_END = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
-/** A line of a key: its letters without a word between them, as a quote, a list item or a table's cell too; or a header such as `Proc-Type: 4,ENCRYPTED`. */
-const KEY_LINE = /^[\s>|*+-]*(?:[A-Za-z0-9+/=\\]{16,}|[A-Za-z0-9+/]{1,64}={1,2}|(?:Proc-Type|DEK-Info|Version|Comment|Hash): .*)[\s|\\]*$/;
+const KEY_LETTERS = /^[A-Za-z0-9+/=\\]{16,}$/;
+const KEY_LAST_LETTERS = /^[A-Za-z0-9+/]{0,64}={1,2}$/;
+const KEY_HEADER = /^(?:Proc-Type|DEK-Info|Version|Comment|Hash): /;
+const AROUND_BEFORE = /[\s>|*+-]/;
+const AROUND_AFTER = /[\s|\\]/;
+
+/**
+ * A line of a key: its letters without a word between them, as a quote, a list item or a table's cell too; or a header such as `Proc-Type: 4,ENCRYPTED`.
+ * A `+` and a backslash stand around a line and in it. Counted from both ends, because one pattern for all three parts tries every way to share them out.
+ */
+function isKeyLine(line: string): boolean {
+  let from = 0;
+  while (from < line.length && AROUND_BEFORE.test(line[from]!)) from++;
+  let to = line.length;
+  while (to > from && AROUND_AFTER.test(line[to - 1]!)) to--;
+  if (KEY_HEADER.test(line.slice(from, from + 20))) return true;
+  let first = from;
+  while (first > 0 && line[first - 1] === '+') first--;
+  let last = to;
+  while (line[last] === '\\') last++;
+  return KEY_LETTERS.test(line.slice(first, last)) || (line[first] !== '=' && KEY_LAST_LETTERS.test(line.slice(from, to)));
+}
 
 /** The line where the private key ends that begins at `from` (indexes of `lines`): at its END line, or without one where its lines stop. */
 function endOfKey(lines: readonly string[], from: number): number {
   for (let i = from; i < lines.length && (i === from || !KEY_BEGIN.test(lines[i]!)); i++) if (KEY_END.test(lines[i]!)) return i;
   let last = from;
-  for (let i = from + 1; i < lines.length && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i++) if (lines[i]!.trim() !== '') last = i;
+  for (let i = from + 1; i < lines.length && (lines[i]!.trim() === '' || isKeyLine(lines[i]!)); i++) if (lines[i]!.trim() !== '') last = i;
   return last;
 }
 
@@ -189,7 +215,7 @@ function endOfKey(lines: readonly string[], from: number): number {
 function startOfKey(lines: readonly string[], end: number): number | null {
   let first: number | null = null;
   let i = end - 1;
-  for (; i >= 0 && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
+  for (; i >= 0 && (lines[i]!.trim() === '' || isKeyLine(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
   return i >= 0 && KEY_BEGIN.test(lines[i]!) ? null : first;
 }
 
@@ -201,8 +227,31 @@ function startOfKey(lines: readonly string[], end: number): number | null {
 export function credentialLines(text: string): CredentialLines[] {
   const found = linesAsWritten(text);
   const read = withoutEscapes(text);
-  if (read !== text) for (const more of linesAsWritten(read)) if (!found.some(f => f.rule === more.rule && f.from <= more.from && more.to <= f.to)) found.push(more);
+  if (read !== text) {
+    const isIn = linesOf(found);
+    found.push(...linesAsWritten(read).filter(more => !isIn(more.rule, more.from, more.to)));
+  }
   return found.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
+/** Whether one of these finds of the same rule holds these lines. Each rule's stand in the order of their first line, so that nobody looks through all of them for each. */
+function linesOf(found: readonly CredentialLines[]): (rule: string, from: number, to: number) => boolean {
+  const byRule = new Map<string, Array<{ from: number; furthest: number }>>();
+  for (const { rule, from, to } of found.toSorted((a, b) => a.from - b.from)) {
+    const before = byRule.get(rule) ?? [];
+    if (before.length === 0) byRule.set(rule, before);
+    before.push({ from, furthest: Math.max(to, before.at(-1)?.furthest ?? 0) });
+  }
+  return (rule, from, to) => {
+    const those = byRule.get(rule) ?? [];
+    let [low, high] = [0, those.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (those[middle]!.from <= from) low = middle + 1;
+      else high = middle;
+    }
+    return low > 0 && those[low - 1]!.furthest >= to;
+  };
 }
 
 function linesAsWritten(text: string): CredentialLines[] {
@@ -221,7 +270,9 @@ function linesAsWritten(text: string): CredentialLines[] {
   const found: CredentialLines[] = [];
   const add = (rule: string, match: RegExpMatchArray) => {
     const from = lineOf(match.index!);
-    const to = rule === 'secret.private-key' ? endOfKey((lines ??= text.split('\n')), from) : lineOf(match.index! + Math.max(match[0].length - 1, 0));
+    const last = found.at(-1);
+    // one more that begins in the same line ends where that one does
+    const to = rule === 'secret.private-key' ? (last?.rule === rule && last.from === from + 1 ? last.to - 1 : endOfKey((lines ??= text.split('\n')), from)) : lineOf(match.index! + Math.max(match[0].length - 1, 0));
     found.push({ rule, from: from + 1, to: to + 1 });
   };
   for (const { id, pattern } of ARTIFACT_SECRET_RULES) {
@@ -229,9 +280,9 @@ function linesAsWritten(text: string): CredentialLines[] {
   }
   if (KEY_END.test(text)) {
     lines ??= text.split('\n');
-    const keys = found.filter(c => c.rule === 'secret.private-key');
+    const isIn = linesOf(found.filter(c => c.rule === 'secret.private-key'));
     for (const [i, line] of lines.entries()) {
-      if (!KEY_END.test(line) || keys.some(k => k.from <= i + 1 && i + 1 <= k.to)) continue;
+      if (!KEY_END.test(line) || isIn('secret.private-key', i + 1, i + 1)) continue;
       const from = startOfKey(lines, i);
       if (from !== null) found.push({ rule: 'secret.private-key', from: from + 1, to: i + 1 });
     }

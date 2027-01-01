@@ -36,6 +36,8 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['links', /^(?:from|to)\.thing$/, ['things']],
   ['things', /^in\.[^.]+\.source$/, ['connections']],
   ['things', /^in\.[^.]+\.object$/, ['objects']],
+  ['things', /^in\.[^.]+\.match$/, ['matches']],
+  ['matches', /^(?:from|to)\.object$/, ['objects']],
   ['words', /^stands_for\.thing$/, ['things']],
   ['words', /^stands_for\.number$/, ['numbers']],
   ['facts', /^things\.[^.]+\.kind$/, ['objects']],

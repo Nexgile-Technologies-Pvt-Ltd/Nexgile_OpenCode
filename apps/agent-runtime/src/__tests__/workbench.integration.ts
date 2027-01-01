@@ -92,7 +92,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     })
     // the other agent has one of its own, with nothing of the first one on it
     expect(await runs.bench(run, who.olga, 'count')).toMatchObject({ title: 'Count again', image: 'general', state: 'over', commands: 1, mostCommands: 20, entries: 2, mostUsd: '0.20', memoryMb: 512, keepMs: DAY })
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
   })
 
   test('its folder can be opened until its time is over, and then it is deleted, also in the store', async () => {
@@ -197,7 +197,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect((await runs.ended(run)).state).toBe('done')
     expect(told().at(-1)).toContain('first\nsecond\n')
     expect(await runs.bench(run)).toMatchObject({ state: 'over', times: 2, commands: 3 })
-    expect(desk.benches.count()).toBe(0)
+    await desk.benches.gone()
   })
 
   test('stopped while the model thinks: nothing that it answers then is done, and it goes on when somebody lets it', async () => {
@@ -225,7 +225,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     const run = await runs.start({ number: 'S-2', archive: few })
     await until('the command is at work', () => isAtWork(run, 'sleep 100'))
     expect((await call(program, who.olga, 'POST', `${AREA}/stops`, { covers: 'run', id: run, form: 'end', reason: 'It is not needed' })).status).toBeLessThan(300)
-    await until('no box is left', () => desk.benches.count() === 0, 20_000)
+    await desk.benches.gone()
     expect(await runs.bench(run)).toMatchObject({ state: 'over', running: [] })
     expect((await runs.events(run)).filter(({ type }) => type === 'workbench.ended')).toHaveLength(1)
   })
@@ -253,7 +253,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
       isCanceled()
       await until('the box was made', () => made.length > 0)
       await Promise.all(made)
-      await until('no box is left', () => desk.benches.count() === 0, 10_000)
+      await desk.benches.gone()
     } finally {
       isCanceled()
       keeper.open = open
@@ -271,7 +271,7 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     }
     const left = Array.from({ length: STOPPED }, (_, nth) => nth)
     await Promise.all(Array.from({ length: 4 }, async () => { for (let nth = left.pop(); nth !== undefined; nth = left.pop()) await ends(nth) }))
-    await until('no box is left', () => desk.benches.count() === 0, 20_000)
+    await desk.benches.gone()
     // nothing that a command began is left on this machine either
     expect(Bun.spawnSync(['pgrep', '-f', '^sleep 300$']).stdout.toString()).toBe('')
   }, 300_000)
@@ -356,6 +356,15 @@ describe.skipIf(!hasOwnBenches)('an agent with a workbench', () => {
     expect(told()[2]).toContain('"name":"tabulate"')
     expect(told()[3]).toContain('Nobody knows this one.')
     expect(await runs.bench(run)).toMatchObject({ allowed: [{ from: 'pypi', name: 'Tabulate' }], refused: 1 })
+    // a page at a time, each goes on before the last act of the one before
+    const whole = (await runs.acts(run)).map(({ number }) => number)
+    const turned: number[] = []
+    for (let before: number | undefined, more = true; more; before = turned.at(-1)) {
+      const page = (await call(program, who.dora, 'GET', `${AREA}/runs/${run}/workbenches/acts?step=repair&limit=3${before === undefined ? '' : `&before=${before}`}`)).body
+      turned.push(...page.acts.map(({ number }: { number: number }) => number))
+      more = page.hasMore
+    }
+    expect(turned).toEqual(whole)
     expect(await acts(run)).toEqual([
       'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package Tabulate (pypi) asks', 'Dora run ls given done', 'ask_for_package Tabulate (pypi) done', 'run curl -sS http://packages.box/pypi/simple/tabulate/ done', 'ask_for_package evil (pypi) asks', 'ask_for_package evil (pypi) refused',
     ])

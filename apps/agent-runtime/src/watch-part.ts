@@ -5,7 +5,7 @@
  * agents are asked whether they answer (`signs` of an area), and which models of a list are tested (`models` of an area).
  * Several programs may do it at the same time.
  */
-import { pause } from '@nexgile/agent-runtime/clock'
+import { eachOf, pause } from '@nexgile/agent-runtime/clock'
 import type { ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
@@ -23,6 +23,8 @@ import type { Settings } from './settings.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
+/** So many areas at the same moment: with hundreds of them, whoever opens a page does not wait behind thousands of questions to the database. Enough that some silent servers hold up nobody. */
+const AREAS_AT_ONCE = 20
 
 export function watchPart({ settings, identities, accessKeys, secretEnds, pages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds, namesGone, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; secretEnds: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; modelEnds: ModelEnds; namesGone: Pick<NamesGone, 'round' | 'listen'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
@@ -63,7 +65,7 @@ export function watchPart({ settings, identities, accessKeys, secretEnds, pages,
     const { signal } = stopped
     for (let isStart = true; !signal.aborted; isStart = false) {
       const next = clock.now().getTime() + ms
-      await Promise.all(settings.areas.map(({ id }) => work(id, isStart)))
+      await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id }) => void (signal.aborted || (await work(id, isStart))))
       await pause(clock, Math.min(ms, next - clock.now().getTime()), signal).catch(() => {})
     }
   }

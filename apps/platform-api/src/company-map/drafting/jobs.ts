@@ -1,7 +1,8 @@
 /** DRF-1 (#2446): the jobs of the agent that drafts the company map (work.ts). With `cloud.company_map` or `cloud.data_agent` off for an organisation nothing of it is asked. */
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import type { DraftEnv } from './env.ts'
-import { DRAFT_DUE_JOB, DRAFT_JOB, lookForDrafts, workOnDraft } from './work.ts'
+import { DRAFT_JOB, type DraftEnv } from './env.ts'
+import { DRAFT_DUE_JOB, lookForDrafts, workOnDraft } from './work.ts'
 
 const DUE_EVERY_SECONDS = 60
 
@@ -12,13 +13,14 @@ export function registerDraftJobs(registry: JobRegistry, envOf: () => DraftEnv):
     maxAttempts: 3,
     // one of them works for minutes, and others have work too
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler({ runId }, ctx) {
+    handler: unlessHalted(async ({ runId }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || typeof runId !== 'string' || !env.isOn(orgId) || !env.mapIsOn(orgId)) return
       const state = await workOnDraft(env, orgId, runId, ctx.signal)
+      if (state !== 'nothing' && state !== 'waiting' && state !== 'asking') env.metrics.draftsEnded.inc({ state })
       ctx.log.info('A draft of the company map', { event: DRAFT_JOB, run_id: runId, state })
-    },
+    }),
   })
   registry.register(DRAFT_DUE_JOB, {
     samplePayload: {},

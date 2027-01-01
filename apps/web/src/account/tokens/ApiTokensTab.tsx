@@ -120,7 +120,7 @@ export default function ApiTokensTab() {
             value={org.orgId}
             onChange={event => choose(event.target.value)}
             data-api-tokens-org=""
-            className="min-h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-h-10 min-w-0 max-w-full rounded-lg border border-[color:var(--border-control)] bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {places.map(p => (
               <option key={p.orgId} value={p.orgId}>{spaceName(p, t)}</option>

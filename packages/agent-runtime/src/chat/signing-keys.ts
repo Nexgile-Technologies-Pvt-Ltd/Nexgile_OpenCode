@@ -1,5 +1,6 @@
 /** The keys with which a service signs its tokens (JSON Web Key Set), as it publishes them. They are kept for a day. */
 import { createLocalJWKSet, decodeProtectedHeader, errors, jwtVerify, type JWK, type JWTPayload } from 'jose'
+import { beginningOf } from './beginning.ts'
 import type { Fetch } from './http.ts'
 
 /** "All implementations should refresh their keys at least once a day" */
@@ -66,9 +67,9 @@ export class SigningKeys {
 
   private async json(address: string): Promise<Record<string, unknown>> {
     const answer = await this.deps.fetch(address, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(READ_WITHIN_MS) })
-    const text = await answer.text()
-    if (!answer.ok || text.length > MOST_BYTES) throw new KeysNotRead(`keys_${answer.status}`)
-    const value = JSON.parse(text) as unknown
+    const { bytes, isWhole } = await beginningOf(answer, MOST_BYTES)
+    if (!answer.ok || !isWhole) throw new KeysNotRead(`keys_${answer.status}`)
+    const value = JSON.parse(new TextDecoder().decode(bytes)) as unknown
     return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
   }
 }

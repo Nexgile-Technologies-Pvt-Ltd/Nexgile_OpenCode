@@ -95,9 +95,9 @@ describe('the script of a task', () => {
   it('what is no message is answered as one that could not be looked at, and too many or no list are refused', async () => {
     inShop('exit 0')
     expect(await check({ id: 'odd', taskId: 'task1' }, 'x', null, run())).toMatchObject([{ id: 'odd', answer: 'failed', problem: 'not_started' }, { answer: 'yes' }])
-    expect(check(...Array.from({ length: 6 }, () => run()))).rejects.toThrow('at most 5')
-    expect(manager.checkStarts(workspaceId, 'x')).rejects.toThrow('at most 5')
-    expect(manager.checkStarts('nobody', [])).rejects.toThrow('Workspace not found')
+    await expect(check(...Array.from({ length: 6 }, () => run()))).rejects.toThrow('at most 5')
+    await expect(manager.checkStarts(workspaceId, 'x')).rejects.toThrow('at most 5')
+    await expect(manager.checkStarts('nobody', [])).rejects.toThrow('Workspace not found')
   })
 
   it('no way out of the folder', async () => {

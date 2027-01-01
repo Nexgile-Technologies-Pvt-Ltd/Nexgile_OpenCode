@@ -9,6 +9,7 @@ import { ArrowLeft, Store } from 'lucide-react'
 import { searchWords, summariesOfReady } from '@nexgile/agent-spec/app-store'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_STORE_AREAS, type StudioStoreEntry } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { useFlagOffByDefault } from '../../shell/flags'
@@ -88,7 +89,7 @@ function Filters({ wanted, onWanted, found, all }: { wanted: Wanted; onWanted(ne
     <div role="search" aria-label={t('studio.store.find.label')} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-sunken p-3 sm:p-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <label htmlFor={id} className="text-label-sm font-medium">{t('studio.store.find.words')}</label>
-        <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-store="" />
+        <LookFor id={id} dir="auto" maxLength={200} value={words} onLook={setWords} className={`${FILTER_FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-store="" />
         <label className="flex items-center gap-2 text-label-sm">
           <input type="checkbox" checked={wanted.alone} onChange={(event) => onWanted({ alone: event.target.checked })} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-store-alone="" />
           {t('studio.store.find.alone')}

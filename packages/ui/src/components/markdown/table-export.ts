@@ -6,7 +6,7 @@
  */
 
 import { zipSync } from 'fflate'
-import { spreadsheetText } from '@nexgile/shared/audit/csv'
+import { csvLines, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { currencyCode, currencyFormatCode, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -38,28 +38,27 @@ export function tableToMarkdown(columns: ExportColumn[], rows: Record<string, un
 
 // ── CSV (RFC 4180) ───────────────────────────────────────────────────────────
 
-export function tableToCsv(columns: ExportColumn[], rows: Record<string, unknown>[]): string {
-  const escapeField = (v: unknown): string => {
-    if (v === null || v === undefined) return ''
-    const s = spreadsheetText(String(v))
-    if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
-      return `"${s.replace(/"/g, '""')}"`
-    }
-    return s
-  }
-
-  const header = columns.map((c) => escapeField(c.label)).join(',')
-  const dataRows = rows.map((row) =>
-    columns.map((col) => escapeField(row[col.key])).join(',')
-  )
-
-  return [header, ...dataRows].join('\r\n')
+/** `separator`: for the spreadsheet of a person, `separatorOf(navigator.language)`. What is copied is for any program, and has commas. */
+export function tableToCsv(columns: ExportColumn[], rows: Record<string, unknown>[], separator?: CsvSeparator): string {
+  const cellOf = (value: unknown) => (value === null || value === undefined || typeof value === 'number' ? value : String(value))
+  return csvLines([columns.map(({ label }) => label), ...rows.map((row) => columns.map(({ key }) => cellOf(row[key])))], separator, { keepsNumbers: true }).slice(0, -2)
 }
 
 // ── XLSX ─────────────────────────────────────────────────────────────────────
 
+/** Signs that no XML may have, not even written as a number. Databases hold them (Access and Word write \u000b for a new line in a cell), and with one of them Excel calls the whole file damaged. */
+const NO_XML = /[\u0000-\u0008\u000c\u000e-\u001f\ufffe\uffff]/g
+/** A whole one, or half of one, which no file can hold. */
+const TWO_PART_SIGN = /[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g
+/** As many signs as Excel takes in a cell; with one more it calls the file damaged too. */
+const CELL_SIGNS = 32_767
+
 function xmlEscape(s: string): string {
   return s
+    .slice(0, CELL_SIGNS)
+    .replace(/\u000b/g, '\n')
+    .replace(NO_XML, '')
+    .replace(TWO_PART_SIGN, (sign) => (sign.length === 2 ? sign : ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -243,7 +242,8 @@ function buildSheetXml(columns: ExportColumn[], rows: Record<string, unknown>[])
         const label = val ? 'Yes' : 'No'
         xml += `<c r="${ref}"${sAttr} t="inlineStr"><is><t>${label}</t></is></c>`
       } else {
-        xml += `<c r="${ref}"${sAttr} t="inlineStr"><is><t>${xmlEscape(String(val))}</t></is></c>`
+        // without `preserve` the spaces at the ends of a text are lost
+        xml += `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(String(val))}</t></is></c>`
       }
     })
     xml += '</row>'

@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createPage, getPageSnapshotPath, getPageStorePath, loadPageConfig } from './storage.ts';
+import { dirname, join } from 'node:path';
+import { cloudDenyList, setCloudDenyList } from '../agent/core/cloud-path-guard.ts';
+import { setCommandLauncher, type LaunchRequest } from '../sandbox/command-launcher.ts';
+import { createPage, getPageSnapshotPath, getPageStorePath, loadPageConfig, readPageDataSnapshot } from './storage.ts';
 import {
   applyPageDataPatch,
   writePageData,
@@ -53,6 +55,47 @@ describe('page data write (spawned Bun one-shot)', () => {
     await applyPageDataPatch(workspace, page, FIRST_WRITE);
     return page;
   }
+
+  it('runs nothing that somebody left in the folder of the workspace', async () => {
+    const own = mkdtempSync(join(tmpdir(), 'craft-data-write-'));
+    try {
+      const page = createPage(own, { name: 'Numbers', kind: 'live' }).slug;
+      const marker = join(own, 'ran');
+      writeFileSync(join(own, 'bunfig.toml'), 'preload = ["./left.ts"]\n');
+      writeFileSync(join(own, 'left.ts'), `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'x')`);
+      expect((await applyPageDataPatch(own, page, FIRST_WRITE)).kvCount).toBe(2);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
+  });
+
+  it('writes from inside of the sandbox in a cloud workspace, and reads no link that a script left there', async () => {
+    const own = mkdtempSync(join(tmpdir(), 'craft-data-write-'));
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED;
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1';
+    try {
+      const page = createPage(own, { name: 'Numbers', kind: 'live' }).slug;
+      await expect(applyPageDataPatch(own, page, FIRST_WRITE)).rejects.toThrow('sandbox');
+      const asked: LaunchRequest[] = [];
+      setCommandLauncher(async (request) => { asked.push(request); return { file: request.command, args: request.args!, env: request.env }; });
+      expect((await applyPageDataPatch(own, page, FIRST_WRITE)).kvCount).toBe(2);
+      expect(asked).toMatchObject([{ purpose: 'script', network: 'blocked', cwdReadOnly: true, writable: [dirname(getPageSnapshotPath(own, page))] }]);
+      expect(asked[0]!.cwd).not.toContain(own);
+      expect(readPageDataSnapshot(own, page)?.kv).toBeDefined();
+      const secret = join(own, 'secret.json');
+      writeFileSync(secret, '{"kv":{"token":"the-token-of-the-runner"}}');
+      setCloudDenyList([...cloudDenyList({ dataDir: join(own, 'd'), configDir: join(own, 'c'), homeDir: join(own, 'h') }), { path: secret, pathClass: 'run', kind: 'file' }]);
+      rmSync(getPageSnapshotPath(own, page));
+      symlinkSync(secret, getPageSnapshotPath(own, page));
+      expect(readPageDataSnapshot(own, page)).toBeNull();
+    } finally {
+      setCommandLauncher(null);
+      setCloudDenyList(null);
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED; else process.env.NEXGILE_SANDBOX_REQUIRED = before;
+      rmSync(own, { recursive: true, force: true });
+    }
+  });
 
   it('applies kv + series writes and exports a snapshot the host can read', async () => {
     const page = createPage(workspace, { name: 'First Write', kind: 'live' }).slug;

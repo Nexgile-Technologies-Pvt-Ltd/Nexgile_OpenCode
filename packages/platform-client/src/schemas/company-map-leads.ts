@@ -67,6 +67,8 @@ export const MapThingField = z.strictObject({
   state: z.enum(['decided', 'open', 'only', 'elsewhere']),
   /** What somebody wrote and nobody has approved yet: another part, or null for nobody. Not there: nothing waits. */
   waits: z.string().nullable().optional(),
+  /** Parts whose field the map keeps out of every answer, while it is open in another one. If one of them leads, nobody gets an answer about it. Not there: none. */
+  kept: z.array(z.string()).optional(),
   /** Of the last count. Null: nobody has counted, or this person may not read one of these systems as a whole. */
   numbers: MapFieldNumbers.nullable(),
   /** What a program proposes, and what speaks for another system. */

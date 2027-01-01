@@ -39,6 +39,10 @@ describe('an approval', () => {
   it('offers "do not ask again" only where the engine would remember it', () => {
     const { of } = place()
     expect(labels(of(permission({ command: 'npm test' })))).toHaveLength(3)
+    // The call of an API says which one it is
+    const api = words(of(permission({ type: 'api_mutation', toolName: 'mcp__shop__api_shop', command: 'POST /refunds/7', description: 'API: shop POST /refunds/7' })), 60)
+    expect(api).toContain('Allow api_shop (shop)?')
+    expect(api.split('/refunds/7')).toHaveLength(2)
     expect(labels(of(permission({ command: 'npm test', canRemember: false })))).toEqual(['Yes', 'No, and say what to do instead'])
     expect(labels(of(permission({ command: 'npm test', alwaysAsk: 'rules' })))).toEqual(['Yes', 'No, and say what to do instead'])
     expect(labels(of(permission({ command: 'npm test', offerAcceptEdits: true, offerAutoMode: true })))).toHaveLength(5)

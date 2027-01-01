@@ -2,6 +2,7 @@
  * The files in which something is written that has no template: a page for a text, slides, and a sheet for rows. They are templates too, so all
  * files are written in one way. A company puts its own in their place (`files.look` of an area), with the same marks.
  */
+import { startOf } from '../cut/index.ts'
 import { lettersOf } from './excel-rows.ts'
 import { OfficeFile } from './office-file.ts'
 import { escapeXml } from './xml-map.ts'
@@ -47,7 +48,7 @@ export const blankWord = (language?: string): OfficeFile => wordFile(`<w:p><w:r>
 
 const S = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${OFFICE}"`
 /** The names of a sheet that Excel takes: 31 signs, and none of those that a formula reads. */
-export const sheetName = (text: string): string => text.replace(/[[\]:*?/\\\u0000-\u001f]+/g, ' ').replace(/^'+|(?<!')'+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 31).trim() || 'Sheet1'
+export const sheetName = (text: string): string => startOf(text.replace(/[[\]:*?/\\\u0000-\u001f]+/g, ' ').replace(/^'+|(?<!')'+$/g, '').replace(/\s+/g, ' ').trim(), 31).trim() || 'Sheet1'
 /** The formats of a sheet for rows, in this order: a text, a heading, an amount with two decimals. */
 const EXCEL_STYLES = `${XML}<styleSheet ${S}><fonts count="2"><font><sz val="11"/><name val="${FONT}"/><family val="2"/></font><font><b/><sz val="11"/><name val="${FONT}"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
 const [HEADING, AMOUNT] = [1, 2]

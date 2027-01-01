@@ -14,7 +14,7 @@ export const isAtWork = (state: Try['state'] | undefined, began: string, now = s
 export const triesSoon = (all: ReadonlyArray<Pick<Series, 'state' | 'next' | 'tries'>>, now = serverNow()): number =>
   all.some(({ state, next, tries }) => {
     const last = tries.at(-1)
-    // one that has failed: nobody has looked yet what comes next
-    if (state === 'runs') return last !== undefined && (last.state === 'failed' || isAtWork(last.state, last.startedAt ?? last.plannedAt, now))
+    // one that has ended, well or badly: nobody has looked yet what comes of it, and that is done in a moment
+    if (state === 'runs') return last !== undefined && (last.state !== 'waiting' || isAtWork(last.state, last.startedAt ?? last.plannedAt, now))
     return state === 'waits' && next !== null && Math.abs(Date.parse(next.at) - now) < EVERY_MS + SOON_MS
   }) ? SOON_MS : EVERY_MS

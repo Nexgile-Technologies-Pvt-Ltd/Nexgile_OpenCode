@@ -6,7 +6,7 @@ import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import {
   MESSAGE_FOUND_KINDS, MESSAGE_PLACES, MESSAGE_RULE_LIMITS as L, type MessageFoundKind, type MessageOutcome, type MessagePlace, type MessageRule, type MessageRuleAction, type MessageRuleHit, type MessageRulesForAll, MessageRuleWhat,
 } from '@nexgile/platform-client'
-import { like } from '../own-roles/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const PERSON = (tx: OrgTx, u: SqlFragment) => tx.fragment`coalesce(nullif(trim(${u}.display_name), ''), ${u}.primary_email::text, '')`
 const person = (id: string | null, name: string | null): { id: string; name: string } | null => (id ? { id, name: (name ?? '').slice(0, 200) } : null)
@@ -285,11 +285,10 @@ export interface HitsAsked {
 export async function listHits(tx: OrgTx, { ruleId, q, since, cursor, limit }: HitsAsked, open: (sealed: Uint8Array, id: string) => Promise<string>): Promise<{ items: MessageRuleHit[]; nextCursor: string | null; total: number } | null> {
   const place = cursor === undefined ? null : PLACE.exec(cursor)
   if (cursor !== undefined && !place) return null
-  const words = q ? like(q) : null
   const from = tx.fragment`
     from message_rule_hits h left join org_message_rules r on r.org_id = h.org_id and r.id = h.rule_id left join users u on u.id = h.user_id left join workspaces w on w.org_id = h.org_id and w.id = h.workspace_id
     where h.org_id = ${tx.orgId} and h.at >= ${since} and (${ruleId ?? null}::uuid is null or h.rule_id = ${ruleId ?? null}::uuid)
-      and (${words}::text is null or coalesce(r.name::text, h.rule_name) ilike ${words} or ${PERSON(tx, tx.fragment`u`)} ilike ${words} or w.name ilike ${words})`
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', coalesce(r.name::text, h.rule_name), ${PERSON(tx, tx.fragment`u`)}, w.name)`, q)}`
   const rows = await tx.named('message_rules.hits')<HitRow>`
     select h.id::text as id, h.at, h.rule_id::text as "ruleId", coalesce(r.name::text, h.rule_name) as "ruleName", h.kind, h.count, h.outcome, h.place, h.user_id::text as "userId", ${PERSON(tx, tx.fragment`u`)} as "userName",
       h.workspace_id::text as "workspaceId", w.name as "workspaceName", h.excerpt_encrypted as excerpt

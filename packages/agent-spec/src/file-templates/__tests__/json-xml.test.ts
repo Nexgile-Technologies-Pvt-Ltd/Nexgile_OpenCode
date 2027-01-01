@@ -59,7 +59,7 @@ describe('JSON', () => {
     const shape: DataSchema = { type: 'object', properties: { exact: { type: 'string', format: 'decimal' }, whole: { type: 'integer' }, sent: { type: 'string', format: 'decimal', sent_as: 'number' } } }
     expect(written({ exact: '900719925474099312.123456', sent: '123456789012345678.5' }, { amounts: 'number', layout: 'compact' }, shape)).toBe('{"exact":900719925474099312.123456,"sent":123456789012345678.5}\n')
     expect(written({ exact: '900719925474099312', sent: '7.10' }, { layout: 'compact' }, shape)).toBe('{"exact":"900719925474099312","sent":7.10}\n')
-    expect(problems({ whole: 2 ** 53 }, shape)).toEqual(['whole | Here has to be a whole number of at most 15 digits, not 9007199254740992.'])
+    expect(problems({ whole: 2 ** 53 }, shape)).toEqual(['whole | Here has to be a whole number of at most 15 digits, and this one has more.'])
   })
   test('names each place that does not fit, and writes nothing', () => {
     expect(problems({ month: '1.12.2026', articles: [{ name: 'A', total: '1.00' }, { name: 'B' }, { name: 'C', total: null }, { name: 4, total: 12.5 }] })).toEqual([

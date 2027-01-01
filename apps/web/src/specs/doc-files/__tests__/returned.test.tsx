@@ -191,6 +191,19 @@ describe('the list', () => {
     expect(list(answerOf([documentOf([item({ kind: 'replace', words: 'fifteen', text: 'thirty', as: 'suggestion' })])]))).toMatch(/<del[^>]*>fifteen<\/del> <ins[^>]*>thirty<\/ins>/)
   })
 
+  test('says where paragraphs begin and end, and tells of rows, a footnote and a picture, also one that says nothing (#2498)', () => {
+    const by = 'Ben Miller · Dec 12, 2026, 9:30 AM'
+    const change = (overrides: Partial<ReturnedItem>) => line(item({ kind: 'insert', words: '', text: '', ...overrides }))!.replace(' It is added as a comment, because it cannot be a suggestion there.', '')
+    expect(change({ paragraph: 'split', words: 'The basket stays' })).toBe(`Paragraph ${by} A new paragraph begins before “The basket stays”`)
+    expect(change({ paragraph: 'split', words: 'The basket stays', text: 'We are sorry.' })).toBe(`Paragraph ${by} We are sorry. A new paragraph begins before “The basket stays”`)
+    expect(change({ kind: 'delete', paragraph: 'joined', words: 'The basket stays' })).toBe(`Paragraph ${by} “The basket stays” goes on in the paragraph before it.`)
+    expect(change({ paragraph: 'note', text: 'From the day of the invoice.' })).toBe(`Footnote ${by} From the day of the invoice.`)
+    expect(change({ paragraph: 'picture', text: 'The new map' })).toBe(`Picture ${by} The new map`)
+    expect(change({ paragraph: 'picture' })).toBe(`Picture ${by} A picture is added here. It is in the Word file.`)
+    expect(change({ kind: 'delete', paragraph: 'picture' })).toBe(`Picture ${by} A picture is taken out here.`)
+    expect(list(answerOf([documentOf([item({ kind: 'delete', words: 'Card | 1 EUR\nPayPal | 2 EUR', text: '' })])]))).toMatch(/whitespace-pre-line[^>]*><del[^>]*>Card \| 1 EUR\nPayPal \| 2 EUR<\/del>/)
+  })
+
   test('markup in a name or a text is text', () => {
     const markup = list(answerOf([documentOf([item({ author: '<b>Ben</b>', text: '<img src=x onerror=alert(1)>', words: '**bold** @[Ann](user:1)' })])]))
     expect(markup).toContain('&lt;b&gt;Ben&lt;/b&gt;')
@@ -264,7 +277,7 @@ describe('what is said before the list', () => {
 
   test('changes that were not tracked, what is there already, and formatting', () => {
     expect(notices(answerOf([documentOf([], { untracked: 1, already: 2 }), documentOf([], { documentId: OTHER_ID, already: 1 })], { formatting: true, hidden: 1 }))).toEqual([
-      ['untracked', '1 paragraph was changed in Word without tracking the change. That change is not in the list.'],
+      ['untracked', '1 paragraph was changed or taken out in Word without tracking the change. That change is not in the list.'],
       ['hidden', '1 comment or change is on a document you cannot comment on.'],
       ['already', '3 comments and changes of this file are in the document already.'],
       ['formatting', 'The file also has tracked changes of formatting, which are not brought back.'],

@@ -1,6 +1,6 @@
 /** Opens saved emails: who wrote to whom and when, the text and the page as they were written, and the files attached to it. `message.ts` makes the text of it. */
 import PostalMime, { type Address } from 'postal-mime'
-import { type FileBytes, wholeOf } from './bytes.ts'
+import { type FileBytes, partOf, wholeOf } from './bytes.ts'
 import { decodeText } from './encoding.ts'
 import { withoutAddresses } from './email-addresses.ts'
 import { hasStream } from './file-kind.ts'
@@ -43,7 +43,19 @@ interface Message {
 
 const peopleOf = (list: readonly Address[] = []): Person[] => list.flatMap((a): Person[] => (a.group ? (a.group.length > 0 ? a.group : [{ name: a.name }]) : [a]))
 
-async function readEml(file: FileBytes, isLight = true): Promise<Message> {
+/**
+ * The message from its first header on. Scripts that save emails put the sign for UTF-8 or an empty line in front, and everything would be
+ * the text of a message without a sender; those of Windows write all of it in UTF-16.
+ */
+function fromFirstHeader(file: FileBytes): FileBytes {
+  const [first, second] = file.subarray(0, 2)
+  if ((first === 0xff && second === 0xfe) || (first === 0xfe && second === 0xff)) return new TextEncoder().encode(decodeText(wholeOf(file)).text.trimStart())
+  const before = /^(?:\u00ef\u00bb\u00bf)?(?:[\t ]*\r?\n)*/.exec(new TextDecoder('latin1').decode(file.subarray(0, 1024)))![0].length
+  return before === 0 ? file : partOf(file, before, file.length)
+}
+
+async function readEml(given: FileBytes, isLight = true): Promise<Message> {
+  const file = fromFirstHeader(given)
   // Without a header it is some other text, which would read as a message without a sender
   const head = new TextDecoder('latin1').decode(file.subarray(0, 65_536))
   if (!/^(?:from|to|subject|date|received|message-id|mime-version|return-path):/im.test(head.split(/\r?\n\r?\n/)[0]!)) throw new Error('no message')

@@ -72,7 +72,7 @@ export function LegalMarkdown({ blocks, labelledBy }: { blocks: Block[]; labelle
         )
         break
       case 'image':
-        out.push(<img key={index} src={block.src} alt={block.alt} width={block.width} height={block.height} loading="lazy" decoding="async" className="h-auto w-full rounded-md border border-border" />)
+        out.push(<img key={index} src={block.src} alt={block.alt} width={block.width} height={block.height} loading="lazy" decoding="async" className="h-auto w-full rounded-md" />)
         break
       case 'table':
         out.push(

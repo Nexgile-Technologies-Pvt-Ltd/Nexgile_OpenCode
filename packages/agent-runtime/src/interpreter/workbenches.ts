@@ -15,7 +15,7 @@ import { agentRequest, askedByRules, type AskedByRules, mustFit } from './attemp
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { StepProblem } from './problems.ts'
-import { type Done, hasActed, OVERDUE, type Work } from './work.ts'
+import { type Done, hasActed, OVERDUE, together, type Work } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
 
 /** What a step needs of `StoredWorkbenches`. */
@@ -47,7 +47,7 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
   if (begun === null) return OVERDUE
   const { value, rests: ofInput } = input as { value: JsonObject; rests: readonly string[] }
   const { all: repositories, rests: ofNames } = named as Extract<typeof named, { all: unknown }>
-  const rests = [...new Set([...ofInput, ...ofNames])]
+  let rests = together(ofInput, ofNames)
   const budgets = sharedBudgets(budgetsOver(start, pkg, ctx.retries), pkg, agents)
   const actor: Actor = { kind: 'agent', id: step.agent }
   let { retries, ...asks }: { retries: number } & AskedByRules = begun.value
@@ -95,6 +95,8 @@ export async function workbench(run: WorkflowRun, work: Work<WorkbenchStep>): Pr
       return { kind: 'done', ...kept }
     }
     ;({ retries, ...asks } = kept)
+    // the folder holds what this attempt has read, and the next one finds it there
+    rests = together(rests, result.observationIds)
   }
 }
 

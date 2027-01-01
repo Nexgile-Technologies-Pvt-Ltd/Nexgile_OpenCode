@@ -74,7 +74,7 @@ describe.skipIf(fixture.isMissing)('where a notice stands', () => {
     await page.locator('form').evaluate((box) => { box.removeAttribute('data-chat-form'); box.setAttribute('data-connections-evidence', '') })
     const show = (isShown: boolean) => page.locator('form').evaluate((box, hidden) => { (box as HTMLElement).hidden = hidden }, !isShown)
     const agent = page.getByRole('button', { name: 'Agent' })
-    // each alone, and before the notice goes by itself after 4 seconds, which is looked at too
+    // each alone, and before the notice goes by itself, which is looked at too
     for (const [what, act] of [
       ['a press on what has the focus', async () => agent.click()],
       ['a key', async () => { await show(true); await page.keyboard.press('Shift') }],

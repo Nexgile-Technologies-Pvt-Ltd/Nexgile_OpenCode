@@ -192,8 +192,9 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
   // Without the session in the browser: a sign-in that brings someone's session ends it (`replaced`, or `reauth` for
   // the same person), and that may be the run's cached session another test or worker is using
   await page.context().clearCookies()
-  // A sign-in cut short by a runner's Docker network (`openLanded`) begins again: each one has a state of its own
-  await gotoReady(page, signInPath(email, returnTo), async () => {})
+  // A sign-in cut short by a runner's Docker network (`openLanded`) begins again: each one has a state of its own. The page that the first one
+  // came to is left before, as above: the second sign-in ends the session with which it still asks
+  await gotoReady(page, signInPath(email, returnTo), async () => {}, { beforeAgain: () => leavePage(page) })
   const { me, accepted } = await signedInMe(page.request, email)
   if (!options.fresh) writeCache(email, await webCookies(page))
   // Someone signed in for the first time landed on the acceptance screen: the page they asked for, now
@@ -298,6 +299,8 @@ export interface RecordedOrg {
   id: string
   slug: string
   owner: string
+  /** The process of the worker that made it. */
+  by?: number
 }
 
 /** The run's organisations, one JSON line each, so the global teardown checks every one is gone. */
@@ -305,7 +308,7 @@ export const runOrgsFile = (runId = RUN_ID()): string => join(AUTH_DIR, `orgs-${
 
 export function recordOrg(org: { id: string; slug: string; owner: { email: string } }): void {
   mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
-  appendFileSync(runOrgsFile(), `${JSON.stringify({ id: org.id, slug: org.slug, owner: org.owner.email })}\n`, { mode: 0o600 })
+  appendFileSync(runOrgsFile(), `${JSON.stringify({ id: org.id, slug: org.slug, owner: org.owner.email, by: process.pid })}\n`, { mode: 0o600 })
 }
 
 /** The organisations this run created (an empty list when it made none). */
@@ -314,3 +317,6 @@ export function readRunOrgs(runId = RUN_ID()): RecordedOrg[] {
   if (!existsSync(file)) return []
   return readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as RecordedOrg)
 }
+
+/** Those that tests in other processes made, also once they are gone. What this process made is not among them: its own pages must get on with it. */
+export const orgsOfOtherTests = (): ReadonlySet<string> => new Set(readRunOrgs().filter(({ by }) => by !== undefined && by !== process.pid).map(({ id }) => id))

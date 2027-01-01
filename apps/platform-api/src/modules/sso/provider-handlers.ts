@@ -59,6 +59,7 @@ import {
   getProvider,
   hasVerifiedDomain,
   insertProvider,
+  putNextSecret,
   listProviders,
   lockOrgProviders,
   setState,
@@ -70,7 +71,7 @@ import {
   type SettingsChanges,
 } from './providers-store.ts'
 import { lastCertificate, readCertificates, readIdpMetadata, readMetadataCertificates, SamlConfigError, samlEndpoints, type StoredCertificate } from './saml.ts'
-import { decryptClientSecret, encryptClientSecret, oidcClientFor, requireSsoFeature, samlClientFor, type OrgProviderClient } from './service.ts'
+import { decryptClientSecrets, encryptClientSecret, oidcClientFor, requireSsoFeature, samlClientFor, type OrgProviderClient } from './service.ts'
 import { ssoCallbackUrl, startOrgSignIn } from './sign-in.ts'
 
 type Routes = typeof ROUTES
@@ -99,7 +100,7 @@ export function providerJson(row: ProviderRow, publicUrl: string, nowMs: number)
     state: row.state,
     oidc:
       row.kind === 'oidc'
-        ? { issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', hasClientSecret: row.oidcClientSecretEnc !== null, redirectUri: ssoCallbackUrl(publicUrl) }
+        ? { issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', hasClientSecret: row.oidcClientSecretEnc !== null, clientSecretEndsOn: row.oidcClientSecretEndsOn, nextClientSecret: row.nextClientSecret && { since: row.nextClientSecret.since.toISOString(), endsOn: row.nextClientSecret.endsOn, refusedAt: row.nextClientSecret.refusedAt?.toISOString() ?? null }, redirectUri: ssoCallbackUrl(publicUrl) }
         : null,
     saml:
       row.kind === 'saml'
@@ -192,7 +193,7 @@ async function samlConnectionOf(
   }
 }
 
-const OIDC_FIELDS = ['oidcIssuer', 'oidcClientId', 'oidcClientSecret'] as const
+const OIDC_FIELDS = ['oidcIssuer', 'oidcClientId', 'oidcClientSecret', 'oidcClientSecretEndsOn'] as const
 const SAML_FIELDS = ['samlMetadataXml', 'samlIdpEntityId', 'samlSsoUrl', 'samlCertificates'] as const
 const sameCertificates = (a: readonly StoredCertificate[] | null, b: readonly StoredCertificate[]) =>
   a !== null && a.length === b.length && a.every((c) => b.some((d) => d.fingerprint === c.fingerprint))
@@ -311,12 +312,14 @@ export function ssoProviderHandlers(deps: AppDeps): {
         let row: ProviderRow
         let host: string
         if (body.kind === 'oidc' && issuer !== null) {
+          if (body.oidcClientSecretEndsOn && body.oidcClientSecretEndsOn < new Date(deps.now()).toISOString().slice(0, 10)) throw invalid('oidcClientSecretEndsOn', 'is over')
           row = await insertProvider(tx, {
             ...settings,
             kind: 'oidc',
             oidcIssuer: issuer,
             oidcClientId: body.oidcClientId,
             oidcClientSecretEnc: await encryptClientSecret(deps.keys, tx, id, body.oidcClientSecret),
+            oidcClientSecretEndsOn: body.oidcClientSecretEndsOn ?? null,
           })
           host = new URL(issuer).hostname
         } else {
@@ -357,7 +360,11 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (body.displayName !== undefined) (changes.displayName = body.displayName), fields.push('display_name')
         if (body.oidcIssuer !== undefined) (changes.oidcIssuer = issuerOf(body.oidcIssuer, config.env)), fields.push('oidc_issuer')
         if (body.oidcClientId !== undefined) (changes.oidcClientId = body.oidcClientId), fields.push('oidc_client_id')
-        if (body.oidcClientSecret !== undefined) (changes.oidcClientSecretEnc = await encryptClientSecret(deps.keys, tx, row.id, body.oidcClientSecret)), fields.push('oidc_client_secret')
+        if (body.oidcClientSecretEndsOn && body.oidcClientSecretEndsOn < new Date(deps.now()).toISOString().slice(0, 10)) throw invalid('oidcClientSecretEndsOn', 'is over')
+        if (body.oidcClientSecret === null && row.nextClientSecret === null) throw invalid('oidcClientSecret', 'there is none that waits for its first use')
+        if (body.oidcClientSecret) changes.oidcClientSecretEnc = await encryptClientSecret(deps.keys, tx, row.id, body.oidcClientSecret)
+        if (body.oidcClientSecret !== undefined) fields.push('oidc_client_secret')
+        if (body.oidcClientSecretEndsOn !== undefined) (changes.oidcClientSecretEndsOn = body.oidcClientSecretEndsOn), fields.push('oidc_client_secret_ends_on')
         const saml = row.kind === 'saml' ? await samlConnectionOf(body, config.env, deps.now()) : {}
         if (row.state === 'active' && body.samlMetadataXml !== undefined && saml.samlCertificates) saml.samlCertificates = besideCurrent(row.samlCertificates ?? [], saml.samlCertificates)
         if (saml.samlIdpEntityId !== undefined && saml.samlIdpEntityId !== row.samlIdpEntityId) (changes.samlIdpEntityId = saml.samlIdpEntityId), fields.push('saml_idp_entity_id')
@@ -368,9 +375,16 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (body.defaultRole !== undefined) (changes.defaultRole = body.defaultRole), fields.push('default_role')
         if (body.groupRoles !== undefined) (changes.groupRoles = body.groupRoles), fields.push('group_roles')
         if (body.sessionMaxHours !== undefined) (changes.sessionMaxHours = body.sessionMaxHours), fields.push('session_max_hours')
+        const isOtherClient = (changes.oidcIssuer !== undefined && changes.oidcIssuer !== row.oidcIssuer) || (changes.oidcClientId !== undefined && changes.oidcClientId !== row.oidcClientId)
+        // the provider that is on gets its next secret beside the one before, so sign-in never stops (client-secret.ts)
+        const next = row.state === 'active' && !isOtherClient ? changes.oidcClientSecretEnc : undefined
+        if (next !== undefined || body.oidcClientSecret === null) {
+          await putNextSecret(tx, row.id, next ? { enc: next, endsOn: changes.oidcClientSecretEndsOn ?? null } : null, new Date(deps.now()))
+          delete changes.oidcClientSecretEnc
+          delete changes.oidcClientSecretEndsOn
+        }
         const connection =
-          (changes.oidcIssuer !== undefined && changes.oidcIssuer !== row.oidcIssuer) ||
-          (changes.oidcClientId !== undefined && changes.oidcClientId !== row.oidcClientId) ||
+          isOtherClient ||
           changes.oidcClientSecretEnc !== undefined ||
           changes.samlIdpEntityId !== undefined ||
           changes.samlSsoUrl !== undefined ||
@@ -385,7 +399,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
           throw conflict(
             'provider_active',
             row.kind === 'oidc'
-              ? 'The active provider’s issuer, client id and secret cannot change; disable it first.'
+              ? 'The active provider’s issuer and client id cannot change; disable it first.'
               : 'The active provider’s entity id and SSO URL cannot change, nor all its certificates at once; disable it first.',
           )
         }
@@ -430,12 +444,12 @@ export function ssoProviderHandlers(deps: AppDeps): {
             const row = await found(ctx, tx, params.providerId, true)
             const [org] = await tx.named('sso.test_org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
             const [me] = await tx.named('sso.test_me')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
-            return { row, slug: org?.slug ?? '', email: me?.email ?? null, secret: row.kind === 'oidc' ? await decryptClientSecret(deps.keys, tx, row) : '' }
+            return { row, slug: org?.slug ?? '', email: me?.email ?? null, secrets: row.kind === 'oidc' ? await decryptClientSecrets(deps.keys, tx, row) : null }
           },
           { userId, name: 'sso.providers.test_read' },
         )
         if (loaded.row.state === 'disabled') throw new ApiError('conflict', 'A disabled provider cannot be tested; add it again.', { details: { reason: 'provider_disabled' } })
-        const client: OrgProviderClient = loaded.row.kind === 'saml' ? samlClientFor(deps.sso, config.publicUrl, loaded.row) : oidcClientFor(deps.sso, config.env, loaded.row, loaded.secret, deps.now, true)
+        const client: OrgProviderClient = loaded.secrets === null ? samlClientFor(deps.sso, config.publicUrl, loaded.row) : oidcClientFor(deps.sso, config.env, loaded.row, loaded.secrets, deps.now, true)
         try {
           if (client.kind === 'oidc') await client.checkEndpoints()
           return await startOrgSignIn(deps, store, ctx, {

@@ -272,6 +272,9 @@ export async function usesOf(tx: OrgTx, id: string): Promise<StudioTextUse[]> {
   return rows.map(({ id: projectId, title, version, changed }) => ({ project: { id: projectId, title }, version, changed }))
 }
 
+/** More projects that have it and that the reader does not see. `seen`: how many they see. */
+export const unseenUses = async (tx: OrgTx, id: string, seen: number): Promise<number> => (await forNobody(tx, () => usesOf(tx, id))).length - seen
+
 /** What stands under the name of a text in one project. `same` and `taken` are null in a skill of its own. */
 export interface Standing {
   textId: string

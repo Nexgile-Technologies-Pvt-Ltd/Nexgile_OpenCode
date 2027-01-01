@@ -6,6 +6,7 @@ import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode,
 import type { CallInput } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -172,7 +173,7 @@ interface SharedProps extends RunTableProps {
 /** A conversation or a case, and below it its runs when somebody opens it. */
 function Together(props: SharedProps & { row: Row }) {
   const { row } = props
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useOpened(`in ${row.id}`, false)
   return (
     <>
       <OneRow {...props} by={props.arranged.rows} inner={{ isOpen, onOpen: setOpen }} />

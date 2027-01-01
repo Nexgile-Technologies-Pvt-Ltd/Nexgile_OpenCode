@@ -32,6 +32,8 @@ const NO_NETWORK =
 
 /** Failures that may pass by themselves. Only these are repeated, and only these lead to the reserve model. */
 export const MAY_PASS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['no_connection', 'rate_limited', 'server_error'])
+/** The vendor answers, and does not take this one text. The next one can be all right. */
+export const OF_THE_TEXT: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['filtered', 'too_long', 'bad_request'])
 
 export function failureOf(trouble: Trouble): ModelFailure {
   const { status, text, code } = trouble

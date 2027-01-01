@@ -143,7 +143,7 @@ import { useTheme } from "@/context/ThemeContext"
 import { getResizeGradientStyle } from "@/hooks/useResizeGradient"
 import { useAction, useActionLabel } from "@/actions"
 import { holdFingerRoom } from "@nexgile/ui/finger-room"
-import { useFocusZone } from "@/hooks/keyboard"
+import { useFocusZone, useSidebarEntries } from "@/hooks/keyboard"
 import { useFocusContext } from "@/context/FocusContext"
 import { getSessionTitle, isListedChat } from "@/utils/session"
 import { useSetAtom } from "jotai"
@@ -337,6 +337,14 @@ function AppShellContent({
   const { t } = useTranslation()
   // Adding a source changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
   const mayAddSource = useRoleAllows('sources:create')
+  const mayStartChats = useRoleAllows('sessions:create')
+  const mayAddProject = useRoleAllows('projects:create')
+  const mayArchiveProjects = useRoleAllows('projects:archive')
+  const mayDeleteProjects = useRoleAllows('projects:delete')
+  const mayCreateSpecs = useRoleAllows('specs:create')
+  const mayTestAutomations = useRoleAllows('automations:test')
+  const mayChangeAutomations = useRoleAllows('automations:setEnabled')
+  const mayReplayAutomations = useRoleAllows('automations:replay')
 
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
@@ -850,8 +858,6 @@ function AppShellContent({
     const saved = storage.get<string[]>(storage.KEYS.expandedFolders, [])
     return new Set(saved)
   })
-  const [focusedSidebarItemId, setFocusedSidebarItemId] = React.useState<string | null>(null)
-  const sidebarItemRefs = React.useRef<Map<string, HTMLElement>>(new Map())
   // Track which expandable sidebar items are collapsed
   // Labels are collapsed by default; user preference is persisted once toggled
   const [collapsedItems, setCollapsedItems] = React.useState<Set<string>>(() => {
@@ -933,7 +939,6 @@ function AppShellContent({
       const moved = await moveSessionsToProject(send, sessionIds, projectId)
       if (!moved?.length) return
       toast(t('toast.movedChats', { count: moved.length }), {
-        duration: 8000,
         action: {
           label: t('toast.undo'),
           onClick: () => {
@@ -1014,9 +1019,6 @@ function AppShellContent({
       setSearchQuery('')
 
       // (The filter dropdown's own query state resets by remounting per workspace — see SessionFilterMenu key.)
-
-      // Clear focused sidebar item
-      setFocusedSidebarItemId(null)
     }
 
     // Load workspace-scoped state on BOTH initial mount AND workspace switch
@@ -1957,7 +1959,7 @@ function AppShellContent({
     sessionStatuses: effectiveSessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
-    onAddProject: () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) },
+    onAddProject: mayAddProject ? () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) } : undefined,
     rightSidebarButton: null,
     isCompactMode: isAutoCompact,
     // Search state for ChatDisplay highlighting
@@ -1965,14 +1967,14 @@ function AppShellContent({
     isSearchModeActive: searchActive,
     chatDisplayRef,
     onChatMatchInfoChange: handleChatMatchInfoChange,
-    onTestAutomation: handleTestAutomation,
-    onToggleAutomation: handleToggleAutomation,
-    onDuplicateAutomation: handleDuplicateAutomation,
-    onDeleteAutomation: handleDeleteAutomation,
+    onTestAutomation: mayTestAutomations ? handleTestAutomation : undefined,
+    onToggleAutomation: mayChangeAutomations ? handleToggleAutomation : undefined,
+    onDuplicateAutomation: mayChangeAutomations ? handleDuplicateAutomation : undefined,
+    onDeleteAutomation: mayChangeAutomations ? handleDeleteAutomation : undefined,
     automationTestResults,
     getAutomationHistory,
-    onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+    onReplayAutomation: mayReplayAutomations ? handleReplayAutomation : undefined,
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, mayAddProject, mayTestAutomations, mayChangeAutomations, mayReplayAutomations])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -2458,52 +2460,29 @@ function AppShellContent({
     handleNewChat()
   }, [menuNewChatTrigger, handleNewChat])
 
-  // Unified sidebar items: nav buttons only (agents system removed)
-  type SidebarItem = {
-    id: string
-    type: 'nav'
-    action?: () => void
-  }
-
   // Keyboard order mirrors the sidebar: primary navigation, the history rows of expanded groups
-  // (the same layout SidebarHistory renders), then Settings. Customize / More open their menu.
+  // (the same layout SidebarHistory renders), then Settings.
   const sidebarHistoryLayout = React.useMemo(
     () => buildHistory(activeSessionMetas, projects, historyBuildOptions(t, historyView, effectiveSessionStatuses, threadsEnabled)),
     [activeSessionMetas, projects, t, historyView, effectiveSessionStatuses, threadsEnabled],
   )
-  const unifiedSidebarItems = React.useMemo((): SidebarItem[] => {
-    const clickItem = (id: string) => () => sidebarItemRefs.current.get(id)?.click()
-    const result: SidebarItem[] = [
-      { id: 'nav:new', type: 'nav', action: () => handleNewChat() },
-      { id: 'nav:search', type: 'nav', action: () => setSearchPaletteOpen(true) },
-      { id: 'nav:projects', type: 'nav', action: handleProjectsClick },
-      { id: 'nav:artifacts', type: 'nav', action: handleArtifactsClick },
-      ...(allWork ? [{ id: 'nav:all-work', type: 'nav' as const, action: () => allWork.open() }] : []),
-      ...(showWorkItems ? [{ id: 'nav:work-items', type: 'nav' as const, action: handleWorkItemsClick }] : []),
-      ...(hasOverviews ? [{ id: 'nav:overviews', type: 'nav' as const, action: clickItem('nav:overviews') }] : []),
-      { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
-      { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
+  const hasAllWork = !!allWork
+  const sidebarItemIds = React.useMemo((): string[] => {
+    const settings = 'nav:settings'
+    const nav = [
+      ...(mayStartChats ? ['nav:new'] : []), 'nav:search', 'nav:projects', 'nav:artifacts',
+      ...(hasAllWork ? ['nav:all-work'] : []), ...(showWorkItems ? ['nav:work-items'] : []), ...(hasOverviews ? ['nav:overviews'] : []),
+      'nav:customize', 'nav:more',
     ]
-    if (!isSidebarVisible) {
-      result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
-      return result
-    }
+    if (!isSidebarVisible) return [...nav, settings]
     const { pinnedProjects, pinnedSessions, groups } = sidebarHistoryLayout
-    const pushSession = (sessionId: string) =>
-      result.push({ id: historySessionItemId(sessionId), type: 'nav', action: () => navigate(routes.view.allSessions(sessionId)) })
-    if (isExpanded(HISTORY_PINNED_GROUP)) {
-      for (const p of pinnedProjects) {
-        result.push({ id: historyProjectItemId(p.config.slug), type: 'nav', action: () => navigate(routes.view.projects(p.config.slug)) })
-      }
-      for (const s of pinnedSessions) pushSession(s.id)
-    }
-    for (const group of groups) {
-      if (!isExpanded(group.id)) continue
-      for (const s of group.rows) pushSession(s.id)
-    }
-    result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
-    return result
-  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, allWork, hasOverviews, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
+    return [
+      ...nav,
+      ...(isExpanded(HISTORY_PINNED_GROUP) ? [...pinnedProjects.map(p => historyProjectItemId(p.config.slug)), ...pinnedSessions.map(s => historySessionItemId(s.id))] : []),
+      ...groups.filter(group => isExpanded(group.id)).flatMap(group => group.rows.map(s => historySessionItemId(s.id))),
+      settings,
+    ]
+  }, [mayStartChats, hasAllWork, hasOverviews, showWorkItems, sidebarHistoryLayout, isExpanded, isSidebarVisible])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2518,102 +2497,14 @@ function AppShellContent({
     })
   }, [])
 
-  // Get props for any sidebar item (unified roving tabindex pattern)
-  const getSidebarItemProps = React.useCallback((id: string) => ({
-    tabIndex: focusedSidebarItemId === id ? 0 : -1,
-    'data-focused': focusedSidebarItemId === id,
-    ref: (el: HTMLElement | null) => {
-      if (el) {
-        sidebarItemRefs.current.set(id, el)
-      } else {
-        sidebarItemRefs.current.delete(id)
-      }
-    },
-  }), [focusedSidebarItemId])
-
-  // Unified sidebar keyboard navigation
-  const handleSidebarKeyDown = React.useCallback((e: React.KeyboardEvent) => {
-    if (!sidebarFocused || unifiedSidebarItems.length === 0) return
-
-    const currentIndex = unifiedSidebarItems.findIndex(item => item.id === focusedSidebarItemId)
-    const currentItem = currentIndex >= 0 ? unifiedSidebarItems[currentIndex] : null
-
-    switch (e.key) {
-      case 'ArrowDown': {
-        e.preventDefault()
-        const nextIndex = currentIndex < unifiedSidebarItems.length - 1 ? currentIndex + 1 : 0
-        const nextItem = unifiedSidebarItems[nextIndex]
-        setFocusedSidebarItemId(nextItem.id)
-        sidebarItemRefs.current.get(nextItem.id)?.focus()
-        break
-      }
-      case 'ArrowUp': {
-        e.preventDefault()
-        const prevIndex = currentIndex > 0 ? currentIndex - 1 : unifiedSidebarItems.length - 1
-        const prevItem = unifiedSidebarItems[prevIndex]
-        setFocusedSidebarItemId(prevItem.id)
-        sidebarItemRefs.current.get(prevItem.id)?.focus()
-        break
-      }
-      case 'ArrowLeft': {
-        e.preventDefault()
-        // At boundary - do nothing (Left doesn't change zones from sidebar)
-        break
-      }
-      case 'ArrowRight': {
-        e.preventDefault()
-        // Move to next zone (navigator) - keyboard navigation
-        focusZone('navigator', { intent: 'keyboard' })
-        break
-      }
-      case 'Enter':
-      case ' ': {
-        e.preventDefault()
-        if (currentItem?.type === 'nav' && currentItem.action) {
-          currentItem.action()
-        }
-        break
-      }
-      case 'Home': {
-        e.preventDefault()
-        if (unifiedSidebarItems.length > 0) {
-          const firstItem = unifiedSidebarItems[0]
-          setFocusedSidebarItemId(firstItem.id)
-          sidebarItemRefs.current.get(firstItem.id)?.focus()
-        }
-        break
-      }
-      case 'End': {
-        e.preventDefault()
-        if (unifiedSidebarItems.length > 0) {
-          const lastItem = unifiedSidebarItems[unifiedSidebarItems.length - 1]
-          setFocusedSidebarItemId(lastItem.id)
-          sidebarItemRefs.current.get(lastItem.id)?.focus()
-        }
-        break
-      }
-    }
-  }, [sidebarFocused, unifiedSidebarItems, focusedSidebarItemId, focusZone])
-
-  // Focus sidebar item when a person goes to the sidebar zone. Its entries change with every change of the data (a setting, a
-  // thread that reports): that moves the focus only within the sidebar, and takes it from no dialog, menu or composer.
-  React.useEffect(() => {
-    if (sidebarFocused && unifiedSidebarItems.length > 0) {
-      // Set focused item if not already set
-      const isThere = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
-      const itemId = isThere ? focusedSidebarItemId! : unifiedSidebarItems[0].id
-      if (itemId !== focusedSidebarItemId) {
-        setFocusedSidebarItemId(itemId)
-      }
-      const { activeElement } = document
-      const wentWithItsEntry = !isThere && focusedSidebarItemId !== null && activeElement === document.body
-      if (!sidebarTakesFocus && !wentWithItsEntry && !sidebarRef.current?.contains(activeElement)) return
-      // Actually focus the DOM element
-      requestAnimationFrame(() => {
-        sidebarItemRefs.current.get(itemId)?.focus()
-      })
-    }
-  }, [sidebarFocused, sidebarTakesFocus, sidebarRef, focusedSidebarItemId, unifiedSidebarItems])
+  const { getItemProps: getSidebarItemProps, onKeyDownCapture: handleSidebarKeyDown } = useSidebarEntries({
+    paneRef: sidebarRef,
+    workspaceId: activeWorkspaceId,
+    ids: sidebarItemIds,
+    isFocused: sidebarFocused,
+    takesFocus: sidebarTakesFocus,
+    onGoOn: React.useCallback(() => focusZone('navigator', { intent: 'keyboard' }), [focusZone]),
+  })
 
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {
@@ -2893,15 +2784,15 @@ function AppShellContent({
       onSelectSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
       onSelectProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
       onSetProjectPinned={handleSetProjectPinned}
-      onArchiveProject={handleArchiveProject}
+      onArchiveProject={mayArchiveProjects ? handleArchiveProject : undefined}
       onRenameProject={handleRenameProject}
       onOpenProjectSettings={handleOpenProjectSettings}
-      onDeleteProject={handleDeleteProject}
+      onDeleteProject={mayDeleteProjects ? handleDeleteProject : undefined}
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}
       onNewSessionIn={(params) => focusNewChat(navigate(routes.action.newSession(params)))}
-      onNewProject={() => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) }}
+      onNewProject={mayAddProject ? () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) } : undefined}
       onMarkAllRead={onMarkAllSessionsRead}
       onViewAll={() => {
         setAllSessionsListOpen(true)
@@ -2997,8 +2888,7 @@ function AppShellContent({
               }
               width={displayedSidebarWidth}
               collapsed={!isSidebarVisible}
-              focused={sidebarFocused}
-              onKeyDown={handleSidebarKeyDown}
+              onKeyDownCapture={handleSidebarKeyDown}
               getItemProps={getSidebarItemProps}
               onNewSession={(openInNewWindow) => handleNewChat(openInNewWindow)}
               newSessionLabel={t("sidebar.new")}
@@ -3152,7 +3042,7 @@ function AppShellContent({
                     />
                   )}
                   {/* New Spec button (only for specs mode) */}
-                  {isSpecsNavigation(navState) && activeWorkspace && (
+                  {isSpecsNavigation(navState) && activeWorkspace && mayCreateSpecs && (
                     <HeaderIconButton
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("specs.newSpec")}
@@ -3183,7 +3073,7 @@ function AppShellContent({
                     <NewHookButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
                   )}
                   {/* Add Project button (only for projects mode) */}
-                  {isProjectsNavigation(navState) && activeWorkspace && (
+                  {isProjectsNavigation(navState) && activeWorkspace && mayAddProject && (
                     <HeaderIconButton
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("sidebarMenu.addProject")}
@@ -3244,7 +3134,7 @@ function AppShellContent({
                 onBrowseFolder={() => void handleBrowseSpecsFolder()}
                 selectedSpecName={navState.details?.type === 'spec' ? navState.details.specName : null}
                 onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
-                onNewSpec={() => setNewSpecOpen(true)}
+                onNewSpec={mayCreateSpecs ? () => setNewSpecOpen(true) : undefined}
                 onDeleteSpec={(spec) => {
                   const goFromHere = navigateFromHere()
                   void specActions.deleteSpec(spec.name).then((deleted) => {
@@ -3272,7 +3162,7 @@ function AppShellContent({
                 projects={projects}
                 workspaceId={activeWorkspaceId}
                 onProjectClick={(slug) => navigate(routes.view.projects(slug))}
-                onAddProject={openAddProject}
+                onAddProject={mayAddProject ? openAddProject : undefined}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) ? navState.details?.projectSlug ?? null : null}
               />
@@ -3292,10 +3182,10 @@ function AppShellContent({
                 automations={automations}
                 automationFilter={automationFilter ? { kind: AUTOMATION_TYPE_TO_FILTER_KIND[automationFilter.automationType] ?? 'all' } : undefined}
                 onAutomationClick={handleAutomationSelect}
-                onTestAutomation={handleTestAutomation}
-                onToggleAutomation={handleToggleAutomation}
-                onDuplicateAutomation={handleDuplicateAutomation}
-                onDeleteAutomation={handleDeleteAutomation}
+                onTestAutomation={mayTestAutomations ? handleTestAutomation : undefined}
+                onToggleAutomation={mayChangeAutomations ? handleToggleAutomation : undefined}
+                onDuplicateAutomation={mayChangeAutomations ? handleDuplicateAutomation : undefined}
+                onDeleteAutomation={mayChangeAutomations ? handleDeleteAutomation : undefined}
                 selectedAutomationId={isAutomationsNavigation(navState) && navState.details ? navState.details.automationId : null}
                 workspaceRootPath={activeWorkspace?.rootPath}
               />

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { eachRow, withRow } from '../views/model/grid-nav'
 import { clickRow } from '../views/model/selection'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -189,7 +189,7 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
   // --- What is drawn -----------------------------------------------------------------------------------------------------------------------
 
   const isLong = rows.length > ROWS_DRAWN_AT_ONCE
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const page = useListInPage(list, isLong)
   const rowHeight = isLong && window.matchMedia(FINGER).matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
   const window_ = useVirtualizer<HTMLElement, HTMLLIElement>({
@@ -202,7 +202,7 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
     scrollMargin: page.margin,
     initialRect: page.atFirst,
     // The row with the Tab stop is drawn also when it is out of sight, so that Tab finds the list
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), at)), [isPrinting, rows.length, at]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), at)), [isWhole, rows.length, at]),
   })
   page.window.current = window_
 

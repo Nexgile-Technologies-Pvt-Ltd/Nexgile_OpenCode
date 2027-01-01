@@ -14,6 +14,7 @@
 import { TRACKER_LIMITS } from '@nexgile/platform-client'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import type { ReadTicket, TicketQuery, TrackerClient, TrackerProjectRef } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { fallingBack, type GraphqlAnswer } from '../graphql.ts'
@@ -225,8 +226,7 @@ export function githubClient(session: ConnectionSession): TrackerClient {
     // days and times are in UTC here
     open: () => Promise.resolve(),
     async projects(search, start) {
-      const wanted = search.toLowerCase()
-      const found = ((await repositoriesOf(session))?.repositories ?? []).filter((r) => !wanted || r.name.toLowerCase().includes(wanted))
+      const found = ((await repositoriesOf(session))?.repositories ?? []).filter((r) => wordsStandIn(search, r.name))
       const end = start + TRACKER_LIMITS.choices
       return { projects: found.slice(start, end), next: end < found.length ? end : null }
     },

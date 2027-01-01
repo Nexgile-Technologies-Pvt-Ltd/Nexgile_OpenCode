@@ -1,15 +1,17 @@
 /** What somebody says about findings when a press is not enough: why it is no problem, until when it is accepted, how bad it is, and who looks after it. */
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, type CodeFinding, type CodeFindingSeverity, type Member, type PlatformClient, type SayCodeFindingStateBody } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, type CodeFinding, type CodeFindingSeverity, type PlatformClient, type SayCodeFindingStateBody } from '@nexgile/platform-client'
 import { browserTimeZone, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { serverNow } from '../../server-clock'
+import { PersonInput } from '../../specs/components/PersonPicker'
+import { useOrgPeople } from '../../specs/hooks/useOrgPeople'
+import type { Pickable } from '../../specs/org-people'
 import { useUnsentText } from '../../studio/unsent'
 import { Labelled, saidOf } from '../Labelled'
 import { FIELD, Refused } from './parts'
-import { useAnswer } from '../use-answer'
 import { severityWord } from './words'
 import { useStep } from '../use-step'
 
@@ -128,35 +130,29 @@ export function SaySeverity({ finding, onClose, onSay }: { finding: CodeFinding;
   )
 }
 
-const PEOPLE_PAGES = 20
-async function membersOf(client: Pick<PlatformClient, 'call'>, orgId: string, signal: AbortSignal): Promise<Member[]> {
-  const people: Member[] = []
-  for (let cursor: string | undefined, page = 0; page < PEOPLE_PAGES; page++) {
-    const { items, nextCursor } = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor && { cursor }) } }, { signal })
-    people.push(...items)
-    if (!nextCursor || nextCursor === cursor) break
-    cursor = nextCursor
-  }
-  return people.filter((one) => !one.accountDeleted)
-}
+const NOBODY_LEFT_OUT: ReadonlySet<string> = new Set()
 
+/** An empty field is "nobody". Words that are no person are asked about: they would take the finding from whoever has it. */
 export function SayAssignee({ client, orgId, finding, onClose, onSay }: { client: Pick<PlatformClient, 'call'>; orgId: string; finding: CodeFinding; onClose(): void; onSay(userId: string | null): Promise<void> }) {
   const { t } = useTranslation()
-  const id = useId()
-  const [userId, setUserId] = useState(finding.assignee?.userId ?? '')
-  const { value: people, error: notRead } = useAnswer('people', (signal) => membersOf(client, orgId, signal))
+  const people = useOrgPeople(client, orgId)
+  const [person, setPerson] = useState<Pickable | null>(finding.assignee && { ...finding.assignee, email: null })
+  const [typed, setTyped] = useState('')
+  const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep()
-  const nameOf = ({ displayName, email }: Pick<Member, 'displayName' | 'email'>) => displayName || email || t('web.security.somebody')
-  const known = people?.some((one) => one.userId === userId) ?? false
+  const isNobody = person === null && typed.trim() !== ''
+  const save = () => {
+    if (isNobody) setTouched(true)
+    else run(() => onSay(person?.userId ?? null))
+  }
   return (
-    <Frame name="finding-assignee" title={t('web.security.say.assignee.title')} about={t('web.security.say.assignee.about')} save={t('web.security.say.save')} busy={busy} isOff={people === null} error={error ?? notRead} onClose={onClose} onSave={() => run(() => onSay(userId || null))}>
-      <Labelled id={`${id}-who`} label={t('web.security.say.assignee.label')} hint={people === null && !notRead ? t('web.security.say.assignee.reading') : undefined}>
-        <select id={`${id}-who`} value={userId} disabled={busy || people === null} onChange={({ target }) => setUserId(target.value)} className={`${FIELD} h-9 w-full`} data-assignee-choice="">
-          <option value="">{t('web.security.say.assignee.nobody')}</option>
-          {userId !== '' && !known && finding.assignee && <option value={finding.assignee.userId}>{finding.assignee.displayName || t('web.security.somebody')}</option>}
-          {people?.map((one) => <option key={one.userId} value={one.userId}>{nameOf(one)}</option>)}
-        </select>
-      </Labelled>
+    <Frame
+      name="finding-assignee" title={t('web.security.say.assignee.title')} about={t('web.security.say.assignee.about')} save={t('web.security.say.save')} busy={busy} error={error} onClose={onClose} onSave={save}
+    >
+      <PersonInput<Pickable>
+        people={people} exclude={NOBODY_LEFT_OUT} busy={busy} label={t('web.security.say.assignee.label')} hint={t('web.security.say.assignee.hint')} value={person} onChange={setPerson} onTyped={setTyped} onEnter={save}
+        {...(isTouched && isNobody && { problem: t('web.security.say.assignee.choose') })}
+      />
     </Frame>
   )
 }

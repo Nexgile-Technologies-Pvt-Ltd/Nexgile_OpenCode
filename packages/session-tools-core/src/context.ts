@@ -435,7 +435,7 @@ export interface SessionToolContext {
 
   /**
    * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
-   * `database_answer`), also with the company map (`company_map_search`, `company_map_read`, `data_ask`). Gives the
+   * `database_answer`), also with the company map (`company_map_search`, `company_map_read`, `data_ask`, and `company_map_ask` on a computer). Gives the
    * text for the model, also when it refuses. Injected by backend (SessionManager).
    */
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;
@@ -2152,7 +2152,8 @@ export interface OfficeToolCallbacks {
 
 /** What `runSlashCommand` gave: the command's expanded instructions, or why it refused. */
 export type RunSlashCommandResult =
-  | { ok: true; name: string; prompt: string; mode?: string }
+  /** `mode`: the chat switched to it. `wantsMode`: the command names it, and a person decides about the switch (`switch_mode`). */
+  | { ok: true; name: string; prompt: string; mode?: string; wantsMode?: string }
   | { ok: false; error: string };
 
 /** What `startBatchWorkers` gave: the workers it started (and units that failed), or why none started. */

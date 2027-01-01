@@ -3,7 +3,7 @@ import { severityOf } from '@nexgile/agent-spec/judges'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
-  type AreaTx, compareMarks, endJudging, forgetScores, holdJudgingMoney, type JudgedRunRow, judgingMoneySpent, letJudgingWait, listFoundByJudges, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listMarks, listQualityDays, noteWarned, payForJudging, putMark, putPerson, putScore, takeSample, takeWorkToJudge,
+  type AreaTx, compareMarks, endJudging, holdJudgingMoney, type JudgedRunRow, judgingMoneySpent, letJudgingWait, listFoundByJudges, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listMarks, listQualityDays, noteWarned, payForJudging, putMark, putPerson, putScore, takeSample, takeWorkToJudge,
   takeWrongRuns, type WorkToJudge,
 } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -244,7 +244,7 @@ describe('the numbers of a day', () => {
     expect(await inArea((tx) => listJudgesOfDays(tx, of, { from: DAY, to: DAY }))).toEqual([{ judge: 'judge:polite', title: 'Polite', judged: 2, low: 1, critical: 0, sum: 7, noResult: 1, problem: 'judge_unclear' }])
     const runs = await inArea((tx) => listJudgedRuns(tx, {}))
     expect(runs).toHaveLength(3)
-    await inArea((tx) => forgetScores(tx, runs.map(({ runId }) => runId)))
+    await owner`select forget_rest_of_runs('finance', array(select id from runs where area_id = 'finance'))`
     expect(await days()).toEqual([day!])
     expect((await owner`select (select count(*) from quality_runs)::int as runs, (select count(*) from quality_scores)::int as scores`)[0]).toEqual({ runs: 0, scores: 0 })
     // no number and no text of the table says which runs they were

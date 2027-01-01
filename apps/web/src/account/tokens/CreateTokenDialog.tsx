@@ -86,7 +86,7 @@ export interface CreateTokenDialogProps {
   usage?: { href: string; label: string; onClick?(event: MouseEvent<HTMLAnchorElement>): void }
 }
 
-export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES, chosen = [], typed, onTyped, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()

@@ -14,6 +14,7 @@ import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
+import { Failed } from '../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../ui/ReasonDialog.tsx'
 import { momentIn } from '../ui/time.ts'
 
@@ -57,6 +58,13 @@ export interface SettingDraft<Value> extends About<Value> {
   replaces: number | null
   /** What is sent now replaces this. The card beside this one may have been saved a moment ago, and what holds since is still on its way: that was not somebody else. */
   held(): Promise<Held>
+}
+
+/** In the place of the form while there is none: why the setting cannot be changed here. Until somebody knows, what is below waits with it. */
+export function WhyNoForm({ isLocked, error }: Omit<ReturnType<typeof useSettingDraft>, 'form'>) {
+  const { t } = useTexts()
+  if (isLocked) return <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p>
+  return error ? <Failed error={error} /> : <div data-answer-waits="" />
 }
 
 /** Null: the setting cannot be changed here, or nobody knows it yet. */
@@ -156,6 +164,7 @@ export function SaveDraft<Value>({ form, valueWith, needsSecond, title, children
             form.sent(outcome.current === 'waits')
             onDone?.()
           }}
+          stays
         >
           {children}
           <p className="text-label text-secondary">{words?.then ?? t(needsSecond ? 'content.change.save.second' : 'content.change.save.atOnce')}</p>

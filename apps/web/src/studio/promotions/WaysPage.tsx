@@ -21,6 +21,7 @@ import { Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { notSeen } from '../not-seen'
 import { useOnce } from '../once'
 import { studioPath } from '../paths'
 import { useSeen } from '../seen'
@@ -160,6 +161,7 @@ function Editor({ client, orgId, page, way: newest, onClose, onRefused, onDone }
   const stepAt = (at: number, part: Partial<StepForm>) => change({ steps: form.steps.map((step, place) => (place === at ? { ...step, ...part } : step)) })
   const problem = failed === null ? null : wayProblem(failed)
   const other = page.ways.find((one) => one.isDefault && one.id !== way?.id)
+  const holdsFor = way ? way.projects + way.unseen : 0
   return (
     <form ref={body} noValidate onSubmit={(event) => { event.preventDefault(); void submit() }} className={CARD} aria-label={t(way ? 'studio.ways.editWay' : 'studio.ways.newWay')} data-way-form={way?.id ?? 'new'}>
       <TextField id={`${id}-name`} label={t('studio.ways.name')} autoFocus value={form.name} maxLength={L.name} dir="auto" autoComplete="off" disabled={busy} error={isAsked && faults.has('name') ? t(faults.get('name')!) : null} onChange={(event) => change({ name: event.target.value })} data-way-name="" />
@@ -174,7 +176,7 @@ function Editor({ client, orgId, page, way: newest, onClose, onRefused, onDone }
       </ol>
       {form.steps.length < MOST_STEPS && <p><SecondaryButton onClick={() => change({ steps: [...form.steps, newStep(crypto.randomUUID())] })} disabled={busy} data-add-step=""><Plus aria-hidden="true" className="me-1.5 size-4" />{t('studio.ways.step.add')}</SecondaryButton></p>}
       {problem && !problem.silent && <div data-way-refused={problem.key}><RequestError problem={problem} /></div>}
-      {way && way.projects > 0 && <p className="text-label-sm text-secondary">{t('studio.ways.holdsFor', { count: way.projects, number: formatNumber(way.projects) })}</p>}
+      {way && holdsFor > 0 && <p className="text-label-sm text-secondary">{t('studio.ways.holdsFor', { count: holdsFor, number: formatNumber(holdsFor) })} {notSeen(t, way.unseen, holdsFor)}</p>}
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={busy} data-save-way="">{t(busy ? 'studio.ways.saving' : 'studio.ways.save')}</PrimaryButton>
         <SecondaryButton onClick={() => { forget(); onClose() }} disabled={busy}>{t('common.cancel')}</SecondaryButton>
@@ -211,6 +213,14 @@ function OneWay({ way, mayChange, onEdit, onDelete }: { way: StudioWay; mayChang
   )
 }
 
+/** Before a way is deleted: where its projects go then. Those that the person does not see go too. */
+function WhereTheyGo({ way, usual }: { way: StudioWay; usual: string | null }) {
+  const { t } = useTranslation()
+  const all = way.projects + way.unseen
+  const counted = { count: all, number: formatNumber(all) }
+  return <p dir="auto" data-way-projects={all}>{all === 0 ? t('studio.ways.deleteUnused') : `${usual === null ? t('studio.ways.deleteAbout', counted) : t('studio.ways.deleteToUsual', { ...counted, usual })} ${notSeen(t, way.unseen, all)}`}</p>
+}
+
 export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
@@ -228,6 +238,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
     heading.current?.focus()
   }
   const isFull = page !== null && page.ways.length >= L.ways
+  const usual = page?.ways.find((way) => way.isDefault && way.id !== deleting?.id)?.name ?? null
   return (
     <div className={STUDIO_PAGE} data-ways-page="" data-ready={page ? '' : undefined}>
       <div className="flex min-w-0 flex-col gap-2">
@@ -237,7 +248,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
           {page?.may.change && editing !== 'new' && <PrimaryButton type="button" onClick={() => { setSaid(''); setEditing('new') }} disabled={isFull} title={isFull ? t('studio.ways.full', { max: formatNumber(L.ways) }) : undefined} data-new-way=""><Plus aria-hidden="true" className="me-1.5 size-4" />{t('studio.ways.newWay')}</PrimaryButton>}
         </div>
       </div>
-      <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {!page && error === null && <div className={CARD}><LoadingRows label={t('studio.ways.reading')} /></div>}
       {page && editing === 'new' && <Editor client={client} orgId={orgId} page={page} way={null} onClose={() => setEditing(null)} onRefused={again} onDone={done} />}
@@ -247,7 +258,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
         : <OneWay key={way.id} way={way} mayChange={page.may.change} onEdit={() => { setSaid(''); setEditing(way.id) }} onDelete={() => setDeleting(way)} />))}
       {deleting && (
         <ConfirmDialog
-          name="delete-way" danger title={t('studio.ways.deleteTitle', { name: deleting.name })} description={<p>{t('studio.ways.deleteAbout', { count: deleting.projects, number: formatNumber(deleting.projects) })}</p>}
+          name="delete-way" danger title={t('studio.ways.deleteTitle', { name: deleting.name })} description={<WhereTheyGo way={deleting} usual={usual} />}
           confirmLabel={t('studio.ways.deleteIt')} busyLabel={t('studio.ways.deleting')} describe={wayProblem} onClose={() => setDeleting(null)}
           onConfirm={async () => {
             await press().watch(untilGone(client.call('studio.ways.delete', { params: { orgId, wayId: deleting.id }, query: { version: deleting.version } })))

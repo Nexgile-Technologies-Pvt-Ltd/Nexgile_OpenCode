@@ -91,6 +91,20 @@ describe('an answer that does not count', () => {
     expect(problemOf('{"decision":"refund","amount":12.50}')).toBe('wrong_shape')
   })
 
+  test('a text with the character 0, where the model got the escape of a letter wrong, and with half of an emoji: the field is named', () => {
+    const shape = compileSchema({ type: 'object', properties: { to: { type: 'string' }, lines: { type: 'array', items: { type: 'string' } } } })
+    const said = (text: string) => {
+      const reading = readAnswer(text, shape)
+      return reading.ok ? 'taken' : reading.message
+    }
+    const wrong = (place: string) => `The answer does not fit the output schema:\n- ${place}: has the character 0 or half of a character in it, which no text can have. Write each letter as itself, and not as an escape`
+    expect(said('{"to":"M\\u0000fcller"}')).toBe(wrong('to'))
+    expect(said('{"to":"M\\u00fcller","lines":["a","b \\ud83d"]}')).toBe(wrong('lines.1'))
+    expect(said('{"to":"M\\u00fcller \\ud83d\\ude00","lines":["\\\\u0000"]}')).toBe('taken')
+    const alone = readAnswer('"a\\u0000"', compileSchema({ type: 'string' }))
+    expect(alone.ok ? '' : alone.message).toContain('- the text: has the character 0')
+  })
+
   test('null, and a list where an object has to be', () => {
     expect(problemOf('null')).toBe('wrong_shape')
     expect(problemOf(`[${JSON.stringify(good)}]`)).toBe('wrong_shape')

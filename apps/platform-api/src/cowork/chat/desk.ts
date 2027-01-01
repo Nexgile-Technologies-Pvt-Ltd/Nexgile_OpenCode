@@ -25,7 +25,7 @@ import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { askedForNumber, withoutTaskSign } from './data/desk.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
-  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, isHeardIn, keepEvent, laterWords, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
+  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, isHeardIn, keepEvent, KEPT_MS, laterWords, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
   resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, roomsLeft, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
 import { onlyNamedIn } from './say.ts'
@@ -114,7 +114,9 @@ async function changed(d: Desk): Promise<void> {
     const at = await readConversation(tx, { programId: d.program.id, place: event.place.id })
     return (await resultOfEvent(tx, d.program.id, key)) ?? (at?.told.includes(key) ? { result: 'passed', waits: false } : null)
   })
-  if (event.isCall && key !== undefined && heard === null) {
+  // what became of a message is known for as long as its row is there
+  const isKnownThen = event.saidAt === undefined || nowOf(d).getTime() - Date.parse(event.saidAt) < KEPT_MS
+  if (event.kind === 'changed' && event.isCall && key !== undefined && heard === null && isKnownThen) {
     // nobody has heard of it before: with the name of the bot, it is a task from now on
     const { about: _, isCall: __, ...rest } = event
     return message({ ...d, event: { ...rest, key, kind: 'message' } })

@@ -8,8 +8,8 @@ import { gzipSync } from 'node:zlib'
 
 /** The base of the Python in the image of the box. */
 export const TEMPLATE_BASE = 'python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76'
-/** Node.js as its makers give it out: https://nodejs.org/dist/v22.24.0/SHASUMS256.txt, read on 31 December 2026. The machines of E2B are x64. */
-export const TEMPLATE_NODE = { version: '22.24.0', sha256: '041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463' } as const
+/** Node.js as its makers give it out: https://nodejs.org/dist/v24.24.0/SHASUMS256.txt, read on 1 January 2027. The machines of E2B are x64. */
+export const TEMPLATE_NODE = { version: '24.24.0', sha256: 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937' } as const
 
 /** The files of the box, from `infra/agent-runtime/box`. */
 export const BOX_FILES = ['inside.py', 'outside.py', 'packages.txt'] as const

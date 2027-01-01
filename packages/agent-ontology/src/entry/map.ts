@@ -6,9 +6,17 @@ import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type 
 
 export type MapChanged = { ok: true; map: BusinessMap } | (Omit<Refusal, 'code'> & { code: 'id_is_taken' | 'id_was_used' | 'not_there' })
 
-/** Every id that is in use or was once: a removed entry leaves its id behind, so that an old approval or record never points to something else. */
+/**
+ * The kinds that share their ids with this one, itself too. A read and an action are both tools of an agent, and a policy tells tools apart by their names. An object and a thing are both tables of a
+ * question, which names them by their ids: with one id for the two it means the object, and the thing is never found.
+ */
+export const sharedIds = <Kind extends EntryKind>(kind: Kind): readonly Kind[] => (SHARED.find((kinds) => kinds.includes(kind)) as readonly Kind[] | undefined) ?? [kind]
+const SHARED: readonly (readonly EntryKind[])[] = [['read', 'action'], ['object', 'thing']]
+
+/** Every id that is in use or was once: a removed entry leaves its id behind, so that an old approval or record never points to something else. With those of the kinds that share theirs. */
 export function takenIds(map: BusinessMap, kind: EntryKind): Set<string> {
-  return new Set([...map.entries.filter((entry) => entry.kind === kind).map((entry) => entry.content.id), ...map.removed.filter((entry) => entry.kind === kind).map((entry) => entry.id)])
+  const kinds = new Set(sharedIds(kind))
+  return new Set([...map.entries.filter((entry) => kinds.has(entry.kind)).map((entry) => entry.content.id), ...map.removed.filter((entry) => kinds.has(entry.kind)).map((entry) => entry.id)])
 }
 
 /** At most this many characters, as `PACKAGE_LIMITS.id`, with room for `-2` to `-9999`. */

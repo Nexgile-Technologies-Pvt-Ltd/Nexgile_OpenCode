@@ -395,15 +395,19 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             <span className="flex-1">{t('threads.wakeLink.copy')}</span>
           </StyledDropdownMenuItem>
         )}
-        <StyledDropdownMenuSeparator />
-        <StyledDropdownMenuItem
-          disabled={!!runningElsewhere}
-          onClick={() => void setProjectPaused(workspaceId, projectSlug, !pausedAt, t)}
-          data-testid={pausedAt ? 'thread-pane-resume-project' : 'thread-pane-pause-project'}
-        >
-          {pausedAt ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-          <span className="flex-1">{t(pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')}</span>
-        </StyledDropdownMenuItem>
+        {!looksOnly && (
+          <>
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem
+              disabled={!!runningElsewhere}
+              onClick={() => void setProjectPaused(workspaceId, projectSlug, !pausedAt, t)}
+              data-testid={pausedAt ? 'thread-pane-resume-project' : 'thread-pane-pause-project'}
+            >
+              {pausedAt ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              <span className="flex-1">{t(pausedAt ? 'threads.pane.resumeProject' : 'threads.pane.pauseProject')}</span>
+            </StyledDropdownMenuItem>
+          </>
+        )}
       </StyledDropdownMenuContent>
     </DropdownMenu>
   )

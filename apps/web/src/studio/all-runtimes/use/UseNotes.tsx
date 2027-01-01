@@ -50,6 +50,7 @@ export function TellsLess({ tellsLess, moreTellsLess }: Pick<StudioUseReport, 't
           {old.length > 0 && <li data-less="old">{t('studio.use.less.old', { places: placesOf(old) })}</li>}
           {numbers.length > 0 && <li data-less="numbers">{t('studio.use.less.numbers', { places: placesOf(numbers) })}</li>}
           {keeping.slice(0, NAMES).map((one) => <li key={placeOf(one)} data-less="kept">{t('studio.use.less.keepsBack', { place: placeOf(one), what: formatList(one.keepsBack.map((word) => t(KEPT[word]))) })}</li>)}
+          {keeping.length > NAMES && <li data-less="more">{t('studio.asFile.more', { count: keeping.length - NAMES, number: formatNumber(keeping.length - NAMES) })}</li>}
         </ul>
       </div>
     </details>
@@ -59,7 +60,7 @@ export function TellsLess({ tellsLess, moreTellsLess }: Pick<StudioUseReport, 't
 /** Below the table: what the numbers count. */
 export function UseNotes({ report, columns, seesAll }: { report: StudioUseReport; columns: readonly StudioUseColumn[]; seesAll: boolean }) {
   const { t } = useTranslation()
-  const { by, then, total, lines, moreLines } = report
+  const { by, then, total, lines, moreLines, tellsLess } = report
   const isApart = [by, then].some((one) => one !== null && STUDIO_USE_APART.includes(one) && one !== 'workflow' && one !== 'release')
   const missing = moreLines + lines.reduce((sum, line) => sum + line.moreLines, 0)
   const unpriced = total.callsWithoutPrice ?? 0
@@ -69,6 +70,7 @@ export function UseNotes({ report, columns, seesAll }: { report: StudioUseReport
     ['both', isApart && t('studio.use.note.both')],
     ['people', columns.includes('people') && by !== 'person' && t('studio.use.note.people')],
     ['counted', t('studio.use.note.counted')],
+    ['countedLess', tellsLess.some(({ tells }) => tells === 'no' || tells === 'old') && t('studio.use.note.countedLess')],
     ['kept', t('studio.use.note.kept', { number: formatNumber(L.days) })],
     ['seen', !seesAll && t('studio.use.note.seen')],
   ]

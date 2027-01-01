@@ -179,7 +179,7 @@ describe('who hears of new findings', () => {
       // both linked no account: they could not open the finding, so they hear nothing
       expect(await tellManagers(f.w.deps, f.org, job!.payload, job!.id, false)).toBe(0)
       await f.w.t.admin`insert into user_git_identities (user_id, provider, host_user_id, login, linked_at) values (${people().owner.userId}, 'github', 4711, 'made-up-owner', now())`
-      expect(tellManagers(f.w.deps, f.org, job!.payload, job!.id, false)).rejects.toThrow('does not say who may open')
+      await expect(tellManagers(f.w.deps, f.org, job!.payload, job!.id, false)).rejects.toThrow('does not say who may open')
       expect(await tellManagers(f.w.deps, f.org, job!.payload, job!.id, true)).toBe(0)
       expect(await messages()).toEqual([])
     } finally {

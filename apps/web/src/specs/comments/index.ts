@@ -13,6 +13,7 @@ import { COMMENTS_PANEL_ID, commentOnSelection } from './attach'
 import { CommentsPanel } from './CommentsPanel'
 import { FindingsBar } from './FindingsBar'
 import { commentStoreFor } from './store'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 if (typeof window !== 'undefined') {
   const deps = { client: platform }
@@ -41,7 +42,7 @@ if (typeof window !== 'undefined') {
     place: 'selection',
     order: 10,
     icon: MessageSquarePlus,
-    keys: (mac) => (mac ? '⌘⌥M' : 'Ctrl+Alt+M'),
+    keys: (mac) => (mac ? '⌘⌥M' : `${ctrlKeyName()}+Alt+M`),
     shared: true,
     guest: true,
     part: true,

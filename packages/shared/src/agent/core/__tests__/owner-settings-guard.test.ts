@@ -147,6 +147,21 @@ describe('what the app writes down of a workstream\'s threads (AUT-7)', () => {
     for (const path of [join(repository, 'look-back.json'), join(repository, 'sessions', 'a', 'look-back.json')]) expect([path, write(path)]).toEqual([path, 'allow'])
   })
 
+  it('nor what people allowed a page, and what it is: the tools for pages write that', () => {
+    const page = join(workspace, 'artifacts', 'costs');
+    mkdirSync(page, { recursive: true });
+    symlinkSync(page, join(repository, 'page-link'));
+    for (const fromOwner of [true, false, undefined]) {
+      setTurnFromOwner(SESSION, fromOwner);
+      for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask'] as const) {
+        for (const path of [join(page, 'page.json'), join(page, 'artifact.json'), join(workspace, 'artifacts', 'new', 'page.json'), join(repository, 'page-link', 'page.json')]) {
+          expect([mode, path, check('Write', { file_path: path, content: '{}' }, mode)]).toEqual([mode, path, 'the app\'s own']);
+        }
+      }
+    }
+    for (const path of [join(page, 'index.html'), join(page, 'data', 'page.json'), join(repository, 'artifacts', 'costs', 'page.json')]) expect([path, write(path)]).toEqual([path, 'allow']);
+  })
+
   it('leaves its notes, its files, and a folder of the same name in a repository to the agent', () => {
     setTurnFromOwner(SESSION, false)
     for (const path of [

@@ -46,7 +46,7 @@ export function WorkAreaForm({ initial, client = platform }: { initial: WorkArea
       <WorkAreaField value={area} onChange={next => void save(next)} />
       <div className="flex min-h-9 flex-wrap items-center gap-3">
         {area !== null && <SecondaryButton disabled={busy} onClick={() => void save(null)}>{t('web.workArea.none')}</SecondaryButton>}
-        <span role="status" className="text-label-sm text-foreground/70">{saved ? t('web.workArea.saved') : ''}</span>
+        <span role="status" data-press-result="" className="text-label-sm text-foreground/70">{saved ? t('web.workArea.saved') : ''}</span>
       </div>
       {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
     </div>

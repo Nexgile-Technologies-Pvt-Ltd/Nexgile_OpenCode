@@ -21,6 +21,7 @@ import {
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import type { StudioEnv } from '../projects/service.ts'
+import { type ForPeople, type TellEnv, tellKeptDecided, writersOf } from '../second-person.ts'
 import { noText, type Writer } from '../texts/service.ts'
 import * as texts from '../texts/store.ts'
 import { noUnitRight, requireIn, unitForNew } from '../units/rights.ts'
@@ -40,7 +41,7 @@ export interface Caller extends Writer {
   approves: boolean
   writes: boolean
 }
-export interface SkillsEnv extends StudioEnv, LookEnv {
+export interface SkillsEnv extends StudioEnv, LookEnv, TellEnv {
   db: Db
 }
 
@@ -65,6 +66,7 @@ export async function getSkill(tx: OrgTx, by: Caller, id: string, asked?: number
   if (!shown || !text) throw noVersion()
   // one from before the library was never looked at: what a person has to know of it is found now
   const notices = shown.source === null && text.notices.length === 0 ? (await lookAtSkill(new Map([[SKILL_TEXT, bytesOfWords(text.file)]]))).notices : text.notices
+  const uses = await texts.usesOf(tx, id)
   return {
     skill: db.skillJson(row),
     shown: {
@@ -72,7 +74,8 @@ export async function getSkill(tx: OrgTx, by: Caller, id: string, asked?: number
       list: listOfFiles([{ path: SKILL_TEXT, sizeBytes: Buffer.byteLength(text.file), sha256: text.sha256 }, ...(await db.sumsAt(tx, id, version))]),
     },
     versions: versions.map(db.versionJson),
-    uses: await texts.usesOf(tx, id),
+    uses,
+    unseen: by.writes && mayInUnit(row, 'change') ? await texts.unseenUses(tx, id, uses.length) : 0,
     shares: await db.sharesOf(tx, id),
     mayChange: by.writes && mayInUnit(row, 'change'),
   }
@@ -102,11 +105,13 @@ async function isOwnWork(tx: OrgTx, by: Writer, { id, state, version }: Pick<db.
   return (await texts.writersOf(tx, id, number, state === 'open' ? version : 0)).includes(by.userId) && !(await db.isAlone(tx, by.userId))
 }
 
-export async function decide(env: StudioEnv, tx: OrgTx, by: Caller, id: string, number: number, said: z.output<typeof StudioSkillDecide>): Promise<StudioSkill> {
-  await decideOne(env, tx, by, id, number, said)
+export async function decide(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, id: string, number: number, said: z.output<typeof StudioSkillDecide>): Promise<StudioSkill> {
+  const concerns = await decideOne(env, tx, by, id, number, said)
+  if (concerns) await tellKeptDecided(env, tx, by.userId, 'skill', said.decision, [concerns])
   return getSkill(tx, by, id, number)
 }
-export async function decideOne(env: StudioEnv, tx: OrgTx, by: Caller, id: string, number: number, { decision, seen, reason }: z.output<typeof StudioSkillDecide>): Promise<void> {
+/** Who wrote in it, for the caller to tell them. Null when it was decided before. */
+export async function decideOne(env: StudioEnv, tx: OrgTx, by: Caller, id: string, number: number, { decision, seen, reason }: z.output<typeof StudioSkillDecide>): Promise<ForPeople | null> {
   const held = await texts.lockText(tx, id, 'change')
   if (!held) throw noText()
   await requireIn(tx, by, held.unitId, 'release', 'studio.skill.approve')
@@ -115,14 +120,16 @@ export async function decideOne(env: StudioEnv, tx: OrgTx, by: Caller, id: strin
   if (!version || !text) throw noVersion()
   const state = decision === 'approve' ? 'open' : 'refused'
   // a second click finds it done
-  if (version.state === state) return
+  if (version.state === state) return null
   if (version.state !== 'waits') throw conflict('decided', 'Somebody else has decided about this version.', { state: version.state })
   if (number !== held.newest) throw conflict('newer_version', 'A newer version of this skill is there. Look at that one.', { currentVersion: held.newest })
   if (await isOwnWork(tx, by, { id, ...held }, number)) throw conflict('own_work', 'You wrote something in this version. Somebody else has to look at it.')
   const missing = [...new Set(text.notices.filter(isMarked).map(({ code }) => code))].filter((code) => !seen.includes(code))
   if (decision === 'approve' && missing.length > 0) throw conflict('not_seen', 'Look first at what stands out in this version.', { codes: missing })
+  const concerns = await writersOf(tx, 'skill', id)
   await db.setDecided(tx, id, number, { state, userId: by.userId, at: new Date(env.now()), reason })
   await record(env, tx, by, 'studio.skill.decided', id, { number, decision, own: version.writtenBy === by.userId, marked: new Set(text.notices.filter(isMarked).map(({ code }) => code)).size })
+  return concerns
 }
 
 // ── what comes in ────────────────────────────────────────────────────────────

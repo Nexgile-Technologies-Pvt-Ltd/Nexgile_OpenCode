@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, text, TitleSchema } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 
 export const ThingSchema = z
   .strictObject({
@@ -46,7 +47,7 @@ export const FactsSchema = z
       ids.add(id)
       for (const side of ['from', 'to'] as const) {
         const thing = { from, to }[side]
-        if (!Object.hasOwn(value.things, thing)) ctx.addIssue({ code: 'custom', message: `There is no "${thing}" in "things" of this file.`, path: ['facts', index, side] })
+        if (!Object.hasOwn(value.things, thing)) ctx.addIssue({ code: 'custom', message: `There is no "${thing}" in "things" of this file.${didYouMean(thing, Object.keys(value.things))}`, path: ['facts', index, side] })
       }
       if (from === to) ctx.addIssue({ code: 'custom', message: 'A fact joins two things. Here it is the same one on both sides.', path: ['facts', index, 'to'] })
       const same = said.get(JSON.stringify([from, link, to]))

@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { compareVersions } from '@nexgile/shared/version/manifest'
 
 /** `files.json` of the package */
@@ -51,7 +52,7 @@ export function programFor(folder: string, env: NodeJS.ProcessEnv = process.env)
     const own = { ...env, NEXGILE_VERSION: version, NEXGILE_SHA256: sum, NEXGILE_INSTALL_DIR: root, NEXGILE_NO_PATH: '1' }
     // What it says goes to the errors, so that the output of `nexgile -p` stays clean
     const done = isWindows
-      ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(folder, 'install-terminal.ps1')], { env: own, stdio: ['ignore', 2, 2] })
+      ? spawnSync(programOnPath('powershell'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(folder, 'install-terminal.ps1')], { env: own, stdio: ['ignore', 2, 2] })
       : spawnSync('sh', [join(folder, 'install-terminal.sh')], { env: own, stdio: ['ignore', 2, 2] })
     if (done.status !== 0) {
       if (!has) return null

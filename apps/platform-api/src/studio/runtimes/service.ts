@@ -4,9 +4,9 @@
  *
  * Every change writes its audit row in its own transaction. No row holds a code or a key.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_RUNTIME_LIMITS as L, type StudioPairingCode, type StudioRuntime, type StudioRuntimeMade } from '@nexgile/platform-client'
+import { STUDIO_RUNTIME_LIMITS as L, type StudioPairingCode, type StudioRuntime, type StudioRuntimeDeleteLook, type StudioRuntimeMade } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseOverwriting } from '../meanwhile.ts'
@@ -14,7 +14,7 @@ import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { unitForNew } from '../units/rights.ts'
 import { failOpenOrders, tellRuntime } from './orders.ts'
-import { countRuntimes, findRuntime, lockRuntime, runtimeJson, type RuntimeRow } from './store.ts'
+import { countRuntimes, findRuntime, holdWorkOf, lockRuntime, runtimeJson, type RuntimeRow } from './store.ts'
 
 const missing = () => new ApiError('not_found', 'There is no such Runtime.')
 
@@ -101,8 +101,24 @@ export async function takeKeyBack(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   return json(env, tx, id)
 }
 
+/** What goes with it, also of projects that the person does not see, and the ways that name its areas. */
+export async function lookAtDelete(tx: OrgTx, id: string): Promise<StudioRuntimeDeleteLook> {
+  await oneRuntime(tx, id)
+  const [row] = await forNobody(tx, () => tx.named('studio.runtimes.look_at_delete')<Omit<StudioRuntimeDeleteLook, 'ways'> & { ways: string[] }>`
+    select
+      (select count(*)::int from studio_findings where org_id = ${tx.orgId} and runtime_id = ${id}) as findings,
+      (select count(*)::int from studio_runtime_orders o join studio_tries x on x.org_id = o.org_id and x.id = o.id where o.org_id = ${tx.orgId} and o.runtime_id = ${id}) as tries,
+      (select count(*)::int from studio_runtime_orders o join studio_rounds x on x.org_id = o.org_id and x.id = o.id where o.org_id = ${tx.orgId} and o.runtime_id = ${id}) as rounds,
+      (select count(*)::int from studio_runtime_orders o join studio_improvements x on x.org_id = o.org_id and x.id = o.id where o.org_id = ${tx.orgId} and o.runtime_id = ${id}) as improvements,
+      array(select y.name from studio_ways y where y.org_id = ${tx.orgId}
+        and exists (select 1 from jsonb_array_elements(y.steps) s cross join lateral jsonb_array_elements(s.value->'places') p where p.value->>'runtimeId' = ${id}::text) order by lower(y.name), y.id) as ways`)
+  const { ways, ...goes } = row!
+  return { ...goes, ways: { total: ways.length, names: ways.slice(0, L.namedWays) } }
+}
+
 /** The row goes, with its numbers and its orders. How many tries there were on a day stays, for the report of who builds. */
 export async function deleteRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string): Promise<void> {
+  await holdWorkOf(tx, id)
   const row = await hold(tx, id)
   await failOpenOrders(tx, id, 'key_taken_back', new Date(env.now()))
   await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`

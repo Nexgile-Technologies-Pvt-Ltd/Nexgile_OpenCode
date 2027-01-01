@@ -151,17 +151,17 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
       const waiting = result ? [] : await waitingArrivals(tx, userId, connectionId, begun, PER_LOOK)
       // whoever stopped the last choice is looked for no more, except for what is on its way
       if (result || (choices.length === 0 && waiting.length === 0 && !(await toHaveRead(tx, userId, connectionId, 1)).coming)) {
-        await storeLook(tx, connectionId, userId, { at: begun, problem: result === 'signed_out' ? 'sign_in' : null, next: result === 'paused' ? new Date(begun.getTime() + LATEST) : null })
+        const isStored = await storeLook(tx, connectionId, userId, { at: begun, nextAt: look?.nextAt ?? null, problem: result === 'signed_out' ? 'sign_in' : null, next: result === 'paused' ? new Date(begun.getTime() + LATEST) : null })
         // a sync, or the page, found out before this look
-        if (result === 'signed_out' && connection && isMeetingKind(connection.kind)) await tell(tx, connection.kind, choices)
+        if (isStored && result === 'signed_out' && connection && isMeetingKind(connection.kind)) await tell(tx, connection.kind, choices)
         return { result: result ?? ('nothing_to_do' as const) }
       }
-      return { result: null, kind: connection!.kind as MeetingConnectionKind, choices, lookedTo: look!.lookedTo, ours: await oursOf(tx, userId) }
+      return { result: null, kind: connection!.kind as MeetingConnectionKind, choices, lookedTo: look!.lookedTo, nextAt: look!.nextAt, ours: await oursOf(tx, userId) }
     },
     { name: 'knowledge.meetings.look_begin', ...own },
   )
   if (start.result !== null) return { ...looked, result: start.result }
-  const { kind, choices, ours, lookedTo } = start
+  const { kind, choices, ours, lookedTo, nextAt } = start
   const place = { connectionId, kind }
 
   try {
@@ -184,7 +184,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
     async (tx) => {
       await forgetOld(tx, userId, connectionId, begun)
       const more = (await waitingArrivals(tx, userId, connectionId, now(), 1)).length > 0
-      await storeLook(tx, connectionId, userId, { at: begun, lookedTo: begun, problem: null, next: new Date(now().getTime() + (more || looked.taken > 0 || reading.coming ? SOON : EVERY)) })
+      await storeLook(tx, connectionId, userId, { at: begun, nextAt, lookedTo: begun, problem: null, next: new Date(now().getTime() + (more || looked.taken > 0 || reading.coming ? SOON : EVERY)) })
     },
     { name: 'knowledge.meetings.look_end', ...own },
   )
@@ -397,8 +397,8 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
       await deps.db.withOrg(
         orgId,
         async (tx) => {
-          await storeLook(tx, connectionId, userId, { at: begun, problem: 'sign_in', next: null })
-          await tell(tx, kind, choices)
+          // unless they signed in again meanwhile
+          if (await storeLook(tx, connectionId, userId, { at: begun, nextAt, problem: 'sign_in', next: null })) await tell(tx, kind, choices)
         },
         { name: 'knowledge.meetings.signed_out', ...own },
       )
@@ -406,7 +406,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
     }
     if (!(err instanceof ConnectionProblem) && !(err instanceof ApiError)) throw err
     const busy = err instanceof BusyProblem
-    await deps.db.withOrg(orgId, (tx) => storeLook(tx, connectionId, userId, { at: begun, problem: err.code, next: againAt(busy ? err.retryAfter : null, now()) }), { name: 'knowledge.meetings.look_failed', ...own })
+    await deps.db.withOrg(orgId, (tx) => storeLook(tx, connectionId, userId, { at: begun, nextAt, problem: err.code, next: againAt(busy ? err.retryAfter : null, now()), waits: busy }), { name: 'knowledge.meetings.look_failed', ...own })
     return { ...looked, result: busy ? 'busy' : 'failed' }
   }
 }

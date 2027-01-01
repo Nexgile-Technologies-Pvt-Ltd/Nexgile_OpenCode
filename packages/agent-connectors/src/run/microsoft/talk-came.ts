@@ -3,6 +3,7 @@
  * money for some of them (https://learn.microsoft.com/en-us/graph/teams-changenotifications-chatmessage), so the channel is asked every minute. The talks
  * come from the one that moved last, so a quiet channel costs one request.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import { isAddress, timeIn } from '../asking.ts'
 import { isText, squeezed } from '../common.ts'
@@ -33,7 +34,7 @@ const messagesSince: AppFunction = async (parts) => {
   const [since, until] = [timeIn(run.since, 'since'), timeIn(run.until, 'until')]
   const mails = [input.from, input.names].filter(isText).filter((one) => one !== 'channel' && one !== 'team')
   const wrong = mails.find((mail) => !isAddress(mail.trim()))
-  if (wrong !== undefined) throw new BadInput(`"${wrong.slice(0, 100)}" is no mail address.`)
+  if (wrong !== undefined) throw new BadInput(`"${startOf(wrong, 100)}" is no mail address.`)
   const people = new Map((await peopleWith(parts, mails.map((mail) => mail.trim()))).map(({ id }, at) => [mails[at]!, id]))
   const me = input.own === true ? null : await parts.me()
   const isAbout = isText(input.words) ? hasWords(input.words) : () => true

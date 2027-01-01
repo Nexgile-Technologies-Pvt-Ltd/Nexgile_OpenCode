@@ -10,6 +10,7 @@ import { AudioLines, Code, FileText, Image, Mail, MessageSquare, Mic, NotebookTe
 import { trackerName, type RecoveryArea, type RecoveryPromise, type RecoveryRun, type RecoverySourceFile, type RecoveryFileKind, type RecoverySources, type RecoverySourceTickets } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -129,7 +130,7 @@ function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at:
 export function WhatIRead({ run, areas, sources: s, at, mayAdd }: { run: RecoveryRun; areas: readonly RecoveryArea[]; sources: RecoverySources; at: SourcePlace; mayAdd: boolean }) {
   const { t } = useTranslation()
   const id = useId()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('sources-read')
   const started = run.startedAt !== null
   const { read, notRead } = sortedSources(s.files)
   const shown = showsAll ? read : read.slice(0, SOURCES_SHOWN)
@@ -172,7 +173,7 @@ function PromisePlaceLink({ promise: p, at }: { promise: RecoveryPromise; at: So
 export function OnlyOnPaper({ run, sources: s, at }: { run: Pick<RecoveryRun, 'state' | 'startedAt'>; sources: RecoverySources; at: SourcePlace }) {
   const { t } = useTranslation()
   const id = useId()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen('sources-on-paper')
   const all = s.onPaper.length + s.moreOnPaper + s.closedOnPaper
   // until the run has ended, an empty list says nothing yet
   if (all === 0 && (!isOver(run) || run.startedAt === null || hasNoSources(s))) return null

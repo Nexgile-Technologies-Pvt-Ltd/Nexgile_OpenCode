@@ -13,9 +13,12 @@ export const KIND_SIGN: Readonly<Record<Exclude<GraphKind, 'link'>, IconName>> =
 
 export const kindWord = (t: TFunction, kind: GraphKind): string => t(`companyMap.kind.${kind}`)
 /** `of`: the entry, when it is known: one that counts can be on its way out. */
-export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving'>): string => t(`companyMap.state.${state === 'approved' && of?.leaving ? 'leaving' : state}`)
+export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving' | 'proposed'>): string => t(`companyMap.state.${state === 'approved' ? (of?.leaving ? 'leaving' : of?.proposed ? 'proposed' : state) : state}`)
 /** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
 export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
+const FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
+/** A name in a line of several. One that is written from right to left would take the number behind it to its other side ("متجر, 2 links"), so it stands by itself. */
+export const among = (name: string): string => (FROM_RIGHT.test(name) ? `\u2068${name}\u2069` : name)
 
 /** What an entry names by an id: who is responsible (`person:<id>`), and where it stands (`source:crm`). */
 export type Names = Readonly<Record<string, string>>
@@ -59,7 +62,7 @@ export function joinedIn({ boxes, lines }: Graph): ReadonlyMap<string, Joined> {
     else if (kind === 'about') {
       of(to).about++
       const what = titles.get(to)
-      if (what) of(from).speaks.push(nameOf(what))
+      if (what) of(from).speaks.push(among(nameOf(what)))
     }
   }
   return all
@@ -73,10 +76,10 @@ export const joinedWords = (t: TFunction, { links, about }: Pick<Joined, 'links'
 const NAMED = 3
 /** A box for somebody who does not see it: "Customer, Thing in CRM, ERP and Support, 4 links, 2 others speak about it, Approved". */
 export function boxWords(t: TFunction, { kind, entry, sources, state }: GraphBox, { links, about, speaks }: Joined = NOT_JOINED, names?: Names): string {
-  const from = sources.length > NAMED ? t('companyMap.graph.inSources', { count: sources.length }) : formatList(sources.map((source) => sourceWord(source, names)))
+  const from = sources.length > NAMED ? t('companyMap.graph.inSources', { count: sources.length }) : formatList(sources.map((source) => among(sourceWord(source, names))))
   const what = kindWord(t, kind)
   return [
-    nameOf(entry), from === '' ? what : t('companyMap.graph.kindIn', { kind: what, sources: from }),
+    among(nameOf(entry)), from === '' ? what : t('companyMap.graph.kindIn', { kind: what, sources: from }),
     ...(speaks.length > NAMED ? [t('companyMap.graph.speaksMany', { count: speaks.length })] : speaks.length > 0 ? [t('companyMap.graph.speaks', { titles: formatList(speaks) })] : []),
     ...(links === 0 && about === 0 && speaks.length === 0 ? [t('companyMap.graph.boxLinks', { count: 0 })] : joinedWords(t, { links, about })),
     stateWord(t, state, entry),

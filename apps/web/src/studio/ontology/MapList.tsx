@@ -3,6 +3,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useId, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { useKeptBar } from '../kept-bar'
 import { SUMMARY } from '../layout'
@@ -10,9 +11,9 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { MoreButton } from '../changes/parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
+import { entryName, kindWord, ownerWords, sourceWords } from './entry-name'
 import type { MapItem, MapKey } from './map-entry'
-import { waitingOf, waits, type MapSnapshot } from './map-store'
+import { entriesOf, isUndecided, waitingOf, type MapSnapshot } from './map-store'
 import { useMapText } from './map-text'
 import { FIELD, Marks, Problem } from './parts'
 import './rule-pair.css'
@@ -22,7 +23,7 @@ import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters,
 const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word', 'match'])
 
 /** An entry that may be approved together with others: nothing that acts, no rule about money and no guess. The company map says itself which ones may (`keeps`). */
-export const mayGoTogether = (item: MapItem): boolean => (item.keeps === undefined ? item.alone : item.keeps) === null && waits(item) && item.digest !== null
+export const mayGoTogether = (item: MapItem): boolean => (item.keeps === undefined ? item.alone : item.keeps) === null && isUndecided(item) && item.digest !== null
 
 export interface MapListProps {
   snapshot: MapSnapshot
@@ -70,7 +71,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
   const countOf = (state: MapState) => {
     if (!states) return undefined
     if (state === 'open') return waitingOf(about!)
-    return state === 'all' ? Object.values(states).reduce((sum, one) => sum + one, 0) : states[state]
+    return state === 'all' ? entriesOf(about!) : states[state]
   }
   const chosen = filterCount(filters)
   return (
@@ -84,7 +85,7 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('studio.map.filter.search')}</label>
-          <input id={`${id}-search`} type="search" dir="auto" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} className={`${FIELD} h-8 w-full text-label-sm`} />
+          <LookFor id={`${id}-search`} dir="auto" maxLength={200} value={search} onLook={setSearch} className={`${FIELD} h-8 w-full text-label-sm`} />
         </div>
       </div>
       <details open={chosen > 0 || undefined} className="min-w-0">
@@ -123,9 +124,9 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
       {error !== null && <div className="p-3 sm:p-4"><Problem error={error} onRetry={onRetry} reading={reading} /></div>}
       {!about && error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
       {about && (
-        <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
+        <div className="flex min-w-0 flex-1 flex-col">
           <p role="status" data-aside="" className="px-3 pt-3 text-label-sm text-secondary sm:px-4" data-map-total={about.total}>{t('studio.map.total', { count: about.total, number: formatNumber(about.total) })}</p>
-          <div className="min-w-0 flex-1 px-3 py-2 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" aria-busy={reading} data-keeps-place="list">
+          <div className="min-w-0 flex-1 px-3 py-2 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:basis-36 min-[50rem]:overflow-y-auto [@media(max-height:40rem)]:min-[50rem]:basis-64" aria-busy={reading} data-keeps-place="list">
             {entries.length === 0 && !reading && (
               <p className="rounded-lg border border-dashed border-border bg-sunken p-4 text-label-sm text-secondary" data-map-empty="">{empty ?? t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
             )}
@@ -143,7 +144,8 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                         <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] max-[49.99rem]:mt-0 max-[49.99rem]:size-6" />
                       </label>
                     ) : rowOf === undefined ? <Sign item={item} /> : hasBoxes && <span aria-hidden="true" className="w-4 shrink-0 max-[49.99rem]:w-6" />}
-                    <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    {/* the line of the open one goes under its words, and not through them */}
+                    <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="-mb-1 flex min-w-0 flex-1 flex-col gap-0.5 pb-1">
                       {rowOf ? rowOf(item, mine.has(key)) : (
                         <>
                           <span dir="auto" className="text-label font-semibold wrap-anywhere">{name}</span>

@@ -4,6 +4,7 @@ import {
   type CallTexts, type CallToName, type TextChange, type Told,
 } from '@nexgile/agent-ontology/better-texts'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import {
   STUDIO_TOOL_TEXTS_LIMITS as L, type StudioToolTexts, type StudioToolTextsCall, type StudioToolTextsCalls, type StudioToolTextsCallsQuery, type StudioToolTextsKey, type StudioToolTextsLook, type StudioToolTextsMeasure, type StudioToolTextsProposal,
   type StudioToolTextsRound,
@@ -109,10 +110,10 @@ const SHOWN: Record<z.output<typeof StudioToolTextsCallsQuery>['show'], (call: W
   left: ({ proposal }) => proposal?.state === 'left',
 }
 export function listed(calls: readonly Worked[], { show, search, from: asked, call: wanted }: Pick<z.output<typeof StudioToolTextsCallsQuery>, 'show' | 'search' | 'from' | 'call'>): StudioToolTextsCalls {
-  const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
   const found = calls.filter((call) => {
     if (!SHOWN[show](call)) return false
-    const text = `${call.content.id} ${nameNow(call)} ${call.told.texts.title ?? ''} ${toldNow(call).texts.title ?? ''} ${placeOf(call.content)}`.toLowerCase()
+    const text = lookedFor(`${call.content.id} ${nameNow(call)} ${call.told.texts.title ?? ''} ${toldNow(call).texts.title ?? ''} ${placeOf(call.content)}`)
     return words.every((word) => text.includes(word))
   })
   const place = wanted === undefined ? -1 : found.findIndex(({ key }) => key === wanted)

@@ -87,6 +87,22 @@ describe('project thread records', () => {
     expect(threadsToRead(root, project.slug)).toEqual([])
   })
 
+  it('belong to whoever reads them to change them: nobody else sees what is not written', () => {
+    const project = createProject(root, { name: 'Shop' })
+    const written = thread({ id: 'thr_a', waitsFor: ['thr_b'] })
+    updateThreadsIndex(root, project.slug, index => { index.threads.push(written) })
+    const mine = readThreadsIndex(root, project.slug)
+    mine.threads[0]!.title = 'Not written'
+    mine.threads[0]!.waitsFor.push('thr_c')
+    mine.threads.push(thread({ id: 'thr_d' }))
+    expect(readThreadsIndex(root, project.slug).threads).toEqual([written])
+    expect(threadsToRead(root, project.slug)).toHaveLength(1)
+    // and nothing of a change that fails on its way
+    expect(() => updateThreads(root, project.slug, threads => { threads[0]!.title = 'Half'; throw new Error('no') })).toThrow('no')
+    expect(() => updateThreads(root, project.slug, threads => { (threads[0] as { isolation: string }).isolation = 'strange' })).toThrow()
+    expect(readThreadsIndex(root, project.slug).threads[0]).toEqual(written)
+  })
+
   it('write threads.json in the reference format and drop unknown fields', () => {
     const project = createProject(root, { name: 'Shop' })
     const t = thread()

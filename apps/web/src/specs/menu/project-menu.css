@@ -83,7 +83,7 @@ nav.project-menu[data-project-menu] {
   padding: .25rem .5rem;
   border-radius: .5rem;
   color: inherit;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
   text-decoration: none;
 
@@ -153,7 +153,7 @@ nav.project-menu[data-project-menu] {
   background: var(--foreground);
   color: var(--background);
   forced-color-adjust: none;
-  font: 500 var(--fs-label-sm)/1.25rem var(--font-sans);
+  font: var(--font-weight-medium, 500) var(--fs-label-sm)/1.25rem var(--font-sans);
   overflow-wrap: anywhere;
   pointer-events: none;
   transform: translateY(-50%);
@@ -337,7 +337,7 @@ nav.project-menu[data-project-menu] {
   & > div { display: flex; min-height: 2.25rem; align-items: center; justify-content: space-between; gap: 1rem; border-block-end: 1px solid var(--border); }
   & > div[data-off] { color: var(--text-secondary); text-decoration: line-through; }
   & dd { flex: none; color: var(--text-secondary); }
-  & kbd { display: inline-block; min-width: 1.5rem; padding: .125rem .375rem; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface-raised); color: var(--foreground); font: 500 .75rem/1.25 var(--font-sans); text-align: center; }
+  & kbd { display: inline-block; min-width: 1.5rem; padding: .125rem .375rem; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface-raised); color: var(--foreground); font: var(--font-weight-medium, 500) .75rem/1.25 var(--font-sans); text-align: center; }
 }
 
 .project-keys-switch {

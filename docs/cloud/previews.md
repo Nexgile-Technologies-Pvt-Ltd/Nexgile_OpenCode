@@ -47,6 +47,8 @@ Each page of the app has a thin bar at its top: whose preview it is, which branc
 the next visit. The bar belongs to the platform and not to the app. An app whose page must stay as it is, or that is shown in a frame of its own, is not changed: the bar goes
 only into whole pages of HTML that a person opened.
 
+The bar, the card for a comment and the pages that say why an app is not there speak the language of whoever reads them ([the app in other languages](../translations.md)). The app itself stays as it is.
+
 **Leave a comment here** lets a visitor point at a place in the page and write what should be different. The place (which element, its words, the size of the window), a
 picture of what they see and their words go to the chat of the app as a message in their name. A thread works on it like on any other message, and the same address shows the
 new state. While the thread is busy, the comment waits its turn.
@@ -92,6 +94,8 @@ What is different:
 - **A download has no known size** in the browser when the app streams it, so the browser shows no time that is left. Nothing is missing of the file.
 - **The app cannot be shown in a frame** of another site, whatever its own headers say.
 - **Cookies** with a `Domain` count for this address alone.
+- **An app does not learn who looks, nor from where.** What servers on the way write into a request of their own accord, such as a network address, a country or the
+  name that a company's own front door has checked, is taken out. The next part is the only way for an app to know somebody.
 
 ### An app that wants to know who looks
 
@@ -121,7 +125,7 @@ Paths below `/.nexgile/` are the platform's own and never reach the app.
 3. **What stands in front.** The web server or load balancer sends every request for `*.<preview domain>` to platform-api's public listener, with the host as the visitor
    asked for it, WebSockets included, and without a limit of its own for the size or the silence of a connection. With `PLATFORM_EDGE_SECRET` it sends
    `X-Nexgile-Edge-Secret`; if it cannot keep the host, it sends the visitor's host in `X-Nexgile-Preview-Host`, which counts only together with that secret. On Cloudflare
-   the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)). An installation [on one machine](single-customer.md#on-one-machine) needs only the
+   the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)). An installation [in a customer's own cloud](single-customer.md#previews-of-apps) gets all of it from one line in its file, and one [on one machine](single-customer.md#on-one-machine) needs only the
    name of the domain in its `.env`: its front door does this step and the one before.
 4. **The Public Suffix List.** Ask for an entry for the preview domain (publicsuffix.org). With it, browsers count each preview as a site of its own, and one app cannot
    leave a cookie for the others ([why](../security/previews.md#what-remains)). Browsers know a new entry only with their next versions, so ask weeks before.

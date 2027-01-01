@@ -194,7 +194,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     button?.focus({ preventScroll: true })
   }
   useImperativeHandle(handle, () => ({
-    closer: (factor) => stage.current?.zoomBy(factor),
+    closer: (factor) => stage.current?.zoomToMark(factor, mark),
     showAll: () => stage.current?.showAll(),
     goTo, focus,
     nextTo: (key, except) => { const box = scene.box.get(key); return box ? nearest(scene, box, except) : null },
@@ -248,7 +248,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
       const line = next === null ? undefined : along.get(next)
       setSaid(line === undefined ? '' : (tipOf({ is: 'line', key: line })[0] ?? ''))
       if (next) focus(next)
-    } else if (event.key === '+' || event.key === '=') own?.zoomBy(STEP)
+    } else if (event.key === '+' || event.key === '=') own?.zoomToMark(STEP, stop?.key ?? mark)
     else if (event.key === '-') own?.zoomBy(1 / STEP)
     else if (event.key === '0') own?.showAll()
     else if (event.key === 'Escape' && chosen !== null) onChoose(null)
@@ -285,7 +285,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
         <div ref={over} className="pointer-events-none absolute top-0 left-0 size-0 origin-top-left">
           {shown.map(({ key, spot, width, height, span = { x: spot.x - width / 2, y: spot.y - height / 2, width, height }, isOpen, far: of }) => (
             <button
-              key={key} type="button" tabIndex={key === first ? 0 : -1} data-stop={key} aria-label={of === undefined ? labelOf(key) : t('companyMap.graph.far.label', { name: of })}
+              key={key} type="button" tabIndex={key === first ? 0 : -1} data-stop={key} data-over-picture="" aria-label={of === undefined ? labelOf(key) : t('companyMap.graph.far.label', { name: of })}
               {...(isOpen !== undefined && { 'aria-expanded': isOpen })} {...(key === chosen && { 'aria-current': 'true' as const })}
               onFocus={({ currentTarget }) => { setAt(key); stage.current?.bringBox(key); if (currentTarget.matches(':focus-visible')) onKeys?.() }}
               // the mouse and fingers press the picture; this is the keyboard, or a screen reader

@@ -26,10 +26,12 @@ beforeAll(async () => {
   m = await companyWorld('props')
   await m.source('CRM')
   await m.source('ERP', [m.owner, m.admin])
-  for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', `sales.${key}`) }, m.owner)
+  // their keys may bring them together, so nothing but what the drafts say stands beside a link or a thing
+  const fields = Object.fromEntries(Object.entries(WORDS.object('x').fields as Record<string, object>).map(([name, field]) => [name, name === 'number' || name === 'customer' ? { ...field, agents_may: ['show', 'join'] } : field]))
+  for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', `sales.${key}`), ...(key.startsWith('object/') && { fields }) }, m.owner)
   await m.addApproved('object/buyer', { source: from('erp', 'dbo.buyer') }, m.owner)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const graph = async (who: Person = m.admin) => CompanyMapGraph.parse((await m.w.call(who, 'GET', m.url('/graph'))).body)
 const inGraph = async (key: string, who?: Person) => (await graph(who)).entries.find(({ kind, id }) => `${kind}/${id}` === key)
@@ -65,7 +67,7 @@ describe('what a proposal rests on', () => {
 
 describe('several with one press', () => {
   const ALONE: ReadonlyArray<readonly [string, string, { content?: Record<string, unknown>; open?: Point[] }]> = [
-    ['number/money', 'money', {}], ['action/refund', 'action', {}], ['link/against', 'against', { open: [guess(0.98), against] }], ['link/unsure', 'unsure', { open: [guess(0.89)] }],
+    ['number/money', 'money', {}], ['action/refund', 'action', {}], ['link/risky', 'risk', { open: [guess(1, { risk: 'high' })] }], ['link/against', 'against', { open: [guess(0.98), against] }], ['link/unsure', 'unsure', { open: [guess(0.89)] }],
     ['link/unknown', 'unsure', { open: [guess(null)] }], ['link/asks', 'asks', { open: [asks] }],
   ]
   test('what needs a look of its own says why, and one of them stops the press, also by hand and also as the one that is open', async () => {
@@ -79,6 +81,20 @@ describe('several with one press', () => {
       }
     }
     expect(new Set(await states('link/first', ...ALONE.map(([key]) => key)))).toEqual(new Set(['draft']))
+  })
+  test('whoever wrote a proposal is told that somebody else approves it, in the list, in the graph and with the entry, whatever else speaks for a look of its own', async () => {
+    await propose([{ key: 'link/by-owner', open: [guess(0.97)] }, { key: 'link/by-owner-asks', open: [asks] }], m.owner)
+    await propose([{ key: 'link/by-editor', open: [guess(0.97)] }])
+    const inList = async (key: string, who: Person) => ((await m.w.call(who, 'GET', m.url('?state=open&limit=100'))).body as { entries: Array<{ kind: string; id: string; keeps: string | null }> }).entries.find(({ kind, id }) => `${kind}/${id}` === key)?.keeps
+    const everywhere = async (key: string, who: Person) => [await inList(key, who), (await inGraph(key, who))?.keeps ?? null, (await m.entry(key, who)).keeps]
+    for (const key of ['link/by-owner', 'link/by-owner-asks']) expect([key, await everywhere(key, m.owner)]).toEqual([key, ['yours', 'yours', 'yours']])
+    expect(await everywhere('link/by-owner', m.admin)).toEqual([null, null, null])
+    expect(await everywhere('link/by-owner-asks', m.admin)).toEqual(['asks', 'asks', 'asks'])
+    expect(await everywhere('link/by-editor', m.owner)).toEqual([null, null, null])
+    // the press itself says no too. And once it counts nothing waits any more
+    expect((await press(['link/by-owner'], { who: m.owner })).status).not.toBe(200)
+    expect((await press(['link/by-owner', 'link/by-editor'])).status).toBe(200)
+    expect([(await inGraph('link/by-owner', m.owner))?.keeps, (await m.entry('link/by-owner', m.owner)).keeps]).toEqual([undefined, null])
   })
   test('what is asked and what is unsure in the open one is answered by that look, for it alone', async () => {
     expect((await m.refused(press(['link/asks', 'link/unsure'], { lead: 'link/asks' }))).entries).toEqual([{ kind: 'link', id: 'unsure', reason: 'alone' }])

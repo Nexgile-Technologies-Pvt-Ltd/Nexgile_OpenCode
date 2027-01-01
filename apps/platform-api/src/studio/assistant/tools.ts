@@ -13,6 +13,7 @@ import { cutText } from '@nexgile/agent-spec/changes'
 import { bytesOfDraft, isNoText, lookAt, sizeOfWords, wordsOf } from '@nexgile/agent-spec/files'
 import { rangeFrom } from '@nexgile/agent-spec/others'
 import { filePath, type Validity } from '@nexgile/agent-spec/schema'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { STUDIO_ASSISTANT_LIMITS as L, studioLockHolds, type StudioChange, type StudioOtherPackage } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
@@ -252,10 +253,10 @@ export async function readMap(env: ToolsEnv, turn: StudioTurnRef, { find, entrie
     })
     return { result: { total: found.size, shown: [...found.keys()] }, text: parts.join('\n\n') }
   }
-  const words = (find ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  const words = lookedFor(find ?? '').split(/\s+/).filter(Boolean)
   const matching = rows.filter((row) => {
     const { title, description } = row.entry.content
-    const text = `${nameOf(row)} ${String(title ?? '')} ${typeof description === 'string' ? description : ''}`.toLocaleLowerCase()
+    const text = lookedFor(`${nameOf(row)} ${String(title ?? '')} ${typeof description === 'string' ? description : ''}`)
     return words.every((word) => text.includes(word))
   })
   const shown = matching.slice(0, ENTRIES_SHOWN)

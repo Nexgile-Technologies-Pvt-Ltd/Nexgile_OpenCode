@@ -13,7 +13,7 @@ One word for one thing, on every page, in every answer and in every guide of the
 | --- | --- | --- | --- | --- |
 | company map | ontology, semantic layer, knowledge graph, data catalogue, data catalog | Unternehmenskarte | Ontologie, Firmenkarte, Datenkatalog | What the data of an organisation means, once for all of it. In the app it is called **Map** (Karte) |
 | business map | | Geschäftskarte | | The map of one project in Studio. It takes entries from the company map and gives some to it |
-| entry | item, node, element | Eintrag | Knoten, Element | One meaning in the map. Each one is of a kind, and is decided by itself |
+| entry | item, node, element | Eintrag | Knoten, Element | One meaning in the map. Each one is of a kind, and is decided on its own |
 | kind | entity type | Art | Entitätstyp | What an entry is: a thing, an object, a link, a number, a word, a rule, a lookup, an action or an example |
 | thing | entity, concept, master record, golden record | Ding | Entität, Konzept, Stammsatz | What the company knows in one or several sources and means as one: the customer, the order. Made of parts (`thing`) |
 | part | | Teil | | Where a thing stands in one source: its object and its key there |

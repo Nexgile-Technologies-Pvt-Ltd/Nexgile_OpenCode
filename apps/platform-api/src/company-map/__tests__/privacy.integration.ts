@@ -19,7 +19,7 @@ beforeAll(async () => {
   await m.decide('object/customer', { decision: 'approve', revision: now.revision + 1, seen: (await m.entry('object/customer')).digest, note: 'Yes' })
   await m.add('object/draft', { source: from('crm', 'draft') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const TABLES = ['company_maps', 'company_map_entries', 'company_map_texts', 'company_map_versions', 'company_map_decisions'] as const
 async function exported(orgId: string | null, userId: string): Promise<Record<string, string>> {

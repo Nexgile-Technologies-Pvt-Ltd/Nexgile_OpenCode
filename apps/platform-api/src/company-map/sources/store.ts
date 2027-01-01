@@ -6,8 +6,9 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanySourceAudience } from '@nexgile/platform-client'
-import { type Asker, isOpenFor, like } from '../../data-connections/store.ts'
+import { type Asker, isOpenFor } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type { Asker }
 
@@ -84,20 +85,19 @@ export interface SourcePage {
   after?: { name: string; id: string }
   limit: number
 }
-const wordsIn = (query: string | undefined): string[] => (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
 /** What a search looks at. Only names that stand in the list: one of a connection that somebody may not see would be found by it. */
-const isFound = (tx: OrgTx, words: readonly string[]): SqlFragment => tx.fragment`(face.name || ' ' || face.about || ' ' || face.system) ilike all (${textArray(words)}::text[])`
+const isFound = (tx: OrgTx, query: string | undefined): SqlFragment => holdsWords(tx, tx.fragment`concat_ws(' ', face.name, face.about, face.system)`, query)
 
 export async function pageOfSources(tx: OrgTx, asker: Asker, { query, after, limit }: SourcePage): Promise<SourceRow[]> {
   const rows = await tx.named('company_sources.page')<SourceRow>`
-    select ${columns(tx, asker)} from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, wordsIn(query))}
+    select ${columns(tx, asker)} from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, query)}
       and (${after?.name ?? null}::text is null or (lower(face.name), s.id) > (${after?.name ?? null}::text, ${after?.id ?? null}::uuid))
     order by lower(face.name), s.id limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 export async function countSources(tx: OrgTx, asker: Asker, query?: string): Promise<number> {
   const [row] = await tx.named('company_sources.count')<{ n: number }>`
-    select count(*)::int as n from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, wordsIn(query))}`
+    select count(*)::int as n from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, query)}`
   return row!.n
 }
 

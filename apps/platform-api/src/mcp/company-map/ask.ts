@@ -73,7 +73,7 @@ export async function askData(deps: McpToolDeps, { question, title, rows: wanted
     })
     const isCut = answer.isCut && !isWhole(question, all.length)
     const said = {
-      question: id, title: asked.question.title, askedAt: seen.at, version, sources: [...new Set(seen.parts.flatMap(({ source }) => (source === null ? [] : [oneLine(source)])))], columns: seen.rows.columns.map(({ name, kind, unit, number }) => ({ name, kind, unit, number: number ? nameOf({ kind: 'number', id: number }) : null })), rows,
+      question: id, title: asked.question.title, askedAt: seen.at, version, sources: [...new Set(seen.parts.flatMap(({ source }) => (source === null ? [] : [oneLine(source)])))], from: answer.from.map((one) => ({ ...one, source: oneLine(one.source), about: oneLine(one.about) })), columns: seen.rows.columns.map(({ name, kind, unit, number }) => ({ name, kind, unit, number: number ? nameOf({ kind: 'number', id: number }) : null })), rows,
       of: { rows: all.length, isCut }, page: then < all.length ? `${then}-${mark}` : null, facts: seen.rows.facts,
       say: [...(isCut ? [CUT] : []), ...(seen.rows.differs?.length ? [DIFFERS] : []), ...seen.rows.notes, ...(isShort ? [`A value of more than ${MAP_MCP_LIMITS.cellChars.toLocaleString('en-US')} letters is cut here.`] : [])],
       uses, seconds: seconds(seen.ms ?? 0), next: answeredNext(id, all.length),

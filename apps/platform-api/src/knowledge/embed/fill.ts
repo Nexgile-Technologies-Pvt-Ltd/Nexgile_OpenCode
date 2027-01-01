@@ -100,7 +100,7 @@ async function prepare(db: Pick<Db, 'system'>, model: string): Promise<boolean> 
       if ((await readVectorSupport(tx.sql)).state !== 'ready') return false
       await tx.named('knowledge.embed.other_model')`
         update knowledge_files set vectors_model = null, vectors_until = null
-        where id in (select id from knowledge_files where status = 'ready' and (vectors_model < ${model} or vectors_model > ${model}) limit 5000 for no key update skip locked)`
+        where id = any(array(select id from knowledge_files where status = 'ready' and (vectors_model < ${model} or vectors_model > ${model}) limit 5000 for no key update skip locked))`
       return true
     },
     { name: 'knowledge.embed.prepare' },

@@ -14,7 +14,7 @@ beforeAll(async () => {
   await m.source('CRM')
   await m.source('HR Vault', [])
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 afterEach(async () => {
   // the limits are per minute
   m.w.clock.now += 61_000
@@ -166,6 +166,16 @@ describe('what goes out', () => {
     expect(told(await save([takeOut(linkNow), takeOut(customerNow), takeOut(invoice)], m.admin))).toEqual({ 'link/paid': 'out', 'object/customer': 'out', 'object/invoice': 'out' })
     expect(await version()).toBe(before + 1)
     expect((await m.list('?state=approved')).entries).toEqual([])
+  })
+
+  test('the table with the currency of an amount goes when the text without it counts, and not before', async () => {
+    const fields = (net: object) => ({ line_no: { type: 'integer', agents_may: ['show'] }, net: { type: 'string', format: 'decimal', ...net } })
+    const invoice = await m.addApproved('object/invoice', crm)
+    const line = await m.addApproved('object/invoice-line', { ...crm, key: ['line_no'], fields: fields({ currency_field: 'invoice.currency', agents_may: ['show', 'add_up'] }) })
+    const saved = await save([change(line, { fields: fields({ agents_may: ['show'] }) }), takeOut(invoice)], m.admin)
+    expect(told(saved)).toEqual({ 'object/invoice-line': 'draft', 'object/invoice': 'leaving' })
+    await m.approve('object/invoice-line', m.owner)
+    expect(told(await save([takeOut(await m.entry('object/invoice'))], m.admin))).toEqual({ 'object/invoice': 'out' })
   })
 
   test('a lookup keeps nothing from going: nobody can know whether its question is about the entry', async () => {
@@ -359,12 +369,12 @@ describe('a join, from the picture to what counts', () => {
   })
 })
 
-test('a page that closes and opens again saves 300 entries at once within the time of one answer', async () => {
-  const lines = Array.from({ length: 150 }, (_, n) => [make(`object/many-${n}`), make(`number/many-${n}`, { object: `many-${n}` })]).flat()
+test('a page that closes and opens again saves 1,000 entries at once within the time of one answer', async () => {
+  const lines = Array.from({ length: 500 }, (_, n) => [make(`object/many-${n}`), make(`number/many-${n}`, { object: `many-${n}` })]).flat()
   const began = performance.now()
   const saved = await save(lines)
   const took = performance.now() - began
-  expect(saved.entries).toHaveLength(300)
+  expect(saved.entries).toHaveLength(1_000)
   expect(took).toBeLessThan(20_000)
-  console.info(`[graph/changes] 300 new entries in ${Math.round(took)} ms`)
+  console.info(`[graph/changes] 1,000 new entries in ${Math.round(took)} ms`)
 }, 60_000)

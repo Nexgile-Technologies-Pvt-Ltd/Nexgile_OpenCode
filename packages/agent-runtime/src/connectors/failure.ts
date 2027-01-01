@@ -5,7 +5,7 @@
  */
 import { isBusy, type ToolOutcome } from '../contracts/index.ts'
 import { overProxy } from '../http/addresses.ts'
-import { type Broken, noWay, whyBroken, whyProxyRefused } from '../http/broken.ts'
+import { type Broken, hostRefused, noWay, whyBroken, whyProxyRefused } from '../http/broken.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { isAway } from '../store/errors.ts'
 
@@ -71,6 +71,9 @@ export function outcomeOf({ kind, code, message, waitMs }: CallFailure, call: 'r
 
 /** What a `fetch` that rejected says about the call. */
 export const networkFailure = (error: unknown, system: string): CallFailure => failureOf(whyBroken(error, system))
+
+/** The settings of the Runtime do not let it call this host, for a line that is not opened by its `fetch`. */
+export const notNamed = (host: string, system: string): CallFailure => failureOf(hostRefused(system, host))
 
 /** What the proxy of the Runtime says when it does not take its login. */
 export const proxyRefused = (headers: unknown, system: string): CallFailure => failureOf(whyProxyRefused(headers, system))

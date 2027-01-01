@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { SourceControlStatusResult } from '@nexgile/shared/protocol'
 import { useInOrder } from '@/hooks/useInOrder'
-import { gitErrorKey, readingTime } from './git-error'
+import { gitErrorKey } from './git-error'
 
 /** The notice of the last action git refused: one at a time. */
 const REFUSED_TOAST = 'source-control-refused'
@@ -127,7 +127,7 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
       const key = gitErrorKey(message)
       const text = key ? t(key) : message
       // two commands to copy or type: they stay longer than a line that is only read
-      toast.error(text, { id: REFUSED_TOAST, duration: key === 'sourceControl.noIdentity' ? 30_000 : readingTime(text) })
+      toast.error(text, { id: REFUSED_TOAST, ...(key === 'sourceControl.noIdentity' ? { duration: 30_000 } : {}) })
       return undefined
     } finally {
       busyRef.current = null

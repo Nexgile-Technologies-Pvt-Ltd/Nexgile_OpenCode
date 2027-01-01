@@ -15,7 +15,7 @@ import { DATA_ACROSS_LIMITS, DATA_LIMITS, type ROUTES } from '@nexgile/platform-
 import { DATA_LINES_TYPE, RUNNER_DATA_LIMITS, RUNNER_MAP_LIMITS, type RunnerDataAcrossLine, type RunnerDataMap, type RunnerDataMapWords } from '@nexgile/platform-client/internal'
 import { type DataEnv, dataEnv } from '../../data-connections/env.ts'
 import { isHeardOutside } from '../../data-connections/rows-of-person.ts'
-import { inLines, isIn, noteFor } from '../../data-connections/runner-routes.ts'
+import { inLines, isIn, isOfProgram, noteFor } from '../../data-connections/runner-routes.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { runnerPrincipal, runnerRoute } from '../../modules/runners/control-handlers.ts'
@@ -46,7 +46,7 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
           const who = await askerNow(tx, { userId: body.personId, isHere: (now) => isIn(now, workspaceId, body.personId) })
           const told = who && (await tellMap(env, tx, who, body.what === 'search' ? { words: body.words } : { names: body.names }, { chosen: body.what === 'search' ? await chosenWords(tx, who.userId) : undefined }))
           if (!told) return NO_MAP
-          const { notes, text, away, meant, ...more } = told
+          const { notes, text, away, meant, names: _, ...more } = told
           return {
             ...more, text: text.slice(0, RUNNER_MAP_LIMITS.textChars), away: away.slice(0, 50).map(({ tables, why }) => ({ tables: tables.slice(0, 200), why: why.slice(0, 1_000) })),
             notes: { items: notes.items.slice(0, RUNNER_DATA_LIMITS.notes).map((note) => noteFor({ ...note, fits: true })), isMore: notes.isMore },
@@ -97,7 +97,7 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
           }, { name: 'data_across.session_asks' })
           if (!found) return { line: 'no', why: 'no_right' }
           const asked = await askAcross(env, {
-            orgId, id: body.id, userId: personId, workspaceId, sessionId, chatId, isHere, isForOthers: found.isForOthers, title: body.title ?? oneLine(body.question).slice(0, DATA_LIMITS.titleChars), question: body.question,
+            orgId, id: body.id, userId: personId, workspaceId, sessionId, chatId, isHere, isForOthers: found.isForOthers, isProgram: isOfProgram(body.from), title: body.title ?? oneLine(body.question).slice(0, DATA_LIMITS.titleChars), question: body.question,
           }, signal)
           const { question } = asked
           ctx.log.info('A session asked with the company map', { event: 'data.session_asked_across', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, question_id: body.id, state: question.state, reason: question.reason, parts: question.parts.length, rows: question.rows, ms: question.ms })
@@ -117,10 +117,12 @@ export function answerFor({ question, answer }: AskedAcross, { userId, manages }
   const { id, state, reason, message, ms, at, parts, map } = acrossView(question, { userId, manages, open: new Set(question.parts.map(({ connectionId }) => connectionId)) })
   return {
     id, state, reason, message, ms, at, mapAt: map.version?.at ?? null, uses: map.uses.slice(0, DATA_ACROSS_LIMITS.uses),
-    parts: parts.map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
+    // what was asked beside the answer is nothing that an agent has to read
+    parts: parts.filter(({ isExtra }) => !isExtra).slice(0, DATA_ACROSS_LIMITS.parts).map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
     plan: answer?.plan ?? [],
     rows: answer && {
       columns: answer.columns.map(({ title, kind, unit, number }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit, number })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: [...answer.differs.map((one) => one.slice(0, 2_000)), ...answer.notes].slice(0, 100), ...(answer.differs.length > 0 && { differs: answer.differs.map((one) => one.slice(0, 2_000)).slice(0, 20) }),
+      from: answer.from, ...(answer.partners.missing.length > 0 && { missing: answer.partners.missing }), ...(answer.partners.notCounted.length > 0 && { notCounted: answer.partners.notCounted }),
     },
   }
 }

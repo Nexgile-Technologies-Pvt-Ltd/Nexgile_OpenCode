@@ -230,6 +230,10 @@ export async function usesOf(tx: OrgTx, names: readonly string[]): Promise<UseRo
   }))
 }
 
+/** The entries with which one place works. */
+export const usedBy = async (tx: OrgTx, part: CompanyMapUsePart, id: string): Promise<CompanyMapKey[]> =>
+  [...(await tx.named('company_map.used_by')<CompanyMapKey>`select u.kind, u.entry_id as id from company_map_uses u where u.org_id = ${tx.orgId} and u.part = ${part} and u.target_id = ${id} order by u.kind, u.entry_id`)].map((row) => ({ ...row }))
+
 /** Which version this place works with, by its id. For a page of the place that says so. */
 export async function usedVersions(tx: OrgTx, part: CompanyMapUsePart, ids: readonly string[]): Promise<Map<string, string>> {
   const rows = ids.length === 0 ? [] : await tx.named('company_map.used_versions')<{ id: string; version: Date }>`
@@ -255,8 +259,8 @@ export async function namedFrom(tx: OrgTx, names: readonly string[]): Promise<st
   return rows.map(({ name }) => name)
 }
 
-/** When these entries last became another text than the one that counted at each of these moments: the pairs `name moment` of which the text is another one now. */
-export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>): Promise<Set<string>> {
+/** Which of these entries have another text now than the one that counted at each of these moments, as pairs `name moment`. `onlyWhatCounted`: not one that did not count at its moment. */
+export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: string; moment: string }>, { onlyWhatCounted = false }: { onlyWhatCounted?: boolean } = {}): Promise<Set<string>> {
   if (pairs.length === 0) return new Set()
   const { version: counts } = await headThatCounts(tx)
   const rows = await tx.named('company_map.changed_after')<{ name: string; moment: string }>`
@@ -265,7 +269,8 @@ export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: strin
     select a.name, a.moment from asked a join at on at.moment = a.moment
       left join company_map_texts o on o.org_id = ${tx.orgId} and o.kind = split_part(a.name, '/', 1) and o.entry_id = substr(a.name, strpos(a.name, '/') + 1) and o.from_version <= at.version and (o.to_version is null or o.to_version > at.version)
       left join company_map_texts n on n.org_id = ${tx.orgId} and n.kind = split_part(a.name, '/', 1) and n.entry_id = substr(a.name, strpos(a.name, '/') + 1) and n.to_version is null
-    where (o.digest is distinct from n.digest or o.state is distinct from n.state) and not (o.to_version > ${counts} and coalesce(n.from_version > ${counts} and n.state = 'approved', false))`
+    where (o.digest is distinct from n.digest or o.state is distinct from n.state) and not (o.to_version > ${counts} and coalesce(n.from_version > ${counts} and n.state = 'approved', false))
+      and (not ${onlyWhatCounted} or coalesce(o.state = 'approved', false))`
   return new Set(rows.map(({ name, moment }) => `${name} ${moment}`))
 }
 

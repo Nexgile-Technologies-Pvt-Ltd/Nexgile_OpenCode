@@ -14,6 +14,7 @@ import {
   type RunRuleWhen,
   TEST_BUG_LIMITS,
 } from '@nexgile/platform-client'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { formatList, formatNumber, typedNumber } from '../../../format'
 import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
 import { limitWords } from '../../refusal-words'
@@ -268,6 +269,7 @@ const FAULT_KEYS = {
   personal_data: 'specs.parityRuns.fault.personalData',
   too_long: 'specs.parityRuns.fault.tooLong',
   case_key: 'specs.parityRuns.fault.caseKey',
+  rounded: 'specs.parityRuns.fault.rounded',
   field_missing: 'specs.parityRuns.fault.fieldMissing',
   cells: 'specs.parityRuns.fault.cells',
   characters: 'specs.parityRuns.fault.characters',
@@ -324,5 +326,6 @@ export function bugDraft(groups: readonly RunGroup[], t: Words): { title: string
     const why = g.suggestion?.state === 'new_wrong' ? g.suggestion.reason.replace(/\s+/g, ' ') : null
     return why ? `${line}\n  ${t('specs.parityRuns.bug.suggested', { reason: why })}` : line
   })
-  return { title: title.slice(0, TEST_BUG_LIMITS.titleChars), description: [t('specs.parityRuns.bug.intro'), '', ...about].join('\n').slice(0, TEST_BUG_LIMITS.descriptionChars) }
+  // it is saved: without the signs that hold a name in Arabic in its place on a page
+  return { title: outOfItsPlace(title).slice(0, TEST_BUG_LIMITS.titleChars), description: outOfItsPlace([t('specs.parityRuns.bug.intro'), '', ...about].join('\n')).slice(0, TEST_BUG_LIMITS.descriptionChars) }
 }

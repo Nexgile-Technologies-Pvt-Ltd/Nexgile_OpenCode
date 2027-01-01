@@ -44,7 +44,7 @@ export interface FakeOidcOptions {
   /** Listen address (default 127.0.0.1) and port (default 0, any free port). */
   host?: string
   port?: number
-  /** The issuer URL clients use (default `http://127.0.0.1:<port>`, or `http://<host>:<port>` for another host). */
+  /** The issuer URL clients use, with a path or without one (default `http://127.0.0.1:<port>`, or `http://<host>:<port>` for another host). */
   issuer?: string
   /** A name of a test beside those of this machine, such as `place.test`: it may send people back to every host below it. */
   returnsBelow?: string
@@ -93,6 +93,8 @@ export interface FakeOidcServer {
   setGroups(email: string, groups: string[]): void
   /** Change the claims of the next ID tokens (null goes back to normal tokens). */
   tamperIdTokens(tamper: IdTokenTamper | null): void
+  /** From now on the client is known by any of these secrets, as at a provider that lets several work beside each other. */
+  knowSecrets(secrets: readonly string[]): void
   close(): Promise<void>
 }
 
@@ -135,6 +137,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
   let license = options.license === undefined ? { status: 'active', plan: 'Pro', expires_at: '2099-01-01T00:00:00Z', seats: 5, features: ['agents'] } : options.license
   let deny = options.deny ?? false
   let tamper: IdTokenTamper | null = null
+  let secrets: readonly string[] = options.clientSecret === undefined ? [] : [options.clientSecret]
   const ttl = options.accessTokenTtl ?? 3600
   const now = options.now ?? Date.now
 
@@ -198,7 +201,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
   const clientOk = (req: IncomingMessage, params: URLSearchParams): boolean => {
     if (options.clientSecret === undefined) return params.get('client_id') === clientId
     const basic = basicCredentials(req.headers.authorization)
-    return !!basic && basic[0] === clientId && sameSecret(basic[1], options.clientSecret)
+    return !!basic && basic[0] === clientId && secrets.some(secret => sameSecret(basic[1], secret))
   }
 
   /** The program that a token request is from, when its secret is right. */
@@ -221,6 +224,9 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
       return json(res, 503, { error: 'temporarily_unavailable', error_description: 'starting' })
     }
     const url = new URL(req.url ?? '/', issuer)
+    // one of several behind one name, as a tenant or a realm: its issuer has a path
+    const below = new URL(issuer).pathname
+    if (below !== '/' && url.pathname.startsWith(`${below}/`)) url.pathname = url.pathname.slice(below.length)
     try {
       if (url.pathname === '/.well-known/openid-configuration') {
         return json(res, 200, {
@@ -382,6 +388,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
     setDeny: next => { deny = next },
     setGroups: (email, groups) => void groupsByEmail.set(email.toLowerCase(), groups),
     tamperIdTokens: next => { tamper = next },
+    knowSecrets: next => { secrets = next },
     close: () => new Promise(resolve => {
       server.closeAllConnections?.()
       server.close(() => resolve())

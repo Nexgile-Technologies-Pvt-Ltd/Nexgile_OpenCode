@@ -60,7 +60,7 @@ export function OrgTimeZoneView({ saved, canEdit, busy, done, problem, mine, onS
             disabled={busy}
             aria-describedby={`${id}-help`}
             onChange={(event) => choose(event.target.value)}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <option value="">{t('web.settings.general.timeZone.none')}</option>
             {zones.map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
@@ -69,7 +69,7 @@ export function OrgTimeZoneView({ saved, canEdit, busy, done, problem, mine, onS
         {chosen === '' && mine !== null && mine !== 'UTC' && zones.includes(mine) && <SecondaryButton className="min-h-9" disabled={busy} onClick={() => choose(mine)} data-org-time-zone-mine="">{t('web.settings.general.timeZone.mine', { zone: mine })}</SecondaryButton>}
         <PrimaryButton type="submit" className="min-h-9" disabled={busy || !dirty} aria-disabled={busy || !dirty}>{t(busy ? 'web.settings.general.saving' : 'web.settings.general.timeZone.save')}</PrimaryButton>
       </div>
-      <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+      <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
         {done && !dirty && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.settings.general.timeZone.saved')}</>}
       </p>
       {problem && <ProblemNotice problem={problem} />}

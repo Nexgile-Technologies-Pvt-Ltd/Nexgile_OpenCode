@@ -179,12 +179,49 @@ The log says `mail_server_does_not_take_emails` at the start of the program, wit
 | `ETIMEDOUT` | Nobody answers within a minute, or the server says nothing for 90 seconds in the middle of an email. A firewall, or `smtp://` at port 465, where the server waits for `smtps://` |
 | `no_encryption` | The server offers no encryption here. Take another port. `requireTls: false` only for a server on the same machine or in the same closed network |
 | `ECONNREFUSED`, `ENOTFOUND` | Nobody is at this address and port, or the name is wrong |
+| `no_token` | Only for [a mailbox of Microsoft 365](#a-mailbox-of-microsoft-365): Microsoft Entra ID gave the Runtime no token, so nobody asked the mail server. What to repair stands beside it in the log, in `why` |
+| `535_5_7_139` | Microsoft 365 takes no password here: your company or Microsoft has switched it off. Take [the way without one](#a-mailbox-of-microsoft-365) |
+| `535_5_7_3` at Microsoft 365 | With `microsoft365`: the mailbox does not let your application in. Look at [steps 3 and 4](#a-mailbox-of-microsoft-365). With a password: the login is wrong |
 | `535` and others that begin with it | The login is wrong. In the address, `#`, `/` and `@` of the password are written `%23`, `%2F` and `%40` |
 | `530` and others that begin with it | The server wants a login. At the start the program does not see that, only when the first email goes out |
 | `554_5_7_1`, `553_5_7_1`, `550_5_7_60` and others with `_5_7_` | The server does not send this for you. It wants a login and the settings have none, the address in `from` does not belong to the login, or your machine may not send to people outside |
 | `550_5_1_1`, `550_5_1_10`, `550_5_4_1` | The server does not know the address of this person |
 | `550` without more | One of the two, and only the log of the mail server says which |
 | Another number | What the server said, with its own number |
+
+### A mailbox of Microsoft 365
+
+Microsoft ends the sign-in with a password for programs that send emails: it is switched off [by default from the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835), an administrator can switch it on again for a time, and a new company does not get it at all. So the Runtime signs in as an application of your company, with `mail.microsoft365` in place of `mail.smtp`:
+
+```yaml
+mail:
+  microsoft365:
+    mailbox: agents@example.com
+    from: Agents <agents@example.com>
+    access: { tenant: example.onmicrosoft.com, clientId: 00000000-0000-0000-0000-000000000000, secret: { env: AGENTS_MAIL_SECRET } }
+```
+
+Take a mailbox that serves only this, because Exchange can let an application into a mailbox only as a whole. An administrator of Microsoft 365 does this once ([Microsoft's page](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth)):
+
+1. **An application.** In the [Microsoft Entra admin center](https://entra.microsoft.com), under "App registrations", make one for accounts in this directory only. Its "Application (client) ID" is the `clientId`. Under "Certificates & secrets", make a secret and keep its value, which is shown once.
+2. **What it may do.** Under "API permissions", "Add a permission", "APIs my organization uses", take "Office 365 Exchange Online", then "Application permissions" and `SMTP.SendAsApp`. Press "Grant admin consent".
+3. **Exchange knows it, and the mailbox lets it in.** In the PowerShell of Exchange Online. The object ID is the one under "Enterprise applications". The one under "App registrations" is another, and with it the sign-in fails.
+
+   ```powershell
+   Connect-ExchangeOnline
+   New-ServicePrincipal -AppId <application ID> -ObjectId <object ID under "Enterprise applications">
+   Add-MailboxPermission -Identity agents@example.com -User <the same object ID> -AccessRights FullAccess
+   ```
+
+4. **The mailbox may send in this way at all.** `Set-CASMailbox -Identity agents@example.com -SmtpClientAuthenticationDisabled $false`. Where the [security defaults](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) of Microsoft Entra ID are on, it is switched off for every mailbox.
+5. **The Runtime.** Write the settings above and start the program. When the log does not say `mail_server_does_not_take_emails`, it came in.
+
+- `access` takes every form that a [key service](secrets.md#how-the-runtime-gets-into-a-key-service) takes, such as a certificate. With the signed token of a pod (`tokenFile`) nobody has to keep and renew anything.
+- A `from` with another address than the mailbox needs `Add-RecipientPermission -Identity <the other address> -Trustee <the same object ID> -AccessRights SendAs`.
+- A secret ends, after two years at most. Write its day into [`renewBy`](change-secrets.md#a-day-for-a-secret-of-the-settings-file), as `mail.microsoft365.access.secret`.
+- The Runtime needs the way to `smtp.office365.com` at port 587 and to `login.microsoftonline.com` at port 443. The proxy of `network` is for the second one alone: emails never go through it.
+
+This was built with the pages of Microsoft of 1 January 2027 and tested against a made-up mail server and a made-up sign-in that answer as these pages say. It was not tried at Microsoft 365 itself.
 
 ## For developers
 
@@ -193,7 +230,8 @@ In the program they are `runtime.approvals` and `runtime.questions`, and the clo
 ```ts
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer } from '@nexgile/agent-runtime/people'
 
-const deps = { store, record, engine, clock, log } // record: StoredRunRecord, engine: PostgresEngine
+// record: StoredRunRecord, engine: PostgresEngine, content: createContentChecks of '@nexgile/agent-runtime/content-checks', which looks at what people write
+const deps = { store, record, engine, content, clock, log }
 const approvals = new PostgresApprovals(deps)
 const questions = new PostgresQuestions(deps)
 const mail = { mailer: smtpMailer({ url, from, requireTls: true }), address: 'https://agents.example.com' }

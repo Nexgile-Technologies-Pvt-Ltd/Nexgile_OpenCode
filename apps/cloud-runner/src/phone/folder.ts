@@ -6,9 +6,10 @@
  * - `phonesDataFolder` on the workspace's volume, hidden from every command: the Android tools (`layers`), and each phone with what is installed on it.
  * - `~/.android/sdk` for the commands: the licence, `adb`, and what a build adds.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import { ANDROID_TOOLS_FOLDER, DOCKER_PORTS_FOLDER, DOCKER_PORTS_SOCKET } from '@nexgile/shared/sandbox/settings'
+import { inRealFolder, putFile } from '../real-folder.ts'
 
 /** Not below `/run/nexgile`, which is small. */
 export const RUNNER_PHONES_FOLDER = '/tmp/.nexgile-phones'
@@ -44,22 +45,30 @@ export function preparePhoneFolder(files: PhoneFiles): void {
   chmodSync(files.root, 0o700)
 }
 
-/** The Android tools of the commands: the licence that a person of the organisation accepted, and `adb` once it is there. What a build put there stays. */
-export function offerTools(homeDir: string, platformTools: string | null): void {
-  const sdk = join(homeDir, ANDROID_TOOLS_FOLDER)
-  mkdirSync(join(sdk, 'licenses'), { recursive: true })
-  writeFileSync(join(sdk, 'licenses', 'android-sdk-license'), `\n${LICENCE}`)
-  const place = join(sdk, 'platform-tools')
-  if (!platformTools || existsSync(place)) return
-  const next = join(sdk, '.platform-tools.next')
-  rmSync(next, { recursive: true, force: true })
-  cpSync(platformTools, next, { recursive: true })
-  renameSync(next, place)
+const SDK = ANDROID_TOOLS_FOLDER.split('/')
+const LICENCES = 'licenses'
+const LICENCE_FILE = 'android-sdk-license'
+
+/**
+ * The Android tools of the commands: the licence that a person of the organisation accepted, and `adb` once it is there. What a build put there stays. Every
+ * command writes in this folder too (`../real-folder.ts`), so `adb` is copied in `hidden`, a folder of the same disk that no command sees.
+ */
+export function offerTools(homeDir: string, platformTools: string | null, hidden: string): void {
+  inRealFolder(homeDir, [...SDK, LICENCES], folder => putFile(folder, LICENCE_FILE, `\n${LICENCE}`))
+  if (!platformTools) return
+  inRealFolder(homeDir, SDK, (folder) => {
+    const place = join(folder, 'platform-tools')
+    if (lstatSync(place, { throwIfNoEntry: false })) return
+    const next = join(hidden, '.platform-tools.next')
+    rmSync(next, { recursive: true, force: true })
+    cpSync(platformTools, next, { recursive: true })
+    renameSync(next, place)
+  })
 }
 
 /** The licence was taken back: no build fetches Android's tools any more. */
 export function withdrawTools(homeDir: string): void {
-  rmSync(join(homeDir, ANDROID_TOOLS_FOLDER, 'licenses', 'android-sdk-license'), { force: true })
+  if (existsSync(join(homeDir, ANDROID_TOOLS_FOLDER, LICENCES))) inRealFolder(homeDir, [...SDK, LICENCES], folder => rmSync(join(folder, LICENCE_FILE), { force: true }))
 }
 
 function targetOf(link: string): string | null {

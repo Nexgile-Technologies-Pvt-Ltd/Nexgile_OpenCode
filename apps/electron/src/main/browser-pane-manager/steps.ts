@@ -14,7 +14,7 @@
 
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { shell } from 'electron'
+import { openFileOutside } from '../open-outside'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import {
   BROWSER_STEP_THUMBNAIL,
@@ -149,7 +149,7 @@ export async function openStepArtifact(this: BrowserPaneManager, id: string, fil
   if (!instance || !instance.steps.artifactPaths().includes(filePath)) {
     throw new Error('This file is not one of the browser’s steps.')
   }
-  const failure = await shell.openPath(filePath)
+  const failure = await openFileOutside(filePath, { window: instance.window })
   if (failure) throw new Error(failure)
 }
 

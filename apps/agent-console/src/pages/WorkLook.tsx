@@ -4,6 +4,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Texts } from '../i18n/index.ts'
+import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { workPath } from '../state/address.ts'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -13,11 +14,10 @@ import { visible } from '../ui/outside.ts'
 import { Choices, Field } from '../ui/PageField.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { FIELD } from '../ui/field.ts'
-import { Failed } from '../ui/Page.tsx'
 import { giveColour, isColour } from '../work/look.ts'
 import { Sign } from '../work/Sign.tsx'
 import type { ConsolePageProps } from './index.ts'
-import { SaveDraft, type SettingDraft, useSettingDraft } from './SettingDraft.tsx'
+import { SaveDraft, type SettingDraft, useSettingDraft, WhyNoForm } from './SettingDraft.tsx'
 import { signOf } from './sign-picture.ts'
 import { changesOfLook, isPicture, isSameLook, type LookField, lookIn, problemsOfLook, valueOfLook, type WorkLook as Look } from './work-look.ts'
 
@@ -39,7 +39,12 @@ export function WorkLook({ area, me }: Props) {
           {t('look.open')}
         </Link>
       </p>
-      <div className="rounded-lg border bg-paper px-4 pt-3 pb-4">{mayChange ? <LookForm area={area} me={me} now={now} refresh={() => void known.refresh()} /> : now && <Facts area={area} look={now} />}</div>
+      <div className="rounded-lg border bg-paper px-4 pt-3 pb-4">{mayChange ? <LookForm area={area} me={me} now={now} refresh={() => void known.refresh()} /> : now && (
+        <>
+          <Facts area={area} look={now} />
+          <div className="mt-3 empty:hidden"><NoSettingsHere area={area} /></div>
+        </>
+      )}</div>
     </section>
   )
 }
@@ -98,7 +103,7 @@ function LookForm({ area, me, now, refresh }: Props & { now: Look | null; refres
   return (
     <>
       {now && <Facts area={area} look={now} />}
-      {isLocked ? <p className="mt-3 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
+      <WhyNoForm isLocked={isLocked} error={error} />
     </>
   )
 }

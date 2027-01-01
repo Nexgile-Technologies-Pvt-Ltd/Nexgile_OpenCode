@@ -4,6 +4,7 @@
  *
  * https://schema.getpostman.com/json/collection/v2.1.0/collection.json, read on 28 December 2026.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { field, fieldsOf, listOf, textOf, type Fields, type Value } from './file.ts'
 import { holdsSecret } from './keep-out.ts'
@@ -21,7 +22,7 @@ export function postmanVersion(root: Fields): 'v2' | 'v1' | null {
   return Array.isArray(field(root, 'requests')) && (field(root, 'order') !== undefined || field(root, 'folders') !== undefined) ? 'v1' : null
 }
 
-const wordsIn = (value: unknown): string | undefined => { const text = textOf(value) ?? textOf(field(value, 'content')); return text === null || text.trim() === '' ? undefined : cleanProse(text.slice(0, 20_000), true) }
+const wordsIn = (value: unknown): string | undefined => { const text = textOf(value) ?? textOf(field(value, 'content')); return text === null || text.trim() === '' ? undefined : cleanProse(startOf(text, 20_000), true) }
 const isOn = (value: unknown): boolean => field(value, 'disabled') !== true
 const plain = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : '')
 
@@ -112,7 +113,7 @@ export function requestsOfPostman(root: Fields): { title: string; requests: Exam
       if (!one) continue
       signIn(field(request, 'auth'))
       take(one.taken)
-      requests.push({ ...one.request, ...(name === undefined ? {} : { title: name.slice(0, PACKAGE_LIMITS.title) }), ...(folder === undefined ? {} : { group: folder }) })
+      requests.push({ ...one.request, ...(name === undefined ? {} : { title: startOf(name, PACKAGE_LIMITS.title) }), ...(folder === undefined ? {} : { group: folder }) })
     }
   }
   const requestIn = (request: Value, item: Value): { request: ExampleRequest; taken: TakenOut[] } | null => {

@@ -135,7 +135,7 @@ async function linksOf(tx: OrgTx, repo: SyncRepository, number: number, projectI
   return tx.named('specs.pr_sync.links_of_pr')<LinkRow>`
     select id, item_id as "itemId", project_id as "projectId", ref, origin, unlinked_at as "unlinkedAt"
     from work_item_links
-    where org_id = ${tx.orgId} and kind = 'pull_request' and coalesce(ref->>'provider', 'github') = ${repo.provider} and lower(ref->>'repo') = lower(${repo.fullName}) and ref->>'number' = ${String(number)}
+    where org_id = ${tx.orgId} and kind = 'pull_request' and id in (select links_of_pull_request(${repo.fullName}, ${String(number)})) and coalesce(ref->>'provider', 'github') = ${repo.provider}
       and project_id = any(${uuidArray(projectIds)}::uuid[])
     order by created_at, id`
 }

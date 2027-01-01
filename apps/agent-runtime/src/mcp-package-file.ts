@@ -8,6 +8,7 @@ import { cleanLine, cleanText, pointsOfNotes, shapeOf, speaksToModel, titleOf } 
 import type { SeenSkill, SkillWay } from '@nexgile/agent-runtime/connectors/a2a'
 import type { SeenPrompt, SeenTool } from '@nexgile/agent-runtime/connectors/mcp'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type PromptAsk, type ReadResource, type ToolEffect, toolEffect } from '@nexgile/agent-spec/mcp'
 import { type DataSchema, IdSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
@@ -34,7 +35,7 @@ const RULES = {
 
 /** `find_partsByName` is `find-parts-by-name`. */
 const idOf = (name: string): string => {
-  const words = name.slice(0, 1_000).replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1-$2').toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '')
+  const words = startOf(name, 1_000).replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1-$2').toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '')
   const id = words.replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, PACKAGE_LIMITS.id).replace(/-+$/, '') || 'write-a-name'
   // some words belong to programs, such as "constructor" and "con"
   return IdSchema.safeParse(id).success ? id : `the-${id}`
@@ -74,7 +75,7 @@ function file({ kind, connection, name, title, description, call, input, output,
   const about = cleanText(description, PACKAGE_LIMITS.description)
   const entry = {
     id,
-    title: cleanLine(title ?? titleOf(name), PACKAGE_LIMITS.title) ?? plain.slice(0, PACKAGE_LIMITS.title),
+    title: cleanLine(title ?? titleOf(name), PACKAGE_LIMITS.title) ?? startOf(plain, PACKAGE_LIMITS.title),
     ...(about !== undefined && !ordersIn(about) && { description: about }),
     ...(kind === 'actions' && { object: 'write-an-object' }),
     connection, call, input, output,

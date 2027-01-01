@@ -771,15 +771,21 @@ describe('SQL Server', () => {
   test('how much a query would read is said before it runs, with the right to see plans and without it', async () => {
     await shop.run("create table shop.big (n int primary key, filler char(1000)); insert into shop.big select top (20000) row_number() over (order by (select null)), 'x' from sys.all_columns a cross join sys.all_columns b")
     await shop.run('create view shop.big_view as select n from shop.big')
+    await shop.run('create view shop.big_view_of_it as select v.n, c.code from shop.big_view v left join shop.countries c on 1 = 0')
+    await shop.run('create function shop.twice(@n int) returns int as begin return @n * 2 end')
+    await shop.run('create view shop.big_view_twice as select shop.twice(n) as n from shop.big')
     const { user } = await shop.login('planner')
     await shop.run(`grant showplan to ${user}`)
-    for (const name of [shop.reader, user]) await shop.run(`grant select on shop.big to ${name}; grant select on shop.big_view to ${name}; grant select on shop.countries to ${name}`)
+    const { user: definer } = await shop.login('definer')
+    await shop.run(`grant view definition on schema::shop to ${definer}`)
+    for (const name of [shop.reader, user, definer]) await shop.run(`grant select on shop.big_view_of_it to ${name}; grant select on shop.big_view_twice to ${name}`)
+    for (const name of [shop.reader, user, definer]) await shop.run(`grant select on shop.big to ${name}; grant select on shop.big_view to ${name}; grant select on shop.countries to ${name}`)
     const [size] = await shop.run("select cast(sum(used_page_count) * 8192 as float) as bytes from sys.dm_db_partition_stats where object_id = object_id('shop.big')")
     const whole = Number(size!.bytes)
     expect(whole).toBeGreaterThan(20_000_000)
     const big = [['shop', 'big']]
     const settings = SqlSettingsSchema.parse(shop.settings)
-    for (const [name, seesPlans] of [[shop.reader, false], [user, true]] as const) {
+    for (const [name, seesPlans, seesText] of [[shop.reader, false, false], [user, true, false], [definer, false, true]] as const) {
       await withSession({ ...settings, user: name } as typeof settings, { password: shop.secret }, {}, async (session) => {
         const bytes = await estimateOf(session, 'select count(*) as n from shop.big', big)
         expect(Math.abs(Number(bytes) - whole)).toBeLessThan(whole / 50)
@@ -788,10 +794,17 @@ describe('SQL Server', () => {
         const one = Number(await estimateOf(session, 'select filler from shop.big where n = 7', big))
         if (seesPlans) expect(one).toBeLessThan(100_000)
         else expect(one).toBe(bytes as number)
-        // what stands behind a view is only in the plan
+        // what stands behind a view is in the plan, and in its text
         const ofView = await estimateOf(session, 'select count(*) as n from shop.big_view', [['shop', 'big_view']])
-        if (seesPlans) expect(ofView).toBe(bytes)
+        if (seesPlans || seesText) expect(ofView).toBe(bytes)
         else expect(ofView).toBeNull()
+        if (!seesPlans) {
+          const ofBoth = await estimateOf(session, 'select count(*) as n from shop.big_view_of_it', [['shop', 'big_view_of_it']])
+          if (seesText) expect(ofBoth).toBeGreaterThan(bytes as number)
+          else expect(ofBoth).toBeNull()
+          // nobody knows what a function reads
+          expect(await estimateOf(session, 'select count(*) as n from shop.big_view_twice', [['shop', 'big_view_twice']])).toBeNull()
+        }
         expect(await estimateOf(session, 'select 1 as one')).toBe(0)
         expect(await estimateOf(session, 'select nn from shop.big', big)).toBe('refused no_column')
         expect(await estimateOf(session, 'select 1 as one from shop.bigger', [['shop', 'bigger']])).toBe('refused no_table')
@@ -837,7 +850,9 @@ describe('SQL Server', () => {
 
     test('a table that another program holds does not hold the agent for ever', async () => {
       const holding = shop.run("begin transaction; update shop.countries set name = 'x'; waitfor delay '00:00:01.5'; rollback transaction")
-      await Bun.sleep(200)
+      // on a busy machine the other program begins later than one would think
+      const held = "select count(*) as n from sys.dm_tran_locks where request_mode = 'X' and resource_database_id = db_id()"
+      while (Number((await server.script(shop.settings.database, held))[0]!.n) === 0) await Bun.sleep(20)
       expect(codeOf(await read({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 }, {}, { timeoutMs: 500 }))).toBe('not_known timeout')
       await holding
       expect(idsOf(await read({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 }))).toEqual(['DE'])

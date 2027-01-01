@@ -45,6 +45,7 @@ import {
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
   AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
+  AGENT_CHAT_TERMS_MAP_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
   AGENT_CHAT_TERMS_TOOL_LINE,
   AGENT_CHAT_CASES_TOOL_LINE,
@@ -1071,6 +1072,10 @@ describe('buildAgentChatInstructions', () => {
     const read = buildAgentChatInstructions(input({ termsAvailable: true }));
     expect(read).toContain(AGENT_CHAT_TERMS_READ_LINE);
     expect(read).not.toContain('propose_terms');
+    // PRV-6: an organisation without a company map hears nothing of one
+    expect(both + read).not.toMatch(/company map/i);
+    expect(buildAgentChatInstructions(input({ termsAvailable: true, mapAvailable: true }))).toContain(`${AGENT_CHAT_TERMS_READ_LINE}\n${AGENT_CHAT_TERMS_MAP_LINE}`);
+    expect(buildAgentChatInstructions(input({ mapAvailable: true }))).not.toMatch(/company map/i);
     for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, termsAvailable: false }), input({ writesAvailable: true, termsAvailable: true, toolsAvailable: false })]) {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_terms');

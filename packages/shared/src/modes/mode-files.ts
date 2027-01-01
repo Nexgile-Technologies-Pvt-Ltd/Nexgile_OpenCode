@@ -25,7 +25,7 @@
  */
 
 import { basename, extname } from 'node:path';
-import matter from 'gray-matter';
+import matter, { type FrontMatterFile } from '@nexgile/session-tools-core/front-matter';
 import { parse as parseYaml } from 'yaml';
 import { normalizeModeSlug } from './builtin.ts';
 import { classifyModeTool, codingAgentToolAliases } from './tool-groups.ts';
@@ -114,10 +114,9 @@ export function slugFromFileName(fileName: string): string {
  * only for a file `isModeFileData` accepts. `roleDefinition` falls back to the name, then the slug.
  */
 export function parseModeMarkdown(content: string, fallbackSlug: string): ParsedModeFile {
-  let parsed: matter.GrayMatterFile<string>;
+  let parsed: FrontMatterFile;
   try {
-    // A fresh options object keeps gray-matter from returning a cached result for equal input
-    parsed = matter(content, {});
+    parsed = matter(content);
   } catch (error) {
     return { ok: false, error: `Failed to parse frontmatter: ${error instanceof Error ? error.message : String(error)}` };
   }

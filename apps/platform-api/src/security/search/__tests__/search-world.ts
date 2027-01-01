@@ -113,7 +113,7 @@ export class SearchWorld {
     // the routes of the app use the same runners and the same Git host
     const host = () => this.git
     this.env = {
-      ...searchEnv(w.deps), logger: this.log.logger, now: this.now, runnerCalls: this.runner.deps, runners: this.runners, hasRunners: true, hasCodeGraph: () => this.hasGraph, pauseMs: 5, source: { db: w.t.db, host, isHostOn: () => true },
+      ...searchEnv(w.deps), logger: this.log.logger, now: this.now, runnerCalls: this.runner.deps, runners: this.runners, hasRunners: () => true, hasCodeGraph: () => this.hasGraph, pauseMs: 5, source: { db: w.t.db, host, isHostOn: () => true },
       limits: { ...SEARCH_LIMITS, tickMs: 50, timeoutMs: 20_000, startingMs: 5_000 },
       metrics: { searches: { inc: (l) => void this.numbers.push(`search:${l?.status}:${l?.reason}`) }, claims: { inc: (l, n) => void (n && this.numbers.push(`claim:${l?.end}:${n}`)) } },
     }

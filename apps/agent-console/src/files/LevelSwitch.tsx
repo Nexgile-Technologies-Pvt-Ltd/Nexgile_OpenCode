@@ -1,5 +1,5 @@
 /** How much is read on the pages of one file that are pictures: only the words, everything on them, or what each page needs (`files.set_reading`). What it reads and costs stands there before somebody chooses it. Of a scan in a knowledge base, the base says it. */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Answer } from '../api/client.ts'
 import { basePath } from '../knowledge/address.ts'
 import { type Shown, useConsole, useTexts } from '../state/console.tsx'
@@ -22,6 +22,8 @@ export function LevelSwitch({ area, file, known, reading, onDone }: { area: stri
   const act = useActWith({ data: known.data, at: known.at, refresh }, { unsure: 'pieces.level.unsure', refused: (error) => <Refused error={error} most={reading.pagesOfFile} /> })
   /** From when the person chose: the panel stays open while they read what it costs. */
   const saw = useSaw(reading.level)
+  const latest = useRef({ wanted, saw })
+  latest.current = { wanted, saw }
   const { base } = reading
   const now = reading.level ?? reading.levelOfArea
   if (base)
@@ -42,7 +44,8 @@ export function LevelSwitch({ area, file, known, reading, onDone }: { area: stri
     act.run(() => saw.send((was) => client('files.set_reading', { params: { area, file }, body: { level, was } })), {
       isDone: ({ reading: heard }) => heard?.level === level,
       said: t('pieces.level.chosen', { level: t(`pieces.level.${level}`) }),
-      onDone: close,
+      // whoever has chosen the next one in the meantime goes on with that, from what holds now
+      onDone: () => (latest.current.wanted === level ? close() : latest.current.saw.open()),
     })
   const pages = wanted === null || wanted === 'text' ? 0 : reading.next[wanted]
   return (

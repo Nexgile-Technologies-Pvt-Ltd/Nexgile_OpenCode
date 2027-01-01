@@ -89,7 +89,7 @@ import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
 import { featuresFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { lookAtLine } from './line/store.ts'
-import { storeWatches } from './watches.ts'
+import { storeWatches, takeChanged } from './watches.ts'
 import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
 import { chatDeletedSink } from '../previews/jobs.ts'
 import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-model.ts'
@@ -505,6 +505,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         // TIM-4: an agent's workspace that has nothing to do makes room for whoever waits
         if (ws.agent && !heartbeatActive(body)) await lookAtLine(tx, at)
         const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
+        // LST-6: before the watches are written again
+        const changed = await takeChanged(tx, p.workspaceId, at)
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId, await secretsOf(tx, p.homeWorkspaceId))
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
@@ -528,7 +530,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
         // CTL-8: the same for the own secrets of the people who work here
         const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -558,6 +560,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.containers ? { containers: out.containers } : {}),
       ...(out.phones ? { phones: out.phones } : {}),
       ...(out.people ? { people: out.people } : {}),
+      ...(out.changed.length > 0 ? { changedPullRequests: out.changed } : {}),
     }
   }
 

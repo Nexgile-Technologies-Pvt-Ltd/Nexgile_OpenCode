@@ -128,7 +128,7 @@ test(`two programs are killed ${KILLS} times while 54 runs write in Teams with o
     // whoever does not know whether a team was made looks for it for five minutes: all of them come in the last part, so that this is waited for once
     const teams = part === parts - 1 ? TEAMS : []
     // all the time while they fall, so that something is on its way when one does
-    const soon = () => Bun.sleep(Math.random() * FALLS_AT_ONCE * 5_000)
+    const soon = () => programs.amongTheFalls(FALLS_AT_ONCE)
     // a program that never falls would do the work of the others
     await programs.stopAll()
     const began = performance.now()
@@ -139,7 +139,7 @@ test(`two programs are killed ${KILLS} times while 54 runs write in Teams with o
       ...now(CHATTED).map(async (title) => { await soon(); await order('chat', title, { chat: place(CHAT).id }) }),
       ...teams.map(async (title) => { await soon(); await order('team', title) }),
       // somebody says yes while they fall too
-      ...Array.from({ length: FALLS_AT_ONCE }, async (_, at) => { await Bun.sleep(at * 5_000); await (yes = yes.then(() => programs.approve())) }),
+      ...Array.from({ length: FALLS_AT_ONCE }, async (_, at) => { await programs.untilSoManyFell(at); await (yes = yes.then(() => programs.approve())) }),
     ]), { patienceMs: 8_000, lifeMs: 3_000 })
     seconds.push(Math.round((performance.now() - began) / 1_000))
     for (const [workflow, sign, begun] of [['write', 'W-', until(WRITTEN)], ['answer', 'A-', until(ANSWERED)], ['chat', 'C-', until(CHATTED)], ['team', 'T-', teams]] as const)

@@ -10,6 +10,7 @@ import { detailsOf, reasonOf } from '../../shell/errors'
 import type { Named } from '../components/picked'
 import type { SettingsProblem } from '../settings-errors'
 import { machineProblem } from './machines-model'
+import { holdsWords } from '../../shell/find-words'
 
 // ---- one line ----
 
@@ -32,8 +33,7 @@ export function usedForText(pool: Pick<MachinePool, 'usedBy' | 'onlyHere' | 'rep
 
 /** By its own name and by those of its repositories and people. */
 export function matchesPool(pool: Pick<MachinePool, 'name' | 'repositories' | 'people'>, text: string): boolean {
-  const wanted = text.trim().toLowerCase()
-  return [pool.name, ...pool.repositories.map((r) => r.fullName), ...pool.people.map((p) => p.displayName ?? '')].some((name) => name.toLowerCase().includes(wanted))
+  return holdsWords(text, pool.name, ...pool.repositories.map((r) => r.fullName), ...pool.people.map((p) => p.displayName ?? ''))
 }
 
 export const WHEN_FULL_KEYS: Readonly<Record<PoolWhenFull, string>> = { wait: 'web.settings.machines.pools.full.wait', cloud: 'web.settings.machines.pools.full.cloud' }

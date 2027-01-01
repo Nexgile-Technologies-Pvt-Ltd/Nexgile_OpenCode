@@ -119,9 +119,9 @@ export function OneField({ field, place, draft, change, wrong, words = OF_SERVIC
               ))}
             </select>
           ) : field.type === 'list' ? (
-            <LongText given={given} value={value} set={set} hasFile={false} />
+            <LongText given={given} value={value} set={set} hasFile={false} isSecret={false} />
           ) : field.type === 'long_text' ? (
-            <LongText given={given} value={value} set={set} longest={field.longest} hasFile={field.name === 'ca'} />
+            <LongText given={given} value={value} set={set} longest={field.longest} hasFile={field.name === 'ca'} isSecret={false} />
           ) : (
             <input {...given} value={value} maxLength={field.type === 'number' ? 9 : field.longest} inputMode={field.type === 'number' ? 'numeric' : undefined} placeholder={field.usual === undefined ? undefined : t('connect.asUsual', { what: String(field.usual) })} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => set(event.target.value)} />
           )
@@ -210,11 +210,11 @@ const NOTHING_WRONG: ReadonlyMap<string, ReactNode> = new Map()
 /** More than one certificate with its key, and less than what the Runtime refuses to read. */
 const LARGEST_FILE = 200_000
 
-/** Several lines, typed or out of a file. The file is read here and goes nowhere by itself. */
-export function LongText({ given, value, set, longest = LARGEST_FILE, hasFile }: { given: { id: string; className: string }; value: string; set(value: string): void; longest?: number | undefined; hasFile: boolean }) {
+/** Several lines, typed or out of a file. The file is read here and goes nowhere by itself. `isSecret`: a key, which cannot stand in a field for a password; once it was sent, Ctrl+Z does not show it again. */
+export function LongText({ given, value, set, longest = LARGEST_FILE, hasFile, isSecret }: { given: { id: string; className: string }; value: string; set(value: string): void; longest?: number | undefined; hasFile: boolean; isSecret: boolean }) {
   return (
     <>
-      <textarea {...given} value={value} rows={Math.min(8, Math.max(2, value.split('\n').length))} maxLength={longest} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set(event.target.value)} className={`${given.className} font-mono text-mono-ui`} />
+      <textarea {...given} data-is-secret={isSecret ? '' : undefined} value={value} rows={Math.min(8, Math.max(2, value.split('\n').length))} maxLength={longest} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => set(event.target.value)} className={`${given.className} font-mono text-mono-ui`} />
       {hasFile && <TextOfFile of={given.id} set={set} longest={longest} />}
     </>
   )

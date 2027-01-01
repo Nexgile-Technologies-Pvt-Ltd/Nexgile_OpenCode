@@ -9,7 +9,7 @@
  *
  * `cowork-scanners-repair.e2e.ts` has the whole way to the merge with a real workspace container.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories, COOKIE, many, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
@@ -21,7 +21,7 @@ import { connectSnyk, connectSonar, HOTSPOT, LODASH, MINIMIST, NO_FIX, order, re
 import { runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { deleteWorkspaces } from './support/workspace.ts'
-import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 const FLAGS = ['cloud.start_outside', 'cloud.bitbucket'] as const
 test.beforeEach(async ({ page, org }) => {
@@ -194,6 +194,99 @@ test('a project without a repository is placed by hand, also on a phone', async 
   await expect.poll(async () => (await findings(page, org)).map(({ repository }) => repository.id), { timeout: 60_000 }).toEqual([ids[1]])
   await page.locator('[data-project-switch]').click()
   await expect(page.locator('[data-project]')).toContainText(words('scanners.project.off'))
+})
+
+test('with the keyboard alone, also on a phone: a scanner is connected, changed, paused and removed, and the focus is never lost', async ({ page, org }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { workspace, ids } = await connectRepositories(page.request, org, ['web'])
+  const sonar = await sonarFor('https://git.fabrikam.test/old/place', [XSS])
+  const press = (key: string) => page.keyboard.press(key)
+  /** Moves with Tab to `one`, as somebody without a mouse, and sees it there. */
+  const tabTo = async (one: Locator, key = 'Tab') => {
+    for (let i = 0; i < 60; i++) {
+      await press(key)
+      if (!(await one.evaluate((element) => element === document.activeElement))) continue
+      await expectFocusInSight(page)
+      return
+    }
+    throw new Error(`${key} does not reach ${one}`)
+  }
+  const kept = () => expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body), { message: 'the focus is somewhere' }).toBe(true)
+  await open(page, org)
+  await tabTo(page.locator('[data-open-scanners]'))
+  await press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: words('scanners.title') })).toBeFocused()
+
+  // the form opens, closes with Escape where it was opened, and is filled in the order in which it stands
+  const add = page.locator('[data-add-scanner]')
+  await tabTo(add)
+  await press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  await press('Escape')
+  await expect(add).toBeFocused()
+  await press('Enter')
+  await tabTo(dialog(page).locator('input[type="radio"]:checked').first())
+  await press('ArrowDown')
+  await expect(dialog(page).locator('[data-scanner-kind]:checked')).toBeFocused()
+  for (let i = 0; i < 6 && !(await dialog(page).locator('[data-scanner-kind="sonarqube"]').isChecked()); i++) await press('ArrowDown')
+  await expect(dialog(page).locator('[data-scanner-kind="sonarqube"]')).toBeChecked()
+  await tabTo(field(page, 'address'))
+  await page.keyboard.type(SONAR)
+  await press('Enter')
+  // what is missing is where the keyboard goes
+  await expect(field(page, 'key')).toHaveAttribute('aria-invalid', 'true')
+  await expect(field(page, 'key')).toBeFocused()
+  await page.keyboard.type(sonar.token)
+  await tabTo(dialog(page).locator('[data-scanner-switch="back"]'))
+  await press('Space')
+  await press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await kept()
+  const scanner = page.locator('[data-scanner-of="sonarqube"]')
+  await expect(scanner.locator('[data-scanner-directions="true"]')).toBeVisible()
+  await expect(page.locator('[data-unplaced="1"]')).toBeVisible({ timeout: 60_000 })
+  await kept()
+
+  // read now, pause and go on: the button that was pressed has the focus after it
+  const read = scanner.locator('[data-read-scanner]')
+  await expect(read).toBeEnabled({ timeout: 30_000 })
+  await tabTo(read)
+  await press('Enter')
+  await expect(said(page)).toHaveText(words('scanners.saidReads', { name: 'SonarQube' }))
+  await kept()
+  const pause = scanner.locator('[data-pause-scanner]')
+  await tabTo(pause)
+  await press('Enter')
+  await expect(scanner.locator('[data-scanner-read]')).toContainText(words('scanners.paused'))
+  await expect(pause).toBeFocused()
+  await press('Enter')
+  await expect(pause).toContainText(words('scanners.pause'))
+  await expect(pause).toBeFocused()
+
+  // a project gets its repository
+  const choice = page.locator('[data-project-repository]')
+  await tabTo(choice)
+  await page.keyboard.type(`${workspace}/web`)
+  await expect(page.locator('[data-project-switch]')).toBeChecked()
+  await kept()
+  await expect.poll(async () => (await findings(page, org)).map(({ repository }) => repository.id), { timeout: 60_000 }).toEqual([ids[0]])
+
+  // change, then remove: the dialog gives the focus back, and after the last one is gone the page has it
+  await tabTo(scanner.locator('[data-change-scanner]'), 'Shift+Tab')
+  await press('Enter')
+  await tabTo(dialog(page).locator('[data-scanner-switch="back"]'))
+  await press('Space')
+  await tabTo(save(page))
+  await press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(scanner.locator('[data-scanner-directions="false"]')).toBeVisible()
+  await expect(scanner.locator('[data-change-scanner]')).toBeFocused()
+  await tabTo(scanner.locator('[data-remove-scanner]'))
+  await press('Enter')
+  await tabTo(dialog(page).getByRole('button', { name: words('scanners.remove.save') }))
+  await press('Enter')
+  await expect(page.locator('[data-no-scanners]')).toBeVisible()
+  await kept()
 })
 
 test('what one start repairs: chosen by severity and number, started once, no more at once than the settings say', async ({ page, org, consoleGuard }) => {

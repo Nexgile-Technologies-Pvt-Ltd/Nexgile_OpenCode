@@ -31,6 +31,7 @@ import { SESSION_IDENTITY_ENV } from '../sandbox/session-identity.ts'
 import { ownSecretsKnown } from '../sandbox/session-secrets.ts'
 import { isEngineOutput } from './core/engine-output.ts'
 import { getSecretCommandEnv } from './extra-env.ts'
+import { spellingsOf } from './secret-spellings.ts'
 
 export { SECRET_ENV_NAMES_ENV }
 
@@ -68,12 +69,12 @@ function base64FormsOf(text: string): string[] {
   return [bytes.toString('base64'), ...inside].flatMap(form => [form, form.replaceAll('+', '-').replaceAll('/', '_')])
 }
 
-/** The ways a value is printed: as it is, in JSON, in a URL, in base64, and line by line when it has several (a key file). */
+/** The ways a value is printed: as it is, as a shell, JSON, a program, a URL or a page spells its special signs, in base64, and line by line when it has several (a key file). */
 function formsOf(value: string): string[] {
   const text = value.trim()
   if (!isMaskable(text)) return []
   const lines = text.includes('\n') ? text.split('\n').map(line => line.trim()).filter(line => line.length >= 16 && !line.startsWith('-----')) : []
-  return [value, text, JSON.stringify(text).slice(1, -1), encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\uFFFD')), ...base64FormsOf(text), ...lines]
+  return [value, ...spellingsOf(text), ...base64FormsOf(text), ...lines]
 }
 
 export interface SecretForm {

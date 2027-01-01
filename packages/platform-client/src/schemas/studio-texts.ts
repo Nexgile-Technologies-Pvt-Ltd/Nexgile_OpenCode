@@ -92,6 +92,8 @@ export const StudioText = z.strictObject({
   versions: z.array(StudioTextVersion),
   /** By their titles, those with an older version first. */
   uses: z.array(StudioTextUse),
+  /** More projects that have it and that the person does not see, because they are only for their own people. Only for who may delete it, else 0. */
+  unseen: Count,
 })
 export type StudioText = z.infer<typeof StudioText>
 

@@ -8,7 +8,7 @@
  * 3. "What a token can set" on Settings, API tokens.
  * 4. Every page that holds a kind says it, below its heading.
  */
-import type { ApiTokenScope, ManagedSetting, SettingsCatalogue, SettingsItem } from '@nexgile/platform-client'
+import { type ApiTokenScope, type ManagedSetting, SETTINGS_AREAS, type SettingsCatalogue, type SettingsItem, settingsScopes } from '@nexgile/platform-client'
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -22,8 +22,7 @@ import { sideways } from './support/sideways.ts'
 import { stack } from './support/stack.ts'
 
 const FLAG = 'cloud.settings_api'
-const AREAS = ['general', 'people', 'git', 'secrets', 'network', 'tools', 'budgets', 'rules', 'workspaces'] as const
-const EVERYTHING: ApiTokenScope[] = [...AREAS.map((area) => `settings_${area}:write` as const), 'settings_protected:write']
+const EVERYTHING: ApiTokenScope[] = [...SETTINGS_AREAS.map((area) => settingsScopes(area).write), 'settings_protected:write']
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.${key}`, values)
 const settings = (org: TestOrg, page: string) => `/o/${org.slug}/settings/${page}`
 const kept = (page: Page) => page.locator('[data-kept-in-code]')
@@ -174,7 +173,7 @@ test('what a token can set stands on the page of the API tokens', async ({ page,
   await page.reload()
 
   const table = page.locator('[data-can-set]')
-  await expect(table.locator('[data-can-set-area]')).toHaveCount(AREAS.length)
+  await expect(table.locator('[data-can-set-area]')).toHaveCount(SETTINGS_AREAS.length)
   const row = (name: string) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
   const cells = async (name: string) => (await row(name).getByRole('cell').allInnerTexts()).slice(0, 2)
   expect(await cells(words('apiTokens.canSet.area.people'))).toEqual(['Yes', 'Yes'])

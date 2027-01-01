@@ -259,7 +259,7 @@ export function BoardView(props: BoardViewProps) {
           <Notice>{refused.key}: {field !== 'type' && <SetInJira item={refused} field={field} inline />}</Notice>
         </div>
       )}
-      <div ref={regionRef} className="overflow-x-auto pb-2" data-board-region="" aria-label={props.label} role="region">
+      <div ref={regionRef} data-keeps-place="board" className="overflow-x-auto pb-2" data-board-region="" aria-label={props.label} role="region">
         <div className="flex w-max flex-col gap-3 print:w-auto">
           {laneList.map((lane, laneIndex) => (
             <div key={lane.id} className="flex flex-col gap-2" data-board-lane={lanes ? lane.id : undefined}>

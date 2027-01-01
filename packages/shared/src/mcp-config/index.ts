@@ -17,7 +17,7 @@
  * server to one of the files after the user confirms it in a dialog.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts'
 import { dirname, join } from 'node:path'
 import { CONFIG_DIR } from '../config/paths.ts'
 import { stripJsonComments } from '../keybindings/format.ts'
@@ -45,12 +45,24 @@ import {
   normalizeServerEntry,
   mcpSettingsOf,
 } from './parse.ts'
+import { makeProjectFolder, readProjectText, writeProjectFile } from '../agent/core/project-files.ts'
 export * from './parse.ts'
 export * from './project-files.ts'
 export * from './project.ts'
 export type { McpConfigScope } from './types.ts'
 
 export const MCP_CONFIG_FILE_NAME = 'mcp.json'
+
+/** The person's own file is one of the app's settings; every other one is in a folder that a command can change. */
+function writeServers(path: string, raw: Record<string, unknown>, servers: Record<string, unknown>): void {
+  const text = `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`
+  if (path === getUserMcpConfigPath()) {
+    mkdirSync(dirname(path), { recursive: true })
+    return writeFileSync(path, text, 'utf-8')
+  }
+  makeProjectFolder(dirname(path))
+  writeProjectFile(path, text)
+}
 
 /** The URL scheme and path of install links. */
 export const MCP_INSTALL_LINK_PREFIX = 'nexgilecode://mcp/install'
@@ -65,6 +77,11 @@ export function getWorkspaceMcpConfigPath(workspaceRoot: string): string {
 
 export function getMcpConfigPath(scope: McpConfigScope, workspaceRoot: string, configDir: string = CONFIG_DIR): string {
   return scope === 'user' ? getUserMcpConfigPath(configDir) : getWorkspaceMcpConfigPath(workspaceRoot)
+}
+
+/** The person's own file is one of the runner's. Every other one lies in a folder that commands write to, where it can be a link. */
+function readConfigText(path: string): string {
+  return path === getUserMcpConfigPath() ? readFileSync(path, 'utf-8') : readProjectText(path)
 }
 
 // ============================================================
@@ -237,7 +254,7 @@ export function buildMcpInstallLink(name: string, entry: PluginMcpServerEntry): 
 export function addServerToMcpConfig(path: string, server: Pick<McpJsonServer, 'name' | 'entry'>): { replaced: boolean } {
   let raw: Record<string, unknown> = {}
   if (existsSync(path)) {
-    const text = readFileSync(path, 'utf-8')
+    const text = readConfigText(path)
     const parsed = parseMcpConfig(text)
     if (!parsed.valid) throw new Error(`${path} has errors; fix it before adding a server (${parsed.errors[0]})`)
     raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^﻿/, ''))) as Record<string, unknown> : {}
@@ -245,8 +262,7 @@ export function addServerToMcpConfig(path: string, server: Pick<McpJsonServer, '
   const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
   const replaced = server.name in servers
   servers[server.name] = serializeServerEntry(server.entry)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return { replaced }
 }
 
@@ -256,14 +272,14 @@ export function addServerToMcpConfig(path: string, server: Pick<McpJsonServer, '
  */
 export function removeServerFromMcpConfig(path: string, name: string): boolean {
   if (!existsSync(path)) return false
-  const text = readFileSync(path, 'utf-8')
+  const text = readConfigText(path)
   const parsed = parseMcpConfig(text)
   if (!parsed.valid) throw new Error(`${path} has errors; fix it before removing a server (${parsed.errors[0]})`)
   const raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^\uFEFF/, ''))) as Record<string, unknown> : {}
   const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
   if (!(name in servers)) return false
   delete servers[name]
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return true
 }
 
@@ -274,7 +290,7 @@ export function removeServerFromMcpConfig(path: string, name: string): boolean {
  */
 export function setServerDisabledInMcpConfig(path: string, name: string, disabled: boolean): boolean {
   if (!existsSync(path)) return false
-  const text = readFileSync(path, 'utf-8')
+  const text = readConfigText(path)
   const parsed = parseMcpConfig(text)
   if (!parsed.valid) throw new Error(`${path} has errors; fix it before changing a server (${parsed.errors[0]})`)
   const raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^\uFEFF/, ''))) as Record<string, unknown> : {}
@@ -283,7 +299,7 @@ export function setServerDisabledInMcpConfig(path: string, name: string, disable
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false
   const { disabled: _previous, ...rest } = entry as Record<string, unknown>
   servers[name] = disabled ? { ...rest, disabled: true } : rest
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return true
 }
 
@@ -294,7 +310,7 @@ export function setServerDisabledInMcpConfig(path: string, name: string, disable
  */
 export function updateServerEntryInMcpConfig(path: string, name: string, patch: Record<string, unknown>): boolean {
   if (!existsSync(path)) return false
-  const text = readFileSync(path, 'utf-8')
+  const text = readConfigText(path)
   const parsed = parseMcpConfig(text)
   if (!parsed.valid) throw new Error(`${path} has errors; fix it before changing a server (${parsed.errors[0]})`)
   const raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^\uFEFF/, ''))) as Record<string, unknown> : {}
@@ -307,7 +323,7 @@ export function updateServerEntryInMcpConfig(path: string, name: string, patch: 
     else next[key] = value
   }
   servers[name] = next
-  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  writeServers(path, raw, servers)
   return true
 }
 
@@ -315,7 +331,7 @@ export function updateServerEntryInMcpConfig(path: string, name: string, patch: 
 export function readRawServerEntry(path: string, name: string): Record<string, unknown> | null {
   if (!existsSync(path)) return null
   try {
-    const raw = JSON.parse(stripJsonComments(readFileSync(path, 'utf-8').replace(/^\uFEFF/, ''))) as { mcpServers?: Record<string, unknown> }
+    const raw = JSON.parse(stripJsonComments(readConfigText(path).replace(/^\uFEFF/, ''))) as { mcpServers?: Record<string, unknown> }
     const entry = raw.mcpServers?.[name]
     return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
   } catch {

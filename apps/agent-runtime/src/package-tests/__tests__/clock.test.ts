@@ -30,8 +30,8 @@ describe('the clock', () => {
     const over = new AbortController()
     const aborted = clock.waitUntil(after(9 * 366 * 24 * HOUR), over.signal)
     over.abort(new Error('enough'))
-    expect(aborted).rejects.toThrow('enough')
-    expect(clock.waitUntil(START, over.signal)).rejects.toThrow('enough')
+    await expect(aborted).rejects.toThrow('enough')
+    await expect(clock.waitUntil(START, over.signal)).rejects.toThrow('enough')
     expect(await isOver(clock.waitUntil(START))).toBe(true)
     clock.goOnTo(after(4 * 366 * 24 * HOUR))
     await longer
@@ -87,7 +87,7 @@ describe('the time of all rooms', () => {
     const told: number[] = []
     const good = time.forwardTo(after(HOUR), async (ms) => void told.push(Math.round(ms / 60_000), clock.now().getUTCHours()))
     const bad = time.forwardTo(after(HOUR), () => Promise.reject(new Error('away')))
-    expect(bad).rejects.toThrow('away')
+    await expect(bad).rejects.toThrow('away')
     await good
     expect(told).toEqual([60, 8])
   })

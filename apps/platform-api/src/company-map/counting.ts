@@ -15,9 +15,11 @@ import { textList } from '../studio/lists.ts'
 import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
+import { countPeople, isYours } from './people.ts'
 import { type MapAt, momentOf, withTried } from './tried.ts'
 import { marksAt, momentsOf, versionAt } from './versions/store.ts'
 import { asEntry, countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, textsFrom, titleOf, type MapRow, type TextRow } from './store.ts'
+import { warnedAmong } from './warnings.ts'
 
 /** A text that counts. */
 export interface CountingEntry extends CompanyMapKey {
@@ -29,6 +31,8 @@ export interface CountingEntry extends CompanyMapKey {
   area: string | null
   /** The sources that it rests on, also over what it names, by their keys, without those that this person may not ask. None: it is about no source, such as a word of the whole company. */
   sources: string[]
+  /** The same, as what it cannot do without: one source of each of these lists has to answer. */
+  needs?: string[][]
   /** A part of it is missing here, because this person may not see it. Say it only to people who may write in the map. */
   more: boolean
   /** Of a thing: fields for which a part counts that is missing here. Whoever gives their value says whose it is (ONE-5). */
@@ -43,6 +47,7 @@ export interface Counting {
   entries: CountingEntry[]
 }
 
+const needsIn = (open: OpenSources, needs: readonly string[]): string[][] => needs.map((condition) => condition.split('|').filter((key) => open.all || open.keys.has(key))).filter((keys) => keys.length > 0)
 const sourcesIn = (open: OpenSources, needs: readonly string[]): string[] => [...new Set(needs.flatMap((condition) => condition.split('|')))].filter((key) => open.all || open.keys.has(key))
 
 /** The day on which an entry has to hold: today by the clock of our servers. */
@@ -78,7 +83,7 @@ async function counting(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }
     version: await seenVersion(tx, open, head),
     entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
       const { content, more, elsewhere } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), needs: needsIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
     }),
   }
   return { counting: found, rows, open }
@@ -204,8 +209,10 @@ export interface SeenEntry extends CompanyMapKey {
   more: boolean
   /** It counts, and somebody wants it out. */
   leaving: boolean
-  /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`). */
+  /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`, or that this person wrote it). */
   proposal?: Proposal
+  /** It counts, and a change waits beside it. */
+  proposed: boolean
 }
 export interface Proposal {
   sure: number | null
@@ -219,8 +226,8 @@ function proposalOf({ entry, removed }: MapRow): Proposal | undefined {
   return { sure: sureOf(asEntry(entry)), keys: counted[0]?.keys ?? null, keeps: keepsAlone(asEntry(entry)) }
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row), proposal: proposalOf(row) })
-const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false, proposal: undefined })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row), proposal: proposalOf(row), proposed: row.proposed })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false, proposal: undefined, proposed: false })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {
@@ -234,10 +241,20 @@ export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, key
 export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly CompanyMapKey[] | null = null): Promise<SeenEntry[]> {
   const open = await openSources(tx, viewer)
   const { written, texts } = await seenRows(tx, viewer, open, keys)
-  const here = written.filter(({ removed }) => !removed).map(ofRow)
+  const { userId } = viewer
+  const waits = written.some(({ entry, writers }) => entry.state !== 'approved' && userId !== null && writers?.includes(userId))
+  const people = waits ? await countPeople(tx) : null
+  const there = written.filter(({ removed }) => !removed)
+  const rows = there.map((row) => {
+    const { proposal, ...one } = ofRow(row)
+    return { ...one, proposal: proposal && people && isYours(row.writers, viewer, people) ? { ...proposal, keeps: 'yours' as const } : proposal }
+  })
+  // what only the whole map says against one, such as another entry with its name, keeps it from going with the others too, as its own page says (view.ts)
+  const against = await warnedAmong(tx, open, rows.filter(({ proposal }) => proposal?.keeps === null), keys === null ? there.map(({ entry }) => entry) : null)
+  const here = rows.map((row) => (row.proposal && against.has(nameOf({ kind: row.kind, id: row.content.id })) ? { ...row, proposal: { ...row.proposal, keeps: 'against' as const } } : row))
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
   // of a thing that somebody sees in part they are not told how sure the rest of it is
-  const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: 'more' as const } : proposal } : {})
+  const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: proposal.keeps === 'yours' ? proposal.keeps : 'more' as const } : proposal } : {})
   return [...here, ...texts.map(ofText)].map(({ proposal, ...row }, index) => ({ ...row, ...cut[index]!, ...of({ proposal }, cut[index]!), id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 

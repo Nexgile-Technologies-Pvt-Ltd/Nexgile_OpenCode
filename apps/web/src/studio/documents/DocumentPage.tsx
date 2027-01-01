@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2 } from 'lucide-react'
 import { classOfDocument, INFORMATION_CLASSES, type InformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { partsOfDocument } from '@nexgile/agent-spec/documents'
 import { DateSchema, filePath, PACKAGE_LIMITS, type PackageDocument } from '@nexgile/agent-spec/schema'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -23,7 +24,7 @@ export function DocumentPage({ document, hasClasses, editing, notes, factsHref, 
   const { t } = useTranslation()
   const { id, title, source, date, body } = document
   const file = filePath('documents', id)
-  const [most, setMost] = useState(STEP)
+  const [most, setMost] = useMoreLines(STEP)
   const { parts, notes: missing } = useMemo(() => partsOfDocument({ body }), [body])
   const counts = useMemo(() => (hasClasses || document.class !== undefined ? classOfDocument(document) : null), [document, hasClasses])
   const heading = useRef<HTMLHeadingElement>(null)

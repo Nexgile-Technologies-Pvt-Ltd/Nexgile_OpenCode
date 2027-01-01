@@ -16,6 +16,7 @@ import { SPECS_AREA, SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles
 import { checkedMove, contentsKey, folderChoices, pathNames } from './model'
 import type { ContentsActions } from './useContents'
 import { useSending } from './useSending'
+import { holdsWords } from '../../shell/find-words'
 
 export interface FolderDialogProps {
   folders: readonly SpecFolder[]
@@ -139,8 +140,8 @@ export function MoveDialog({ folders, items, entries, partial, actions, onClose,
     const move = checkedMove(folders, items, { entries: [...entries], to: choice.id })
     return { ...choice, refused: move.ok ? null : move.reason }
   }), [folders, items, entries])
-  const words = filter.trim().toLowerCase()
-  const shown = words ? choices.filter((c) => `${c.number} ${pathNames(folders, c.id).join(' ')}`.toLowerCase().includes(words)) : choices
+  const words = filter.trim()
+  const shown = words ? choices.filter((c) => holdsWords(words, c.number, ...pathNames(folders, c.id))) : choices
   const title = entries.length === 1 ? (first.kind === 'folder' ? folders.find((f) => f.id === first.id)?.name : items.find((i) => contentsKey(i) === contentsKey(first))?.title) ?? '' : ''
 
   const option = (value: string | null, label: string, level: number, note: string | null, disabled: boolean) => (

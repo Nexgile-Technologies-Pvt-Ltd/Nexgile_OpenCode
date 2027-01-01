@@ -47,11 +47,12 @@ function setup(options: { workspaceRoot?: string | null; sessionPath?: string | 
   if (options.sessionPath !== undefined) manager.setSessionPathResolver(() => options.sessionPath ?? null)
   const pushes: BrowserInstanceInfo[] = []
   const removed: string[] = []
+  const lost: string[] = []
   const interacted: string[] = []
   manager.onStateChange(info => { pushes.push(info) })
-  manager.onRemoved(id => { removed.push(id) })
+  manager.onRemoved((id, end) => { removed.push(id); if (end === 'lost') lost.push(id) })
   manager.onInteracted(id => { interacted.push(id) })
-  return { manager, clock, configDir, lines, pushes, removed, interacted }
+  return { manager, clock, configDir, lines, pushes, removed, lost, interacted }
 }
 
 function confirmDialog(): PageDialogLike & { answers: boolean[] } {
@@ -269,7 +270,7 @@ describe('the Browser panel\'s host in the cloud (RUN-14 step 7)', () => {
   })
 
   test('Close in the session bar: the browser is removed, and the agent\'s next call is told it starts over (C7, C22)', async () => {
-    const { manager, removed, pushes } = setup()
+    const { manager, removed, lost, pushes } = setup()
     const id = manager.createForSession('chat-1')
     expect(pushes.at(-1)!.id).toBe(id)
     manager.closeBrowserSession(id)
@@ -282,6 +283,7 @@ describe('the Browser panel\'s host in the cloud (RUN-14 step 7)', () => {
     expect(removed).toEqual([id, manual])
     manager.closeBrowserSession('browser-gone')
     expect(removed.length).toBe(2)
+    expect(lost, 'somebody closed them: none is told as lost').toEqual([])
   })
 
   test('a page card is in the state push; a person\'s answer counts as input, told at most once a second (C22)', async () => {

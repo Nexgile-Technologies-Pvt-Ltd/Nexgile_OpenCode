@@ -10,8 +10,9 @@ import {
 import type { RunnerPluginTroubles as Troubles } from '@nexgile/platform-client/internal'
 import { changesBetween } from '@nexgile/shared/plugins/changes'
 import type { z } from 'zod'
-import { likeWords } from '../../text-search/like-words.ts'
+import { isOpenOrg } from '../../authz/halted.ts'
 import type { CheckedPlugin } from './check.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const PERSON = (tx: OrgTx, u: SqlFragment) => tx.fragment`coalesce(nullif(trim(${u}.display_name), ''), ${u}.primary_email::text, '')`
 const person = (id: string | null, name: string | null): { id: string; name: string } | null => (id ? { id, name: (name ?? '').slice(0, 200) } : null)
@@ -242,8 +243,7 @@ const select = (tx: OrgTx, where: SqlFragment, rest: SqlFragment) => tx.named('o
   order by f.name`
 
 export async function listPlugins(tx: OrgTx, { q, show, marketplaceId, offset }: z.output<typeof OrgPluginQuery>): Promise<{ plugins: OrgPlugin[]; total: number }> {
-  const words = q === '' ? null : likeWords(q)
-  const where = tx.fragment`(${words}::text[] is null or concat_ws(' ', p.name, p.description) ilike all(${words}::text[])) and (${marketplaceId ?? null}::uuid is null or p.marketplace_id = ${marketplaceId ?? null}::uuid)
+  const where = tx.fragment`${holdsWords(tx, tx.fragment`concat_ws(' ', p.name, p.description)`, q)} and (${marketplaceId ?? null}::uuid is null or p.marketplace_id = ${marketplaceId ?? null}::uuid)
     and (${show ?? null}::text is null or case ${show ?? null}::text when 'waiting' then ${HOLDS(tx)} is null when 'news' then ${HOLDS(tx)} <> 'forbidden' and p.newest > p.used else ${HOLDS(tx)} = ${show ?? null}::text end)`
   const rows = await select(tx, where, tx.fragment`limit ${L.page} offset ${offset}`)
   return { plugins: rows.map(pluginJson), total: rows[0]?.total ?? (offset === 0 ? 0 : (await select(tx, where, tx.fragment`limit 1`))[0]?.total ?? 0) }
@@ -430,16 +430,18 @@ export interface Due {
 /** What is due for a look, across organisations (`org_plugins.due`, SYSTEM_DB_USES.md). Whoever takes one has it until `until`. */
 export async function claimDue(tx: Tx, isOn: (orgId: string) => boolean, now: Date, until: Date, most: number): Promise<Due[]> {
   const organizations = await tx.named('org_plugins.due_organizations')<{ id: string }>`
-    select distinct org_id::text as id from (select org_id from org_plugin_marketplaces where next_at <= ${now} union all select org_id from org_plugins where next_at <= ${now}) d`
+    select distinct org_id::text as id from (select org_id from org_plugin_marketplaces where next_at <= ${now} union all select org_id from org_plugins where next_at <= ${now}) d where ${isOpenOrg(tx, tx.fragment`d.org_id`)}`
   const on = `{${organizations.map(({ id }) => id).filter(isOn).join(',')}}`
   if (on === '{}') return []
   const markets = await tx.named('org_plugins.due_markets')<Due>`
-    update org_plugin_marketplaces m set next_at = ${until} where (m.org_id, m.id) in (
+    with due as materialized (
       select org_id, id from org_plugin_marketplaces where org_id = any(${on}::uuid[]) and next_at <= ${now} order by next_at, id limit ${most} for no key update skip locked)
+    update org_plugin_marketplaces m set next_at = ${until} from due where m.org_id = due.org_id and m.id = due.id
     returning m.org_id::text as "orgId", 'marketplace' as kind, m.id::text as id`
   const plugins = await tx.named('org_plugins.due_plugins')<Due>`
-    update org_plugins p set next_at = ${until} where (p.org_id, p.id) in (
+    with due as materialized (
       select org_id, id from org_plugins where org_id = any(${on}::uuid[]) and next_at <= ${now} order by next_at, id limit ${most} for no key update skip locked)
+    update org_plugins p set next_at = ${until} from due where p.org_id = due.org_id and p.id = due.id
     returning p.org_id::text as "orgId", 'plugin' as kind, p.id::text as id`
   return [...markets, ...plugins]
 }

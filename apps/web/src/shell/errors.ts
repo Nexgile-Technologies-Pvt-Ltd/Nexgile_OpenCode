@@ -67,6 +67,39 @@ export function isUnanswered(error: unknown): boolean {
   return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
 }
 
+/** Why the service itself changes nothing now, whatever was asked (`details.reason` of 503 `unavailable`): its disk is full, or its database can only be read. */
+const SERVICE_KEYS: Readonly<Record<string, string>> = { disk_full: 'web.common.noRoom', no_changes: 'web.common.noChanges' }
+
+/** The sentence for that; null for every other refusal. Asked before a page says of its own 503 what it means there, such as a Git host that does not answer. */
+export function serviceWords(error: unknown): { key: string } | null {
+  const reason = reasonOf(error)
+  return codeOf(error) === 'unavailable' && reason && Object.hasOwn(SERVICE_KEYS, reason) ? { key: SERVICE_KEYS[reason]! } : null
+}
+
+/** The same, and that the service is busy or starts again: it answered, so nobody has to look at their own connection. */
+export const busyWords = (error: unknown): { key: string } | null => serviceWords(error) ?? (codeOf(error) === 'unavailable' ? { key: 'cloud.errors.unavailable' } : null)
+
+/**
+ * The service did what was asked, and this page cannot read what it answered (`invalid_response`), mostly because the page was opened before an update
+ * (`newer-app.ts`). So nobody may read that it did not work, and do it again.
+ */
+export function wasDoneUnread(error: unknown): boolean {
+  const { code, method, status } = asError(error)
+  return code === 'invalid_response' && method !== undefined && method !== 'GET' && status !== undefined && status < 300
+}
+
+/** The words for an answer that this page cannot read; null for every other fault. Another try gives the same answer: only a page of today reads it. */
+export const unreadWords = (error: unknown): { key: string } | null =>
+  (codeOf(error) === 'invalid_response' ? { key: wasDoneUnread(error) ? 'web.common.unexpectedAnswerDone' : 'web.common.unexpectedAnswer' } : null)
+
+/** What is left when a page has no words of its own for a refusal: nobody expected this, and support asks for the id. */
+export function lastWords(error: unknown): { key: string; values?: { requestId: string } } {
+  const known = serviceWords(error) ?? unreadWords(error)
+  if (known) return known
+  const requestId = requestIdOf(error)
+  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+}
+
 const canceled = new WeakSet<object>()
 
 /** TRC-9: the person was asked what this refusal asks and chose Cancel (`restricted-ask.ts`): nothing more is said about it. */

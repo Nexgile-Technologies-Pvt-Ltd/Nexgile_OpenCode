@@ -62,7 +62,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
         <Section title={t('agents.releases.active')}>
           <KnownPart known={active}>
             {actives.length === 0 ? (
-              <Notice>{t('agents.releases.noneActive')}</Notice>
+              <Notice>{t(mayChange ? 'agents.releases.noneActive' : 'agents.releases.noneActive.others')}</Notice>
             ) : (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper">
                 {actives.map((release) => (

@@ -8,6 +8,5 @@ export function getAppVersion(): string {
   return APP_VERSION;
 }
 
-export * from './install.ts';
 export * from './manifest.ts';
 export * from './version.ts';

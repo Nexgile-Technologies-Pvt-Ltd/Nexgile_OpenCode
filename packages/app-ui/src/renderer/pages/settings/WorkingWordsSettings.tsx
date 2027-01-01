@@ -82,6 +82,7 @@ export function WorkingWordsSettings() {
             { value: 'replace', label: t('settings.appearance.workingWords.replace') },
           ]}
           menuWidth={260}
+          changes="settings:setSpinnerVerbs"
           disabled={!loaded}
         />
         <SettingsCardDivider />
@@ -93,6 +94,7 @@ export function WorkingWordsSettings() {
           onChange={setText}
           placeholder={t('settings.appearance.workingWords.placeholder')}
           rows={4}
+          changes="settings:setSpinnerVerbs"
           disabled={!loaded}
         />
       </SettingsCard>

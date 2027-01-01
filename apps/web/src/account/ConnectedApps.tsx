@@ -123,11 +123,13 @@ export default function ConnectedApps() {
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <h3 className="text-label font-semibold wrap-anywhere text-foreground" data-connected-app-name="">{grant.client.name}</h3>
                     <p className="text-foreground/70" data-connected-app-origin={grant.client.verified ? 'verified' : 'registered'}>{t(origin.key, origin.values)}</p>
-                    <ul className="list-disc pl-5 text-foreground/80" aria-label={t('web.oauth.connectedApps.scopesLabel', { app: grant.client.name })}>
-                      {grant.scopes.map(scope => (
-                        <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope], every)}</li>
-                      ))}
-                    </ul>
+                    {grant.scopes.length > 0 && (
+                      <ul className="list-disc pl-5 text-foreground/80" aria-label={t('web.oauth.connectedApps.scopesLabel', { app: grant.client.name })}>
+                        {grant.scopes.map(scope => (
+                          <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope], every)}</li>
+                        ))}
+                      </ul>
+                    )}
                     <p className="text-foreground/65">
                       {t('web.oauth.connectedApps.dates', { connected: moment(grant.createdAt), lastUsed: moment(grant.lastUsedAt) })}
                     </p>

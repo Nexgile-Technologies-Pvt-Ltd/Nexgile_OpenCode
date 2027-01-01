@@ -58,6 +58,14 @@ describe('a table of calls', () => {
     expect(said(text, '2025-11-01')).toEqual(['PAY01 1', 'PAY02 0', 'PAY03 0', 'PAY04 0'])
   })
 
+  test('days as a spreadsheet in America writes them: the others of the column say which number is the month', () => {
+    expect(said('Program,Last used\nPAY01,03/02/2026 10:15:00 PM\nPAY02,01/31/2019\n', '2026-03-01')).toEqual(['PAY01 1', 'PAY02 0'])
+    expect(said('Program,Last used\nPAY01,03/02/2026\nPAY02,31/01/2019\n', '2026-03-01')).toEqual(['PAY01 0', 'PAY02 0'])
+    expect(read('Day,Job name,Starts\n11/01/2025,PAYJOB,1\n11/30/2025,PAYJOB,1\n')).toMatchObject({ from: '2025-11-01', to: '2025-11-30' })
+    // the two columns can be written in two ways
+    expect(refusal(() => read('Program,Last used\nPAY01,03/02/2026\nPAY02,05/05/2026\n'))).toEqual(['calls_unread', { rows: [2], count: 1 }])
+  })
+
   test('without a heading, as a command line writes it, and a total below', () => {
     expect(said('120,/orders\n3,/reports/old\n')).toEqual(['/orders 120', '/reports/old 3'])
     expect(read('120,/orders\n3,/reports/old\n').kind).toBe('routes')

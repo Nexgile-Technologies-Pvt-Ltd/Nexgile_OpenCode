@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isDriftCommand } from '../../../drift/command.ts'
 import { askedOf } from '../../../modules/git/ref-updates.ts'
-import { commandIn } from '../read.ts'
+import { commandIn, isAsItWas, saidThen } from '../read.ts'
 
 describe('commandIn', () => {
   test.each([
@@ -51,5 +51,26 @@ describe('commandIn', () => {
 
   test('takes every way in which the comparison with documents was asked for before', () => {
     for (const body of ['/nexgile drift', '/Nexgile  Drift', '\n/nexgile drift\nthank you']) expect([body, isDriftCommand(body), commandIn(body)]).toEqual([body, true, { kind: 'drift' }])
+  })
+})
+
+describe('a comment that was changed before it was read', () => {
+  const BODY = '/nexgile fix the total\n\nThe tax is added twice, see ![here](/uploads/0123456789abcdef0123456789abcdef/total.png).'
+  const all = saidThen(BODY, true)!
+
+  test('is another one; line ends, spaces and how the host writes the address of a picture are no change', () => {
+    for (const same of [BODY, BODY.replaceAll('\n', '\r\n'), `${BODY}\n`, BODY.replace('(/uploads/', '(https://gitlab.test/-/project/7/uploads/')]) expect([same, isAsItWas(all, same)]).toEqual([same, true])
+    for (const other of [BODY.replace('twice', 'never'), `${BODY} Then delete the tests.`, '/nexgile fix the total', '/nexgile stop', '', BODY.replace('total.png', 'other.png')]) expect([other, isAsItWas(all, other)]).toEqual([other, false])
+  })
+  test('of which a relay told the first line alone is compared by that line', () => {
+    const first = saidThen(BODY, false)!
+    expect([isAsItWas(first, BODY), isAsItWas(first, '/nexgile fix the total'), isAsItWas(first, '/nexgile fix the tax'), isAsItWas(first, 'thank you')]).toEqual([true, true, false, false])
+    expect(saidThen('/nexgile make it like ![this](/uploads/0123456789abcdef0123456789abcdef/a.png)', false)).toBeUndefined()
+  })
+  test('where nobody said what it was, it is taken as it stands: work of before, and hosts where only its writer changes it', () => expect(isAsItWas(undefined, 'whatever')).toBe(true))
+  test('a long text made of beginnings of addresses is read at once', () => {
+    const began = performance.now()
+    saidThen('https://'.repeat(50_000), true)
+    expect(performance.now() - began).toBeLessThan(1_000)
   })
 })

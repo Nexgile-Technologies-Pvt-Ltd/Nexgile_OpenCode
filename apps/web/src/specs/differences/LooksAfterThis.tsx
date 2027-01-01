@@ -18,6 +18,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
+import { useKeptRoom } from '../components/kept-room'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
@@ -90,8 +91,12 @@ export function LookedAfterLine({ client, orgId, project, documentId, className 
     wasOpen.current = isOpen
   }, [isOpen])
 
+  // the text of the page stands below it: on a phone the line takes two or three rows, as on the page before
+  const box = useRef<HTMLDivElement>(null)
+  useKeptRoom(box, isFact || isOpen ? null : `lookedAfter:${project.id}`, state.status === 'loading')
+
   // beside a page a line that cannot be read just now is no news
-  if (state.status !== 'ready') return <div className={`min-h-6 ${className}`} data-looks-after={state.status} />
+  if (state.status !== 'ready') return <div ref={box} className={`min-h-6 max-sm:min-h-21 ${className}`} data-looks-after={state.status} />
   if (state.value === null) return null
   const { person, why, of, mayChange } = state.value
   if (!person && !mayChange) return null
@@ -118,7 +123,7 @@ export function LookedAfterLine({ client, orgId, project, documentId, className 
   }
 
   return (
-    <div className={`flex min-w-0 flex-col gap-3 text-label-sm ${className}`} data-looks-after={person?.userId ?? 'nobody'} data-looks-after-why={why ?? ''}>
+    <div ref={box} className={`flex min-w-0 flex-col gap-3 text-label-sm ${className}`} data-looks-after={person?.userId ?? 'nobody'} data-looks-after-why={why ?? ''}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="flex min-w-0 items-start gap-1.5">
           {!isFact && <User aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/70" />}

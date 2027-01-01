@@ -1,8 +1,8 @@
 /** The tables of the library, one in each line (FLW-4): what they say and who answers for them, their version, and how many projects have them. */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioDecisionTableInfo } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
@@ -41,7 +41,7 @@ function Row({ of, isShown, href }: { of: StudioDecisionTableInfo; isShown: bool
 
 export function TableList({ tables, shown, pathOf }: { tables: readonly StudioDecisionTableInfo[]; /** The one that stands beside the list. */ shown: string | null; pathOf(id: string): string }) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const hidden = tables.length - most
   return (

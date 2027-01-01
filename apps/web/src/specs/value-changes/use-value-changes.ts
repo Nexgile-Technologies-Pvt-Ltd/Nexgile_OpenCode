@@ -40,19 +40,21 @@ const isOurs = (type: string): boolean => /^(?:value_change|suggestion|suggestio
 export interface ValueChangesOpen {
   /** Null until it was read; empty also when it could not be read: the page itself does not depend on it. */
   list: ValueChangeSummary[] | null
+  /** So many more wait for a decision than the list has. */
+  more: number
   reload(): void
 }
 export function useValueChangeList(client: ValuesClient, ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId'>, isOn: boolean): ValueChangesOpen {
   const { orgId, projectId, documentId } = ctx
   const read = useCallback(
-    async () => (isOn ? (await client.call('specs.valueChanges.list', { params: { orgId, projectId }, query: { documentId } })).changes : []),
+    async () => (isOn ? await client.call('specs.valueChanges.list', { params: { orgId, projectId }, query: { documentId } }) : { changes: [] }),
     [client, isOn, orgId, projectId, documentId],
   )
   const { state, reload } = useQuietRead(read, orgId, null)
-  const hasSome = state.status === 'ready' && state.value.length > 0
+  const hasSome = state.status === 'ready' && state.value.changes.length > 0
   // whoever types tells of a stored page every few seconds: only the list that shows something follows that
   useProjectEventsOf(orgId, isOn ? projectId : null, (event) => event.type.startsWith('value_change.') || (hasSome && isOurs(event.type)), () => void reload(true))
-  return { list: state.status === 'loading' ? null : state.status === 'ready' ? state.value : [], reload: useCallback(() => void reload(true), [reload]) }
+  return { list: state.status === 'loading' ? null : state.status === 'ready' ? state.value.changes : [], more: (state.status === 'ready' && state.value.more) || 0, reload: useCallback(() => void reload(true), [reload]) }
 }
 
 export interface OpenValueChange {

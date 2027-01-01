@@ -28,7 +28,8 @@ export function AskedBefore({ orgId, slug, shown, stamp, onForgotten }: {
   shown: string | null
   /** Another one when something was asked or came to its end. */
   stamp: string
-  onForgotten(ids: readonly string[] | 'all'): void
+  /** `one`: each time that its words were asked. */
+  onForgotten(one: MapAskQuestion | 'all'): void
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -45,21 +46,21 @@ export function AskedBefore({ orgId, slug, shown, stamp, onForgotten }: {
     first.current = stamp
     again()
   }, [stamp, again])
-  const gone = (ids: readonly string[] | 'all', words: string) => {
-    onForgotten(ids)
+  const gone = (one: MapAskQuestion | 'all', words: string) => {
+    onForgotten(one)
     setSaid(words)
     again()
     // the button that was pressed goes with its line
     heading.current?.focus()
   }
-  const forget = ({ id }: MapAskQuestion) => run(async () => {
+  const forget = (one: MapAskQuestion) => run(async () => {
     try {
-      await platform.call('companyMap.ask.forget', { params: { orgId, questionId: id } })
+      await platform.call('companyMap.ask.forget', { params: { orgId, questionId: one.id } })
     } catch (refused) {
       // away already, such as in another tab: that is what was wanted
       if (statusOf(refused) !== 404) throw refused
     }
-    gone([id], t('companyMap.ask.before.forgotten'))
+    gone(one, t('companyMap.ask.before.forgotten'))
   })
   if (items?.length === 0 && query === '' && text === '') return <p role="status" className="sr-only">{said}</p>
   return (
@@ -69,7 +70,7 @@ export function AskedBefore({ orgId, slug, shown, stamp, onForgotten }: {
         {items && items.length > 0 && <button type="button" className={LINK} aria-haspopup="dialog" onClick={() => setClearing(true)} data-forget-all="">{t('companyMap.ask.before.forgetAll')}</button>}
       </div>
       <p role="status" className="sr-only">{said}</p>
-      {(text !== '' || (items?.length ?? 0) >= SEARCH_FROM) && <ListSearch label={t('companyMap.ask.before.find')} value={text} onChange={setText} />}
+      {(text !== '' || (items?.length ?? 0) >= SEARCH_FROM) && <div className="flex min-w-0"><ListSearch label={t('companyMap.ask.before.find')} value={text} onChange={setText} /></div>}
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={again} />}
       {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary">{t('companyMap.ask.before.reading')}</p>}
       {items?.length === 0 && <p className="text-label-sm text-secondary" data-nothing-found="">{t('companyMap.ask.before.nothing')}</p>}

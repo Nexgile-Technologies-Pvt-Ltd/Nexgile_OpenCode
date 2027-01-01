@@ -24,6 +24,7 @@ afterAll(() => w?.close(), 60_000)
 const WITHOUT: Record<string, string> = {
   activity_events: 'about the organisation: people, workspaces, billing; what happens in a project is in spec_activity',
   audit_events: 'read by the organisation\'s Owners and Admins, who have a role on every project',
+  audit_names: 'what a thing of Studio was called, for the same readers of the audit log (END-5): the project is one of Studio, and whoever does not see it reads no name of it',
   data_exports: 'read by the person who asked for one, or by Owners and Admins',
   deletion_requests: 'read by the operators, and by Owners for the organisation',
   feature_comparison_features: 'ids only: the policy of feature_comparisons reads here which features it has, and hides the whole when one is hidden',
@@ -115,6 +116,9 @@ const WITHOUT: Record<string, string> = {
   attack_tests: 'the same: one such test',
   company_map_uses: 'by id, which place works with which entry of the company map (CMP-7): what a place is called is asked of its part for each reader (company-map/versions/places.ts), and no route of the map is in AREA_ROUTES',
   company_map_notes: 'a note on a database or a term that a program read for the company map (CMP-6): the list has the terms of a project only for who reads the whole project (company-map/notes/store.ts), and no route of the map is in AREA_ROUTES',
+  company_map_number_goals: 'how the goal of a workstream stands that a number of the company map measures (USE-6): its project is a number of the workspace and no project of Specs, and only the people of the workspace see it',
+  company_map_papers: 'by id, which file of Knowledge an entry of the company map names (DRF-3): whether somebody may open the file is asked before a sentence of it is shown (company-map/papers), and no route of the map is in AREA_ROUTES',
+  company_draft_papers: 'the same: the files that a run of a draft reads, each by id with what became of it (DRF-3)',
   org_plugin_versions: 'a version of a plugin that the organisation allows or hands out (CTL-14): its file lies in the store of objects and belongs to no project, and no route of the plugins is in AREA_ROUTES',
   object_seals: 'the key of a stored file that the platform encrypted itself (CTL-9): `object_id` is the file; it names nothing of a project, whoever opens the file is asked for the right to it first, and no route in AREA_ROUTES reads it',
   incidents: 'alarms of a project that an agent of Cowork looks into (AUT-6): only who sees the whole project reads one (`viewable` in incidents/view.ts), and no such route is in AREA_ROUTES',
@@ -228,6 +232,14 @@ const AS_OWNER: Record<string, string> = {
   org_units_shut: 'the ids of the units that are shut to the reader, for the policies `unit_access`, which only take away',
   org_units_open: 'whether the organisation has a unit that is shut to the reader: yes or no, for the same policies',
   studio_keep_tries: 'adds up what is thrown away of the tries of one Runtime (SEE-4): it answers nothing',
+  // ids of rows found by an index that no policy lets the platform's login use (0851): who asks reads the rows themselves under the policies
+  comments_of_agent_chat: 'the ids of the comments that an agent wrote in one chat',
+  suggestions_of_agent_chat: 'the ids of what an agent suggested in one chat',
+  links_of_pull_request: 'the ids of the links of work items to one pull request',
+  pages_titled: 'which pages of a source of knowledge have these titles, by the ids that the source gives them',
+  runtime_use_of_person: 'the keys of the lines in which a connected Runtime says what one person ran',
+  people_with_address: 'the ids of the members and guests with these addresses',
+  coding_agent_worked_on: 'whether a coding agent worked on a project that the route read first as the person: yes or no',
   // a step of an organisation's setup, which is nothing of a project
   push_people: 'which of these people have a device that gets messages (EVR-1), by id: it reads nothing of a project',
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',

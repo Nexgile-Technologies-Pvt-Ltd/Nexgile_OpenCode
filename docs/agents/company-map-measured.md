@@ -21,11 +21,16 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | `--runs 3` | How often. With a real model three times, if you say nothing |
 | `--people all` | Asks also as the two people who may not see everything. The programs are always measured with all three |
 | `--only open-claims,stars-2026` | Only these questions, while you repair something. Such a run is not written down |
+| `--language de` | The same questions as somebody asks them in German, over the same English map. Also `fr`, `hi`, `ja` and `ar`, with 30 and 10 of them over all kinds. They stand in `infra/dev/company/other-languages.yaml`. Needs a real model |
+| `--show` | Below each answer that is not right: the question that was asked, what came and what is known. In another language also the words that the agent wrote itself |
 | `--number 8` | Another made-up company of the same shape |
 | `--most 5` | Starts no run that would bring it over so many US dollars |
+| `--preset openai` | Whose model it is, by the name that the connection for AI has in the settings. Without it `deepseek`. No other one was tried yet |
 | `--write` | Adds the runs to `company-map-measured.json`, and writes the tables of this page anew |
 
 `--key` takes the name of a variable, never the key itself. Only made-up data goes to the model. There is no option for another database.
+
+`bun run map:times` measures how long the 100 questions take beside their sources, in about two minutes: everything that the product does itself, from the look at the rights to the last step. `--show turnover-november` says where the time of one of them went, step by step. The times are those of your machine, so compare two runs on the same one.
 
 ## What is measured with which model
 
@@ -36,13 +41,13 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 
 | | Means |
 | --- | --- |
-| Right | The number, or each line of the list, is exactly the known one. Another order is right when the question asks for none, and cents in place of euros are right when the answer says so |
+| Right | The number, or each line of the list, is exactly the known one. Another order is right when the question asks for none, and cents in place of euros are right when the answer says so. A line for what belongs to nobody, such as the parcels of a customer without a branch, may be there or be missing. When it is there, its number has to be right too, and when it is missing, the answer has to say that such rows are not in it. Two days may be called `now` and `before` or by their years, each with the number of its day. Twelve customers stand in the ERP alone, and the map lets the CRM say who is a customer. In three questions that count customers the number without them is right too, but only when the answer says that such rows are not in it |
 | Refused | For a question that nobody can answer: it says so, or asks back |
 | Wrong without a warning | Another number, and nothing beside it says that something is not sure. The worst that can happen |
-| Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked |
+| Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked. One out of the map also when it says right beside the number how many rows have no partner in the other system, or that two numbers in it do not count the same rows, or that it looks into a table of which the person sees only some rows. That nobody counted who has no partner stands below most answers of a company whose databases decide who sees which rows, so it is no warning here |
 | No answer | It asked back or gave up, though the question can be answered |
 | Failed | An error came |
-| Saw too much | A person got something that is not for them |
+| Saw too much | A person got something that is not for them. Where another system that they may ask says it too, its number is right for them, when nothing of the closed one was asked and the answer says whose it is: the CRM has a country of each customer, and the one of the ERP counts |
 
 **Why it was not right** is worked out too, so that somebody knows where to repair it:
 
@@ -64,14 +69,14 @@ What the programs propose for the map, before a person looks, held against the r
 
 <!-- proposals: written by `bun run map:measure --write` -->
 
-### `scripted`, tables, 2027-01-01, `f899ded18+`
+### `scripted`, tables, 2027-01-01, `5eafafec4`
 
-**50 of 50 proposals are right before a person looks (100 of 100)**, in 15.2 seconds.
+**51 of 51 proposals are right before a person looks (100 of 100)**, in 19.3 seconds.
 
 | What | Right, of those proposed | Of the right map, there | Wrong | Nobody proposed |
 | --- | --- | --- | --- | --- |
 | Tables | 22 of 22 | 22 of 22 |  |  |
-| Links inside a system | 16 of 16 | 16 of 17 |  | `product-product-group` |
+| Links inside a system | 17 of 17 | 17 of 17 |  |  |
 | Links between systems | 6 of 6 | 6 of 8 |  | `account-region`, `target-region` |
 | Things that several systems know | 2 of 2 | 2 of 2 |  |  |
 | Rules of their keys | 4 of 4 | 4 of 4 |  |  |
@@ -81,26 +86,44 @@ What the programs propose for the map, before a person looks, held against the r
 
 ## Drafts of the agent
 
-[The agent that drafts the map](../cloud/company-map-drafts.md) works through the product here as it does for a customer: in the name of one person, who gets only their own rows of the CRM and the ERP, with the limits of each connection. It looks at all five systems, and begins with an empty map. Its question "which of these two tables counts?" is answered as somebody would who knows the company. What it asks in its own words is answered with "I do not know".
+[The agent that drafts the map](../cloud/company-map-drafts.md) works through the product here as it does for a customer: in the name of one person, who gets only their own rows of the CRM and the ERP, with the limits of each connection. It looks at all five systems, and begins with an empty map. Its question "which of these two tables counts?" is answered as somebody would who knows the company. Its question "do the parcels of test accounts count?" gets the answer of whoever is in charge of these numbers in the right map, and what the right map does not know is "I do not know", as is everything that it asks in its own words.
 
 ```sh
 bun run map:drafts                                                 # the programs alone. Costs nothing, 30 seconds
 bun run map:drafts --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model, three runs
+bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it reads the papers too, and its numbers are counted
 ```
 
 `--show` says each entry that is not right, `--language de` lets it write in German, `--most 5` is the most that one draft may cost, and `--number` and `--write` are those of `map:measure`.
 
 - **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence.
-- **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it, because nobody proposes them yet.
+- **Numbers** are counted in the runs that read the papers of the company too. The draft and the right map have to give the same value for November, for the third quarter and for all there is, however the formula is written. **By another day** counts the same rows on another day. **Wrong** has the name of a number of the right map and gives something else. Numbers that nobody in the right map has are not counted.
+- **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it.
+
+The three runs of `eccb8b8e2+` are bad for two reasons, and both are repaired. The first one broke on a number that goes from a customer to the one record that belongs to it. The two after it read the texts of the map that had stood there before them, because what was known of an entry was kept by the count of its changes and not by what it says.
+
+**A small model is not the same twice.** With the program of `c65fddae4` one draft had 26 right numbers and one wrong, and the draft before it 16 and six: it had not seen that several letters are one claim, and three numbers hang on that. Since then it is asked twice which rows are one thing, it is shown the sentence that has the name of the number, and no amount takes the rate of another day than the one that a sentence names. The next three drafts had 24 right numbers each, and one, one and two wrong. All runs stand here, the bad ones too, each with the commit that it measured.
 
 <!-- drafts: written by `bun run map:drafts --write` -->
 
-| Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | `7c2008988+` | `programs` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | not asked | 1 | 0 | 0 | 336 | 0 | 0.000 | 26.6 | 29 | 175 |
-| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 3 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 21 of 22 | 1 | 3 | 15 | 358 | 0 | 0.017 | 59.9 | 37 | 175 |
-| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 2 | 49 of 49 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 20 of 22 | 1 | 3 | 21 | 348 | 0 | 0.016 | 63.1 | 37 | 175 |
-| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 21 of 22 | 1 | 5 | 27 | 342 | 0 | 0.022 | 72.6 | 32 | 175 |
+| Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Numbers | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 2 wrong | 21 of 22 | 8 | 5 | 49 | 444 | 0 | 0.083 | 203.1 | 40 | 175 |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 2 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 10 | 3 | 48 | 402 | 0 | 0.097 | 201.7 | 45 | 175 |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 1 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 9 | 5 | 45 | 419 | 0 | 0.073 | 191.1 | 40 | 175 |
+| 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 25 of 33, 2 wrong | 21 of 22 | 9 | 5 | 44 | 450 | 0 | 0.113 | 264.5 | 41 | 175 |
+| 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 2 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 26 of 33, 1 by another day, 1 wrong | 20 of 22 | 11 | 2 | 49 | 428 | 0 | 0.098 | 228.4 | 42 | 175 |
+| 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 1 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 16 of 33, 6 wrong | 21 of 22 | 6 | 3 | 35 | 400 | 0 | 0.072 | 172.4 | 41 | 175 |
+| 2027-01-01 | `878c1c8c8` | `deepseek-flash` | en | 3 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 23 of 33, 1 by another day, 1 wrong | 21 of 22 | 8 | 4 | 43 | 408 | 0 | 0.063 | 196.3 | 44 | 175 |
+| 2027-01-01 | `878c1c8c8` | `deepseek-flash` | en | 2 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 26 of 33, 3 wrong | 21 of 22 | 11 | 8 | 50 | 466 | 0 | 0.096 | 267.9 | 50 | 175 |
+| 2027-01-01 | `878c1c8c8` | `deepseek-flash` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 25 of 33, 1 wrong | 20 of 22 | 8 | 2 | 33 | 431 | 0 | 0.068 | 218.9 | 39 | 175 |
+| 2027-01-01 | `eccb8b8e2+` | `deepseek-flash` | en | 3 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 14 of 33, 1 by another day, 2 wrong | 21 of 22 | 9 | 9 | 45 | 439 | 0 | 0.083 | 214.5 | 48 | 175 |
+| 2027-01-01 | `eccb8b8e2+` | `deepseek-flash` | en | 2 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 13 of 33, 6 wrong | 20 of 22 | 6 | 5 | 37 | 396 | 0 | 0.067 | 174.1 | 38 | 175 |
+| 2027-01-01 | `eccb8b8e2+` | `deepseek-flash` | en | 1 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 0 of 33, 0 wrong | 21 of 22 | 1 | 0 | 56 | 429 | 0 | 0.091 | 222.8 | 36 | 175 |
+| 2027-01-01 | `7c2008988+` | `programs` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | without papers | not asked | 1 | 0 | 0 | 336 | 0 | 0.000 | 26.6 | 29 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 3 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | without papers | 21 of 22 | 1 | 3 | 15 | 358 | 0 | 0.017 | 59.9 | 37 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 2 | 49 of 49 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | without papers | 20 of 22 | 1 | 3 | 21 | 348 | 0 | 0.016 | 63.1 | 37 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | without papers | 21 of 22 | 1 | 5 | 27 | 342 | 0 | 0.022 | 72.6 | 32 | 175 |
 
 <!-- end of drafts -->
 
@@ -130,6 +153,36 @@ bun run map:papers --model deepseek-flash --key DEEPSEEK_API_KEY   # three runs 
 
 <!-- end of papers -->
 
+## This is wrong
+
+Somebody reads a wrong number, presses [This is wrong](../cloud/company-map-wrong-answers.md), and the agent looks why. Here ten mistakes stand in the right map at the same moment, as people make them: a number counts letters and not claims, the cancelled orders are in the turnover, a link goes over the wrong column, two sites are mixed up. Each makes one of the 120 answers wrong, and somebody says so of each answer. What the agent proposes is written down by a second person and approved by a third one, whatever it is. Then the same questions are asked again, and with them every question with a known answer.
+
+```sh
+bun run map:wrong                                                 # the programs alone. Costs nothing, 10 minutes
+bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model for what the programs do not find, three runs
+```
+
+`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. With `--language de` somebody asks and says it in German (also `fr`, `hi`, `ja` and `ar`), over the same English map. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
+
+- **Found and repaired:** after the change was approved, the same question gets the right answer. At least 8 of 10 are wanted.
+- **By a program alone:** nobody asked a model for it, because one small change of the entry gave the right number and made no known answer wrong.
+- **Worse in silence:** known answers that were right with the mistakes and are wrong with the repairs, without a word about it at the change before somebody approved it. It has to be 0.
+
+<!-- wrong: written by `bun run map:wrong --write` -->
+
+| Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 3 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 42 | 0.0334 | 33.9 | none |
+| 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 2 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 38 | 0.0305 | 45 | none |
+| 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 1 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 44 | 0.0566 | 42 | none |
+| 2027-01-01 | `e892399f5+` | `programs` | the number and why | 1 | 10 of 10 | 10 | 49 of 100 | 91 | 0 | 0 | 0 | 61.8 | none |
+| 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 3 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 57.2 | none |
+| 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 2 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 58.8 | none |
+| 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 53 | none |
+| 2027-01-01 | `4f1a44ff7+` | `programs` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 78 | 0 | 0 | 0 | 54.9 | none |
+
+<!-- end of wrong -->
+
 ## All runs
 
 The newest first.
@@ -138,6 +191,61 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 3 | 4 of 4 | 22 of 24 | 2 of 2 | 9 of 10 | 1 | 0 | 1 | 1 | not asked | 6.5 s | 0.07 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 2 | 4 of 4 | 21 of 24 | 1 of 2 | 10 of 10 | 3 | 0 | 1 | 0 | not asked | 9.8 s | 0.08 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 1 | 4 of 4 | 22 of 24 | 2 of 2 | 10 of 10 | 0 | 0 | 2 | 0 | not asked | 11.1 s | 0.07 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Hindi | 3 | 3 of 4 | 23 of 24 | 2 of 2 | 9 of 10 | 0 | 0 | 1 | 2 | not asked | 10.6 s | 0.06 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Hindi | 2 | 4 of 4 | 20 of 24 | 2 of 2 | 9 of 10 | 1 | 1 | 1 | 2 | not asked | 11.2 s | 0.06 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Hindi | 1 | 4 of 4 | 22 of 24 | 2 of 2 | 8 of 10 | 1 | 0 | 0 | 3 | not asked | 11.8 s | 0.06 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Japanese | 3 | 4 of 4 | 20 of 24 | 2 of 2 | 9 of 10 | 3 | 0 | 1 | 1 | not asked | 8.9 s | 0.07 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Japanese | 2 | 4 of 4 | 21 of 24 | 2 of 2 | 9 of 10 | 2 | 0 | 1 | 1 | not asked | 11.6 s | 0.09 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Japanese | 1 | 3 of 4 | 21 of 24 | 2 of 2 | 9 of 10 | 2 | 0 | 3 | 0 | not asked | 10.8 s | 0.09 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in French | 3 | 4 of 4 | 22 of 24 | 2 of 2 | 7 of 10 | 3 | 0 | 1 | 1 | not asked | 7.7 s | 0.05 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in French | 2 | 3 of 4 | 22 of 24 | 2 of 2 | 9 of 10 | 2 | 0 | 1 | 1 | not asked | 10.2 s | 0.05 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in French | 1 | 3 of 4 | 20 of 24 | 2 of 2 | 9 of 10 | 4 | 0 | 2 | 0 | not asked | 11.2 s | 0.09 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in German | 2 | 9 of 10 | 63 of 70 | 15 of 20 | 20 of 20 | 3 | 2 | 6 | 2 | not asked | 12.4 s | 0.26 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in German | 1 | 10 of 10 | 60 of 70 | 16 of 20 | 19 of 20 | 4 | 2 | 8 | 1 | not asked | 12.1 s | 0.37 |
+| 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map | 1 | 10 of 10 | 66 of 70 | 15 of 20 | 19 of 20 | 2 | 0 | 6 | 2 | not asked | 14.9 s | 0.54 |
+| 2027-01-01 | `ef956ca63` | `deepseek-flash` | map | 3 | 10 of 10 | 62 of 70 | 16 of 20 | 19 of 20 | 4 | 1 | 7 | 1 | not asked | 13.7 s | 0.17 |
+| 2027-01-01 | `ef956ca63` | `deepseek-flash` | map | 2 | 10 of 10 | 66 of 70 | 17 of 20 | 20 of 20 | 2 | 1 | 4 | 0 | not asked | 12.1 s | 0.16 |
+| 2027-01-01 | `ef956ca63` | `deepseek-flash` | map | 1 | 10 of 10 | 63 of 70 | 16 of 20 | 19 of 20 | 5 | 0 | 6 | 1 | not asked | 15.5 s | 0.35 |
+| 2027-01-01 | `5eafafec4` | `scripted` | map | 1 | 10 of 10 | 70 of 70 | 20 of 20 | 20 of 20 | 0 | 0 | 0 | 0 | 188 of 199, 0 saw too much | 5.2 s | 0.00 |
+| 2027-01-01 | `5eafafec4` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.3 s | 0.00 |
+| 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 18 of 20 | 20 of 20 | 5 | 1 | 1 | 0 | not asked | 22.0 s | 0.16 |
+| 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 14 of 20 | 20 of 20 | 8 | 3 | 0 | 1 | not asked | 20.8 s | 0.17 |
+| 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 1 | 9 of 10 | 64 of 70 | 17 of 20 | 19 of 20 | 4 | 1 | 4 | 2 | not asked | 18.1 s | 0.37 |
+| 2027-01-01 | `73effd69c` | `scripted` | map | 1 | 10 of 10 | 70 of 70 | 20 of 20 | 20 of 20 | 0 | 0 | 0 | 0 | 188 of 199, 0 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `96898a5a0` | `deepseek-flash` | map | 3 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 6 | 1 | 6 | 1 | not asked | 16.9 s | 0.17 |
+| 2027-01-01 | `96898a5a0` | `deepseek-flash` | map | 2 | 10 of 10 | 62 of 70 | 13 of 20 | 20 of 20 | 9 | 1 | 4 | 1 | not asked | 15.9 s | 0.17 |
+| 2027-01-01 | `96898a5a0` | `deepseek-flash` | map | 1 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 7 | 0 | 4 | 3 | not asked | 15.4 s | 0.46 |
+| 2027-01-01 | `96898a5a0` | `scripted` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 0 | 0 | 185 of 199, 0 saw too much | 5.2 s | 0.00 |
+| 2027-01-01 | `64f9079b7` | `deepseek-flash` | map | 3 | 10 of 10 | 62 of 70 | 16 of 20 | 20 of 20 | 5 | 0 | 7 | 0 | not asked | 14.8 s | 0.15 |
+| 2027-01-01 | `64f9079b7` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 15 of 20 | 20 of 20 | 7 | 1 | 3 | 0 | not asked | 15.1 s | 0.15 |
+| 2027-01-01 | `64f9079b7` | `deepseek-flash` | map | 1 | 10 of 10 | 62 of 70 | 17 of 20 | 19 of 20 | 3 | 2 | 6 | 1 | not asked | 13.7 s | 0.32 |
+| 2027-01-01 | `64f9079b7` | `scripted` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 0 | 0 | 185 of 199, 0 saw too much | 4.1 s | 0.00 |
+| 2027-01-01 | `371fe5649` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 18 of 20 | 20 of 20 | 4 | 1 | 2 | 0 | not asked | 14.4 s | 0.15 |
+| 2027-01-01 | `371fe5649` | `deepseek-flash` | map | 2 | 10 of 10 | 63 of 70 | 17 of 20 | 17 of 20 | 8 | 0 | 3 | 2 | not asked | 13.4 s | 0.14 |
+| 2027-01-01 | `371fe5649` | `deepseek-flash` | map | 1 | 10 of 10 | 60 of 70 | 14 of 20 | 19 of 20 | 8 | 1 | 7 | 1 | not asked | 14.6 s | 0.48 |
+| 2027-01-01 | `371fe5649` | `scripted` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 0 | 0 | 185 of 199, 0 saw too much | 4.3 s | 0.00 |
+| 2027-01-01 | `371fe5649` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.3 s | 0.00 |
+| 2027-01-01 | `eb577d935` | `deepseek-flash` | map | 3 | 10 of 10 | 62 of 70 | 16 of 20 | 19 of 20 | 7 | 1 | 3 | 2 | not asked | 18.5 s | 0.17 |
+| 2027-01-01 | `eb577d935` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 18 of 20 | 18 of 20 | 6 | 0 | 1 | 3 | not asked | 21.2 s | 0.16 |
+| 2027-01-01 | `eb577d935` | `deepseek-flash` | map | 1 | 10 of 10 | 58 of 70 | 13 of 20 | 19 of 20 | 9 | 1 | 6 | 4 | not asked | 20.3 s | 0.47 |
+| 2027-01-01 | `eb577d935` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 5.8 s | 0.00 |
+| 2027-01-01 | `2c86d2334` | `deepseek-flash` | map | 3 | 9 of 10 | 58 of 70 | 14 of 20 | 19 of 20 | 14 | 0 | 5 | 1 | not asked | 16.9 s | 0.16 |
+| 2027-01-01 | `2c86d2334` | `deepseek-flash` | map | 2 | 8 of 10 | 62 of 70 | 16 of 20 | 18 of 20 | 14 | 0 | 2 | 0 | not asked | 17.4 s | 0.16 |
+| 2027-01-01 | `2c86d2334` | `deepseek-flash` | map | 1 | 10 of 10 | 59 of 70 | 17 of 20 | 20 of 20 | 10 | 0 | 4 | 0 | not asked | 12.0 s | 0.44 |
+| 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 3 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 10 | 0 | 3 | 1 | not asked | 19.3 s | 0.16 |
+| 2027-01-01 | `2c86d2334` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 4.9 s | 0.00 |
+| 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 2 | 10 of 10 | 58 of 70 | 18 of 20 | 20 of 20 | 11 | 0 | 3 | 0 | not asked | 17.5 s | 0.16 |
+| 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 1 | 9 of 10 | 58 of 70 | 15 of 20 | 19 of 20 | 14 | 0 | 3 | 2 | not asked | 18.7 s | 0.50 |
+| 2027-01-01 | `c04239cfd+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `5443eeea3+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 182 of 199, 2 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `6ec6d0bc1+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 19 of 20 | 20 of 20 | 4 | 0 | 1 | 0 | 181 of 199, 2 saw too much | 5.0 s | 0.00 |
+| 2027-01-01 | `6ec6d0bc1+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 18 of 20 | 20 of 20 | 5 | 0 | 1 | 0 | 181 of 199, 2 saw too much | 5.2 s | 0.00 |
+| 2027-01-01 | `05c7030e3+` | `scripted` | map | 1 | 10 of 10 | 62 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 0 | 0 | 181 of 199, 2 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `05c7030e3+` | `scripted` | map | 1 | 9 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 2 | 0 | 178 of 199, 2 saw too much | 7.7 s | 0.00 |
+| 2027-01-01 | `943e7889f+` | `scripted` | map | 1 | 10 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 1 | 0 | 179 of 199, 2 saw too much | 5.5 s | 0.00 |
 | 2027-01-01 | `7b6497602+` | `scripted` | map | 1 | 10 of 10 | 60 of 70 | 17 of 20 | 20 of 20 | 11 | 0 | 2 | 0 | 177 of 199, 2 saw too much | 10.4 s | 0.00 |
 | 2027-01-01 | `f899ded18+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `cf3e348f1+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
@@ -190,17 +298,170 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 26 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers (member)`, `customers`, `customers-served-from-two-sites (member)`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `hours-to-close-2026 (editor)`, `hours-to-close-2026`, `loyal-customers (member)`, `loyal-customers`, `margin-with-customers-who-claimed`, `paid-back-third-quarter-by-branch (member)`, `parcels-december-by-region (editor)`, `parcels-december-by-region`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-over-target-november (member)` |
-| open | plan |  | 5 | `customers-served-from-two-sites (editor)`, `customers-served-from-two-sites`, `parcels-with-claim-by-carrier (editor)`, `turnover-by-product-group (member)`, `turnover-by-product-group` |
-| wrong | rights |  | 2 | `returns-2026-by-country (editor)`, `won-2026-by-country (editor)` |
-| wrong | link | `without_number` | 1 | `clients-nobody-knows` |
-| wrong | number | `dollars` | 1 | `paid-back-third-quarter-by-branch` |
+| wrong | number |  | 6 | `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)` |
+| wrong, with a warning | number |  | 4 | `returns-paid-on-time-third-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-over-target-november (member)` |
+| open | plan |  | 1 | `parcels-with-claim-by-carrier (editor)` |
+
+### `deepseek-flash`, map, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| open | plan |  | 4 | `customers-served-from-two-sites`, `parcels-with-claim-by-carrier`, `three-products-with-most-claims`, `value-of-lost-parcels` |
+| failed | plan |  | 2 | `loyal-customers`, `stock-a-year-ago` |
+| open | question_back |  | 2 | `claims-per-thousand-pieces-by-group`, `open-opportunities-of-late-payers` |
+| wrong | number |  | 2 | `active-customers-who-are-unhappy`, `open-opportunities-of-quiet-customers` |
+
+### `deepseek-flash`, map, asked in German, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones, and in how many of the 2 runs |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 6 | `active-customers-who-are-unhappy` 1, `new-customers-with-claim` 1, `open-opportunity-without-call` 1, `pieces-of-lamp-20` 1, `turnover-under-frame-contracts` 1, `value-of-orders-with-open-claims` 1 |
+| open | plan |  | 4 | `clients-nobody-knows` 1, `loyal-customers` 1, `open-opportunities-of-quiet-customers` 1, `won-of-left-customers` 1 |
+| open | question_back |  | 4 | `claims-per-thousand-pieces-by-group` 1, `open-opportunities-of-quiet-customers` 1, `service-contract-without-order` 1, `three-largest-open-opportunities` 2 |
+| wrong, with a warning | number |  | 4 | `open-opportunities-of-late-payers` 1, `over-credit-limit` 1, `three-customers-with-most-claims` 1, `three-products-with-most-claims` 1 |
+| open | meaning |  | 3 | `active-customers-who-are-unhappy` 1, `claims-of-five-largest-customers` 1, `parcels-with-claim-by-carrier` 2 |
+| failed | plan |  | 2 | `claims-without-order` 2, `stock-of-lamp-20` 1 |
+| wrong | meaning | `no_meaning` | 1 | `large-customers` 1 |
+| open | number |  | 1 | `open-claim-and-no-call` 1 |
+
+### `deepseek-flash`, map, asked in French, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 4 | `claims-2026-by-country` 1, `customers` 1, `customers-with-open-claims` 1, `parcels-december-by-region` 1 |
+| open | question_back |  | 2 | `customers` 1, `stock-of-lamp-20` 2 |
+| wrong | meaning | `no_meaning` | 2 | `best-customers` 1, `large-customers` 3 |
+| open | plan |  | 1 | `stars-by-branch` 1 |
+| failed | plan |  | 1 | `over-credit-limit` 2 |
+| wrong | meaning | `not_there` | 1 | `visits-of-the-website` 1 |
+
+### `deepseek-flash`, map, asked in Japanese, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 3 | `claims-2026-by-region` 1, `claims-within-two-weeks` 1, `orders-on-time-december` 2 |
+| open | plan |  | 2 | `claims-within-two-weeks` 1, `stock-of-lamp-20` 1 |
+| open | meaning |  | 1 | `over-credit-limit` 1 |
+| open | question_back |  | 1 | `orders-on-time-december` 1 |
+| wrong | meaning | `no_meaning` | 1 | `large-customers` 3 |
+| failed | plan |  | 1 | `over-credit-limit` 2 |
+| open | number |  | 1 | `claims-within-two-weeks` 1 |
+
+### `deepseek-flash`, map, asked in Hindi, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
+| --- | --- | --- | --- | --- |
+| failed | plan |  | 4 | `broken-on-the-way` 1, `claims-within-two-weeks` 1, `over-credit-limit` 3, `turnover-2022` 2 |
+| wrong | number |  | 2 | `claims-2026-by-country` 1, `turnover-of-key-accounts` 1 |
+| open | question_back |  | 1 | `three-largest-open-opportunities` 1 |
+| wrong, with a warning | meaning | `outside_time` | 1 | `turnover-2022` 1 |
+| open | plan |  | 1 | `stock-of-lamp-20` 1 |
+
+### `deepseek-flash`, map, asked in Arabic, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 3 | `customers` 1, `three-largest-open-opportunities` 1, `turnover-of-customers-with-open-claims` 1 |
+| open | question_back |  | 2 | `three-largest-open-opportunities` 1, `three-products-with-most-claims` 1 |
+| open | plan |  | 1 | `over-credit-limit` 2 |
+| failed | plan |  | 1 | `over-credit-limit` 1 |
+| wrong | meaning | `no_meaning` | 1 | `large-customers` 1 |
 
 <!-- end of mistakes -->
 
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, the same questions in other languages (#2477).** People ask in their own language over a map that the company wrote in English. All 120 questions have their German words now, and 40 of them (30 and 10, over all kinds) have French, Hindi, Japanese and Arabic ones. `--language` asks them. With `deepseek-flash` at `2d312cdb8`:
+
+| Asked in | Right | Before the repairs | Refused that nobody can answer | Wrong without a warning |
+| --- | --- | --- | --- | --- |
+| English | 91 of 100 | | 19 of 20 | 2 |
+| German, two runs | 86 and 87 of 100 | 79 | 19 and 20 of 20 | 4 and 3 |
+| The same 30 in English, the last four runs | 27, 30, 29 and 29 of 30 | | 9, 10, 9 and 9 of 10 | |
+| French, three runs | 25, 27 and 28 of 30 | 26 | 9, 9 and 7 of 10 | 4, 2 and 3 |
+| Hindi, three runs | 28, 26 and 28 of 30 | 25 | 8, 9 and 9 of 10 | 1, 1 and 0 |
+| Japanese, three runs | 26, 27 and 26 of 30 | 25 | 9, 9 and 9 of 10 | 2, 2 and 3 |
+| Arabic, three runs | 28, 26 and 28 of 30 | 26 | 10, 10 and 9 of 10 | 0, 3 and 1 |
+
+So a question in another language costs about two of 30 right answers, with this model. Most of the 79 in German were right numbers with the German names of products and regions beside them. The command counts those as the same line now, which is 4 to 6 of the difference.
+
+What the program does now, and did not before:
+
+- **A number of the question is known however it is written**: "15,000", "15.000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख". The 15000 in what the model wrote for the database was refused before, because nobody had said it. That held in English too.
+- **The time below an answer is in the language of the question**, and is written by the program: "2026年12月", "ديسمبر ٢٠٢٦". Under Japanese and Hindi questions stood German months now and then.
+- **The model looks into the map by words**, and hears which words the company has explained, because no word of the question stands in an English map. With a map of which only 5,000 letters are told, 8 of 8 Japanese questions were right.
+- **A column that is only called `turnover_2022` is no time.** The number of all years passed as the one of 2022.
+- **The same number at two times stands twice on the card**, also when the model names one of the columns. This came after these runs (`a76680a0e`).
+
+What is left:
+
+- **"Large customers" becomes "key accounts"** in every run in French and in Japanese ("gros clients", "大口の顧客"), and the map does not say that they are the same. In the English run the model gives no number for it.
+- The name of what was counted ("customers", "EUR", "claims") stays as the company wrote it into the map, also below a German question.
+- Nobody has looked at the words themselves but a program and the model. Whoever speaks one of these languages and finds a question that nobody would ask like that changes it in `infra/dev/company/other-languages.yaml`.
+- These 15 runs took US$2.00, and about US$2.30 while it was built.
+
+**2027-01-01, what the runs with a real model found (#2477).** With the right map the programs answer 100 of 100 questions (97 before) and refuse all 20 that nobody can answer, with no wrong number. `deepseek-flash` has 89, 93 and 88 of 100 in the last three runs (`ef956ca63`) and 90, 88 and 93 in the three before (`73effd69c`). It refuses 19 or 20 of the 20. At `2c86d2334` in the afternoon it had 86, 86 and 81. **The goal is 95 and no wrong number without a warning. This model misses both**: 5, 2 and 4 of its wrong numbers have no warning beside them, after 4, 8 and 5 in the three runs before and 10, 14 and 14 in the afternoon.
+
+What the program does now, and did not before:
+
+- **Everything that can be wrong with one try is said to the model at once.** Each of its nine questions was used up by one remark before.
+- **It hears once that its own SQL goes past the map.** Most often it had counted in an old copy of the orders. `accounts-that-never-ordered` was wrong in 13 of the 18 runs before and is right in the last six.
+- **It hears once what a word of the company means**, when its question to the sources neither says the word nor uses a number that does.
+- **Amounts of one currency** are refused with the name of the number that has all of them, changed into one. Who stays with them gets the sentence beside the number.
+- **No number of today for a year that is over**, no 0 for a time before the first row, and no 0 without a word for a name that stands in no row ("L-20", where the lamp is called "Lamp L-20"). When four of five customers that were listed have a line, the card says for whom nothing was found.
+- **"By person in charge" is not answered by sales office.**
+- **A number that counts only who is still there says so below a time that is over.** "How many customers ordered in 2025?" was not right in any of the 21 runs before, in the last of them because the number leaves out whoever left in 2026. Two of the last three runs have it right, and one asks back.
+
+What was wrong in the list, and not in the program:
+
+- **The right map had a number that counted something else.** "New customers" counted all customers, because a formula cannot say "whose first order" yet. Nobody would approve it, so it stands in the map as a word now. `first-orders-fourth-quarter` and `new-customers-with-claim` were not right in 7 of 15 runs each, most often because of it.
+- **Three questions have a second right answer, and only when the answer says so.** 12 customers stand in the ERP alone, and the map lets the CRM say who is a customer. `customers-who-ordered-in-2025`, `loyal-customers` and `customers-served-from-two-sites` are right without them too, when the answer says that such rows are not in it. This alone took the programs from 97 to 100.
+- Two days may be called by their years, each with the number of its day.
+
+What is left:
+
+- **Not right in all three last runs:** `parcels-with-claim-by-carrier` and `active-customers-who-are-unhappy`. Both put two sources together and count with a condition in it, and the model gives up. Everything else is wrong in one or two of them. Most often it forgets a condition that the question says, takes the 90 days before today in place of those that end with it, writes the German names of the regions, or gives up.
+- **The two people who do not see everything get 188 of 199 right, and nobody saw too much.** In 6 of the other 11 a line without a name stands for the customers whom they may not see, and the answer says that there can be some. In 4 a part of the company is held against a target or a cost of all of it, with a warning. One has no answer.
+- A run takes 332 to 357 calls and US$0.16 to 0.35, and 159 to 174 seconds. The programs take 93 to 97 seconds.
+
+**2027-01-01, what a small model hears once (#2458).** `deepseek-flash` has 82, 86 and 86 of 100 with the right map, and refuses 19, 20 and 20 of the 20 that nobody can answer. The same questions on the morning's code gave 80. The goal is 95, and this model misses it. The program itself is where it was: 96 of 100.
+
+- **It makes the same few mistakes again and again, and hears each of them once now**: a row for each name where one number was asked for, one day for a number of 90 days, a time for a number that says how things are today. The [guide of Ask](../cloud/company-map-ask.md#how-a-question-is-answered) has the list. It heard two more in these runs, for a time only inside of `EXISTS` and for 0 before a source begins. The program finds both by itself now (#2477).
+- **The language takes more of what it writes**: `not customer.is_test` in a question for orders without `JOIN`, and a limit beside a sum, for which the refusal now says `max(…)`.
+- **Two hints were taken out again.** To ask a model to go on when it wanted to ask back, or when a meaning was missing, made it give numbers for four questions that nobody can answer.
+- **Wrong or open in all three runs**: `active-customers-france`, `customers-who-ordered-in-2025`, `loyal-customers` and `customers-served-from-two-sites`, which the program itself misses too, and `accounts-that-never-ordered`. That one counts the companies that have left. Companies were asked for and not customers, so the list has both answers from now on, and each of the three runs would have one more. `open-opportunity-without-call` may take the 90 days before today or those that end with it.
+- The others are wrong or open in one or two of the three runs. Most often the model splits by region and leaves out those without one, or asks back though the map says it.
+- A run takes 317 to 346 calls and US$0.16 to 0.50, by how much of the prompt the provider had read before.
+
+**2027-01-01, what was wrong in the list, and not in the program (#2458).** 96 of 100 questions with the right map, 91 before, and all 20 that nobody can answer are refused. Only one of them comes from a better program: four questions were counted as wrong though the answer was right.
+
+- **The list of right answers has a second one for three questions.** For a customer that stands in the ERP alone the CRM has no region, and the CRM leads for it. So `turnover-fourth-quarter-by-region` and `parcels-december-by-region` may have a line without a region, with the 4,468.97 euros and the parcels of those customers, and its numbers have to be right too. In `turnover-against-target-by-region` a region may have the name that the ERP gives it ("Nord"), which is the one that the map knows.
+- **`customers` asks for the number of the map** now, "customers", and not for a count of its own beside it. In `parcels-december-by-region` the parcels of a customer without a region stay in the list.
+- **`turnover-of-customers-with-open-opportunity` has its number again** (#2461). It was refused since orders without a partner are counted. But an order whose customer is unknown to Salesforce has no open opportunity, so nothing is missing there.
+- The 4 that are left: three leave out the 12 customers that stand in the ERP alone, because only the CRM marks a test account, so nobody can say of them that they are none (`loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`: off by 1 to 9). And `active-customers-france` splits a number of 90 days by single days.
+- **With `deepseek-flash` and the right map, five runs while this was built gave 57, 65, 77, 79 and 78 of 100**, and refused 17 to 19 of the 20. The last three cost US$0.47, 0.46 and 0.31. They ran over code that was not on `main` yet and with the older list, so they are not in the table.
+- **Beside the sources** a question over several of them takes Cowork 300 ms (half of them) and 497 ms (95 of 100), and a Runtime 168 and 255 ms; the goal is 400 ms for 95 of 100. Cowork took 362 and 675 ms before. A long list of keys is read twice instead of five times now when the statement is checked. What is left is mostly work on the platform's own database: each question to a source asks again whether the person still may, waits for its place, and is written down before and after.
+
+**2027-01-01, less time beside the sources (#2430).** Beside its sources a question takes Cowork 235 ms (half of them) and 460 ms (95 of 100) with `bun run map:times`, and 306 and 728 ms before, both on the same machine with nothing else at work. That is another and slower machine than the one of the 497 ms above: a third less than those is 314 ms. Nothing that is looked at was left out.
+
+- **A long list of keys does not go through the SQL parser any more.** It stands in a statement as one word while that is checked, and comes back at the end. With 2,000 keys the check took 20 to 40 ms, and 124 ms in the way SQL Server gets a list. In that time the service did nothing for anybody else. It takes 3 to 6 ms now.
+- **The same statement with other keys is checked once.** A question asks for its keys in several portions, and looks at each statement before and after. For a minute the check remembers what became of a statement, by its text and by all that is shown to whoever asks.
+- **Numbers are read out of the rows in a fifth of the time**, and the tables of the last step are made ready side by side.
+- What is left is the work on the platform's own database, and the rows themselves: the slowest question reads 29,000 of them (`five-largest-customers`).
+
+**2027-01-01, two lists without a number in common (#2458).** 92 of 100 questions with the right map, 90 before, and all 20 that nobody can answer are refused. The world that is asked here now has the two [matches](matching.md) of its map too: clients of Support with accounts of the CRM, and accounts of Salesforce with those of the CRM. A question about claims or opportunities counts the ones of a client without a number for the customer that the match found. What is right follows the pairs that the match really found, because how good the pairs are has a [measurement of its own](matching.md).
+
+- `clients-nobody-knows` and `margin-with-customers-who-claimed` are right now. The second one was off because Support has two clients for one customer, and the claims of only one of them chose the customer.
+- The 8 that are left: 7 because 12 customers stand in the ERP alone and so have no region and no mark of a test account (`customers`, `loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`, `parcels-december-by-region`, `turnover-fourth-quarter-by-region`, and the German names of the regions beside it in `turnover-against-target-by-region`), and `active-customers-france`, whose two days beside each other are two numbers and not two lines.
+- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it. Somebody else who reads the same lists in that time waits until they are read, and not until they are compared (#2479).
+
+**2027-01-01, amounts whose currency stands in another table, and hours (#2462).** 90 of 100 questions with the right map, 87 before, and 181 of 199 of what each person may and may not see.
+
+- **An amount can name the field of another table that holds its currency**, such as `order.currency` for the lines of an order. So `paid-back-third-quarter-by-branch` changes dollars into euros before it adds up, and no longer shows a sum of both.
+- **Rows that only another source takes out are counted apart** ([how](questions-across.md#numbers-that-are-made-of-several-sources)). The turnover by product group leaves out the orders of 60 test customers, and only the CRM knows who they are. The ERP gave its sums for each customer before, which was more than it gives at once, so `turnover-by-product-group` had no answer. Now it gives the sum of all orders and that of these 60.
+- **How long something took can be said in minutes and hours**: `average(minutes_between(opened, closed)) / 60` in a formula, and `hours_between(…)` in a question. So `hours-to-close-2026` is right, and no longer counted in whole days.
 
 **2027-01-01, one question over several sources (#2458).** With the right map, and asked without a mistake in its names, 87 of the 100 questions get the right number, and the 20 that nobody can answer are refused. What is not right has these reasons:
 

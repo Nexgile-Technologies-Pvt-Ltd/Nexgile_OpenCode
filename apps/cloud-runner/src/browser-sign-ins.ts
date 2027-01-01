@@ -13,7 +13,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { browserAddress } from '@nexgile/platform-client'
+import { browserAddress } from '@nexgile/platform-client/browser-address'
 import {
   BROWSER_SIGN_INS_ROUTE,
   RUNNER_BROWSER_SIGN_INS_LIMITS,

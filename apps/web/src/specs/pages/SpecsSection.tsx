@@ -289,6 +289,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const hasSpecs = snapshot.status === 'ready' && snapshot.items.length > 0
   const own: OwnInBar = {
     fact: t('specs.project.specs.fact'),
+    waits: mayCreate && snapshot.status === 'loading',
     action: newChangeInBar(t, { mayCreate, hasSpecs, href: startChangePath(org.slug, project.key) }),
     entries: part ? [] : [
       urgent && { id: 'urgent', label: t('specs.urgentFixes.record.title'), icon: Siren, data: { 'data-urgent-fix-open': '' }, onSelect: urgent.start },
@@ -340,6 +341,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             actions={contentsActions}
             orgSlug={org.slug}
             projectKey={project.key}
+            isEditor={projectAllows(project, 'document.edit')}
             mayCreate={mayCreate}
             now={serverNow()}
             filter={filter}
@@ -414,7 +416,8 @@ function FeaturesSay({ org, project, client }: OfProject) {
   const { t } = useTranslation()
   const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const features = useFeatureCount(client, org.orgId, project.id)
-  if (!features) return null
+  if (features === null) return <div data-answer-waits="" />
+  if (features === 0) return null
   return (
     <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm" data-features-say={features}>
       <span>{featuresSay(t, features, isOnePage)}.</span>

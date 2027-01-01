@@ -90,6 +90,8 @@ describe('alternatives and conditions', () => {
     expect(both({ exclusiveMaximum: 10.5 }, {})).toEqual({ type: 'integer', maximum: 10 })
     expect(shape({ allOf: [{ ...text, minLength: 2, maxLength: 9 }, { minLength: 1, maxLength: 12 }] })[0]).toEqual({ type: 'string', minLength: 2, maxLength: 9 })
     expect(shape({ allOf: [{ type: 'array', items: text, minItems: 1, maxItems: 9 }, { minItems: 2, maxItems: 5 }] })[0]).toEqual({ type: 'array', items: text, minItems: 2, maxItems: 5 })
+    // a description that says 0 would be a list that is always empty
+    expect(shape({ type: 'array', items: text, maxItems: 0 })[0]).toEqual({ type: 'array', items: text })
   })
 
   test('"or nothing" in all its spellings', () => {

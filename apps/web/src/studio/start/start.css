@@ -36,7 +36,7 @@
 
 .studio-start-here header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .375rem; }
 .studio-start-here h2 { min-width: 0; overflow-wrap: anywhere; }
-.studio-start-here header a { color: var(--accent-text); font-size: var(--fs-label); font-weight: 500; }
+.studio-start-here header a { color: var(--accent-text); font-size: var(--fs-label); font-weight: var(--font-weight-medium, 500); }
 .studio-start-here header a:hover { text-decoration: underline; }
 .studio-start-here li { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr) 7rem; align-items: center; gap: .5rem 1.25rem; padding-block: 1.125rem; border-top: 1px solid var(--border); }
 .studio-start-here li:first-child { border-top: 0; }

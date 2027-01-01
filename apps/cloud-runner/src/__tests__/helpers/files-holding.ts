@@ -14,6 +14,9 @@ export function walk(dir: string, all = false, out: string[] = []): string[] {
   return out
 }
 
+/** Windows says these of a file whose name another one takes at this moment. */
+const IS_GONE = ['ENOENT', ...(process.platform === 'win32' ? ['EBUSY', 'EPERM', 'EACCES'] : [])]
+
 /** Whether there is a link at `path`: one that leads nowhere is no file that is gone. */
 const isLink = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false
 
@@ -31,7 +34,7 @@ export function filesHolding(dir: string, needles: ReadonlyArray<string | Buffer
         return buffers.some(buffer => bytes.includes(buffer))
       }).map(file => relative(dir, file))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || left === 0) throw error
+      if (!IS_GONE.includes(String((error as NodeJS.ErrnoException).code)) || left === 0) throw error
     }
   }
 }

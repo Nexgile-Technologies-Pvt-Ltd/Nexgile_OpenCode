@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { STUDIO_MAP_BLOCKS, STUDIO_MAP_DECISIONS, STUDIO_MAP_KINDS, STUDIO_MAP_REFUSALS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, type StudioMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
-import { fieldLabel, kindWord, ownerWords, rowsOf, sourceWords, valueWords } from '../entry-words'
+import { kindWord, ownerWords, sourceWords } from '../entry-name'
+import { fieldLabel, rowsOf, valueWords } from '../entry-words'
 import { changeLines, withSide } from '../entry-changes'
 import { hasPlace, isUnsavedChange, placeWords, typedAs, valueGroups, withNewValues, withValue, type NewValue } from '../change-values'
 import { conflictOf, mapProblem } from '../map-words'
@@ -87,6 +88,8 @@ describe('what an entry says', () => {
 
   test('who is responsible, where it comes from and what was guessed, in words', () => {
     expect([ownerWords(t, null), ownerWords(t, 'role:finance-lead'), ownerWords(t, 'person:mia@acme.test')]).toEqual(['nobody yet', 'the role finance-lead', 'mia@acme.test'])
+    const [me, other] = ['01a2d209-dce4-74cb-a972-c2546f98831c', '01a2d209-dce4-74cb-a972-c2546f98831d']
+    expect([ownerWords(t, `person:${me}`), textOf(changeLines(t, 'link', { owner: 'role:sales' }, { owner: `person:${other}` }))]).toEqual(['a person who works here', ['Who is responsible: the role sales > a person who works here']])
     expect([sourceWords(t, 'database shop'), sourceWords(t, 'document Handbook 2 of 3.pdf'), sourceWords(t, 'alone'), sourceWords(t, 'dream x')].map((text) => RAW.test(text))).toEqual([false, false, false, false])
     expect([valueWords(t, null), valueWords(t, { a: 1 }), valueWords(t, 'x')].every((text) => text !== '' && !RAW.test(text))).toBe(true)
     expect([fieldLabel(t, 'rule', 'table'), fieldLabel(t, 'object', 'table'), fieldLabel(t, 'object', 'something_new')]).toEqual(['The table that decides', 'Where it lies', 'something_new'])

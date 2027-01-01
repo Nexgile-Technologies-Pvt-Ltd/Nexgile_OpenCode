@@ -335,12 +335,28 @@ async function setNextSync(tx: OrgTx, sourceId: string, now: Date): Promise<void
 }
 
 /**
- * After a count of a source in use was given up. Its list took the place of the one before, which names the files that could
- * not be copied: the next sync, which lists everything, brings that back, so it does not wait for its hour.
+ * Something about the source changed that its next run brings: that one does not wait for its hour. With `all` it lists
+ * everything: what has to be looked at again is not in the list of what changed at the source. A run that is open now began
+ * before the change, and the files it has passed do not get it: it keeps the wish, and the next one comes as soon as it ends
+ * (`goAgain`). Also after a count of a source in use was given up: its list took the place of the one before, which names the
+ * files that could not be copied, and the next run brings that back.
  */
-export async function syncSoon(tx: OrgTx, sourceId: string, now: Date): Promise<void> {
+export async function syncSoon(tx: OrgTx, sourceId: string, now: Date, opts: { all?: boolean } = {}): Promise<void> {
+  const all = opts.all ?? false
+  // The source comes first, as in `holdSource`; a run that somebody starts at this moment is seen below
   await tx.named('knowledge.sync.soon')`
-    update knowledge_sources set next_sync_at = ${now} where id = ${sourceId} and org_id = ${tx.orgId} and state = 'active' and next_sync_at > ${now}`
+    update knowledge_sources set next_sync_at = case when state = 'active' and next_sync_at is not null then least(next_sync_at, ${now}) else next_sync_at end, change_marker = case when ${all} then null else change_marker end
+    where id = ${sourceId} and org_id = ${tx.orgId}`
+  await tx.named('knowledge.sync.soon_after')`
+    update knowledge_sync_runs set wanted = case when ${all} or wanted = 'all' then 'all' else 'soon' end
+    where org_id = ${tx.orgId} and source_id = ${sourceId} and finished_at is null`
+}
+
+/** A run ended, and while it was open somebody changed what the source's next run brings (`syncSoon`): that one comes now. The caller holds the source before the run. */
+async function goAgain(tx: OrgTx, runId: string, now: Date): Promise<void> {
+  await tx.named('knowledge.sync.go_again')`
+    update knowledge_sources s set next_sync_at = least(s.next_sync_at, ${now}), change_marker = case when r.wanted = 'all' then null else s.change_marker end
+    from knowledge_sync_runs r where r.id = ${runId} and r.org_id = ${tx.orgId} and r.wanted is not null and s.id = r.source_id and s.org_id = r.org_id and s.state = 'active' and s.next_sync_at is not null`
 }
 
 interface SyncedRow {
@@ -362,7 +378,7 @@ async function lockSynced(tx: OrgTx, sourceId: string): Promise<SyncedRow> {
 
 /**
  * Step 6's **Sync now**, and with `failed` step 8's **Try the failed ones again**, which also takes what was left out: a
- * limit may be higher now, or a type known. While a run is open it starts none (the failed ones are then the next run's);
+ * limit may be higher now, or a type known. While a run is open it starts none (the failed ones are then the next run's, which comes as soon as this one ended);
  * 429 within 5 minutes of the last time.
  */
 export async function askSync(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, now: Date, opts: { failed?: boolean; may?: SourceRights } = {}): Promise<{ source: KnowledgeSource; started: boolean }> {
@@ -375,6 +391,7 @@ export async function askSync(tx: OrgTx, ctx: KnowledgeContext, actor: Knowledge
   const [open] = await tx.named('knowledge.sync.open')`select 1 from knowledge_sync_runs where org_id = ${tx.orgId} and source_id = ${sourceId} and finished_at is null`
   if (open) {
     await again()
+    if (opts.failed) await syncSoon(tx, sourceId, now)
     return { source: await getSource(tx, sourceId, opts.may), started: false }
   }
   const wait = askAgainIn(source.askedAt, now)
@@ -394,7 +411,7 @@ export async function setSyncEvery(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   if (source.everyMinutes !== everyMinutes) {
     await tx.named('knowledge.sync.set')`
       update knowledge_sources set sync_every_minutes = ${everyMinutes}, updated_at = now(),
-        next_sync_at = case when next_sync_at is null then null else ${nextSyncAt(sourceId, everyMinutes, now)}::timestamptz end
+        next_sync_at = case when next_sync_at is null or next_sync_at <= ${now} then next_sync_at else ${nextSyncAt(sourceId, everyMinutes, now)}::timestamptz end
       where id = ${sourceId} and org_id = ${tx.orgId}`
     await recordSource(tx, ctx, actor, 'specs.knowledge.source_sync_set', { id: sourceId, projectId: source.projectId }, { project_id: source.projectId, every_minutes: everyMinutes })
   }
@@ -442,6 +459,7 @@ export async function startDueSyncs(deps: Pick<SyncDeps, 'connectors' | 'enabled
           where id = ${run.id} and org_id = ${run.orgId} and finished_at is null and next_step_at < ${run.counted ? now : lostBefore} and (state = ${RUN_COUNTED}) = ${run.counted}`
         if ((rows.count ?? 0) === 0) return false
         await giveBack(tx, run.id)
+        await goAgain(tx, run.id, now)
         await (run.counting ? syncSoon(tx, run.sourceId, now) : countFailedRun(tx, deps, run.sourceId, run.id))
         return true
       },
@@ -549,11 +567,13 @@ async function goOn(tx: OrgTx, step: Step, state: OpenState, now: Date, opts: { 
   await enqueueSyncStep(tx, { kind: state === 'listing' ? SYNC_LIST_JOB : SYNC_COPY_JOB, runId: step.runId, step: step.step + 1, runAt: waitMs > 0 ? runAt : undefined })
 }
 
+/** The caller holds the source (`holdSource`) before the run. */
 async function endRun(tx: OrgTx, step: Step, state: EndState, code: SyncErrorCode | null, now: Date): Promise<void> {
   await hold(tx, step)
   await tx.named('knowledge.sync.end')`
     update knowledge_sync_runs set state = ${state}, error_code = ${code}, finished_at = ${now}, page_marker = null, holder = null where id = ${step.runId} and org_id = ${tx.orgId}`
   await giveBack(tx, step.runId)
+  await goAgain(tx, step.runId, now)
 }
 
 /**
@@ -649,10 +669,9 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         await ctx.db.withOrg(
           orgId,
           async (tx) => {
-            const isCounted = as === 'failed' && !step.counting
-            if (isCounted) await holdSource(tx, step.source.id)
+            await holdSource(tx, step.source.id)
             await endRun(tx, step, as, code, ctx.now())
-            if (isCounted) await countFailedRun(tx, d, step.source.id, runId)
+            if (as === 'failed' && !step.counting) await countFailedRun(tx, d, step.source.id, runId)
           },
           { name: 'knowledge.sync.end', files: 'platform' },
         )
@@ -774,7 +793,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const { counts, came } = await ctx.db.withOrg(
       orgId,
       async (tx) => {
-        if (step.source.waitCount > 0) await holdSource(tx, step.source.id)
+        // a count that finds too much ends here
+        if (step.source.waitCount > 0 || step.counting) await holdSource(tx, step.source.id)
         // SRC-19: what was deleted here for legal reasons is not even listed: its name is the document's
         const never = await neverCopied(tx, step.source.id, changes.flatMap((c) => (c.action === 'copy' ? [c.externalId] : [])))
         await forgetListed(tx, step.source.id, [...never])
@@ -1480,14 +1500,13 @@ async function tidy(db: Db, orgId: string, step: Step): Promise<void> {
     const removed = await db.withOrg(
       orgId,
       (tx) => tx.named('knowledge.sync.tidy')`
-        delete from knowledge_sync_items i
-        using (
-          select o.external_id, o.run_id from knowledge_sync_items o join knowledge_sync_runs r on r.org_id = o.org_id and r.id = o.run_id
-          where o.org_id = ${orgId} and o.source_id = ${step.source.id} and r.finished_at is not null
-            and (o.state not in ('failed', 'left_out') or (${step.kind === 'full'} and o.run_id <> ${step.runId}))
-          limit ${TIDY_BATCH}
-        ) gone
-        where i.org_id = ${orgId} and i.source_id = ${step.source.id} and i.external_id = gone.external_id and i.run_id = gone.run_id`,
+        delete from knowledge_sync_items i where i.org_id = ${orgId} and i.source_id = ${step.source.id}
+          and i.ctid = any(array(
+            select o.ctid from knowledge_sync_items o join knowledge_sync_runs r on r.org_id = o.org_id and r.id = o.run_id
+            where o.org_id = ${orgId} and o.source_id = ${step.source.id} and r.finished_at is not null
+              and (o.state not in ('failed', 'left_out') or (${step.kind === 'full'} and o.run_id <> ${step.runId}))
+            limit ${TIDY_BATCH}))
+          and exists (select 1 from knowledge_sync_runs r where r.org_id = i.org_id and r.id = i.run_id and r.finished_at is not null)`,
       { name: 'knowledge.sync.tidy', files: 'platform' },
     )
     if ((removed.count ?? 0) < TIDY_BATCH) break

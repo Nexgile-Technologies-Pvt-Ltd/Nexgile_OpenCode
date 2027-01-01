@@ -1,5 +1,5 @@
 /** How much is read on the pages that are pictures in the documents of a knowledge base (BLD-4): what the base says, what somebody would get and pay before they choose it, and who reads the pages. */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { type Level, LevelPanel, LEVELS } from '../../files/LevelPanel.tsx'
 import { Reader } from '../../files/Reader.tsx'
@@ -45,6 +45,8 @@ function Chosen({ area, base, scans, known, refresh: refreshBase }: { area: stri
   const now = level ?? AS_AREA
   /** From when the person chose: the panel stays open while they read what it costs. */
   const saw = useSaw(seen)
+  const latest = useRef({ wanted, saw })
+  latest.current = { wanted, saw }
   const nameOf = (choice: Choice): string => (choice === AS_AREA ? t('bases.scans.asArea', { level: t(`pieces.level.${levelOfArea}`) }) : t(`pieces.level.${choice}`))
   const close = (): void => {
     setWanted(null)
@@ -55,7 +57,8 @@ function Chosen({ area, base, scans, known, refresh: refreshBase }: { area: stri
     return act.run(() => saw.send((seen) => client('knowledge_bases.set', { params: { area, base }, body: { reading, seen } })), {
       isDone: (heard) => heard.level === reading,
       said: t('pieces.level.chosen', { level: nameOf(choice) }),
-      onDone: close,
+      // whoever has chosen the next one in the meantime goes on with that, from what holds now
+      onDone: () => (latest.current.wanted === choice ? close() : latest.current.saw.open()),
     })
   }
   const wantedLevel = wanted === null || wanted === AS_AREA ? levelOfArea : wanted

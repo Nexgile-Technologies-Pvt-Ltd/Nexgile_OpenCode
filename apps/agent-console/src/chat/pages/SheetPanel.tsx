@@ -3,6 +3,7 @@ import type { SheetView } from '@nexgile/agent-spec/sheets'
 import { type ChangeAnswer, type SheetChange, type SheetHost, SheetPane } from '@nexgile/agent-picture/sheets'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, type Answer, ApiError } from '../../api/client.ts'
+import { newUuid } from '../../api/names-of-requests.ts'
 import { keyNamed } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -120,7 +121,7 @@ function Over({ id, isNarrow, onClose, children }: { id: string; isNarrow: boole
       aria-labelledby={id}
       data-sheet-over=""
       onClose={onClose}
-      className={`overflow-hidden border border-subtle bg-paper p-0 text-foreground shadow-elev-3 print:static print:h-auto print:max-h-none print:border-0 print:shadow-none ${isNarrow ? 'mt-auto mb-0 h-[calc(100dvh-3rem)] w-full max-w-none rounded-t-xl' : 'm-auto h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl rounded-xl'}`}
+      className={`overflow-hidden border border-subtle bg-paper p-0 text-foreground shadow-elev-3 print:static print:h-auto print:max-h-none print:border-0 print:shadow-none ${isNarrow ? 'mt-auto mb-0 h-[calc(var(--seen,100dvh)-3rem)] w-full max-w-none rounded-t-xl' : 'm-auto h-[calc(var(--seen,100dvh)-2rem)] w-[calc(100%-2rem)] max-w-6xl rounded-xl'}`}
     >
       <div className="flex h-full min-h-0 flex-col print:h-auto">{children(() => dialog.current?.close())}</div>
     </dialog>
@@ -180,7 +181,7 @@ function Pane({ area, conversation, open, known, onOpen, onClose, onHold, cited,
   }
   const change = async (what: SheetChange): Promise<ChangeAnswer> => {
     const body = JSON.stringify(what)
-    if (sent.current?.body !== body) sent.current = { body, key: crypto.randomUUID() }
+    if (sent.current?.body !== body) sent.current = { body, key: newUuid() }
     setFailure(null)
     try {
       return done((await client('conversations.change_sheet', { params, body: what }, { idempotencyKey: sent.current.key })).version)

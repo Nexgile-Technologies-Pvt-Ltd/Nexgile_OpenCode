@@ -7,7 +7,7 @@ import { matchStudioRoute, studioAgentPath, studioNewOutsideAgentPath, studioOut
 import { daysOf } from '../AgentPage'
 import { ownerInput, tagsOf } from '../dialogs'
 import { EVERYTHING, filtersOf, filtersPath, isFiltered, isSameFilters, keyOfItem, withFilters } from '../filters'
-import { EMPTY, inputOf, isSame, withCard, wrongIn } from '../outside-fields'
+import { EMPTY, hasEnded, inputOf, isSame, withCard, wrongIn } from '../outside-fields'
 import { reasonWords, registryProblem, shareWords, sinceWords, stateWords, usedWords } from '../registry-words'
 import { hostOf } from '../Rows'
 import { canKeep } from '../SidePanel'
@@ -123,6 +123,19 @@ describe('what was refused', () => {
     expect(words(refused('not_found', { reason: 'no_agent', total: 1 }, 404))).toStartWith('One of these agents is not there')
     expect(words(refused('forbidden', {}, 403))).toBe('studio.errors.notAllowed')
   })
+})
+
+test('a contract ends with its last day where the reader is', () => {
+  const was = process.env.TZ
+  try {
+    for (const [zone, at, isOver] of [['America/Los_Angeles', '2027-02-01T03:00:00Z', false], ['America/Los_Angeles', '2027-02-01T09:00:00Z', true], ['Europe/Berlin', '2027-01-31T22:59:00Z', false], ['Australia/Sydney', '2027-01-31T14:00:00Z', true]] as const) {
+      process.env.TZ = zone
+      expect([zone, at, hasEnded('2027-01-31', Date.parse(at))]).toEqual([zone, at, isOver])
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ
+    else process.env.TZ = was
+  }
 })
 
 describe('what is typed', () => {

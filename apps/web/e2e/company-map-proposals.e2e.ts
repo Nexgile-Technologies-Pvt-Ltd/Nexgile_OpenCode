@@ -21,6 +21,7 @@ import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+import { holds } from './support/waits.ts'
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
@@ -45,6 +46,40 @@ const pickBox = async (page: Page, key: string): Promise<void> => {
   await page.mouse.click(x, y)
 }
 const stateOf = async (page: Page, org: TestOrg, key: string): Promise<string> => (await readEntry(page, org, key)).state
+
+test('what holds one back in another entry goes as soon as that one is decided, on its line and on its open page', async ({ page, org }) => {
+  const word = (id: string, title: string, stands_for?: Record<string, string>): Draft => ({ kind: 'word', content: { id, title, description: 'As the shop says it.', ...(stands_for && { stands_for }), source: { kind: 'person', ref: 'Olivia', place: `the word ${title}` } } })
+  // one means a number that waits too, and the other one gives the name of a number a second meaning. Neither of them says so itself
+  await propose(page, org, [word('questions', 'Questions', { number: 'tickets' }), word('paid-back', 'Paid back')])
+  const decide = async (key: string, body: Record<string, unknown>): Promise<void> => {
+    const [kind, entryId] = key.split('/')
+    await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind, entryId }, body: { ...body, revision: (await readEntry(page, org, key)).revision } } as never)
+  }
+  await decide('number/tickets', { decision: 'reject', note: 'Not now.', means: 'out' })
+  await openProposals(page, org)
+  await list(page).locator('[data-proposals-more]').click()
+  const [waiting, twin] = [line(page, 'word/questions'), line(page, 'word/paid-back')]
+  await expect(waiting.locator('[data-line-why]')).toHaveText(say('notYet'))
+  await expect(twin.locator('[data-line-why="against"]')).toHaveText(say('keeps.against'))
+  await expect(page.locator('[data-proposal-line^="word/"] [data-line-approve]')).toHaveCount(0)
+
+  await expect(list(page).locator('[data-approve-sure]')).toHaveAttribute('data-approve-sure', String(SURE.length))
+  await test.step('a colleague brings the number back, and its word can be approved at once', async () => {
+    await decide('number/tickets', { decision: 'bring_back' })
+    await expect(waiting.locator('[data-line-approve]')).toBeEnabled({ timeout: 15_000 })
+    await expect(waiting.locator('[data-line-why]')).toHaveCount(0)
+  })
+  await test.step('while somebody has one open, a colleague takes the other meaning out', async () => {
+    await twin.locator('[data-proposal-open]').click()
+    const against = proposal(page, 'word/paid-back').locator('[data-evidence-part="against"]')
+    await expect(against).toContainText('The map also has the number "Paid back".')
+    await decide('number/refunded', { decision: 'reject', note: 'Nobody asks for it.', means: 'out' })
+    await expect(line(page, 'number/refunded')).toHaveCount(0, { timeout: 15_000 })
+    await expect(against).toHaveCount(0)
+    await expect(twin.locator('[data-line-approve]')).toBeEnabled()
+  })
+  expect(await Promise.all(['word/questions', 'word/paid-back'].map((key) => stateOf(page, org, key)))).toEqual(['draft', 'draft'])
+})
 
 test('somebody goes through the proposals, and sees what each of them rests on', async ({ page, org }) => {
   await openProposals(page, org)
@@ -195,12 +230,26 @@ test('two people at the same one, an answer that fails, and two presses', async 
     await expect(line(page, first!)).toHaveCount(0)
     expect(await stateOf(page, org, first!)).toBe('approved')
     expect(await stateOf(page, org, second!)).toBe('draft')
+    // the answer came between the two halves, and the next one stands under the same hand by then
+    const next = line(page, second!).locator('[data-line-approve]')
+    await expect(next).toBeEnabled()
+    const third = (await lines(page)).find((key) => key !== second && SURE.includes(key))!
+    await next.click()
+    await expect(line(page, second!)).toHaveCount(0)
+    // the browser says with the click that it is the second one at this place
+    await line(page, third).locator('[data-line-approve]:enabled').dispatchEvent('click', { detail: 2 })
+    // a press that decides sends it at once, and the line goes
+    await holds(async () => (await lines(page)).includes(third), true, 1_500, 'the line of the next one')
+    expect(await stateOf(page, org, third)).toBe('draft')
   })
 })
 
 /** What has the focus. */
 const isLost = (page: Page) => page.evaluate(() => document.activeElement === document.body)
 test('proposals are decided with A and R, and a second press decides nothing', async ({ page, org }) => {
+  let comes = () => {}
+  const held = new Promise<void>((done) => { comes = done })
+  await page.route('**/company-map/entries/thing/customer**', async (route) => { await held; await route.continue().catch(() => {}) })
   await openProposals(page, org)
   const { keyboard } = page
   const left = async () => Number(await list(page).getAttribute('data-proposals'))
@@ -221,16 +270,29 @@ test('proposals are decided with A and R, and a second press decides nothing', a
   await test.step('A in the picture opens it with what it rests on, and the next A approves it', async () => {
     await aMoment()
     await box(page, 'thing/customer').focus()
+    // what it rests on takes long to come. Whoever presses on meanwhile, and in the moment in which it comes, has not read it
+    await page.evaluate(() => {
+      const press = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }))
+      new MutationObserver((_, seen) => { if (!document.querySelector('[data-proposal="thing/customer"] [data-decide="approve"]:not([disabled])')) return; seen.disconnect(); setTimeout(press, 50) }).observe(document.body, { childList: true, subtree: true, attributes: true })
+    })
     await keyboard.press('a')
+    await keyboard.press('a')
+    await aMoment()
+    await keyboard.press('a')
+    await aMoment()
+    comes()
     await expect(proposal(page, 'thing/customer').locator('[data-decide="approve"]')).toBeEnabled()
-    await keyboard.press('a')
     await aMoment()
     expect(await stateOf(page, org, 'thing/customer')).toBe('draft')
     await keyboard.press('a')
     await expect.poll(() => stateOf(page, org, 'thing/customer')).toBe('approved')
-    expect(await left()).toBe(all - 2)
+    await expect.poll(left).toBe(all - 2)
     await expect(proposal(page)).not.toHaveAttribute('data-proposal', 'thing/customer')
     expect(await isLost(page)).toBe(false)
+  })
+  await test.step('what somebody decided is not told to them once more as a change in the map', async () => {
+    // a second after it came it would be said
+    await holds(() => page.locator('[data-said-changes]').textContent(), '', 2_000, 'what others changed')
   })
   await test.step('R asks why, and a letter in the field is a letter', async () => {
     const key = (await proposal(page).getAttribute('data-proposal'))!
@@ -275,9 +337,24 @@ test('it is changed first, and what is not saved has to be saved before anybody 
   expect([title, state]).toEqual(['Tickets of the help desk', 'approved'])
 })
 
-test('who writes and does not approve sees what it rests on and no decision, and who reads sees no proposal', async ({ page, org, browser, consoleGuard, addMember }) => {
+test('who wrote all of them is offered no press for the sure ones, who does not approve sees no decision, and who reads sees no proposal', async ({ page, org, browser, consoleGuard, addMember }) => {
   consoleGuard.allow(/status of 403/)
   for (const [email, role] of [['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) await addMember(org, email, role)
+  await test.step('the owner brought them in and is not alone any more: each line says who has to approve it', async () => {
+    await openProposals(page, org)
+    await expect(page.locator('[data-line-why="you_wrote"]').first()).toBeVisible()
+    await expect(page.locator('[data-proposal-line]:not(:has([data-line-why="you_wrote"])), [data-approve-sure], [data-proposals-left], [data-line-approve]')).toHaveCount(0)
+  })
+  await test.step('the key for "approve" finds no button: it opens the entry, and then it goes to the reason, which is read out', async () => {
+    await box(page, 'thing/customer').focus()
+    await page.keyboard.press('a')
+    await expect(proposal(page, 'thing/customer').locator('[data-entry-blocks]')).toBeVisible()
+    await expect(async () => {
+      await page.keyboard.press('a')
+      await expect(page.locator('[data-entry-blocks~="you_wrote"]:focus')).toHaveAccessibleDescription(/Somebody else has to approve it/, { timeout: 700 })
+    }).toPass({ timeout: 10_000 })
+    expect((await readEntry(page, org, 'thing/customer')).state).not.toBe('approved')
+  })
   const openAs = async (email: string, use: (page: Page) => Promise<void>): Promise<void> => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     try {
@@ -322,6 +399,10 @@ test('the proposals hold on a phone, at 200 %, in the dark, and with the keyboar
     await openProposals(page, org, 'entry=link/given')
     await expect(proposal(page).locator('[data-evidence]')).toBeVisible()
     await holds(page, 'proposals-against')
+    await proposal(page).locator('[data-open="reject"]').click()
+    await expect(proposal(page).getByRole('textbox')).toBeFocused()
+    await holds(page, 'proposals-reason')
+    await page.keyboard.press('Escape')
     await list(page).locator('[data-approve-sure]').click()
     await expect(together(page).locator('[data-counted]')).toHaveCount(3)
     await holds(page, 'proposals-together')
@@ -360,7 +441,8 @@ test('the proposals hold on a phone, at 200 %, in the dark, and with the keyboar
   await test.step('with the keyboard alone', async () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openProposals(page, org)
-    await expect(line(page, 'link/sent').locator('[data-line-approve]')).toBeEnabled()
+    // the focus goes on to what the next line can do in that moment: to its name, while what it rests on is still being read
+    for (const key of ['link/sent', 'thing/customer']) await expect(line(page, key).locator('[data-line-approve]')).toBeEnabled()
     await line(page, 'link/sent').locator('[data-proposal-open]').focus()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')

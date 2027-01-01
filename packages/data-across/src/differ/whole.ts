@@ -6,6 +6,7 @@ import { lastChangeIn } from '@nexgile/agent-ontology/across'
 import type { ColumnDescription } from '@nexgile/agent-ontology/from-sql'
 import { type AskablePart, type AskableTable, type CheckedColumn, type CheckedKey, type CommonKey, saysWhichRow } from '@nexgile/agent-spec/asked'
 import { type Columns } from '@nexgile/agent-spec/meanings'
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import type { PlanPart } from '../plan/types.ts'
 import type { PartToLook, ToLook } from './look.ts'
 import { heldIn } from './same.ts'
@@ -58,7 +59,8 @@ export const choosing = ({ moved, firstBy }: CommonKey): string[] => [moved, fir
 /** Null: no two of its systems that can be read have the same field. */
 export function wholeOf({ thing, fields: all }: AskableTable, { columnsOf, today, limit, list }: WholeOptions): WholeThing | null {
   if (!thing) return null
-  const readable = thing.parts.filter(({ table, key }) => sees(columnsOf, table, [...key.fields, ...choosing(key)]))
+  // a source whose rows only a match finds has no number of the others, and nothing by which its values could be held beside theirs
+  const readable = thing.parts.filter(({ table, key }) => !key.paired?.isOnly && sees(columnsOf, table, [...key.fields, ...choosing(key)]))
   // the part that leads says which ones there are
   if (readable[0] !== thing.parts[0]) return null
   const fields = Object.entries(thing.shared).flatMap(([name, places]) => {
@@ -75,11 +77,11 @@ export function wholeOf({ thing, fields: all }: AskableTable, { columnsOf, today
     const { table, key } = part
     const own = fields.map(({ here }) => here.find((one) => one.part === part.name)?.field ?? null)
     const currencyOf = (name: string | null): string | null => { const field = name === null ? undefined : table.fields[name]; const currency = field?.type === 'string' ? field.currency_field : undefined; return currency !== undefined && sees(columnsOf, table, [currency]) ? currency : null }
-    const changed = lastChangeIn(columnsOf(table.id)!)
+    const changed = lastChangeIn(columnsOf(table.id)!.map((column) => { const written = digitsOf(table, column.name); return written ? { ...column, kind: 'date' as const, written } : column }))
     // of two rows of the same time the one whose own key comes first
     const then = saysWhichRow(key) ? table.key.filter((name) => sees(columnsOf, table, [name])) : []
     const names = [...new Set([...key.fields, ...choosing(key), ...then, ...own.flatMap((name) => [name, currencyOf(name)].filter((one) => one !== null)), ...(at === 0 && label !== null ? [label] : [])])]
-    const more: Columns = changed ? { [CHANGED]: { type: 'string', format: changed.kind === 'date' ? 'date' : 'date-time', column: changed.name } as Field } : {}
+    const more: Columns = changed ? { [CHANGED]: { type: 'string', format: changed.kind === 'date' ? 'date' : 'date-time', column: changed.name, ...('written' in changed && { written: changed.written }) } as Field } : {}
     const asked = [...names, ...Object.keys(more)]
     const look: PartToLook = {
       name: part.name, key: { at: key.fields.map((name) => names.indexOf(name)), fields: key.fields, rule: key.rule, numbers: [...key.fields, ...(key.moved === undefined ? [] : [key.moved])].filter((name) => isNumber(table.fields[name])) },
@@ -90,6 +92,11 @@ export function wholeOf({ thing, fields: all }: AskableTable, { columnsOf, today
     return { look, part: askPart(part, asked, { id: `p${at}`, today, limit, more }), key: { key, columns: key.fields.map((name) => `t0.${name}`), ...(key.moved !== undefined && { moved: `t0.${key.moved}` }) } }
   })
   return { of: { parts: made.map(({ look }) => look), fields: fields.map(({ name, leads }) => ({ name, leads })), list: list ?? null }, parts: made.map(({ part }) => part), keys: made.map(({ key }) => key) }
+}
+/** How a column keeps its days, when the map says that it holds them in digits. */
+function digitsOf({ fields }: AskableTable, column: string): WrittenDay | undefined {
+  const field = Object.entries(fields).find(([name, one]) => columnIn(one, name).toLowerCase() === column.toLowerCase())?.[1]
+  return field?.type === 'string' && field.format === 'date' ? field.written : undefined
 }
 const placeIn = (names: readonly string[], name: string | undefined) => (name === undefined ? null : { name, at: names.indexOf(name) })
 function sees(columnsOf: ColumnsOf, { id, fields }: AskableTable, names: readonly string[]): boolean {

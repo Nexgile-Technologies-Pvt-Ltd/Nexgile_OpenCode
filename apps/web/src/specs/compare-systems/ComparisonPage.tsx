@@ -143,7 +143,7 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
       {!value && !read.problem && <SkeletonRows rows={4} label={t('specs.compareSystems.one.loading')} />}
       {isGone ? <p className="text-label" role="alert" data-comparison-gone="">{t('specs.compareSystems.one.gone')}</p> : read.problem && <SpecsProblemNotice problem={read.problem} onRetry={again} />}
       {problem && !isGone && <SpecsProblemNotice problem={problem} />}
-      <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-compare-said="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-compare-said="">{said}</p>
       {value && !isGone && (
         <ComparisonView
           orgId={orgId}

@@ -1,4 +1,4 @@
-/** What an area does, what it costs, and when it begins: runs, marks, budgets and schedules (docs/agents/observe.md, budgets.md, schedules.md). */
+/** What an area does, what it costs, and when it begins: runs, marks, budgets and schedules (docs/agents/usage.md, budgets.md, schedules.md). */
 import { bench, invoice, PACKAGE, ref } from '../bench.ts'
 import { at, atWorkWith, employee, FINANCE, head, lead, parts, until } from '../parts.ts'
 import { runToEnd } from '../runtime.ts'

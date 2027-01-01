@@ -54,10 +54,11 @@ import {
   pbkdf2Sync,
   createHash,
 } from 'crypto';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import { existsSync, readFileSync, mkdirSync, unlinkSync, copyFileSync, chmodSync, renameSync, openSync, writeSync, fsyncSync, closeSync, fchmodSync, readdirSync } from 'fs';
 import { hostname, userInfo, homedir } from 'os';
 import { join, dirname } from 'path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 
 import type { CredentialBackend } from './types.ts';
 import type { CredentialId, StoredCredential } from '../types.ts';
@@ -137,8 +138,9 @@ function getStableMachineId(): string {
       if (match?.[1]) return match[1];
     } else if (process.platform === 'win32') {
       // Windows: MachineGuid from registry - set at OS install
-      const output = execSync(
-        'reg query HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid',
+      const output = execFileSync(
+        programOnPath('reg'),
+        ['query', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
         { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }
       );
       const match = output.match(/MachineGuid\s+REG_SZ\s+(\S+)/);

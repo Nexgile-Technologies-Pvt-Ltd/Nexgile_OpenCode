@@ -18,7 +18,7 @@ import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { AREA, card, connectFor, findingOf, findingPath, findingsPath, isListed, isOpen, LINE, listed, look, mistake, refunds, repairs, runsOf, state, watchBody, WHOLE_INVOICE } from './support/findings.ts'
 import { type ImproveRuntime, improvePath, isShown, missingState, row, way } from './support/improve.ts'
-import { loseAnswers, serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
 import { makeProject } from './support/projects.ts'
 import { ADMIN, as, filesOf } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -190,8 +190,15 @@ test('answers get lost: the switch and what is chosen say by themselves that the
   await answers.arrive()
   await mine.locator('[data-watch-often]').selectOption('hour -')
   await expect(mine.getByRole('alert'), 'the line of before is not said again').toHaveCount(0)
+  // saved, and the page has not read yet what holds: the lists show what was sent, and nobody changes them on top of what was there before
+  const later = await slowAnswer(page, /\/improve\/watches$/, { method: 'GET' })
   await mine.locator('[data-watch-save]').click()
+  await later.reached
+  await expect(mine.locator('[data-watch-often]')).toHaveValue('hour -')
+  await expect(mine.locator('[data-watch-often]')).toBeDisabled()
+  await later.arrive()
   await says('Saved.')
+  await expect(mine.locator('[data-watch-often]')).toHaveValue('hour -')
   const { watches } = await platformClient(page.request).call('studio.watches.list', { params: { orgId: org.id, projectId: project.id } })
   expect(watches.filter(({ agent }) => agent === 'refunds')).toMatchObject([{ isOn: true, every: 'hour', monthUsd: '50', version: 3 }])
 })
@@ -546,6 +553,17 @@ test('@speed 1,000 findings: on the page within a second, searched, filtered, an
   await expect(page.locator('[data-finding]')).toHaveCount(50)
   await press(page, 'findings-more').click()
   await expect(page.locator('[data-finding]')).toHaveCount(100)
+  // whoever looks at one of them and goes back finds as many, and stands where they stood
+  const one = page.locator('[data-finding]').nth(80).getByRole('link').first()
+  const name = await one.innerText()
+  await one.click()
+  await expect(page.locator('[data-finding]')).toHaveCount(0)
+  await page.goBack()
+  await isListed(page)
+  await expect(page.locator('[data-finding]')).toHaveCount(100)
+  await expect(one).toHaveText(name)
+  await expect(one).toBeInViewport()
+  await expect(one).toBeFocused()
   await press(page, 'findings-search').fill('mistake 77')
   await expect(press(page, 'findings')).toHaveAttribute('data-findings', '11')
   await page.locator('[data-findings-filter="kind"]').selectOption('tone')

@@ -224,14 +224,19 @@ test('why a press was refused has its own words', () => {
   const refused = (status: number, code: string, details: object = {}) => attackRefusal({ status, code, details }).key
   for (const key of [refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(412, 'precondition_failed'), refused(409, 'version_conflict')]) expect(i18n.exists(key)).toBe(true)
   expect(new Set([refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(409, 'version_conflict')]).size).toBe(3)
+  // a name or an account with an ending that is not allowed here: each says which of the two it is
+  const ending = (field: string) => refused(400, 'validation_failed', { reason: 'ending', field })
+  expect([ending('address'), ending('accounts')]).toEqual(['web.attackTests.addr.wrong', 'web.attackTests.agreement.accountWrong'])
+  expect(refused(400, 'validation_failed', [{ path: 'body.address', message: 'x' }] as object)).not.toBe(ending('address'))
 })
 
 describe('every request as a file', () => {
   const request = (over: Partial<AttackTestRequest> = {}): AttackTestRequest => ({ at: AT, method: 'GET', host: 'shop-demo.test', path: '/search?q="a",b', purpose: 'a quote', allowed: true, refused: null, status: 500, ...over })
   test('when, what, why, and what became of it', () => {
-    const [titles, sent, refused] = requestRows(t, [request(), request({ host: 'partners.test', path: '/', allowed: false, refused: 'not_in_agreement', status: null })])
-    expect(titles).toEqual(['Time', 'Method', 'Address', 'Why', 'Sent', 'Why it was not sent', 'Status of the answer'])
-    expect(sent).toEqual([AT, 'GET', 'https://shop-demo.test/search?q="a",b', 'a quote', 'yes', '', '500'])
+    const [titles, sent, refused] = requestRows(t, [request(), request({ host: 'partners.test', path: '/', allowed: false, refused: 'not_in_agreement', status: null })], 'Asia/Kolkata')
+    // a time that a spreadsheet can sort, by the clock of whoever saves it
+    expect(titles).toEqual(['Time (Asia/Kolkata)', 'Method', 'Address', 'Why', 'Sent', 'Why it was not sent', 'Status of the answer'])
+    expect(sent).toEqual(['2026-12-01 15:30:00', 'GET', 'https://shop-demo.test/search?q="a",b', 'a quote', 'yes', '', '500'])
     expect(refused!.slice(4)).toEqual(['no', 'The address is not in the agreement.', ''])
     for (const key of Object.values(NOT_SENT_KEYS)) expect(i18n.exists(key)).toBe(true)
   })

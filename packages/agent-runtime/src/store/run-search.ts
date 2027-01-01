@@ -1,18 +1,19 @@
-/** Runs as people look for them (CNS-3): by the key of the case or a receipt, with whom they wait for, and the names that ids stand for. */
+/** Runs as people look for them (CNS-3): by the key of the case or a number in another system, with whom they wait for, and the names that ids stand for. */
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
-import { runsThatFit } from './run-filter.ts'
+import { runsOfId, runsThatFit } from './run-filter.ts'
 import type { RunFilter, RunState } from './runs.ts'
 
 export interface RunSearch extends Omit<RunFilter, 'ids'> {
-  /** The beginning of the key of a case or of what a run is about, in any letters; a whole receipt, or the id of a run. */
+  /** The beginning of the key of a case or of what a run is about, in any letters. Or as a whole: a number of one of its actions (`numbers_of`), or the id of a run, an action or a read. */
   text: string
 }
 
 /**
- * The ids of the runs that fit, the newest first. Each of the four ways gives only its newest: for a text with which all cases begin,
- * PostgreSQL then walks from the newest run back until the page is full, and does not gather and sort all that ever were.
+ * The ids of the runs that fit, the newest first. Each of the ways gives only its newest: for a text with which all cases begin,
+ * PostgreSQL then walks from the newest run back until the page is full, and does not gather and sort all that ever were. In the numbers of the actions it
+ * walks by the ids of the runs, which are in the order of time, so that the number of a customer with 10,000 actions is as quick.
  */
 export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[]> {
   const fit = runsThatFit(tx, search)
@@ -25,10 +26,10 @@ export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[
       union
       (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${key}) ${fit} ${newest})
       union
-      (select r.id, r.created_at from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
-        where a.area_id = ${tx.area} and a.receipt = ${search.text} ${fit} ${newest})
+      (select distinct on (n.run_id) r.id, r.created_at from action_numbers n join runs r on r.area_id = n.area_id and r.id = n.run_id
+        where n.area_id = ${tx.area} and n.number = number_to_find(${search.text}) ${fit} order by n.run_id desc limit ${pageSize(search.limit)})
       union
-      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.id = ${search.text} ${fit})
+      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.id in (${runsOfId(tx, key)}) ${fit})
     )
     select r.id from found r ${newest}`
   return rows.map(({ id }) => id)
@@ -117,9 +118,13 @@ export interface RunFacts {
   valuesDeleted: boolean
   /** The time for which the area keeps records was over, and the events are gone. */
   recordDeleted: boolean
-  /** The runs that this one started, the oldest first. At most 200. */
+  /** The runs that this one started, the oldest first. At most 200: of more, those that are not done stand first, because they are what somebody looks for. */
   children: Array<{ id: string; package: string; workflow: string; subject: string | null; state: RunState; /** The key of the step there that started it, or that of the call of an agent. Null for a run of long ago. */ step: string | null }>
+  /** So many that it started are not in `children`. */
+  moreChildren: number
 }
+
+const MOST_CHILDREN = 200
 
 export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts | null> {
   interface Raw {
@@ -137,22 +142,28 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where r.area_id = ${tx.area} and r.id = ${runId}`)
   if (!row) return null
-  const children = await sqlOf(tx)<RunFacts['children'][number]>`
-    select id, package, workflow, subject, state, parent_step as step from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
+  const children = all(await sqlOf(tx)<RunFacts['children'][number] & { all: number }>`
+    select id, package, workflow, subject, state, parent_step as step, "all" from (
+      select *, count(*) over ()::int as "all", row_number() over (order by state = 'done', created_at, id) as place from runs where area_id = ${tx.area} and parent_run_id = ${runId}
+    ) r where place <= ${MOST_CHILDREN} order by "all" > ${MOST_CHILDREN} and state = 'done', created_at, id`)
   return {
     release: { version: row.version, digest: row.digest, state: row.state },
     events: row.events,
     lastEventAt: row.last_event_at,
     valuesDeleted: row.values_deleted,
     recordDeleted: row.record_deleted,
-    children: all(children),
+    children: children.map(({ all: _, ...child }) => child),
+    moreChildren: (children[0]?.all ?? 0) - children.length,
   }
 }
 
-/** The names of people and of access keys. One that is not there any more is left out. */
+/**
+ * The names of people and of access keys, as colleagues read them: behind the name of a person whose name somebody else has too stands the address
+ * (`shown_name` of the database). One that is not there any more is left out.
+ */
 export async function namesOfIds(tx: AreaTx, ids: { people?: readonly string[]; keys?: readonly string[] }): Promise<{ people: Record<string, string>; keys: Record<string, string> }> {
   const sql = sqlOf(tx)
-  const people = ids.people?.length ? await sql<{ id: string; name: string }>`select id, name from people where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
+  const people = ids.people?.length ? await sql<{ id: string; name: string }>`select p.id, shown_name(p) as name from people p where p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.people)}::text::jsonb)))` : []
   const keys = ids.keys?.length ? await sql<{ id: string; name: string }>`select id, name from access_keys where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids.keys)}::text::jsonb)))` : []
   const named = (rows: ReadonlyArray<{ id: string; name: string }>) => Object.fromEntries(rows.map(({ id, name }) => [id, name]))
   return { people: named(people), keys: named(keys) }

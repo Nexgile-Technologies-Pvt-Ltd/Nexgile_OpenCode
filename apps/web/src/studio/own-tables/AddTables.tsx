@@ -2,6 +2,7 @@
  * "Add CSV, Excel or JSON" (DAT-6, docs/agents/questions.md, "Tables from files"): a person chooses a file, sees what was found in each of its sheets, says who sees the
  * rows and which agents may be asked, and adds the tables as one new version of the project. The file itself goes nowhere.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
@@ -13,7 +14,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { placesOf } from '../changes/both'
 import { Reading } from '../changes/parts'
-import { today } from '../edit/new-things'
+import { startsOn } from '../edit/new-things'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
@@ -126,7 +127,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
     if (!isReady || busy || file.name === null) return
     changed()
     const made = takeIn(t, read.package, {
-      name: file.name, roles: roles.filter((one) => seeing.has(one)), agents: agents.map((one) => one.id).filter((one) => asked.has(one)), day: today(),
+      name: file.name, roles: roles.filter((one) => seeing.has(one)), agents: agents.map((one) => one.id).filter((one) => asked.has(one)), day: startsOn(read.package.files),
       sheets: taken.map(({ sheet, kept }): SheetToTake => ({ at: sheet.at, sheet: sheet.sheet, ...(sheet.within && { within: sheet.within }), table: (sheet as { table: SeenTable }).table, uses: uses.get(sheet.at) ?? NO_USES, before: kept })),
     })
     if (!made.ok) return setProblem(made.code === 'refused' ? made.message : t('studio.ownTables.tooMany', { max: formatNumber(made.most) }))
@@ -146,7 +147,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
         setProblem(t('studio.ownTables.tooLarge', { size: formatBytes(size), max: formatBytes(PACKAGE_LIMITS.packageBytes) }))
         return setBusy(false)
       }
-      const body = { base: version, message: t('studio.ownTables.message', { file: file.name }).slice(0, 200), files, deleted }
+      const body = { base: version, message: startOf(t('studio.ownTables.message', { file: file.name }), 200), files, deleted }
       await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
       await onAdded(made.tables.length)
     } catch (caught) {

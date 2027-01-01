@@ -25,9 +25,13 @@ export const PREVIEW_HEADER = 'x-nexgile-preview-address'
 
 /** Headers of one connection. */
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'expect'])
-/** Of the servers between the visitor and us: the visitor's network address and place, and what they say to each other. */
-const BETWEEN = new Set(['host', 'content-length', 'forwarded', 'via', 'x-real-ip', 'x-client-ip', 'x-cluster-client-ip', 'true-client-ip', 'client-ip', 'cdn-loop', 'x-request-id', 'x-original-host', 'fly-client-ip', 'fly-region', 'fly-forwarded-port', 'fly-forwarded-proto', 'fly-forwarded-ssl', 'fly-request-id', 'fly-traceparent', 'fly-tracestate', 'traceparent', 'tracestate', 'baggage'])
-const isBetween = (name: string): boolean => HOP.has(name) || BETWEEN.has(name) || name.startsWith('cf-') || name.startsWith('x-nexgile-') || name.startsWith('x-forwarded-')
+/**
+ * Of the servers between the visitor and us: the visitor's network address and place, and what they say to each other. Also what a company's own
+ * front door says of whom it has let in, its name and its token: an installation for one customer may stand behind one.
+ */
+const BETWEEN = new Set(['host', 'content-length', 'forwarded', 'via', 'x-real-ip', 'x-client-ip', 'x-cluster-client-ip', 'true-client-ip', 'client-ip', 'cdn-loop', 'x-request-id', 'x-original-host', 'fly-client-ip', 'fly-region', 'fly-forwarded-port', 'fly-forwarded-proto', 'fly-forwarded-ssl', 'fly-request-id', 'fly-traceparent', 'fly-tracestate', 'x-amz-cf-id', 'x-amzn-trace-id', 'x-fd-healthprobe', 'fastly-client-ip', 'incap-client-ip', 'x-envoy-external-address', 'x-original-forwarded-for', 'x-originating-ip', 'x-appgw-trace-id', 'remote-user', 'x-goog-iap-jwt-assertion', 'traceparent', 'tracestate', 'baggage'])
+const BEGIN = ['cf-', 'cloudfront-', 'x-azure-', 'x-nexgile-', 'x-forwarded-', 'x-remote-', 'x-amzn-oidc-', 'x-ms-client-principal', 'x-ms-token-', 'x-auth-request-', 'x-goog-authenticated-user-']
+const isBetween = (name: string): boolean => HOP.has(name) || BETWEEN.has(name) || BEGIN.some((one) => name.startsWith(one))
 
 /** Of a WebSocket's handshake: our own client writes these. */
 const HANDSHAKE = new Set(['sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', 'sec-websocket-protocol', 'sec-websocket-accept'])
@@ -107,7 +111,8 @@ const NOT_BACK = ['alt-svc', 'strict-transport-security', 'public-key-pins', 'ne
 
 /** One `Set-Cookie` of the app for the visitor; null: it is not given. */
 export function cookieForVisitor(line: string, passCookie: string): string | null {
-  const name = line.split(/[=;]/)[0]!.trim()
+  // A cookie without a name comes back as its value alone: `=ours=x` would read as ours
+  const name = line.replace(/^[\s=]+/, '').split(/[=;]/)[0]!.trim()
   // Our own name, with or without the prefix, is not the app's
   if (name === passCookie || name.replace(/^__Host-|^__Secure-/i, '') === passCookie.replace(/^__Host-/, '')) return null
   return line.split(';').filter((part, index) => index === 0 || !/^\s*domain\s*(?:=|$)/i.test(part)).join(';')

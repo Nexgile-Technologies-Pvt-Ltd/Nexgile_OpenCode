@@ -12,6 +12,7 @@ import { depthState } from '@nexgile/spec-model/page-depth'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useKeptMost } from '../../shell/kept-place'
 import { openThread } from '../comments/attach'
 import { COMMENT_BUTTON } from '../comments/buttons'
 import { commentStoreFor } from '../comments/store'
@@ -202,7 +203,7 @@ function Panel({ ctx, client, cases }: DepthPanelProps & { cases: OpenPageCases 
 /** Everything without an answer, under the requirement it belongs to. */
 function OpenCases({ open, row, onGo }: { open: ReadonlyArray<{ of: RequirementCases; waiting: readonly PageCase[] }>; row(of: RequirementCases): (props: RowOf) => ReactNode; onGo(anchor: string): void }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(AT_ONCE)
+  const [shown, setShown] = useKeptMost('depth-open', AT_ONCE)
   const all = open.reduce((sum, { waiting }) => sum + waiting.length, 0)
   let left = shown
   const groups = open.flatMap(({ of, waiting }) => {

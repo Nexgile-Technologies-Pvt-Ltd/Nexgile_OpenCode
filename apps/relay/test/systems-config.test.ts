@@ -104,8 +104,8 @@ describe('paths', () => {
     for (const none of ['npm/*', '', '*', '/npm*', '/a b', '/a?b', '/a\\b', '/a/%2e%2e/b']) expect([none, patternOf(none)]).toEqual([none, null])
   })
   test('one path has one meaning, or none', () => {
-    expect(['/a//b', '/a%2fb', '/a%20b', '/@acme%2Fprices', '/a/.b/..c/...', '/a%25b'].map(meaningOf)).toEqual(['/a/b', '/a/b', '/a b', '/@acme/prices', '/a/.b/..c/...', '/a%b'])
-    for (const none of ['/a/../b', '/a/./b', '/a/%2e%2E/b', '/a/%252e%252e/b', '/a/..;x/b', '/a%5cb', '/a%00', '/a%0d%0aX', '/%', '/%ff']) expect([none, meaningOf(none)]).toEqual([none, null])
+    expect(['/a//b', '/a%2fb', '/a%20b', '/@acme%2Fprices', '/a/.b/..c/...', '/a%25b', '/100%25ab'].map(meaningOf)).toEqual(['/a/b', '/a/b', '/a b', '/@acme/prices', '/a/.b/..c/...', '/a%b', '/100%ab'])
+    for (const none of ['/a/../b', '/a/./b', '/a/%2e%2E/b', '/a/%252e%252e/b', '/a/%25252e%25252e/b', `/a/%${'25'.repeat(9)}2e/b`, '/a/%252e%252e/b%25zz', '/a/..%20/b', '/a/..;x/b', '/a%5cb', '/a%00', '/a%0d%0aX', '/%', '/%ff']) expect([none, meaningOf(none)]).toEqual([none, null])
   })
   test('what is let through', () => {
     const rules = [{ path: '/npm', isBelow: true, methods: ['GET'] }, { path: '/v2/orders', isBelow: false, methods: null }]

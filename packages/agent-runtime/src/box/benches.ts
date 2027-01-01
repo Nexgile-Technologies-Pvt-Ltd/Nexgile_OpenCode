@@ -6,6 +6,7 @@
  * What the commands reach outside goes through this service alone (`sites.ts`), and so do the packages that they load (`packages.ts`). So it is the service
  * that says what was reached, loaded and refused, and never the box.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type BenchAnswer, type BenchAsk, type BenchCall, type Benches, type BenchImage, type BenchNet, type BenchOpened, type BoxCall, type BoxLimits, WORKBENCH } from '../contracts/index.ts'
 import { type Frame, FrameReader, frameOf, MOST_BODY } from './frames.ts'
 import type { BoxKeeper, HeldBox } from './keeper.ts'
@@ -150,7 +151,7 @@ export class BenchKeeper implements Benches {
     kept.waits.delete(key as string)
     const isDone = is === 'done'
     // of a command that is over, the same word says what ended it
-    waits.done({ kind: 'said', is: isDone ? 'done' : 'no', why: !isDone && typeof why === 'string' ? why.slice(0, 5_000) : null, head: isDone && why !== undefined ? { ...head, why } : head, body: waits.pieces.length === 1 ? body : new Uint8Array(Buffer.concat(waits.pieces)) })
+    waits.done({ kind: 'said', is: isDone ? 'done' : 'no', why: !isDone && typeof why === 'string' ? startOf(why, 5_000) : null, head: isDone && why !== undefined ? { ...head, why } : head, body: waits.pieces.length === 1 ? body : new Uint8Array(Buffer.concat(waits.pieces)) })
   }
 
   /** From now on somebody has to come within the time. */

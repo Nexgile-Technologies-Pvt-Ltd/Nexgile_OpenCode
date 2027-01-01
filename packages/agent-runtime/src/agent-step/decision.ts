@@ -3,6 +3,7 @@
  * reads each source alone, and code compares what they say about each field that can be compared, and holds the answer to it. Two sources
  * that disagree go to their owners. When no source says it, the end is "I do not know", and never a guess.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { askedAbout, ownerWords, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
@@ -335,12 +336,12 @@ function questionAbout(place: AnswerPlace, a: Source, b: Source, fields: Readonl
       properties: { right: { type: 'string', enum: ['a', 'b', NONE], title: right.title }, note: { type: 'string', title: note.title, maxLength: 2_000, nullable: true } },
       required: ['right'],
     },
-    details: { right: { options: { a: `A: ${a.title}`.slice(0, 200), b: `B: ${b.title}`.slice(0, 200), [NONE]: right.options[NONE] } } },
+    details: { right: { options: { a: startOf(`A: ${a.title}`, 200), b: startOf(`B: ${b.title}`, 200), [NONE]: right.options[NONE] } } },
     same: createHash('sha256').update(JSON.stringify([place, [a, b].map(({ key, version }) => [key, version]), fields.map(({ field }) => field.path)])).digest('hex'),
   }
 }
 
-const shortened = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
+const shortened = (text: string, most: number): string => (text.length <= most ? text : `${startOf(text, most - 1)}…`)
 const labelOf = ({ path, schema }: ComparedField): string => schema.title ?? path
 const wordOf = (value: Json): string => (typeof value === 'string' ? value : typeof value === 'boolean' ? (value ? 'yes' : 'no') : JSON.stringify(value))
 const wordsOf = (holdsFor: Source['holdsFor']): string => Object.entries(holdsFor).map(([field, values]) => `${field} ${values.join(' or ')}`).join(', ')

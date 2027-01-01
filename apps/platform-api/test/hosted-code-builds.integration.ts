@@ -531,7 +531,7 @@ describe('when something fails', () => {
     await h.settle({ ms: 20_000 })
     expect(await commits(id)).toEqual({ index: commit, graph: commit })
     expect(await h.row(id)).toMatchObject({ upload_id: null, upload_object_id: null })
-    expect(h.store.completeMultipart('objects', objectKey({ class: 'code_index', orgId: A(), id: objectId }), uploadId, 1)).rejects.toThrow()
+    await expect(h.store.completeMultipart('objects', objectKey({ class: 'code_index', orgId: A(), id: objectId }), uploadId, 1)).rejects.toThrow()
   })
 
   test('a worker that is killed after it joined a file and before its row: the file goes, and is stored once more', async () => {

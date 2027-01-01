@@ -282,8 +282,8 @@ function inText(read: EncodedText): EncodedText {
 /** How a file is written of which this is a part (`text-pieces.ts`). `isPage`: it is the beginning of a web page. */
 export const sampleEncoding = (part: Uint8Array, isPage: boolean): EncodedText => inText(decoded(part, isPage, true, true))
 
-/** Old Macs end a line with a carriage return alone. */
-export const withLineFeeds = (text: string): string => (text.includes('\n') ? text : text.replaceAll('\r', '\n'))
+/** Old Macs end a line with a carriage return alone. A file that went twice through a program that writes the ends of Windows has `\r\r\n`: still one end. */
+export const withLineFeeds = (text: string): string => (text.includes('\n') ? (text.includes('\r\r\n') ? text.replace(/\r+\n/g, '\r\n') : text) : text.replaceAll('\r', '\n'))
 
 /** The file's text. `isPage`: a web page, which may name its encoding. */
 export function decodeText(bytes: Uint8Array, { isPage = false }: { isPage?: boolean } = {}): DecodedText {

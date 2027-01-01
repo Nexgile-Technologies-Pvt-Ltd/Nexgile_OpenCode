@@ -164,7 +164,8 @@ describe('numbers', () => {
   test('a division is exact to 15 digits behind the point, rounds the last one, and gives nothing in place of a wrong one', async () => {
     const cases: Array<[string, string, string | null]> = [['1', '3', '0.333333333333333'], ['2', '3', '0.666666666666667'], ['-2', '3', '-0.666666666666667'], ['2', '-3', '-0.666666666666667'], ['10', '4', '2.500000000000000'], ['0', '7', '0.000000000000000'], ['1', '0', null], ['0.000000000000001', '2', '0.000000000000001'], ['12345678901234.56', '0.1', '123456789012345.600000000000000'], ['99999999999999999999.5', '99999999999999999999.7', '1.000000000000000'], ['999999999999999.5', '1', '999999999999999.500000000000000'], ['1234567890123456.5', '1.001', 'numbers'], ['1e0', '3', '0.333333333333333']]
     for (const [over, under, wanted] of cases) expect([over, under, await sum(`quotient(${over}, ${under})`)]).toEqual([over, under, wanted])
-  })
+    // each of them starts a closed process of its own
+  }, 60_000)
   test('against fractions, for 400 divisions by chance', async () => {
     const pairs = Array.from({ length: 400 }, (_, at): [bigint, bigint] => [BigInt((at * 7_919_317) % 1_000_003) * (at % 2 === 0 ? 1n : -1n) * 10n ** BigInt(at % 9), BigInt((at * 104_729) % 99_991) + 1n])
     const answer = await one.ask({ tables: [{ name: 't', columns: [{ name: 'x', type: 'number' }, { name: 'y', type: 'number' }], rows: [pairs.map(([x, y]) => [String(x), String(y)])] }], statements: [{ sql: 'select quotient(x, y)::varchar from t', limit: 400 }] })

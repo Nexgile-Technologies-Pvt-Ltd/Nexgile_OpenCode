@@ -5,7 +5,7 @@
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   color: var(--text-secondary);
   font-size: .8125em;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-decoration: none;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -14,7 +14,7 @@
   &:hover, &:hover a, & a:focus-visible { color: var(--accent-text); text-decoration: underline; }
   @media (forced-colors: active) { outline: 1px solid; outline-offset: -1px; }
 }
-.spec-editor .spec-editor-content a:has(.one-page-source) { cursor: pointer; font-weight: 500; text-decoration: none; }
+.spec-editor .spec-editor-content a:has(.one-page-source) { cursor: pointer; font-weight: var(--font-weight-medium, 500); text-decoration: none; }
 /*
  * The link says which page and which heading: what the editor writes behind a mention (DOC-4) is only an arrow at the end of the chip, for
  * the keyboard too. The word joiner keeps it on the line of the last word.
@@ -39,7 +39,7 @@
   &:dir(rtl)::before { padding-inline: .125rem .375rem; border-radius: .375rem 0 0 .375rem; }
   &:is(:hover, :focus-visible) { background: none; color: var(--accent-text); }
   &:focus-visible { outline: none; }
-  &:focus-visible::before { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+  &:focus-visible::before { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 }
 /* a place that the editor writes nothing behind; a file or a theme that it knows has its arrow by the rule above */
 .spec-editor .spec-editor-content a:not(:has(+ a.spec-mention-chip-found)) .one-page-source[data-one-page-place]::after { content: '\2060\00a0↗'; }

@@ -218,7 +218,6 @@ const allowedShadowVariants: AllowedShadowVariant[] = [
   { className: 'shadow-thin', note: 'Thin border + light blur stack.' },
   { className: 'shadow-middle', note: 'Mid-depth layered elevation for larger surfaces.' },
   { className: 'shadow-strong', note: 'High-elevation layered shadow.' },
-  { className: 'shadow-panel-focused', note: 'Focus-like elevated treatment with emphasis ring.' },
   { className: 'shadow-modal-small', note: 'Modal/dropdown depth profile.' },
   { className: 'shadow-bottom-border', note: 'Inset bottom separator (1.5px).' },
   { className: 'shadow-bottom-border-thin', note: 'Inset bottom separator (1px).' },

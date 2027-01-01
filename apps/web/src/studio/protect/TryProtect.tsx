@@ -149,7 +149,7 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
           </button>
         </form>
       )}
-      <SaidHere>
+      <SaidHere isResult>
         {tooLarge !== null && <p className="text-label-sm text-destructive wrap-anywhere">{t('studio.protect.try.tooLarge', { name: tooLarge, size: formatBytes(STUDIO_PROTECT_LIMITS.bytes) })}</p>}
         {came?.is === is && state === null && <Came answer={came.answer} sent={came.sent} />}
       </SaidHere>

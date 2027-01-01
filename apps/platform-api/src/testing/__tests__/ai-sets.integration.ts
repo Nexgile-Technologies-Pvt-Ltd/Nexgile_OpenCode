@@ -418,7 +418,10 @@ describe('test sets', () => {
     expect((await ran(projectId, setId!, file)).version).toBe(2)
     expect(reason(await send(P.editor, base(projectId, `/${setId}/results`), file, { model: 'm', version: '1' }))).toEqual([400, 'validation_failed', 'rows_unreadable'])
     expect(reason(await send(P.editor, base(projectId, `/${setId}/results`), file, { model: 'm', version: '3' }))).toEqual([400, 'validation_failed', 'version_unknown'])
-    expect((await page(projectId, setId!, { version: '1', search: 'order 1?' })).items).toMatchObject([{ position: 1, expected: 'It is on its way', outcome: null }])
+    // each word stands somewhere: also in the questions about the orders 11, 21 and so on
+    const old = (await page(projectId, setId!, { version: '1', search: 'order 1?' })).items
+    expect(old.map((i) => i.position)).toEqual([1, 11, 21, 31, 41, 51, 61, 71, 81, 91])
+    expect(old[0]).toMatchObject({ expected: 'It is on its way', outcome: null })
     expect((await page(projectId, setId!, { search: 'ARRIVED' })).items).toMatchObject([{ position: 1 }])
   })
 

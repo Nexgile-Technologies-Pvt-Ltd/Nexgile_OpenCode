@@ -5,6 +5,7 @@
  * Texts of documents, code and handbooks are escaped, and only an address that begins with https:// or http:// is a link.
  */
 import { strToU8, zipSync, type Zippable } from 'fflate'
+import { onPaper } from '../../languages/in-place.ts'
 import type { Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, OldSystemData } from './form.ts'
 import { headLines, labelled, languageOf, minute, number, ruleName, shortCommit, slugOf, STILL, titleOf, Words } from './words.ts'
@@ -44,7 +45,9 @@ const fileOf = (name: string, nth: number, all: number): string => {
   return `areas/${String(nth + 1).padStart(String(all).length, '0')}${slug ? `-${slug}` : ''}.html`
 }
 
-export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuffer> {
+export const pagesOf = (data: OldSystemData, t: Translate): Uint8Array<ArrayBuffer> => onPaper(data, (held) => zipOf(held, t))
+
+function zipOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuffer> {
   const w = new Words(t)
   const title = titleOf(data, t)
   const language = languageOf(data)

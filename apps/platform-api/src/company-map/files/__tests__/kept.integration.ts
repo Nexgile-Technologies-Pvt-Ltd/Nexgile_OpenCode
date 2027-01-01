@@ -13,7 +13,7 @@ beforeAll(async () => {
   await smallMap(m)
   code = await m.token(m.editor, ['company_map:write', 'company_map:read'])
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 type Content = Record<string, unknown>
 const word = (more: Content = {}): Content => ({ title: 'A word', description: 'What people say.', stands_for: { thing: 'customer' }, source: { kind: 'person', ref: 'Sales' }, owner: 'role:head-of-sales', valid: { from: '2026-01-01', until: null }, ...more })

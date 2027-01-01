@@ -89,6 +89,21 @@ describe('two things', () => {
   })
 })
 
+describe('names of common words, and nothing else to compare', () => {
+  /** The first list has the branches 1 to 300 and the second one 151 to 450. */
+  const branches = (nameOf: (at: number) => string) => {
+    const list = (from: number, written: (name: string) => string) => Array.from({ length: 300 }, (_, at) => cleanRecord(row({ key: String(from + at), name: written(nameOf(from + at)) })))
+    return decide(list(1, (name) => name.toUpperCase()), list(151, (name) => name)).pairs.map(({ left, right, result }) => [left + 1, right + 151, result])
+  }
+  test('"Filiale 17" stands once in each list: somebody looks at each of them, and the program takes none by itself', () => {
+    expect(branches((at) => `Lichtwelt Filiale ${at}`)).toEqual(Array.from({ length: 150 }, (_, at) => [at + 151, at + 151, 'look']))
+  })
+  test('where each list has most of its words twice, one that stands there once is no rare one', () => {
+    // 1 and 2 are both "Filiale 1", and only every tenth is alone
+    expect(branches((at) => `Lichtwelt Filiale ${at % 10 === 0 ? at + 1_000 : Math.ceil(at / 2)}`).filter(([left]) => left! as number % 10 === 0)).toEqual([])
+  })
+})
+
 test('one record fits three others: somebody looks, and the pair says how many more there are', () => {
   const three = ['C1', 'C2', 'C3'].map((key, at): Said => ({ key, name: 'Brettschneider Logistik GmbH', street: `Kaiweg ${at + 1}`, postalCode: '24103', town: 'Kiel' }))
   const { found } = among([{ key: 'S1', name: 'Brettschneider Logistik GmbH', town: 'Kiel' }], three)

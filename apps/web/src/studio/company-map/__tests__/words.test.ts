@@ -26,7 +26,7 @@ describe('what the line above a project says', () => {
   test('each kind by its own word, one or several, and nothing of a kind that is not there', () => {
     const copies = STUDIO_SHARED_KINDS.flatMap((kind, place) => Array.from({ length: place + 1 }, () => ({ kind }) as StudioMapCopy))
     const of = kindsOf(copies)
-    expect([totalOf(of), kindsInWords(t, of)]).toEqual([15, '1 table, 2 things, 3 links, 4 numbers, and 5 words'])
+    expect([totalOf(of), kindsInWords(t, of)]).toEqual([21, '1 table, 2 things, 3 links, 4 numbers, 5 words, and 6 matches'])
     expect([totalOf({}), kindsInWords(t, kindsOf([]))]).toEqual([0, ''])
     expect(kindsInWords(t, { number: 1_204 })).toBe('1,204 numbers')
   })
@@ -69,13 +69,13 @@ describe('a version and an entry of the map', () => {
 
 describe('what one press takes', () => {
   const entry = { kind: 'number', id: 'turnover', title: 'Turnover', becomes: 'newer', chosen: true, at: AT, changes: [], moreChanges: 0, approveAgain: false } as const
-  const effect = { map: MAP, projectVersion: 3, entries: [entry], refused: [], conflicts: [], sources: [], rows: { tables: 0, roles: [] }, readers: { closed: [] }, withoutPaper: 0 } as unknown as StudioTakeEffect
+  const effect = { map: MAP, projectVersion: 3, entries: [entry], refused: [], conflicts: [], sources: [], rows: { tables: 0, roles: [], own: [] }, readers: { closed: [] }, withoutPaper: 0 } as unknown as StudioTakeEffect
   test('only what asks nobody anything', () => {
     expect(asksNothing(effect)).toBe(true)
     const others: Record<string, Partial<StudioTakeEffect>> = {
       'a place that both changed': { conflicts: [{ file: 'f', path: ['formula'], what: 'value' }] as never },
       'an entry that does not come': { refused: [{ kind: 'number', id: 'margin', title: 'Margin', why: 'full' }] as never },
-      'a table whose rows nobody has given to a role': { rows: { tables: 1, roles: [] } },
+      'a table whose rows nobody has given to a role': { rows: { tables: 1, roles: [], own: [] } },
       'somebody who works on the project and may not ask the source': { readers: { closed: [{ key: 'erp' }] } as never },
       'a source that the project does not connect': { sources: [{ key: 'erp', is: 'new' }] as never },
       'a document that somebody of the project may not open': { withoutPaper: 1 },

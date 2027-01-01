@@ -10,6 +10,7 @@ import {
 import type { PublicationsRows } from '@nexgile/platform-client/internal'
 import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Rows of ended pages are kept this long, without their files and what visitors wrote. */
 export const PUBLICATION_KEPT_MS = 30 * 86_400_000
@@ -206,14 +207,11 @@ export async function fileOf(tx: OrgTx, id: string, n: number): Promise<{ object
 
 // ── the lists ────────────────────────────────────────────────────────────────
 
-const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`
-
 export interface ListedRow extends PublicationRow { workspaceName: string | null }
 
 export async function listPublications(tx: OrgTx, of: { at: Date; createdBy: string | null; search: string | null; before: { at: Date; id: string } | null; limit: number }): Promise<{ rows: ListedRow[]; total: number }> {
-  const like = of.search === null ? null : pattern(of.search)
   const found = tx.fragment`p.org_id = ${tx.orgId} and p.ended_at is null and p.expires_at > ${of.at} and (${of.createdBy}::uuid is null or p.created_by = ${of.createdBy}::uuid)
-    and (${like}::text is null or p.title ilike ${like} or exists (select 1 from users u where u.id = p.created_by and u.display_name ilike ${like}))`
+    and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.title, (select u.display_name from users u where u.id = p.created_by))`, of.search)}`
   const rows = await tx.named('publications.list')<Raw>`
     select ${columns(tx)}, (select w.name from workspaces w where w.id = p.workspace_id and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted') as workspace_name from publications p
     where ${found} and (${of.before?.id ?? null}::uuid is null or (p.published_at, p.id) < (${of.before?.at ?? null}::timestamptz, ${of.before?.id ?? null}::uuid))

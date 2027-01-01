@@ -146,6 +146,7 @@ import { SPECS_PLATFORM_ROUTES } from './schemas/specs-platform-upgrades.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
+import { SPECS_MAP_WORD_ROUTES } from './schemas/specs-map-words.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
@@ -415,6 +416,7 @@ export const ROUTES = {
   ...SPECS_CLOSING_ROUTES,
   ...SPECS_PRODUCT_MERGE_ROUTES,
   ...SPECS_TERM_ROUTES,
+  ...SPECS_MAP_WORD_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,

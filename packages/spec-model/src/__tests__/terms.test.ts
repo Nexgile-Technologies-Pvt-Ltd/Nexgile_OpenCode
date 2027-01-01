@@ -445,3 +445,25 @@ describe('a language without spaces between its words', () => {
     expect(termMeaningDifferences('## 术语表\n\n- **顾客**：付过款的人\n', [guke]).map((d) => d.meaning)).toEqual(['付过款的人']);
   });
 });
+
+describe('glossary.md with the company map (USE-5)', () => {
+  const MAP = {
+    words: [{ title: 'Active customer', meaning: 'An order | in 90 days.', also: ['active buyer'], avoid: ['live account'] }],
+    numbers: [{ title: 'Turnover', meaning: '', worked: 'Worked out as sum(amount), over order, in EUR.', also: [], avoid: [] }],
+    links: [{ from: 'Order', says: 'was placed by', to: 'Customer', many: 'from' as const }],
+  };
+  test('each part has a table of its own, behind the terms', () => {
+    const text = glossaryMarkdown([customer], MAP)!;
+    expect(text.split('\n').filter((line) => line.startsWith('#'))).toEqual(['# Glossary', '## Words of the company map', '## Numbers of the company map', '## How things belong together']);
+    expect(text).toContain('| Active customer | An order \\| in 90 days. | active buyer | live account |');
+    expect(text).toContain('| Turnover |  | Worked out as sum(amount), over order, in EUR. |  |  |');
+    expect(text).toContain('| Order | was placed by | Customer | many to one |');
+    expect(text.startsWith(glossaryMarkdown([customer])!.trimEnd())).toBe(true);
+    expect(isExportedGlossary(text)).toBe(true);
+  });
+  test('a part without a line is not there, and nothing at all is no file', () => {
+    expect(glossaryMarkdown([], { words: MAP.words, numbers: [], links: [] })).not.toMatch(/Numbers|belong|\| Term/);
+    expect(glossaryMarkdown([], { words: [], numbers: [], links: [] })).toBeNull();
+    expect(glossaryMarkdown([customer], { words: [], numbers: [], links: [] })).toBe(glossaryMarkdown([customer]));
+  });
+});

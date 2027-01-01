@@ -2,6 +2,7 @@
  * "Look at these" (ONE-4, docs/agents/matching.md): two records beside each other, and somebody says whether they are one thing, or two, or that they look later, with a button or with Y, N and
  * S. The records are read from both sources while this is open, so somebody opens it: each look is a question to them, with the rights and within the limits of this person.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import type { MapMatchLooked } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
@@ -22,11 +23,7 @@ const KEYS: Readonly<Record<string, Said>> = { y: 'same', n: 'other', s: 'later'
 const SHORTCUT: Readonly<Record<Said, string>> = { same: 'Y', other: 'N', later: 'S' }
 const LINK = 'min-h-6 rounded-sm font-medium text-accent underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
 
-/** The letter on the key, or where the keyboard writes other letters, the place of the key. */
-export function saidBy({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): Said | null {
-  const letter = key.toLowerCase()
-  return KEYS[/^[a-z]$/.test(letter) ? letter : /^.$/u.test(key) && !/[\d\p{P}\p{S}\s]/u.test(key) ? code.replace(/^Key/, '').toLowerCase() : ''] ?? null
-}
+export const saidBy = (event: Pick<KeyboardEvent, 'key' | 'code'>): Said | null => KEYS[latinOf(event) ?? ''] ?? null
 
 /** One side of the pair: of which list it is, and its fields. What the other one does not have is bold and underlined, and is not said by colour alone. */
 function Side({ pair, side, names }: { pair: MapMatchLooked; side: 'from' | 'to'; names: ListNames }) {
@@ -91,7 +88,7 @@ export function LookingAt({ view, names, until, onSay, onTakeBack, onSettle, onA
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-match-first={other.theirs}>
             <p className="min-w-0 flex-1 basis-56 wrap-anywhere">{t(`companyMap.match.beside.first.${other.theirs}`, { name: somebody(other.by), ...both(other.pair) })}</p>
             <SecondaryButton onClick={() => onSettle(other, false)} data-match-leave="">{t('companyMap.match.beside.leave')}</SecondaryButton>
-            {other.said !== 'later' && <SecondaryButton onClick={() => onSettle(other, true)} data-match-instead="">{t(`companyMap.match.beside.instead.${other.said}`)}</SecondaryButton>}
+            {other.said !== 'later' && other.theirs !== 'gone' && <SecondaryButton onClick={() => onSettle(other, true)} data-match-instead="">{t(`companyMap.match.beside.instead.${other.said}`)}</SecondaryButton>}
           </div>
         </Notice>
       ))}
@@ -207,6 +204,15 @@ export function LookAtPairs({ state, names }: { state: MatchState; names: ListNa
     if (shownOf.current !== null && foundAt !== null && shownOf.current !== foundAt) desk.is.refresh()
     shownOf.current = foundAt
   }, [desk, foundAt])
+
+  // an answer that was taken back in the list of what people said: its pair waits again, also where all of them were looked at
+  const waits = match?.kept?.numbers?.look ?? 0
+  const waited = useRef(waits)
+  const isThrough = isOpen && view.pair === null && !view.isReading && view.unsent === 0
+  useEffect(() => {
+    if (waits > waited.current && isThrough) desk.is.start()
+    waited.current = waits
+  }, [desk, isThrough, waits])
 
   const close = useCallback(() => {
     isPressed.current = 'close'

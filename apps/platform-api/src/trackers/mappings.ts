@@ -68,6 +68,12 @@ async function keptMapping(tx: OrgTx, trackerId: string): Promise<KeptRow | null
   return row ? { mapping: TrackerMapping.parse(row.mapping), savedAt: row.savedAt } : null
 }
 
+/** When a person kept the mapping last, in milliseconds; null: nobody did. */
+export async function mappingSavedAt(tx: OrgTx, trackerId: string): Promise<number | null> {
+  const [row] = await tx.named('trackers.mapping_saved')<{ savedAt: Date }>`select saved_at as "savedAt" from tracker_mappings where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  return row?.savedAt.getTime() ?? null
+}
+
 /** What the tickets of the project become: as a person kept it, or Nexgile's proposal. */
 export async function mappingOf(tx: OrgTx, tracker: TrackerRow): Promise<{ mapping: ResolvedMapping; savedAt: Date | null }> {
   const [{ found }, kept] = [await foundOf(tx, tracker), await keptMapping(tx, tracker.id)]

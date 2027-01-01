@@ -148,6 +148,13 @@ test('killed 30 times at a random place, no order is made twice and none that wa
   const at = `shop.acme.internal:${shop.port}`
   const confirmed: string[] = []
   let [broken, tried] = [0, 0]
+  // how long one takes when nobody is killed: on a machine that is busy each kill would come before the first of them is there
+  let takes = 0
+  for (let i = 0; i < 3; i++) {
+    const begun = performance.now()
+    expect(await talk('shop.acme.internal', shop.port!, get('/', at), { tls: false })).toContain('ready')
+    takes = performance.now() - begun
+  }
   for (let run = 0; run < 30; run++) {
     const sent = Array.from({ length: 6 }, async (_, i) => {
       // some are on their way when it is killed, some come while there is none
@@ -158,7 +165,7 @@ test('killed 30 times at a random place, no order is made twice and none that wa
       if (heard.startsWith('HTTP/1.1 201') && heard.endsWith(order)) confirmed.push(order)
       else broken++
     })
-    await Bun.sleep(Math.random() * 90)
+    await Bun.sleep(Math.random() * (90 + takes))
     await relay.stop('SIGKILL')
     const back = relay.start()
     await Promise.all([...sent, back])

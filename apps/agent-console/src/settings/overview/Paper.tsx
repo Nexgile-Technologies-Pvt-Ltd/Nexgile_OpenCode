@@ -1,6 +1,7 @@
 /** `areas/<area>/changes/print`: the overview for paper or a PDF (SEE-6), with who made it, when, for which area and which time. It has every number in words. */
 import { serverNow } from '@nexgile/ui/server-clock'
 import type { ReactNode } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { timesIn } from '../../runs/times.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -104,7 +105,7 @@ function Sheet({ area, me, numbers, looks, seal, filters, at }: SheetProps): Rea
             head={[t('changes.over.paper.when'), t('changes.over.paper.count'), t('changes.over.paper.notDone')]}
             rows={times.filter(({ all }) => all > 0).map((one) => [daysIn(texts, one.from, one.to), number(one.all), number(one.notDone)])}
           />
-          <Lines title={t('changes.over.byResult')} head={[t('changes.over.result'), t('changes.over.paper.count'), t('changes.over.paper.share')]} rows={results.map(({ result, count }) => share(t(RESULT_NAMES[result]), count))} />
+          <Lines title={t('changes.over.byResult')} head={[t('changes.over.result'), t('changes.over.paper.count'), t('changes.over.paper.share')]} rows={results.map(({ result, count }) => share(inWords(t, RESULT_NAMES, result), count))} />
           <Lines
             title={t('changes.over.byName')}
             head={[t('changes.setting'), t('changes.over.paper.count'), t('changes.over.paper.share')]}

@@ -5,7 +5,8 @@
  * - **What is next is worked out before each ticket**, from the spec and its work items as they are at that moment
  *   (`toMake`), so a job that ends in between is gone on with, and nothing is made twice.
  * - **An answer that was lost**: the ticket is noted before the tracker is asked (`plan_tickets`, and `making` for a work item).
- *   It is found by its title once it is in the copy; ten minutes later it counts as not made. What would be under it waits.
+ *   It is found by its title once it is in the copy. Ten minutes later, and once the copy was read whole since, it counts as not
+ *   made. What would be under it waits.
  * - **What the tracker refuses** is kept with its words, and the others are made without it and without what would be below
  *   it. Without the epic nothing is made, and after five refusals more than tickets made it stops: the reason is the same
  *   for all of them then.
@@ -198,7 +199,7 @@ export function createLevelsHandler(deps: LevelsDeps, options: SendOptions = {})
       })
       if (full !== null) return refuse(full)
       // too many tickets are on their way: their answers come first
-      if ((await startMaking(tx, tracker.id, item.id, title, now)) !== null) return 'waits'
+      if ((await startMaking(tx, tracker, item.id, title, now)) !== null) return 'waits'
       return { next, row: null, ticket: { ...ticket, purpose: item.purpose } }
     }
 

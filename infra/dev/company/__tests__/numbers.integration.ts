@@ -33,18 +33,20 @@ const DIALECTS = { postgresql: 'postgres', sqlserver: 'sqlserver', mysql: 'mysql
 
 const text = new TextEncoder()
 const files = filesOfRightMap()
-/** Two numbers that the map of the company does not have: over an amount of the warehouse and one of the ERP, and over a number that is itself made of two. */
-const MORE = {
+/** Numbers that the map of the company does not have: over an amount of the warehouse and one of the ERP, over a number that is itself made of two, and the customers with an order, counted over the customers. */
+const MORE: Record<string, { thing: string; formula: string; unit: string; where?: string; day?: string }> = {
   'shipping-share': { thing: 'customer', formula: '100 * shipping_cost / turnover', unit: '%' },
   'returns-per-100-orders': { thing: 'customer', formula: '100 * returns / orders', unit: 'returns' },
   'claims-per-return': { thing: 'customer', formula: '(claims_per_1000_orders / returns_per_100_orders) / 10', unit: 'claims' },
+  'customers-with-an-order': { thing: 'customer', formula: 'count_different(customer_no)', where: 'order.state != "X" and not is_test', day: 'order.ordered_on', unit: 'customers' },
 }
-for (const [id, { thing, formula, unit }] of Object.entries(MORE)) {
-  files.set(`ontology/numbers/${id}.yaml`, text.encode(`id: ${id}\ntitle: ${id}\ndescription: Only for this test.\nthing: ${thing}\nformula: ${formula}\nunit: "${unit}"\nstate: approved\nsource: { kind: person, ref: Somebody }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n`))
+for (const [id, { thing, formula, unit, where, day }] of Object.entries(MORE)) {
+  files.set(`ontology/numbers/${id}.yaml`, text.encode(`id: ${id}\ntitle: ${id}\ndescription: Only for this test.\nthing: ${thing}\nformula: ${formula}\n${where === undefined ? '' : `where: ${where}\n`}${day === undefined ? '' : `day: ${day}\n`}unit: "${unit}"\nstate: approved\nsource: { kind: person, ref: Somebody }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n`))
 }
 const read = readPackage(files)
 if (!read.ok) throw new Error(read.problems.map(({ message }) => message).join('\n'))
-const map: PackageModel = read.package.model
+// the sums that are made by hand know no pairs: what the two matches find is tested in both-worlds.integration.ts
+const map: PackageModel = { ...read.package.model, matches: {} }
 const reach = new Reach(map)
 
 const DAYS = ['year', 'quarter', 'month', 'week', 'day'] as const
@@ -80,12 +82,17 @@ const NUMBERS: Record<string, { splits?: string[][]; of?: System[]; count: (spli
   orders: { count: just((by) => hand.orders(by)) },
   'cancelled-orders': { count: outOf(100n, (by) => hand.everyOrder(by, true), (by) => hand.everyOrder(by, false)) },
   'orders-on-time': { count: outOf(100n, (by) => hand.onTime(by, true), (by) => hand.onTime(by, false)) },
-  'active-customers': { count: just((by) => hand.activeCustomers(by)) },
+  // "active" looks back 90 days from the last day, and by months each line has a question of its own (`apps/platform-api/src/company-map/numbers`)
+  'active-customers': { splits: [[], ['customer.region'], ['customer.country'], ['order.channel'], ['customer.branch'], ['customer.region', 'order.channel']], count: just((by) => hand.activeCustomers(by, 90)) },
+  'customers-with-an-order': { count: just((by) => hand.activeCustomers(by)) },
   'pieces-sold': { splits: [[], ['product.group'], ['customer.region'], ['month'], ['customer.country', 'product.group'], ['order.channel', 'product.group', 'quarter']], count: just((by) => hand.lines(by)) },
+  'turnover-of-products': { splits: [[], ['product.group'], ['order.currency'], ['month'], ['customer.country', 'product.group'], ['order.channel', 'product.group', 'quarter']], count: inEuros((by) => hand.sold(by)) },
+  'paid-back': { count: inEuros((by) => hand.paidBack(by)) },
   overdue: { splits: [[], ['customer.region'], ['customer.country'], ['order.channel'], ['order.currency'], ['region.name', 'order.channel']], count: inEuros((by) => hand.overdue(by)) },
   'days-to-pay': { count: outOf(1n, (by) => hand.payment(by, true), (by) => hand.payment(by, false)) },
   'paid-late': { count: outOf(100n, (by) => hand.paid(by, true), (by) => hand.paid(by, false)) },
   claims: { splits: [[], ['claim.reason'], ['product.group'], ['customer.region'], ['customer.country', 'month'], ['claim.reason', 'product.group', 'quarter']], count: just((by) => hand.claims(by)) },
+  'hours-to-close': { splits: [[], ['claim.reason'], ['product.group'], ['customer.region'], ['customer.country', 'month'], ['claim.reason', 'product.group', 'quarter']], count: outOf(1n, (by) => hand.closed(by, true), (by) => hand.closed(by, false), 60n) },
   'claims-per-1000-orders': { of: ['claims', 'orders'], count: outOf(1_000n, (by) => hand.claims(by), (by) => hand.orders(by)) },
   parcels: { splits: [[], ['parcel.carrier'], ['parcel.site', 'customer.country'], ['order.channel'], ['week'], ['region.name', 'month']], count: just((by) => hand.parcels(by, false)) },
   'shipping-cost': { splits: [[], ['parcel.carrier'], ['customer.region'], ['order.channel'], ['day'], ['parcel.site', 'quarter']], count: outOf(1n, (by) => hand.parcels(by, true), () => new Map(), 1n) },
@@ -115,7 +122,7 @@ afterAll(async () => {
   await removeFromPostgres(adminUrl, database)
 })
 
-/** Many numbers have a sum in common. It is asked once in this test, so that the 132 answers come in a minute. */
+/** Many numbers have a sum in common. It is asked once in this test, so that the 144 answers come in a minute. */
 const answers = new Map<string, ReturnType<Way['run']>>()
 const ask = (tables = way.askable.tables) => asking({
   map, tables, today: LAST_DAY,
@@ -128,8 +135,8 @@ const ask = (tables = way.askable.tables) => asking({
 })
 const titleOf = (id: string): string => map.numbers[id]?.title ?? id
 
-test('there are 22 numbers, and each of them is split in six ways', () => {
-  expect(Object.keys(NUMBERS)).toHaveLength(22)
+test('there are 26 numbers, and each of them is split in six ways', () => {
+  expect(Object.keys(NUMBERS)).toHaveLength(26)
   for (const { splits = OF_ORDERS } of Object.values(NUMBERS)) expect(splits).toHaveLength(6)
 })
 

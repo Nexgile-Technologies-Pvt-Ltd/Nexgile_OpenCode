@@ -1,6 +1,7 @@
 /** What a person writes or ticks for one part of the filter, below its buttons: days, numbers, several values, or all but these. */
 import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -195,7 +196,7 @@ export function Several({ part, groups, filter, choices, onFilter, onBack }: For
   return (
     <Box title={partName(texts, part)} problem={problem} problemId={id} onSubmit={send} onBack={onBack}>
       <Ways part={part} isOther={isOther} onOther={setOther} />
-      {all.length + unknown.length > MANY && <input type="search" value={search} autoComplete="off" aria-label={t('runs.find.several.search')} placeholder={t('runs.find.several.search')} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
+      {all.length + unknown.length > MANY && <LookFor value={search} autoComplete="off" aria-label={t('runs.find.several.search')} placeholder={t('runs.find.several.search')} onLook={setSearch} onKeyDown={(event) => {
         // it looks for one of them, and does not send the whole form
         if (event.key === 'Enter') event.preventDefault()
       }} className={FIELD} />}

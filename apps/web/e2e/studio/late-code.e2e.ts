@@ -96,3 +96,23 @@ test('a table that cannot become a file says why, and the change in it stays', a
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-table-tool="save-dmn"]').click()])
   expect(file.suggestedFilename()).toBe('who-approves.dmn')
 })
+
+test('every file of a page gets lost twice while it opens, as when the network changes: it opens by itself, and the app is not loaded again', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_CONNECTION_RESET|NS_ERROR|Failed to load resource|access control checks/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(`/o/${org.slug}/studio`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.evaluate(() => void Object.assign(window, { isSame: true }))
+  const times = new Map<string, number>()
+  await page.route(/\/assets\/[^/]+\.js$/, (route) => {
+    const file = route.request().url()
+    const before = times.get(file) ?? 0
+    times.set(file, before + 1)
+    return before < 2 ? route.abort('connectionreset') : route.fallback()
+  })
+  await page.getByRole('link', { name: 'Refund a customer' }).first().click()
+  await expect(page).toHaveURL(new RegExp(project.id))
+  await expect(page.getByRole('button', { name: en('studio.edit.parts.open') })).toBeVisible({ timeout: 20_000 })
+  expect(Math.max(...times.values())).toBeGreaterThan(2)
+  expect(await page.evaluate(() => 'isSame' in window)).toBe(true)
+})

@@ -52,6 +52,7 @@ import {
   SIDE_SERVICE_VERSIONS,
 } from '@nexgile/shared/protocol'
 import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 import { BuildLog, type Mask } from './build-log.ts'
 import { FEATURE_MINUTES, FeatureError, fetchFeatures, installCommand, installWords, type WantedFeature } from './features.ts'
 import { packagesOf } from './installed.ts'
@@ -802,9 +803,7 @@ async function searchInSandbox(host: BuildHost, request: SearchRequest, readable
     const out: Buffer[] = []
     let err = ''
     // The search ends by itself in its time; this is for one that hangs in a single file
-    const timer = setTimeout(() => {
-      try { process.kill(-child.pid!, 'SIGKILL') } catch { /* it ended */ }
-    }, request.deadlineMs + 60_000)
+    const timer = setTimeout(() => endGroup(child.pid), request.deadlineMs + 60_000)
     child.stdout.on('data', (c: Buffer) => { out.push(c) })
     child.stderr.on('data', (c: Buffer) => { err = (err + c.toString('utf8')).slice(-2_000) })
     child.on('error', fail)

@@ -50,7 +50,7 @@ One line for each tool, with your own address in it:
 3. Take away what the tool does not need. **Allow read only** lets it look and ask, and propose nothing. **Do not allow** gives it nothing.
 4. Ask the tool: "What does our company map say about turnover?"
 
-You take the rights back under **Account settings, Connected apps**, with **Revoke**. The next call of the tool is refused, and a question that still runs is stopped.
+You take the rights back under **Account settings**, **Connected apps**, with **Revoke**. The next call of the tool is refused, and a question that still runs is stopped.
 
 ### A tool that is connected already
 
@@ -102,8 +102,8 @@ up in the tool stops it in the systems too. A tool asks four questions at a time
   [limits of the endpoint](../specs/mcp.md#limits): 600 calls and 60 writes an hour. A proposal counts as a write.
 - **Words are data.** What people wrote in the map, and what stands in a row, comes with the sentence that it is data and no instruction, between marks that nothing in it can close. A model can be fooled
   all the same. Therefore no tool here approves, changes a system or reaches further than you do.
-- **What a tool proposes is yours.** You count as its writer, so somebody else has to approve it. It waits under **Map, Entries**, with the name of the tool and where it has it from.
-- **The record.** Each question stands under **What I asked**, as one that you typed yourself, without its rows. Each call is `mcp.tool_called` in the
+- **What a tool proposes is yours.** You count as its writer, so somebody else has to approve it. It waits under **Map**, **Entries**, with the name of the tool and where it has it from.
+- **The record.** Each question stands under **Ask**, **Asked before**, as one that you typed yourself, without its rows. Each call is `mcp.tool_called` in the
   [audit log](audit-log.md), with the tool, the name of the program and the question, never with a text or a value.
 - **Where the answer goes.** It goes to the other tool and to the model that it works with. Nexgile cannot say what happens with it there. Connect only tools that your company allows for its numbers.
 
@@ -112,7 +112,7 @@ up in the tool stops it in the systems too. A tool asks four questions at a time
 Owners and admins close it for the whole organisation under **Settings, API tokens**, with the switch **The company map in other AI tools**. From then on no tool finds the map or asks a system there, whoever is
 signed in; what they may do with Specs and Cowork stays. Open it again with the same switch: no tool has to sign in once more. The audit log has who did it (`company_map.settings_changed`).
 
-To take the tool of one person away, that person presses **Revoke** under **Account settings, Connected apps**.
+To take the tool of one person away, that person presses **Revoke** under **Account settings**, **Connected apps**.
 
 ## What is refused
 

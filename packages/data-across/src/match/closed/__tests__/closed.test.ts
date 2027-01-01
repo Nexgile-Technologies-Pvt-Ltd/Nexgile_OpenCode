@@ -92,11 +92,11 @@ describe('the closed process', () => {
     expect(await matchClosed({ run: async (bytes) => { seen = bytes; return { ok: false, why: 'no_room' } } }, broken)).toEqual({ ok: false, why: 'no_room' })
     expect([broken.left.pieces.length, broken.right.pieces.length, seen!.every((byte) => byte === 0)]).toEqual([0, 0, true])
     const half: ClosedProcess = { run: async (bytes) => { const whole = await own.run(bytes); return whole.ok ? { ok: true, said: whole.said.split('\n').slice(0, 5).join('\n') } : whole } }
-    expect(matchClosed(half, given())).rejects.toThrow('The match ended before it had said everything.')
+    await expect(matchClosed(half, given())).rejects.toThrow('The match ended before it had said everything.')
     const stop = new AbortController()
     stop.abort()
     const stopped = given()
-    expect(matchClosed({ run: async (_, { signal } = {}) => { signal!.throwIfAborted(); throw new Error('not reached') } }, stopped, stop.signal)).rejects.toThrow()
+    await expect(matchClosed({ run: async (_, { signal } = {}) => { signal!.throwIfAborted(); throw new Error('not reached') } }, stopped, stop.signal)).rejects.toThrow()
     expect(stopped.left.pieces).toEqual([])
   })
 })

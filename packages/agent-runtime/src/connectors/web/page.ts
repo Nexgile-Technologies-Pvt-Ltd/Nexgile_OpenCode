@@ -14,6 +14,8 @@ import type { AllowedSites } from './sites.ts'
 
 /** So many pages of one site are fetched at the same time, by everybody here. */
 const AT_ONCE = 4
+/** From so many sites on, those that nobody asks any more are forgotten. */
+const MOST_SITES = 500
 /** A page that broke this soon is asked for once more. */
 const SOON_MS = 5_000
 const PAUSE_MS = 500
@@ -75,7 +77,11 @@ export class Pages {
     const host = URL.parse(address)?.hostname ?? ''
     const key = JSON.stringify([areaId, connection, host])
     let gate = this.gates.get(key)
-    if (!gate) this.gates.set(key, (gate = new Gate(`the site "${host}"`)))
+    if (!gate) {
+      // an agent that looks things up in the web comes to new sites all the time, for as long as this program runs
+      if (this.gates.size >= MOST_SITES) for (const [old, one] of this.gates) if (one.isAtRest) this.gates.delete(old)
+      this.gates.set(key, (gate = new Gate(`the site "${host}"`)))
+    }
     const leave = await gate.enter({ atOnce: AT_ONCE, perSecond: null }, signal, mayWaitMs)
     const begun = performance.now()
     try {

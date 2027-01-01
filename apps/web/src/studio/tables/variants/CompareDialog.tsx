@@ -2,6 +2,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TableColumn, TableDraft } from '@nexgile/agent-spec/tables'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { PrimaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { ShellLink } from '../../../shell/ShellLink'
@@ -22,7 +23,7 @@ export function CompareDialog({ draft, columns, part, hrefOf, onClose }: { draft
   // with one variant only, it stands beside the basis
   const [other, setOther] = useState<Part>(() => of.find((variant) => variant.id !== part)?.id ?? null)
   const rows = useMemo(() => compareParts(draft, one, other), [draft, one, other])
-  const [shown, setShown] = useState(MOST_SHOWN)
+  const [shown, setShown] = useMoreLines(MOST_SHOWN)
   const [list, goOn] = useFirstNew<HTMLTableElement>()
   const region = useRef<HTMLDivElement>(null)
   const names = [partWords(t, draft, one), partWords(t, draft, other)] as const

@@ -2,13 +2,13 @@
 import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import type { CompanyMapDecided, CompanyMapEntry, CompanyMapKind } from '@nexgile/platform-client'
-import { type Change, change, idIn, keyOf, kindOf, make, type MapText, newId, type Step, takeOut, takeOutStep, titleOf } from '@nexgile/agent-ontology/edit'
+import { type Change, change, idIn, isSameText, keyOf, kindOf, make, type MapText, newId, type Step, takeOut, takeOutStep, titleOf } from '@nexgile/agent-ontology/edit'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatList, formatNumber } from '../../../format'
 import { DangerButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { sessionStore } from '../../../shell/session'
-import { kindWord } from '../../../studio/ontology/entry-words'
+import { kindWord } from '../../../studio/ontology/entry-name'
 import { useMapText } from '../../../studio/ontology/map-text'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../../studio/unsent'
 import { EntryForm, type Writing } from '../../write/EntryForm'
@@ -118,6 +118,8 @@ function ChangeDialog({ doing: { key }, desk, editing, about, onDone }: DialogPr
             source={text.sources.find((one) => one.startsWith('database '))?.slice('database '.length) ?? ''} onSource={null} words={{ save: t('companyMap.graph.edit.take'), then: t('companyMap.graph.edit.thenHere') }}
             onWrite={(writing) => keepUnsent(place, writing && { was, writing })} onCancel={() => close(null)}
             onSave={(content) => {
+              // whoever looked and left everything as it was has changed nothing
+              if (isSameText(text, { ...text, content })) return close({ key })
               // whoever reads it has to see where it comes from
               const next = text.sources.length === 0 ? { ...content, source: fromPerson(sessionStore.snapshot().session?.user) } : content
               if (desk.step((map, id) => change(map, key, { content: next }, id))) close({ key })

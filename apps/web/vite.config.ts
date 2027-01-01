@@ -14,6 +14,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 import { localeChunk } from '@nexgile/shared/i18n/vite'
+import { firstFiles } from '@nexgile/ui/first-files'
+import { lateFiles } from '@nexgile/ui/late-files'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
@@ -27,6 +29,7 @@ import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { shortPreloadLists } from './build/preload-lists'
 import { webRouteParts } from './build/route-parts'
 import { SHELL_SCHEMAS_GROUP } from './build/schema-chunk'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
@@ -51,9 +54,13 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     testModules(),
     // PRF: a page of Specs loads the schemas of the routes it calls, not of all
     webRouteParts(),
+    // PRF: no `import()` names the files that the start of the app has already
+    shortPreloadLists(),
     watchPackages(ROOT),
     keepDiffStyles(),
-    react({
+    // The two plugins are for the development server only. The second one writes a line into every file, which then counts as
+    // one that does something when it is loaded: a build loaded files at the start that nobody uses there (build/guards.ts)
+    react(command === 'build' ? {} : {
       babel: {
         plugins: [
           // As the desktop renderer (apps/electron/vite.config.ts): stable atoms across HMR
@@ -77,6 +84,10 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     tailwindcss(),
     colorMixAlways(),
     webBuildGuards(),
+    // The first files can get lost on the way: the page asks for them again. English, as the other sentence in index.html
+    firstFiles({ box: '#_unsupported', says: [{ lang: 'en', words: 'The connection was lost while Nexgile Code was loading. The page tries again by itself.', button: 'Reload' }] }),
+    // The files of every part that is loaded later are fetched before one of them runs: Chrome and Safari keep that one got lost for as long as the page is open
+    lateFiles(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
     // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/
@@ -136,8 +147,9 @@ export default defineConfig(({ command, mode }): UserConfig => ({
       // Asked for by the reader of Outlook's messages alone, and made for Node (FIL-3)
       'iconv-lite': resolve(__dirname, 'src/studio/documents/iconv-lite.ts'),
     },
-    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
-    dedupe: ['react', 'react-dom', 'zod'],
+    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10).
+    // One copy of the three small files that every part of Radix brings along: 19 of each differ by one patch version from the root one
+    dedupe: ['react', 'react-dom', 'zod', '@radix-ui/react-slot', '@radix-ui/react-primitive', '@radix-ui/react-context'],
   },
   optimizeDeps: {
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it
@@ -148,11 +160,13 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     // that check an API contract (DSI-1), which its page loads when it first opens, the text editor of Studio (STU-6), and what opens an
     // archive or an email that somebody adds as a document (FIL-3). And the speech model, which its worker loads with the first dictation in the
     // browser (EVR-3). And what draws a 3D model, which the viewer loads with the first one (SHW-8).
+    // And how dates are written in each other language, which the first page in one of them waits for (EVR-5).
     include: [
       '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
       '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
       'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime', '@huggingface/transformers',
       'three', 'three/addons/environments/RoomEnvironment.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/loaders/MTLLoader.js', 'three/addons/loaders/OBJLoader.js',
+      ...['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN'].map((code) => `date-fns/locale/${code}`),
     ],
     // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
     exclude: ['@cedar-policy/cedar-wasm'],

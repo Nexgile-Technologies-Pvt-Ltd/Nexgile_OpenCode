@@ -62,7 +62,7 @@ export function SetRuns({ area, set, asked, open, pathOf }: SetRunsProps) {
       </ListForm>
       <KnownPart known={known} isSecond>
         {data && (runs.length === 0 ? <p className="rounded-lg border bg-paper px-4 py-6 text-label text-secondary">{nothing}</p> : (
-          <Table label={t('caseSets.runs')} columns={[{ id: 'run', name: t('caseSets.column.run'), className: 'w-1/4' }, { id: 'became', name: t('caseSets.column.became'), className: 'w-1/3' }, { id: 'result', name: t('caseSets.column.result') }, { id: 'says', name: t('caseSets.column.says') }]}>
+          <Table label={t('caseSets.runs')} columns={[{ id: 'run', name: t('caseSets.column.run'), className: 'w-1/4' }, { id: 'became', name: t('caseSets.column.became'), className: 'w-3/10' }, { id: 'result', name: t('caseSets.column.result'), className: 'w-1/6' }, { id: 'says', name: t('caseSets.column.says') }]}>
             {runs.map((run) => {
               const name = visible(caseInWords(t, run, false))
               return (

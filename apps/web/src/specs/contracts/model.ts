@@ -11,6 +11,7 @@ import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { fileText } from '../file-text'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { holdsWords } from '../../shell/find-words'
 
 export type ContractViewName = 'source' | 'read' | 'changes' | 'callers'
 export const CONTRACT_VIEWS: readonly ContractViewName[] = ['source', 'read', 'changes', 'callers']
@@ -82,7 +83,7 @@ export function nameOfFile(file: string): string {
   const stem = match[1]!
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/[^A-Za-z0-9._-]+(?:-[^A-Za-z0-9._-]+)*/g, '-')
     .replace(/\.{2,}/g, '.')
     .replace(/^[^A-Za-z0-9]+/, '')
     .slice(0, MAX_CONTRACT_NAME_CHARS - 1 - end.length)
@@ -189,12 +190,7 @@ export const COMPARISON_STATE_KEYS: Readonly<Record<Exclude<ContractComparisonRe
 
 /** The routes whose method, path, summary, group or requirement holds every word of `query`. */
 export function filterRoutes(routes: readonly ContractRouteSummary[], query: string): ContractRouteSummary[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return [...routes]
-  return routes.filter((route) => {
-    const text = [route.id, route.summary ?? '', route.tag ?? '', ...route.requirements].join('\n').toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+  return routes.filter((route) => holdsWords(query, route.id, route.summary ?? '', route.tag ?? '', ...route.requirements))
 }
 
 export interface RouteGroup {

@@ -4,6 +4,7 @@
  *
  * Nothing takes a key against repeats. But a to-do can say where it comes from, and there our key stands: the next try finds it by that.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, instant, sent, timeIn } from '../asking.ts'
@@ -61,7 +62,7 @@ const momentAt = (text: string): JsonObject => ({ dateTime: text.replace(/Z$/, '
 const MOST_TEXT = 20_000
 function textIn({ body }: Todo): string {
   const text = body?.contentType?.toLowerCase() === 'html' ? textOfPage(body.content ?? '') : (body?.content ?? '')
-  return text.trim().slice(0, MOST_TEXT)
+  return startOf(text.trim(), MOST_TEXT)
 }
 function shown(one: Todo, list: Pick<List, 'id' | 'displayName'>): JsonObject {
   if (!isText(one.id)) throw new TypeError('This is no to-do.')

@@ -4,8 +4,9 @@
  * shows the guest's name, their mail domain and that they are a guest, and the dialog says so before they give it.
  * Someone without a name is asked for it there, first (`GuestName`).
  *
- * The revision approved is the one of the page's latest read, which opening the dialog takes again; when the text moves
- * on meanwhile, the refusal (409 `stale_revision`) says so and the person looks again before they approve the newer one.
+ * The revision approved is the one of the read that opening the dialog makes, also when the page reads itself again behind it
+ * (each minute, and when the window gets the focus back); when the text moves on meanwhile, the refusal (409 `stale_revision`)
+ * says so and the person looks again before they approve the newer one.
  * SGN-11: where the policy asks for a signature they choose what it means and sign in again, and `SignReturn` signs.
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -22,6 +23,7 @@ import { nameWords } from '../specs/approvals/name-words'
 import { EARLIER_WORDS } from '../specs/approvals/SendBackDialog'
 import { commentStoreFor } from '../specs/comments/store'
 import { ShellLink, SpecsProblemNotice } from '../specs/components/parts'
+import { useOpenedWith } from '../specs/components/SavedMeanwhile'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { leaveToSignIn, signingBody } from '../specs/signatures/model'
 import { MeaningField, meaningFor } from '../specs/signatures/SignatureFields'
@@ -45,7 +47,8 @@ export interface GuestSigningProps {
   doc: GuestDocumentDetail
   onChanged(doc: GuestDocumentDetail): void
   /** Reads the document again (the dialog opens, or a call was refused). */
-  onReload(): void
+  /** Reads the document again. */
+  onReload(): Promise<void>
   client?: SpecsClient
 }
 
@@ -116,10 +119,7 @@ export function GuestSigning(props: GuestSigningProps) {
         <div className="flex flex-wrap gap-2">
           {mine && (
             <PrimaryButton
-              onClick={() => {
-                setOpen('approve')
-                props.onReload()
-              }}
+              onClick={() => setOpen('approve')}
               data-guest-approve=""
             >
               {t(signing.state === 'changed' ? 'web.guest.signing.approveAgain' : 'web.guest.signing.approve')}
@@ -129,7 +129,7 @@ export function GuestSigning(props: GuestSigningProps) {
           {signing.mayWithdraw && <SecondaryButton onClick={() => setOpen('withdraw')} data-guest-withdraw="">{t('web.guest.signing.withdraw')}</SecondaryButton>}
         </div>
       )}
-      <SignReturn client={props.client ?? platform} orgId={props.orgId} onSigned={props.onReload} />
+      <SignReturn client={props.client ?? platform} orgId={props.orgId} onSigned={() => void props.onReload()} />
       {open === 'approve' && <ApproveAsGuest {...props} signing={signing} file={file} onClose={close} onDone={done} />}
       {open === 'withdraw' && <WithdrawAsGuest {...props} file={file} onClose={close} onDone={done} />}
       {open === 'sendBack' && <SendBackAsGuest {...props} file={file} onClose={close} onDone={done} />}
@@ -144,7 +144,7 @@ interface DialogProps extends GuestSigningProps {
 }
 
 /** One call at a time, for as long as the dialog is there; what failed stays in the dialog. */
-function useOneCall(onReload: () => void) {
+function useOneCall(onReload: () => Promise<void>) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<GuestProblem | null>(null)
   const running = useRef(false)
@@ -167,7 +167,7 @@ function useOneCall(onReload: () => void) {
       if (open.current) {
         setProblem(guestApprovalProblem(error))
         // the page shows what is true now: another text, somebody else's approval, an access that is over
-        onReload()
+        void onReload()
       }
     } finally {
       running.current = false
@@ -191,7 +191,18 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
   const steps = signing.steps
   const stepId = steps.find(step => step.id === chosen)?.id ?? steps[0]?.id
-  const revision = approveRevision(signing.revision, problem?.revision)
+  // what was there when the dialog opened: the page behind it reads on, and nobody approves what they did not see
+  const [isRead, setIsRead] = useState(false)
+  const read = useRef(onReload)
+  useEffect(() => {
+    let isHere = true
+    void read.current().then(() => isHere && setIsRead(true))
+    return () => {
+      isHere = false
+    }
+  }, [])
+  const opened = useOpenedWith({ revision: signing.revision, contracts: signing.contracts.map(({ documentId, revision: at }) => ({ documentId, revision: at })) }, isRead)
+  const revision = approveRevision(opened.seen.revision, problem?.revision)
   // somebody else may have closed the phase, or the access may have changed, while the dialog was open
   const possible = waitsForMe(signing.state)
   const rule = signing.signature
@@ -205,18 +216,18 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
       revision: revision!,
       ...(trimmed ? { note: trimmed } : {}),
       ...(steps.length > 1 && stepId ? { stepId } : {}),
-      ...(signing.contracts.length > 0 ? { contracts: signing.contracts.map(({ documentId, revision: at }) => ({ documentId, revision: at })) } : {}),
+      ...(opened.seen.contracts.length > 0 ? { contracts: opened.seen.contracts } : {}),
     }
   }
   const sign = (means: string) =>
     run(
-      () => client.call('guest.documents.startSigning', { params: { orgId, documentId: doc.documentId }, body: { ...body(), ...signingBody(means, window.location) } }),
+      () => opened.send(() => client.call('guest.documents.startSigning', { params: { orgId, documentId: doc.documentId }, body: { ...body(), ...signingBody(means, window.location) } })),
       (request) => {
         setLeaving(true)
         leaveToSignIn(request, () => setLeaving(false))
       },
     )
-  const approve = () => run(() => client.call('guest.documents.approve', { params: { orgId, documentId: doc.documentId }, body: body() }), onDone)
+  const approve = () => run(() => opened.send(() => client.call('guest.documents.approve', { params: { orgId, documentId: doc.documentId }, body: body() })), onDone)
 
   // An approval shows a name: asked for alone, before anything else
   if (!name) return <GuestName client={client} onClose={onClose} />
@@ -346,7 +357,7 @@ function TextArea({ id, label, value, hint, invalid, disabled, rows, autoFocus, 
         aria-invalid={invalid ? true : undefined}
         aria-describedby={`${id}-hint`}
         onChange={event => onChange(event.target.value)}
-        className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${invalid ? 'border-destructive' : 'border-border'}`}
+        className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${invalid ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
       <p id={`${id}-hint`} className={`text-label-sm ${invalid ? 'text-destructive' : 'text-foreground/70'}`}>{hint}</p>
     </div>

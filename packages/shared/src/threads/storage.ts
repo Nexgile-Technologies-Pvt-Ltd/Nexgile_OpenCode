@@ -11,9 +11,10 @@
  * Nothing here holds a secret. Node only.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
+import { appendLinesSync } from '../utils/append-lines.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import { getProjectPath } from '../projects/storage.ts'
 import {
@@ -65,10 +66,31 @@ export function newThreadsId(prefix: 'thr' | 'msg' | 'goal' | 'val'): string {
   return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 12)}`
 }
 
-/** `threads.json`; a project that never ran a thread has none, which reads as no threads. */
-export function readThreadsIndex(workspaceRootPath: string, projectSlug: string): ThreadsIndex {
+const KEPT_FILES = 100
+/** What stands in each file, the one that was asked for last at the end. */
+const kept = new Map<string, { as: string; index: ThreadsIndex }>()
+
+/**
+ * What stands in `threads.json`, read and checked once for each version of the file: a turn of a thread asks for it dozens of times, and with fifty threads in
+ * it that took more of the runner than everything else. Each write makes a new file, also one by another program. Nobody changes what this returns.
+ */
+function keptIndex(workspaceRootPath: string, projectSlug: string): ThreadsIndex {
   const file = projectThreadsPaths(workspaceRootPath, projectSlug).threads
-  if (!existsSync(file)) return emptyIndex()
+  const is = statSync(file, { bigint: true, throwIfNoEntry: false })
+  if (!is) {
+    kept.delete(file)
+    return emptyIndex()
+  }
+  const as = `${is.ino} ${is.size} ${is.mtimeNs} ${is.ctimeNs}`
+  const known = kept.get(file)
+  const index = known?.as === as ? known.index : readFromDisk(file)
+  kept.delete(file)
+  kept.set(file, { as, index })
+  if (kept.size > KEPT_FILES) kept.delete(kept.keys().next().value!)
+  return index
+}
+
+function readFromDisk(file: string): ThreadsIndex {
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(file, 'utf-8'))
@@ -84,24 +106,17 @@ export function readThreadsIndex(workspaceRootPath: string, projectSlug: string)
   return parsed.data
 }
 
-const KEPT_FILES = 20
-const kept = new Map<string, { as: string; threads: ThreadRecord[] }>()
+/** `threads.json`; a project that never ran a thread has none, which reads as no threads. What it returns belongs to whoever asked. */
+export function readThreadsIndex(workspaceRootPath: string, projectSlug: string): ThreadsIndex {
+  return structuredClone(keptIndex(workspaceRootPath, projectSlug))
+}
 
 /**
- * The threads for whoever asks again and again and only reads: a record with a thousand of them takes a tenth of a second to read and check, and a pass over its
- * stacks asks for every part. Read anew once the file is another one: each write makes a new file. Nobody changes what this returns.
+ * The threads for whoever asks again and again and only reads: also the copy of a record with a thousand of them takes some time, and a pass over its stacks asks
+ * for every part. Nobody changes what this returns.
  */
 export function threadsToRead(workspaceRootPath: string, projectSlug: string): readonly ThreadRecord[] {
-  const { threads: file } = projectThreadsPaths(workspaceRootPath, projectSlug)
-  const is = statSync(file, { bigint: true, throwIfNoEntry: false })
-  const as = is ? `${is.ino} ${is.size} ${is.mtimeNs} ${is.ctimeNs}` : ''
-  const known = kept.get(file)
-  if (known?.as === as) return known.threads
-  const { threads } = readThreadsIndex(workspaceRootPath, projectSlug)
-  kept.delete(file)
-  kept.set(file, { as, threads })
-  if (kept.size > KEPT_FILES) kept.delete(kept.keys().next().value!)
-  return threads
+  return keptIndex(workspaceRootPath, projectSlug).threads
 }
 
 /** Writes `threads.json` atomically, after validating it. */
@@ -123,8 +138,7 @@ export function updateThreads(
   change: (threads: ThreadRecord[]) => ThreadRecord[] | void,
 ): ThreadRecord[] {
   const current = readThreadsIndex(workspaceRootPath, projectSlug)
-  const draft = structuredClone(current.threads)
-  const next = change(draft) ?? draft
+  const next = change(current.threads) ?? current.threads
   return writeThreadsIndex(workspaceRootPath, projectSlug, { ...current, version: THREADS_STATE_VERSION, threads: next }).threads
 }
 
@@ -137,7 +151,7 @@ export function updateThreadsIndex(
   projectSlug: string,
   change: (index: ThreadsIndex) => ThreadsIndex | void,
 ): ThreadsIndex {
-  const draft = structuredClone(readThreadsIndex(workspaceRootPath, projectSlug))
+  const draft = readThreadsIndex(workspaceRootPath, projectSlug)
   const next = change(draft) ?? draft
   return writeThreadsIndex(workspaceRootPath, projectSlug, { ...next, version: THREADS_STATE_VERSION })
 }
@@ -176,7 +190,7 @@ export function appendProjectChatEntry(
   const valid = projectChatEntrySchema.parse(entry)
   const paths = projectThreadsPaths(workspaceRootPath, projectSlug)
   mkdirSync(paths.dir, { recursive: true })
-  appendFileSync(paths.chat, `${JSON.stringify(valid)}\n`)
+  appendLinesSync(paths.chat, `${JSON.stringify(valid)}\n`)
   return valid
 }
 

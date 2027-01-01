@@ -6,9 +6,10 @@
  * What a push holds comes from a workbench on which foreign code has run. The Runtime has read it itself, object by object (`Changes`), and what it has seen is held
  * against the settings of the connection as they are at this moment (`rules.ts`), whatever was looked at before.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { GitObject } from '../../git/index.ts'
 import { GIT_ID, isRepositoryOf, NO_ID } from '../../git/index.ts'
-import type { Changes, FoundWrite, GitRefusal, GivenRepository, Json, JsonObject, PreparedChange, PullRequest, SeenChange, ShownBefore, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Changes, CheckOfServer, FoundWrite, GitRefusal, GivenRepository, Json, JsonObject, PreparedChange, PullRequest, SeenChange, ShownBefore, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { CallFailure } from '../failure.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
@@ -90,7 +91,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       () => git.push({ from: tip, to: commit, branch, can, objects }),
       async () => ((await git.branches()).refs.get(`refs/heads/${branch}`) === commit ? { kind: 'done' as const } : null),
     )
-    if (pushed.kind === 'refused') throw new CallFailure('refused', 'server_refused', `The server does not take the push to "${branch}" of "${repository}": ${pushed.why.slice(0, 1_000)}`)
+    if (pushed.kind === 'refused') throw new CallFailure('refused', 'server_refused', `The server does not take the push to "${branch}" of "${repository}": ${startOf(pushed.why, 1_000)}`)
   }
   const openOf = async ({ host, api, repository }: Asked, branch: string): Promise<PullRequest | null> => (await host!.pullRequests(api, repository, { branch, state: 'open', most: 10 })).find((one) => one.branch === branch) ?? null
 
@@ -114,12 +115,15 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
     },
     async comments(at, limit) {
       const { host, api, repository, input, system } = withHost(at)
-      return listed(await host.comments(api, repository, input.number('pull_request', system.settings.site), limit + 1), limit, 'last')
+      const { comments, hasOlder } = await host.comments(api, repository, input.number('pull_request', system.settings.site), limit)
+      return { output: comments.map(given), more: hasOlder, notes: hasOlder ? [`${comments.length === 1 ? 'This is the newest comment' : `These are the newest ${comments.length} comments, the newest one last`}. There are older ones.`] : [] }
     },
     async checks(at, limit) {
       const { host, api, repository, input, system } = withHost(at)
       const number = input.may('pull_request') === null ? null : input.number('pull_request', system.settings.site)
-      return listed(await host.checks(api, repository, { commit: input.commit(), number, branch: input.mayBranch('branch') }), limit)
+      const checks = await host.checks(api, repository, { commit: input.commit(), number, branch: input.mayBranch('branch') })
+      // where not all of them fit, nobody takes those that are left out for good ones
+      return listed(checks.length > limit ? checks.toSorted((a, b) => FIRST_TOLD.indexOf(a.state) - FIRST_TOLD.indexOf(b.state)) : checks, limit)
     },
     async issue(at) {
       const { host, api, repository, input, system } = withHost(at)
@@ -149,7 +153,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       const before = all.find((one) => one.state === 'open')
       if (before) return asOpen(before, false)
       try {
-        return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) }), () => openOf(at, branch)), true)
+        return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: startOf(input.must('text'), host.longestText) }), () => openOf(at, branch)), true)
       } catch (error) {
         if (!(error instanceof CallFailure) || error.kind !== 'refused') throw error
         // two that open the same one at the same moment: the server takes one, and it is that of both
@@ -161,7 +165,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
     async answer_review(_, at) {
       const { host, api, repository, input } = withHost(at)
       const one = await ownPullRequest(at)
-      const { id, address } = await host.answer(api, repository, one.number, { text: input.must('text').slice(0, host.longestText), to: input.may('comment') })
+      const { id, address } = await host.answer(api, repository, one.number, { text: startOf(input.must('text'), host.longestText), to: input.may('comment') })
       return { id, address }
     },
   }
@@ -224,7 +228,8 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
         if (git === 'answer_review') {
           const text = input.must('text').slice(0, withHost(at).host.longestText)
           const number = input.number('pull_request', system.settings.site)
-          const same = (await host!.comments(api, repository, number, 300)).filter((one) => sameText(one.text, text))
+          // whoever has written it a moment ago finds it among the newest
+          const same = (await host!.comments(api, repository, number, 300)).comments.filter((one) => sameText(one.text, text))
           if (same.length > 0) found = { kind: 'found', times: same.length, output: { id: same.at(-1)!.id, address: '' }, notes: [] }
         } else {
           const [branch, commit] = [input.branch('branch'), input.commit()]
@@ -275,10 +280,9 @@ const isCommit = (said: string, commit: string): boolean => (GIT_ID.test(said) ?
 const sameText = (a: string, b: string): boolean => plain(a) === plain(b)
 const plain = (text: string): string => text.replace(/\r/g, '').replace(/[ \t]+$/gm, '').trim()
 
+const FIRST_TOLD: ReadonlyArray<CheckOfServer['state']> = ['red', 'running', 'waiting', 'green', 'left_out']
 /** Without what the server does not say. */
 const given = (one: object): Json => Object.fromEntries(Object.entries(one).filter(([, value]) => value !== null))
-const listed = (all: readonly object[], limit: number, keeps: 'first' | 'last' = 'first'): { output: Json; more: boolean } => ({
-  output: (keeps === 'first' ? all.slice(0, limit) : all.slice(-limit)).map(given), more: all.length > limit,
-})
+const listed = (all: readonly object[], limit: number): { output: Json; more: boolean } => ({ output: all.slice(0, limit).map(given), more: all.length > limit })
 /** Whether the settings of a connection let agents into this repository. */
 export const mayWorkIn = (settings: Pick<GitWay, 'repositories'>, repository: string): boolean => isRepositoryOf(repository, settings.repositories)

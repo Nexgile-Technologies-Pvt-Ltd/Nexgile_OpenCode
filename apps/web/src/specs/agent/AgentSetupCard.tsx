@@ -30,6 +30,7 @@ import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { OFFERED_CONNECTIONS, useConnectAi, type SetupClient, type UsableConnection } from './connect-ai'
 import { useSetupWanted } from './setup-wanted'
+import { keepSetupInSight } from './chat/setup-in-sight'
 
 export interface AgentSetupCardViewProps {
   readiness: AgentReadiness
@@ -153,6 +154,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
     else {
       (seen.querySelector<HTMLElement>('a[href], button:not([disabled])') ?? seen).focus()
       setWanted(true)
+      keepSetupInSight()
     }
     return true
   })

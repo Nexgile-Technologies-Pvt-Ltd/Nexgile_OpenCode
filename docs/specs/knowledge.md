@@ -465,7 +465,7 @@ script pushes, are always stored here.
 | Button | What happens |
 | --- | --- |
 | **Keep only the text** | After one more question the copies are deleted, also those of earlier versions. The text of every version stays, so nothing is read again and nobody finds less. |
-| **Copy the files again** | The next sync, which starts now, reads every file once more and stores it. It is refused when the copies would not fit. A file that did not change is not converted again. |
+| **Copy the files again** | The next sync reads every file once more and stores it. It starts now, or as soon as the one that is at work has ended. It is refused when the copies would not fit. A file that did not change is not converted again. |
 
 An export of the organisation's data holds the files that are stored here. It says how many are not in it because they stay at
 their source.
@@ -996,6 +996,17 @@ order in which the page draws them.
   first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line, and the
   chip of an answer marks that row.
 - **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
+- **Struck-through text** is read as `~~2 days~~ (removed)`, as in a Word file, so also what a Word file printed with its open changes
+  would take out, and words that somebody crossed out with the tools of a PDF program.
+- **The answers of a form** stand behind their questions: `Supplier: [filled in: Example Ltd]`. A box that is ticked is `☒` before its words,
+  one that is not is `☐`, and `[empty]` stands where nobody has written anything, so that an open question is not taken for an answer.
+  A password is read as `****`. A form that only programs of Adobe show, whose page says "Please wait...", is not read: print it as a PDF first.
+- **What somebody put on a page later** stands at its place: typed words as `[added: 14 days]`, a stamp as `[stamp: APPROVED]`, and what is drawn
+  with a pen, such as a signature, as `[drawn by hand]`. A digital signature is `[signed: …]` with the words that the page shows for it. Nobody has
+  checked whether it is valid, and the agent is told so.
+- **Comments** stand behind the words they are about, with their replies: `[Comment on "within 2 days": Legal says 5] [Reply: Agreed]`. The names
+  of the people who wrote them are left out.
+- **Fields and comments that the page does not show** are left out, and the file says how many there are.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
 - **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.
@@ -1119,7 +1130,8 @@ address that the form shows, the app that you download there, and [the guide](co
 **A transcript** that Teams, Zoom or another program wrote (`.vtt` or `.srt`) is a file like any other. Its text says who spoke
 and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
-question. After nobody has spoken for 10 seconds, the words that follow get a time of their own.
+question. After nobody has spoken for 10 seconds, the words that follow get a time of their own. A transcript that
+another program changed on the way, with doubled or missing empty lines or with `→` between the times, is read in the same way.
 
 The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
 
@@ -1481,7 +1493,7 @@ to a chat with the agent, show the same words.
 | A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
 | Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
 | Part of this file is missing (2). | These pages of a PDF, or parts of a Word file or a text, are damaged, took over a minute to read, or come after the 10 million characters that are kept of one file. The note names them (`page 7`, `pages 801 to 900`). | Open the file at these pages. When they matter, save them as a file of their own and upload it. |
-| This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file, a presentation, a PDF or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
 | This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |

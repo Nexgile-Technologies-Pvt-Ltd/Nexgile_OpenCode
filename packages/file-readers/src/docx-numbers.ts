@@ -5,7 +5,7 @@
  *
  * A list that Markdown shows with the same numbers (1., 2., 3. without a break) stays a list, and so do bullets.
  */
-import { allOf, hasWords, isWord, textRun, wordElement } from './word-xml.ts'
+import { allOf, hasWords, isWord, MOST_BASED_ON, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, type XmlDocument, type XmlElement } from './xml.ts'
 
 /** Levels of a list in Word. */
@@ -138,7 +138,7 @@ class Numbering {
     let id = attribute(child(own, 'numId'), 'val')
     let at = child(own, 'ilvl') ? numberIn(child(own, 'ilvl'), 0) : null
     const seen = new Set<string>()
-    for (let name = styleId; name && !seen.has(name) && (!id || at === null); name = this.#styles.get(name)?.basedOn ?? '') {
+    for (let name = styleId; name && !seen.has(name) && seen.size < MOST_BASED_ON && (!id || at === null); name = this.#styles.get(name)?.basedOn ?? '') {
       seen.add(name)
       const style = this.#styles.get(name)
       if (!style?.listId) continue

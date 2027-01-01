@@ -111,7 +111,7 @@ export function AiContractPrices({ id, listed, known, details, disabled, showPro
                 event.preventDefault()
                 add()
               }}
-              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
               data-ai-contract-model=""
             />
           </label>
@@ -172,7 +172,7 @@ function ModelFold({ id, model, form, only, isContract = false, disabled, showPr
                 data-ai-model-field={field}
                 onBlur={() => setLeft(current => new Set([...current, field]))}
                 onChange={event => onChange({ ...form, [field]: event.target.value })}
-                className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${problem ? 'border-destructive' : 'border-border'}`}
+                className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
               />
               {problem && <p id={`${id}-${field}-error`} className="text-label-sm text-destructive">{t(problem.key, problem.values)}</p>}
             </div>

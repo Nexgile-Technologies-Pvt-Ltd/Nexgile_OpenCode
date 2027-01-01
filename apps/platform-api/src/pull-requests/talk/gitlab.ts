@@ -6,7 +6,7 @@
  * - Drafts that the person began at GitLab stay there: `ids` names ours since 19.7. An older server publishes all of them at once, so there ours go one by one when
  *   there are others.
  * - "Ask for changes" is the state of the reviewer. GitLab makes it "reviewed", without a word, for whoever may not ask, so it is looked at afterwards.
- * - A line of a comment that begins with `/merge` is an order at GitLab. None of them leaves here (`withoutQuickActions`, review/hosts/words.ts).
+ * - A line of a comment that begins with `/merge` is an order at GitLab. None of them leaves here (`withoutQuickActions`, packages/shared/src/threads/quick-actions.ts).
  */
 import type { GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'

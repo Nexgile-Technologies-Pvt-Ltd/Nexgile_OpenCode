@@ -21,6 +21,7 @@ import type {
   BrowserScreenshotResult,
 } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { fileOfAddress } from './file-pages'
 
 /**
  * Throws `BROWSER_INSTANCE_NOT_OWNED` unless the instance belongs to `ownerKey`.
@@ -87,6 +88,14 @@ export function toScreenshotWire(this: BrowserPaneManager, result: BrowserScreen
   }
 }
 
+/** A file of this computer never goes to a page because an agent on another computer names it: here nobody was asked about it. */
+function refuseUpload(paths: unknown): void {
+  if (Array.isArray(paths) && paths.length === 0) return
+  if (paths === undefined || paths === null) return
+  throw new CodedError('BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED',
+    'File upload from a remote agent is not supported yet. Ask the user to attach the file to the session.')
+}
+
 /** Main dispatcher. Strongly-typed `switch` over `IBrowserPaneManager` methods. */
 export async function dispatchCapability(this: BrowserPaneManager, req: BrowserCapabilityRequest): Promise<unknown> {
   if (!req || req.v !== 1) {
@@ -134,6 +143,7 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
       return undefined
     case 'browserPageTool': {
       const [, browserSession, request] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserPageToolRequest]
+      if (request.op === 'drop') refuseUpload(request.paths)
       return this.browserPageTool(ownerKey, browserSession, request)
     }
     case 'browserRecording': {
@@ -154,6 +164,7 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     }
     case 'pageCards': {
       const [, browserSession, action] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserPageCardAction]
+      if (action.op === 'upload') refuseUpload(action.paths)
       return this.pageCards(ownerKey, browserSession, action)
     }
     case 'takePageHealth': {
@@ -245,6 +256,10 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     case 'navigate': {
       const [instanceId, url] = args as [string, string]
       this.requireOwnedInstance(instanceId, ownerKey)
+      // The agent runs on another computer: whether it may read this file was judged there, with that computer's files
+      if (fileOfAddress(url.trim()) !== undefined) {
+        throw new CodedError('BROWSER_REMOTE_FILE_BLOCKED', 'An agent on another computer cannot open the files of this one.')
+      }
       return this.navigate(instanceId, url)
     }
     case 'goBack': {
@@ -370,8 +385,7 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
       return this.getDownloads(instanceId, options)
     }
     case 'uploadFile':
-      throw new CodedError('BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED',
-        'File upload from a remote agent is not supported yet. Ask the user to attach the file to the session.')
+      return refuseUpload(args)
     case 'detectSecurityChallenge': {
       const [instanceId] = args as [string]
       this.requireOwnedInstance(instanceId, ownerKey)

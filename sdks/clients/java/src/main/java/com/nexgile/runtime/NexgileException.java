@@ -31,6 +31,8 @@ public class NexgileException extends RuntimeException {
 
         Refused(int status, Map<String, Object> details, Duration retryAfter) {
             super(status + " " + (reasonIn(details) == null ? details.getOrDefault("code", "") : reasonIn(details)) + ": " + details.getOrDefault("message", "The Runtime has answered " + status + ".")
+                // mostly only the text of an error gets into a log
+                + (status >= 500 && details.get("requestId") != null ? " (request " + details.get("requestId") + ")" : "")
                 + fieldsIn(details).stream().map(one -> "\n  " + one.field() + ": " + one.message()).collect(Collectors.joining()), details);
             this.status = status;
             this.retryAfter = retryAfter;
@@ -42,6 +44,8 @@ public class NexgileException extends RuntimeException {
         public List<WrongField> fields() { return fieldsIn(details()); }
         /** The words of the area for whoever has written the text, or null. */
         public String say() { return (String) details().get("say"); }
+        /** The number of the request, or null. The log of the Runtime has its line under it, so give it to whoever runs the Runtime. */
+        public String requestId() { return (String) details().get("requestId"); }
         /** When it can be sent again, or null. */
         public Duration retryAfter() { return retryAfter; }
 
@@ -57,9 +61,7 @@ public class NexgileException extends RuntimeException {
     }
 
     /** There was no answer, also not after some time of trying. */
-    public static final class NotReached extends NexgileException {
-        NotReached(String message) { super(message); }
-    }
+    public static final class NotReached extends NexgileException { NotReached(String message) { super(message); } }
 
     /** The time that the caller gave is over. A run goes on all the same. */
     public static final class TookTooLong extends NexgileException {
@@ -96,7 +98,5 @@ public class NexgileException extends RuntimeException {
     }
 
     /** A call that is not from the Runtime, or an old one. */
-    public static final class WrongSignature extends NexgileException {
-        WrongSignature(String message) { super(message); }
-    }
+    public static final class WrongSignature extends NexgileException { WrongSignature(String message) { super(message); } }
 }

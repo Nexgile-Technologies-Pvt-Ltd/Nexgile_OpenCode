@@ -2,6 +2,7 @@
  * Reads the body of an event (FLW-2, #2063): JSON, the fields of a form, or XML. What comes out is one shape for all three, so that a place such as
  * `body.customer.id` means the same thing in each. Whoever sent it has shown who they are before this.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { decodeXml, readXml, valueOfXml } from '@nexgile/agent-spec/xml'
 import type { Json, JsonObject } from '../contracts/json.ts'
 
@@ -46,7 +47,7 @@ function textOf(bytes: Uint8Array): string | null {
 
 function jsonIn(text: string): ReadMessage {
   try {
-    const body = JSON.parse(text) as Json
+    const body = parseJson(text)
     return isTooDeep(body) ? { ok: false, why: 'not_json' } : { ok: true, form: 'json', body }
   } catch {
     return { ok: false, why: 'not_json' }

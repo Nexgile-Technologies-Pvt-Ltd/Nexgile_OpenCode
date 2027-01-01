@@ -72,15 +72,15 @@ describe('signing in', () => {
 
   test('a host that the list does not name is not called', async () => {
     const from = directory(always, { hosts: ['localhost', 'dc.example.test'] })
-    expect(from.check()).rejects.toBeInstanceOf(HostNotListed)
-    expect(from.find(sid(1101))).rejects.toBeInstanceOf(HostNotListed)
+    await expect(from.check()).rejects.toBeInstanceOf(HostNotListed)
+    await expect(from.find(sid(1101))).rejects.toBeInstanceOf(HostNotListed)
     expect(always.signedIn).toEqual([])
   })
 
   test('a wrong password, and one that is not where the file says, are no empty directory', async () => {
     fake.person('ada', 1101)
-    expect(directory(always, { password: 'wrong' }).find(sid(1101))).rejects.toMatchObject({ code: 'unavailable' })
-    expect(directory(always, { password: { env: 'NO_SUCH_NAME_913' } }).find(sid(1101))).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(directory(always, { password: 'wrong' }).find(sid(1101))).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(directory(always, { password: { env: 'NO_SUCH_NAME_913' } }).find(sid(1101))).rejects.toMatchObject({ code: 'unavailable' })
   })
 
   test('a new password in its file works at the next sign-in, without a restart', async () => {
@@ -88,7 +88,7 @@ describe('signing in', () => {
     const file = join(folder, 'password')
     writeFileSync(file, 'old\n')
     const from = directory(always, { password: { file } })
-    expect(from.check()).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(from.check()).rejects.toMatchObject({ code: 'unavailable' })
     writeFileSync(file, `${PASSWORD}\r\n`)
     await from.check()
     rmSync(folder, { recursive: true })

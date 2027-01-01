@@ -262,10 +262,10 @@ export function listQuery(
 
 /**
  * WI-6: the CSV export's query: the view's filters and sort as the table reads them, the table's columns in their order,
- * and the viewer's time zone when a filter follows the calendar.
+ * and the viewer's time zone, for the filters that follow the calendar and for the times in the file.
  */
 export function exportQuery(state: Pick<ViewState, 'filters' | 'sort'>, columns: readonly WorkItemTableColumn[], tz: string | null = viewerTimeZone()): WorkItemExportQueryInput {
-  return withTimeZone({ ...state.filters, ...(state.sort.length > 0 ? { sort: [...state.sort] } : {}), columns: [...columns] } as WorkItemExportQueryInput & { phase?: string[] }, tz) as WorkItemExportQueryInput
+  return { ...state.filters, ...(state.sort.length > 0 ? { sort: [...state.sort] } : {}), columns: [...columns], tz: tz ?? 'UTC' } as WorkItemExportQueryInput
 }
 
 /** The downloaded file's name: the project's key and today where the viewer is (`NEX-work-items-2027-03-14.csv`). */

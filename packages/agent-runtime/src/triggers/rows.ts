@@ -24,9 +24,9 @@ const roleName = (role: string): string => role.replace(/^role:/, '')
 
 /** What stands in the row of a trigger: what its package says, as far as a start needs it at once. */
 export function packageSettings(trigger: Trigger, zone: string, pkg: AgentPackage): JsonObject {
-  const { at_once: atOnce, per_hour: perHour } = trigger.limit ?? {}
+  const { at_once: atOnce, per_hour: perHour, in_a_row: inARow } = (trigger.limit ?? {}) as NonNullable<AppTrigger['limit']>
   return {
-    ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }),
+    ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }), ...(inARow !== undefined && { inARow }),
     ...(trigger.kind === 'manual' && trigger.open_to && { openTo: trigger.open_to.map(roleName) }),
     ...(trigger.kind === 'event' && { proof: trigger.proof }),
     ...(trigger.kind === 'app' && { app: appIn(trigger, pkg) as unknown as JsonObject }),
@@ -56,6 +56,9 @@ export function limitOf({ settings, byArea }: WithLimit): LineLimit {
   const waits = areaPartOf({ byArea })?.whileRunning === 'wait'
   return { atOnce: waits ? 1 : typeof atOnce === 'number' ? atOnce : null, perHour: typeof perHour === 'number' ? perHour : null, ...(waits && { keepsForTries: true }) }
 }
+
+/** The most runs in a row about the same thing, as the package says it. Null: it does not. */
+export const inARowOf = ({ settings: { inARow } }: Pick<TriggerRow, 'settings'>): number | null => (typeof inARow === 'number' ? inARow : null)
 
 /** The roles whose people may use this start beside the operators and the builders of the area. */
 export function openToOf({ settings: { openTo } }: Pick<TriggerRow, 'settings'>): string[] {

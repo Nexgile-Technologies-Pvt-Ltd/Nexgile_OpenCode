@@ -4,6 +4,7 @@
  */
 import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
 import { connectionsOfRead, filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
@@ -128,7 +129,7 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: Re
         continue
       }
       const isWith = Object.keys(asked).length > 0 && { with: asked }
-      if (state === 'failed' && problem) recorded.push({ [kind]: id, ...isWith, refused: { code: problem.code.slice(0, 200), message: problem.message.slice(0, 2_000) || problem.code } } as Recorded)
+      if (state === 'failed' && problem) recorded.push({ [kind]: id, ...isWith, refused: { code: startOf(problem.code, 200), message: startOf(problem.message, 2_000) || problem.code } } as Recorded)
       if (state !== 'done') continue
       if (output && 'cut' in output) {
         tooLong.add(one.title)

@@ -249,7 +249,7 @@ function AtField({ field, host, onHold }: { field: LongField; host: HostDictatio
       {isShown && (
         <div
           ref={bar}
-          className={cn('pointer-events-auto absolute border-border bg-popover px-3.5 py-3 text-foreground shadow-elev-3', where.isNarrow ? 'rounded-t-2xl border-t pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'rounded-xl border')}
+          className={cn('pointer-events-auto absolute max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain border-border bg-popover [--dictation-ground:var(--popover)] px-3.5 py-3 text-foreground shadow-elev-3', where.isNarrow ? 'rounded-t-2xl border-t pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'rounded-xl border')}
           style={{ left: where.bar.left, top: where.bar.top, width: where.width }}
         >
           <DictationBar control={control} state={state} showsPending onEnd={toField} />

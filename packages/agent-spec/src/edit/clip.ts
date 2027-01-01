@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { referencesOf } from '../changes/references.ts'
+import { startOf } from '../cut/index.ts'
 import { bytesOfWords, wordsOf } from '../files/bytes.ts'
 import { same } from '../files/edit.ts'
 import { lookAt } from '../files/look.ts'
@@ -105,7 +106,7 @@ export function bring(files: PackageFiles, clip: Clip): { values: NewValues; pas
   for (const [path, text] of Object.entries(clip.files)) {
     const bytes = bytesOfWords(text)
     const [wrong] = unreadableBecause(path, bytes)
-    if (wrong) throw new EditError('bad_clip', `This step cannot be taken in: "${path.slice(0, 100)}" cannot be read. ${wrong.message}`)
+    if (wrong) throw new EditError('bad_clip', `This step cannot be taken in: "${startOf(path, 100)}" cannot be read. ${wrong.message}`)
     const { part, id } = partOfPath(path)!
     // the head, the connections and the models, and what people of the other project wrote to each other
     if (id === undefined || part === 'notes') throw new EditError('bad_clip', `This step cannot be taken in: "${path}" belongs to the other project.`)
@@ -113,7 +114,7 @@ export function bring(files: PackageFiles, clip: Clip): { values: NewValues; pas
     if (part === 'skillFiles') {
       // the folder of a skill comes whole, or not at all: half of it would be neither the one of here nor the one of there
       const { skill } = skillOfFile(id)
-      if (!Object.hasOwn(clip.files, filePath('skills', skill))) throw new EditError('bad_clip', `This step cannot be taken in: "${path.slice(0, 100)}" belongs to no skill.`)
+      if (!Object.hasOwn(clip.files, filePath('skills', skill))) throw new EditError('bad_clip', `This step cannot be taken in: "${startOf(path, 100)}" belongs to no skill.`)
       if (!has(files, 'skills', skill)) values.set(path, value)
       else if (lookAt(files, path)?.value !== value && !pasted.different.some((one) => one.part === 'skills' && one.id === skill)) pasted.different.push({ part: 'skills', id: skill })
       continue

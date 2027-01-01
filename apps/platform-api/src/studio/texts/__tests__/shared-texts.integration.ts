@@ -345,6 +345,22 @@ describe('in a project', () => {
     expect(await writers(4)).toEqual([])
   })
 
+  test('whoever does not see a project is told that there is one more which has it, and never which one', async () => {
+    const [{ text: { id } }, open, shut] = [await text(), await project(), await project()]
+    for (const projectId of [open, shut]) await taken(projectId, { textId: id })
+    expect((await w.call(c.members.A.editor, 'PUT', `${studio()}/projects/${shut}/access`, { access: 'people', was: 'everyone' })).status).toBe(200)
+    const seen = async (who: Person) => {
+      const { body } = await w.call(who, 'GET', `${studio()}/texts/${id}`)
+      return [body.uses.map((use: { project: { id: string } }) => use.project.id).sort(), body.unseen, JSON.stringify(body).includes(shut)]
+    }
+    expect([await seen(c.members.A.editor), await seen(other)]).toEqual([[[open, shut].sort(), 0, true], [[open], 1, false]])
+    // who may not delete it hears nothing of that one
+    expect(await seen(c.members.A.viewer)).toEqual([[open], 0, false])
+    // one that is deleted has it no more
+    expect((await w.call(c.members.A.editor, 'DELETE', `${studio()}/projects/${shut}`)).status).toBe(204)
+    expect(await seen(other)).toEqual([[open], 0, false])
+  })
+
   test('a deleted text stays in the projects as a skill of their own', async () => {
     const [{ text: { id } }, projectId] = [await text(), await project()]
     await taken(projectId, { textId: id })

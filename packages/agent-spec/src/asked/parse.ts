@@ -4,6 +4,7 @@
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
 import type { Spot } from '../expr/tree.ts'
+import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
 import { tokensOf, type Token } from './tokens.ts'
 
@@ -43,6 +44,8 @@ export interface AskedJoin extends AskedTableName {
   isLeft: boolean
   /** Null: along the only link between the two. */
   on: AskedExpr | null
+  /** No JOIN names it: a column with this table in front of it brought it along (`beside.ts`). */
+  isBeside?: true
 }
 export interface AskedQuery {
   isDistinct: boolean
@@ -207,7 +210,7 @@ class Reader {
 
   /** What stands behind `EXISTS (` and `IN (`, and the bracket behind it. */
   private chosen(of: Extract<AskedExpr, { kind: 'name' }> | null, begin: number): AskedExpr {
-    if (this.isInside) this.fail('more_than_one', 'Only one SELECT can stand inside of the query, and not another one in it. Bring its tables together with JOIN.')
+    if (this.isInside) this.fail('more_than_one', 'Only one SELECT can stand inside of the query, and not another one in it. Bring its tables together with JOIN, or write the two beside each other, each with a link to the table outside: EXISTS (…) AND NOT EXISTS (…).')
     this.isInside = true
     this.take()
     const isDistinct = this.word('distinct')
@@ -221,7 +224,7 @@ class Reader {
     if (left) this.fail('not_allowed', 'Inside of EXISTS and IN there is only JOIN, and no LEFT JOIN.', left)
     const where = this.word('where') ? this.expr() : null
     const { next } = this
-    if (!this.isSign(')')) this.fail(next.kind === 'end' ? 'unfinished' : 'not_allowed', next.kind === 'end' ? 'The SELECT inside of the query has no end.' : `A SELECT inside of EXISTS or IN has only FROM, JOIN and WHERE. Here stands ${this.shown()}.`)
+    if (!this.isSign(')')) this.fail(next.kind === 'end' ? 'unfinished' : 'not_allowed', next.kind === 'end' ? 'The SELECT inside of the query has no end.' : `A SELECT inside of EXISTS or IN has only FROM, JOIN and WHERE. Here stands ${this.shown()}.${this.isWord('group') || this.isWord('having') ? ' To choose by a count or an average of other rows, bring their table in with JOIN, and let the whole query GROUP BY the name of what is counted, with HAVING: one row comes back for each that fits.' : ''}`)
     this.take()
     this.isInside = false
     return { kind: 'rows', of, query: { isDistinct, items, from, joins, where, groupBy: [], having: null, orderBy: [], limit: null }, from: begin, to: next.to }
@@ -437,7 +440,7 @@ class Reader {
       case 'sign': {
         if (token.text === '*') return { kind: 'all', table: null, from, to }
         if (token.text !== '(') return this.fail('unexpected', ['?', ':', '@', '$'].includes(token.text) ? 'A value has no place holder. Write it out.' : `This is not expected here: ${this.shown(token)}.`, token)
-        if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice.')
+        if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
         const inside = this.expr()
         if (this.isSign(',')) this.fail('unexpected', 'A list stands behind IN alone.')
         const end = this.next
@@ -453,7 +456,12 @@ class Reader {
     if (this.isSign('.')) {
       this.take()
       const field = this.take()
-      if (this.isSign('.')) this.fail('unknown_field', 'A column has one name with its table in front: order.region. A schema or a database never stands there.', { from, to: field.to })
+      if (this.isSign('.')) {
+        const own = this.ahead(1)
+        // o.customer.is_test: the way over a link, as a package writes it
+        const way = field.kind === 'word' && own.kind === 'word' ? ` For a column of another table bring it in with JOIN ${field.written} ON …, and write ${field.written}.${own.written}.` : ''
+        this.fail('unknown_field', `A column has one name with its table in front: order.region. A schema or a database never stands there.${way}`, { from, to: field.to })
+      }
       if (field.kind === 'sign' && field.text === '*') return { kind: 'all', table: token.written, from, to: field.to }
       if (field.kind !== 'word') this.fail('unexpected', 'The name of a column has to stand here.', field)
       if (this.isSign('(')) this.fail('not_allowed', 'A function has no schema in front.', { from, to: field.to })
@@ -517,6 +525,10 @@ class Reader {
     this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
     const only = this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
     if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. The answer says the total and the shares by itself. For the first ones, sort with ORDER BY and take LIMIT.')
+    // what stands there and would be left out without a word makes another number than the one that was asked for
+    const isOverRows = Object.hasOwn(FUNCTIONS, token.text)
+    if (isDistinct && !isOverRows) this.fail('not_allowed', `DISTINCT goes with count, and not with "${token.written}".`, token)
+    if (only !== null && args.length > 0 && !isOverRows && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
     return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
   }
 

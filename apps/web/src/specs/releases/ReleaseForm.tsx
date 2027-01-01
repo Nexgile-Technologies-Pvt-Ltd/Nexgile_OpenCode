@@ -29,6 +29,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
 import { branchMissing, emptyRelease, releaseBody, releaseFaults, problemAfterChange, releaseProblem, releaseValues, scopeOf, taggedCode, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
+import { holdsWords } from '../../shell/find-words'
 
 const LABEL = 'text-label-sm font-medium'
 const FIELD = 'rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -110,8 +111,7 @@ function Choices({ label, choices: list, chosen, busy, fault, none, onChange }: 
   if (list.problem) return <div className="flex flex-col items-start gap-2" data-release-choices="missing">{chosen.size > 0 && count}<NotRead choices={list} /></div>
   if (choices === null) return <LoadingStatus>{t('specs.releases.form.loadingChoices')}</LoadingStatus>
   if (choices.length === 0) return <p className="text-label-sm text-foreground/70">{none}</p>
-  const words = filter.trim().toLowerCase()
-  const shown = words ? choices.filter((c) => c.title.toLowerCase().includes(words)) : choices
+  const shown = choices.filter((c) => holdsWords(filter, c.title))
   return (
     <fieldset className="flex min-w-0 flex-col gap-2 border-l-2 border-border pl-3" aria-describedby={fault ? `${id}-fault` : undefined} data-release-choices={fault ? 'faulty' : ''}>
       <legend className="sr-only">{label}</legend>

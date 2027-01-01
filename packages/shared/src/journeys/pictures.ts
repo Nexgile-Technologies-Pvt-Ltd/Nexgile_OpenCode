@@ -4,8 +4,8 @@
  * passed. A model that cannot see images is told so instead. Node-only.
  */
 
-import { readFileSync } from 'node:fs'
 import { picturesOfRun, RUN_JOURNEYS_PICTURES_MAX, type JourneyRunResult } from './run.ts'
+import { readProjectBytes } from '../agent/core/project-files.ts'
 
 /** The modes that get the pictures: the browser testing mode. */
 export const JOURNEY_PICTURE_MODES: ReadonlySet<string> = new Set(['tester'])
@@ -28,7 +28,7 @@ export function attachJourneyPictures(
   if (options.seesImages === false) {
     return { text: `${outcome.text}\n\nThe passing journeys' final screenshots were not shown to you: your model cannot see images, so how their screens look was not checked. Judge them from the journeys' checks.` }
   }
-  const read = options.readFile ?? ((path: string) => readFileSync(path))
+  const read = options.readFile ?? readProjectBytes
   const attached = pictures.flatMap((picture) => {
     try {
       return [{ picture, data: read(picture.file).toString('base64'), mimeType: /\.jpe?g$/i.test(picture.file) ? 'image/jpeg' : 'image/png' }]

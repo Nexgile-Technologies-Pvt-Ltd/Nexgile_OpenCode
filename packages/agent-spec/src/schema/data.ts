@@ -9,9 +9,11 @@
  */
 import { z } from 'zod'
 import type { RunPersonField } from '../expr/tree.ts'
+import { nameWritten } from '../signs/index.ts'
 import { SQL_DATABASES, type SqlDatabase } from '../sql/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, TitleSchema, text } from './text.ts'
+import { didYouMean, shorten } from './unknown-field.ts'
 import { CurrencySchema, DECIMAL_PATTERN, DecimalSchema } from './values.ts'
 
 /**
@@ -89,6 +91,9 @@ const base = {
   nullable: z.boolean().describe('The value may be null.').optional(),
 }
 const length = z.int().min(0).max(PACKAGE_LIMITS.fileBytes)
+/** In other programs 0 means "as long as it likes", and here it would mean "always empty". */
+const atMost = (field: string, what: string, otherwise: string) =>
+  z.int().min(1, { error: ({ input }) => (input === 0 ? `With 0 this ${what} would always be empty. Take "${field}" out when it may have ${otherwise}, or write at least 1.` : undefined) }).max(PACKAGE_LIMITS.fileBytes)
 const whole = z.int()
 
 /** How much is read on a page that is a picture: its words, everything on it, or everything where the words are not sure or something else stands there too. */
@@ -117,7 +122,7 @@ const textData = {
   database: z.enum(SQL_DATABASES).describe('The kind of database that has to read it, for the format "sql".').optional(),
   enum: z.array(text({ max: PACKAGE_LIMITS.value })).min(1).max(PACKAGE_LIMITS.choices).describe('The only values that are possible.').optional(),
   minLength: length.optional(),
-  maxLength: length.optional(),
+  maxLength: atMost('maxLength', 'text', 'any length').optional(),
   minimum: DecimalSchema.describe('The smallest amount, for the format "decimal".').optional(),
   maximum: DecimalSchema.describe('The largest amount, for the format "decimal".').optional(),
   currency: CurrencySchema.optional(),
@@ -141,7 +146,7 @@ const listData = {
   ...base,
   items: z.lazy(() => DataSchemaSchema).describe('The shape of one item.'),
   minItems: length.optional(),
-  maxItems: length.optional(),
+  maxItems: atMost('maxItems', 'list', 'any number of items').optional(),
 }
 
 const objectData = {
@@ -170,7 +175,7 @@ function objectProblems(value: ObjectData, ctx: Report): void {
   const seen = new Set<string>()
   value.required?.forEach((name, index) => {
     if (seen.has(name)) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['required', index] })
-    else if (!Object.hasOwn(value.properties, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is required, but there is no such field in "properties".`, path: ['required', index] })
+    else if (!Object.hasOwn(value.properties, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is required, but there is no such field in "properties".${didYouMean(name, names.filter((other) => !value.required!.includes(other)))}`, path: ['required', index] })
     seen.add(name)
   })
   for (const [name, field] of Object.entries(value.properties)) {
@@ -246,14 +251,25 @@ export function compareDecimals(left: string, right: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-const TYPE_HINTS: Record<string, string> = {
+const TYPE_HINTS: Readonly<Partial<Record<string, string>>> = {
+  __proto__: null as never,
   number: 'There is no type "number", because it loses digits. Write "integer" for a whole number, or "string" with "format: decimal" for an amount.',
-  decimal: 'Write "type: string" with "format: decimal".',
-  date: 'Write "type: string" with "format: date".',
-  text: 'Write "type: string".',
+  text: 'Write "type: string".', str: 'Write "type: string".', enum: 'Write "type: string" with the possible values under "enum".',
   list: 'Write "type: array" with "items".',
   bool: 'Write "type: boolean".',
   int: 'Write "type: integer".',
+  map: 'Write "type: object" with "properties".', dict: 'Write "type: object" with "properties".',
+  // the formats of a text, as people and other languages call them
+  ...Object.fromEntries(Object.entries({
+    decimal: ['decimal', 'float', 'double', 'money', 'amount', 'currency'], date: ['date'], 'date-time': ['date-time', 'datetime', 'timestamp'], time: ['time'], email: ['email'], uri: ['uri', 'url', 'link'], file: ['file'],
+  }).flatMap(([format, names]) => names.map((name) => [name, `Write "type: string" with "format: ${format}".`]))),
+}
+const TYPES = ['string', 'integer', 'boolean', 'array', 'object']
+
+function wrongType(type: unknown): string {
+  const hint = typeof type === 'string' ? TYPE_HINTS[type.trim().toLowerCase()] : undefined
+  const near = typeof type === 'string' && hint === undefined ? didYouMean(type, TYPES) : ''
+  return hint ?? (near ? `There is no type "${nameWritten(shorten(type as string))}".${near}` : 'The type is one of "string", "integer", "boolean", "array" and "object".')
 }
 
 function dataProblems(schema: DataSchema, ctx: Report): void {
@@ -268,21 +284,24 @@ function dataProblems(schema: DataSchema, ctx: Report): void {
   }
 }
 
+/** What only some types of values have: the type of the value does not say it, so each of these can be missing. */
+type OfValues<OfText, OfInteger> = { [Name in keyof OfText | keyof OfInteger]?: (Name extends keyof OfText ? OfText[Name] : never) | (Name extends keyof OfInteger ? OfInteger[Name] : never) }
+
 /** The shape of one value, with more fields beside its own (a field of a business object says its column too). `ofValues`: for a text and for a whole number. */
 export function dataSchemaWith<Extra extends z.ZodRawShape, OfText extends z.ZodRawShape = {}, OfInteger extends z.ZodRawShape = {}>(
   extra: Extra,
   ofValues?: { string: OfText; integer: OfInteger },
-): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & Partial<z.infer<z.ZodObject<OfText>> | z.infer<z.ZodObject<OfInteger>>>> {
+): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & OfValues<z.infer<z.ZodObject<OfText>>, z.infer<z.ZodObject<OfInteger>>>> {
   const kinds = [{ ...textData, ...extra, ...ofValues?.string }, { ...integerData, ...extra, ...ofValues?.integer }, ...[booleanData, listData, objectData].map((shape) => ({ ...shape, ...extra }))].map((shape) => z.strictObject(shape))
   return z
     .discriminatedUnion('type', kinds as unknown as readonly [z.ZodObject<{ type: z.ZodLiteral<DataSchema['type']> }>], {
       error: (issue) => {
         const type = (issue.input as { type?: unknown } | null | undefined)?.type
         if (issue.code !== 'invalid_union' || type === undefined) return undefined
-        return (typeof type === 'string' && Object.hasOwn(TYPE_HINTS, type) ? TYPE_HINTS[type] : undefined) ?? 'The type is one of "string", "integer", "boolean", "array" and "object".'
+        return wrongType(type)
       },
     })
-    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & Partial<z.infer<z.ZodObject<OfText>> | z.infer<z.ZodObject<OfInteger>>>>
+    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & OfValues<z.infer<z.ZodObject<OfText>>, z.infer<z.ZodObject<OfInteger>>>>
 }
 
 /** The shape of one value. */

@@ -4,6 +4,8 @@ The CRM has a table `accounts`, the ERP has `KNA1`, and Support has `clients`. A
 
 This page says what is proposed, how to read a proposal, what the sources are asked, and where a model has a part. The code is in `packages/agent-ontology/src/across`.
 
+![The thing Customer: in which two systems it lies, with the key of each and the rule by which both mean the same one](assets/company-map-one-customer.webp)
+
 ## What comes out of it
 
 Drafts in the [company map](company-map.md), each with its reasons and its doubts beside it:
@@ -46,7 +48,7 @@ What speaks against it:
 
 ### Who leads
 
-One part leads: it says which customers there are. It is the one that most tables of its system name, that has the most rows and says most about them, and that is looked after. For a field in which two systems say something else, nobody but you can know who is right. Until you say it, an answer shows both.
+One part leads: it says which customers there are. It is the one that most tables of its system name, that has the most rows and says most about them, and that is looked after. For a field in which two systems say something else, nobody but you can know who is right, unless [a document of yours says it](company-map-drafts.md#documents). Until you say it, an answer shows both.
 
 ## What was not proposed
 

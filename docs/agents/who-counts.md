@@ -9,14 +9,14 @@ clean up. Everything here is behind `cloud.company_map` (off by default). Nothin
 For each field that several systems of a thing have, the entry of the thing can say which one leads:
 
 ```yaml
-customer:
-  in:
-    crm: { object: account, key: account_no, strip: 'C-', zeros: none }
-    erp: { object: debtor, key: kunnr, zeros: none, fields: { name: name1 } }
-  leading: crm
-  leads:
-    name: crm
-    country: erp
+id: customer
+in:
+  crm: { object: account, key: account_no, strip: 'C-', zeros: none }
+  erp: { object: debtor, key: kunnr, zeros: none, fields: { name: name1 } }
+leading: crm
+leads:
+  name: crm
+  country: erp
 ```
 
 `leading` is the system that leads the thing: its records are the things, and a record that only another system has is none of them. `leads` names for a field the system whose value counts. A field
@@ -37,6 +37,9 @@ Beside each field stands a proposal with its reason. It is worked out of numbers
 | It is newer | of the records that differ, at least 60 percent were changed there last. A system says when a record was changed when its table has a column for it, such as `updated_at` or `AEDAT` |
 | It is entered there | neither of the two: the system that leads the thing |
 
+A system can lead for a field that the map keeps out of every answer there (`agents_may: never`, or only `join`), while another one has it open. Then nobody gets an answer about the field any more. The dialog says so
+beside that system, and the entry and its checks say it too (`leads_kept` in `apps/platform-api/src/company-map/warnings.ts`): either somebody opens the field, or another system leads.
+
 Where two systems each have a reason, the newer one is proposed and the other reason is said too, unless the fuller one is fuller by 25 percent and more. A program never decides.
 
 ## What an answer says
@@ -51,6 +54,10 @@ nothing from the answer: it is said that it could not be asked.
 
 **About many records**, such as a sum or a split by country. Each field has the values of one system, and a sum never mixes two. Below the answer stands of how many records the systems say two
 things, out of the last count. For a total over a field of which nobody has decided, the same question is asked with the value of each other system too, and both totals are named.
+
+**One system for each country.** Two companies of a group can have an ERP each, and a customer is in one of them. A field has one leading system all the same. A question about a customer that only the
+other one has gets the value of that one, and says whose it is. A total has the values of the leading system alone, and says of how many records it has none while another system has one. Who wants both in
+one number defines it in the map for each of the two and adds them up: then it says so itself.
 
 The sentences are made in `packages/data-across/src/differ/tell.ts`, and stand first in what a chat reads (`differs` of an answer).
 
@@ -73,6 +80,9 @@ Spelling is counted apart, and an answer says nothing of it. Two amounts in diff
   which asks no source;
 - in the name of whoever is responsible for the thing, or else of who approved it, as far as they get every row of its systems;
 - in a closed process, which forgets the rows when it ends. Kept are numbers alone (`company_map_key_counts.fields`).
+
+One system can have several rows of a record, such as two clients with one customer number, and the map need not say which of them counts. Then the field decides: the row that has a value, and of two
+values the one that comes first. So the number on the page and the list behind it are always the same records.
 
 A system with more than 200,000 records, or more than it gives in 55 questions, is looked at in part: the first records of the leading system, and the same ones in the others. The page and the answers
 say that only so many were looked at.

@@ -6,8 +6,9 @@
  *
  * With `specs.guests` off nobody is invited or let in; the lists, taking access back and the settings go on working.
  */
-import type { GUEST_ROUTES, InviteGuestResult } from '@nexgile/platform-client'
+import type { GUEST_ROUTES, GuestDocumentDetail, InviteGuestResult } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import type { FlagKey } from '../../flags/registry.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -22,6 +23,7 @@ import { APPROVAL_CALLS, approvalsEnv, approvePhaseOf, sendBackPhaseOf, withdraw
 import { commentsEnv } from '../comments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specsContext, WRITES } from '../http.ts'
 import { IMPACT_FLAG } from '../impact/job.ts'
+import { mapWordsOfDocument } from '../map-words/for-guest.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { areasOn } from '../areas/reach.ts'
@@ -72,10 +74,13 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
   const requireGuest = (ctx: RequestContext) => {
     if (!ctx.org?.guest) throw new ApiError('not_found')
   }
-  const detailOf = (ctx: RequestContext, orgId: string, documentId: string) => {
+  const detailOf = async (ctx: RequestContext, orgId: string, documentId: string): Promise<GuestDocumentDetail> => {
     const actor = actorOf(ctx)
     const isOn = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId, userId: actor.userId })
-    return getGuestDocument(deps.db, orgId, actor, documentId, { openPoints: isOn(OPEN_POINTS_FLAG), impact: isOn(IMPACT_FLAG), oddities: isOn(ODDITIES_FLAG) }, [new URL(deps.config.publicUrl).origin])
+    const detail = await getGuestDocument(deps.db, orgId, actor, documentId, { openPoints: isOn(OPEN_POINTS_FLAG), impact: isOn(IMPACT_FLAG), oddities: isOn(ODDITIES_FLAG) }, [new URL(deps.config.publicUrl).origin])
+    // USE-5: what the words of the company map in it mean, when the project says so
+    const mapWords = isOn(COMPANY_MAP_FLAG) ? await mapWordsOfDocument(deps.db, { flagEnabled: (key, who) => deps.flags.isEnabled(key, who), now: deps.now }, orgId, { projectId: detail.projectId, documentId }) : null
+    return mapWords ? { ...detail, mapWords } : detail
   }
   /** The phase and the spec of a document a guest approves; 404 when an approval of it is not asked of them. */
   const phaseOf = async (ctx: RequestContext, orgId: string, documentId: string) => {

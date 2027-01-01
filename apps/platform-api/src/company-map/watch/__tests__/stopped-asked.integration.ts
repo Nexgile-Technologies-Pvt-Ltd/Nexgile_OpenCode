@@ -80,7 +80,8 @@ test('a question that does not name it: the model says which one is meant, and t
 })
 
 test('a question that goes on from another one names it only together with that one', async () => {
-  model.reset(first([countOpen]))
+  // it hears once that the map has this source
+  model.reset(first([countOpen], [countOpen]))
   const before = await ask('How many complaints are open?')
   expect(before.answer.result).toBe('card')
   model.reset(first([['count', { ...(countOpen[1] as object), source: 'ERP', sql: 'select sum(gross) as n from sales.invoices', unit: 'euros', whole_question: 'What is the turnover of customers with open complaints?' }] as Call]))
@@ -100,7 +101,8 @@ test('of whom the source is not hears nothing of it, and the same question count
     model.reset(first([['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as Call]))
     const { answer } = await ask('What is our turnover?')
     expect(answer.result).toBe('none')
-    expect(JSON.stringify([answer, model.asked])).not.toMatch(/\bamount\b|invoice|ERP/)
+    // the rules that every model gets speak of "open invoices" too, whatever the map has
+    expect(JSON.stringify([answer, model.asked]).replaceAll('whose open invoices are more', '')).not.toMatch(/\bamount\b|invoice|ERP/)
   } finally { await w.set(w.erp, { audience: { of: 'everyone', people: [] } }) }
 
   await w.erpShop.admin.query('alter table sales.invoices rename column gross to amount')
@@ -113,3 +115,24 @@ test('of whom the source is not hears nothing of it, and the same question count
   model.reset(first([['count_with_map', { query: `SELECT turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = c.account_no AND t.state = 'open')`, row: 'last', no_check: 'There is only one table of them.' }] as Call]))
   expect((await ask('What is the turnover of customers with an open complaint?')).answer.card?.value).toBe(openTurnover())
 })
+
+test('the question that finds out that a column is gone offers nothing that hangs on it', async () => {
+  const turnover: Call = ['count_with_map', { query: 'SELECT turnover FROM invoice', row: 'last', no_check: 'There is only one table of them.' }]
+  model.reset(first([turnover]))
+  const question = 'What is the turnover of our invoices?'
+  // somebody who may ask this one system alone: of two, nothing of the one that broke is offered at all
+  await w.set(w.crm, { audience: { of: 'people', people: [w.owner.userId] } })
+  expect((await ask(question)).answer.result).toBe('card')
+  await w.erpShop.admin.query('alter table sales.invoices rename column amount to gross')
+  // nothing has looked at the ERP since: the question has it read again, and waits for that
+  model.reset(first([turnover]))
+  let isAsking = true
+  const works = (async () => { while (isAsking) { await w.x.work(); await Bun.sleep(100) } })()
+  const { answer } = await ask(question).finally(() => { isAsking = false })
+  await works
+  expect(answer).toMatchObject({ result: 'no', card: null })
+  expect(answer.no!.message).toContain(GONE)
+  const offers = answer.closest.map(({ text }) => text)
+  expect(offers.length).toBeGreaterThan(0)
+  expect(offers.filter((text) => /turnover|sales$|umsatz|^invoice/i.test(text))).toEqual([])
+}, 60_000)

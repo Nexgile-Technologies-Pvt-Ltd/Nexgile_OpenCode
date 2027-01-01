@@ -55,15 +55,15 @@ export function searchesIn({ reads, connections }: AgentPackage): Record<string,
     }),
   )
 }
-/** Of these, the ones that somebody can ask once more: in a base where they may search, or that they look after. */
-export async function searchesFor(runtime: Runtime, area: string, caller: Caller, pack: AgentPackage | null): Promise<Record<string, string>> {
+/** Of these, the ones that somebody can ask once more: in a base where they may search, or that they look after. `bases`: how these bases are called. */
+export async function searchesFor(runtime: Runtime, area: string, caller: Caller, pack: AgentPackage | null): Promise<{ searches: Record<string, string>; bases: Record<string, string> }> {
   const all = Object.entries(pack ? searchesIn(pack) : {})
-  if (all.length === 0) return {}
+  if (all.length === 0) return { searches: {}, bases: {} }
   const asker = askerOf(caller, area)
   const places = all.map(([, place]) => place)
   const groups = places.flatMap((place) => placeFrom(place) ?? [])
   const [bases, tested] = [await runtime.bases.testedBy(area, asker, places.filter((place) => placeFrom(place) === null)), groups.length === 0 ? new Map() : await runtime.basesAsOne.desk.testedBy(area, asker, groups)]
-  return Object.fromEntries(all.filter(([, place]) => bases.has(place) || tested.has(place)))
+  return { searches: Object.fromEntries(all.filter(([, place]) => bases.has(place) || tested.has(place))), bases: Object.fromEntries(bases) }
 }
 
 /** For whom it searched, as the list of people has them now. In a channel that is whoever wrote. */

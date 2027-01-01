@@ -5,6 +5,7 @@
  */
 import { type AllowedTopic, NOT_HEARD } from '@nexgile/agent-spec/content-rules'
 import { sentencesOf } from '@nexgile/agent-spec/claims'
+import { endOf } from '@nexgile/agent-spec/cut'
 import type { VectorModel } from '../../search/vectors.ts'
 import type { Judged, JudgedPart } from './question.ts'
 import { SUBJECTS, TALK } from './subjects.ts'
@@ -65,7 +66,7 @@ export class ByMeaning {
     if (wordsIn(text) <= SHORT_WORDS && whole.sure < 0.5 && whole.other < PLAINLY) {
       // "yes" and "thanks" say nothing about the subject. What follows a message about something else belongs to that one
       const last = before.findLast(({ by, text: said }) => by === 'person' && said !== NOT_HEARD.no_sense && !isSmallTalk(said))
-      const together = last && last.text !== NOT_HEARD.off_topic && (await look(`${last.text.slice(-300)}\n${text}`))
+      const together = last && last.text !== NOT_HEARD.off_topic && (await look(`${endOf(last.text, 300)}\n${text}`))
       if (together && together.sure * WITH_BEFORE > whole.sure) return { isTalk: false, parts: [partOf({ ...together, sure: together.sure * (together.sure > 0.5 ? 1 : WITH_BEFORE) })] }
     }
     const sentences = sentencesOf(text).map(({ start, end }) => text.slice(start, end).trim()).filter((one) => /\p{L}/u.test(one))

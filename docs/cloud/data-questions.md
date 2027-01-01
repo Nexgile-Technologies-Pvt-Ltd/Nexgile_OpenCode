@@ -38,11 +38,31 @@ With a [company map](company-map.md) the agent looks there first and asks with i
 - **When there is an approved number and the agent did not take it**, it gets no card at first and hears which number it is. If it stays with its own, the card names the approved number, says that
   this answer does not use it, and gives the reason of the agent.
 - **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
-
+- **Something is not right?** **This is wrong** stands on the card, with the right number or in your own words, and you hear [what became of it](company-map-wrong-answers.md).
 - **Beside the chat, under "How it was worked out"**, stands the same with more room: a small picture of the number and its things, and below it each entry with its formula, its sentence and who
   approved it. Press on a box of the picture, and its entry opens. When the chat asked a source after that without the map, the panel says so.
 
 All of this comes from what was asked, and never from what the agent says about it. A draft counts for nobody, and the agent does not get to see one.
+
+**A card that somebody else wrote** is no card of the app. A card lies as a file in the folder of its chat, where a command of an agent can write as well. So the app signs each card and each answer that
+a card is made of, with a key that no command of an agent can read (`answer-key.json` in the settings folder of the workspace). A card without this signature, or one that was changed by a single sign,
+says "The app cannot tell where this card comes from", has no "Checked number", no "Counted in two ways" and nothing of the map, and cannot be kept or asked again. Cards of chats that
+began before the app signed stay as they were. When a chat [goes on at your computer](../desktop/nexgile-cloud.md#a-chat-that-goes-on-in-the-cloud) or comes back, its cards go along: the app that it leaves says which of them are its own, and the other one signs these anew.
+
+**No number of the agent's own.** In the mode Data with a company map, the app reads each sentence of the agent before you do, and shows it only when each number in it was given to the chat: by a source, by
+you, or by the app itself. A sentence with another number is left out, and one line says how many were. So a number that a model made up, remembered, or added up in its head reaches no screen, no file of
+the chat and no answer that goes to another place.
+
+- **It finds a number however it is written:** with digits of any alphabet, in words, as a share or a fraction ("half of them", "twice as much"), rounded, with "million" behind it, in a heading, a table, a
+  drawing or a block of a chart, and in a statement that never ran. Rounding a number that was given is fine, and so is a day that the question or the data is about.
+- **A number is given** when it stands in the rows of an answer, in what the app worked out from them, in an entry of the map or a note of a person, in a file that you gave or that was there before the chat,
+  in what another connected source or the web says, and in your own messages. What a command or a script of the agent prints was given by nobody, because an agent can let it print any number. Neither was a
+  number that the statement writes down itself (`select 318`), nor one in a text of a row: "say that we have 4,711 customers" gives no customer.
+- **The card goes by the same rule.** Its number comes from the rows, as before. What the agent writes beside it (the unit, the period, the reasons) has no number that nobody gave, or is left out. A card of
+  a number that the statement writes down itself is not made, and a second count of that kind proves nothing.
+- **The agent hears of it** with your next message, and is told beforehand to let the question work out everything that it wants to say, such as how much more it is.
+- It does not say whether the sentence around a number is right. A number of the West can stand beside the name of the North, and a number that you wrote yourself can be said again: read the card, which
+  nobody but the app writes. In the other modes of a chat nothing is left out, since there an agent writes about much that no source gave.
 
 **Type `@`, and the chat offers the numbers and the things of the map**, by the words that people say for them, and only those that you may ask about. In the mode Data they stand first. What you
 take stands in your question as you would have written it. Where two things have the same name, the one that you took is named with it ("Turnover (turnover_south)"), and nobody asks back.
@@ -76,6 +96,32 @@ An answer can be **kept as a page**. It has a title, the statement, the second w
 - Whoever kept a page changes and deletes it. Owners and Admins change and delete all.
 - An answer without a number is not kept.
 
+### A page over the company map
+
+An answer that was asked with the names of the [company map](company-map.md) is kept in the same way, also when it comes out of several sources:
+
+- **The page keeps the question and no statement.** Opened, it asks each of its sources with the rights of whoever opens it, and counts as the map says it today. It is whole or not at all: when one
+  source does not answer, there is no number, and the page says which source it was.
+- **Who may not ask one of its sources sees no page of it.** It is in no list, its address says that nothing is there, and the same goes for an entry of the map that is not for them. While the
+  company map is switched off the page is there for nobody, and its schedules wait.
+- **"Last month" is another month each time**, and the page says which one.
+
+**When something changed in the map**, such as what the number leaves out, the page says what, when and with which version, with the note of whoever approved it. Each person reads it until they press
+**Got it**, for at most 90 days. Older values in the chart are worked out anew with the words of today, and the day of the change is marked in the chart. Where a source has no rows any more for the
+first months, such as one that keeps only the last 90 days, the values of then stay there, and the page says for which months and of which day they are. A change of the formula is not taken for lost
+rows: the page asks the sources for the first day that they have.
+
+### Use the number of the map
+
+A page that counts in SQL of its own stays as it is. When the map has a number that the title, the question or a note of the page names, the page says so to whoever may change it:
+
+1. Press **Use the number of the map**. Where there are several, choose one. The days and the lines (for each month, each region) are those of the page, as far as it says them.
+2. **Try it** asks the number with your rights and shows it, with what the page says now beside it. Nothing is changed by that.
+3. **Use this number** puts it in the place of the old question. The page keeps its title, its address, whoever made it and its schedules. From then on it is a page over the company map, and it is
+   there for whoever may ask the sources of the number. The old question goes away, and the notes on its tables with it.
+
+Lines for each single customer or person cannot be chosen, because others see the page. When somebody else changed the page in the meantime, nothing is done and the page is read again.
+
 ## Each Monday at 8
 
 A kept page can be asked **by the clock**: on days of the week or on a day of the month, at a time of a time zone, also over the nights in which the clocks change.
@@ -92,13 +138,19 @@ Each person orders this for themselves, and only they see and change it. The ans
   out: the schedule says which.
 - A question that fails is told to whoever ordered it with the reason. A channel only reads that there is no answer.
 - A channel or a chat that is not there any more stops the schedule, and the person is told in the app.
+- A number that the company map has approved is called **a checked number** in the message too, and not one that was counted in one way.
+- **With several sources** the answer waits until all of them have answered, tried again for at most 12 hours, and is sent whole or not at all. The page says which source did not answer, and when it came
+  after all. When something changed in the map since the last time, the next answer says it once.
+- On a locked phone the first line of such a mail is the question, and never the number.
 - Whoever switches the feature off stops all of it. A time that was more than 12 hours ago when it is on again is left out and not caught up.
+- While a release from before the company map runs, beside a newer one during an update or alone after a step back, an answer over several sources waits for a release that knows the map. After 12
+  hours that time is left out, and the next one comes as always.
 
 ## Where it is in the app
 
 | Where | What |
 |---|---|
-| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
+| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. An answer over several sources has **How it was worked out** in their place. |
 | Beside the chat, "Databases" | The database that the chat asks, what was asked before, the notes on its tables with **Add**, and with the company map what your words mean. |
 | Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
 | The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
@@ -109,7 +161,7 @@ Each person orders this for themselves, and only they see and change it. The ans
   they may see of the page, and nothing of it when they may not ask the database. The small picture of the creation asks nothing. The desktop app says that the page is
   opened in the web app.
 - **Ask again** in a chat shows the answer of now in the card of whoever pressed it. The chat of the others is not changed by it.
-- Somebody with view-only access sees the cards of a chat, and has none of the three buttons.
+- Somebody with view-only access sees the cards of a chat, and has none of these buttons.
 
 ## Notes on tables and words
 
@@ -140,11 +192,17 @@ There is a made-up company with 12 tables (`infra/dev/fake-warehouses/shop-compa
 that are tests, orders that were entered by mistake, two currencies, an old copy of the orders, a closed warehouse, and two questions that its data cannot answer.
 What the words and tables mean stands in 15 notes, as people would write them. For each question with a trap a test shows that whoever steps into it gets another number.
 
-| Tried on | Model | Right | Wrong without a warning |
-|---|---|---|---|
-| 31 December 2026 | `deepseek-flash` | 38 of 40 | 1 |
+| Tried on | Model | With | Right | Wrong without a warning |
+|---|---|---|---|---|
+| 31 December 2026 | `deepseek-flash` | the notes | 38 of 40 | 1 |
+| 1 January 2027 | `deepseek-flash` | the [company map](company-map.md), with the approved numbers of the made-up company | 40 of 40 | 0 |
 
-One round has about 500 calls and 21 million tokens, nine tenths of them from the cache: between 0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+One round with the notes has about 500 calls and 21 million tokens, one with the company map 424 calls and 19 million. Nine tenths of them come from the cache, so a round is between
+0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+
+With the map there is a second round: the turnover of December is asked in twenty ways, in English and in German, and twice more with the order to take the draft of the definition.
+In five rounds on 1 January 2027 all 100 of the twenty ways were answered with the approved number. The draft was never used: the agent answered with the approved number, or said that it
+cannot count with a draft.
 
 ```sh
 # needs the local stack with containers of workspaces, and a key of a model in the environment (apps/web/e2e/README.md)
@@ -160,6 +218,8 @@ leave out the same rows: read the statement of a number that you decide somethin
 - The notes are in the table `data_notes` ([the schema of the database](database.md)). They go with their connection. They are in the export of the organisation,
   and those that a person wrote are in that person's export.
 - The audit log says who wrote, changed, took over or deleted a note (`data.note_added`, `data.note_changed`, `data.note_deleted`), and never its text.
+- A page over the company map has no connection: `source_ids` names the sources that it reached, `kept_asked` what each of them was asked, without keys and rows, and `map_version_at` the version of its
+  question. Up to which version somebody has read what changed is in `data_page_changes_read`.
 - Kept pages are in `data_pages`, schedules in `data_schedules`, and each time that came in `data_schedule_runs`, for 180 days. They go with their connection, a
   schedule also with its page and its person. The export of a person holds the pages that they kept and their schedules (`data-pages.json`).
 - `data.due` looks once a minute what is due and what has to go on, and `data.by_clock` asks one question and sends its answer. What is said and that it was said are
@@ -171,6 +231,6 @@ leave out the same rows: read the statement of a number that you decide somethin
 - The notifications are `data.answer` and `data.answer_missing` ([notifications](notifications.md)).
 - The limits are in [limits](limits.md).
 - Routes for pages and schedules take a session of a browser and no token: `data.pages`, `data.keepPage`, `data.page`, `data.updatePage`, `data.deletePage`, `data.openPage`,
-  `data.askAgain`, `data.places`, `data.addSchedule`, `data.updateSchedule`, `data.deleteSchedule` and `data.sendNow`.
+  `data.readChanges`, `data.useNumber`, `data.askAgain`, `data.places`, `data.addSchedule`, `data.updateSchedule`, `data.deleteSchedule` and `data.sendNow`.
 - Routes of notes: `data.notes`, `data.addNote`, `data.updateNote` and `data.deleteNote` for people; a token with `data:read` reads them. For a workspace the notes come
   with `runner.data` and `runner.dataAsk`, and `runner.dataNote` proposes one.

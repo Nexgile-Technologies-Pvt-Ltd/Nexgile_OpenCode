@@ -57,12 +57,29 @@ export const NUMBERS = (() => {
   const real = all.filter(({ state }) => state !== 'cancelled')
   return { turnover: sum(({ net }) => net, real), margin: sum(({ net, cost }) => net - cost, real), marginOfAll: sum(({ net, cost }) => net - cost) }
 })()
+/** The turnover of all months in cents, with and without the orders that were cancelled. */
+export const TURNOVER = (() => {
+  const all = Array.from({ length: ORDERS }, (_, n) => order(n))
+  const sum = (rows: typeof all) => rows.reduce((whole, { net }) => whole + net, 0)
+  return { real: sum(all.filter(({ state }) => state !== 'cancelled')), ofAll: sum(all) }
+})()
 export interface TwoSystems { shops: Shop[]; crm: string; erp: string }
+/** What the orders are worth whose customer has an open deal in the CRM, and how many they are, counted without any SQL. */
+export const OF_OPEN_DEALS = (() => {
+  const open = new Set(Array.from({ length: 600 }, (_, at) => at + 1).filter((n) => n % 3 === 0).map((n) => 1 + ((n * 7) % CUSTOMERS)))
+  const orders = Array.from({ length: 700 }, (_, at) => at + 1).filter((n) => open.has(1 + ((n * 3) % 340)))
+  return { orders: orders.length, worth: orders.reduce((sum, n) => sum + n * 1.5, 0) }
+})()
+/** Both systems of the company, as databases that nobody has connected yet. */
+export async function openSystems(moreInErp: readonly string[] = []): Promise<Shop[]> {
+  const shops = await Promise.all(['crm', 'erp'].map((name) => openShop(`draft_${name}_${randomUUID().slice(0, 8)}`)))
+  await Promise.all([inShop(shops[0]!, fill(CRM, shops[0]!)), inShop(shops[1]!, fill([...ERP, ...moreInErp], shops[1]!))])
+  return shops
+}
 /** The switches are on, and both systems can be asked. */
 export async function twoSystems(page: Page, org: TestOrg, moreInErp: readonly string[] = []): Promise<TwoSystems> {
   await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
-  const shops = await Promise.all(['crm', 'erp'].map((name) => openShop(`draft_${name}_${randomUUID().slice(0, 8)}`)))
-  await Promise.all([inShop(shops[0]!, fill(CRM, shops[0]!)), inShop(shops[1]!, fill([...ERP, ...moreInErp], shops[1]!))])
+  const shops = await openSystems(moreInErp)
   const ids: string[] = []
   for (const [at, name] of ['CRM', 'ERP'].entries()) {
     const { id } = await connect(page.request, org, bodyOf(shops[at]!, { name }))

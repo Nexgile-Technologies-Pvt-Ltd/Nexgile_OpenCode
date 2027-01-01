@@ -4,7 +4,8 @@ import { PlatformApiError } from '@nexgile/platform-client'
 import { makeAnswer } from '@nexgile/shared/databases/answer'
 import i18next from 'i18next'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
-import { canBeAsked, dayName, keptPagesPath, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords } from '../kept'
+import { canBeAsked, databasesOf, dayName, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords, wordingOf } from '../kept'
+import { keptPagesPath } from '../kept-path'
 import { tableFrom } from '../NotesCard'
 import { titleOf } from '../AnswerActions'
 
@@ -67,6 +68,8 @@ describe('words', () => {
     const run = (state: 'waiting' | 'sent' | 'left_out' | 'failed', reason: string | null, nextTryAt: string | null = null) => ({ id: ONE, dueAt: '2027-01-04T07:00:00.000Z', state, reason, message: null, endedAt: null, nextTryAt })
     const states = [scheduleState({ paused: null, runs: [] }), scheduleState({ paused: null, runs: [run('waiting', null)] }), scheduleState({ paused: null, runs: [run('waiting', 'away')] }), ...(['person', 'no_right', 'no_place'] as const).map((paused) => scheduleState({ paused, runs: [run('waiting', null)] }))]
     expect(states.map(({ key }) => t(key))).toEqual(['On', 'Asking now', 'Waiting for the database', 'Paused', 'Stopped', 'Stopped'])
+    // over several sources it waits for one of them, and "the database" would be none of them
+    expect(t(scheduleState({ paused: null, runs: [{ ...run('waiting', 'away'), awaySource: 'ERP' }] }).key)).toBe('Waiting for a source')
     const runs = [run('waiting', null), run('waiting', 'away', '2027-01-04T07:15:00.000Z'), run('sent', null), run('sent', 'no_rows'), ...['away', 'late', 'paused', 'something new', null].map((reason) => run('left_out', reason)), ...['no_right', 'no_place', 'other', null].map((reason) => run('failed', reason))]
     for (const one of runs) {
       const { key, values } = runWords(one, t)
@@ -74,9 +77,37 @@ describe('words', () => {
       expect(t(key, values)).not.toContain('{{')
     }
   })
+  test('a page over several sources says so, and names them and the one that did not answer', () => {
+    const page = { connection: null, sources: [{ id: ONE, name: 'Support' }, { id: OTHER, name: 'ERP' }] }
+    expect([databasesOf(page), databasesOf({ connection: { id: ONE, name: 'sales' } })]).toEqual(['Support and ERP', 'sales'])
+    for (const key of ['web.data.clock.stopped.no_right', 'web.data.page.opens.again', 'web.data.answer.kept', 'web.data.clock.run.no_right', 'web.data.clock.away.laterShort']) {
+      expect([t(key, wordingOf(true)), t(key, wordingOf(false))]).toEqual([en[`${key}_severalSources` as keyof typeof en], en[key as keyof typeof en]])
+      expect(t(key, wordingOf(true))).not.toMatch(/database/)
+    }
+    // what is the same for both stays the same
+    expect(t('web.data.clock.run.left_out.late', wordingOf(true))).toBe(en['web.data.clock.run.left_out.late'])
+    const run = (state: 'waiting' | 'sent' | 'left_out' | 'failed', reason: string | null, endedAt: string | null, nextTryAt: string | null = null) => ({ id: ONE, dueAt: '2027-01-04T08:00:00.000Z', state, reason, message: null, endedAt, nextTryAt, awaySource: 'Support' })
+    const said = (...of: Parameters<typeof run>) => { const { key, values } = runWords(run(...of), t); return t(key, values).replace(/\u202f/g, ' ') }
+    expect(said('sent', null, '2027-01-04T08:20:00.000Z')).toMatch(/^Support did not answer\. Tried again at \d?\d:20( [AP]M)?, then sent whole\.$/)
+    // on another day the day stands beside it
+    expect(said('sent', null, '2027-01-06T08:20:00.000Z')).toMatch(/Jan 2027, |Jan \d, 2027/)
+    expect(said('waiting', 'away', null, '2027-01-04T08:20:00.000Z')).toMatch(/^Support does not answer\. The next try is on /)
+    expect(said('left_out', 'away', '2027-01-04T20:00:00.000Z')).toBe('Left out, because Support did not answer')
+    // sent without a number, and stopped for another reason: that is what counts
+    expect([said('sent', 'no_rows', '2027-01-04T08:20:00.000Z'), said('left_out', 'late', null)]).toEqual([en['web.data.clock.run.noNumber'], en['web.data.clock.run.left_out.late']])
+  })
   test('why there is no number: what the database said stands beside it only where it helps', () => {
-    expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t).more).toBeNull()
-    expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t)).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
+    expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t, 'en').more).toBeNull()
+    // of several sources it says which one, and not what the network said
+    expect(noAnswerWords({ why: 'away', message: '"ERP" gave no answer. connect ECONNREFUSED 10.0.0.1:5432', source: 'ERP' }, t, 'en')).toEqual({ said: '“ERP” does not answer now. Try again in a few minutes.', more: null })
+    // ACR-6: what the other sources hold of the question, and too many rows without a partner, in the words of the app
+    const alone = [{ of: 'Complaint', in: 'Support' }, { of: 'Account', in: 'CRM' }]
+    expect(noAnswerWords({ why: 'away', message: 'x', source: 'ERP', instead: { alone } }, t, 'en')).toEqual({ said: '“ERP” does not answer now. Try again in a few minutes.', more: 'Without it you can ask about “Complaint” (Support) and “Account” (CRM).' })
+    const missing = { kind: 'lost', of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 100, without: 40, keys: 12, level: 'no_number' } as const
+    expect(noAnswerWords({ why: 'stopped', message: 'Only 60 of 100 …', instead: { missing, alone: alone.slice(0, 1) } }, t, 'en')).toEqual({
+      said: '40 of 100 rows of “Complaint” in Support (40%) have no “Customer” in ERP. That is too many for a number: it would look right and be wrong.', more: 'What can be answered is the same about “Complaint” (Support) alone.',
+    })
+    expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t, 'en')).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
     for (const why of ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
   })
 })
@@ -93,11 +124,11 @@ describe('what was refused', () => {
   })
 })
 
-test('a card can be kept and asked again when its questions went to one database, and not yet when they went over several sources (ACR-3, USE-3)', () => {
+test('a card can be kept and asked again when its questions went to a database, and also when they went over several sources (ACR-3, USE-3)', () => {
   const card = makeAnswer({
     look: { question: 'q', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: 'one way' },
     asked: { id: '01890000-0000-7000-8000-00000000abcd', connection: 'sales', statement: 'select 1', at: '2027-01-01T08:00:00.000Z', tables: [], bytes: null, usd: null, rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['1']], isCut: false } }, checked: null, notes: [],
   })
   if ('problem' in card) throw new Error(card.problem)
-  expect([canBeAsked(card.card), canBeAsked({ ...card.card, across: { id: 'x' } }), canBeAsked({ ...card.card, look: null })]).toEqual([true, false, false])
+  expect([canBeAsked(card.card), canBeAsked({ ...card.card, across: { id: 'x' } }), canBeAsked({ ...card.card, look: null })]).toEqual([true, true, false])
 })

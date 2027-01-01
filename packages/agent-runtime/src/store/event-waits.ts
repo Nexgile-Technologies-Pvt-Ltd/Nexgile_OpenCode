@@ -28,6 +28,37 @@ export async function listEventWaits(tx: AreaTx, event: string, keys: readonly s
     where w.area_id = ${tx.area} and w.event = ${event} and w.key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) order by w.created_at, w.run_id, w.step`)
 }
 
+/** Which steps have heard an event that its sender has a name for. `id`: a digest of that name. */
+export interface HeardEvent {
+  id: string
+  runId: string
+  step: string
+}
+
+/** Those that hear it now, in the transaction that finds them. The answer leaves out the ones that another program has written at this moment. */
+export async function addHeardEvents(tx: AreaTx, id: string, waits: ReadonlyArray<Pick<HeardEvent, 'runId' | 'step'>>, at: Date): Promise<HeardEvent[]> {
+  return all(await sqlOf(tx)<HeardEvent>`
+    insert into heard_events (area_id, id, run_id, step, heard_at)
+    select ${tx.area}, ${id}, x."runId", x.step, ${at} from jsonb_to_recordset(${JSON.stringify(waits)}::text::jsonb) as x ("runId" text, step text)
+    on conflict do nothing returning id, run_id as "runId", step`)
+}
+
+/** Who has heard this event, by any spelling of its digest. */
+export async function listHeardEvents(tx: AreaTx, ids: readonly string[]): Promise<HeardEvent[]> {
+  return all(await sqlOf(tx)<HeardEvent>`
+    select id, run_id as "runId", step from heard_events where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`)
+}
+
+/** The run was over before it could hear it, so this step has not. */
+export async function dropHeardEvent(tx: AreaTx, { id, runId, step }: HeardEvent): Promise<void> {
+  await sqlOf(tx)`delete from heard_events where area_id = ${tx.area} and id = ${id} and run_id = ${runId} and step = ${step}`
+}
+
+/** Deletes what was heard before `before`. */
+export async function deleteOldHeardEvents(tx: AreaTx, before: Date): Promise<number> {
+  return (await sqlOf(tx)`delete from heard_events where area_id = ${tx.area} and heard_at < ${before} returning id`).length
+}
+
 /** The events for which the steps of these runs wait, the first one first. */
 export async function listEventWaitsOf(tx: AreaTx, runs: readonly string[]): Promise<Array<EventWaitRow & { since: Date }>> {
   return all(await sqlOf(tx)<EventWaitRow & { since: Date }>`

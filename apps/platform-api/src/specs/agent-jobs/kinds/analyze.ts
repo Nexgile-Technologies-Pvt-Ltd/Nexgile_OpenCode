@@ -9,6 +9,7 @@
  *   criterion ids, asking for one `{"findings": [...]}` block.
  * - DSI-5: with the frames in Figma that places of the document rest on, as they are now, the agent also says what the two do
  *   not both say: a state no frame shows, a field no requirement names (the category `frames`).
+ * - USE-5: with the entries of the company map that occur in the document, it also says where the document says something else (the category `company-map`).
  * - The answer (`parseAnalyzeRequirementsJobReply`): no block ends the job `no_verdict` (the deterministic findings
  *   stay). The kept rewrites (EARS, a known criterion) replace their criterion's text (`applyCriterionRewrites`), and
  *   SAG-01's block diff turns each changed block into one whole-block suggestion as the agent's; each finding names the
@@ -28,6 +29,7 @@ import {
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { findingWords, type FindingPlace, type FindingWords } from '@nexgile/spec-editor/finding-words'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { entryOfTerm } from '@nexgile/spec-model/terms'
 import { authorizeSpecs } from '../../authz.ts'
 import { framesBeside, framesForJob } from '../../frames/agent.ts'
 import { frameChangesShown } from '../../source-changes/switch.ts'
@@ -51,6 +53,8 @@ interface AnalyzeContext {
   language?: SpecLanguage
   /** DSI-5: the prompt had frames. */
   frames?: boolean
+  /** USE-5: what the entries of the company map that were in the prompt say, by their names. */
+  mapSays?: Record<string, string>
 }
 
 /** What a finding is about, as it was read: the page says when the document has other words there by now. */
@@ -166,6 +170,7 @@ export const analyzeKind: AgentJobKind = {
     const criterionIds = parsed.requirements.flatMap((r) => r.criteria.map((c) => c.id))
     const requirementIds = parsed.requirements.map((r) => r.id)
     const frames = frameChangesShown(tx.orgId) ? framesForJob(await framesBeside(tx, doc.id)) : []
+    const mapWords = ((await ctx.terms?.({ specId: spec.id, texts: [doc.markdown] })) ?? []).filter(({ id }) => entryOfTerm(id) !== null)
     const prompt = buildAnalyzeRequirementsJobPrompt({
       specName: spec.title,
       requirementsMarkdown: doc.markdown,
@@ -174,14 +179,15 @@ export const analyzeKind: AgentJobKind = {
       documentKind: kind,
       criterionIds,
       frames,
+      mapWords,
     })
-    const context: AnalyzeContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, criterionIds, requirementIds, ...(parsed.language ? { language: parsed.language } : {}), ...(frames.length > 0 ? { frames: true } : {}) }
+    const context: AnalyzeContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, criterionIds, requirementIds, ...(parsed.language ? { language: parsed.language } : {}), ...(frames.length > 0 ? { frames: true } : {}), ...(mapWords.length > 0 ? { mapSays: Object.fromEntries(mapWords.map(({ id, shown, term, meaning, worked }) => [entryOfTerm(id)!, `${shown ?? term}: ${meaning} ${worked ?? ''}`])) } : {}) }
     return { prompt, context }
   },
 
   async onResult(env: AgentJobsEnv, job: AgentJobRow, result, raw) {
     const context = raw as AnalyzeContext
-    const findings = parseAnalyzeRequirementsJobReply(result.reply, { criterionIds: new Set(context.criterionIds), requirementIds: new Set(context.requirementIds), ...(context.language ? { language: context.language } : {}), ...(context.frames ? { frames: true } : {}) })
+    const findings = parseAnalyzeRequirementsJobReply(result.reply, { criterionIds: new Set(context.criterionIds), requirementIds: new Set(context.requirementIds), ...(context.language ? { language: context.language } : {}), ...(context.frames ? { frames: true } : {}), ...(context.mapSays ? { map: { says: context.mapSays, document: context.base } } : {}) })
     if (!findings) return { error: 'no_verdict', detail: 'no_findings_block' }
     let outcome: Awaited<ReturnType<typeof writeBlockSuggestions>>['outcome'] = { suggestionCount: 0, skippedCount: 0 }
     const { findings: analyzed } = await rewritesToSuggestions(context.base, context.editorKind, findings, async (plan) => {

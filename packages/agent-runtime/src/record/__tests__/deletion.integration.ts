@@ -352,6 +352,7 @@ const TABLES: Record<string, string> = {
   run_events: 'x.run_id = $run',
   unsent_events: 'x.run_id = $run',
   event_waits: 'x.run_id = $run',
+  heard_events: 'x.run_id = $run',
   stopped_runs: 'x.run_id = $run',
   action_attempts: 'x.run_id = $run',
   observations: 'x.run_id = $run',
@@ -374,6 +375,9 @@ const TABLES: Record<string, string> = {
   schedule_calls: 'x.run_id = $run',
   run_series: 'x.id = $run or x.run_id = $run',
   run_tries: 'x.run_id = $run',
+  things_done: 'x.run_id = $run',
+  start_rounds: 'x.run_id = $run',
+  action_numbers: 'x.run_id = $run',
   agent_memory_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
@@ -445,6 +449,35 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
   const found: string[] = []
   for (const file of files) if ((await readFile(file)).includes(text)) found.push(file)
   return found
+}
+
+/** As each version of the program does it, since there is a function for it in the database. */
+const asOlder = (scope: RunScope, work: (sql: SQL) => Promise<unknown>) =>
+  w.sql.begin(async (sql) => {
+    await sql`select set_config('agent_runtime.area_id', ${scope.areaId}, true), set_config('role', 'nexgile_agents', true)`
+    await work(sql)
+  })
+/** The tables in which more is left after the one than after the other: a row, or a value in one of its columns. */
+function differences(ours: Record<string, string[]>, theirs: Record<string, string[]>): string[] {
+  const shape = (rows: string[]): string => JSON.stringify(rows.map((row) => Object.entries(JSON.parse(row) as Record<string, unknown>).map(([name, value]) => `${name}: ${value === null ? 'null' : /^(\[deleted\]|deleted )/.test(String(value)) ? 'deleted' : 'set'}`).join()).sort())
+  return Object.keys(TABLES).filter((table) => shape(ours[table]!) !== shape(theirs[table]!))
+}
+/** What the functions of the database leave to the program, and why nothing stays after a step back. */
+const LEFT_TO_PROGRAM = {
+  action_attempts: 'the key of a call becomes a digest, and only the program has the secret for it: every version does that',
+  agent_memory_calls: 'since migration 0228',
+  agent_memory_entries: 'since migration 0069',
+  agent_memory_proposals: 'since migration 0130',
+  knowledge_from_runs: 'since migration 0177',
+}
+const RECORD_LEFT_TO_PROGRAM = {
+  runs: 'the event of the area that names the deletion',
+  action_attempts: LEFT_TO_PROGRAM.action_attempts,
+  knowledge_from_runs: LEFT_TO_PROGRAM.knowledge_from_runs,
+  write_rights: 'since migration 0030',
+  budgets: 'since migration 0030',
+  budget_calls: 'goes with its budget',
+  wrong_cases: 'since migration 0136',
 }
 
 /** Columns that no person's data is in, and why. A new column of a table above is either emptied or gets a line here. */
@@ -537,6 +570,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_events.previous_digest': 'of an event, which holds encrypted bytes',
   'run_events.digest': 'of an event, which holds encrypted bytes',
   'event_waits.*': 'the row goes when its run is over, and a case with an open run is not forgotten',
+  'heard_events.*': 'a step of the package, and a digest that only a key of the installation makes: after 30 days the row is gone',
   'stopped_runs.*': 'as event_waits',
   'unsent_events.*': 'names of a receiver and of runs',
   'action_attempts.request_key': 'names the step and the call',
@@ -621,6 +655,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'budget_rests.*': 'names of a step and of a budget, and how much of it was used: it goes a day after its time',
   'run_news.*': 'that a run has an event of this type, and when. What stands in it is read from the record',
   'run_news_unnumbered.*': 'as run_news, with the digest that the event has in the record and how it ended',
+  'things_done.*': 'a digest with a key of the installation of what an action has worked on in another system, numbers and times: it goes after a day',
+  'start_rounds.*': 'as things_done, of what the start is about',
   'run_releases.*': 'which releases of other packages the run uses, and in our words why there is none',
   'run_webhooks.*': 'the address of the program that wants to hear of the run',
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
@@ -695,6 +731,15 @@ describe('the personal data of a case', () => {
     expect(await deletePersonalData(options, 'sales', other.caseId, by)).toBeNull()
   })
 
+  test('goes to the same extent when an older version of the program deletes it, which calls the function of the database and knows none of the tables that came later', async () => {
+    const [ours, theirs] = [await fullRun(), await fullRun()]
+    await keep()
+    expect(await deletePersonalData(options, 'finance', ours.caseId, by)).toEqual([ours.runId])
+    await asOlder(theirs, (sql) => sql`select forget_case(${theirs.caseId})`)
+    await cleanUp(options, 'finance')
+    expect(differences(await rowsOf(ours), await rowsOf(theirs))).toEqual(Object.keys(LEFT_TO_PROGRAM))
+  })
+
   test('is emptied in every column that is not known as harmless', async () => {
     const [scope, second] = [await fullRun(), await fullRun()]
     const columns = (await w.sql`
@@ -707,7 +752,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests', 'action_numbers'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -835,7 +880,7 @@ describe('the personal data of a case', () => {
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     const claim = await ledger.claim(claimOf(scope))
     await end(scope)
-    expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
+    await expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
     if (claim.kind === 'claimed') await ledger.settle('finance', claim.attempt.attemptId, { state: 'failed', problem: { code: 'x', message: 'x' } })
     expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
     expect(await w.sql`select 1 from area_events`).toHaveLength(1)
@@ -978,7 +1023,7 @@ describe('the personal data of a case', () => {
     const { store } = w.t
     let isBroken = true
     const broken = { ...store, objects: { ...store.objects, deleteUnder: async (prefix: string) => (isBroken ? Promise.reject(new Error('no connection')) : store.objects.deleteUnder(prefix)) } } as typeof store
-    expect(deletePersonalData({ ...options, store: broken }, 'finance', scope.caseId, by)).rejects.toThrow('no connection')
+    await expect(deletePersonalData({ ...options, store: broken }, 'finance', scope.caseId, by)).rejects.toThrow('no connection')
     // what the database holds is gone already
     expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
     expect((await filesWith('Ada')).length).toBeGreaterThan(0)
@@ -1067,6 +1112,17 @@ describe('the time that records stay', () => {
     const rows = (await w.sql`select key from action_attempts where run_id = ${old.runId}`) as Array<{ key: string }>
     expect(rows.map(({ key }) => key)).toEqual(rows.map(() => expect.stringMatching(/^forgotten:test:[0-9a-f]{64}$/)))
     expect((await ledger.claim({ ...claim, scope: await w.newRun() })).kind).not.toBe('claimed')
+  })
+
+  test('the records that an older version deletes leave nothing behind either in the tables that came later', async () => {
+    await setDays(30)
+    const [ours, theirs] = [await fullRun(), await fullRun()]
+    await keep()
+    w.clock.at = Date.now()
+    await asOlder(theirs, (sql) => sql`select delete_run_records(array[${theirs.runId}])`)
+    expect(await deleteOldRecords(options, 'finance')).toBe(1)
+    await cleanUp(options, 'finance')
+    expect(differences(await rowsOf(ours), await rowsOf(theirs))).toEqual(Object.keys(RECORD_LEFT_TO_PROGRAM))
   })
 
   test('the records of a case go whose files the program has written itself: several names, each in several versions', async () => {
@@ -1274,8 +1330,8 @@ describe('the time that records stay', () => {
     await at(0, async () => expect((await keep()).deletedRuns).toBe(0))
     await w.sql`update area_events set stored_at = stored_at - interval '20 days' where type = 'records.days_set'`
     expect(await holds()).toBeNull()
-    expect(setDays(0)).rejects.toThrow('at least one')
-    expect(setDays(1.5)).rejects.toThrow('whole days')
+    await expect(setDays(0)).rejects.toThrow('at least one')
+    await expect(setDays(1.5)).rejects.toThrow('whole days')
   })
 
   test('programs that start at the same moment set the time once', async () => {

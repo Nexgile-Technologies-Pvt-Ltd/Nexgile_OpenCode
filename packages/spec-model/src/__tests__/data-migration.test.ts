@@ -304,6 +304,15 @@ describe('parseRehearsalCsv', () => {
     expect(read('check,old,new\nCustomers,1,1,Test Person')).toEqual({ ok: false, error: 'cells', line: 2 });
   });
 
+  test('columns at the end in which nothing stands are none, also where not every line has them', () => {
+    const want = read('check,old,new\nCustomers,1,1');
+    expect(want).toMatchObject({ ok: true });
+    expect(read('check;old;new;;\r\nCustomers;1;1;;\r\n;;;;\r\n')).toEqual(want);
+    expect(read('check,old,new,,\nCustomers,1,1')).toEqual(want);
+    expect(read('check,old,new\nCustomers,1,1,')).toEqual(want);
+    expect(read('check,old,new,\nCustomers,1,1,Test Person')).toEqual({ ok: false, error: 'columns', line: 1 });
+  });
+
   test('empty, over-long and broken files', () => {
     for (const empty of ['', '\n\n', 'check,old,new', 'check,old,new\n\n']) expect(read(empty)).toMatchObject({ ok: false, error: 'empty' });
     expect(read('x'.repeat(MAX_REHEARSAL_CSV_CHARS + 1))).toEqual({ ok: false, error: 'too_long', line: 1 });
