@@ -163,6 +163,7 @@ async function wrongsJson(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, r
   const changing = rows.flatMap(({ change }) => change ?? [])
   const known = changing.length === 0 || !isKeeper ? null : await quality.countQuestions(tx, open)
   const seen = known === null ? new Set<string>() : await store.seenQuestions(tx, open, changing.flatMap(({ better, worse }) => [...better, ...worse]))
+  const among = isKeeper ? await quality.knownAmong(tx, open, rows) : new Set<string>()
   const of = known && { of: known.answers + known.refusals, before: known.answersRight + known.refusalsRight }
   const knownJson = ({ better, worse }: store.KeptChange): Known | null => {
     if (!of || of.of === 0) return null
@@ -182,7 +183,7 @@ async function wrongsJson(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, r
         entries: change.entries.map((one) => { const key = { kind: one.kind, id: one.id }; const before = counting.get(nameOf(key))!; return { ...key, title: titles.get(nameOf(key)) ?? one.id, changes: changesJson(diffContents(before, withChange(before, one))).slice(0, 40) } }),
         fits: change.fits, known: knownJson(change), isOfWords: change.isOfWords,
       },
-      at: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null, triesAgainAt: state === 'looking' && tries > 0 && heldBy === null ? nextTryAt!.toISOString() : null, usd: isKeeper ? usd : null,
+      isKnown: among.has(id), at: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null, triesAgainAt: state === 'looking' && tries > 0 && heldBy === null ? nextTryAt!.toISOString() : null, usd: isKeeper ? usd : null,
       may: { propose: isShown && state === 'found' && mayWrite(viewer), refuse: (state === 'found' || state === 'unsure') && mayApprove(viewer), again: (state === 'found' || state === 'unsure') && mayWrite(viewer) },
     }
   })

@@ -27,6 +27,7 @@ import { type KeptPlace, keptPagesPath, placeWords, runWords, scheduleState, whe
 import { Ask, Refusal, WhyNot } from './kept-parts'
 import { NotRead, Pill } from './parts'
 import { ScheduleDialog } from './ScheduleDialog'
+import { ThisIsWrong } from './this-is-wrong'
 import { dataProblem } from './words'
 
 /** The version of the company map that an answer rests on (CMP-7). It is loaded with the texts of the map, and only for an answer that rests on it. */
@@ -74,7 +75,7 @@ function useKept(place: KeptPlace, pageId: string, isSeen: boolean, { isHeld = f
 }
 
 /** The card with the numbers of now, or with those of then while the database is asked, or because it says nothing. */
-function Answer({ kept: { page, answer, ask, asking }, children }: { kept: ReturnType<typeof useKept>; children?: ReactNode }) {
+function Answer({ place, kept: { page, answer, ask, asking }, children }: { place: KeptPlace; kept: ReturnType<typeof useKept>; children?: ReactNode }) {
   const { t } = useTranslation()
   if (!page) return null
   const card = answer?.card ?? page.kept
@@ -92,7 +93,7 @@ function Answer({ kept: { page, answer, ask, asking }, children }: { kept: Retur
         ? (
           <div className={busy ? 'opacity-60' : ''}>
             <DataAnswerCard
-              card={card} hasTitle actions={<>{again}{children}</>}
+              card={card} hasTitle actions={<>{again}{children}<ThisIsWrong place={place} about={{ kind: 'page', id: page.id }} card={card} /></>}
               said={isOld && <span className="rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" data-kept-at="">{t('web.data.page.keptAt', { time: formatDateTime(page.keptAt) })}</span>}
             />
           </div>
@@ -120,7 +121,7 @@ export default function KeptPageInText({ place, pageId, title }: { place: KeptPl
       {read.error !== null && (dataProblem(read.error).gone || dataProblem(read.error).notAllowed ? <Notice tone="info">{t('web.data.page.gone')}</Notice> : <NotRead error={read.error} reading={read.reading} onRetry={read.again} />)}
       {page && (
         <>
-          <Answer kept={kept} />
+          <Answer place={place} kept={kept} />
           <ShellLink href={keptPagesPath(place.slug, page.id)} className={`${LINK} self-start`} data-open-page="">{t('web.data.answer.open')}</ShellLink>
         </>
       )}
@@ -170,7 +171,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           </div>
         )}
       </header>
-      <Answer kept={kept}>
+      <Answer place={place} kept={kept}>
         {mySchedules.length === 0 && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
         {may.change && opensWith === 'kept' && <button type="button" className={ANSWER_BUTTON} disabled={kept.asking.busy} onClick={() => kept.ask(true)} data-keep-numbers="">{t('web.data.page.keepNow')}</button>}
       </Answer>

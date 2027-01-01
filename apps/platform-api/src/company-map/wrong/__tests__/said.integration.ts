@@ -157,8 +157,12 @@ describe('people', () => {
     expect(tries.slice(0, 5).map((one) => /comes from|only the person wrote|cannot change|no entry|can change/.test(one))).toEqual([true, true, true, true, true])
     expect(await mapText()).toBe(before)
     expect((await w.wrongs())[0]).toMatchObject({ state: 'unsure', reason: 'nothing', change: null, may: { refuse: true, again: true, propose: false } })
-    // somebody who looks after the map says no, and that is all there is
     const { wrongId } = (await w.saids())[0]!
+    // the question joins the known ones when a person writes it there, with the answer that they know
+    expect((await w.wrong(wrongId)).isKnown).toBe(false)
+    await w.known(` ${OPEN.toUpperCase()}`, { kind: 'number', is: RIGHT.open, also: [] })
+    expect((await w.wrong(wrongId)).isKnown).toBe(true)
+    // somebody who looks after the map says no, and that is all there is
     expect(await w.refuse(wrongId)).toMatchObject({ state: 'refused' })
     expect((await w.saids())[0]).toMatchObject({ state: 'refused' })
   })

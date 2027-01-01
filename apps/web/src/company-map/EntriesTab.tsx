@@ -42,7 +42,7 @@ import { GivenFrom } from './GivenFrom'
 import { FromNotes, useNotesOf } from './notes/FromNotes'
 import type { NotesClient } from './notes/words'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
-import { mapPath, notesPath } from './paths'
+import { mapPath, notesPath, PROPOSALS } from './paths'
 import { problemWords } from './problem-words'
 import { type NumbersClient, SplitBy } from './SplitBy'
 import { Uses, placesIn } from './versions/Uses'
@@ -123,6 +123,20 @@ function Entries({ org, client, matches, versions, notes, numbers, pathOf, isExa
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
   useEffect(() => { if (isListed) listing.current?.querySelector('[data-row-open]')?.scrollIntoView({ block: 'nearest' }) }, [openText, isListed])
+  // whoever was sent here to decide about a change lands on it, and not on what counts today
+  const isForProposals = useRef(window.location.hash === PROPOSALS)
+  useEffect(() => {
+    if (!isShown || !isForProposals.current) return
+    isForProposals.current = false
+    const later = setTimeout(() => {
+      const waits = document.querySelector<HTMLElement>('[data-entry-part="proposals"]')
+      if (!waits) return
+      waits.tabIndex = -1
+      waits.scrollIntoView({ block: 'center' })
+      waits.focus({ preventScroll: true })
+    })
+    return () => clearTimeout(later)
+  }, [isShown])
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
   const used = useUses(versions ?? null, org.orgId, isShown && openText && shown.entry!.state !== 'removed' ? [openText] : [])
