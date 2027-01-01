@@ -125,9 +125,11 @@ The page of the agent has one line. Put it into every page that should have the 
 <script async src="https://agents.example.com/talk/shop/help/window.js"></script>
 ```
 
-- **The page does not wait for it.** The script has about 6 KB, sets no cookie, changes nothing in your page and asks nobody else. It puts one button into the corner. The talk itself loads when somebody presses it, in a frame of your Runtime, so your page cannot read what is written, and the talk cannot read your page.
+- **The page does not wait for it.** The script has about 7 KB, sets no cookie and asks nobody else. It puts one button into the corner. The talk itself loads when somebody presses it, in a frame of your Runtime, so your page cannot read what is written, and the talk cannot read your page.
 - **On the left** instead of the right: `data-side="left"` in the line.
 - **The language** is the one of your page (`<html lang="de">`). Without it, the one of the browser. `data-language="de"` in the line says another one.
+- **Your page stays as it is.** The button is one element at the end of your page that takes no room in it. Your styles do not reach it, and the keys that are pressed on it do not reach your programs. It also works on a website whose program draws the whole document itself (such as React 18 with a page made on the server), and comes back when your page is replaced without being loaded again. Only a rule for the last thing of your page (`body > :last-child`) now means the button.
+- **While a dialog of your website is open,** the dialog decides who gets the keyboard and the mouse. Some let nobody press anything outside of them, and then the button waits too until the dialog is closed.
 - **Two agents** are two lines. Their buttons stand one above the other.
 - **A strict policy for scripts** (`Content-Security-Policy`) has to allow the address of your Runtime in `script-src` and in `frame-src`. Nothing else is needed: no `unsafe-inline`, and no exception for styles.
 

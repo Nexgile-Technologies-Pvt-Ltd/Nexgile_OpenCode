@@ -88,7 +88,9 @@ test('the Runtime was replaced while the window was open, and answers with words
   await write(page, 'the first one')
   await expect(answer(page)).toHaveText('You said: the first one')
   await page.route('**/talks/*', async (route) => {
-    const now = await (await route.fetch()).text()
+    const now = await route.fetch().then((response) => response.text()).catch(() => null)
+    // it was on its way when the page was loaded again, so nobody waits for it
+    if (now === null) return
     await route.fulfill({ contentType: 'application/json', body: now.replaceAll('"state":"answered"', '"state":"newer_word"') })
   })
   await write(page, 'the second one')
