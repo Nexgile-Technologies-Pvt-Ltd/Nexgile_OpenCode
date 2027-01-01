@@ -282,7 +282,7 @@ function Sources({ sources, said, disabled, onSaid }: { sources: StudioTakeEffec
           <div key={key} className="flex min-w-0 flex-col gap-1" data-take-source={key}>
             <label htmlFor={`${id}-${key}`} className="text-label-sm font-medium wrap-anywhere">{t('studio.companyMap.sources.name', { source: written(name) })}</label>
             <input
-              id={`${id}-${key}`} type="text" dir="ltr" value={value} maxLength={64} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={disabled} aria-invalid={isWrong || undefined} aria-describedby={`${id}-${key}-hint`}
+              id={`${id}-${key}`} type="text" enterKeyHint="done" dir="ltr" value={value} maxLength={64} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={disabled} aria-invalid={isWrong || undefined} aria-describedby={`${id}-${key}-hint`}
               className={`${FIELD} min-h-9 w-full max-w-sm font-mono pointer-coarse:min-h-11`} data-connection-name={key}
               onChange={({ target }) => setTyped((now) => ({ ...now, [key]: target.value }))} onBlur={() => put(key, value, connection)}
               // the name goes with the press
