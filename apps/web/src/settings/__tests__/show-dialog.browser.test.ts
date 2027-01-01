@@ -103,6 +103,13 @@ describe.skipIf(typeof browser === 'string')('Tab in a dialog whose last button 
     expect(await walk(`asSafari(); ${made}`, ['Shift+Tab', 'Shift+Tab'])).toEqual(['close', 'link'])
   })
 
+  test('a choice between options: it begins on the one that is chosen, from both sides', async () => {
+    const choice = `<label><input type="radio" name="way" id="a">A</label><label><input type="radio" name="way" id="b" checked>B</label><label><input type="radio" name="way" id="c">C</label>`
+    const only = (rest: string) => `asSafari(); by('one').innerHTML = '${choice}${rest}<button id="create">Create</button>'; ${made}`
+    expect(await walk(only('<button id="close">Close</button>'), ['Tab', 'ArrowDown'])).toEqual(['b', 'c'])
+    expect(await walk(only(''), ['Shift+Tab'])).toEqual(['b'])
+  })
+
   test('a browser that finds the next one by itself is left alone', async () => {
     // here it goes on behind the place of the button, and the link, the first of the dialog, comes after that
     expect(await walk(`${made} by('close').insertAdjacentHTML('afterend', '<button id="next">Next</button>')`, ['Tab'])).not.toEqual(['BODY'])

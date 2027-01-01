@@ -9,9 +9,13 @@ export function showDialog(dialog: HTMLDialogElement | null) {
   // A browser can start on the first button of a radio group though another one is chosen (Safari does), and an arrow key
   // would go on from that one.
   const first = document.activeElement
-  if (!(first instanceof HTMLInputElement) || first.type !== 'radio' || first.checked || !dialog.contains(first)) return
-  const chosen = [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((other) => other.checked && other.name === first.name)
-  chosen?.focus()
+  if (first && dialog.contains(first)) chosenInsteadOf(first, dialog)?.focus()
+}
+
+/** The chosen option of a radio group, for another option of it. */
+function chosenInsteadOf(option: Element, dialog: HTMLDialogElement): HTMLInputElement | undefined {
+  if (!(option instanceof HTMLInputElement) || option.type !== 'radio' || option.checked) return undefined
+  return [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((other) => other.checked && other.name === option.name)
 }
 
 /**
@@ -45,7 +49,7 @@ function onTab(event: KeyboardEvent): void {
   setTimeout(() => {
     const dialog = onTop.findLast(isOpen)
     if (!dialog || !hasNobodyTheFocus()) return
-    const all = [...dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')].filter((one) => one.tabIndex >= 0)
+    const all = [...dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')].filter((one) => one.tabIndex >= 0 && !chosenInsteadOf(one, dialog))
     for (const one of isBack ? all.reverse() : all) {
       one.focus()
       if (document.activeElement === one) return
