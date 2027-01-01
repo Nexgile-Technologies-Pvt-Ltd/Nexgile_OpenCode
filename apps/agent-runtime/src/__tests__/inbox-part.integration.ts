@@ -25,7 +25,7 @@ beforeAll(async () => {
   const first = await t.start({ parts: () => [] })
   release = await addTestRelease(first.runtime.store, 'finance')
   for (const [id, role] of [['ada', 'finance-lead'], ['cora', 'finance-head']]) {
-    await t.owner`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, now(), now())`
+    await t.owner`insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${id}, 'https://sign-in.example.com', ${id}, ${`${id}@acme.test`}, ${id}, now(), now())`
     await t.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values ('finance', ${id}, ${role}, 'hand', 'test', now())`
   }
   await first.stop()
