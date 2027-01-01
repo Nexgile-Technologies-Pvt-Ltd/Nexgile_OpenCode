@@ -184,7 +184,7 @@ export async function exportDocDocx(markdown: string, options: { script?: string
     const out = join(dir, 'doc.docx')
     await writeFile(source, markdown, 'utf8')
     const rtl = textDirection(markdown) === 'rtl' ? ['--rtl'] : []
-    const result = await run(runtime.command, [...runtime.argsPrefix, script, 'create', '--from-file', source, ...rtl, '-o', out], options.timeoutMs ?? DOCX_TIMEOUT_MS)
+    const result = await run(runtime.command, [...runtime.argsPrefix, script, 'create', '--from-file', source, '--wrapped', ...rtl, '-o', out], options.timeoutMs ?? DOCX_TIMEOUT_MS)
     if (result.code !== 0) throw new ArtifactExportError('failed', result.output.trim() || `docx_tool exited with ${result.code}`)
     return new Uint8Array(await readFile(out))
   } finally {
