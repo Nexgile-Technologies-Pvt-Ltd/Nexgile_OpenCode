@@ -32,6 +32,15 @@ describe('to the app', () => {
     expect(got[PREVIEW_CALL_TOKEN_HEADER]).toBe('the-token')
   })
 
+  test("a company's own front door says whom it let in, and from where: the app gets none of it", () => {
+    const person = { 'x-forwarded-user': 'olivia', 'x-forwarded-access-token': 'tok', 'remote-user': 'olivia', 'x-remote-user': 'olivia', 'x-remote-groups': 'it', 'x-amzn-oidc-identity': 'olivia', 'x-amzn-oidc-accesstoken': 'tok', 'x-amzn-oidc-data': 'tok', 'x-ms-client-principal': 'olivia', 'x-ms-client-principal-name': 'olivia', 'x-ms-token-aad-access-token': 'tok', 'x-auth-request-email': 'olivia@acme.test', 'x-goog-authenticated-user-email': 'olivia@acme.test', 'x-goog-iap-jwt-assertion': 'tok' }
+    const place = { 'x-remote-ip': '203.0.113.7', 'x-remote-addr': '203.0.113.7', 'x-envoy-external-address': '203.0.113.7', 'x-original-forwarded-for': '203.0.113.7', 'x-originating-ip': '203.0.113.7', 'fastly-client-ip': '203.0.113.7', 'incap-client-ip': '203.0.113.7', 'x-appgw-trace-id': 't' }
+    const bare = Object.keys(app({ accept: '*/*' })).sort()
+    for (const sent of [person, place]) expect(Object.keys(app({ accept: '*/*', ...sent })).sort()).toEqual(bare)
+    // what the app's own pages send stays, also when it begins alike
+    expect(app({ 'x-remote': '1', 'x-ms-version': '2', 'x-amz-date': 'd', 'x-auth-token': 'its own', 'x-goog-api-key': 'k', 'x-original-url': '/a' })).toMatchObject({ 'x-remote': '1', 'x-ms-version': '2', 'x-amz-date': 'd', 'x-auth-token': 'its own', 'x-goog-api-key': 'k', 'x-original-url': '/a' })
+  })
+
   test("a visitor cannot say that they are somebody: only ours is there, and without the switch none", () => {
     expect(app({ [VISITOR_HEADER]: 'forged' })[VISITOR_HEADER]).toBeUndefined()
     expect(app({ [VISITOR_HEADER]: 'forged' }, { visitor: 'signed' })[VISITOR_HEADER]).toBe('signed')
