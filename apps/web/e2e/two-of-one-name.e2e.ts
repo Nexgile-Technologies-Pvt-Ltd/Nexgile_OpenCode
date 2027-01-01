@@ -4,7 +4,7 @@
  */
 import type { Browser } from '@playwright/test'
 import { budgetsOn, seedSpend } from './support/budgets.ts'
-import { expect, test } from './support/fixtures.ts'
+import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { signInNew } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { localStack } from './support/notifications.ts'
@@ -12,22 +12,27 @@ import { en } from './support/session-checks.ts'
 
 const settings = (slug: string, page: string): string => `/o/${slug}/settings/${page}`
 
-/** Somebody new who calls themselves like this, with a browser of their own. */
-async function newcomer(browser: Browser, displayName: string) {
+/** Somebody new, with a browser of their own. */
+async function newcomer(browser: Browser) {
   const context = await browser.newContext()
   const page = await context.newPage()
   const me = await signInNew(page, `anna-${crypto.randomUUID().slice(0, 8)}@example.test`, '/account')
-  const client = platformClient(page.request)
-  await client.call('me.update', { body: { displayName } })
-  return { ...me, client, leave: () => context.close() }
+  return { ...me, client: platformClient(page.request), leave: () => context.close() }
+}
+
+/** An Admin and an Editor who are called the same. They join first, because a sign-in brings back the name of the sign-in service. */
+async function twoAnnas(org: TestOrg, browser: Browser, addMember: (org: TestOrg, email: string, role: 'admin' | 'editor' | 'viewer') => Promise<string>) {
+  const [admin, editor] = [await newcomer(browser), await newcomer(browser)]
+  await addMember(org, admin.email, 'admin')
+  await addMember(org, editor.email, 'editor')
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  for (const { client } of [admin, editor]) await client.call('me.update', { body: { displayName: 'Anna Berg' } })
+  return [admin, editor] as const
 }
 
 test('two members called the same: each choice and each list tells them apart, and the organisation goes to the one who was chosen', async ({ page, org, browser, addMember, signInAs }) => {
-  const [admin, editor] = [await newcomer(browser, 'Anna Berg'), await newcomer(browser, 'Anna Berg')]
+  const [admin, editor] = await twoAnnas(org, browser, addMember)
   try {
-    await addMember(org, admin.email, 'admin')
-    await addMember(org, editor.email, 'editor')
-    await addMember(org, 'viewer@acme.test', 'viewer')
 
     await signInAs(page, org.owner.email, settings(org.slug, 'general'), { fresh: true })
     const choice = page.getByLabel(en('web.settings.general.transferTo'))
@@ -52,7 +57,7 @@ test('two members called the same: each choice and each list tells them apart, a
     await page.goto(settings(org.slug, 'members'))
     await expect(page.getByRole('combobox', { name: /Anna Berg \(Admin, since .+\)/ })).toHaveCount(1)
     await page.goto(settings(org.slug, 'audit'))
-    await expect(page.getByText(/Anna Berg \(Owner, since .+\)/).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: /^Anna Berg \(Owner, since .+\)$/ }).first()).toBeVisible()
 
     // and whose token it is, before somebody revokes the one of the other
     for (const { client, id } of [admin, editor]) await client.call('me.apiTokens.create', { params: { orgId: org.id }, body: { name: `Of ${id}`, scopes: ['org:read'], expiresInDays: 1 } })
@@ -71,11 +76,8 @@ test('two members called the same: each choice and each list tells them apart, a
 
 test('one of two members called the same asks for more money: whoever gives it sees which of them asks, and whose limit it is', async ({ page, org, browser, addMember, signInAs }) => {
   test.skip(!localStack(), 'needs the local stack: its scripts set the switch and make up what people spent')
-  const [admin, editor] = [await newcomer(browser, 'Anna Berg'), await newcomer(browser, 'Anna Berg')]
+  const [admin, editor] = await twoAnnas(org, browser, addMember)
   try {
-    await addMember(org, admin.email, 'admin')
-    await addMember(org, editor.email, 'editor')
-    await addMember(org, 'viewer@acme.test', 'viewer')
     await budgetsOn(org)
     await signInAs(page, org.owner.email, settings(org.slug, 'general'), { fresh: true })
     const params = { orgId: org.id }
@@ -90,7 +92,7 @@ test('one of two members called the same asks for more money: whoever gives it s
     const request = page.locator('[data-budget-request]')
     await expect(request).toContainText(/Anna Berg \(Editor, since .+\)/)
     await expect(page.getByText(/Anna Berg \(Editor, since .+\)/)).not.toHaveCount(1)
-    if (process.env.PICTURES) await request.screenshot({ path: `${process.env.PICTURES}/two-of-one-name-budget.png` })
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/two-of-one-name-budget.png` })
     await request.locator('[data-ask-answer="yes"]').click()
     await expect(page.locator('[data-ask-answer]')).toHaveCount(0)
     await expect(page.locator('body')).not.toContainText(/Anna Berg(?! \()/)
