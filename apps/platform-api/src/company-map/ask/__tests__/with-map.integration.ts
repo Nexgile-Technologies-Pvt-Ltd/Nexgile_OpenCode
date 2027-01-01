@@ -5,6 +5,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
 import { type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
+import { partInWords } from '../../../cowork/chat/data/words.ts'
+import type { RowsPart } from '../../../data-connections/ask.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
@@ -435,6 +437,24 @@ describe('whose answer it is', () => {
     const withMate = await ask(QUESTION, { readers: [w.editor.userId, mate.userId] })
     expect(withMate.answer!.card).toBeNull()
     expect(model.asked[0]!.instructions).not.toContain('ERP')
+  })
+
+  test('of which rows it is, in each source that gives everybody their own', async () => {
+    const sees = (name: string, column: string | null, field: string | null) => ({ schema: 'sales', name, sees: column ? 'own' as const : 'all' as const, column, is: column ? 'field' as const : null, field })
+    await w.fields(w.editor, { region: ['North'], customers: ['0000000013', '0000000026', '0000000039'] })
+    await w.fields(w.owner, { region: ['North', "South's"], customers: ['0000000026', '0000000039', '0000000052'] })
+    await w.set(w.crm, { rows: { by: 'column', tables: [sees('accounts', 'region', 'region'), sees('complaints', null, null)] } })
+    const partFor = async (readers: string[]): Promise<readonly RowsPart[]> => {
+      let part: readonly RowsPart[] = []
+      model.reset(first([withMap()]))
+      expect((await ask(QUESTION, { readers, onPart: (of) => { part = of } })).answer!.card).toMatchObject({ ownRows: true })
+      return part
+    }
+    // what both may see, and nothing of a source that shows everybody the same
+    expect(await partFor([w.editor.userId, w.owner.userId])).toEqual([{ table: 'sales.accounts', column: 'region', values: ['North'] }])
+    expect(partInWords(await partFor([w.owner.userId]))).toBe("region North and South's")
+    await w.set(w.erp, { rows: { by: 'column', tables: [sees('invoices', 'customer_no', 'customers'), sees('debtors', null, null)] } })
+    expect(partInWords(await partFor([w.editor.userId, w.owner.userId]))).toBe('region North and customer no 0000000026 and 0000000039')
   })
 
   test('a right that ends, another word of the map, and another choice in the middle: no number', async () => {

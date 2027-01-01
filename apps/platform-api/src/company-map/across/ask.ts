@@ -27,7 +27,7 @@ import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, 
 import type { AnswerFrom } from '@nexgile/shared/databases/missing'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
-import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead } from '../../data-connections/ask.ts'
+import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, type RowsPart } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
 import { countAcross } from '../../data-connections/metrics.ts'
 import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-connections/store.ts'
@@ -86,6 +86,8 @@ export interface AcrossAnswer {
   notes: string[]
   /** Each source with its time and its rows (ACR-6). */
   from: AnswerFrom[]
+  /** Of which tables only the rows of this person were counted, and which those are. It is for whoever writes the answer out for several readers (USE-4), and in no record. */
+  part: RowsPart[]
   /** Which rows found no partner in another source, and where nobody could count them. */
   partners: Missing
   /** Where systems do not say the same: both values, which one counts, and who can decide where nobody has. It holds values of rows, as the rows do. */
@@ -253,7 +255,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan }) => plan), nameOf) : tellPlan(begun[0]!.plan, nameOf),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    answer = { ...lines, partners, from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...(await sayMany(question, lines, beside === null ? plain : await lookFurther(beside, all.rows, plain))) }
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...(await sayMany(question, lines, beside === null ? plain : await lookFurther(beside, all.rows, plain))) }
   } catch (error) {
     no = await whyNot(error)
   } finally {

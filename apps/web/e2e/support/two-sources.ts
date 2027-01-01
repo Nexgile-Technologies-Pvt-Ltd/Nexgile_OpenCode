@@ -43,8 +43,11 @@ export const TURNOVER_IN_ALL = "select sum(i.amount) as turnover from invoice i 
 
 export interface TwoSources { support: string; erp: string; /** Takes both systems away. */ close(): Promise<void>; /** Something changes in one of them. */ inErp(statement: string): Promise<string>; /** What ERP itself says of these customers. */ turnover(page: Page): Promise<string> }
 
-/** Both switches are on, both systems are connected, and the map knows them. */
-export async function twoSources(page: Page, org: TestOrg): Promise<TwoSources> {
+/** What a system says of a region in each table, so that a rule can give everybody the rows of their own. */
+const regionOf = (table: string, number: string): string => `alter table sales.${table} add region text; update sales.${table} set region = (array['North', 'South', 'East', 'West'])[1 + ${number}::int % 4];`
+
+/** Both switches are on, both systems are connected, and the map knows them. `regions`: each table has a column with the region of its customer. */
+export async function twoSources(page: Page, org: TestOrg, { regions = false }: { regions?: boolean } = {}): Promise<TwoSources> {
   await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
   const end = randomUUID().slice(0, 8)
   const shops: Shop[] = []
@@ -57,12 +60,14 @@ export async function twoSources(page: Page, org: TestOrg): Promise<TwoSources> 
       create table sales.complaints (id int primary key, account_no text, state text, opened_on date);
       insert into sales.accounts select 'C-' || lpad(n::text, 6, '0'), 'Customer ' || n, (array['North', 'South', 'East', 'West'])[1 + n % 4] from generate_series(1, ${CUSTOMERS}) n;
       insert into sales.complaints select n, 'C-' || lpad(n::text, 6, '0'), case when n % 13 = 0 then 'open' else 'closed' end, date '2026-10-01' + n % 90 from generate_series(1, ${CUSTOMERS}) n where n % 13 = 0 or n % 7 = 0;
+      ${regions ? regionOf('complaints', 'substr(account_no, 3)') : ''}
       grant select on sales.accounts, sales.complaints to ${support.user}; analyze`)
     await inShop(erp, `
       create table sales.debtors (customer_no text primary key);
       create table sales.invoices (no int primary key, customer_no text, amount numeric(20, 2), sent_on date);
       insert into sales.debtors select lpad(n::text, 10, '0') from generate_series(1, ${CUSTOMERS}) n;
       insert into sales.invoices select n, lpad((1 + n % ${CUSTOMERS})::text, 10, '0'), 10.01 + n * 0.07, date '2026-10-01' + n % 90 from generate_series(1, ${CUSTOMERS * 3}) n;
+      ${regions ? regionOf('debtors', 'customer_no') + regionOf('invoices', 'customer_no') : ''}
       grant select on sales.debtors, sales.invoices to ${erp.user}; analyze`)
     const ids: string[] = []
     for (const [shop, name, about] of [[support, 'Support', 'Customers and their complaints.'], [erp, 'ERP', 'Invoices.']] as const) {

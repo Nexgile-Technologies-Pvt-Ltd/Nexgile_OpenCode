@@ -148,7 +148,8 @@ function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, i
   }
 }
 /** What was read of a source that does not give everybody the same rows. Which ones these are, the source knows. */
-const partOf = ({ question: { parts } }: AskedAcross): RowsPart[] => [...new Set(parts.filter(({ ownRows }) => ownRows).map(({ title }) => title))].map((table) => ({ table, column: null, values: null }))
+/** Where a source keeps the rows apart by itself, nobody knows here which ones they are. */
+const partOf = ({ question: { parts }, answer }: AskedAcross): RowsPart[] => (answer!.part.length > 0 ? answer!.part : parts.filter(({ ownRows }) => ownRows).map(({ title }) => ({ table: title, column: null, values: null })))
 /** The days that "last month" stood for: words of the program, for the time on the card. */
 const daysOf = ({ facts }: AcrossAnswer): string => facts.filter((fact) => /^"[^"]*" is (?:19|20)\d\d-\d\d-\d\d/.test(fact)).join(' ')
 

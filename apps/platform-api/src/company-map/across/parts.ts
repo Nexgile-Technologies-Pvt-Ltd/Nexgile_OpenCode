@@ -11,7 +11,7 @@ import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { PlanPart } from '@nexgile/data-across/plan'
 import { type AmongKeys, ANY_CAPITALS, inPortions, portionsOf, type Source } from '@nexgile/data-across/run'
 import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataQuestionState, type DataReason, type DataRows } from '@nexgile/platform-client'
-import type { Asked } from '../../data-connections/ask.ts'
+import type { Asked, RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { ConnectionRow, QuestionRow } from '../../data-connections/store.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
@@ -130,6 +130,8 @@ export interface PartsSource extends Source {
   alone(part: PlanPart, signal: AbortSignal): Promise<{ rows: Array<Array<string | null>>; isCut: boolean }>
   /** What each source said beside its rows, in the order of the parts. */
   notes(): string[]
+  /** Of which tables only the rows of this person were read, and which those are. */
+  part(): RowsPart[]
   /** Waits until no question of it runs any more. */
   settled(): Promise<void>
   /** Why there is no answer: the first part that had none. What was stopped because of it says nothing. */
@@ -139,6 +141,7 @@ export interface PartsSource extends Source {
 export function partsSource({ env, places, records, person, ask, onChange }: PartsOptions): PartsSource {
   const running = new Set<Promise<unknown>>()
   const notes: Notes = new Map()
+  const ownRows = new Map<string, RowsPart>()
   let why: NoPart | null = null
   const fails = (part: PlanPart, no: NoPart, isStopped = false): NoPart => {
     Object.assign(records.get(part.id)!, { state: no.state, reason: no.reason, message: no.message })
@@ -160,12 +163,15 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
     const asked = ask({ statement: statement.text, recorded: statement.recorded, part: part.id, connectionId: row.id, ...(lines !== undefined && { lines }) }, signal)
     running.add(asked)
     try {
-      const { question, answer, behind } = await asked
+      const { question, answer, behind, part: own = [] } = await asked
       addTo(record, question)
       if (behind !== undefined) record.behind = behind === 'unknown' || record.behind === 'unknown' ? 'unknown' : Math.max(behind, record.behind ?? 0)
       if (answer !== null) {
         const said = notes.get(part.id) ?? notes.set(part.id, new Set()).get(part.id)!
-        if (!part.isExtra) for (const note of answer.notes) said.add(`${row.name}: ${note}`)
+        if (!part.isExtra) {
+          for (const note of answer.notes) said.add(`${row.name}: ${note}`)
+          for (const one of own) ownRows.set(JSON.stringify([row.id, one.table]), one)
+        }
         return answer
       }
       if (question.reason === 'too_large' && mayBeLess) return null
@@ -236,6 +242,7 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
       return { rows: answer.rows.slice(0, part.asks.limit).map((row) => statement.written.read(row)), isCut: answer.isCut || answer.rows.length > part.asks.limit }
     },
     notes: () => [...new Set([...records.keys()].flatMap((id) => [...(notes.get(id) ?? [])]))],
+    part: () => [...ownRows.values()],
     async settled() { while (running.size > 0) await Promise.allSettled([...running]) },
     why: () => why,
   }
