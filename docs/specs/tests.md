@@ -433,7 +433,8 @@ A test case is linked to the rules of a [feature document](features.md) that it 
 is: **below**, **at** or **above** it ([Cases and rules](#cases-and-rules)).
 
 - **The section Rules** of the feature says for each rule how many test cases it has, and which limit has no case below, at or
-  above it. The link opens the list with the cases of this rule. Deprecated cases do not count.
+  above it. The link opens the list with the cases of this rule. Deprecated cases do not count. A limit is a number with words
+  like "at most", "from" or "maximum" beside it, or an end of a range ("8 to 64 characters"), in English, German or French.
 - **Draft test cases** in the menu of a feature document has the agent write them (the skill
   [Draft test cases](skills.md#draft-test-cases), for people who may write test cases). It gets the rules that have no case
   yet, the limits with their missing sides, and the lines of code that say the rule. It writes at least one case for each
