@@ -7,6 +7,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | --- | --- | --- |
 | From a message outside to a merged pull request | `apps/web/e2e/walks/outside-to-merge.nightly.e2e.ts` | [Below](#from-a-message-outside-to-a-merged-pull-request) |
 | A day with the machines | `apps/web/e2e/walks/machine-day.nightly.e2e.ts` | [Below](#a-day-with-the-machines) |
+| The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
 | The company map, from the first day on | `apps/web/e2e/company-map-walk-*.e2e.ts` | [Below](#the-company-map) |
@@ -85,7 +86,27 @@ With the doubles, which need only PostgreSQL:
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:platform test/machine-day
 ```
 
-### To add a step or a walk
+## The first day of somebody new
+
+From an empty browser to the first merged pull request, through the pages alone and in the order in which the guides tell it. Nobody prepares anything for them.
+
+1. Marco signs up with a code from an email and sets his company up.
+2. He writes in Cowork's box what he wants. The page asks for the code and the model when it needs them, and his words stay. The answer comes from a workspace that is made for it.
+3. He invites a colleague, who signs up and comes in.
+4. He turns the [automatic review](automatic-review.md) on. The first thread is offered to him, opens a pull request, and repairs what the review found. He links his own account of the Git host and
+   merges.
+5. He connects [Slack](chat-programs.md). A message in a channel ends in a pull request.
+6. He [shares a running app](show-others.md). The colleague writes a comment at a button, and it comes into the chat.
+7. He sets a [budget](budgets.md) for each person, and finds the whole day under **All work**.
+
+The walk runs once in English and once in German. In German each page on the way, the bar above the shared app and its comment card are read as well: a text that is left in English fails the walk.
+
+```sh
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk first-day)
+```
+
+## To add a step or a walk
 
 `apps/web/e2e/walks/walk.ts` is the frame. `walk.step({ what, task, goalSeconds }, …)` measures a step, `walk.leaveOut` puts one on the page that is not possible
 yet, `walk.fact` adds a number beside the times, `walk.also` tries something more and lets the walk go on when it goes wrong, `walk.picture` puts what somebody
