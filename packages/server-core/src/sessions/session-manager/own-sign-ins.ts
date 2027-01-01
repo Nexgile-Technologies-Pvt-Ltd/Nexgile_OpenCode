@@ -14,6 +14,7 @@ import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
 import { headersForPlatform } from './outside-caller'
+import { isSourceOnForSession } from './project-tools'
 import { sessionLog } from './runtime'
 import { labelSystemNotice } from './turn-helpers'
 import { actsForOf, gitPersonOf, spendingOf, throughService, turnPersonOf } from './turn-persons'
@@ -67,7 +68,8 @@ export async function askInSession(this: SessionManager, sessionId: string, rule
   if (signIn.state === 'signed_in') {
     // This turn began because of it, and would begin for ever
     if (managed.signInWentOn === rule.id) return `The person is signed in to ${rule.name}, and it still does not offer its tools: it may not answer now. Say so, and go on without it.`
-    // it is there since the turn began, or the agent did not see it: the next message has its tools
+    // it is there since the turn began, or the agent did not see it, or the chat was begun without the source: the next message has its tools
+    turnOn(this, managed, rule.slug)
     endWith(this, managed, { person: signIn.person, sourceId: rule.id, how: 'signed_in' }, ownSignInWords.there(rule.name), who.kind === 'work')
     return `The person is signed in to ${rule.name}. Its tools are there with your next turn, which begins by itself when you stop here.`
   }
@@ -174,8 +176,23 @@ export async function onSignedIn(this: SessionManager, wait: OwnSignInWait, how:
   await this.ensureMessagesLoaded(managed)
   if (isSame(managed.signInNotice, wait.person, wait.sourceId)) return
   const card = managed.messages.findLast(message => message.sourceSignIn?.status === 'waiting' && isOf(message, wait.sourceId, wait.person))?.sourceSignIn
-  if (card) endWith(this, managed, { ...wait, how }, how === 'over' ? ownSignInWords.over(card.source.name) : ownSignInWords.there(card.source.name), card.isUnattended === true)
-  else waitsNoMore(this, managed, wait)
+  if (!card) return waitsNoMore(this, managed, wait)
+  turnOn(this, managed, card.source.slug)
+  endWith(this, managed, { ...wait, how }, how === 'over' ? ownSignInWords.over(card.source.name) : ownSignInWords.there(card.source.name), card.isUnattended === true)
+}
+
+/**
+ * Its agent asked for the source, and is told that the next turn has its tools. A chat that was begun without the source, as a thread from a
+ * chat program is, has it from now on, as after the sign-in for everybody (`completeAuthRequest`).
+ */
+function turnOn(manager: SessionManager, managed: ManagedSession, slug: string): void {
+  const slugs = managed.enabledSourceSlugs ?? []
+  // one that is switched off for the chat's project stays off
+  if (slugs.includes(slug) || !isSourceOnForSession(managed, slug)) return
+  managed.enabledSourceSlugs = [...slugs, slug]
+  sessionLog.info(`Session ${managed.id}: the source ${slug} is on, since its person is signed in there`)
+  manager.persistSession(managed)
+  manager.sendEvent({ type: 'sources_changed', sessionId: managed.id, enabledSourceSlugs: managed.enabledSourceSlugs }, managed.workspace.id)
 }
 
 /** The card's buttons. Only the person whom it is for answers it. */

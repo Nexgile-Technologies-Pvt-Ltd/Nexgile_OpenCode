@@ -9,6 +9,7 @@ import { askForOwnSignIn, ownSignInRuleOf, type OwnSignIn, type OwnSignInRule, t
 import { loadSession } from '@nexgile/shared/sessions'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import type { ManagedSession } from './session-manager/managed-session'
+import { setThreadSessionTools } from './session-manager/project-tools'
 import { beginTurnSignIns, endTurnSignIns, sourcePersonOf, sourceTurnOf, turnSignInsNote, waitsForSignIn } from './session-manager/own-sign-ins'
 import { nobodySince, setWorksFor, throughService } from './session-manager/turn-persons'
 
@@ -410,6 +411,37 @@ describe('sources that each person signs in to themselves', () => {
     endTurnSignIns.call(sm, managed)
     await tick()
     expect(said).toHaveLength(1)
+  })
+
+  it('a chat that was begun without the source has it from the next turn on, once its person is signed in, and one of a project that switched it off does not', async () => {
+    const turned = () => events.flatMap(event => (event.type === 'sources_changed' ? [[event.sessionId, (event as { enabledSourceSlugs?: string[] }).enabledSourceSlugs]] : []))
+    // signed in already when the agent asks
+    managed.enabledSourceSlugs = ['wiki']
+    managed.isProcessing = true
+    signIns.set('s1', { state: 'signed_in', person: 'olivia', signIn: '1' })
+    await askForOwnSignIn('chat', source('tickets'))
+    await askForOwnSignIn('chat', source('tickets'))
+    expect([managed.enabledSourceSlugs, turned()]).toEqual([['wiki', 'tickets'], [['chat', ['wiki', 'tickets']]]])
+    managed.isProcessing = false
+    endTurnSignIns.call(sm, managed)
+    await tick()
+    expect(loadSession(root, 'chat')?.enabledSourceSlugs).toEqual(['wiki', 'tickets'])
+
+    // signed in later, and a source whose sign-in is for everybody since a moment ago
+    for (const how of ['signed_in', 'over'] as const) {
+      const later = chat(`later-${how}`)
+      needed('needed', TICKETS, later)
+      expect(later.enabledSourceSlugs ?? []).toEqual([])
+      await there(waits.find(wait => wait.sessionId === later.id)!, how)
+      expect(later.enabledSourceSlugs).toEqual(['tickets'])
+    }
+
+    const without = chat('without', { projectId: 'p1' })
+    setThreadSessionTools('without', { sources: { switches: { tickets: false } } })
+    needed('needed', TICKETS, without)
+    await there(waits.find(wait => wait.sessionId === 'without')!, 'signed_in')
+    setThreadSessionTools('without', undefined)
+    expect(without.enabledSourceSlugs ?? []).toEqual([])
   })
 
   it('asks the platform once more before everybody is asked for one sign-in', async () => {
