@@ -1,12 +1,14 @@
 /** `nexgile acp` against a strict made-up editor: every message of these tests is checked against the published schema. */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as inFolder } from 'node:path'
-import { CLIENT_EDITOR_READ, CLIENT_EDITOR_WRITE } from '@nexgile/server-core/transport/client'
+import { CLIENT_EDITOR_READ, CLIENT_EDITOR_TERMINAL, CLIENT_EDITOR_WRITE } from '@nexgile/server-core/transport/client'
+import { EditorTerminals } from '@nexgile/shared/agent/editor'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { Peer, RPC_ERROR, RpcError } from '../src/acp/json-rpc'
-import { expectStrict } from './support/acp/editor'
+import { expectStrict, type MadeUpEditor } from './support/acp/editor'
 import { join, lively, until, type Joined, type JoinOptions } from './support/acp/join'
 import { MadeUpEngine } from './support/engine'
 
@@ -865,6 +867,128 @@ describe('the texts of the editor', () => {
   it('say why when the editor cannot save', async () => {
     const { engine, id } = await begun({ files: new Map(), onRequest: () => { throw new Error('The file is locked.') } })
     await expect(Promise.resolve(engine.services.get(CLIENT_EDITOR_WRITE)!(id, '/work/shop/a.ts', 'x'))).rejects.toThrow('The file is locked.')
+  })
+})
+
+describe('the terminals of the editor', () => {
+  /** A turn in which the engine runs a command, and an editor that shows it. */
+  async function working(options: JoinOptions = {}) {
+    const root = folder()
+    const joined = await begun({ hasTerminals: true, ...options }, root)
+    const { engine, editor, id, shown } = joined
+    const turn = editor.prompt(id, 'Test it')
+    await works(joined, 'Test it', id)
+    const terminals = new EditorTerminals((one) => { void engine.services.get(CLIENT_EDITOR_TERMINAL)?.(id, one) }, root)
+    const step = () => shown.steps.get('b')!
+    return {
+      ...joined, turn, step,
+      begin(command: string): string {
+        engine.say({ type: 'tool_start', toolUseId: 'b', toolName: 'Bash', toolInput: { command }, turnId: 't' })
+        return terminals.begin('b', command, root)!
+      },
+      /** The command is over, with what the model gets */
+      end(result: string, isError = false): void { engine.say({ type: 'tool_result', toolUseId: 'b', toolName: 'Bash', result, isError, turnId: 't' }) },
+      async finish() { done(engine, id); expect(await turn).toBe('end_turn') },
+    }
+  }
+  const sayOver = (place: string, code: number) => writeFileSync(inFolder(place, 'code'), `${code}\n`)
+  const isReleased = ({ terminals: [terminal] }: MadeUpEditor) => terminal?.isReleased
+
+  it('show a command while it runs and afterwards, in its step', async () => {
+    const { editor, begin, end, step, finish } = await working()
+    const place = begin('npm test\necho "$HOME"; rm -rf /nowhere')
+    await until('the terminal is in the step', () => step()?.content[0]?.type === 'terminal')
+    const [terminal] = editor.terminals
+    expect(step()).toMatchObject({ status: 'in_progress', content: [{ type: 'terminal', terminalId: terminal!.id }] })
+    writeFileSync(inFolder(place, 'out'), '12 pass\n')
+    await until('its words', () => terminal!.text === '$ npm test\necho "$HOME"; rm -rf /nowhere\n12 pass\n')
+    expect(step().status).toBe('in_progress')
+    appendFileSync(inFolder(place, 'out'), '1 fail\n')
+    sayOver(place, 1)
+    end('12 pass\n1 fail\n\nCommand exited with code 1', true)
+    await until('the step is over', () => step().status === 'failed')
+    // What the terminal says already is not said twice
+    expect(step().content).toEqual([{ type: 'terminal', terminalId: terminal!.id }, { type: 'content', content: { type: 'text', text: '```\nCommand exited with code 1\n```' } }])
+    await until('it is released', () => isReleased(editor))
+    expect(terminal!.text).toEndWith('12 pass\n1 fail\n')
+    expect(await terminal!.exit).toEqual({ exitCode: 1, signal: null })
+    // Nobody has the folder open any more, and the step still shows the terminal
+    rmSync(place, { recursive: true })
+    await finish()
+    expect(step().content[0]).toEqual({ type: 'terminal', terminalId: terminal!.id })
+    expect(editor.asked.filter((one) => one.method.startsWith('terminal/')).map((one) => one.method)).toEqual(['terminal/create', 'terminal/wait_for_exit', 'terminal/release'])
+  })
+
+  it('that the person closes, in whatever way, stop the command; one that could not start does not', async () => {
+    for (const signal of ['SIGHUP', 'SIGKILL'] as const) {
+      const { editor, begin, step, turn, engine } = await working()
+      const place = begin(signal)
+      await until('it shows the command', () => editor.terminals[0]?.text.includes(signal) && step()?.content[0]?.type === 'terminal')
+      expect(existsSync(inFolder(place, 'stop'))).toBe(false)
+      editor.terminals[0]!.child.kill(signal)
+      await until('the command hears it', () => existsSync(inFolder(place, 'stop')))
+      done(engine)
+      await turn
+      rmSync(place, { recursive: true })
+    }
+    const { begin, end, step, finish, editor } = await working({ onRequest: (method) => (method === 'terminal/create' ? { terminalId: 'terminal-1' } : method === 'terminal/wait_for_exit' ? { exitCode: 127 } : method === 'terminal/release' ? {} : undefined) })
+    editor.terminals.push({ id: 'terminal-1', child: spawn('true'), text: '', exit: Promise.resolve({}), isReleased: false })
+    const place = begin('npm test')
+    await until('it was released', () => editor.asked.some((one) => one.method === 'terminal/release'))
+    expect(existsSync(inFolder(place, 'stop'))).toBe(false)
+    end('fine')
+    await until('the step is over', () => step().status === 'completed')
+    await finish()
+  })
+
+  it('give way to the text where nothing could be written for them, where they come too late, and where the editor opens none', async () => {
+    const text = [{ type: 'content', content: { type: 'text', text: '```\nfine\n```' } }]
+    // A sandbox in which the folder of the command cannot be written
+    const boxed = await working()
+    const place = boxed.begin('npm test')
+    await until('the terminal is in the step', () => boxed.step()?.content[0]?.type === 'terminal')
+    sayOver(place, 130)
+    boxed.end('fine')
+    await until('the text takes its place', () => boxed.step().status === 'completed')
+    expect(boxed.step().content).toEqual(text)
+    await until('it is released', () => isReleased(boxed.editor))
+    await boxed.finish()
+    expect(boxed.step().content).toEqual(text)
+
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const late = await working({ onRequest: async (method) => { if (method === 'terminal/create') await promise; return undefined } })
+    const lateFolder = late.begin('npm test')
+    writeFileSync(inFolder(lateFolder, 'out'), 'fine\n')
+    sayOver(lateFolder, 0)
+    late.end('fine')
+    await until('the step is over', () => late.step()?.status === 'completed')
+    resolve()
+    await until('it is released', () => isReleased(late.editor))
+    expect(late.step().content).toEqual(text)
+    await late.finish()
+
+    const none = await working({ onRequest: (method) => { if (method === 'terminal/create') throw new Error('No more terminals.'); return undefined } })
+    none.begin('npm test')
+    none.end('fine')
+    await until('the step is over', () => none.step()?.status === 'completed')
+    expect(none.step().content).toEqual(text)
+    await none.finish()
+  })
+
+  it('are asked for only where the editor has them, and the engine is told so for each chat', async () => {
+    const wants = async (options: JoinOptions) => {
+      const joined = await begun(options)
+      return { ...joined, given: (joined.engine.called(RPC_CHANNELS.terminalProgram.SHELL)[0]![2] as { editor?: unknown }).editor }
+    }
+    expect((await wants({ hasTerminals: true })).given).toEqual({ readsFiles: false, writesFiles: false, hasTerminals: true })
+    expect((await wants({ hasTerminals: true, files: new Map() })).given).toEqual({ readsFiles: true, writesFiles: true, hasTerminals: true })
+    const { given, engine, editor, id } = await wants({})
+    expect(given).toBeUndefined()
+    // One that belongs to a chat of somebody else, or an editor without terminals
+    engine.services.get(CLIENT_EDITOR_TERMINAL)!(id, { callId: 'b', cwd: '/work', folder: '/work' })
+    engine.services.get(CLIENT_EDITOR_TERMINAL)!('nobody', { callId: 'b', cwd: '/work', folder: '/work' })
+    await Bun.sleep(20)
+    expect(editor.asked).toEqual([])
   })
 })
 

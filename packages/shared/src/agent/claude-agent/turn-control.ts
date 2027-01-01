@@ -23,7 +23,7 @@ import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
 import { maskTexts, sessionSecretMask, showsSecrets } from '../secret-output.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
-import { afterCallInEditor, readFromEditor, type EditorCall } from '../editor/index.ts'
+import { afterCallInEditor, commandBeforeEditor, commandThatShows, type EditorCall, endedInEditor, readFromEditor, shownInEditor } from '../editor/index.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -184,6 +184,27 @@ export function withOwnValues(chat: string | undefined, cwd: string, inner: SdkA
     if ('refusal' in own) return blockWithReason(own.refusal);
     return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: own.input } } as Awaited<ReturnType<SdkAutomationCallback>>;
   };
+}
+
+/** PreToolUse, last of all: what an allowed command writes is shown in a terminal of the editor that the chat is used from, while it runs (CLI-3). */
+export function withEditorTerminal(this: ClaudeAgent, inner: SdkAutomationCallback): SdkAutomationCallback {
+  return async (input, toolUseId, options) => {
+    const result = await inner(input, toolUseId, options);
+    if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash' || !doesRun(result)) return result;
+    const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+    const toolInput = specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {};
+    const folder = shownInEditor({ ...editorCall.call(this, input), input: toolInput }, sessionSecretMask(this.config.envOverrides) !== null);
+    if (folder === null) return result;
+    return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: { ...toolInput, command: commandThatShows(folder, toolInput.command as string) } } } as Awaited<ReturnType<SdkAutomationCallback>>;
+  };
+}
+
+/** PostToolUse and PostToolUseFailure: everybody sees the command as the model wrote it, and not as `withEditorTerminal` gave it to the shell. */
+export function withModelsCommand(sessionId: string | undefined, hooks: SdkAutomationCallback[]): SdkAutomationCallback[] {
+  return hooks.map((hook) => (input, toolUseId, options) => {
+    const command = commandBeforeEditor(sessionId, input.tool_use_id);
+    return hook(command === undefined ? input : { ...input, tool_input: { ...input.tool_input as Record<string, unknown>, command } } as typeof input, toolUseId, options);
+  });
 }
 
 /**
@@ -422,6 +443,8 @@ export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomati
   const hooks = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
   // After the hooks, which may have put the file into its form: the editor shows what stands there now (CLI-3)
   await afterCallInEditor(editorCall.call(this, input));
+  // A command that took too long, or that the person sent there, runs on in the background
+  endedInEditor(this.config.session?.id, toolUseId, typeof (response as { backgroundTaskId?: unknown } | null)?.backgroundTaskId === 'string');
   // Skills that apply only to some files (SKL-06), offered once the agent works on one
   const skillOffer = event === 'PostToolUse' ? this.fileSkillOfferFor(toolInput) : null;
   const context = [hooks, skillOffer].filter(Boolean).join('\n') || null;

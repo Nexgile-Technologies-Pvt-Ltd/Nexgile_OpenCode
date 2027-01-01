@@ -52,7 +52,7 @@ export interface TalkOptions {
   /** The work ends when this program is gone, however that came */
   endsWithProgram?: boolean
   /** What the editor that the program speaks for does for the agent (`nexgile acp`) */
-  editor?: { readsFiles: boolean; writesFiles: boolean }
+  editor?: { readsFiles: boolean; writesFiles: boolean; hasTerminals?: boolean }
   /** The MCP servers that the person entered in that editor */
   editorServers?: readonly EditorServer[]
   signIn(sourceSlug: string, show: (url: string) => void, sessionId: string, requestId: string): Promise<void>

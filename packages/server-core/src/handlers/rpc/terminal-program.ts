@@ -7,8 +7,9 @@ import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { areHooksEnabled, areProjectHooksAllowedByPolicy } from '@nexgile/shared/hooks'
 import { RPC_CHANNELS, type FolderParts } from '@nexgile/shared/protocol'
-import type { EditorText } from '@nexgile/shared/agent/editor'
-import { CLIENT_EDITOR_READ, CLIENT_EDITOR_WRITE, type RpcServer } from '@nexgile/server-core/transport'
+import type { EditorText, ShownCommand } from '@nexgile/shared/agent/editor'
+import { CLIENT_EDITOR_READ, CLIENT_EDITOR_TERMINAL, CLIENT_EDITOR_WRITE, type RpcServer } from '@nexgile/server-core/transport'
+import type { ChatEditor } from '../../sessions/session-manager/editor'
 import type { HandlerDeps } from '../handler-deps'
 import { buildHookTrust, resolveHooksContext } from './hooks'
 import { toProjectMcpReview } from './mcp-config'
@@ -21,7 +22,7 @@ const Folder = z.string().min(1).max(32_767).refine(isAbsolute)
 const ShellEnv = z.record(z.string().max(1_000), z.string().max(262_144)).refine((env) => Object.keys(env).length <= 10_000)
 
 /** What the editor does for the chat, where the program speaks for one (CLI-3). */
-const Editor = z.strictObject({ readsFiles: z.boolean(), writesFiles: z.boolean() })
+const Editor = z.strictObject({ readsFiles: z.boolean(), writesFiles: z.boolean(), hasTerminals: z.boolean().optional() })
 const ServerName = z.string().min(1).max(200)
 const ServerWords = z.string().max(32_767)
 /** The MCP servers that a person entered in that editor. They are never stored or logged. */
@@ -80,8 +81,13 @@ export function registerTerminalProgramHandlers(server: RpcServer, deps: Handler
     const editors = editorsOfClients.get(ctx.clientId) ?? new Map<string, () => void>()
     editors.get(id)?.()
     editors.delete(id)
-    if (editor?.readsFiles || editorServers?.length) {
-      const given = { ...(editor?.readsFiles ? { text: editorText(server, ctx.clientId, id, editor.writesFiles) } : {}), ...(editorServers?.length ? { servers: editorServers } : {}) }
+    if (editor?.readsFiles || editor?.hasTerminals || editorServers?.length) {
+      const given: ChatEditor = {
+        ...(editor?.readsFiles ? { text: editorText(server, ctx.clientId, id, editor.writesFiles) } : {}),
+        // A terminal that does not open is no matter of the command: its output is in the chat
+        ...(editor?.hasTerminals ? { show: (command: ShownCommand) => { server.invokeClient(ctx.clientId, CLIENT_EDITOR_TERMINAL, id, command).catch(() => {}) } } : {}),
+        ...(editorServers?.length ? { servers: editorServers } : {}),
+      }
       deps.sessionManager.setSessionEditor(id, given)
       editors.set(id, () => deps.sessionManager.takeSessionEditor(id, given))
     }

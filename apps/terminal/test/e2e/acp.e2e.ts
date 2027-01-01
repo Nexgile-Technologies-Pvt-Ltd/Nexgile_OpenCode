@@ -1,16 +1,36 @@
 /** `nexgile acp` as an editor starts it: the real program and the real engine, a made-up model, and an editor that checks every message. */
 import { afterAll, afterEach, describe, expect, it } from 'bun:test'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expectStrict } from '../support/acp/editor'
 import { until } from '../support/acp/join'
 import { startEditor } from '../support/acp/program'
 import { bash, edit, endWorlds, gate, reply, STARTS_WITHIN, World } from './world'
+import { startFakeAnthropicServer } from '../../../electron/e2e/support/fake-anthropic-server'
 import type { ScriptedToolCall } from '../../../electron/e2e/support/scripted-llm-server'
 
 afterAll(endWorlds)
 afterEach(expectStrict)
 
 const read = (path: string): ScriptedToolCall => ({ toolPattern: /^read$/i, arguments: { path, file_path: path } })
+/** Claude Code asks for it where the tests run as root, as in a container of their own */
+const IN_A_CONTAINER = { IS_SANDBOX: '1' }
+type ClaudeCall = { name: string; input: Record<string, unknown> }
+/** The same world with the Claude engine, whose made-up model calls these tools one after the other. */
+async function withClaude(calls: ClaudeCall[], files: Record<string, string> = {}) {
+  const world = await World.make({ files })
+  // The requests beside the turn, such as the one for a title, offer no tools
+  const next = (body: { tools?: Array<{ name: string }> }) => (body.tools?.some((tool) => tool.name === 'Bash') ? calls.shift() : undefined)
+  const model = await startFakeAnthropicServer('true', { toolUse: next, nextToolUse: next })
+  const config = join(world.configDir, 'config.json')
+  const settings = JSON.parse(readFileSync(config, 'utf8')) as { llmConnections: Array<Record<string, unknown>> }
+  for (const connection of settings.llmConnections) {
+    Object.assign(connection, { providerType: 'anthropic', authType: 'api_key', defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'], providerOptions: { anthropic: { baseUrl: model.url } } })
+    for (const name of ['baseUrl', 'baseUrlEnv', 'piAuthProvider', 'customEndpoint']) delete connection[name]
+  }
+  writeFileSync(config, JSON.stringify(settings))
+  return { world, model }
+}
 const ON_DISK = 'export const total = (prices: number[]) => 0\n'
 const NOT_SAVED = '// not saved yet\nexport const total = (prices: number[]) => prices.length\n'
 
@@ -58,6 +78,106 @@ describe('nexgile acp', () => {
     expect([...loaded.steps.values()].map((one) => [one.kind, one.status])).toEqual([['read', 'completed'], ['edit', 'completed'], ['execute', 'completed']])
     expect(await again.close()).toBe(0)
   }, 60_000)
+
+  it('shows its commands in the terminals of the editor while they run, and one that the person closes there is stopped', async () => {
+    const script: ScriptedToolCall[] = []
+    const world = await World.make({ script })
+    script.push(
+      bash('echo begun; while [ ! -e go ]; do sleep 0.05; done; echo ended; echo x >> runs.txt; exit 3'),
+      bash('echo waiting; echo $$ > pid.txt; sleep 300; echo late > late.txt'),
+      reply('You stopped the second one.'),
+    )
+    const { editor, close, log } = startEditor(world, { hasTerminals: true }, { args: ['--mode', 'bypass'] })
+    await editor.start()
+    const { id, shown } = await editor.begin(world.folder)
+    const turn = editor.prompt(id, 'Run them')
+    await until('the first one is seen', () => editor.terminals[0]?.text.endsWith('\nbegun\n'), 30_000)
+    await until('it is in its step', () => shown.step(/echo begun/)?.content[0]?.type === 'terminal')
+    expect(shown.step(/echo begun/)!.status).toBe('in_progress')
+    writeFileSync(join(world.folder, 'go'), '')
+    await until('the second one is seen', () => editor.terminals[1]?.text.endsWith('\nwaiting\n') && world.has('pid.txt'), 30_000)
+    expect(await editor.terminals[0]!.exit).toEqual({ exitCode: 3, signal: null })
+    expect(editor.terminals[0]!.text).toEndWith('\nbegun\nended\n')
+    expect(shown.step(/echo begun/)).toMatchObject({ status: 'failed', content: [{ type: 'terminal', terminalId: 'terminal-1' }, { type: 'content' }] })
+    editor.terminals[1]!.child.kill('SIGHUP')
+    expect(await turn).toBe('end_turn')
+    // The agent heard both ends, and each ran once
+    expect(world.asked.join('\n')).toContain('exited with code 3')
+    expect(world.asked.at(-1)).toContain('The person stopped this command in the editor.')
+    expect(shown.text()).toBe('You stopped the second one.')
+    expect(world.read('runs.txt')).toBe('x\n')
+    expect(world.has('late.txt')).toBe(false)
+    await until('the command is gone', () => { try { process.kill(Number(world.read('pid.txt')), 0); return false } catch { return true } })
+    await until('both are released', () => editor.terminals.every((one) => one.isReleased))
+    expect(await close()).toBe(0)
+    expect(log()).toBe('')
+
+    // Afterwards the chat has the words themselves
+    const again = startEditor(world, { hasTerminals: true })
+    await again.editor.start()
+    const loaded = await again.editor.load(id, world.folder)
+    expect(JSON.stringify(loaded.step(/echo begun/)!.content)).toContain('begun\\nended')
+    expect(again.editor.terminals).toEqual([])
+    expect(await again.close()).toBe(0)
+  }, 60_000)
+
+  it('does the same with the Claude engine: the texts, and the terminals', async () => {
+    const calls: ClaudeCall[] = []
+    const { world, model } = await withClaude(calls, { 'total.ts': ON_DISK, 'tax.ts': ON_DISK })
+    const [path, other] = ['total.ts', 'tax.ts'].map((name) => join(world.folder, name)) as [string, string]
+    const change = { name: 'Edit', input: { file_path: path, old_string: 'prices.length', new_string: '1' } }
+    calls.push(
+      // What stands in both texts it changes right away; what was only typed it has to save first, as it is told
+      { name: 'Read', input: { file_path: other } },
+      { name: 'Edit', input: { file_path: other, old_string: 'total', new_string: 'tax' } },
+      { name: 'Read', input: { file_path: path } },
+      change,
+      { name: 'mcp__session__save_in_editor', input: { path } },
+      { name: 'Read', input: { file_path: path } },
+      change,
+      { name: 'Bash', input: { command: `mkdir sub && cd sub && echo "it's begun"; while [ ! -e ../go ]; do sleep 0.05; done; echo ended`, description: 'Waits' } },
+      { name: 'Bash', input: { command: 'pwd; echo x >> ../runs.txt; exit 3', description: 'Fails' } },
+      { name: 'Bash', input: { command: 'echo waiting; sleep 300; echo late > late.txt', description: 'Takes long' } },
+    )
+    const { editor, close, log } = startEditor(world, { hasTerminals: true, files: new Map([[path, NOT_SAVED], [other, NOT_SAVED]]), isOnDisk: true, onQuestion: () => 'Yes' }, { args: ['--mode', 'manual'], env: IN_A_CONTAINER })
+    await editor.start()
+    const { id, shown } = await editor.begin(world.folder)
+    const turn = editor.prompt(id, 'Run them')
+    turn.catch(() => {})
+    await until('the first one is seen', () => editor.terminals[0]?.text.endsWith("\nit's begun\n"), 40_000)
+    await until('it is in its step', () => shown.step(/mkdir sub/)?.content[0]?.type === 'terminal')
+    expect(shown.step(/mkdir sub/)!.status).toBe('in_progress')
+    writeFileSync(join(world.folder, 'go'), '')
+    await until('the last one is seen', () => editor.terminals[2]?.text.endsWith('\nwaiting\n'), 30_000)
+    expect(editor.terminals[0]!.text).toEndWith("\nit's begun\nended\n")
+    expect(await editor.terminals[1]!.exit).toEqual({ exitCode: 3, signal: null })
+    expect(editor.terminals[1]!.text).toBe(`$ pwd; echo x >> ../runs.txt; exit 3\n${world.folder}/sub\n`)
+    editor.terminals[2]!.child.kill('SIGHUP')
+    expect(await turn).toBe('end_turn')
+
+    // The model saw what the person sees, and its changes went into it
+    const [readOther, editOther, readTotal, tooEarly, save, readAgain, editTotal, ...commands] = model.results
+    expect([readOther, readTotal].every((one) => one!.includes('prices.length') && one!.includes('It is not saved yet'))).toBe(true)
+    expect(editOther).toContain('has been updated')
+    expect(world.read('tax.ts')).toBe(NOT_SAVED.replace('total', 'tax'))
+    expect(tooEarly).toContain('not found')
+    expect(save).toContain('is saved')
+    expect(readAgain).not.toContain('It is not saved yet')
+    expect(editTotal).toContain('has been updated')
+    expect(world.read('total.ts')).toBe(NOT_SAVED.replace('prices.length', '1'))
+    // It heard of each command what that wrote, and nothing of what we put around it
+    expect(commands[0]).toStartWith("it's begun\nended\n")
+    expect(commands[1]).toStartWith(`Exit code 3\n${world.folder}/sub\n`)
+    expect(commands[2]).toContain('\nwaiting\n')
+    expect(commands[2]).toContain('The person stopped this command in the editor.')
+    expect(JSON.stringify([...shown.steps.values()])).not.toContain('__nexgile')
+    expect(world.read('runs.txt')).toBe('x\n')
+    expect(world.has('sub/late.txt')).toBe(false)
+    await until('all are released', () => editor.terminals.every((one) => one.isReleased))
+    expect(await close()).toBe(0)
+    expect(log()).toBe('')
+    await model.close()
+  }, 90_000)
 
   it('ends the work with the editor, also in the middle of a step, and leaves nothing running', async () => {
     const world = await World.make({ script: [bash('echo $$ > pid.txt; sleep 300; echo late > late.txt'), reply('Never said.')] })
@@ -118,7 +238,7 @@ describe('nexgile acp', () => {
 
   it('uses the servers that the person entered in the editor, asks before a call, and ends them with the editor', async () => {
     const server = `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import readline from 'node:readline'
 writeFileSync(process.argv[2], String(process.pid))
 const send = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n')

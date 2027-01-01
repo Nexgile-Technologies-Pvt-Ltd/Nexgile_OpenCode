@@ -148,6 +148,7 @@ import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
+import { shownIn, withOutputInEditor } from './shown-in-editor.ts';
 import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
@@ -238,7 +239,7 @@ type InboundMessage =
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean; showsIn?: string }
   /** What the answer of a tool is under the organisation's rules for messages (CTL-13); `error`: nobody could say it. */
   | { type: 'look_at_result_response'; requestId: string; value?: unknown; error?: string }
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
@@ -428,7 +429,7 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter } & ToolHooks;
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; showsIn?: string } & ToolHooks;
 const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
 const pendingPostToolUse = new Map<string, { resolve: (context: string | undefined) => void }>();
 const pendingLooks = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
@@ -796,11 +797,11 @@ async function createMainSession(): Promise<AgentSession> {
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(withHiddenValues(withBoundedOutput(operations), secretMask)), () =>
+  const withHookEnvFiles = (operations: BashOperations) => withOutputInEditor(withHookCommandEnv(withoutTakenAway(withHiddenValues(withBoundedOutput(operations), secretMask)), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,
-  );
+  ));
 
   // Pi SDK tool registration contract (1.x):
   //   - `customTools` accepts ToolDefinition[] — our hook-wrapped objects go here.
@@ -1013,6 +1014,7 @@ async function requestPreToolUseApproval(
   toolCallId?: string,
   onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
   onHooks?: (hooks: ToolHooks) => void,
+  onShown?: (folder: string) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -1032,6 +1034,7 @@ async function requestPreToolUseApproval(
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
   if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
+  if (response.showsIn) onShown?.(response.showsIn);
   if (response.hookContext || response.postToolHooks || response.looksAtResults) {
     onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks, looksAtResults: response.looksAtResults });
   }
@@ -1145,12 +1148,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
     let toolHooks: ToolHooks | undefined;
+    let showsIn: string | undefined;
     inputObj = await requestPreToolUseApproval(
       sdkToolName,
       inputObj,
       toolCallId,
       (filter) => { ignoreFilter = filter; },
       (hooks) => { toolHooks = hooks; },
+      (folder) => { showsIn = folder; },
     );
 
     // Metadata is for Craft UI only. Keep a final defensive strip here so the
@@ -1169,7 +1174,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     let latest: typeof rawResult | undefined;
     const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
     try {
-      const execute = () => originalExecute(toolCallId, inputObj, signal, update, ctx);
+      const execute = () => shownIn.run(showsIn, () => originalExecute(toolCallId, inputObj, signal, update, ctx));
       rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
       if (mask) rawResult = maskTexts(rawResult, mask);
     } catch (error) {
@@ -2049,7 +2054,7 @@ function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults, showsIn: msg.showsIn });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }

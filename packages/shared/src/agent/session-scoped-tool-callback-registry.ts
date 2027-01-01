@@ -17,6 +17,7 @@ import type { ComputerUseFns } from '../computer-use/types.ts';
 import type { ComputerUseModelSupport } from '../computer-use/tool.ts';
 import type { DevServerFns } from '../dev-servers/types.ts';
 import type { EditorFiles } from './editor/files.ts';
+import type { EditorTerminals } from './editor/terminals.ts';
 import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { SessionReadScope } from './core/read-scope.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
@@ -89,6 +90,8 @@ export interface SessionScopedToolCallbacks {
 
   /** The files of the editor that this chat is used from (CLI-3), as long as one is there. */
   editorFilesFn?: () => EditorFiles | null;
+  /** Its terminals, where it shows the commands of the agent. */
+  editorTerminalsFn?: () => EditorTerminals | null;
   /** That editor saves a file as the person typed it (`save_in_editor`). */
   saveInEditorFn?: (path: string) => Promise<string>;
 

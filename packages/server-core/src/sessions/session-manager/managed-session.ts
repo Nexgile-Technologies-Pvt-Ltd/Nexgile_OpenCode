@@ -38,7 +38,7 @@ import type { HookChat } from './hook-chats'
 import type { FarChatState } from './far-sessions'
 import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
-import type { EditorFiles } from '@nexgile/shared/agent/editor'
+import type { EditorFiles, EditorTerminals } from '@nexgile/shared/agent/editor'
 import type { ChatEditor } from './editor'
 import { sessionLog } from './runtime'
 
@@ -445,7 +445,7 @@ export interface ManagedSession {
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
   /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
-  editor?: { given: ChatEditor; files: EditorFiles | null; tried: Set<string> }
+  editor?: { given: ChatEditor; files: EditorFiles | null; terminals: EditorTerminals | null; tried: Set<string> }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

@@ -6,11 +6,13 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { resolveEditedPaths } from '../../checkpoints/capture.ts'
+import { messageRulesOf } from '../../message-rules/in-force.ts'
 import { resolveToolFilePath } from '../../review/file-baselines.ts'
 import { getSessionScopedToolCallbacks } from '../session-scoped-tool-callback-registry.ts'
 import { apartNote, unsavedNote, type EditorFiles } from './files.ts'
 
 export { EditorFiles, type EditorText } from './files.ts'
+export { AGENTS_COMMAND, commandThatShows, EditorTerminals, type ShownCommand } from './terminals.ts'
 
 /** An MCP server that the person entered in the editor: a command of this computer, or an address. It is never stored or logged. */
 export type EditorServer =
@@ -51,6 +53,24 @@ export async function beforeCallInEditor({ sessionId, toolName, callId, input, c
   }
   return { isSaved }
 }
+
+const terminalsOf = (sessionId: string | undefined) => (sessionId ? getSessionScopedToolCallbacks(sessionId)?.editorTerminalsFn?.() ?? null : null)
+
+/**
+ * An allowed command runs now: the folder for what it writes, where the editor shows it in a terminal. Not where somebody decided what of it may be
+ * seen: the rules for messages (CTL-13) look at the whole result, and `hidesSecrets` says that values have to be taken out of it first.
+ */
+export function shownInEditor({ sessionId, toolName, callId, input, cwd }: EditorCall, hidesSecrets = false): string | null {
+  const terminals = terminalsOf(sessionId)
+  if (!terminals || !callId || !isCommand(toolName) || typeof input?.command !== 'string' || input.run_in_background === true || hidesSecrets || messageRulesOf(sessionId)) return null
+  return terminals.begin(callId, input.command, cwd)
+}
+
+/** The command of a call as the model wrote it, where the engine was given another one so that the editor can show it. */
+export const commandBeforeEditor = (sessionId: string | undefined, callId: string | undefined): string | undefined => (callId ? terminalsOf(sessionId)?.commandOf(callId) : undefined)
+
+/** A command was answered; `goesOn`: it runs on in the background. */
+export const endedInEditor = (sessionId: string | undefined, callId: string | undefined, goesOn = false): void => { if (callId) terminalsOf(sessionId)?.end(callId, goesOn) }
 
 /** It ran, whether it worked or not. */
 export async function afterCallInEditor({ sessionId, toolName, callId, input, cwd }: EditorCall): Promise<void> {

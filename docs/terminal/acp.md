@@ -67,6 +67,8 @@ Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each ch
   you typed is never written over: if you and a command of the agent changed the same file, yours stays and the agent is
   told.
 - **See each step** with what was read, run or found, and each **change as a difference** of the whole file.
+- **Watch a command while it runs**, in a terminal of the editor where it has some. Closing that terminal, or Ctrl+C in it,
+  stops the command, and the agent is told that it was you.
 - **Allow one command and refuse another.** The question shows the whole command or the whole change. *Always* covers
   what the question says and nothing else, as in the app.
 - **Answer questions.** Where the editor shows forms, the questions of the agent and of a source are a form. Elsewhere a
@@ -119,7 +121,7 @@ ours. When a source needs a key, the agent says which one, and where to type it:
 - **Methods.** `initialize`, `authenticate`, `session/new`, `load`, `resume`, `list`, `close`, `set_title`, `prompt`,
   `cancel`, `set_mode`, `set_config_option`, and `$/cancel_request` in both directions. Asked of the editor, and only
   where it says that it can: `session/request_permission`, `elicitation/create`, `fs/read_text_file`,
-  `fs/write_text_file`.
+  `fs/write_text_file`, `terminal/create`, `wait_for_exit`, `release`.
 - **One folder for a chat.** More folders, or instructions of the editor for the agent, are refused with a sentence.
 - **No new door.** The program uses the same engine over the same channels as the terminal. Rights, approvals, limits,
   rules of the organisation and the audit log are held in the engine, so an editor that answers wrongly changes nothing:
@@ -129,6 +131,13 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   that the organisation allows, the rules of the chat, *Enable MCP Servers* and the switch for servers of this computer
   hold for them, when they start and at each call. What the editor sends of them (commands, environment, headers) is
   kept in memory only.
+- **The terminals of the editor only show.** A command of the agent runs where it always does, as a child of the engine, with
+  its sandbox, its time limit and its environment. What it writes also goes into a folder of its own under `/tmp` that
+  only this person can read (`nexgile-command-…`, gone a few seconds after the turn), and the terminal runs a small
+  script that shows it. So no command runs twice, whatever an editor does with a command line, and its text is never part
+  of that line. Shown as text in the step instead, as without terminals: commands on Windows, commands in the background,
+  longer ones than 32,000 signs, a sandbox that cannot write to that folder, chats under the organisation's rules for
+  messages, and with the Claude engine chats that have secrets whose values are taken out of each answer.
 - **Trust.** The question about a folder comes with the first message. The option `--trust` or `NEXGILE_ACP_TRUST=1` in the
   environment answers it with yes, for computers without a person.
 
@@ -139,5 +148,8 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   (`test/support/acp/schema.json`), refuses fields that the schema does not know, and refuses what the protocol forbids
   in words, such as a question that the editor did not say it can show.
 - `apps/terminal/test/e2e/acp.e2e.ts`: the program and the engine as they are, with a made-up model: a text that is not
-  saved, questions, a stop, an editor that is closed in the middle of a command, two chats, no model.
+  saved, questions, commands in terminals, a stop, an editor that is closed in the middle of a command, two chats, no
+  model; the texts and the terminals also with the Claude engine.
+- `packages/shared/src/agent/editor/__tests__/`: both engines around a call, and the commands for the terminals in real
+  shells.
 - By hand, in real editors: #2294.

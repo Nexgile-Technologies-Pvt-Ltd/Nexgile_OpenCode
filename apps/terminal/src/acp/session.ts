@@ -1,5 +1,6 @@
 /** One session of an editor: a chat of this computer with what was chosen for it, its turns, and what waits for the person. */
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
+import type { ShownCommand } from '@nexgile/shared/agent/editor'
 import { PERMISSION_MODE_PICKER_ORDER } from '@nexgile/shared/agent/mode-types'
 import { THINKING_LEVELS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SentFiles } from '../chat/chat'
@@ -13,6 +14,7 @@ import { Bridge } from './bridge'
 import type { Written } from './content'
 import { RPC_ERROR, RpcError, type Peer } from './json-rpc'
 import type { ClientCapabilities, ConfigOption, SessionState, SessionUpdate, StopReason } from './protocol'
+import { CommandTerminals } from './terminals'
 
 /** The names of `--mode`, which an editor may keep in its settings. */
 const MODE_IDS: Record<PermissionMode, string> = { safe: 'plan', ask: 'manual', 'accept-edits': 'edits', guarded: 'auto', 'allow-all': 'bypass' }
@@ -46,6 +48,7 @@ export interface SessionPlace {
 
 export class AcpSession {
   readonly id: string
+  private readonly terminals: CommandTerminals | null
   private readonly bridge: Bridge
   private readonly asks: Asks
   private turn: { isStopped: boolean } | null = null
@@ -61,7 +64,8 @@ export class AcpSession {
     const { talk, peer, client } = place
     this.id = talk.chat!.id
     const send = (update: SessionUpdate) => peer.notify('session/update', { sessionId: this.id, update })
-    this.bridge = new Bridge({ talk, send, hasNotices: !!client.session?.notices })
+    this.terminals = client.terminal ? new CommandTerminals({ peer, sessionId: this.id, onChange: () => this.changed() }) : null
+    this.bridge = new Bridge({ talk, send, hasNotices: !!client.session?.notices, terminals: this.terminals })
     this.asks = new Asks({
       talk, peer, bridge: this.bridge, sessionId: this.id, send, change: () => this.wake(),
       forms: { hasFields: !!client.elicitation?.form, hasPages: !!client.elicitation?.url },
@@ -100,6 +104,9 @@ export class AcpSession {
 
   /** The editor does not want what is there already. */
   skip(): void { this.bridge.skip() }
+
+  /** A command of the agent begins to run. */
+  show(command: ShownCommand): void { void this.terminals?.open(command) }
 
   /** The editor knows the session now: what happens in it is told from here on. */
   open(remarks: string[] = []): void {

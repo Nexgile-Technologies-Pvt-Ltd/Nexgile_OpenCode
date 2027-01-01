@@ -104,6 +104,21 @@ describe('what the program for the terminal asks of the engine (CLI-1)', () => {
     expect(editors.size).toBe(0)
   })
 
+  it('shows the commands of a chat in the terminals of that editor, and goes on where one does not open (CLI-3)', async () => {
+    const asked: unknown[][] = []
+    const { shell, editors } = engine({}, async (...call) => { asked.push(call); throw new Error('No more terminals.') })
+    await shell('a', 'one', {}, { editor: { readsFiles: false, writesFiles: false, hasTerminals: true } })
+    await shell('a', 'two', {}, { editor: { readsFiles: true, writesFiles: false, hasTerminals: false } })
+    expect(Object.keys(editors.get('one')!)).toEqual(['show'])
+    expect(Object.keys(editors.get('two')!)).toEqual(['text'])
+    const command = { callId: 'b', cwd: '/w', folder: '/tmp/x' }
+    editors.get('one')!.show!(command)
+    await Bun.sleep(0)
+    expect(asked).toEqual([['a', 'client:editor:terminal', 'one', command]])
+    endRunsOfClient('a')
+    expect(editors.size).toBe(0)
+  })
+
   it('gives a chat the servers of that editor, with and without its texts (CLI-3)', async () => {
     const { shell, editors } = engine()
     const servers = [{ name: 'Shop', command: '/bin/shop', args: ['--fast'], env: { KEY: 'x' } }, { name: 'Wiki', url: 'https://wiki.test/mcp', headers: { Authorization: 'Bearer x' } }]

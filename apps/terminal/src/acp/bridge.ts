@@ -17,6 +17,7 @@ import { CELLS } from '../talk/written'
 import { linksOf } from './links'
 import { escaped, fenced } from './markdown'
 import type { PlanEntry, SessionUpdate, TextUpdate, ToolCallUpdate, ToolContent, ToolKind, ToolStatus } from './protocol'
+import type { CommandTerminals } from './terminals'
 
 const KINDS: Record<StepKind, ToolKind> = {
   read: 'read', edit: 'edit', write: 'edit', changed: 'edit', command: 'execute', search: 'search', list: 'search', webSearch: 'fetch', fetch: 'fetch', subtask: 'think', todo: 'think', other: 'other',
@@ -39,6 +40,8 @@ export interface BridgePlace {
   send(update: SessionUpdate): void
   /** The editor shows what is said in between by itself */
   hasNotices: boolean
+  /** Its terminals, in which the commands of the agent are shown */
+  terminals: CommandTerminals | null
 }
 
 export class Bridge {
@@ -220,7 +223,7 @@ export class Bridge {
   private step(step: ActivityItem): void {
     const id = idOf(step)
     const title = this.title(step)
-    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0].join('|')
+    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0, this.terminalOf(step)].join('|')
     const before = this.steps.get(id)
     if (before === sign) return
     this.steps.set(id, sign)
@@ -247,8 +250,17 @@ export class Bridge {
     return { locations: [{ path: resolve(this.folder, path), ...(line ? { line } : {}) }] }
   }
 
+  private terminalOf(step: ActivityItem): string | null {
+    return commandOf(step) === null ? null : this.place.terminals?.of(idOf(step), step.status === 'completed' || step.status === 'error') ?? null
+  }
+
   private content(step: ActivityItem): ToolContent[] {
     const command = commandOf(step)
+    const terminalId = this.terminalOf(step)
+    if (terminalId) {
+      const why = step.status === 'error' ? this.place.terminals!.notIn(idOf(step), clean(step.error || step.content || '')) : ''
+      return [{ type: 'terminal', terminalId }, ...(why ? [textContent(fenced(shortened(why)))] : [])]
+    }
     const whole = command?.trim().includes('\n') ? [textContent(fenced(clean(command.trim()), 'sh'))] : []
     if (step.status === 'error') {
       const why = clean(step.error || step.content || '').trim()

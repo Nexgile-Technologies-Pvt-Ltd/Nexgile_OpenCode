@@ -5,7 +5,9 @@
  * forgets to look fails all the same (`afterEach` of `strictEditors`).
  */
 import { expect } from 'bun:test'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import Ajv, { type ValidateFunction } from 'ajv/dist/2020'
 import schema from './schema.json'
 
@@ -60,6 +62,9 @@ export class Shown {
   valueOf(id: string): unknown { return this.options.find((one) => one.id === id)?.currentValue }
 }
 
+/** A terminal of the editor, with a real program in it. */
+export interface Terminal { id: string; child: ChildProcess; text: string; exit: Promise<Json>; isReleased: boolean }
+
 export interface Question { sessionId: string; title: string; kind: string; content: Json[]; options: Array<{ optionId: string; name: string; kind: string }>; step: Step | undefined }
 export interface Form { sessionId: string; message: string; mode: string; url?: string; fields: Record<string, Json> }
 
@@ -75,6 +80,7 @@ export interface EditorOptions {
   hasPages?: boolean
   hasNotices?: boolean
   hasTerminalLogin?: boolean
+  hasTerminals?: boolean
   /** Other capabilities */
   capabilities?: Json
   /** What the person presses: a part of the name of an option. Never: the question stays open */
@@ -92,6 +98,7 @@ export class MadeUpEditor {
   /** What the agent asked for: method and parameters */
   readonly asked: Array<{ method: string; params: Json }> = []
   readonly takenBack: unknown[] = []
+  readonly terminals: Terminal[] = []
   /** What the disk would hold after the editor saved */
   readonly saved: Array<{ path: string; text: string }> = []
   received = 0
@@ -141,11 +148,12 @@ export class MadeUpEditor {
   private write(message: Json): void { this.send(JSON.stringify(message)) }
 
   async start(): Promise<Json> {
-    const { files, isReadOnly, hasForms, hasPages, hasNotices, hasTerminalLogin, capabilities } = this.options
+    const { files, isReadOnly, hasForms, hasPages, hasNotices, hasTerminalLogin, hasTerminals, capabilities } = this.options
     this.capabilities = {
       ...(files ? { fs: { readTextFile: true, writeTextFile: !isReadOnly } } : {}),
       ...(hasForms || hasPages ? { elicitation: { ...(hasForms ? { form: {} } : {}), ...(hasPages ? { url: {} } : {}) } } : {}),
       ...(hasNotices ? { session: { notices: {} } } : {}),
+      ...(hasTerminals ? { terminal: true } : {}),
       ...(hasTerminalLogin ? { auth: { terminal: true } } : {}),
       ...capabilities,
     }
@@ -245,6 +253,7 @@ export class MadeUpEditor {
       }
       case 'tool_call': {
         const id = String(update.toolCallId)
+        this.lookAtTerminals([], update)
         if (shown.steps.has(id)) this.wrong(`The step ${id} begins twice.`)
         shown.steps.set(id, { id, title: String(update.title), kind: String(update.kind ?? 'other'), status: String(update.status ?? 'pending'), content: (update.content as Json[]) ?? [], locations: (update.locations as Json[]) ?? [], rawInput: update.rawInput })
         break
@@ -252,6 +261,7 @@ export class MadeUpEditor {
       case 'tool_call_update': {
         const step = shown.steps.get(String(update.toolCallId))
         if (!step) { this.wrong(`The step ${String(update.toolCallId)} was never announced.`); break }
+        this.lookAtTerminals(step.content, update)
         for (const key of ['title', 'kind', 'status', 'content', 'locations', 'rawInput'] as const) if (update[key] !== undefined && update[key] !== null) Object.assign(step, { [key]: update[key] })
         break
       }
@@ -266,6 +276,28 @@ export class MadeUpEditor {
         shown.notices.push(String(update.title)); break
       default: this.wrong(`An update that the editor did not say that it knows: ${kind}`)
     }
+  }
+
+  private lookAtTerminals(before: Json[], { content }: Json): void {
+    for (const one of (content as Json[] | null | undefined) ?? []) {
+      if (one.type !== 'terminal' || before.some((other) => other.terminalId === one.terminalId)) continue
+      const terminal = this.terminals.find(({ id }) => id === one.terminalId)
+      if (!terminal) this.wrong(`A step shows a terminal that there is not: ${String(one.terminalId)}`)
+      else if (terminal.isReleased) this.wrong(`A terminal goes into a step after it was released: ${terminal.id}`)
+    }
+  }
+
+  /** As some editors do it: the parts of the command line are put together for a shell, without quotes. */
+  private openTerminal({ command, args = [], cwd }: { command: string; args?: string[]; cwd?: string }): Json {
+    if (cwd !== undefined && !isAbsolute(cwd)) this.wrong(`A terminal in a folder that is not absolute: ${cwd}`)
+    const line = [command, ...args].join(' ')
+    if (!/^[\w./ -]+$/.test(line)) this.wrong(`A shell would read more in this than one program: ${line}`)
+    const child = spawn('/bin/bash', ['-c', `exec ${line}`], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    const terminal: Terminal = { id: `terminal-${this.terminals.length + 1}`, child, text: '', isReleased: false, exit: Promise.resolve({}) }
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (data: Buffer) => { terminal.text += data.toString() })
+    terminal.exit = new Promise((done) => { child.on('close', (exitCode, signal) => done({ exitCode, signal })) })
+    this.terminals.push(terminal)
+    return { terminalId: terminal.id }
   }
 
   private async answer(id: unknown, method: string, params: Json): Promise<void> {
@@ -329,6 +361,19 @@ export class MadeUpEditor {
         this.saved.push({ path: String(params.path), text: String(params.content) })
         if (this.options.isOnDisk) writeFileSync(String(params.path), String(params.content))
         await this.options.onRequest?.(method, params)
+        return {}
+      }
+      case 'terminal/create': case 'terminal/output': case 'terminal/wait_for_exit': case 'terminal/kill': case 'terminal/release': {
+        if (!this.capabilities.terminal) this.wrong(`${method}, and the editor did not say that it has terminals.`)
+        const given = await this.options.onRequest?.(method, params)
+        if (given !== undefined) return given
+        if (method === 'terminal/create') return this.openTerminal(params as never)
+        const terminal = this.terminals.find((one) => one.id === params.terminalId)
+        if (!terminal || terminal.isReleased) { this.wrong(`${method} for a terminal that there is not: ${String(params.terminalId)}`); throw new Error('There is no such terminal.') }
+        if (method === 'terminal/wait_for_exit') return terminal.exit
+        if (method === 'terminal/output') return { output: terminal.text, truncated: false }
+        terminal.isReleased = method === 'terminal/release'
+        terminal.child.kill('SIGKILL')
         return {}
       }
       default: {

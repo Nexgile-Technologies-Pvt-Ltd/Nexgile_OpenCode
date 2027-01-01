@@ -2,7 +2,8 @@
  * What an editor can ask of `nexgile acp`, by the names of the Agent Client Protocol. Every session is a chat of this computer that stands on
  * the same parts as the terminal (`talk/talk.ts`): its rights, its questions, its commands (`docs/terminal/acp.md`).
  */
-import { CLIENT_EDITOR_READ, CLIENT_EDITOR_WRITE } from '@nexgile/server-core/transport/client'
+import { CLIENT_EDITOR_READ, CLIENT_EDITOR_TERMINAL, CLIENT_EDITOR_WRITE } from '@nexgile/server-core/transport/client'
+import type { ShownCommand } from '@nexgile/shared/agent/editor'
 import type { Session } from '@nexgile/shared/protocol'
 import type { EngineConnection } from '../engine/connection'
 import { usable } from '../engine/models'
@@ -76,6 +77,8 @@ export class AcpAgent {
       if (!this.client?.fs?.writeTextFile) throw new Error('This editor changes no files.')
       return writeInEditor(peer, String(sessionId), String(path), String(text))
     })
+    // The command does not wait for its terminal
+    place.engine.serve(CLIENT_EDITOR_TERMINAL, (sessionId, command) => { this.sessions.get(String(sessionId))?.show(command as ShownCommand) })
   }
 
   private read(params: unknown): Params {
@@ -127,11 +130,11 @@ export class AcpAgent {
     if (params.systemPrompt) throw wrong('The agent has its own instructions. Leave "systemPrompt" out, and write yours into AGENTS.md.')
     let folder: string
     try { folder = this.place.folderOf(cwd) } catch (error) { throw wrong(error instanceof Error ? error.message : String(error)) }
-    const { fs } = this.client!
+    const { fs, terminal: hasTerminals } = this.client!
     const { servers, remarks } = serversOf(params.mcpServers)
     const talk = this.place.talk(folder, {
       isGoingOn, endsWithProgram: true,
-      ...(fs?.readTextFile ? { editor: { readsFiles: true, writesFiles: fs.writeTextFile === true } } : {}),
+      ...(fs?.readTextFile || hasTerminals ? { editor: { readsFiles: fs?.readTextFile === true, writesFiles: fs?.writeTextFile === true, ...(hasTerminals ? { hasTerminals: true } : {}) } } : {}),
       ...(servers.length ? { editorServers: servers } : {}),
     })
     return { talk, remarks }

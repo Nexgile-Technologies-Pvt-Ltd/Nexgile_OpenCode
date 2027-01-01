@@ -78,7 +78,7 @@ import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
-import { lookAtFailure, withOwnValues } from './turn-control.ts'
+import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -536,7 +536,7 @@ export async function* chatTurn(
         PreToolUse: [{
           // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
           ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
-          hooks: [this.pendingSteers.wrapHook(withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -872,7 +872,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          }))))],
+          })))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -891,7 +891,7 @@ export async function* chatTurn(
         PostToolUse: [{
           // a person may be asked about it (CTL-13)
           ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
-          hooks: [
+          hooks: withModelsCommand(sessionId, [
             // Secrets by their names, large MCP outputs by a summary or preview
             async (input, _toolUseId, hookOptions) => this.replaceToolOutput(input, hookOptions?.signal),
             async (input) => this.pinCreatedPrHook(input),
@@ -902,15 +902,15 @@ export async function* chatTurn(
             async (input) => this.agentPostToolUseHook(input),
             // The profile's rate limit (PRV-04): the next request waits for its slot
             async () => this.waitForRequestSlot(),
-          ],
+          ]),
         }],
         PostToolUseFailure: [{
           ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
-          hooks: [
+          hooks: withModelsCommand(sessionId, [
             async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
-          ],
+          ]),
         }],
         // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
         // further request goes out. The steps of a sub-agent are not counted

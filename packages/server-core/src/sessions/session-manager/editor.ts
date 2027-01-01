@@ -4,7 +4,7 @@
  */
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { EDITOR_TEXTS, EditorFiles, saveInEditor, type EditorServer, type EditorText } from '@nexgile/shared/agent/editor'
+import { EDITOR_TEXTS, EditorFiles, EditorTerminals, saveInEditor, type EditorServer, type EditorText, type ShownCommand } from '@nexgile/shared/agent/editor'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { stopEditorServers } from './editor-servers'
 import { sessionLog } from './runtime'
@@ -15,6 +15,8 @@ import type { SessionManager } from '../SessionManager'
 export interface ChatEditor {
   /** Absent: the editor lets nobody see its texts. */
   readonly text?: EditorText
+  /** Opens a terminal there for a command. Absent: the editor has none. */
+  show?(command: ShownCommand): void
   /** The MCP servers that the person entered there. */
   readonly servers?: readonly EditorServer[]
 }
@@ -23,7 +25,8 @@ export interface ChatEditor {
 export function setSessionEditor(this: SessionManager, sessionId: string, editor: ChatEditor): boolean {
   const managed = this.sessions.get(sessionId)
   if (!managed) return false
-  managed.editor = { given: editor, files: editor.text ? new EditorFiles(editor.text) : null, tried: new Set() }
+  managed.editor?.terminals?.endAll(true)
+  managed.editor = { given: editor, files: editor.text ? new EditorFiles(editor.text) : null, terminals: editor.show ? new EditorTerminals(editor.show) : null, tried: new Set() }
   return true
 }
 
@@ -31,6 +34,7 @@ export function setSessionEditor(this: SessionManager, sessionId: string, editor
 export function takeSessionEditor(this: SessionManager, sessionId: string, editor: ChatEditor): void {
   const managed = this.sessions.get(sessionId)
   if (managed?.editor?.given !== editor) return
+  managed.editor.terminals?.endAll(true)
   managed.editor = undefined
   void stopEditorServers(managed)
 }
@@ -38,6 +42,7 @@ export function takeSessionEditor(this: SessionManager, sessionId: string, edito
 /** What the agent of the chat asks for it. */
 export const editorCallbacks = (managed: ManagedSession) => ({
   editorFilesFn: () => managed.editor?.files ?? null,
+  editorTerminalsFn: () => managed.editor?.terminals ?? null,
   saveInEditorFn: (path: string) => saveInEditor(managed.id, path, managed.workingDirectory ?? managed.workspace.rootPath),
 })
 
@@ -45,6 +50,7 @@ export const editorCallbacks = (managed: ManagedSession) => ({
 export function endTurnInEditor(managed: ManagedSession): void {
   if (!managed.editor) return
   managed.editor.files?.forgetCalls()
+  managed.editor.terminals?.endAll()
   rm(join(getSessionStoragePath(managed.workspace.rootPath, managed.id), EDITOR_TEXTS), { recursive: true, force: true })
     .catch((error: unknown) => sessionLog.warn(`Session ${managed.id}: the copies of the editor's texts were not removed:`, error))
 }
