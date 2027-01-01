@@ -354,4 +354,17 @@ describe('boxes of workbenches', () => {
     expect('kind' in held).toBe(false)
     expect(seen).toEqual([{ image: 'registry.acme.test/node:1', processors: 0.5, limits }])
   })
+
+  test('what one wrote as errors comes into the log as its kind and its place, and never in its words', async () => {
+    const lines: unknown[] = []
+    const wrote = 'Gtk-Message: salaries-2027.xlsx is open\nTraceback (most recent call last):\n  File "/opt/nexgile/inside.py", line 412, in main\n    act(ask)\nKeyError: \'Jane Doe, 84,000\'\n'
+    const keeper = await keeperOf(new MadeUpMaker((_, { say }) => {
+      say({ is: 'begun' })
+      say({ is: 'output', of: 'err' }, wrote)
+      say({ is: 'ended', code: 1, signal: null, limit: null, files: [] })
+    }), { runs: 'workbench', log: { info: () => {}, warn: (event, details) => lines.push({ event, ...details }) } })
+    await keeper.hold(call(), over)
+    await until(() => lines.length > 0)
+    expect(lines).toEqual([{ event: 'workbench_said', box: expect.stringMatching(/^box-\d+$/), error: 'KeyError', at: 'inside.py:412', characters: wrote.length }])
+  })
 })

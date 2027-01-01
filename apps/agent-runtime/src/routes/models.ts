@@ -14,6 +14,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { type ModelOfRole, MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
+import { errorWords } from '../log.ts'
 import { catalogueOf, type ModelToChoose, type PriceNow } from '../model-catalogue.ts'
 import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
@@ -569,7 +570,7 @@ export const modelRoutes = [
 /** The test goes on when nobody waits for it any more. Whoever presses while the program tests the model by itself hears how that one ends. */
 async function endOf(runtime: Runtime, area: string, chosen: ModelChoice, as: TestedAs, begin: () => Promise<ModelTestRow | 'running'>): Promise<z.input<typeof TestAnswer>> {
   const work = begin().then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, chosen, WAITS_MS, as) : test)).catch((error: unknown) => {
-    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, error: (error as Error).message })
+    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, ...errorWords(error) })
     throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.', { reason: 'not_now' })
   })
   const { promise: isLong, resolve } = Promise.withResolvers<'running'>()

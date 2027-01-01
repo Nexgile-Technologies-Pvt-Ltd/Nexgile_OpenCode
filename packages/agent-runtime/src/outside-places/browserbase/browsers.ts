@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { type HeldBox } from '../../box/keeper.ts'
 import type { BoxCall, BoxEnd, BoxTrial } from '../../contracts/index.ts'
 import { isOf } from '../../box/sites.ts'
-import { PlaceProblem } from '../ask.ts'
+import { PlaceProblem, whyOf } from '../ask.ts'
 import type { SessionsOfPlace } from '../sessions.ts'
 import type { BrowserbaseSettings } from '../settings.ts'
 import { BROWSER_SECONDS, type BrowserbaseApi, type CameFile } from './api.ts'
@@ -150,7 +150,7 @@ export class RemoteBrowsers {
           wall.end()
           await held.end()
           // also those that nobody has fetched
-          if (wall.came.length > 0) await api.files(id).then((files) => Promise.all(files.map((file) => api.forget(file.id)))).catch((error: unknown) => log.warn('outside_file_not_deleted', { why: (error as Error).message }))
+          if (wall.came.length > 0) await api.files(id).then((files) => Promise.all(files.map((file) => api.forget(file.id)))).catch((error: unknown) => log.warn('outside_file_not_deleted', { why: whyOf(error) }))
         },
       }
     } catch (error) {

@@ -12,7 +12,7 @@ import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { ModelRules, PlaceRules } from './area-settings/not-allowed.ts'
 import { hasFeature } from './features.ts'
-import type { Log } from './log.ts'
+import { errorWords, type Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
 
 export type Environment = Record<string, string | undefined>
@@ -76,7 +76,7 @@ export interface ModelsBase {
 }
 
 const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelStates =>
-  statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
+  statesInStore({ store, say: (error) => log.warn('model_states_failed', { ...errorWords(error), says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
 
 /**
  * What a connection promises to the organisation. Its rules ask for labels, such as where the data goes: only the settings file can say that, and

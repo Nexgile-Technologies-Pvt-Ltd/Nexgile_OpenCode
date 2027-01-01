@@ -291,6 +291,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | Problems shows `search.no_index`, and searches in a large knowledge base take seconds | The index over its parts is missing, or is still being built | `kubectl logs --selector app.kubernetes.io/component=indexes` says how far it is, and [how much memory makes it quick](search.md#an-index-over-many-parts) |
 | Sign-in comes back with an error | The address to come back to is another one than in step 4 | `<address>/sign-in/callback`, exactly |
 | Somebody signs in and sees no area | None of their groups has a role | `roles` of the area, and whether the service sends the claim `groups` |
+| The log has a warning or an error that you do not know | Each of them stands on one page, by its word in `event` | [What the log says, and what to do](log.md) |
 
 ## Strict clusters
 
