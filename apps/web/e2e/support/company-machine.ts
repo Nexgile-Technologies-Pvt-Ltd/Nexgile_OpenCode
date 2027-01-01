@@ -18,7 +18,7 @@ export async function companyWithMachine(): Promise<{ company: Company; machine:
     [`host.docker.internal:${github.port}`]: { port: Number(github.port) },
     [`${MODELS}:443`]: { to: stack.fakeLlm },
   }).open()
-  return { company, machine: new OwnMachine({ server: stack.web, name: 'build-01', proxy: company.proxy, certificates: company.certificates }) }
+  return { company, machine: await OwnMachine.make({ server: stack.web, name: 'build-01', proxy: company.proxy, certificates: company.certificates }) }
 }
 
 /** Connects the machine without the page, and waits until it takes work. The workspaces of the organisation may reach the company's models. */
