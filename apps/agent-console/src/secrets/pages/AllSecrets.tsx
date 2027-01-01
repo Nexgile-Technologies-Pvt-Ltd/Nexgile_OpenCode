@@ -46,8 +46,11 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
   const isWide = useIsWide(TOGETHER)
 
   const [find, setFind] = useState(asked.find)
-  // the button "back", or the link to this page in the navigation
-  useEffect(() => setFind(askedOf(address.query()).find), [address, place])
+  // the button "back", or the link to this page in the navigation. The address knows no space at the end, so whoever pauses between two words keeps theirs
+  useEffect(() => {
+    const there = askedOf(address.query()).find
+    setFind((now) => (now.trim() === there ? now : there))
+  }, [address, place])
   useEffect(() => {
     const wanted = find.trim()
     if (wanted === asked.find) return
@@ -62,7 +65,9 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
   const settings = useAnswer('settings.list', { params: { area: area.id } }, { waits: !(hasSettings && maySee({ needs: 'settings.list' }, area.roles)) })
   const waiting = (settings.data?.proposals ?? []).flatMap(({ name: setting }) => (setting.startsWith('secrets.') ? [visible(setting.slice('secrets.'.length))] : []))
   const refresh = (): void => void Promise.all([known.refresh(), hasSettings && settings.refresh()])
-  const to = (more: Partial<Asked>, one = name): string => secretsPath(area.id, one, { ...asked, ...more })
+  // who presses right after the last letter takes the words along, before the address has them
+  const words = find.trim() === asked.find ? {} : { find: find.trim(), after: '' }
+  const to = (more: Partial<Asked>, one = name): string => secretsPath(area.id, one, { ...asked, ...more, ...words })
   const one = name !== null && <OneSecret key={name} area={area} name={name} back={to({}, null)} isAlone={!isWide} changed={refresh} />
   if (one && !isWide) return one
   const { data } = known

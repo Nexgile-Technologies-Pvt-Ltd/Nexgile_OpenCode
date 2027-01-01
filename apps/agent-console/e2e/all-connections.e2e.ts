@@ -1390,6 +1390,13 @@ test('a thousand connections of five kinds: there within a second, found by thei
     await find.fill(text)
     await expect(table(page).getByRole('rowheader').filter({ hasNotText: 'Name' })).toHaveCount(count)
   }
+  // whoever pauses between two words keeps the space, although the address knows none at its end
+  await find.fill('')
+  await expect(page).not.toHaveURL(/find=/)
+  await find.pressSequentially('not ')
+  await expect(page).toHaveURL(/find=not/)
+  await find.pressSequentially('tested')
+  await expect(find).toHaveValue('not tested')
   await find.fill('system-998')
   await listed(page, 'system-998').click()
   await expect(heading(page, 'system-998')).toBeVisible()
