@@ -4,7 +4,9 @@
  * Each question is held and counted by itself, as in the chat without a workspace. Before it is asked, what it costs at most has to fit under what the run may cost, with those that are on their
  * way at the same time. What a rule for messages keeps from models is taken out of everything that goes to one.
  */
-import { type ModelReader, throughOutage } from '@nexgile/db'
+import { type DraftModelRequest, jsonIn } from '@nexgile/agent-ontology/from-sql'
+import { type ModelReader, type OrgTx, throughOutage } from '@nexgile/db'
+import type { CompanyMapDraftWhy } from '@nexgile/platform-client'
 import { apiKeyOf, chatConnection } from '../../modules/ai-settings/cowork.ts'
 import type { Asked } from '../../modules/ai-settings/cowork-models.ts'
 import { ownTexts } from '../../modules/message-rules/own-texts.ts'
@@ -24,6 +26,10 @@ export const readyModel = (work: DraftWork): Promise<Ready | null> => work.read(
 })
 /** As whom Knowledge knows the model: a label can keep a document from it. */
 export const readerOf = ({ selected }: Ready): ModelReader => selected.row.id
+/** What this person may open and this model may read. */
+export const asReader = <T>(tx: OrgTx, ready: Ready, userId: string, read: () => Promise<T>): Promise<T> => tx.readForModel(readerOf(ready), () => tx.readFilesAs({ userId }, read))
+/** What asks the model ends, and the rest of the run goes on. */
+export const ENDS_ASKING: ReadonlySet<CompanyMapDraftWhy> = new Set(['money', 'budget', 'model', 'no_model', 'rules'])
 
 /** What a rule takes out of a text before a model gets it, and puts back into what comes back. */
 export interface Words { clean(text: string): Promise<string>; putBack(text: string): Promise<string> }
@@ -55,6 +61,13 @@ export async function askForDraft(work: DraftWork, ready: Ready, question: Model
   } catch (error) {
     throw error instanceof NoModelAnswer ? new NoDraft(error.why === 'budget' ? 'budget' : 'model') : error
   } finally { work.onTheWay -= cost.most }
+}
+/** One question that is answered in a form. Null: nothing that could be read came back. */
+export async function askForJson(work: DraftWork, ready: Ready, words: Words, request: DraftModelRequest, mostUsd = work.run.mostUsd): Promise<{ json: Record<string, unknown> | null; counted: ModelAnswer['counted'] }> {
+  const instructions = `${request.instructions}\n\nThe schema of your answer:\n${JSON.stringify(request.answer)}`
+  const { said, cut, counted } = await askForDraft(work, ready, { instructions, messages: [{ role: 'user', content: await words.clean(request.text), timestamp: work.env.now() }], maxTokens: request.maxOutputTokens }, mostUsd)
+  const answer = said.content.flatMap((one) => (one.type === 'text' ? [one.text] : [])).join('')
+  return { json: cut ? null : jsonIn(await words.putBack(answer)), counted }
 }
 const countedOf = (usage: Usage, priced: boolean): Partial<store.Counted> => ({
   model: 1, in: (usage?.input ?? 0) + (usage?.cacheRead ?? 0) + (usage?.cacheWrite ?? 0), out: usage?.output ?? 0, usd: priced ? (usage?.cost.total ?? 0) : null,

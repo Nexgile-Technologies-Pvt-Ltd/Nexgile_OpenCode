@@ -140,7 +140,7 @@ function countedIn(formula: Expr): string | null {
 }
 
 /** How a number over this thing calls a field: by the name of the thing, by another thing with its name, or by the table. */
-function nameOver(map: MapForNumbers, thing: MapThing, object: string, field: string): string {
+export function nameOver(map: MapForNumbers, thing: MapThing, object: string, field: string): string {
   const inThing = (one: MapThing): string | null => {
     const part = Object.values(one.in).find((each) => each.object === object)
     if (!part) return null

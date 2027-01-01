@@ -5,8 +5,12 @@
  * - Somebody goes from the number to the question with the keyboard, says which one counts, and opens the entry. No value stands in it.
  * - On a phone, with everything twice as large, light and dark.
  * - A second draft finds them in the map, and a colleague who may not ask this source finds nothing.
+ * - With a scripted model: a number out of a document, whose limit nobody has written down, and one of which nobody has said whether cancelled orders count. Somebody chooses the clock, answers both
+ *   with the keyboard, and opens the document.
  */
-import { begin, closeSystems, isIn, NUMBERS, readRun, twoSystems, type TwoSystems, WITH_NUMBERS, words } from './support/company-map-drafts.ts'
+import { useModel } from './support/company-map-ask.ts'
+import { begin, closeSystems, isIn, NUMBERS, pathOf, readRun, runOf, twoSystems, type TwoSystems, WITH_NUMBERS, words } from './support/company-map-drafts.ts'
+import { putPaper, readsPapers } from './support/company-map-papers.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -81,4 +85,51 @@ test('from a view to a number of the map: what it gives beside its view, and a q
   expect(second.numbers.filter(({ state }) => state === 'there').map(({ title }) => title).sort()).toEqual(['Marge', 'Umsatz'])
   expect(second.questions).toEqual([])
   expect(second.id).not.toBe(runId)
+})
+
+const OLD = 'An order is old when its state is "open" for a long time.'
+const number = (said: object) => ({ is: '', meaning: '', also: [], over: 'sales_order', where: '', day: '', unit: '', rate_day: '', sentences: [], asks: null, ...said })
+const MODEL_NUMBERS = (talk: string) => [
+  number({ name: 'old_orders', title: 'Old orders', formula: 'count(state == "open" and days_between(ordered_on, today()) > {limit})', unit: 'orders', sentences: [/^(s\d+) .*An order is old/m.exec(talk)?.[1] ?? ''], asks: { question: 'After how many days is an order old?', choices: [30, 60, 90] } }),
+  number({ name: 'average_cost', title: 'Average cost', formula: 'average(cost)', day: 'ordered_on' }),
+]
+
+test('a number out of a document: what nobody has written down is asked, and a person answers it', async ({ page, org, scriptedModel }) => {
+  await useModel(org, await scriptedModel(readsPapers([{ word: 'Old orders', quote: OLD }], {}, MODEL_NUMBERS)))
+  const paper = await putPaper(page, org, { name: 'How we count.md', text: `# How we count\n\n## Orders\n\n${OLD}\n` })
+  await page.goto(pathOf(org, '/new'))
+  await page.locator(`[data-draft-paper="file ${paper}"]`).press('Space')
+  // the clock of this browser until somebody takes another one
+  const responsible = page.locator('[data-draft-responsible]')
+  await expect(responsible).toContainText(/A day begins by the clock of .+\./)
+  await responsible.getByRole('button').first().press('Enter')
+  await page.locator('[data-draft-clock]').selectOption('Asia/Kolkata')
+  await shot(page, 'numbers-clock')
+  await page.locator('[data-begin-draft]').press('Enter')
+  await expect(page.locator('[data-run-card]')).toBeVisible({ timeout: 30_000 })
+  await isIn(page, 'asking')
+
+  const row = (title: string) => page.locator('[data-numbers] [data-number]').filter({ hasText: title })
+  await expect(row('Old orders')).toContainText(words('numbers.tried.limit', { choices: '30, 60, or 90' }))
+  await expect(row('Old orders').getByRole('link', { name: 'How we count.md' })).toHaveAttribute('href', new RegExp(paper))
+  await expect(row('Average cost')).toContainText(words('numbers.tried.rows', { what: 'cancelled' }))
+  await inBothThemes(page)
+  await expectNoSidewaysScroll(page, 'numbers that wait for an answer')
+  await page.locator('[data-numbers]').scrollIntoViewIfNeeded()
+  await shot(page, 'numbers-not-clear')
+
+  await row('Old orders').locator('[data-number-answer]').press('Enter')
+  const about = (text: string) => page.locator('[data-question][data-asks-about="limit"]').filter({ hasText: text })
+  await expect(about('"Old orders"').or(about('Old orders')).getByRole('button', { name: '30', exact: true })).toBeFocused()
+  await shot(page, 'numbers-limit')
+  await about('Old orders').getByRole('button', { name: '60', exact: true }).press('Enter')
+  await expect(about('Old orders')).toHaveCount(0)
+  await about('Average cost').getByRole('button', { name: words('asks.leaveOut'), exact: true }).press('Enter')
+  await expect(about('Average cost')).toHaveCount(0)
+  await expect(row('Old orders')).toHaveAttribute('data-number-state', 'proposed', { timeout: 60_000 })
+  await expect(row('Old orders')).toContainText('> 60)')
+  await expect(row('Average cost')).toContainText('state != "cancelled"')
+  await shot(page, 'numbers-clear')
+  const run = await readRun(page, org, runOf(page))
+  expect(run.numbers.filter(({ title }) => ['Old orders', 'Average cost'].includes(title)).map(({ state, tried }) => [state, tried?.value !== null])).toEqual([['proposed', true], ['proposed', true]])
 })

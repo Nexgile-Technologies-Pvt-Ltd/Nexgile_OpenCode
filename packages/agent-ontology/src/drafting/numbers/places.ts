@@ -12,9 +12,11 @@ import { functionsIn } from '../../from-models/formula.ts'
 import { columnsOf } from '../../from-models/tree.ts'
 import { intoMap, isCurrency, numbersIn, type FoundNumber, type InMap, type Query, type Tables } from '../../from-queries/index.ts'
 import { calledIn, currencyOf, isQuantity, type Called } from './names.ts'
+import type { ModelNumber } from './said.ts'
 import { measureIn, type Measure } from './same.ts'
 
-export const PLACE_KINDS = ['view', 'procedure', 'answer', 'question'] as const
+/** `paper`: a document says how it is counted. `table`: a model read it out of the tables, and nobody has written it down. */
+export const PLACE_KINDS = ['view', 'procedure', 'answer', 'question', 'paper', 'table'] as const
 export type PlaceKind = (typeof PLACE_KINDS)[number]
 
 export interface CountingPlace {
@@ -32,6 +34,8 @@ export interface CountingPlace {
   answer?: string
   /** So often the same was asked. */
   times?: number
+  /** The file of a document, whose name only those read who may open it. */
+  file?: string
 }
 export interface PlaceNumber extends Called, Pick<FoundNumber, 'day' | 'period' | 'isSum' | 'by'> {
   place: CountingPlace
@@ -44,6 +48,19 @@ export interface PlaceNumber extends Called, Pick<FoundNumber, 'day' | 'period' 
   tables: readonly string[]
   /** Tables of which amounts are added up as they stand, whatever their currency is: nothing in the query changes them or chooses one. */
   anyCurrency: readonly string[]
+  /** What a model said about it (`said.ts`). */
+  model?: ModelNumber
+  /** The group of a place that it says it is, although it is counted in another way. */
+  means?: string
+}
+/** A number of a model beside those that were found. `table`: whose rows it goes through. */
+export function placeOfModel(number: ModelNumber, { connection, table, paper, tables, means }: { connection: string; table: string; paper: { file: string; name: string } | null; tables: readonly string[]; means: string | null }): PlaceNumber {
+  const { id, title, said, measure } = number
+  const { name } = calledIn(title, null)
+  return {
+    place: { id: `model ${id}`, kind: paper ? 'paper' : 'table', connection, name: paper ? paper.name : table, query: null, ...(paper && { file: paper.file }) }, column: id, title, name, unit: said.unit ?? null,
+    said, instead: null, measure, notes: [], tables, anyCurrency: [], day: null, period: null, isSum: false, by: [], model: number, ...(means !== null && { means }),
+  }
 }
 export interface PlaceLeft { place: CountingPlace; /** Null: nothing of the place could be read. */ column: string | null; why: Why }
 export interface ReadPlaces {

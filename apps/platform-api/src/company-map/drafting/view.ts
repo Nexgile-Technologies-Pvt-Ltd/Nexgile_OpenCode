@@ -32,7 +32,7 @@ import { openAnswers } from './numbers/places.ts'
 import * as store from './store.ts'
 import { enqueueDraft } from './work.ts'
 
-export interface DraftOrder { id: string; sources: readonly string[]; papers: readonly CompanyMapDraftPaperPick[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string; owner?: string; valid?: { from: string; until: string | null } }
+export interface DraftOrder { id: string; sources: readonly string[]; papers: readonly CompanyMapDraftPaperPick[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string; owner?: string; valid?: { from: string; until: string | null }; timeZone?: string }
 type Audit = Pick<AuditEventInput<'company_map.draft_started'>, 'ip' | 'userAgent' | 'requestId'>
 type Person = Viewer & { userId: string }
 
@@ -104,9 +104,9 @@ export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promi
   const questions = await store.questionsOf(tx, id)
   const papers = await papersView(tx, viewer, run, questions.flatMap(({ question }) => question.papers ?? []).map(({ fileId }) => fileId))
   return {
-    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], papers: papers.papers, numbers: await numbersView(tx, viewer, run), leftOut: run.leftOut, openPoints: run.openPoints,
-    questions: questions.map(({ id: question, asks, question: { text, because, options, source, reasons = [], papers: quotes = [], numbers = [] }, askedAt, answer, answeredBy, answeredAt }) => ({
-      id: question, asks, text, because, options, source: source ?? null, numbers, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })),
+    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], papers: papers.papers, numbers: await numbersView(tx, viewer, run, papers.names), leftOut: run.leftOut, openPoints: run.openPoints,
+    questions: questions.map(({ id: question, asks, question: { text, because, options, source, reasons = [], papers: quotes = [], numbers = [], rows }, askedAt, answer, answeredBy, answeredAt }) => ({
+      id: question, asks, text, because, options, source: source ?? null, numbers, rows: rows ? { like: rows.like, table: rows.table, column: rows.column, values: rows.values } : null, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })),
       papers: quotes.flatMap(({ fileId, quote, place }) => { const name = papers.names.get(fileId); return name === undefined ? [] : [{ quote, place, file: fileId, name }] }), askedAt: askedAt.toISOString(), answer, answeredBy: answeredBy && personOf(answeredBy), answeredAt: iso(answeredAt),
     })),
     may: { stop: may, answer: may },
@@ -114,7 +114,7 @@ export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promi
 }
 
 /** What became of each number. The values of a try are for people who see every row of its tables, as whoever tried it does. */
-async function numbersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun): Promise<CompanyMapDraftNumber[]> {
+async function numbersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun, papers: ReadonlyMap<string, string>): Promise<CompanyMapDraftNumber[]> {
   if (run.numbers.length === 0) return []
   const asker = askerOf(viewer)
   const rules = new Map<string, DataRowRules>()
@@ -122,12 +122,12 @@ async function numbersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun): Prom
   const answers = await openAnswers(tx, viewer, run.numbers.flatMap(({ places }) => places.flatMap(({ answer }) => answer ?? [])))
   const ids = [...new Set(run.numbers.flatMap(({ entry }) => entry ?? []))].map((id) => ({ kind: 'number' as const, id }))
   const titles = new Map((ids.length === 0 ? [] : await readEntries(tx, ids, await openSources(tx, viewer))).flatMap(({ entry, removed }) => (removed ? [] : [[entry.content.id, titleOf(entry.content)] as const])))
-  return run.numbers.map(({ entry, tables, tried, places, ...number }) => {
-    const own = number.source === null ? undefined : rules.get(number.source)
-    const seesAll = own !== undefined && [...tables, ...places.flatMap(({ name }) => name ?? [])].every((place) => namesOfPlace(place).every((name) => seesWhole(own, name, asker)))
+  return run.numbers.map(({ entry, tables, others = [], tried, places, ...number }) => {
+    const sees = (source: string | null, place: string): boolean => { const own = source === null ? undefined : rules.get(source); return own !== undefined && namesOfPlace(place).every((name) => seesWhole(own, name, asker)) }
+    const seesAll = [...tables, ...places.flatMap(({ name }) => name ?? [])].every((place) => sees(number.source, place)) && others.every(({ source, table }) => sees(source, table)) && number.source !== null && rules.has(number.source)
     return {
       ...number, entry: entry !== null && titles.has(entry) ? { id: entry, title: titles.get(entry)! } : null, tried: tried && (seesAll ? tried : { ...tried, value: null, there: null }),
-      places: places.map((place) => ({ ...place, answer: place.answer !== null && answers.has(place.answer) ? place.answer : null })),
+      places: places.map(({ file = null, ...place }) => ({ ...place, file: file !== null && papers.has(file) ? file : null, name: file === null ? place.name : papers.get(file) ?? null, answer: place.answer !== null && answers.has(place.answer) ? place.answer : null })),
     }
   })
 }
@@ -230,7 +230,7 @@ export async function startDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, order
   if (!isFree) throw invalid('areas', 'Each area once.')
   const standing = { owner: (await responsible(tx, order.owner)) ?? `person:${viewer.userId}`, valid: order.valid ?? { from: at.toISOString().slice(0, 10), until: null } }
   const made = await store.insertRun(tx, {
-    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], ...(order.papers.length > 0 && { papers: [...order.papers] }), ...(more > 0 && { morePapers: more }), language: order.language, standing, ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
+    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], ...(order.papers.length > 0 && { papers: [...order.papers] }), ...(more > 0 && { morePapers: more }), language: order.language, standing, ...(order.timeZone !== undefined && { timeZone: order.timeZone }), ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
   })
   // the same request at the same moment
   if (made === 'there') return

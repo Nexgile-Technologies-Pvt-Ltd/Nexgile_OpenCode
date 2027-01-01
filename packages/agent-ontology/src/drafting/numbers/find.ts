@@ -20,28 +20,40 @@ export interface NumberToPut extends NumberWords {
   waitsFor?: readonly string[]
   /** When the places were read. */
   at: string
+  /** Nobody counts it today: a model said how, out of a paper or out of the tables. */
+  by?: { model: string; prompt: string; /** Conditions that its table cannot take. */ leftOut: readonly string[]; /** What a person said where nobody had written it down, such as a limit. */ answers?: readonly { question: string; answer: string }[]; /** What was asked of a person, and nobody knew. */ unsaid?: readonly string[] }
 }
 /** Places that an entry names. */
 const MOST_PLACES = 5
 
 /** What everybody may read about a place. The words of somebody's answer or question are theirs. */
 export function sayPlace({ place: { id, kind, name }, column }: NumberToPut['places'][number]): string {
+  if (kind === 'paper') return 'a document'
+  if (name !== null && kind === 'table') return name
   if (name !== null) return kind === 'procedure' ? `${name}: ${column}` : `${name}.${column}`
   const last = id.slice(id.lastIndexOf(' ') + 1)
   return kind === 'answer' ? `a kept answer (${last}): ${column}` : `a question that is asked often (${last}): ${column}`
 }
 
-export function numberToFind({ title, description, also, said, instead, notes, places, tried, waitsFor = [], at }: NumberToPut): Find {
-  const source = places.slice(0, MOST_PLACES).map((one): Source => ({ kind: 'database', ref: one.place.connection, place: short(sayPlace(one), 480), read_at: at }))
+export function numberToFind({ title, description, also, said, instead, notes, places, tried, waitsFor = [], at, by }: NumberToPut): Find {
+  const found = by && ({ method: 'model', model: by.model, prompt: by.prompt } as const)
+  // a document and a table give many numbers, and each of them is a place of its own: otherwise the second one would be taken for the first
+  const placeOf = (one: NumberToPut['places'][number]): string => (by ? `${sayPlace(one)}: ${title}` : sayPlace(one))
+  const source = places.slice(0, MOST_PLACES).map((one): Source => ({ kind: 'database', ref: one.place.connection, place: short(placeOf(one), 480), read_at: at, ...(found && { found_by: found }) }))
   const open: OpenPoint[] = [
-    { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${title}"? It is counted like this in ${listed(places.slice(0, MOST_PLACES).map(sayPlace))}.`, value: said.where === undefined ? said.formula : `${said.formula} where ${said.where}`, reason: tried },
+    { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${title}"? ${by ? saidBy(places) : `It is counted like this in ${listed(places.slice(0, MOST_PLACES).map(sayPlace))}.`}`, value: said.where === undefined ? said.formula : `${said.formula} where ${said.where}`, reason: tried },
     ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: 'formula', risk: NOTES_OF_LOW_RISK.has(note.code) ? 'low' : 'middle', text: ofQuery(sayNote(note)) })),
+    ...(by?.answers ?? []).map(({ question, answer }): OpenPoint => ({ kind: 'warning', code: 'chosen_limit', field: 'formula', risk: 'low', text: `"${question}" A person answered: "${answer}".` })),
+    ...(by?.unsaid ?? []).map((question): OpenPoint => ({ kind: 'question', code: 'open_rows', field: 'where', risk: 'middle', text: question })),
+    ...(by?.leftOut ?? []).map((condition): OpenPoint => ({ kind: 'warning', code: 'left_condition', field: 'where', risk: 'middle', text: `"${condition}" is left out, because its table leads to nothing that says it. So rows of it are counted here.` })),
     ...(instead ? [{ kind: 'warning', code: 'other_column', field: 'formula', risk: 'low', text: `There ${instead.from} is added up, and here ${instead.to}: the map changes an amount only with the currency that stands beside it. In the try both gave the same.` } satisfies OpenPoint] : []),
     ...(waitsFor.length > 0 ? [{ kind: 'warning', code: 'waits_for_table', field: 'formula', risk: 'middle', text: `It can be worked out when the change that waits at ${listed(waitsFor.map((title) => `"${title}"`))} is taken: an amount may be added up, or has a currency, only when its table says so.` } satisfies OpenPoint] : []),
     { kind: 'question', code: 'known_answer', field: 'known', risk: 'low', text: `What was "${title}" in a time that is over? With an answer that somebody knows to be right, each check works the number out and compares.` },
   ]
   return { kind: 'number', content: { id: idFrom(title, 'number'), title, ...(description !== undefined && { description }), ...said, ...(also && also.length > 0 && { also }), source: source.length === 1 ? source[0]! : source }, open }
 }
+const saidBy = (places: NumberToPut['places']): string => (places.some(({ place }) => place.kind === 'paper')
+  ? 'A model read it in a document of your company, and no view or answer counts it today.' : 'A model read it out of the tables. Nobody has written down how your company counts it.')
 /** The notes were written for models of other programs, and here a query of the database says it. */
 const ofQuery = (text: string): string => text.replaceAll('The model', 'The query there').replaceAll('the model', 'the query there')
 const short = (text: string, most: number): string => ([...text].length > most ? `${[...text].slice(0, most - 1).join('')}…` : text)

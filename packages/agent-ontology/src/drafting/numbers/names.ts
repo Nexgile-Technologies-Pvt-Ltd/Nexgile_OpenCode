@@ -39,3 +39,5 @@ export function currencyOf(columns: readonly string[]): string | null {
 const QUANTITIES = new Set('qty quantity menge anzahl count cnt number pieces stueck stück stk units weight gewicht brgew ntgew kg gross_weight volume volumen hours stunden days tage minutes minuten points punkte score rating percent pct prozent rate'.split(' '))
 /** What is added up in this column is no money. */
 export const isQuantity = (column: string): boolean => wordsOf(column).some((word) => QUANTITIES.has(word))
+const MONEY = new Set('amount net gross price value worth revenue turnover sales cost fee charge total betrag nettobetrag umsatz preis wert erlös kosten netwr netto brutto summe'.split(' '))
+export const namesMoney = (column: string): boolean => !isQuantity(column) && wordsOf(column).some((word) => MONEY.has(word))

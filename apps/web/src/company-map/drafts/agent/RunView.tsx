@@ -46,7 +46,7 @@ export function RunView({ run, state, org, isFirst }: { run: CompanyMapDraftRun;
         <NothingCounts run={run} />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        <Numbers run={run} slug={org.slug} onAnswer={run.may.answer ? toQuestion : null} />
+        <Numbers run={run} slug={org.slug} orgId={org.orgId} onAnswer={run.may.answer ? toQuestion : null} />
         <Groups run={run} org={org} />
         <LeftOver run={run} />
       </div>
@@ -142,6 +142,7 @@ function Question({ question, run, orgId, mayAnswer, busy, error, onAnswer }: { 
       <p id={id} className="text-label wrap-anywhere">{questionWords(t, question, nameOf, run)}</p>
       {because !== '' && <p id={`${id}-why`} className="text-label-sm text-secondary wrap-anywhere">{because}</p>}
       {question.asks === 'which_number' && <Choices question={question} run={run} />}
+      {question.asks === 'limit' && question.rows === null && choicesOf(question, run).map((number) => <bdi key={number.id} className="block font-mono text-label-sm text-secondary wrap-anywhere" data-limit-of="">{howWords(t, number)}</bdi>)}
       {question.papers.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2">{question.papers.map((paper, at) => <AboutIt key={at} paper={paper} orgId={orgId} />)}</ul>}
       {mayAnswer && (
         <div role="group" aria-labelledby={id} aria-describedby={because === '' ? undefined : `${id}-why`} className="flex min-w-0 flex-wrap gap-2">

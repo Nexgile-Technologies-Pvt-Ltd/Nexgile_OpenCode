@@ -8,13 +8,13 @@ import type { SaidNumber } from '@nexgile/agent-ontology/from-queries'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { type Days, daysOf, type PlaceNumber } from '@nexgile/agent-ontology/drafting/numbers'
 import { by, type Exact, exactOf, isAsWritten, minus, plus, times, writtenWith } from '@nexgile/agent-ontology/questions'
-import type { BusinessObject } from '@nexgile/agent-spec/schema'
+import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { MAP_DRAFT_NOT_TRIED } from '@nexgile/platform-client'
 import { WRITING } from '../../../data-connections/statement/systems.ts'
 import { askAcross } from '../../across/ask.ts'
 import { offersOf, questionFor } from '../../numbers/offers.ts'
 import { DRAFT_TITLE, type DraftWork, NoDraft } from '../run.ts'
-import { draftedMap } from './map.ts'
+import { draftedMap, type NewNumber } from './map.ts'
 import type { SourceOfNumbers } from './places.ts'
 
 export type NotTried = (typeof MAP_DRAFT_NOT_TRIED)[number]
@@ -98,14 +98,15 @@ const plainly = (value: Exact): string => writtenWith(value, 12).replace(/\.?0+$
 
 // ── the number ───────────────────────────────────────────────────────────────
 
-export interface ToTry { title: string; said: SaidNumber; objects: ReadonlyMap<string, BusinessObject> }
+/** `beside`: the numbers of which it is made, by the names that its formula has for them. */
+export interface ToTry { title: string; said: SaidNumber; objects: ReadonlyMap<string, BusinessObject>; things: ReadonlyMap<string, MapThing>; beside: readonly NewNumber[] }
 const PROBE = 'number-to-try'
 const AWAY: ReadonlySet<string> = new Set(['not_reachable', 'connection_lost', 'not_ready', 'sign_in'])
 
 /** What the number gives now, as an approved one would. Ends the step when a source is away, as every other question of the run does. */
-export async function askNumberOf(work: DraftWork, { title, said, objects }: ToTry, days: Days | null): Promise<Value | { why: NotTried; says?: string }> {
+export async function askNumberOf(work: DraftWork, { title, said, objects, things, beside }: ToTry, days: Days | null): Promise<Value | { why: NotTried; says?: string }> {
   const { env, orgId, userId, signal, run } = work
-  const change = { objects, numbers: [{ id: PROBE, title, said }], standing: run.about.standing }
+  const change = { objects, things, numbers: [...beside, { id: PROBE, title, said }], standing: run.about.standing }
   const question = await work.read('number_question', async (tx) => {
     const offer = offersOf(await draftedMap(tx, await work.rights(tx), change)).get(PROBE)
     return offer && (days === null || offer.noDays === null) ? questionFor({ ...offer, splits: [] }, { from: days?.from ?? null, to: days?.to ?? null, by: [] }) : null

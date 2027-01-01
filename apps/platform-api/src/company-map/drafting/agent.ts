@@ -46,7 +46,7 @@ export async function agentFor(work: DraftWork, ready: Ready | null): Promise<(w
   /** The agent is over, and the programs write the rest. Everything else ends the run or makes it wait. */
   const ends = async (error: unknown): Promise<'over'> => {
     if (!(error instanceof NoDraft) || !ENDS_THE_AGENT.has(error.why)) throw error
-    work.agent.state = 'ended'
+    Object.assign(work.agent, { state: 'ended', why: error.why })
     await work.save('agent_ends', async (tx) => { await store.putWork(tx, run.id, 'agent', work.agent); await store.change(tx, run.id, { why: error.why }) })
     return 'over'
   }

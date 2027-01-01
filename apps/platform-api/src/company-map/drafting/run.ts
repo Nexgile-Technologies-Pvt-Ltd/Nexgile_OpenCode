@@ -13,6 +13,7 @@
  */
 import { proposeThings, type Proposals } from '@nexgile/agent-ontology/across'
 import { type Decisions, type Double, type DraftSource, type Inside, linksInstead, lookInside, noDecisions, objectsIn, type Outcome, type Part, partsOfRef, Pool, type Ref, refOf, type Selection, without } from '@nexgile/agent-ontology/drafting'
+import type { Standing } from '@nexgile/agent-ontology/entry'
 import { type DraftProgress, linkName, placeOf } from '@nexgile/agent-ontology/from-sql'
 import { type OrgTx, throughOutage } from '@nexgile/db'
 import { type CompanyMapDraftLeftOut, type CompanyMapDraftPoint, type CompanyMapDraftStep, type CompanyMapDraftWhy, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
@@ -70,6 +71,8 @@ export interface AgentState {
   rounds: number
   /** `finished`: it said so itself. `ended`: it may not go on. */
   state: 'works' | 'finished' | 'ended'
+  /** Why it may not go on. */
+  why?: CompanyMapDraftWhy
   /** Tables with its words. */
   named: number
   /** Questions that it asked a person. */
@@ -170,7 +173,7 @@ export class DraftWork {
       await numbers.propose()
     }
     // while nobody has said which one of two tables or numbers counts, the thing or the number is not there, and a sentence about it would become a word beside it
-    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 && !numbers.isAsking })) ?? 0
+    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 && !numbers.isAsking, belongs: numbers.belongs })) ?? 0
     return this.end()
   }
   /** Sentences of documents about tables that the map does not have. */
@@ -412,9 +415,9 @@ export class DraftWork {
   }
 
   /** Who is responsible for what it writes, and from when on that holds. Whoever was responsible may have left since the start: then it is the person in whose name the sources are asked. */
-  async standing(tx: OrgTx): Promise<store.DraftAbout['standing']> {
-    const { owner, valid } = this.run.about.standing
-    return { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid }
+  async standing(tx: OrgTx): Promise<Standing> {
+    const { standing: { owner, valid }, timeZone } = this.run.about
+    return { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid, ...(timeZone !== undefined && { time_zone: timeZone }) }
   }
 
   /** Tables are written before anybody says what the things are called, or that two of them are no thing together. */

@@ -11,8 +11,12 @@ import { parse } from 'yaml'
 import { dataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
 import { acrossRunnerHandlers } from '../../apps/platform-api/src/company-map/across/runner-routes.ts'
 import { addPaper } from '../../apps/platform-api/src/company-map/drafting/__tests__/papers-world.ts'
+import { askAcross } from '../../apps/platform-api/src/company-map/across/ask.ts'
+import { viewerNow } from '../../apps/platform-api/src/company-map/across/propose.ts'
 import { draftEnv } from '../../apps/platform-api/src/company-map/drafting/env.ts'
+import { draftedMap } from '../../apps/platform-api/src/company-map/drafting/numbers/map.ts'
 import { workOnDraft } from '../../apps/platform-api/src/company-map/drafting/work.ts'
+import { offersOf, questionFor } from '../../apps/platform-api/src/company-map/numbers/offers.ts'
 import { sourcesEnv } from '../../apps/platform-api/src/company-map/sources/env.ts'
 import { takeInWhatIsNew } from '../../apps/platform-api/src/company-map/sources/jobs.ts'
 import type { CameOut } from '../../apps/platform-api/src/company-map/quality/judge.ts'
@@ -74,6 +78,10 @@ export interface MeasuredWorld {
   inSource(system: SystemName, statement: string, values?: unknown[]): Promise<unknown>
   /** One more entry of the map, written by one person and approved by another. */
   addEntry(kind: string, content: object): Promise<void>
+  /** What a number of the map gives now, also one that is only a draft. Null for the days: for all there are. Null: it gives nothing for them. */
+  valueOf(number: string, days: { from: string; to: string } | null): Promise<string | null>
+  /** The numbers that are in the map now. */
+  numbers(): Promise<string[]>
   close(): Promise<void>
 }
 export interface DraftOrder {
@@ -88,7 +96,7 @@ export interface DraftOrder {
   /** Without the databases it reads the papers alone. */
   databases?: boolean
   /** One of the answers of the question, or null: “I do not know”. */
-  answer(question: CompanyMapDraftRun['questions'][number]): string | null
+  answer(question: CompanyMapDraftRun['questions'][number], run: CompanyMapDraftRun): string | null
 }
 export interface DraftCame {
   run: CompanyMapDraftRun
@@ -253,13 +261,13 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
         try {
           const { start } = await call<CompanyMapDraftRuns>('GET', '')
           const id = Bun.randomUUIDv7()
-          await call('POST', '', { id, sources: withDatabases ? start!.sources.map(({ key }) => key) : [], papers: files.map((file) => ({ kind: 'file', id: file })), areas: [], model: withModel ? start!.models[0]!.id : null, mostUsd, language })
+          await call('POST', '', { id, sources: withDatabases ? start!.sources.map(({ key }) => key) : [], papers: files.map((file) => ({ kind: 'file', id: file })), areas: [], model: withModel ? start!.models[0]!.id : null, mostUsd, language, timeZone: 'Europe/Berlin' })
           // as the jobs do it: until it waits for somebody, and again after the answer. What is away gets some tries
           for (let round = 0; round < 40; round += 1) {
             const state = await workOnDraft(env, x.A, id, AbortSignal.timeout(900_000))
             const run = await call<CompanyMapDraftRun>('GET', `/${id}`)
             if (run.state !== 'waiting' && run.state !== 'asking') break
-            for (const question of run.questions.filter((one) => one.answer === null)) await call('POST', `/${id}/answers`, { question: question.id, answer: answer(question) ?? MAP_DRAFT_UNKNOWN })
+            for (const question of run.questions.filter((one) => one.answer === null)) await call('POST', `/${id}/answers`, { question: question.id, answer: answer(question, run) ?? MAP_DRAFT_UNKNOWN })
             if (run.state === 'waiting' && state === 'waiting') { await Bun.sleep(500); x.w.clock.now += 60_000 }
           }
           const run = CompanyMapDraftRun.parse(await call('GET', `/${id}`))
@@ -268,6 +276,21 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
           return { run, entries, seconds: Math.round((performance.now() - began) / 100) / 10, asked: Object.fromEntries(asked.map(({ what, n }) => [what, n])) }
         } finally { env.sessions.close() }
       },
+      async valueOf(number, days) {
+        const env = draftEnv(app.deps)
+        const [orgId, { userId }] = [x.A, people.get(ASKERS[0])!]
+        const change = { objects: new Map(), numbers: [], standing: { owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } } }
+        try {
+          const question = await env.db.withOrg(orgId, async (tx) => {
+            const offer = offersOf(await draftedMap(tx, await viewerNow(env, tx, { orgId, userId }), change)).get(number)
+            return offer && (days === null || offer.noDays === null) ? questionFor({ ...offer, splits: [] }, { from: days?.from ?? null, to: days?.to ?? null, by: [] }) : null
+          }, { name: 'measure.value' })
+          if (question === null) return null
+          const { answer } = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: 'The measurement', question, lines: 1, map: (tx, viewer) => draftedMap(tx, viewer, change) }, AbortSignal.timeout(60_000))
+          return answer?.rows[0]?.[0] ?? null
+        } finally { env.sessions.close() }
+      },
+      numbers: async () => ((await x.w.t.admin`select entry_id as id from company_map_entries where org_id = ${x.A} and kind = 'number' and state <> 'removed' order by 1`) as unknown as Array<{ id: string }>).map(({ id }) => id),
       forget: async () => void (await x.w.t.admin`delete from company_map_asked`),
       async spent() {
         const [row] = (await x.w.t.admin`select coalesce(sum(usd), 0)::float as usd, coalesce(sum(rounds), 0)::int as calls from company_map_asked`) as unknown as Array<{ usd: number; calls: number }>
