@@ -136,6 +136,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(menu('box-shadow: inset 3px 0 #1a73e8'), 3)).toEqual([])
     expect(await found(menu('background: #1a73e8; color: #fff'), 3)).toEqual([])
 
+    // the box around a menu has the focus before one comes to an entry, and under the mouse the ground is enough
+    expect(await found(`<style>[tabindex]:focus-visible { outline: none } [role="menuitem"] { background: #eef4f4 }</style><div role="dialog" aria-label="More" tabindex="-1" id="box"><div role="menu"><div role="menuitem" tabindex="-1">Share</div></div></div><script>box.focus()</script>`, 1)).toEqual([])
+    await page!.mouse.move(60, 30)
+    expect(await found(`<style>[role="menuitem"] { height: 40px; background: #eef4f4; outline: none }</style><div role="menu"><div role="menuitem" tabindex="-1" id="first">Share</div></div><script>first.focus()</script>`, 1)).toEqual([])
+    await page!.mouse.move(0, 0)
+
     const list = (here: string) => `<style>[aria-selected="true"] { background: #eee; ${here} }</style><input role="combobox" aria-label="Person" aria-expanded="true" id="person">
       <div role="listbox" aria-label="People"><div role="option" id="ada" aria-selected="false">Ada</div><div role="option" id="ben" aria-selected="false">Ben</div></div>
       <script>person.onkeydown = (event) => { if (event.key !== 'ArrowDown') return; person.setAttribute('aria-activedescendant', 'ada'); ada.setAttribute('aria-selected', 'true') }</script>`

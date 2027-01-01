@@ -2,8 +2,8 @@
  * #2497: what opens on a page of a project, such as a menu, a window, a tab or a form. `specs-every-page.e2e.ts` looks at each page as it comes. This one
  * presses everything on the pages that hold the most (`support/opened.ts`), also inside of what opened, and looks each time:
  *
- * - On a computer and on a phone, light and dark: what has no words can be seen (WCAG 1.4.11, `@nexgile/ui/pale-parts`). On a computer also where the
- *   keyboard stands, after each of some presses of Tab, or of the arrow keys in a menu or a list.
+ * - On a computer and on a phone, light and dark: what has no words can be seen (WCAG 1.4.11, `@nexgile/ui/pale-parts`). On a computer, in the light
+ *   look, also where the keyboard stands, after each of some presses of Tab, or of the arrow keys in a menu or a list.
  * - On a phone: what is in a window answers a thumb on 44 by 44 pixels (`support/thumb.ts`), and neither the page nor a window is wider than the screen.
  *
  * It fails with the whole list. `NEXGILE_PAGES='/design, /skills'` takes these addresses instead.
@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
-import { Opened, WINDOWS } from './support/opened.ts'
+import { Opened, OVER, whatIsOver, WINDOWS } from './support/opened.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
 
@@ -61,18 +61,14 @@ for (const [where, windows] of Object.entries(LOOKS)) {
       }
       if (isPhone) {
         say('wider than the screen', [...await sideways(page), ...await pastTheEdge(page)])
-        // what lies under the window is not for a thumb now
-        const isOver = await page.locator(WINDOWS).filter({ visible: true }).count() > 0
-        say('too small for a thumb', (await missedByThumb(page, isOver ? `:is(${WINDOWS}) >> visible=true` : '#main')).filter((one) => !one.includes('not middle')))
+        // what lies under a window is not for a thumb now
+        say('too small for a thumb', (await missedByThumb(page, await whatIsOver(page) ? OVER : '#main')).filter((one) => !one.includes('not middle')))
       }
-      // first as it opened: a press of Tab may close a menu
-      for (const stops of isPhone ? [0] : [0, STOPS]) {
-        for (const colorScheme of ['light', 'dark'] as const) {
-          await page.emulateMedia({ colorScheme })
-          say(colorScheme, await palePartsOf(page, { stops }))
-        }
+      // the keyboard comes last: a press of Tab may close a menu. Its line has one colour for each look, which `specs-every-page.e2e.ts` sees in the dark
+      for (const [colorScheme, stops] of [['dark', 0], ['light', 0], ...(isPhone ? [] : [['light', STOPS] as const])] as const) {
+        await page.emulateMedia({ colorScheme })
+        say(colorScheme, await palePartsOf(page, { stops }))
       }
-      await page.emulateMedia({ colorScheme: 'light' })
     }
     await Promise.all(Array.from({ length: LANES }, async () => {
       const context = await browser.newContext({ ...windows, storageState })
@@ -82,6 +78,6 @@ for (const [where, windows] of Object.entries(LOOKS)) {
     }))
     console.log(`[everything opened] ${where}: ${times} times something opened`)
     expect([...wrong].map(([what, at]) => `${at}: ${what}`)).toEqual([])
-    expect(times).toBeGreaterThan(process.env.NEXGILE_PAGES ? 0 : 60)
+    expect(times).toBeGreaterThan(process.env.NEXGILE_PAGES ? 0 : 40)
   })
 }

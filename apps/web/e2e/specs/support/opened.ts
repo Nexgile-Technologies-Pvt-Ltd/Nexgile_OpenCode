@@ -15,6 +15,18 @@ const READS = /\/(flags|evaluate|check|search|seen|presence)\b/
 const INSIDE = 25
 /** The windows and menus over a page. */
 export const WINDOWS = 'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+/** What lies over the rest now, and can be pressed: a mark of `whatIsOver`. */
+export const OVER = '[data-is-over]'
+
+/** Whether something lies over the page, such as a window or what a button of a bar opened. The last one of them gets the mark `OVER`. */
+export const whatIsOver = (page: Page): Promise<boolean> =>
+  page.evaluate((windows) => {
+    for (const one of document.querySelectorAll('[data-is-over]')) one.removeAttribute('data-is-over')
+    const floats = [...document.querySelectorAll('details[open] > :not(summary)')].filter((one) => /absolute|fixed/.test(getComputedStyle(one).position))
+    const over = [...document.querySelectorAll(windows), ...floats].filter((one) => one.checkVisibility() && !one.parentElement?.closest(windows)).at(-1)
+    over?.setAttribute('data-is-over', '')
+    return over !== undefined
+  }, WINDOWS)
 
 /** The names of what can be pressed, each once, and of the rows of a list only the first. Each gets its name as a mark. */
 const buttonsOf = (page: Page): Promise<string[]> =>
