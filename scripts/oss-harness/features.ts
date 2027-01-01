@@ -193,7 +193,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/switches', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/switches', 'cloud/switches-to-turn-on', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/walks',
     ],
