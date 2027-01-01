@@ -66,6 +66,8 @@ A database says what is in a column. Why an order is on time, or since when a cu
 
 **What stands there word by word, and nothing else.** A model reads and proposes. A program looks up each sentence in the document, in one paragraph or in one cell of a table. What does not stand there is thrown away, and the page says how many that were. So it is with names: one that is not made of words of the document does not come into the map.
 
+**Which system is right.** "For the country, the ERP is right" says more than what a word means. When a thing stands in several systems, such as the customer, and a sentence names one of them and a field that several have, the thing takes this field from there: a customer whose card in the CRM has no country counts under the one of the ERP. The thing has an open point that says which system counts for which field, with the sentence beside it, and you look at it before you approve. What you have decided stays, and what you turned down does not come back.
+
 **When documents do not agree,** the newer one comes first, by the day from which it holds or on which it was changed. The entry has an open point that names both, and you look at it before you approve. The same document in three copies is read once. A document of which [Knowledge](../specs/knowledge.md#draft-valid-or-replaced) says that it does not hold any more is not read.
 
 **Who sees it.** The agent reads as you, and only what you may open. Whoever may not open a document sees that an entry is "from a document that you may not open": no name, no sentence, no page, and no description that is a sentence of it. This is asked anew at each look, so a document that is closed today is closed in the map today.

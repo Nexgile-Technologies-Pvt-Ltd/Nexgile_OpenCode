@@ -37,6 +37,7 @@ export const readsPapers = (said?: readonly Said[], more: object = {}, numbers: 
   const json = (value: unknown): FakeTurn => ({ content: JSON.stringify(value), ...more })
   if (instructions.includes('to which entry each sentence belongs')) return json({ places: [] })
   if (instructions.includes('where the papers do not fit together')) return json({ against: [] })
+  if (instructions.includes('which system is right')) return json({ leads: [] })
   if (instructions.includes('in which of them several rows are one')) return json({ moved: [], first: [] })
   if (instructions.includes('You write down the numbers that a company counts')) return json({ rates: null, numbers: numbers(talk) })
   if (instructions.includes('Somebody wrote down how the numbers')) return json({ numbers: [] })

@@ -3,7 +3,7 @@
  * document gets into the map, and nothing of a document is kept but its sentences.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { type CompanyMapDraftRun, CompanyMapEntry } from '@nexgile/platform-client'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import type { GotByModel, ModelSays } from '../../../../test/helpers/scripted-chat.ts'
 import { type DraftWorld, draftWorld, MODEL, openedHr } from './draft-world.ts'
@@ -122,6 +122,49 @@ describe('beside databases', () => {
     expect((await w.get(run.id)).openPoints).toContainEqual({ why: 'no_entry', source: null, of: null, count: 2, said: null })
   }, 60_000)
 
+  test('"for the city, the ERP is right" reaches the thing, and a person is asked. What a person decided stays, and what was turned down does not come back', async () => {
+    const [CITY, CALLS] = ['For the city of a customer, the ERP is right, because the lamps go there.', 'The CRM is open from six to ten.']
+    const id = await addPaper(w, { name: 'who-is-right.md', text: `${CITY}\n\n${CALLS}\n` })
+    let told = ''
+    const says = (got: GotByModel): ModelSays => {
+      if (askedFor(got) !== 'leads') return honest([{ word: 'city', quote: CITY }, { word: 'hours', quote: CALLS }])(got)
+      told = got.talk.join()
+      return { text: JSON.stringify({ leads: [{ sentence: 1, thing: 'customer', field: 'city', system: 'ERP' }, { sentence: 1, thing: 'customer', field: 'name', system: 'ERP' }] }) }
+    }
+    w.model.reset(says)
+    const again = async () => {
+      const run = await w.start({ papers: [file(id)], model: MODEL })
+      if ((await w.work(run.id)) === 'asking') { await w.answer(run.id, (await w.get(run.id)).questions[0]!.id, '1'); await w.work(run.id) }
+      return w.get(run.id)
+    }
+    const thing = async () => {
+      const { status, body, text } = await w.app.call(w.P.editor, 'GET', `/api/v1/orgs/${w.x.A}/company-map/entries/thing/customer`)
+      if (status !== 200) throw new Error(text)
+      return CompanyMapEntry.parse(body)
+    }
+    const asks = ({ open }: Awaited<ReturnType<typeof thing>>) => open.filter(({ code }) => code === 'guessed_leads').map(({ text }) => text)
+    expect((await again()).state).toBe('done')
+    // the model gets the sentence that names a field and a system, and no other one
+    expect([told.includes(CITY), told.includes(CALLS)]).toEqual([true, false])
+    const drafted = await thing()
+    // the sentence does not name the other field, so what the model says of it is not taken
+    expect([drafted.state, drafted.content.leads, asks(drafted)]).toEqual(['draft', { city: 'erp' }, ['"ERP" counts for "city". Is that so?']])
+    expect(sourcesOf((await entry('thing/customer')).content).filter(({ ref }) => ref === 'who-is-right.md')).toMatchObject([{ quote: CITY, found_by: { model: MODEL, prompt: 'leads/1' } }])
+    // the same once more brings nothing new, and the model is not asked again
+    told = ''
+    await again()
+    expect([told, await thing()]).toEqual(['', drafted])
+    // a person takes it out: the next draft proposes it beside theirs, and after a no it does not come back
+    const { leads: _leads, ...without } = drafted.content
+    const at = `/api/v1/orgs/${w.x.A}/company-map/entries/thing/customer`
+    await w.x.call(w.P.editor, 'PUT', at, { revision: drafted.revision, content: without }, 200)
+    await again()
+    const waits = await thing()
+    expect([waits.content.leads, waits.proposals.map(({ changes }) => changes.find(({ path }) => path[0] === 'leads')), waits.proposals.map(({ open }) => open.map(({ code }) => code))]).toEqual([undefined, [{ path: ['leads'], after: { city: 'erp' } }], [['guessed_leads']]])
+    await w.x.call(w.P.editor, 'POST', at, { decision: 'turn_down', revision: waits.revision, proposal: waits.proposals[0]!.digest, note: '' }, 200)
+    await again()
+    expect([(await thing()).content.leads, (await thing()).proposals]).toEqual([undefined, []])
+  }, 120_000)
   test('reading takes at most half of the money, and the agent goes on without what was not read', async () => {
     const id = await addPaper(w, { name: HANDBOOK })
     w.model.reset(honest())
