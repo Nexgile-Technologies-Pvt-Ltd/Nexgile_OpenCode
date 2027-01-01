@@ -44,6 +44,7 @@ const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
   'cloud/data/words.ts': ['data_connections'],
   'cloud/previews/share-model.ts': ['previews_per_workspace'],
   'cloud/security/problems.ts': ['findings_per_take'],
+  'company-map/sources/words.ts': ['company_sources'],
   'roles/model.ts': ['own_roles'],
   'rule-sets/model.ts': ['rule_sets'],
   'settings/pages/publish-model.ts': ['publish_targets'],
@@ -95,7 +96,7 @@ const NOT_FOR_PEOPLE: readonly string[] = [
 ]
 /** What the server can do before its page is there. As soon as the web app calls one of these routes, its limits need words. */
 const NO_PAGE_YET: ReadonlyArray<{ routes: readonly string[]; names: readonly string[] }> = [
-  { routes: ['companySources.create', 'companySources.takeIn'], names: ['company_sources'] },
+  { routes: ['companyMapGraph.texts'], names: ['company_map_texts'] },
   { routes: ['companySources.join'], names: ['company_source_ways'] },
 ]
 /** Words that a page of Studio and one of the company map share. */
