@@ -16,7 +16,7 @@ const shows = (system: SystemKind, hidden: ShownTable['hidden']): Shows => ({
 })
 
 /** Every kind of question about keys, as it goes to this system. */
-async function statementsOf(system: SystemKind, columns: string[], more: Partial<KeyPlace> = {}): Promise<string[]> {
+async function statementsOf(system: SystemKind, columns: string[], more: Partial<KeyPlace> = {}, beside: readonly string[] = ['MANDT', 'no', 'sheet', 'made_at']): Promise<string[]> {
   const asked: string[] = []
   const connection: SqlConnection = {
     query: async (text, values) => {
@@ -35,6 +35,9 @@ async function statementsOf(system: SystemKind, columns: string[], more: Partial
     await ask.keys(place, 10_000, { column: 0, in: ['4711', "' or 1=1 --"] })
     await ask.keys(place, 10_000, { column: 0, without: { from: '/' }, in: ['4711'] })
     await ask.keys(place, 10_000, { column: 0, without: { letters: 3 }, in: ['4711'] })
+    // what stands in some rows, and the newest day: for the tables that hold the same things (ONE-1)
+    await ask.rows({ table: place.table, columns }, [columns.map(() => '4711'), columns.map(() => "' or 1=1 --")], beside)
+    if (beside.includes('made_at')) await ask.newest(place.table, ['made_at'], '2026-12-31')
   }
   return asked
 }
@@ -52,7 +55,7 @@ describe.each([...SYSTEM_KINDS])('the questions about keys on %s', (system) => {
 
   test('all pass the statement check, with two columns, a condition and a day too', async () => {
     const all = [...await statementsOf(system, ['KUNNR']), ...await statementsOf(system, ['MANDT', 'no'], { when: { column: 'MANDT', equals: "1'0\\0" }, day: 'made_at' }), ...await statementsOf(system, ['sheet'])]
-    expect(all).toHaveLength(72)
+    expect(all).toHaveLength(96)
     const not = new Set<string>()
     for (const sql of all) { const why = await passes(sql); if (why !== null) not.add(`${why}\n${sql}`) }
     expect([...not]).toEqual([])
@@ -63,12 +66,12 @@ describe.each([...SYSTEM_KINDS])('the questions about keys on %s', (system) => {
     const all = [...await statementsOf(system, ['secret_no']), ...await statementsOf(system, ['KUNNR'], { when: { column: 'secret_no', equals: '1' } })]
     // of a table with a hidden column nobody takes a part by chance either, whatever is asked of it
     for (const sql of all) expect(await passes(sql, hidden)).toMatch(/sample/.test(sql) ? /^(hidden_column|unknown_part): / : /^hidden_column: /)
-    const withDay = (await statementsOf(system, ['KUNNR'], { day: 'made_at' })).filter((sql) => sql.includes('made_at'))
+    const withDay = (await statementsOf(system, ['KUNNR'], { day: 'made_at' }, ['MANDT', 'made_at'])).filter((sql) => sql.includes('made_at'))
     expect(withDay.length).toBeGreaterThan(0)
     for (const sql of withDay) expect(await passes(sql, hidden)).not.toBeNull()
   })
 
   test('of a table with a hidden column the first rows are a part, which the check lets through', async () => {
-    for (const sql of await statementsOf(system, ['KUNNR'], { part: 1_000, firstRows: true })) expect(await passes(sql, new Map([['secret_no', 'nothing']]))).toBeNull()
+    for (const sql of await statementsOf(system, ['KUNNR'], { part: 1_000, firstRows: true }, ['MANDT', 'no'])) expect(await passes(sql, new Map([['secret_no', 'nothing']]))).toBeNull()
   })
 })

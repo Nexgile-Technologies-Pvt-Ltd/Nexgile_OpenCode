@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
-import { findKeyRule, findKeyRules, keyBy, keyQuestions, sayMeeting, type KeyEnd, type Meeting, type Split } from '@nexgile/agent-ontology/across'
+import { findKeyRule, findKeyRules, keyBy, keyQuestions, proposeThings, sayMeeting, sayThing, WITH_A_WARNING, type KeyEnd, type Meeting, type Source as KnownSource, type Split } from '@nexgile/agent-ontology/across'
 import type { SqlConnection, SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { SQL } from 'bun'
@@ -255,6 +255,39 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
       }, 120_000)
     }
 
+    test('which tables hold the same things: customers, not the suppliers with the same numbers, and an old copy with a warning (ONE-1)', async () => {
+      const cities = ['Köln', 'Graz', "L'Aquila", 'Łódź', 'Kiel', 'Bonn', 'Essen']
+      const some = Array.from({ length: 320 }, (_, at) => ({ no: 1_001 + at, name: `${['Nordlicht', "O'Brien", 'Müller', 'Kranz'][at % 4]} ${(at * 7_919) % 997} GmbH`, city: cities[(at * 5) % 7]!, since: `20${10 + (at % 15)}-0${1 + (at % 9)}-1${at % 10}`, limit: String(((at * 31) % 90) * 1_000 + 500), rank: ['A', 'B', 'C'][at % 3]! }))
+      const others = some.map(({ no }, at) => ({ no, name: `Lieferant ${(at * 104_729) % 9_973}`, city: cities[(at * 3 + 1) % 7]! }))
+      const holds = { day: types.day, text: types.text(80) }
+      const [kna1, lfa1, old] = [t('KNA1_all'), t('LFA1_all'), t('KNA1_old')]
+      await crm.table(t('accounts_all'), { account_no: 'varchar(20) primary key', name: 'varchar(80)', city: 'varchar(80)', customer_since: 'date', credit_limit: 'numeric(38,2)', rank: 'varchar(10)', note: 'text' }, some.slice(0, 300).map(({ no, name, city, since, limit, rank }, at) => [`C-${pad(no, 6)}`, at % 40 === 0 ? null : name, at % 50 === 0 ? '' : city, at === 0 ? '1900-01-01' : at === 1 ? '9999-12-31' : since, limit, rank, 'x'.repeat(at % 7)]), ['customer_since'])
+      const customer = { KUNNR: types.text(10), NAME1: holds.text, ORT01: holds.text, ERDAT: holds.day, KLIMK: types.int, KLABC: types.text(10) }
+      const ranks: Record<string, string> = { A: '01', B: '02', C: '03' }
+      const inErp = (rows: typeof some) => rows.map(({ no, name, city, since, limit, rank }) => [pad(no, 10), name.replace(' GmbH', '').toUpperCase(), city, since, Number(limit), ranks[rank]!])
+      await erp.table(kna1, customer, inErp(some.slice(12)), ['ERDAT'])
+      await erp.table(lfa1, { LIFNR: types.text(10), NAME1: holds.text, ORT01: holds.text }, others.map(({ no, name, city }) => [pad(no, 10), name, city]))
+      await erp.table(old, customer, inErp(some.slice(12, 250)).map((row) => row.map((value, at) => (at === 3 ? '2011-03-01' : value))), ['ERDAT'])
+      await crm.table(t('shop_clients'), { client_id: 'varchar(20)', company: 'varchar(80)', town: 'varchar(80)' }, some.slice(0, 200).map(({ no, name, city }) => [`SHOP_${no}`, name, city]))
+
+      const sourceWith = async (of: Source, name: string, tables: string[]): Promise<KnownSource> => { const ends = await Promise.all(tables.map((one) => of.end(one, []))); return { name, tables: ends.map(({ table }) => table), ask: ends[0]!.ask } }
+      const sources = [await sourceWith(crm, 'CRM', [t('accounts_all')]), await sourceWith(erp, 'ERP', [kna1, lfa1, old]), await sourceWith(crm, 'SHOP', [t('shop_clients')])]
+      const found = await proposeThings(sources, { today: '2026-12-31' })
+      const nameOf = (name: string) => name.replace(`_${id}`, '').toLowerCase()
+      expect(found.things.map(({ name, parts }) => [name, ...parts.map(({ source, table }) => `${source}.${nameOf(table.name)}`).sort()])).toEqual([['customer', 'CRM.accounts_all', 'ERP.kna1_all', 'SHOP.shop_clients']])
+      const [thing] = found.things
+      expect(thing!.sure).toBeGreaterThanOrEqual(0.85)
+      expect(thing!.beside.map(({ table, judged }) => [nameOf(table.name), judged.sure <= WITH_A_WARNING, judged.against.map(({ sign }) => sign).filter((sign) => ['name_warns', 'not_looked_after'].includes(sign))])).toEqual([['kna1_old', true, ['name_warns', 'not_looked_after']]])
+      const fields = new Map(thing!.fields.map(({ columns }) => [columns.find(({ source }) => source === 'CRM')?.column, columns.map(({ source, column }) => `${source}.${column}`.toLowerCase()).sort()]))
+      expect(fields.get('name')).toEqual(['crm.name', 'erp.name1', 'shop.company'])
+      expect(fields.get('city')).toEqual(['crm.city', 'erp.ort01', 'shop.town'])
+      expect(fields.get('customer_since')).toEqual(['crm.customer_since', 'erp.erdat'])
+      expect(fields.get('credit_limit')).toEqual(['crm.credit_limit', 'erp.klimk'])
+      expect(fields.get('rank')).toEqual(['crm.rank', 'erp.klabc'])
+      const text = JSON.stringify([found, found.things.map(sayThing)])
+      for (const { no, name } of some) { expect(text).not.toContain(name); expect(text).not.toContain(`C-${pad(no, 6)}`) }
+    }, 120_000)
+
     test('this system knows how a part of a table is asked', async () => {
       const other = await erp.end(t('KNA1'), ['KUNNR'])
       const met = expectRule(await findKeyRule(await crm.end(t('accounts'), ['account_no']), { ...other, table: { ...other.table, rows: { count: 1_000, how: 'statistics' } } }, { veryLarge: 950, part: 999 }))
@@ -263,7 +296,7 @@ export function keyRuleTests(engine: SqlEngine, start: () => Promise<MeaningsSer
     }, 60_000)
 
     test('each statement only reads', () => {
-      for (const text of [...crm.asked, ...erp.asked]) expect(text).toMatch(/^with all_keys as \(select [^;]*$/)
+      for (const text of [...crm.asked, ...erp.asked]) expect(text).toMatch(/^with (?:all_keys|each_day) as \(select [^;]*$/)
       expect(crm.asked.length).toBeGreaterThan(5)
     })
   })

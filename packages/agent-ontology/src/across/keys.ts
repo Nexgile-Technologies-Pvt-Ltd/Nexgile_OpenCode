@@ -16,6 +16,7 @@ import { snowflakeSql } from '../from-sql/snowflake.ts'
 import { whyOf as whyOfSqlServer } from '../from-sql/sqlserver.ts'
 import { answered, type Answer, type OnlyWhen } from '../checks/rows.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
+import { markOf, type Mark } from './marks.ts'
 import type { RawKey } from './tried.ts'
 import { KEY_SQL, PART_SQL } from './sql.ts'
 
@@ -60,13 +61,28 @@ export interface SomeKeys {
   all: boolean
 }
 
+/** A row with its key, and marks of what stands in some of its columns. */
+export interface KeyRow {
+  key: RawKey
+  values: (Mark | null)[]
+}
+
 export interface KeyQuestions {
   count(place: KeyPlace): Promise<Answer<KeyCount>>
   /** Each key once, at most so many. */
   keys(place: KeyPlace, most: number, ends?: KeyEnds): Promise<Answer<SomeKeys>>
   /** Keys by chance, the same ones each time: the first rows of a table are its oldest ones, and keys have changed their shape since. */
   look(place: KeyPlace, most: number): Promise<Answer<RawKey[]>>
+  /** The rows with these keys, at most `MOST_KEYS_AT_ONCE` of them. What stands in them becomes marks here (`marks.ts`), and no value of it goes further. */
+  rows(place: KeyPlace, keys: readonly RawKey[], columns: readonly string[]): Promise<Answer<KeyRow[]>>
+  /** The newest day in each of these columns, or null where there is none. A day after `today` (`2026-03-31`) does not count: somebody planned it, or it stands for "never". */
+  newest(table: TableDescription, columns: readonly string[], today: string): Promise<Answer<(string | null)[]>>
 }
+export const MOST_KEYS_AT_ONCE = 200
+/** A key that is not different in each row can have many of them. */
+const MOST_ROWS = 5_000
+/** Letters of a text that are compared. */
+const LETTERS = 100
 
 /** They let nobody write a row whose key is there already. A warehouse keeps a primary key as a note only. */
 const HOLDS_KEYS: ReadonlySet<SqlEngine> = new Set(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'])
@@ -75,17 +91,20 @@ const WHY_OF: Readonly<Record<SqlEngine, WhyOf>> = {
   postgresql: whyOfPostgres, sqlserver: whyOfSqlServer, mysql: mysqlSql.whyOf, mariadb: mysqlSql.whyOf, oracle: oracleSql.whyOf, snowflake: snowflakeSql.whyOf, databricks: databricksSql.whyOf, bigquery: bigquerySql.whyOf, redshift: redshiftSql.whyOf,
 }
 
+/** `20260331` as `2026-03-31` */
+const dayFrom = (value: unknown): string => String(asNumber(value)).padStart(8, '0').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')
+
 export function keyQuestions(connection: SqlConnection, engine: SqlEngine): KeyQuestions {
   const [sql, keySql, whyOf] = [QUESTION_SQL[engine], KEY_SQL[engine], WHY_OF[engine]]
   const as = (name: string) => sql.quoted(name)
   const isOnce = ({ table, columns }: KeyPlace): boolean => HOLDS_KEYS.has(engine) && isUnique(table, columns)
   const sortOf = (table: TableDescription, name: string) => columnOf(table, name) ?? UNKNOWN_SORT
   /** The keys of all rows as `k0`, `k1`. `values`: what stands beside the query. */
-  const all = ({ table, columns, when, day, part, firstRows }: KeyPlace, values: string[], withDay = false): string => {
+  const all = ({ table, columns, when, day, part, firstRows }: KeyPlace, values: string[], withDay = false, more: readonly string[] = []): string => {
     const where = when === undefined ? null : `${keySql.key(`f.${sql.quoted(when.column)}`, sortOf(table, when.column))} = ${place(values, when.equals)}`
     const keys = columns.map((name) => keySql.key(`f.${sql.quoted(name)}`, sortOf(table, name)))
     const isLong = (key: string) => `${keySql.letters(key)} > ${LONGEST_KEY}`
-    const shown = `${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayOf(`f.${sql.quoted(day)}`)} as d` : ''}`
+    const shown = `${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayOf(`f.${sql.quoted(day)}`)} as d` : ''}${more.map((text) => `, ${text}`).join('')}`
     if (part === undefined) return `all_keys as (select ${shown} from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f${where === null ? '' : ` where ${where}`})`
     const percent = Math.min(100, Math.max(0.000_001, (100 * part) / Math.max(1, table.rows.count ?? 0)))
     return `all_keys as (${PART_SQL[engine]({ columns: shown, table, where, rows: part, large: firstRows || table.kind === 'view' || table.rows.count === null ? null : { percent: percent.toFixed(6), key: table.primaryKey } })})`
@@ -121,7 +140,7 @@ export function keyQuestions(connection: SqlConnection, engine: SqlEngine): KeyQ
         only = ` and ${keySql.end(base, ends.in[0]!.length)} in (${ends.in.map((end) => place(values, end.toUpperCase())).join(', ')})`
       }
       const rows = await connection.query(`with ${withs}, each_key as (select ${own}, count(*) as n${hasDay ? ', min(d) as d' : ''} from all_keys where ${filled(names)}${only} group by ${own}) ${sql.limited(`select ${shown(names)}, n as ${as('n')}${hasDay ? `, d as ${as('d')}` : ''} from each_key${sql.anyOrder === '' ? '' : ` ${sql.anyOrder}`}`, most + 1)}`, values)
-      return { keys: rows.slice(0, most).map((row) => ({ key: keyOf(row, names), rows: asNumber(row.n), ...(row.d === null || row.d === undefined ? {} : { day: String(asNumber(row.d)).padStart(8, '0').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3') }) })), all: rows.length <= most }
+      return { keys: rows.slice(0, most).map((row) => ({ key: keyOf(row, names), rows: asNumber(row.n), ...(row.d === null || row.d === undefined ? {} : { day: dayFrom(row.d) }) })), all: rows.length <= most }
     }, whyOf),
 
     look: (at, most) => answered(async () => {
@@ -130,6 +149,29 @@ export function keyQuestions(connection: SqlConnection, engine: SqlEngine): KeyQ
       const rows = await connection.query(`with ${all(at, values)}, each_key as (select ${own} from all_keys where ${filled(names)}${isOnce(at) ? '' : ` group by ${own}`}) ${sql.limited(`select ${shown(names)} from each_key order by ${keySql.mixed(names.at(-1)!)}`, most)}`, values)
       return rows.map((row) => keyOf(row, names))
     }, whyOf),
+
+    rows: (at, wanted, columns) => answered(async () => {
+      const values: string[] = []
+      const [names, last] = [namesOf(at), at.columns.length - 1]
+      const ends = [...new Set(wanted.slice(0, MOST_KEYS_AT_ONCE).map((key) => key[last]!))]
+      const withs = all(at, values, false, columns.map((name, index) => `${valueOf(at.table, name)} as c${index}`))
+      const rows = await connection.query(`with ${withs} ${sql.limited(`select ${shown([...names, ...columns.map((_, index) => `c${index}`)])} from all_keys where k${last} in (${ends.map((end) => place(values, end)).join(', ')})${sql.anyOrder === '' ? '' : ` ${sql.anyOrder}`}`, MOST_ROWS)}`, values)
+      return rows.map((row) => ({ key: keyOf(row, names), values: columns.map((_, index) => { const value = row[`c${index}`]; return value === null || value === undefined ? null : markOf(String(value)) }) }))
+    }, whyOf),
+
+    newest: (table, columns, today) => answered(async () => {
+      const last = Number(today.replaceAll('-', ''))
+      const days = columns.map((name, at) => `${dayOf(`f.${sql.quoted(name)}`)} as d${at}`)
+      const [row] = await connection.query(`with each_day as (select ${days.join(', ')} from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f) select ${columns.map((_, at) => `max(case when d${at} <= ${last} then d${at} end) as ${as(`d${at}`)}`).join(', ')} from each_day`, [])
+      return columns.map((_, at) => { const day = row?.[`d${at}`]; return day === null || day === undefined ? null : dayFrom(day) })
+    }, whyOf),
+  }
+
+  function valueOf(table: TableDescription, name: string): string {
+    const [column, sort] = [`f.${sql.quoted(name)}`, sortOf(table, name)]
+    if (sort.kind === 'date' || sort.kind === 'moment') return dayOf(column)
+    const text = keySql.key(column, sort)
+    return `case when ${keySql.letters(text)} > ${LETTERS} then ${keySql.first(text, LETTERS)} else ${text} end`
   }
 
   /** The sign stands in the query three times, and some systems count the places of values, so each one has its own. */

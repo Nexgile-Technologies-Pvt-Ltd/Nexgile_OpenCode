@@ -28,7 +28,8 @@ export function waysOf(keys: readonly string[]): EndWay[] {
   return ways
 }
 
-const endOf = (key: string, way: EndWay): string => (way === null ? key : 'from' in way ? key.split(way.from)[0]! : key.slice(0, key.length - way.letters))
+/** A key without what stands behind its number. */
+export const baseOf = (key: string, way: EndWay): string => (way === null ? key : 'from' in way ? key.split(way.from)[0]! : key.slice(0, key.length - way.letters))
 
 /** Many ends and not a few: customers that were deleted can all have been the ones with a zero at the end. */
 const ENDS = 50
@@ -41,7 +42,7 @@ const FILLED = 0.7
  * Null when the keys are too short for it.
  */
 export function endsFor(keys: readonly string[], way: EndWay, count: number, most: number): string[] | null {
-  const texts = keys.map((key) => endOf(key, way).toUpperCase())
+  const texts = keys.map((key) => baseOf(key, way).toUpperCase())
   const alphabet = [...new Set(texts.map((text) => text.at(-1) ?? ''))].filter((letter) => /^[0-9A-Z]$/.test(letter))
   const inNumbers = texts.filter((text) => /[0-9]$/.test(text)).length >= 0.8 * texts.length
   const size = inNumbers ? 10 : alphabet.length

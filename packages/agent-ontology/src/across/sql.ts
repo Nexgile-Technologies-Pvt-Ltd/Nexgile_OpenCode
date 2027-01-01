@@ -20,6 +20,8 @@ export interface KeySql {
   before(key: string, place: string): string
   /** The key without its last letters. */
   cut(key: string, letters: number): string
+  /** The first letters of it. */
+  first(key: string, letters: number): string
   /** Something to put keys into an order that says nothing about them, and that is the same each time. */
   mixed(key: string): string
 }
@@ -41,6 +43,7 @@ const usual = (key: KeySql['key'], length: string, position: (key: string, place
   letters: (one) => `${length}(${one})`,
   end: (one, letters) => `upper(right(${one}, ${letters}))`,
   before: (one, place) => `case when ${position(one, place)} > 0 then left(${one}, ${position(one, place)} - 1) else ${one} end`,
+  first: (one, letters) => `left(${one}, ${letters})`,
   cut: (one, letters) => `left(${one}, case when ${length}(${one}) > ${letters} then ${length}(${one}) - ${letters} else 0 end)`,
 })
 const warehouse = (engine: 'snowflake' | 'databricks' | 'bigquery' | 'redshift', order: string): KeySql => usual((name, sort) => `collate(trim(${text(engine)(name, sort)}), '${order}')`, engine === 'redshift' ? 'len' : 'length', QUESTION_SQL[engine].position, (key) => `md5(${key})`)
@@ -60,6 +63,7 @@ export const KEY_SQL: Readonly<Record<SqlEngine, KeySql>> = {
     letters: (key) => `length(${key})`,
     end: (key, letters) => `upper(substr(${key}, -${letters}))`,
     before: (key, place) => `case when instr(${key}, ${place}) > 0 then substr(${key}, 1, instr(${key}, ${place}) - 1) else ${key} end`,
+    first: (key, letters) => `substr(${key}, 1, ${letters})`,
     cut: (key, letters) => `substr(${key}, 1, greatest(length(${key}) - ${letters}, 0))`,
     mixed: (key) => `standard_hash(${key}, 'SHA256')`,
   },

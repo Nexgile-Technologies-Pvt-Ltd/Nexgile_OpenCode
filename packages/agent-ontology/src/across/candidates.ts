@@ -4,7 +4,10 @@ import { shapesOf, type Shapes } from './shape.ts'
 
 /** What a step costs when two rules find nearly the same partners. A rule that says more than it has to is harder to read, and fits less of what comes next year. */
 const COST: Record<KeyStep['do'], number> = { capitals: 1, zeros_off: 1, start_off: 1, end_off: 1, before: 1.1, after: 1.1, letters_and_digits: 1.2, digits: 1.3 }
-export const costOf = ({ steps, columns }: KeyRule): number => steps.reduce((sum, step) => sum + COST[step.do], 0) + (columns ? 0.1 * columns.length : 0)
+/** A text that ends in the middle of a number: `E-001` of `E-001047`. Customers 1000 to 1999 all begin so, and next year's do not. */
+const CUTS_A_NUMBER = 1.5
+const cutsANumber = (step: KeyStep): boolean => (step.do === 'start_off' && /[0-9]$/.test(step.text)) || (step.do === 'end_off' && /^[0-9]/.test(step.text))
+export const costOf = ({ steps, columns }: KeyRule): number => steps.reduce((sum, step) => sum + COST[step.do] + (cutsANumber(step) ? CUTS_A_NUMBER : 0), 0) + (columns ? 0.1 * columns.length : 0)
 
 const step = (name: 'capitals' | 'digits' | 'letters_and_digits' | 'zeros_off'): KeyStep => ({ do: name })
 const withText = (name: 'start_off' | 'end_off' | 'before' | 'after', text: string): KeyStep => ({ do: name, text })
