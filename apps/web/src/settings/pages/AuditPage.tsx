@@ -228,6 +228,8 @@ export default function AuditPage() {
     {
       key: 'actor',
       header: t('web.settings.audit.column.actor'),
+      // a long name may break anywhere, so without this the other columns leave it a few letters a line
+      className: 'lg:min-w-40',
       cell: e => (
         <div className="flex min-w-0 flex-col">
           <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>

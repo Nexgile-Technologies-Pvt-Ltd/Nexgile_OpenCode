@@ -459,6 +459,9 @@ test('@speed 1,000 chats are shown in under a second; more of them on a press; o
   await expect(page.locator('[data-use-none-found]')).toHaveText(u('noneFound'))
 
   const { value: times } = await alone(async () => {
+    // The press in the menu names no space: it opens the one that the person works in, and a test beside this one may have taken them to another
+    await platformClient(page.request).call('me.currentOrg.set', { body: { orgId: org.id } })
+    await openUse(page, org)
     const taken: number[] = []
     for (let i = 0; i < 20; i++) {
       await page.locator('#account-tab-profile').click()
