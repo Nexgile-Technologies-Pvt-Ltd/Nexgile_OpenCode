@@ -346,6 +346,21 @@ describe('retries', () => {
     expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('internal')
   })
 
+  test('a page in the place of an answer is from something on the way: its 403 says nothing about a role, and its 404 nothing about what was asked for', async () => {
+    const page = (status: number) => new Response('<!doctype html><title>Blocked</title>', { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    for (const status of [200, 403, 404, 405, 407, 451]) {
+      const { c, calls } = client(() => page(status))
+      const e = await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))
+      expect([e.status, e.code, e.reason, e.message]).toEqual([0, 'network', 'answered_on_the_way', `things.create: something on the way answered, with HTTP ${status}`])
+      expect(calls).toHaveLength(1)
+    }
+    // these mean the same, whoever says them, and what is no page is from the service
+    for (const [status, code] of [[401, 'unauthenticated'], [413, 'payload_too_large'], [429, 'rate_limited']] as const) {
+      expect((await failure(client(() => page(status)).c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }, { retry: false }))).code).toBe(code)
+    }
+    expect((await failure(client(() => new Response('', { status: 403 })).c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('forbidden')
+  })
+
   test('an error names the method of its call, so that a page asks a reading again and never a change', async () => {
     const away = client(() => new Response('', { status: 502 })).c
     const cut = client(() => 'network').c

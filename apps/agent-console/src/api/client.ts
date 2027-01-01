@@ -80,8 +80,26 @@ export interface ClientOptions {
   /** Longer than that nobody waits. */
   timeoutMs?: number
   /** After each request: whether the Runtime answered, and with which build. A caller who gave up says nothing about it. */
-  onAnswer?(answer: { reached: boolean; signedOut: boolean; build: string | null }): void
+  onAnswer?(answer: Answered): void
 }
+
+/** What one request says about the way to the Runtime. */
+export interface Answered {
+  reached: boolean
+  signedOut: boolean
+  build: string | null
+  /** Not reached, because something in between answered in its place (`isFromBetween`). */
+  isBetween?: boolean
+}
+
+/**
+ * The Runtime answers with JSON and sends nobody on. A page, or the way to another address, is from something in between: the sign-in of a company's
+ * network, or a filter of it. With 5xx it is there itself and says that the Runtime is not.
+ */
+export const isFromBetween = ({ type, status, headers }: Response): boolean => type === 'opaqueredirect' || (status < 500 && /^text\/html\b/i.test(headers.get('content-type') ?? ''))
+
+/** Nobody knows more than that no answer of the Runtime came. */
+const notReached = (response?: Response): Answered => ({ reached: false, signedOut: false, build: null, ...(response !== undefined && isFromBetween(response) && { isBetween: true }) })
 
 export type Client = <Id extends RouteId>(id: Id, ...rest: CallArguments<Id>) => Promise<Answer<Id>>
 
@@ -134,13 +152,13 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   return async (id, input, { signal, lastEvent }) => {
     const { params, query } = input as { params?: Record<string, unknown>; query?: Record<string, unknown> }
-    const lost = () => {
+    const lost = (response?: Response) => {
       signal.throwIfAborted()
-      onAnswer({ reached: false, signedOut: false, build: null })
+      onAnswer(notReached(response))
       return new Unreachable(false)
     }
     const response = await send(new URL(addressOf(id, params, query), base).href, {
-      method: 'GET', headers: { accept: 'text/event-stream', ...ofPage(options), ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
+      method: 'GET', headers: { accept: 'text/event-stream', ...ofPage(options), ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'manual', cache: 'no-store', signal,
     }).catch(() => {
       throw lost()
     })
@@ -151,7 +169,7 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
       return response.body
     }
     const error = errorIn(response.status, await response.json().catch(() => null))
-    if (response.ok || error === null || error.code === 'unavailable') throw lost()
+    if (response.ok || error === null || error.code === 'unavailable') throw lost(response)
     onAnswer({ reached: true, signedOut: response.status === 401, build })
     throw error
   }
@@ -166,11 +184,11 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   return async (id, input) => {
     const { params, query } = input as { params?: Record<string, unknown>; query?: Record<string, unknown> }
-    const lost = () => {
-      onAnswer({ reached: false, signedOut: false, build: null })
+    const lost = (response?: Response) => {
+      onAnswer(notReached(response))
       return new Unreachable(false)
     }
-    const response = await send(new URL(addressOf(id, params, query), base).href, { method: 'GET', headers: ofPage(options), credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }).catch(() => {
+    const response = await send(new URL(addressOf(id, params, query), base).href, { method: 'GET', headers: ofPage(options), credentials: 'same-origin', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }).catch(() => {
       throw lost()
     })
     noteServerDate(response.headers.get('date'))
@@ -184,7 +202,7 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
       return file
     }
     const error = errorIn(response.status, await response.json().catch(() => null))
-    if (response.ok || error === null || error.code === 'unavailable') throw lost()
+    if (response.ok || error === null || error.code === 'unavailable') throw lost(response)
     onAnswer({ reached: true, signedOut: response.status === 401, build })
     throw error
   }
@@ -202,9 +220,9 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
     const { method, file } = API_ROUTES[id]
     const { params, query, body } = (input ?? {}) as { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
     const url = new URL(addressOf(id, params, query), base).href
-    const lost = () => {
+    const lost = (response?: Response) => {
       signal?.throwIfAborted()
-      onAnswer({ reached: false, signedOut: false, build: null })
+      onAnswer(notReached(response))
       return new Unreachable(method !== 'GET')
     }
     let response: Response
@@ -216,8 +234,8 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
         headers: { ...headers, accept: takesEvent ? 'application/json, text/event-stream' : 'application/json', ...ofPage(options), ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
         body: body === undefined ? undefined : file ? (body as Blob) : JSON.stringify(body),
         credentials: 'same-origin',
-        // A sign-in page of a proxy in front would answer 200 with a document
-        redirect: 'error',
+        // A sign-in page of a proxy in front would answer 200 with a document: nobody goes there, and `isFromBetween` sees it
+        redirect: 'manual',
         cache: 'no-store',
         signal: signal ? AbortSignal.any([signal, time]) : time,
       })
@@ -232,18 +250,18 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       if (takesEvent && response.headers.get('content-type')?.startsWith('text/event-stream')) text = /^data: (.*)$/m.exec(text)?.[1] ?? ''
       if (text !== '') answer = JSON.parse(text)
     } catch {
-      if (response.status !== 413) throw lost()
+      if (response.status !== 413) throw lost(response)
     }
     if (!response.ok) {
       const error = errorIn(response.status, answer)
       // A proxy in front takes no request as large as this. It passed nothing on, and says nothing about the Runtime behind it
       if (error === null && response.status === 413) throw new ApiError(413, 'too_large_on_the_way', 'Something in front of the Runtime takes no request as large as this.', [], null)
       // The Runtime is there and cannot do its work now: its database is away
-      if (error === null || (error.code === 'unavailable' && !SAYS_WHAT_IS_AWAY.has(error.reason ?? ''))) throw lost()
+      if (error === null || (error.code === 'unavailable' && !SAYS_WHAT_IS_AWAY.has(error.reason ?? ''))) throw lost(response)
       onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })
       throw error
     }
-    if (text === '' && response.status !== 204) throw lost()
+    if (text === '' && response.status !== 204) throw lost(response)
     onAnswer({ reached: true, signedOut: false, build: response.headers.get('x-runtime-build') })
     return answer as Answer<typeof id>
   }

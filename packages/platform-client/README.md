@@ -77,7 +77,9 @@ or `X-Request-Id`), `details`, `retryAfterSeconds`, `routeId` and `reason` (`det
 - `network`, `timeout` and `invalid_response`, raised by the client itself.
 
 A non-2xx answer whose body is not the error body (for example `/readyz`'s 503 `not_ready`) gets the code of its status
-(`codeForStatus`: 503 `unavailable`, other 5xx `internal`, other 4xx `bad_request`).
+(`codeForStatus`: 503 `unavailable`, other 5xx `internal`, other 4xx `bad_request`). A page of HTML is never an answer of the
+service: with a status below 500, other than 401, 413 and 429, it is `network` with the reason `answered_on_the_way`, because a filter or
+a sign-in of somebody's network sent it, and its 403 says nothing about a role.
 
 ## Runner gateway
 

@@ -22,9 +22,9 @@ function runtime() {
     same: 0,
     /** So many looks at a change until it is over. */
     looks: 2,
-    state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
+    state: { awaySince: null as number | null, signedOut: false, isBetween: false, isOldPage: false },
     come() {
-      made.state = { awaySince: null, signedOut: false, isOldPage: false }
+      made.state = { awaySince: null, signedOut: false, isBetween: false, isOldPage: false }
       for (const listener of back) listener()
     },
     calls: [] as Call[],

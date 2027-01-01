@@ -70,7 +70,8 @@ export class VisitorApi {
     noteServerDate(answer.headers.get('date'))
     if (answer.ok) return answer
     const { error } = (await answer.json().catch(() => ({}))) as { error?: { reason?: string; say?: string } }
-    const reason = error?.reason !== undefined && REASONS.has(error.reason) ? (error.reason as Reason) : answer.status === 404 ? 'gone' : answer.status === 429 ? 'too_fast' : answer.status >= 500 ? 'line' : 'wrong'
+    // a no without the words of the Runtime is from something in between, such as a filter of the visitor's network: nobody may read there that a talk is deleted
+    const reason = error?.reason !== undefined && REASONS.has(error.reason) ? (error.reason as Reason) : answer.status === 429 ? 'too_fast' : error === undefined || answer.status >= 500 ? 'line' : answer.status === 404 ? 'gone' : 'wrong'
     throw new Refusal(reason, error?.say ?? null, Number(answer.headers.get('retry-after')) || null)
   }
 

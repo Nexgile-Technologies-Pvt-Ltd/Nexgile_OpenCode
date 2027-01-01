@@ -93,6 +93,56 @@ test('while the Runtime is away, the page says since when, keeps what it shows w
   expect(await isMarked(page)).toBe(true)
 })
 
+test('a sign-in of the company\'s network answers in place of the Runtime: the page says what to do, and goes on after the sign-in in another tab', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Nina Network', { finance: ['administrator'], sales: ['auditor'] })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  await expect(page.getByRole('main').getByText('Nina Network', { exact: true })).toBeVisible()
+  await mark(page)
+  let isSignedIn = false
+  await context.route(`${bench.address}/**`, (route) => {
+    if (route.request().url().endsWith('/let-me-in')) {
+      isSignedIn = true
+      return route.fulfill({ status: 302, headers: { location: `${bench.address}/areas/sales/access` } })
+    }
+    if (!isSignedIn && route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Network</title><a href="${bench.address}/let-me-in">Sign in to the network</a>` })
+    if (!isSignedIn && route.request().url().includes('/api/')) return route.fulfill({ status: 302, headers: { location: 'https://network.test/sign-in' } })
+    return route.continue()
+  })
+  await page.getByRole('combobox', { name: 'Area' }).selectOption('Sales')
+  const status = statusOf(page)
+  await expect(status).toContainText(/Since .*\d\d.* something in your network has answered instead/)
+  await expectAccessible(page)
+  const link = status.getByRole('link', { name: 'Open in another tab' })
+  await expect(link).toHaveAttribute('href', /\/areas\/sales\/access$/)
+  const [other] = await Promise.all([context.waitForEvent('page'), link.click()])
+  await other.getByRole('link', { name: 'Sign in to the network' }).click()
+  await expect(other.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await other.close()
+  await expect(status).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.getByRole('main').getByText('Nina Network', { exact: true })).toBeVisible()
+  expect(await isMarked(page)).toBe(true)
+})
+
+test('a filter that answers with a page of its own says nothing about the role or about what is there, and what is shown stays', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Berta Filter', { finance: ['administrator'] })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  const main = page.getByRole('main')
+  await expect(main.getByText('Berta Filter', { exact: true })).toBeVisible()
+  let status = 403
+  await page.route('**/api/**', (route) => route.fulfill({ status, contentType: 'text/html', body: '<!doctype html><title>Blocked</title><p>Not allowed here</p>' }))
+  await page.getByRole('link', { name: 'Runs', exact: true }).click()
+  for (status of [403, 404, 407]) {
+    await page.waitForResponse((answer) => answer.status() === status, { timeout: 30_000 })
+    await expect(statusOf(page), `HTTP ${status}`).toContainText('something in your network has answered instead')
+    await expect(main.getByText('Nothing came yet. It goes on when the Runtime answers.')).toBeVisible()
+    await expect(main.getByRole('alert')).toHaveCount(0)
+  }
+  await page.getByRole('link', { name: 'People and keys' }).click()
+  await expect(main.getByText('Berta Filter', { exact: true })).toBeVisible()
+  await page.unroute('**/api/**')
+  await expect(statusOf(page)).toHaveCount(0, { timeout: 30_000 })
+})
+
 test('a page that the Runtime makes a mistake about says so, and "Try again" asks at once, with the keyboard too', async ({ page, context, bench }) => {
   await listen(context)
   await bench.signInAs(context, 'Ada', { finance: ['administrator'], sales: ['auditor'] })

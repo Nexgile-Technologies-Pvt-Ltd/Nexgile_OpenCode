@@ -36,7 +36,7 @@ function runtime({ look, storage }: { look?: () => Promise<never>; storage?: Kep
     atOnce: 0,
     most: 0,
     back: new Set<() => void>(),
-    state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
+    state: { awaySince: null as number | null, signedOut: false, isBetween: false, isOldPage: false },
     waits: [] as number[],
     /** So long takes each piece, by the clock of the page. */
     pieceMs: 0,
@@ -45,7 +45,7 @@ function runtime({ look, storage }: { look?: () => Promise<never>; storage?: Kep
     holds: {} as Record<string, Promise<unknown>>,
     asked: [] as object[],
     come() {
-      made.state = { awaySince: null, signedOut: false, isOldPage: false }
+      made.state = { awaySince: null, signedOut: false, isBetween: false, isOldPage: false }
       for (const listener of made.back) listener()
     },
     received: (id: string) => there.get(id)!.pieces.reduce((sum, { length }) => sum + length, 0),
@@ -314,7 +314,7 @@ describe('a file on its way', () => {
       const it = runtime()
       it.before = ({ id }, number) => {
         if (id !== 'files.go_on' || number > 2) return null
-        it.state = { ...state, isOldPage: false }
+        it.state = { ...state, isBetween: false, isOldPage: false }
         return state.signedOut ? no(401, 'not_signed_in') : new Unreachable(true)
       }
       const key = it.files.add(pdf(MB), LIMITS)

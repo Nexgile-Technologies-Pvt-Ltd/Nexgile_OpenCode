@@ -40,7 +40,7 @@
  */
 import type { z } from 'zod'
 import { isNonJsonResponse, pathParamNames, responseKind, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
-import { ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
+import { ANSWERED_ON_THE_WAY, ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
 import { parseAnswer } from './newer-answers.ts'
 import type { Routes } from './routes.ts'
 
@@ -369,6 +369,17 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     }
   }
 
+  /**
+   * A page in the place of an answer: the service never sends one. It comes from something on the way, such as a filter of a company's network or its
+   * sign-in, and the status is theirs too: 403 says nothing about a role, and 404 nothing about what was asked for. 401, 413, 429 and 5xx mean the same from both.
+   */
+  function onTheWay(route: AnyRouteDef, res: Response, method?: string): PlatformApiError | null {
+    if (!/^text\/html\b/i.test(res.headers.get('content-type') ?? '') || [401, 413, 429].includes(res.status) || res.status >= 500) return null
+    return new PlatformApiError({
+      status: 0, code: 'network', message: `${route.id}: something on the way answered, with HTTP ${res.status}`, details: { reason: ANSWERED_ON_THE_WAY }, routeId: route.id, ...(method && { method }),
+    })
+  }
+
   function errorFrom(route: AnyRouteDef, res: Response, text: string, method?: string): PlatformApiError {
     let body: unknown
     try {
@@ -392,7 +403,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
         ...(method && { method }),
       })
     }
-    return new PlatformApiError({
+    return onTheWay(route, res, method) ?? new PlatformApiError({
       status: res.status,
       code: codeForStatus(res.status),
       message: `${route.id}: HTTP ${res.status}`,
@@ -409,7 +420,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     try {
       json = JSON.parse(text)
     } catch {
-      throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
+      throw onTheWay(route, res) ?? new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
     }
     if (!validateResponses) return json
     const schema = route.response as z.ZodType

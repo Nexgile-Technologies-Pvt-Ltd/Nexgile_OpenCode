@@ -2,7 +2,7 @@
  * The words for a failed call of Studio (STU-1): by the code and the status, never the English `message` (PLT-01), with the
  * request's id for what nobody expected.
  */
-import type { StudioLocked } from '@nexgile/platform-client'
+import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
@@ -113,6 +113,7 @@ export function studioProblem(error: unknown): StudioProblem {
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
   if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
+  if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again
   if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'cloud.errors.unavailable' }

@@ -1,8 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { ApiError, Unreachable, type Client } from '../api/client.ts'
+import { ApiError, Unreachable, type Answered, type Client } from '../api/client.ts'
 import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
-import { Connection, type Answered } from '../state/connection.ts'
+import { Connection } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
 import { createMemory, languageCookie } from '../state/storage.ts'
 
@@ -75,6 +75,15 @@ describe('the connection', () => {
     // each is up to a quarter shorter or longer, so that not all pages ask at once
     expect(waits.map((ms) => [8, 16, 32].find((wait) => ms >= wait * 0.75 && ms <= wait * 1.25))).toEqual([8, 16, 32, 32, 32, 8])
   })
+  test('while it is away, the page knows whether something in between answers in its place, and each change of that is told', () => {
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, now: () => 1000, probe: async () => undefined })
+    const told: boolean[] = []
+    connection.subscribe(() => told.push(connection.get().isBetween))
+    for (const answer of [AWAY, AWAY, { ...AWAY, isBetween: true }, { ...AWAY, isBetween: true }, AWAY, { ...AWAY, isBetween: true }, WELL, WELL]) connection.heard(answer)
+    expect(told).toEqual([false, true, false, true, false])
+    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
+    connection.close()
+  })
   test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
     let backs = 0
     const connection = new Connection({ build: 'b1', firstMs: 60_000, probe: async () => undefined })
@@ -84,7 +93,7 @@ describe('the connection', () => {
     connection.heard(AWAY)
     expect(connection.get()).toMatchObject({ signedOut: true })
     connection.heard(WELL)
-    expect(connection.get()).toEqual({ awaySince: null, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, isBetween: false, signedOut: false, isOldPage: false })
     expect(backs).toBe(1)
     connection.close()
   })

@@ -44,6 +44,24 @@ test('the Runtime goes away in the middle: what was typed is still there, and go
   await expect(page.getByLabel('Your message')).toHaveValue('')
 })
 
+test('a filter of the visitor\'s network answers with a page of its own: nothing is called deleted that is still there', async ({ page, bench }) => {
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'keep this')
+  await expect(answer(page)).toHaveText('You said: keep this')
+  await page.route('**/visitor?**', (route) => route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Blocked</title>' }))
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: 'Delete what I have written' }).click()
+  await page.getByRole('button', { name: 'Delete it now' }).click()
+  await expect(page.getByRole('alert')).toContainText('There is no connection at the moment.')
+  await expect(page.locator('.said')).toHaveText(['You: keep this'])
+  // once it gets through, it is deleted, and only then the window says so
+  await page.unroute('**/visitor?**')
+  await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Delete it now' }).click()
+  await expect(page.getByText('Everything is deleted.')).toBeVisible()
+  await expect(page.locator('.said')).toHaveCount(0)
+})
+
 test('the model is away: the turn says so, and the same goes once more', async ({ page, bench }) => {
   await page.goto(`${bench.address}/talk/finance/help`)
   await bench.tell('model', { isDown: true })

@@ -35,10 +35,13 @@ export async function lineBreaks(page: Page, path: RegExp): Promise<{ done(): nu
   return { done: () => done, back: () => page.unroute(every) }
 }
 
-/** What stands before the service answers with its own page of HTML while the service starts again, until `back()`. */
-export async function serverAway(page: Page, path: RegExp): Promise<{ back(): Promise<void> }> {
+/**
+ * What stands before the service answers with its own page of HTML while the service starts again, until `back()`. With a status of its own it is something
+ * in the network of the person, such as a filter (403) or a sign-in (200).
+ */
+export async function serverAway(page: Page, path: RegExp, status = 502): Promise<{ back(): Promise<void> }> {
   const match = ofService(path)
-  await page.route(match, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body><h1>502 Bad Gateway</h1></body></html>' }))
+  await page.route(match, (route) => route.fulfill({ status, contentType: 'text/html', body: `<html><body><h1>${status} says something in between</h1></body></html>` }))
   return { back: () => page.unroute(match) }
 }
 

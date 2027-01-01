@@ -59269,6 +59269,7 @@
   "studio.errors.noFont": "It has letters for which the PDF has no font, such as Hebrew, Thai or Korean ones, so no file was made. The JSON file holds everything.",
   "studio.errors.notAllowed": "Your role can't do this in Studio. Ask an owner or admin of the organisation.",
   "studio.errors.notAllowed_personalSpace": "This can't be done in a personal space.",
+  "studio.errors.onTheWay": "Something in your network answered in place of Nexgile, such as a sign-in of the network or a filter. Open Nexgile in another tab. If you are asked to sign in there, do that, and try again here. If not, ask whoever looks after your network.",
   "studio.errors.packageSize": "All files of a project together are at most 20 MB. Nothing was saved. Delete files that nobody needs, or keep only the part of a long document that the agent reads.",
   "studio.errors.projectLimit": "Your organisation has {{max}} projects in Studio, which is the most it can have. Delete one that nobody needs: open it, and choose Project, Delete the project.",
   "studio.errors.projectLimit_personalSpace": "You have {{max}} projects in Studio, which is the most a personal space can have. Delete one that you don't need: open it, and choose Project, Delete the project.",
