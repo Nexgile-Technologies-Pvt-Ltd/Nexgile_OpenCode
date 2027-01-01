@@ -302,9 +302,9 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 #### P1. The closed process reads a file, opens a line or starts a program
 
 - **Who and how:** A5 with a value that becomes SQL, A1 with a name of a column, or a mistake in the library.
-- **What holds it back:** no file, no network, no extension and no setting after the lock, and the walls of the system around it. It starts without the variables of the service, without an argument that holds a value, and gets its rows over its input. Our program writes the last step; names of columns in it are ours (`a1`, `a2`) and not those of a source.
+- **What holds it back:** no file, no network, no extension and no setting after the lock, and the walls of the system around it. It starts without the variables of the service, without an argument that holds a value, and gets its rows over its input. Our program writes the last step; names of columns in it are ours (`p0`, `c1`) and not those of a source.
 - **Built by:** ACR-2 (#2457)
-- **Test:** waits for #2457
+- **Test:** [walls](../../packages/data-across/src/join/__tests__/walls.test.ts) "ways out, and no way leads out" and [walls](../../packages/data-across/src/join/__tests__/walls.test.ts) "tries fail, because the system says no"
 - **Left:** a hole in the library and in the walls of the system at once.
 
 #### P2. Rows of one question in the answer of another
@@ -312,7 +312,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** a process that was started before it was needed and is used twice; two questions whose lines are mixed up; a value that holds the sign with which we part two messages.
 - **What holds it back:** one process for one question, which ends after it. Each message says its length first. A process that is given back is killed and not washed.
 - **Built by:** ACR-2 (#2457), ACR-4 (#2459)
-- **Test:** waits for #2457
+- **Test:** [closed](../../packages/data-across/src/join/__tests__/closed.test.ts) "50 at the same time, each with rows of its own: nobody gets a row of somebody else" and [talk](../../packages/agent-runtime/src/own-process/__tests__/talk.test.ts) "each piece of work has one of its own, and the next one has begun already"
 - **Left:** nothing that we know.
 
 #### P3. A source that lies

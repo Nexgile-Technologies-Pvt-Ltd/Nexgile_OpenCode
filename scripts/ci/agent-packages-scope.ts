@@ -36,7 +36,8 @@ export const RULES: Record<string, FolderRule> = {
   'packages/agent-spec': { may: [], without: ['bun', 'node'] },
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // One question over several sources (#2424): the plan, the closed process and the match of records. The Runtime loads it in a customer's house
-  'packages/data-across': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology'] },
+  // Of the Runtime it takes only the processes with limits (`own-process`): SELF_CONTAINED says so (#2457). Those end a reader of documents too, so they know its package
+  'packages/data-across': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-runtime', '@nexgile/file-readers'] },
   // Descriptions of outside systems (#2011): Studio's pages, the kits and the Runtime read them, so they load nothing and call nobody
   'packages/agent-connectors': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // A workflow as a picture (#2048), and the pane with the sheets of an agent beside a chat (#2176): the pages of Studio and of the Console draw them, so both show
@@ -101,6 +102,7 @@ export const INNER_RULES: InnerRule[] = [
 ]
 
 export const SELF_CONTAINED: SelfContained[] = [
+  { path: 'packages/data-across/src', may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', 'packages/agent-runtime/src/own-process', '@duckdb/node-api', 'zod', 'bun', 'bun:ffi', 'node:os', 'node:url'], why: 'the Runtime and the platform load it, and neither should get the other with it' },
   { path: 'packages/agent-runtime/src/contracts', may: [], why: 'the shared interfaces know no engine, no vendor and no database' },
   { path: 'packages/agent-runtime/src/interpreter/next.ts', may: ['@nexgile/agent-spec'], why: 'the next steps follow from the package and the finished steps alone, without an engine, a clock or a network' },
   { path: 'packages/agent-runtime/src/chat', may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', 'packages/file-readers/src/html-dom.ts', 'fflate', 'jose', 'marked', 'node:crypto', 'node:zlib'], why: 'Cowork answers in the same chat programs, in a server that has nothing else of the Runtime (#2309)' },

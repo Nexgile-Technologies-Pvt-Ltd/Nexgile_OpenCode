@@ -679,6 +679,7 @@
       "name": "@nexgile/data-across",
       "version": "0.0.0",
       "dependencies": {
+        "@duckdb/node-api": "2.0.1-r.2",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "zod": "4.6.7",

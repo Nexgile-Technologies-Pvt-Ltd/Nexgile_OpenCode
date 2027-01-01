@@ -12,11 +12,12 @@
     "./*": "./src/*/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test src bench",
     "lint": "eslint src/ bench/"
   },
   "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.2",
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "zod": "4.6.7"
