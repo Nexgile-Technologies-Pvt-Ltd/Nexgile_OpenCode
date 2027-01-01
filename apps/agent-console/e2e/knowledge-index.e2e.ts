@@ -191,6 +191,8 @@ test('what does not fit is said at its place, and nothing is kept that a test ha
   await expectAccessible(page)
   // a field that is not there, written by hand
   await fieldOf(page, 'Index').fill(given.index)
+  // whoever chooses has the keyboard there; Playwright would leave it in the field "Index", and then it stays there as with somebody who types on
+  await fieldFor(page, 'Title').focus()
   await fieldFor(page, 'Title').selectOption({ label: 'Write another name' })
   await expect(fieldFor(page, 'Title')).toBeFocused()
   await page.keyboard.press('Control+A')
