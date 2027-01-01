@@ -78,6 +78,7 @@ export async function updateRuntimeConfig(this: PiAgent, update: BackendRuntimeU
 }
 
 export async function abort(this: PiAgent, reason?: string): Promise<void> {
+  this.stops++;
   this.cancelPendingCompactions();
   // Fire Stop hook event (fire-and-forget)
   this.emitAutomationEvent('Stop', { hook_event_name: 'Stop' });
@@ -98,6 +99,7 @@ export async function abort(this: PiAgent, reason?: string): Promise<void> {
 }
 
 export function forceAbort(this: PiAgent, reason: AbortReason): void {
+  this.stops++;
   this.cancelPendingCompactions();
   // Fire Stop hook event (fire-and-forget)
   this.emitAutomationEvent('Stop', { hook_event_name: 'Stop' });

@@ -398,6 +398,8 @@ let compactionEpoch = 0;
  * ended its turn when it asked, and a prompt waits for it, at most PROMPT_ABORT_WAIT_MS.
  */
 let abortInFlight: Promise<void> | null = null;
+/** How often the host stopped a run. A prompt that was still being prepared then does not begin, and nobody would see what it did. */
+let stops = 0;
 const PROMPT_ABORT_WAIT_MS = 10_000;
 // Steering and dropping steers run one after another, in the order the host sent them.
 let steerChain: Promise<void> = Promise.resolve();
@@ -1903,6 +1905,7 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
 }
 
 async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): Promise<void> {
+  const stopsBefore = stops;
   // A prompt right after a Stop waits for the aborted run to end (#594). Sent while it still ran, the prompt was
   // queued behind it as a follow-up the aborted run never took, and the run's end reached the host as the end of
   // this prompt's turn: the person's message got no answer.
@@ -1980,6 +1983,11 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
       debugLog('Proceeding with prompt while the compaction flag is still set');
     }
 
+    if (stops !== stopsBefore) {
+      debugLog('Stopped while the prompt was prepared: it does not begin');
+      return;
+    }
+    // From here on the run begins without waiting for anything: a Stop finds it
     // Fire prompt — use followUp when session is already streaming so the
     // message is queued instead of throwing "Agent is already processing".
     await session.prompt(msg.message, {
@@ -2071,6 +2079,7 @@ function handleCancelEphemeralQuery(
 }
 
 async function handleAbort(): Promise<void> {
+  stops++;
   // Set before the abort starts, so no event of the aborted run goes out
   let ended!: () => void;
   const ending = new Promise<void>(resolve => { ended = resolve; });

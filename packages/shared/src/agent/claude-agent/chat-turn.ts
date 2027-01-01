@@ -1095,6 +1095,9 @@ This is a branched conversation. All prior messages in this conversation are par
     // The message says how the folder's repository stands. A command goes as it is, without that
     const git = isSlashCommand ? undefined : await this.promptBuilder.askGit();
 
+    // Stopped while the turn was prepared, perhaps before there was anything that could be aborted
+    if (this.wasStopped()) throw new AbortError('The turn was stopped before it began');
+
     // Create the query - handle slash commands, binary attachments, or regular messages.
     //
     // WS2 keep-alive: ride ONE persistent streaming-input query for both normal

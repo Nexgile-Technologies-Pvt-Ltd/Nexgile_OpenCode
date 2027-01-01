@@ -24,6 +24,7 @@ import { sessionModelNow } from './mini-completion'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
+import { noteTurnEnded } from './unfinished-turn'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
@@ -59,7 +60,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
     if (!this.quitting) {
       managed.turnInFlight = undefined
-      managed.unheard = undefined
+      noteTurnEnded(managed)
     }
     this.persistSession(managed)
     endTurnGit.call(this, managed)

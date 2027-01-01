@@ -2156,11 +2156,21 @@ ${formattedMessages}
     return { message: resolved.text, context: resolved.context };
   }
 
+  /** How often this agent was stopped, whether a turn ran or was still being prepared. */
+  stops = 0;
+  private stopsAtTurnStart = 0;
+
+  /** Stopped since this turn began. Whatever waits before the model is asked looks here, because the host and the person took the turn for ended. */
+  wasStopped(): boolean {
+    return this.stops !== this.stopsAtTurnStart;
+  }
+
   async *chat(
     message: string,
     attachments?: FileAttachment[],
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
+    this.stopsAtTurnStart = this.stops;
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
     const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {

@@ -399,6 +399,7 @@ export async function answerInactiveSourceCall(this: ClaudeAgent, sourceSlug: st
  * @param reason - Why the abort is happening (affects UI feedback)
  */
 export function forceAbort(this: ClaudeAgent, reason: AbortReason = AbortReason.UserStop): void {
+  this.stops++;
   this.lastAbortReason = reason;
   if (this.activeTurnState) this.activeTurnState.aborted = true;
   // Keep-alive: end the stopped turn now, not when the killed CLI finally exits (seconds later).
