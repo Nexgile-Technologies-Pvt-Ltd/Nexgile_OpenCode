@@ -135,7 +135,7 @@ const CELL = 'px-2.5 py-2.5 wrap-anywhere'
 /** Words that a person made up may break anywhere, so a browser gives a column that has them hardly any room beside long texts: a word such as "Answered" stood in two lines in Safari. */
 const WORDS = `${CELL} min-w-32`
 const Table = ({ name, heads, wide = true, children }: { name: string; heads: string[]; wide?: boolean; children: ReactNode }) => (
-  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={name} tabIndex={0}>
+  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={name} tabIndex={0}>
     <table className={`w-full border-collapse text-start text-label-sm ${wide ? 'min-w-[40rem]' : ''}`} aria-label={name}>
       <thead><tr className="text-secondary">{heads.map((head) => <th key={head} scope="col" className={HEAD}>{head}</th>)}</tr></thead>
       <tbody>{children}</tbody>

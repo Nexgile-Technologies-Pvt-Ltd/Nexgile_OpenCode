@@ -204,6 +204,7 @@ test.describe('with folders, tags and people', () => {
     await openRegistry(page, org)
     await expect(registryRows(page)).toHaveCount(14)
     await expect(page.locator('[data-registry-named] li').filter({ has: page.locator('[data-named="nobody"]') })).toContainText('14')
+    await expect(page.locator('[data-named="nobody"]')).toHaveAccessibleDescription(/14/)
 
     await filterBy(page, 'project', (await registryOf(page.request, org, { search: 'Helper' })).flatMap((item) => (item.kind === 'own' ? [item.agent.project.id] : []))[0]!)
     await expect(registryRows(page)).toHaveCount(12)

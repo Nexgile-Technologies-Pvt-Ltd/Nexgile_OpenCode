@@ -2,7 +2,7 @@
  * What the organisation gives to others, `/o/:orgSlug/studio/store/giving` (LIB-4, docs/agents/given-projects.md): whether an owner allows it, how far each project is, who works with it, and what
  * the person has reported about projects of others. `?send=<entry>` opens the form for one of the own store.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, BadgeCheck, Ban, CircleSlash, Hourglass, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -69,11 +69,12 @@ function Version({ of, version, children }: { of: StudioGivingProject; version: 
 function Project({ project, mayGive, isAllowed, onAsk, onSend }: { project: StudioGivingProject; mayGive: boolean; isAllowed: boolean; onAsk(asked: AskedOfGiving): void; onSend(entryId: string): void }) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
+  const titleId = useId()
   const { id, newest, open, ended, entryId, uses } = project
   const title = (open ?? newest)?.title ?? ended?.title ?? ''
   return (
     <li className={CARD} data-giving-project={id}>
-      <h3 dir="auto" className={SECTION_TITLE}>{written(title)}</h3>
+      <h3 id={titleId} dir="auto" className={SECTION_TITLE}>{written(title)}</h3>
       {ended && (
         <div className="flex min-w-0 flex-col gap-2 text-label-sm">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"><GivenState state="ended" /><span dir="auto" className="text-secondary wrap-anywhere">{ended.by === 'nexgile' ? t('studio.gift.ended.nexgile', { time: formatDateTime(ended.at) }) : t('studio.gift.ended.us', { name: written(personWords(t, ended.person)), time: formatDateTime(ended.at) })}</span></div>
@@ -83,12 +84,12 @@ function Project({ project, mayGive, isAllowed, onAsk, onSend }: { project: Stud
       {uses > 0 && <p className="text-label-sm" data-given-uses={uses}>{t('studio.gift.uses', { count: uses, number: formatNumber(uses) })}</p>}
       {open && (
         <Version of={project} version={open}>
-          {mayGive && <SecondaryButton className="self-start" onClick={() => onAsk({ ask: 'takeBack', project, number: open.number })} data-giving-do="takeBackOpen">{t('studio.gift.takeBack.button')}</SecondaryButton>}
+          {mayGive && <SecondaryButton aria-describedby={titleId} className="self-start" onClick={() => onAsk({ ask: 'takeBack', project, number: open.number })} data-giving-do="takeBackOpen">{t('studio.gift.takeBack.button')}</SecondaryButton>}
         </Version>
       )}
       {newest && (
         <Version of={project} version={newest}>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <div role="group" aria-labelledby={titleId} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <ShellLink href={studioGivenPath(slug, id)} className={LINK} data-giving-look="">{t('studio.gift.asOthers')}</ShellLink>
             {mayGive && isAllowed && entryId !== null && !open && <SecondaryButton onClick={() => onSend(entryId)} data-giving-do="sendNewer">{t('studio.gift.send.newer')}</SecondaryButton>}
             {mayGive && <SecondaryButton onClick={() => onAsk({ ask: 'takeBack', project, number: null })} data-giving-do="takeBack">{t('studio.gift.takeBack.all')}</SecondaryButton>}

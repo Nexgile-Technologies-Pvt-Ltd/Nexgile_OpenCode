@@ -371,7 +371,7 @@ function InProject({ has, newest, orgSlug, projectId, mayEdit, isTaking, onTake,
             </p>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               {isOld && mayEdit && <SecondaryButton disabled={isTaking} onClick={() => onTake(one.name, newest.version)} data-take-version={newest.version}>{t('studio.judges.inProject.take', { version: newest.version })}</SecondaryButton>}
-              {hrefOfProgram && <ShellLink href={hrefOfProgram(one.name)} className={LINK} data-judge-page={one.name}>{t('studio.judges.program.shown.page')}</ShellLink>}
+              {hrefOfProgram && <ShellLink href={hrefOfProgram(one.name)} aria-label={`${t('studio.judges.program.shown.page')}: ${one.name}`} className={LINK} data-judge-page={one.name}>{t('studio.judges.program.shown.page')}</ShellLink>}
               <ShellLink href={studioProjectPath(orgSlug, projectId, 'code', { file: `judges/${one.name}.yaml` })} className={LINK} data-judge-file={one.name}>{t('studio.judges.inProject.file', { file: `judges/${one.name}.yaml` })}</ShellLink>
             </div>
           </li>

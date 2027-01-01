@@ -137,7 +137,7 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
         <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t(isRunning ? 'studio.unit.people.administrators' : 'studio.unit.people.others', { name })}</h2>
         {mayChange && <SecondaryButton onClick={() => { setSaid(''); setIsAdding(true) }} aria-label={t(isRunning ? 'studio.unit.people.addAdministrator' : 'studio.unit.people.addOther', { name })} data-unit-add={which}>{t('studio.access.add.button')}</SecondaryButton>}
       </div>
-      {mayChange && total > 0 && <NextWhy value={why} onChange={setWhy} />}
+      {mayChange && total > 0 && <NextWhy of={`${id}-title`} value={why} onChange={setWhy} />}
       <Refused error={refused} />
       <SaidHere>{said && refused === null && <p className="text-label-sm" data-unit-people-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}

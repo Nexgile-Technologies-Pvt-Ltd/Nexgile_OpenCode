@@ -132,7 +132,7 @@ function SourceOf({ name, field, file, source, onChange, disabled, isWrong, mess
     <li className="flex min-w-0 flex-col gap-2" data-source-of={name}>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={id} dir="auto" className={`${LABEL} wrap-anywhere`}>{field.required && name.startsWith('input.') ? t('studio.tests.columns.needed', { name: field.title }) : field.title}</label>
+          <label id={`${id}-of`} htmlFor={id} dir="auto" className={`${LABEL} wrap-anywhere`}>{field.required && name.startsWith('input.') ? t('studio.tests.columns.needed', { name: field.title }) : field.title}</label>
           <select id={id} value={source.from === 'column' ? String(at) : source.from} disabled={disabled} aria-invalid={messages.length > 0 || undefined} aria-describedby={described} onChange={(event) => choose(event.target.value)} className={`${FIELD} h-9 w-full`}>
             <option value="nowhere">{t('studio.tests.columns.nowhere')}</option>
             <option value="always">{t('studio.tests.columns.always')}</option>
@@ -146,8 +146,8 @@ function SourceOf({ name, field, file, source, onChange, disabled, isWrong, mess
       </div>
       {words.length > 0 && (
         <details open={Object.keys(source.words).length > 0 || undefined} className="ps-3">
-          <summary className={SUMMARY}>{t('studio.tests.columns.words', { count: words.length })}</summary>
-          <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2">
+          <summary aria-describedby={`${id}-of`} className={SUMMARY}>{t('studio.tests.columns.words', { count: words.length })}</summary>
+          <div role="group" aria-labelledby={`${id}-of`} className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2">
             {words.map((word, index) => (
               <div key={word} className="flex min-w-0 flex-col gap-1" data-word={word}>
                 <label htmlFor={`${id}-word-${index}`} dir="auto" className={`${LABEL} wrap-anywhere`}>{t('studio.tests.columns.word', { word })}</label>

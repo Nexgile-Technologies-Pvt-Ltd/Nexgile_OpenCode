@@ -26,7 +26,7 @@ export function HowOften({ judging, measuring }: { judging: Judging; measuring: 
       <p className="text-label-sm text-secondary">{t('studio.contentRules.judged.often.about', { right: formatNumber(GOOD_ENOUGH.right), wrong: formatNumber(GOOD_ENOUGH.wrongAlarms) })}</p>
       {measures && questions.length === 0 && <p className="text-label-sm" data-judged-often="none">{t('studio.contentRules.judged.often.none')}</p>}
       {lines.length > 0 && (
-        <div className="max-h-[32rem] min-w-0 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.judged.often.title')} tabIndex={0}>
+        <div className="max-h-[32rem] min-w-0 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={t('studio.contentRules.judged.often.title')} tabIndex={0}>
           <table className="w-full border-collapse text-start text-label-sm" data-judged-often={lines.length}>
             <thead className="sticky -top-px bg-raised"><tr className="text-secondary">{(['question', 'right'] as const).map((column) => <th key={column} scope="col" className="py-2 pe-3 text-start font-normal">{t(`studio.contentRules.judged.often.column.${column}`)}</th>)}</tr></thead>
             <tbody>

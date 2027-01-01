@@ -49,13 +49,13 @@ export function WhyField({ value, onChange, hint, disabled }: { value: string; o
 
 /**
  * Why somebody gives or takes a right: for the next change on the card, so that a change stays one press. The card empties it when the change is
- * made. It is folded away, because most changes need none.
+ * made. It is folded away, because most changes need none. `of`: the id of the title of its card, for a page with several of them.
  */
-export function NextWhy({ value, onChange }: { value: string; onChange(value: string): void }) {
+export function NextWhy({ value, onChange, of }: { value: string; onChange(value: string): void; of?: string }) {
   const { t } = useTranslation()
   return (
     <details className="min-w-0" data-access-why="">
-      <summary className={SUMMARY}>{t('studio.access.why.open')}</summary>
+      <summary aria-describedby={of} className={SUMMARY}>{t('studio.access.why.open')}</summary>
       <div className="mt-2"><WhyField value={value} onChange={onChange} hint={t('studio.access.why.hint')} /></div>
     </details>
   )
