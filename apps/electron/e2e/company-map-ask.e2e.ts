@@ -40,6 +40,8 @@ test.afterEach(async () => {
 })
 
 const clean = async (window: Page) => {
+  // a colour on its way from light to dark is neither of them
+  await window.evaluate(() => Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished.catch(() => undefined))))
   const findings = await scanAccessibility(window)
   expect(findings, formatViolations(findings)).toEqual([])
 }
