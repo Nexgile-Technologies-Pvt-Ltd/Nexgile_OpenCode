@@ -262,11 +262,11 @@ export async function lookForMatches(env: MatchEnv): Promise<{ due: number; agai
     return on.length === 0 ? { due: [], waiting: [], dropped } : { due: await store.dueKeeps(tx, on, at, IN_A_LOOK), waiting: await store.waitingRuns(tx, on, at, IN_A_LOOK), dropped }
   }, { name: 'company_map.match_clock' })
   let due = 0
-  for (const { orgId, id } of found.due) {
+  for (const { orgId, id, isGone } of found.due) {
     await env.db.withOrg(orgId, async (tx) => {
       const keep = await store.keepOf(tx, id, { lock: true })
       // another worker was here first, or somebody has just changed it
-      if (!keep || keep.nextAt === null || keep.nextAt > at) return
+      if (!keep || keep.nextAt === null || (keep.nextAt > at && !isGone)) return
       await store.setNext(tx, id, await store.nextNight(tx, id, at))
       if (await orderNight(env, tx, keep, at)) due += 1
     }, { name: 'company_map.match_night' })

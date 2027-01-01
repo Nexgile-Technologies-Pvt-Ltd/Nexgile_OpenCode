@@ -126,13 +126,24 @@ describe('a match of the map, over its routes', () => {
     expect((await match()).kept).toEqual(before.kept)
   }, 30_000)
 
-  test('taken out of the map it is there for nobody, and its pairs go', async () => {
+  test('taken out of the map it is there for nobody, and its pairs go without waiting for the night', async () => {
     const { admin } = w.x.P
+    const kept = async () => (await w.x.w.t.admin`select (select count(*)::int from company_match_pairs) as pairs, (select count(*)::int from company_match_keeps where matched_at is not null) as kept, (select min(next_at) from company_match_keeps) as next`)[0] as { pairs: number; kept: number; next: Date | null }
+    // this night is over, and the next one is far away
+    await run(MATCH_DUE_JOB, null, {})
+    await work()
+    const before = await kept()
+    expect([before.pairs > 0, before.kept, before.next!.getTime() > w.x.w.clock.now + 3_600_000]).toEqual([true, 1, true])
+    await run(MATCH_DUE_JOB, null, {})
+    expect(await work()).toBe(0)
     const now = (await ok(call(admin, 'GET', `/entries/match/${ENTRY}`))) as CompanyMapDecided['entry']
     await ok(call(admin, 'POST', `/entries/match/${ENTRY}`, { decision: 'take_out', revision: now.revision, note: 'Both have a number now.' }))
     expect((await call(admin, 'GET', `/matches/${ENTRY}`)).status).toBe(404)
     await run(MATCH_DUE_JOB, null, {})
-    await work()
-    expect((await w.x.w.t.admin`select (select count(*)::int from company_match_pairs) as pairs, (select count(*)::int from company_match_keeps where matched_at is not null) as kept`)[0]).toEqual({ pairs: 0, kept: 0 })
+    expect(await work()).toBe(1)
+    expect(await kept()).toEqual({ pairs: 0, kept: 0, next: null })
+    // and nobody begins with it again a minute later
+    await run(MATCH_DUE_JOB, null, {})
+    expect(await work()).toBe(0)
   }, 30_000)
 })

@@ -65,6 +65,22 @@ describe('a match of two sources', () => {
     into.forget()
     expect([into.pieces.length, into.count]).toEqual([0, 0])
   })
+  test('names of tables and columns with capitals, spaces and words of SQL, and keys that look like a statement, are names and values', async () => {
+    const { support, x, editor, match } = w
+    const keys = ["'; DROP TABLE sales.clients; --", "O'Brien", 'a\\b', '/* x */', '$1', '顧客', ' ', '-0', '1900-01-01', '99999999999999999999999999999999999999'].sort()
+    await support.admin.query(`create table sales."Order by Kunden" ("Primary" text primary key, "select" text, "Tel. 'mobil'" text); grant select on sales."Order by Kunden" to ${support.reader}`)
+    await support.admin.query(`insert into sales."Order by Kunden" select k, k, k from jsonb_array_elements_text($1::jsonb) k`, [JSON.stringify(keys)])
+    await x.call(x.P.admin, 'POST', `${x.at(w.supportDb.id)}/check`, undefined, 202)
+    await x.work()
+    const open = await openList(x.env, editor, { ...match.from, table: 'sales.Order by Kunden', key: ['Primary'], fields: [{ as: 'name', columns: ['select'] }, { as: 'phone', columns: ["Tel. 'mobil'"] }], changed: null })
+    // three in each portion: the last key of each stands in the next statement
+    const into = new RowsForMatch()
+    await readList(x.env, editor, { ...open, portion: 3 }, into, { most: 10 }, never)
+    const rows = into.pieces.flatMap((piece) => new TextDecoder().decode(piece).trim().split('\n').map((line) => JSON.parse(line) as Array<string | null>))
+    expect(rows.map(([key]) => key).sort()).toEqual(keys)
+    expect(rows.filter(([key, name]) => key !== ' ' && key !== name)).toEqual([])
+    expect((await support.admin.query('select count(*)::int as n from sales.clients')).rows).toEqual([{ n: w.lists.left.length }])
+  })
 })
 
 describe('says before it reads', () => {

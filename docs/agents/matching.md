@@ -42,11 +42,13 @@ Somebody can make the match and look at its numbers before it is approved. Quest
 
 Some pairs are never sure by themselves, however much agrees: a GmbH and an AG of one name, senior and junior, two birthdays, two tax numbers, two names without one word in common, and two names with nothing else to compare. Somebody looks at them.
 
+A number that the two lists never share is no reason to look: when somebody compares the customer number of the one list with the tax number of the other, they differ in every pair, and then the number says nothing at all.
+
 Each pair says why: *Address and phone agree. One of the two names has more words.*
 
 ### How records are compared
 
-First both sides are cleaned, so that the same thing is written in the same way: forms of companies (GmbH, S.A.R.L., Ltd, Sp. z o.o., Inc.), titles, "und" and "&", umlauts written as ue, streets that are cut short, country codes of phones. There are rules for Germany, France, the United Kingdom, Poland and the United States. Names in Greek, Arabic or Chinese letters are compared as they are. "unknown", "test" and a phone that hundreds of records have say nothing.
+First both sides are cleaned, so that the same thing is written in the same way: forms of companies (GmbH, S.A.R.L., Ltd, Sp. z o.o., Inc.), titles, "und" and "&", umlauts written as ue, streets that are cut short, country codes of phones. There are rules for Germany, France, the United Kingdom, Poland and the United States. Names in Greek, Arabic or Chinese letters are compared as they are. A number is one with another when only signs, zeros or letters in front differ: `C-004971`, `c4971` and `4971`. "unknown", "test" and a phone that hundreds of records have say nothing.
 
 Then each field that agrees speaks for the pair and each one that differs against it. A rare name says more than a common one. How much each field says is learned from the two lists themselves, without examples, each time anew. Neighbours are a case of their own: father and son, or two companies in one house, share an address and a phone for one reason, and that does not count three times. [ADR 0056](../adr/0056-matching-records.md) has the reasons and what was measured against what.
 
@@ -56,7 +58,7 @@ Then each field that agrees speaks for the pair and each one that differs agains
 
 **With "Keep pairs of this match": the two keys of each pair**, how sure it is and which fields agreed, encrypted with the key of the organisation. No name, no address, no phone. It is needed to look at pairs one by one, for larger lists (up to 200,000 records each), and for the nights. Whoever may approve in the map and may ask both sources can switch it on, and off again: then every pair is gone in that moment. The audit log tells who did either.
 
-Kept pairs go by themselves when one of the two sources is taken out of the platform, when the person who switched it on is deleted or may not ask both sources any more, and when the match does not count in the map any more. The page says so, and somebody else can switch it on.
+Kept pairs go by themselves when one of the two sources is taken out of the platform, when the person who switched it on is deleted or may not ask both sources any more, and when the match does not count in the map any more: in that minute, not only in the next night. The page says so, and somebody else can switch it on.
 
 **Who sees it.** Pairs and numbers are for people who may ask both sources. Anybody else hears neither how many there are nor that somebody keeps them.
 
@@ -102,5 +104,5 @@ Stop ends a match that is on its way. What it read is gone with it.
 ## For developers
 
 - The comparison is `@nexgile/data-across/match` (`packages/data-across/src/match`), a pure function of two lists, and runs in a closed process (`MATCH_PROCESS`). What surrounds it, from the map to the kept pairs, is `apps/platform-api/src/company-map/matches`.
-- **Measure it** after each change, with made-up lists whose truth is known: `bun packages/data-across/bench/match/measure.ts`. A test holds it above 99 % of the sure pairs that are right and above 95 % of the true pairs that are found.
+- **Measure it** after each change, with made-up lists whose truth is known: `bun packages/data-across/bench/match/measure.ts`. A test holds it above 99 % of the sure pairs that are right and above 95 % of the true pairs that are found. `infra/dev/company/__tests__/matches.test.ts` holds the two matches of the [made-up company](made-up-company.md) to the same, against the pairs that only its maker knows.
 - Somebody who wants the pairs for a question calls `pairsFor`: it gives the kept ones, or makes the match, or gives nothing to a person who may not ask both sources.
