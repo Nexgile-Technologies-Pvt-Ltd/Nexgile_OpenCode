@@ -625,7 +625,8 @@ test('a personal space: the first entry is made in the picture, and no word is a
   const named = `Space ${Date.now()}`
   try {
     await sendDrafts(page, space, [SMALL_MAP[0]!])
-    await approveAll(page, space, ['object/buyer'])
+    // the space of this person is kept from one run to the next, and there it counts already
+    if ((await readEntry(page, space, 'object/buyer')).state !== 'approved') await approveAll(page, space, ['object/buyer'])
     await openGraph(page, space)
     // in the empty room of the picture, and there it stands
     await page.mouse.click(700, 600, { button: 'right' })
