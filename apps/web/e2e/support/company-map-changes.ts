@@ -62,7 +62,7 @@ export const wide = (columns: number) => ({
 })
 
 /** Written by whoever is signed in on the page, and approved by the admin: nobody approves what they wrote, but in a personal space there is nobody else (`by`). */
-export async function approved(page: Page, org: TestOrg, entries: ReadonlyArray<readonly [CompanyMapKind, { id: string }]>, by = 'admin@acme.test'): Promise<void> {
+export async function approved(page: Page, org: TestOrg, entries: ReadonlyArray<readonly [CompanyMapKind, { id: string; [field: string]: unknown }]>, by = 'admin@acme.test'): Promise<void> {
   const { request } = await signedInRequestContext(by)
   try {
     for (const [kind, content] of entries) {
