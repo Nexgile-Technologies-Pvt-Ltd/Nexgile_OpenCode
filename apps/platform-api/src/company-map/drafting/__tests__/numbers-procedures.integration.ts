@@ -50,6 +50,8 @@ const drafted = async (order: Parameters<DraftWorld['start']>[0] = {}): Promise<
 const ofProcedures = ({ numbers }: CompanyMapDraftRun) => numbers.filter(({ places }) => places.some(({ kind }) => kind === 'procedure'))
 const byName = (run: CompanyMapDraftRun) => Object.fromEntries(ofProcedures(run).map((one): [string, CompanyMapDraftNumber] => [one.places.find(({ kind }) => kind === 'procedure')!.name!.replace('sales.', ''), one]))
 
+const ofTheRecord = async () => (await w.w.t.admin`select id, state, tables, user_id as person from data_questions where statement like '-- How the procedures%'`) as unknown as Array<{ id: string; state: string; tables: string[]; person: string }>
+
 test('each number that a procedure counts is there with its name and a value of its own, and no procedure was run', async () => {
   const before = (await w.erpShop.admin.query('select count(*)::int as n from sales.deliveries')).rows[0]
   const run = await drafted()
@@ -71,6 +73,7 @@ test('each number that a procedure counts is there with its name and a value of 
 }, 60_000)
 
 test('what it reads over closed tables is not named, and its text is kept nowhere and goes to no model', async () => {
+  const before = (await ofTheRecord()).map(({ id }) => id)
   const [{ start }] = [await w.list()]
   w.model.says = () => ({ text: '{}' })
   const run = await drafted({ model: start!.models[0]!.id })
@@ -78,6 +81,10 @@ test('what it reads over closed tables is not named, and its text is kept nowher
   const kept = JSON.stringify([
     run, w.model.asked, await w.w.t.admin`select * from company_draft_runs`, await w.w.t.admin`select * from company_map_entries`, await w.w.t.admin`select statement, title from data_questions`, await w.w.t.admin`select * from audit_events`,
   ])
+  // it is asked as every question is: with a place of its own in the record and in the audit log, in the name of whoever began the draft
+  const asked = (await ofTheRecord()).filter(({ id }) => !before.includes(id))
+  expect(asked.map(({ state, tables, person }) => ({ state, tables, person }))).toEqual([{ state: 'ok', tables: [], person: (await w.w.t.admin`select person_id from company_draft_runs where id = ${run.id}`)[0]!.person_id as string }])
+  expect(await w.w.t.admin`select 1 from audit_events where action = 'data.asked' and details ->> 'question' = ${asked[0]!.id}`).toHaveLength(1)
   for (const word of ['gehaelter', 'gehalt', SECRET, 'on commit drop', 'p_customer', 'returns table']) expect([word, kept.includes(word)]).toEqual([word, false])
 }, 60_000)
 

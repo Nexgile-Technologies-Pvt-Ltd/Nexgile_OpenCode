@@ -62,6 +62,11 @@ describe('a database of a customer', () => {
     expect(found(usesIn)).toEqual(USES as Record<string, string[]>)
     expect(Object.keys(USES).filter((name) => USES[name]!.includes('read'))).toEqual(['data-connections/ask.ts'])
   })
+  test('is asked a question that the check of statements does not see by one program alone, which shows its answer to nobody', () => {
+    // `ofCatalogue` (ask.ts): our own fixed questions, whose answer can name what a person may not see
+    expect(Object.keys(found((text) => (/\bofCatalogue\b/.test(withoutWords(text)) ? ['it'] : [])))).toEqual(['company-map/across/source.ts', 'data-connections/ask.ts'])
+    expect(Object.keys(found((text) => (/\.procedures\(/.test(withoutWords(text)) ? ['it'] : [])))).toEqual(['company-map/drafting/numbers/places.ts'])
+  })
   test('has its connections opened in one place', () => {
     expect(Object.keys(found((text) => (/\bDataSessions\b/.test(withoutWords(text)) ? ['it'] : [])))).toEqual(NAMES)
     const opens = found(fromDrivers)

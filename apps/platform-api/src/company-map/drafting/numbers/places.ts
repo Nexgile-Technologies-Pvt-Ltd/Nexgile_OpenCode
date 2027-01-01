@@ -110,11 +110,12 @@ export async function viewsThatCount(source: SourceOfNumbers): Promise<Set<strin
   }))
 }
 
-/** What its procedures count. A source that does not say how they are made has none here. */
-export async function readProcedures({ connection, counts }: SourceOfNumbers, known: Tables): Promise<CountingPlace[]> {
+/** What its procedures count. Null: the source does not say now how they are made. */
+export async function readProcedures({ connection, counts }: SourceOfNumbers, known: Tables): Promise<CountingPlace[] | null> {
   await (ready ??= init())
   const places: CountingPlace[] = []
-  const routines = await counts.procedures().catch((error: unknown) => { if (error instanceof SqlFailed) return []; throw error })
+  const routines = await counts.procedures().catch((error: unknown) => { if (error instanceof SqlFailed) return null; throw error })
+  if (routines === null) return null
   for (const [at, { schema, name, ...routine }] of routines.entries()) {
     if (at % IN_ONE_GO === IN_ONE_GO - 1) await new Promise((go) => setImmediate(go))
     const queries = countedIn(routine, (text) => treeOf(counts.system, text)).filter((query) => !isClosed(query, known))

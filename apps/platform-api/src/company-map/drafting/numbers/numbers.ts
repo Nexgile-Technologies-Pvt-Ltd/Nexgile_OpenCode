@@ -60,6 +60,8 @@ interface Kept {
   own: Record<string, Told>
   /** How many currencies a column has, by `connection table column`. */
   currencies: Record<string, number | null>
+  /** Sources whose procedures count nothing that is open here. Of every other source their text is asked for once more when the run goes on, because nothing of it is kept. */
+  noProcedures?: string[]
   /** The entry of the map that this run wrote for it, and how it was counted then. */
   made: Record<string, { id: string; as: string }>
 }
@@ -164,7 +166,11 @@ export class DraftNumbers {
       return Array.isArray(object?.key) ? (object.key as string[]).map((name) => fields?.[name]?.column ?? name) : null
     }
     const tables = read.tables(keysOf)
-    places.push(...await readProcedures(source, tables))
+    if (!this.kept.noProcedures?.includes(connection)) {
+      const counting = await readProcedures(source, tables)
+      if (counting?.length === 0) (this.kept.noProcedures ??= []).push(connection)
+      places.push(...(counting ?? []))
+    }
     return { source, places, statements, objects, tables }
   }
 

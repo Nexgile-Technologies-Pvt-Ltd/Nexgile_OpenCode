@@ -20,7 +20,7 @@ Three things follow from it, and everybody who builds a part keeps to them:
 1. **A text is never an order.** A comment of a table, a row, a document, a name, an imported file and a text of the map come from people whom nobody asked. We count on it that a model
    will be fooled by one. What holds is code: which tools there are, whose rights count, and who may approve.
 2. **Leaving something out is said.** An answer that holds less than somebody expects says so, in words that do not say what was left out to people who may not know it.
-3. **There is one way to a source.** Rights, statement check, hidden columns, limits, record and audit log are in that way. A second way is a hole, also when it is faster.
+3. **There is one way to a source.** Rights, statement check, hidden columns, limits, record and audit log are in that way. A second way is a hole, also when it is faster. The one question there that the statement check does not see is our own: how the procedures of a database are written. Its answer is shown to nobody, and only what lies over open tables is taken out of it.
 
 What we do not promise: that two people who may each see one half do not show each other their halves, and that somebody with an account of their own in a source does not look there.
 

@@ -12,16 +12,14 @@ import type { Source } from '@nexgile/agent-ontology/across'
 import { commonKeyQuestions, type CommonKeyQuestions } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, type DatabaseReader, placeOf, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
-import { ask } from '../../data-connections/ask.ts'
+import { ask, type Asking } from '../../data-connections/ask.ts'
 import { isCutShort } from '../../data-connections/catalogue.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
-import { routinesOf, type StoredRoutine } from '../../data-connections/routines.ts'
+import { asksForRoutines, ROUTINES_SAID, routinesIn, type StoredRoutine } from '../../data-connections/routines.ts'
 import * as store from '../../data-connections/store.ts'
-import { NoTurn } from '../../data-connections/turns.ts'
-import { whyNoTurn } from '../../data-connections/turns-said.ts'
 import { ApiError } from '../../http/errors.ts'
 
 /** Whose rights count. */
@@ -84,25 +82,29 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   if (!found) throw new ApiError('not_found')
   const { row, tables } = found
 
+  const asked = async (question: Pick<Asking, 'statement' | 'recorded' | 'ofCatalogue'>): Promise<{ rows: Record<string, unknown>[]; isCut: boolean }> => {
+    onAsked?.()
+    const { question: { reason, message }, answer } = await ask(env, {
+      ...reader, ...question, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), waitsForPlaceMs: PLACE_MS,
+    }, signal).catch((error: unknown) => {
+      // the right to it was taken away since: the other sources go on
+      throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
+    })
+    signal.throwIfAborted()
+    if (answer === null) {
+      const failure = failureOf(reason, message)
+      onRefused?.(reason, isAway(failure))
+      throw failure
+    }
+    return { rows: answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null]))), isCut: answer.isCut }
+  }
   const connection: SqlConnection = {
     query: async (text, values) => {
       const written = values.map(String)
-      onAsked?.()
-      const { question, answer } = await ask(env, {
-        ...reader, connectionId, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement: withValues(row.system, text, written), recorded: recordedOf(text, written.length), waitsForPlaceMs: PLACE_MS,
-      }, signal).catch((error: unknown) => {
-        // the right to it was taken away since: the other sources go on
-        throw error instanceof ApiError && error.code === 'not_found' ? new SqlFailed('no_right', 'This connection is not open for this person any more.') : error
-      })
-      signal.throwIfAborted()
-      if (answer === null) {
-        const failure = failureOf(question.reason, question.message)
-        onRefused?.(question.reason, isAway(failure))
-        throw failure
-      }
+      const { rows, isCut } = await asked({ statement: withValues(row.system, text, written), recorded: recordedOf(text, written.length) })
       // a part of an answer would be counted as if it were all of it
-      if (answer.isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
-      return answer.rows.map((values) => Object.fromEntries(answer.columns.map(({ name }, at) => [name, values[at] ?? null])))
+      if (isCut) throw new SqlFailed('too_large', 'The answer has more rows than this connection gives.')
+      return rows
     },
   }
   // one that is given in part is read as it is now, without a sample: the first rows take its place
@@ -114,14 +116,7 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
     counts: {
       system: row.system, schema: row.cataloguePlace?.schema ?? null, views: new Map(tables.flatMap((table) => (table.kind === 'view' ? [[tableKey(table), isCutShort(table.definition) ? null : table.definition] as const] : []))),
       ownTables: new Set(tables.flatMap((table) => (seesWhole(row.rowRules, table, reader) ? [] : [placeOf(table)]))), query: (statement) => connection.query(statement, []) as Promise<Record<string, string | number | null>[]>,
-      procedures: () => {
-        onAsked?.()
-        return routinesOf(env, { ...reader, orgId: reader.orgId, userId: reader.userId }, connectionId, signal).catch((error: unknown) => {
-          if (!(error instanceof NoTurn)) throw error
-          const { reason, message } = whyNoTurn(error)
-          throw failureOf(reason, message)
-        })
-      },
+      procedures: async () => (asksForRoutines(row.system) ? routinesIn(row.system, (await asked({ statement: ROUTINES_SAID, ofCatalogue: 'routines' })).rows) : []),
     },
     ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
     reader: storedReader(connection, {

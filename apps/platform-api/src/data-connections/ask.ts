@@ -30,6 +30,7 @@ import { wasThere, whatChanged } from './gone.ts'
 import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
+import { asksForRoutines, ROUTINES } from './routines.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
 import { AT_ONCE, MayWrite, type Turned, WAKE_MS } from './sessions.ts'
 import { checkStatement, type ShownTable, type Shows, StatementRefused } from './statement/check.ts'
@@ -73,6 +74,11 @@ export interface Asking {
   isProgram?: boolean
   /** ACR-3: it is asked for a part of a question over several sources (company-map/across/ask.ts). */
   across?: store.InAcross
+  /**
+   * DRF-2: one of our own fixed questions to the catalogue of the source is asked (routines.ts), and `statement` only says in the record what it was. Nothing that somebody wrote is ever asked this
+   * way. The answer can name tables and columns that this person may not see, so whoever asks shows it to nobody and takes out of it only what lies over those that they may.
+   */
+  ofCatalogue?: 'routines'
 }
 export interface Asked {
   question: store.QuestionRow
@@ -222,28 +228,39 @@ interface Read {
 interface Who extends RowsFor {
   own: OwnAccount | null
 }
+const isOwnByPage = (row: store.ConnectionRow): boolean => ownAccountBy(row.system, row.way) === 'page'
+/** The account of this person at a source that each person asks with their own. */
+function accountOf(row: store.ConnectionRow, { own }: Who): OwnAccount {
+  if (own === null) throw new NoAnswer('refused', 'rows_own_account', isOwnByPage(row) ? 'Each person asks this system with their own sign-in, and you have not signed in there yet. You can do it under Settings, Databases.' : 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.')
+  if (own.isEnded) throw new NoAnswer('refused', 'rows_own_account', 'Your sign-in to this system is over, so nothing was asked. Sign in again under Settings, Databases.')
+  return own
+}
+/** No table of the company is read, so there are no rows that belong to somebody, and no column that is hidden. */
+function readCatalogue(row: store.ConnectionRow, statement: string, who: Who): Read {
+  if (!asksForRoutines(row.system)) throw new NoAnswer('refused', 'not_ready', 'This kind of source is not asked how its procedures are written.')
+  return { row, statement, used: [], sql: ROUTINES[row.system], isInLists: false, names: [], notes: [], paths: [], theirs: [], person: null, own: row.rowRules.by === 'own_account' ? accountOf(row, who) : null }
+}
 /** The first two steps. Throws `NoAnswer`. */
-async function readStatement(row: store.ConnectionRow, tables: readonly store.TableRow[], statement: string, who: Who): Promise<Read> {
+async function readStatement(row: store.ConnectionRow, tables: readonly store.TableRow[], { statement, ofCatalogue }: Pick<Asking, 'statement' | 'ofCatalogue'>, who: Who): Promise<Read> {
   const why = notReady(row)
   if (why !== null) throw new NoAnswer('refused', 'not_ready', why)
+  if (ofCatalogue) return readCatalogue(row, statement, who)
   const looked = look(row, tables, who)
   try {
     const { sql, tables: used, notes } = await checkStatement(statement, looked.shows)
     const own = used.filter(({ path }) => looked.access.get(path)!.sees === 'own')
     const isWithOwn = row.rowRules.by === 'own_account' && own.length > 0
-    const isByPage = ownAccountBy(row.system, row.way) === 'page'
-    if (isWithOwn && who.own === null) throw new NoAnswer('refused', 'rows_own_account', isByPage ? 'Each person asks this system with their own sign-in, and you have not signed in there yet. You can do it under Settings, Databases.' : 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.')
-    if (isWithOwn && who.own!.isEnded) throw new NoAnswer('refused', 'rows_own_account', 'Your sign-in to this system is over, so nothing was asked. Sign in again under Settings, Databases.')
+    const ownAccount = isWithOwn ? accountOf(row, who) : null
     return {
       row, statement, used: used.map(({ path }) => looked.tables.get(path)!), sql, isInLists: used.every(({ rows }) => rows !== undefined), paths: used.map(({ path }) => [...path]), names: used.map(({ path }) => path.slice(-2).join('.')),
       notes: [
-        ...(isWithOwn ? [`${OWN_ROWS}: it was asked with your own ${isByPage ? 'sign-in to this system' : 'account of this database'}.`] : []),
+        ...(isWithOwn ? [`${OWN_ROWS}: it was asked with your own ${isOwnByPage(row) ? 'sign-in to this system' : 'account of this database'}.`] : []),
         ...(row.rowRules.by === 'database' && own.length > 0 ? [`${OWN_ROWS}: ${own.map(({ path }) => path.at(-1)).join(', ')}. The database itself says which ones they are. There can be others, and nothing here counts them.`] : []),
         ...notes,
       ],
       theirs: used.flatMap(({ path }) => { const table = looked.tables.get(path)!; return accessTo(row.rowRules, table, NOBODY).sees === 'all' ? [] : [{ table, access: looked.access.get(path)! }] }),
       person: row.rowRules.by === 'database' && own.length > 0 ? { id: sameAddress(who.facts!.address!), tables: own.map(({ path }) => [...path]) } : null,
-      own: isWithOwn ? who.own : null,
+      own: ownAccount,
     }
   } catch (error) {
     if (!(error instanceof StatementRefused)) throw error
@@ -324,7 +341,7 @@ export async function givenNow(tx: OrgTx, row: store.ConnectionRow, statements: 
   const hash = createHash('sha256')
   try {
     for (const statement of statements) {
-      const read = await readStatement(row, await store.tablesIn(tx, row.id, statement), statement, who)
+      const read = await readStatement(row, await store.tablesIn(tx, row.id, statement), { statement }, who)
       if (await othersSeeLess(tx, read, asking, at)) return null
       hash.update(JSON.stringify([read.sql, read.own?.id ?? null, read.person, read.theirs.map(({ table, access }) => [table.schema, table.name, access])]))
     }
@@ -434,7 +451,7 @@ const READ_WAIT_MS = 20_000
  * entries of the company map that rest on it, know it from then on. Null: it is as it was, so the mistake is in the statement.
  */
 async function whyGone(env: DataEnv, orgId: string, { row, statement, used, own }: Pick<Read, 'row' | 'statement' | 'used' | 'own'>, no: NoAnswer, signal: AbortSignal): Promise<{ no: NoAnswer; isSure: boolean } | null> {
-  if (own !== null || no.state !== 'failed' || !(no.reason === 'no_right' || ((no.reason === 'no_table' || no.reason === 'no_column') && wasThere(no.message, used)))) return null
+  if (own !== null || used.length === 0 || no.state !== 'failed' || !(no.reason === 'no_right' || ((no.reason === 'no_table' || no.reason === 'no_column') && wasThere(no.message, used)))) return null
   try {
     await lookAnew(env, orgId, row, 'changed')
     for (const until = performance.now() + READ_WAIT_MS; performance.now() < until && !signal.aborted; await Bun.sleep(250)) {
@@ -483,7 +500,7 @@ export async function lookAhead(env: DataEnv, asking: ToEstimate, signal: AbortS
     return { estimate, no: error && { state: error.state, reason: error.reason, message: error.message }, bytes: exact }
   }
   try {
-    const found = read = await readStatement(row, tables, asking.statement, who)
+    const found = read = await readStatement(row, tables, asking, who)
     const others = await env.db.withOrg(orgId, (tx) => othersSeeLess(tx, found, asking, new Date(env.now())), { name: 'data.estimate_readers' })
     if (others) return said(others, null)
     const noCalls = overCalls(row, null, store.callsOn(row, at))
@@ -577,7 +594,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
   /** The first two steps, and who reads it. Null: it may be asked. */
   const mayBeAsked = async (): Promise<{ no: NoAnswer; names: readonly string[] } | null> => {
     try {
-      read = await readStatement(row, tables, asking.statement, who)
+      read = await readStatement(row, tables, asking, who)
     } catch (error) {
       if (error instanceof NoAnswer) return { no: error, names: [] }
       throw error
@@ -656,7 +673,8 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     const { names, notes, sql, isInLists, person } = own
     let bytes: number | null
     try {
-      bytes = await stated(env, orgId, own, AbortSignal.any([signal, stop.signal]), taken, turn)
+      // what its catalogue holds is little, and no database says how much of that it would read
+      bytes = asking.ofCatalogue ? null : await stated(env, orgId, own, AbortSignal.any([signal, stop.signal]), taken, turn)
     } catch (error) {
       if (signal.aborted) return notAsked(new NoAnswer('stopped', 'stopped', 'The question was stopped before it was asked.'), names)
       if (stop.signal.aborted) return notAsked(new NoAnswer('stopped', 'stopped', CHANGED), names)
@@ -667,7 +685,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
       const gone = await whyGone(env, orgId, own, no, signal)
       return { ...(await notAsked(gone?.no ?? no, names)), hasChanged: gone?.isSure ?? false }
     }
-    const over = overQuestion(row, bytes, inWords)
+    const over = asking.ofCatalogue ? null : overQuestion(row, bytes, inWords)
     if (over) return notAsked(over, names)
 
     // what it takes of the calls of the day until it is known how many it took. One that says nothing can take all that a question may
