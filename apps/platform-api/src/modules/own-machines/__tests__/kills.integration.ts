@@ -32,6 +32,9 @@ afterAll(async () => {
   await m?.close()
 })
 
+/** This runs on a Windows and a Mac too: there a workspace is for that system. */
+const SYSTEM = process.platform === 'win32' ? { system: 'windows' } : process.platform === 'darwin' ? { system: 'macos' } : {}
+
 /** Numbers between 0 and 1 that a seed gives again (mulberry32). */
 function chances(seed: number): () => number {
   let a = seed
@@ -70,7 +73,7 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
 
   const workspaces: Array<{ id: string; wants: 'running' | 'stopped'; written: string[] }> = []
   for (const name of ['one', 'two', 'three']) {
-    const made = await app.call(editor, 'POST', path(), { name, repositoryIds: [repository], runsOn: 'own_machines' })
+    const made = await app.call(editor, 'POST', path(), { name, repositoryIds: [repository], runsOn: 'own_machines', ...SYSTEM })
     expect([made.status, made.text]).toEqual([201, expect.any(String)])
     workspaces.push({ id: made.body.workspace.id, wants: 'running', written: [] })
   }

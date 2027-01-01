@@ -16,6 +16,7 @@ import { newReleaseKey, release } from '../../../../../own-machine/scripts/relea
 import { ACCOUNT } from '../../../../../own-machine/src/native/account.ts'
 import { INSTALLED, logOf } from '../../../../../own-machine/src/native/service.ts'
 import { foldersIn, PLACES, systemHere, type NativeSystem } from '../../../../../own-machine/src/native/system.ts'
+import { HOPELESS } from '../../../../../own-machine/src/supervisor.ts'
 import { VERSION } from '../../../../../own-machine/src/version.ts'
 import { shortFolder, wordsOfRunners } from '../../../../../own-machine/test/folders.ts'
 import { connectRpc, type RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
@@ -121,7 +122,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     mkdirSync(others)
     writeFileSync(join(others, 'letter.txt'), 'mine')
     const refused = await nexgile('pair', key, '--yes', '--folder', others)
-    expect([refused.code, refused.text]).toEqual([1, expect.stringContaining('has other files in it')])
+    expect([refused.code, refused.text]).toEqual([HOPELESS, expect.stringContaining('has other files in it')])
     expect(readdirSync(others)).toEqual(['letter.txt'])
     const asked = await nexgile('pair', key)
     expect([asked.code, asked.text]).toEqual([1, expect.stringContaining('without a container')])
