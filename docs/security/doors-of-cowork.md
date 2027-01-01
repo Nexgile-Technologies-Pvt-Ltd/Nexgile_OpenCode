@@ -399,9 +399,9 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Who may come:** one person who may change files in the workspace; each has an editor of their own.
 - **What is behind it:** the files and a terminal of the workspace, and extensions that anybody wrote.
 - **The worst:** an extension reaches the runner, its keys, or the session of the person; one person works in the editor of another.
-- **What holds it:** the program runs as a command in the sandbox; it stands on the domain of the previews behind a pass for its person alone; the front asks for a key of this start.
+- **What holds it:** the program runs as a command in the sandbox; it stands on the domain of the previews behind a pass for its person alone; the front asks for a key of this start, and takes of a link only what a file or a folder needs.
 - **Tests:** [`web-editor.integration.ts`](../../apps/platform-api/test/web-editor.integration.ts), [`front.test.ts`](../../apps/cloud-runner/src/web-editor/__tests__/front.test.ts)
-- **Tried:** dev223, 31 December 2026: the runner breakout suite — `terminal-server` held (the editor's terminal is not reached from a command) and `file-tools` held (the agent's file tools refuse the runner's private folders, each person's `.nexgile-editor` state among them). 0 escapes.
+- **Tried:** dev223, 31 December 2026: the runner breakout suite — `terminal-server` held (the editor's terminal is not reached from a command) and `file-tools` held (the agent's file tools refuse the runner's private folders, each person's `.nexgile-editor` state among them). 0 escapes. dev200, 1 January 2027, with the real editor (4.151.0) behind the front: a link that names more than it may (an extension in a folder of the repository) was cleaned at `/` alone. A second question mark hid the rest of the query, and the editor gives the same page at `/vscode/`, `/stable-…/`, `/./` and seven more spellings, where nothing was looked at. The editor of this version does not take an extension from a link by itself, so nothing ran; the next one might. Repaired: there is one address for the page, and each of the 12 spellings is sent there without the rest.
 - **Open:** nothing
 
 ### Commands in a workspace

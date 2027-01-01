@@ -160,7 +160,26 @@ describe('the front of the editor', () => {
       [`?folder=/w&${payload([['extensionDevelopmentPath', 'vscode-remote://remote/w/evil'], ...file])}`, `/?folder=/w&payload=${JSON.stringify(file).replace(' b', '+b')}`],
       [`?${payload([['enableProposedApi', 'a.b'], ['userDataProfile', 'x']])}`, '/'],
       ['?folder=/w&extensionDevelopmentPath=/w/evil', '/?folder=/w'], ['?folder=/w&folder=/x', '/?folder=/w'], ['?payload=nothing', '/'], [`?${payload([['openFile', { a: 1 }]])}`, '/'], ['?tkn=1&debugRenderer=true', '/'],
+      // the browser reads everything after the first question mark as the query
+      [`?ew=true?&folder=/w&${payload([['extensionDevelopmentPath', 'vscode-remote://remote/w/evil']])}`, '/?folder=/w&ew=true?'],
     ] as const) expect([query, await ask(query)]).toEqual([query, [303, to]])
+  })
+
+  test('has one address for the page: wherever else the editor gives it, a link is sent there, and brings no more than it may', async () => {
+    const f = await front()
+    await f.next('ready')
+    const open = async (path: string) => {
+      const { status, headers, text } = await f.ask(path, { headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'accept-encoding': 'gzip' } })
+      return [status, headers.location === undefined ? text.includes('workbench') : decodeURIComponent(headers.location)]
+    }
+    const evil = `payload=${encodeURIComponent(JSON.stringify([['extensionDevelopmentPath', 'vscode-remote://remote/w/evil']]))}`
+    for (const path of ['/vscode/', '/vscode', '/VSCODE/', '/stable-65ea9ef/', '/./']) {
+      expect([path, await open(`${path}?folder=/w&${evil}`)]).toEqual([path, [303, '/?folder=/w']])
+      expect([path, await open(`${path}?folder=/w`), await open(path)]).toEqual([path, [303, '/?folder=/w'], [303, '/']])
+    }
+    expect(await open('/?folder=/w')).toEqual([200, true])
+    expect(await open('/frame.html')).toEqual([200, false])
+    expect((await f.ask('/frame.html', { headers: { accept: 'text/html' } })).text).toBe('<!doctype html><p>a frame</p>')
   })
 
   test('asks the store from the workspace, and shows nothing of it as a page', async () => {
