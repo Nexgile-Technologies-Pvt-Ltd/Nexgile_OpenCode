@@ -209,6 +209,8 @@ describe('the program on a computer of a person', () => {
     await w.t.admin`update repositories set removed_at = null where id = ${repo.id}`
     expect((await mine(remotes)).body).toMatchObject({ here: [sumOf(remotes[0]!)] })
     expect((await mine(remotes, ctx.members.B.owner)).status).toBe(404)
+    const wrong: unknown[] = [{}, { repositories: 'x', known: null }, { repositories: [], known: 1 }, { repositories: [], known: null, more: 1 }]
+    for (const body of wrong) expect([body, (await app.call(ctx.members.A.viewer, 'POST', `/api/v1/orgs/${A()}/plugin-rules/mine`, body)).status]).toEqual([body, 400])
     expect((await mine(remotes, ctx.members.B.owner, B())).body).toMatchObject({ here: [], rules: null })
     for (const wrong of [Array.from({ length: 501 }, () => '0'.repeat(64)), ['https://github.com/acme/shop.git']]) expect((await ask(wrong, null)).status).toBe(400)
     // the app asks with its own sign-in, and fetches the files with it; one that may only read specs does not
