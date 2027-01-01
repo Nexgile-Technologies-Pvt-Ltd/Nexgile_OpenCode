@@ -396,9 +396,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   relay_system_openings: {
-    columns: ['id', 'org_id', 'system_id', 'workspace_id', 'repository_id'],
+    columns: ['id', 'org_id', 'system_id', 'workspace_id', 'repository_id', 'rule_set_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_relay_system_openings')<Row>`
-      select id, org_id, system_id, workspace_id, repository_id
+      select id, org_id, system_id, workspace_id, repository_id, rule_set_id
       from relay_system_openings where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

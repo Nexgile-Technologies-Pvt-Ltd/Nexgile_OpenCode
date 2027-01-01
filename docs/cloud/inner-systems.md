@@ -15,7 +15,7 @@ Nexgile has this behind a switch and turns it on for one organisation after the 
 - **Only what your file names.** A command in a workspace reaches a system of the file by its name, and nothing else in your network: no
   other server, no other port, no address. Nexgile cannot change that, and neither can somebody who took over an account at Nexgile.
 - **Only for whom it is open.** A system that you add is closed. An Owner or Admin of your organisation at Nexgile opens it, for all
-  workspaces, for some, for those with a repository, or for those with a [set of rules](rule-sets.md). When you give a system another
+  workspaces, for some, for those with a repository, or for those with a set of rules. When you give a system another
   address, name or port, it is closed again until somebody opened it.
 - **The relay calls out.** It opens a line to Nexgile over HTTPS, port 443, for each connection. Your firewall needs no rule for anything
   that comes in from the internet.
@@ -101,7 +101,7 @@ leave the relay.
 An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
 Commands in those workspaces reach it within seconds.
 
-The machine that builds an [environment](environments.md) ahead reaches what is open for the repositories of that environment, so a step such as
+The machine that builds an [environment](/guides/workspace-machines#built-ahead) ahead reaches what is open for the repositories of that environment, so a step such as
 `npm ci` gets the packages of your company. A system that is open only for single workspaces is not open for a build.
 
 Where sets of rules are turned on, a system can be open for a set, such as "Payments". Then it is open in each workspace that has this set, itself
