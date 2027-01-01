@@ -63,6 +63,12 @@ const mapOf = (rows: readonly MapRow[], own: ReadonlySet<MapRow>): BusinessMap =
   removed: rows.flatMap((row) => (!own.has(row) ? [{ kind: asEntry(row.entry).kind, id: row.entry.content.id, title: '', at: '', by: { kind: 'program' as const, name: '' } }] : row.removed ? [removedOf(row)] : [])),
 })
 
+/** The map as this person knows it, for a program that looks at it before it puts drafts in. Under the lock of the map, when nothing may come in between. */
+export async function mapSeenBy(tx: OrgTx, viewer: Viewer): Promise<BusinessMap> {
+  const rows = await readEntries(tx, null)
+  return mapOf(rows, await theirs(tx, await openSources(tx, viewer), rows))
+}
+
 const sourcesOf = ({ source }: EntryContent): Source[] => (Array.isArray(source) ? source : source ? [source] : []).filter((one) => typeof one === 'object' && one !== null)
 /** The documents that this entry names, with those that it knew before. */
 function documentsOf(entry: MapEntry, before: MapRow | undefined, documents: CompanyDrafts['documents']): Pick<NewRow, 'documents'> {
@@ -88,17 +94,26 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
   const seen = asNodes(rows.filter(({ needs }) => isOpen(open, needs)).map(({ entry }) => entry))
   const wished = asNodes(finds.flatMap(({ kind, content }) => (typeof content.id === 'string' ? [{ kind, content: content as EntryContent }] : [])))
   const known = new Map([...seen, ...wished])
+  const names = new Map<number, string[]>()
   for (const [place, find] of finds.entries()) {
     const { id, state: _state, approved: _approved, ...words } = find.content
     const content = { ...(id !== undefined && idProblem(id) === null && { id }), ...words }
     // one that is too large, or has a sign that turns text around, is left out and counted like them, so that the others come in
     const written = JSON.stringify(content)
     if (Buffer.byteLength(written) > FIND_BYTES || !noBidiControls(written) || !(await digestOf({ kind: find.kind as MapEntry['kind'], content: { ...content, id: 'x' } }))) { result.notReadable++; continue }
-    // it names something that is not in the map for this person, and not among what comes with it
-    const names = namesIn(find.kind, { ...content, id: 'x' }, known)
-    if (!isOpen(open, ownNeeds(find.kind, { ...content, id: 'x' }, seen)) || names.some((key: CompanyMapKey) => !seen.has(nameOf(key)) && !wished.has(nameOf(key)))) { result.noSuchSource++; continue }
+    if (!isOpen(open, ownNeeds(find.kind, { ...content, id: 'x' }, seen))) { result.noSuchSource++; continue }
+    names.set(place, namesIn(find.kind, { ...content, id: 'x' }, known).map((key: CompanyMapKey) => nameOf(key)).filter((name) => !seen.has(name)))
     result.finds.push({ ...find, content } as Find)
     result.places.push(place)
+  }
+  // one that names something that is not in the map for this person, and not among what comes in with it, is left out too. Then others can name that one
+  for (let before = -1; before !== result.finds.length;) {
+    before = result.finds.length
+    const coming = new Set(result.places.flatMap((place) => { const { kind, content } = finds[place]!; return typeof content.id === 'string' ? [nameOf({ kind, id: content.id })] : [] }))
+    const stays = result.places.map((place) => names.get(place)!.every((name) => coming.has(name)))
+    result.finds = result.finds.filter((_, index) => stays[index])
+    result.places = result.places.filter((_, index) => stays[index])
+    result.noSuchSource += before - result.finds.length
   }
   return result
 }

@@ -43,16 +43,31 @@ export interface NotDrafted {
   /** The things of the map that it is about, by their ids. */
   things?: string[]
 }
-export interface AcrossDrafts { finds: Find[]; not: NotDrafted[] }
+export type AcrossFind = Find & { kind: 'object' | 'thing' | 'link' }
+export interface AcrossDrafts { finds: AcrossFind[]; not: NotDrafted[] }
 
 interface Object { content: EntryContent; table: TableDescription; connection: string }
 interface Placed { part: Part; object: Object; /** The names of the fields of its key, and its rule as a file says it. */ key: string | string[]; reading: ReturnType<typeof readingOf>['reading'] }
 /** A thing that links can lead to. */
 interface Goal { id: string; title: string; key: string }
 
+/** What is left of the proposals without some sources: a person may not ask them any more. A thing goes with its leading part, because its keys were tried against those of that one. */
+export function withoutSources<T extends Pick<Proposals, 'things' | 'links'>>(proposals: T, gone: ReadonlySet<string>): T {
+  const there = ({ source }: { source: string }) => !gone.has(source)
+  return {
+    ...proposals,
+    things: proposals.things.flatMap((thing) => {
+      const parts = thing.parts.filter(there)
+      if (parts.length < 2 || parts[0] !== thing.parts[0]) return []
+      return [{ ...thing, parts, beside: thing.beside.filter(there), fields: thing.fields.flatMap((field) => { const columns = field.columns.filter(there); return columns.length < 2 ? [] : [{ ...field, columns }] }) }]
+    }),
+    links: proposals.links.filter(({ from, to }) => there(from) && there(to)),
+  }
+}
+
 export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'>, { sources, map, at }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string }): AcrossDrafts {
   const byName = new Map(sources.map((source) => [source.name, source]))
-  const finds: Record<'object' | 'thing' | 'link', Find[]> = { object: [], thing: [], link: [] }
+  const finds: Record<AcrossFind['kind'], AcrossFind[]> = { object: [], thing: [], link: [] }
   const not: NotDrafted[] = []
   const wishes = new Map<EntryKind, Set<string>>()
   /** An id that neither the map nor this list has. `second`: what it is called when the first one is taken. */
@@ -80,7 +95,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const find = objectDraft({ name: from.connection }, names.get(source)!, table, { key: found, linked: used.get(placeIn(source, placeOf(table))) ?? new Set(), at, ...(from.asks ? { ask: from.connection } : {}) })
     const id = wish('object', find.content.id!, idFrom(`${from.connection} ${find.content.id}`, 'object'))
     const content = { ...find.content, id }
-    finds.object.push({ ...find, content })
+    finds.object.push({ ...find, kind: 'object', content })
     const object: Object = { content, table, connection: from.connection }
     objects.set(place, object)
     return object
@@ -144,7 +159,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     }
     const { state: _state, approved: _approved, version: _version, ...rest } = content as EntryContent & { version?: unknown }
     const own = Array.isArray(content.source) ? content.source : content.source ? [content.source] : []
-    const find: Find = {
+    const find: AcrossFind = {
       kind: 'thing', content: { ...rest, in: { ...there, ...added }, source: [...own, ...source.filter((_, index) => more.includes(parts[index]!))].slice(0, PACKAGE_LIMITS.sources) },
       open: pointsOf(proposal, more.map((one) => (one.part.judged ? { one, other: parts[0]!, by: one } : { one, other: known[0]!, by: known[0]! })), fields, model),
     }

@@ -172,6 +172,12 @@ export LUMINA=postgres://lumina_reader:Made-up-reader-1@127.0.0.1:5446/lumina_cr
 bun packages/adk/src/cli/main.ts map check /tmp/lumina-map --from-sql LUMINA --name crm
 ```
 
+To measure how well Nexgile finds [the same things in several systems](../cloud/company-map-same-things.md), let it compare the running systems with this map. It prints each proposal as right or wrong, what was not found, and the time. `--systems=crm,erp` takes two of them, and `--model=` asks a model as well:
+
+```sh
+bun infra/dev/company/measure-things.ts
+```
+
 ## More of the command
 
 | Command | What it does |

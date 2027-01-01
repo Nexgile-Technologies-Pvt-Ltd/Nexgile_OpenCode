@@ -2,7 +2,7 @@
 
 The CRM calls a customer `C-004711`, the ERP calls the same one `0000004711`, and Support writes `c4711`. Without a rule no row of the one finds its partner in the other: in a try with 5 million rows, not a single one did. With the right [key rule](company-map-words.md#sources-and-keys) all of them do.
 
-Nexgile finds that rule by itself out of the keys, and proves it on both tables before anybody reads it. This page says what it finds, what it refuses, and what it asks the sources for. The code is in `packages/agent-ontology/src/across`.
+Nexgile finds that rule by itself out of the keys, and proves it on both tables before anybody reads it. This page says what it finds, what it refuses, and what it asks the sources for. Which tables are the same thing at all is the page [The same things in several systems](company-map-same-things.md). The code is in `packages/agent-ontology/src/across`.
 
 ## What a key rule is
 

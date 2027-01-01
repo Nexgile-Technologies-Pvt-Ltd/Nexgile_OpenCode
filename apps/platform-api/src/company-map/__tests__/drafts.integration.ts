@@ -94,6 +94,16 @@ test('some are not taken, and it is said how many and why', async () => {
   expect((await m.w.call(m.editor, 'POST', m.url('/drafts'), { from: 'from-sql', entries: [find('other')], only: [1] })).status).toBe(400)
 })
 
+test('what names a find that is not taken is not taken either, nor what names that one', async () => {
+  const before = await head()
+  // nobody has this source, so for the map there is no such object
+  const ghost = find('ghost', { source: from('nowhere', 'sales.ghost'), questions: { connection: 'nowhere', rows: [{ who: 'role:sales', all: true }] } })
+  const thing = { ...find('haunted', { in: { crm: { object: 'ghost', key: 'number' } }, leading: 'crm' }, 'thing') }
+  const word = { ...find('spook', { stands_for: { thing: 'haunted' } }, 'word') }
+  expect(await put([word, thing, ghost])).toEqual({ ...nothing, noSuchSource: 3 })
+  expect(await head()).toEqual(before)
+})
+
 test('a person takes over some of them, and what these name comes along', async () => {
   const finds = [find('region'), find('shop'), { ...find('shop-region', { from: { object: 'shop', fields: ['number'] }, to: { object: 'region', fields: ['number'] } }, 'link') }, find('unwanted')]
   expect((await compare(finds))[2]!.brings).toEqual([1, 0])

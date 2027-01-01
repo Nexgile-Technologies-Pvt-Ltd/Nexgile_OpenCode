@@ -45,10 +45,11 @@ Up to 50 entries can be decided together: all of them or none, in one version. A
 They put in drafts, and nothing else. A file that says "approved" gives a draft.
 
 - New finds become drafts.
+- What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
 - What somebody took out stays out. The entry says that it was found again.
-- Without a source, with values that no entry can have, or about a source that the sender may not ask: it is not taken, and the answer says how many and why.
+- Without a source, with values that no entry can have, or about a source that the sender may not ask, and everything that names such a find: it is not taken, and the answer says how many and why.
 
 The daily look at the sources can stop an entry. It can approve none.
 
