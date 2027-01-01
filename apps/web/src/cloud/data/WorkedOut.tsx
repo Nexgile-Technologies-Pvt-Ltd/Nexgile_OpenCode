@@ -5,8 +5,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
-import type { DataAcross, DataAcrossPart } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { written } from '@nexgile/agent-spec/signs'
+import type { DataAcross, DataAcrossNumber, DataAcrossPart } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
 import { sessionStore } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { FIELD, FOCUS, LINK } from '../looks'
@@ -97,7 +98,10 @@ function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; 
   const whole = [!isMine && t('web.data.plan.askedBy', { name: person.name ?? t('web.data.record.gone') }), rows !== null && t('web.data.plan.answer', { count: rows, number: formatNumber(rows) }), ms !== null && t('web.data.plan.inAll', { time: timeOf(ms, t) })].filter((words) => words !== false)
   // what a link is called says nothing without its two ends
   const uses = map.uses.filter(({ kind }) => kind !== 'link')
+  const hrefOf = ({ kind, id }: Pick<DataAcross['map']['uses'][number], 'kind' | 'id'>): string => `/o/${encodeURIComponent(slug)}/map/entries?${new URLSearchParams({ entry: `${kind}/${id}` })}`
+  const numbers = uses.flatMap(({ number, ...use }) => (number ? [{ ...number, key: use.id, title: use.title, href: hrefOf(use) }] : []))
   return (
+    <div className="flex min-w-0 flex-col gap-3">
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3" data-plan={state}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h3 className="text-label font-semibold">{t('web.data.plan.name')}</h3>
@@ -126,10 +130,30 @@ function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; 
         {uses.length > 0 && (
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-label-sm text-secondary" data-plan-uses="">
             {t('web.data.plan.uses')}
-            {uses.map(({ kind, id, title }) => <ShellLink key={`${kind}/${id}`} href={`/o/${encodeURIComponent(slug)}/map/entries?${new URLSearchParams({ entry: `${kind}/${id}` })}`} className={`${LINK} wrap-anywhere`}>{title}</ShellLink>)}
+            {uses.map(({ kind, id, title }) => <ShellLink key={`${kind}/${id}`} href={hrefOf({ kind, id })} className={`${LINK} wrap-anywhere`}>{title}</ShellLink>)}
           </p>
         )}
       </More>
+    </div>
+    {numbers.slice(0, NUMBERS_SHOWN).map(({ key, ...number }) => <NumberCard key={key} {...number} />)}
+    {numbers.length > NUMBERS_SHOWN && (
+      <More label={t('web.data.plan.moreNumbers', { count: numbers.length - NUMBERS_SHOWN, number: formatNumber(numbers.length - NUMBERS_SHOWN) })} name="numbers">
+        {numbers.slice(NUMBERS_SHOWN).map(({ key, ...number }) => <NumberCard key={key} {...number} />)}
+      </More>
+    )}
+    </div>
+  )
+}
+
+const NUMBERS_SHOWN = 3
+/** A number of the map as it was worked out (ACR-7): its formula, and that no row counts twice though what belongs to it lies in several sources. */
+export function NumberCard({ title, href, formula, where, apart, isSeveral }: DataAcrossNumber & { title: string; href: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3" data-plan-number={title}>
+      <h3 className="text-label font-semibold"><ShellLink href={href} className={`${LINK} wrap-anywhere`}>{title}</ShellLink></h3>
+      <pre dir="ltr" className="min-w-0 rounded-md bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere">{[written(formula), where !== null && `where ${written(where)}`].filter((line) => line !== false).join('\n')}</pre>
+      {apart.length > 1 && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-plan-apart={apart.length}>{t(isSeveral ? 'web.data.plan.apartSums' : 'web.data.plan.apartRows', { names: formatList(apart) })}</p>}
     </div>
   )
 }

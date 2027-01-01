@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { type AcrossWorld, acrossWorld, accountNo, COMPLAINTS, CUSTOMERS, debtorNo, euros, INVOICES, regionOf } from './across-world.ts'
 import type { AskedAcross } from '../ask.ts'
+import { acrossView } from '../asked.ts'
 
 const may = (...agents_may: string[]) => ({ agents_may })
 const TEXT = { type: 'string', description: 'A text.', ...may('show', 'group', 'join') }
@@ -83,6 +84,29 @@ describe('an answer', () => {
     expect(JSON.stringify([question, sent, asked.answer!.plan])).not.toMatch(A_KEY)
     expect(asked.answer!.plan.at(-1)).toBe('Each sum is worked out by itself, so that no row counts twice. At the end a program puts the sums together, and nothing of the rows is kept.')
     expect((await a.sql`select details from audit_events where action = 'data.asked_across' and target_id = ${question.id}`).map(({ details }: { details: { connections: string[] } }) => details.connections)).toEqual([['CRM', 'ERP']])
+  })
+  test('keeps what each number said, and which of it lies in different sources, for whoever may see all of them', async () => {
+    const said = async (query: string) => {
+      const { question } = await a.ask(query)
+      expect(question.message).toBe(null)
+      return { question, numbers: question.uses.flatMap(({ kind, id, number }) => (kind === 'number' ? [[id, number]] : [])) }
+    }
+    const { question, numbers } = await said(PER_REGION)
+    expect(numbers).toEqual([
+      ['calls-per-hundred', { formula: '100 * calls / invoices', where: null, apart: ['Call', 'Invoice'], isSeveral: true }],
+      // its rows are in the CRM, and so is the region
+      ['calls', { formula: 'count()', where: null, apart: [], isSeveral: false }], ['invoices', { formula: 'count()', where: null, apart: ['Customer', 'Invoice'], isSeveral: false }],
+    ])
+    // the region by which it is split, one in the condition of a question, and one in that of the number itself
+    const turnover = { formula: 'sum(amount)', where: null, apart: ['Customer', 'Invoice'], isSeveral: false }
+    expect((await said('SELECT region, turnover FROM customer GROUP BY region')).numbers).toEqual([['turnover', turnover]])
+    expect((await said("SELECT turnover FROM invoice i JOIN customer c ON i.customer_no = c.customer_no WHERE c.region = 'North'")).numbers).toEqual([['turnover', turnover]])
+    expect((await said('SELECT turnover_north')).numbers).toEqual([['turnover-north', { formula: 'sum(invoice.amount)', where: 'customer.region == "North"', apart: ['Customer', 'Invoice'], isSeveral: false }]])
+    expect((await said('SELECT turnover FROM invoice')).numbers).toEqual([['turnover', { ...turnover, apart: [] }]])
+    // the formula says something about every source in it
+    const seenWith = (...open: string[]) => acrossView(question, { userId: a.viewer.userId, manages: false, open: new Set(open) }).map.uses.filter(({ kind }) => kind === 'number').map(({ id }) => id)
+    expect([seenWith(a.crm.id), seenWith(a.erp.id), seenWith(a.crm.id, a.erp.id)]).toEqual([['calls'], ['invoices'], ['calls-per-hundred', 'calls', 'invoices']])
+    expect(JSON.stringify(acrossView(question, { userId: a.viewer.userId, manages: false, open: new Set([a.erp.id]) }).map)).not.toContain('100 *')
   })
   test('beside others, with days of each of them, and the sum of the lines is the whole', async () => {
     const asked = await a.ask("SELECT region, calls, turnover, calls_per_hundred FROM customer WHERE during('2026-03 to 2026-06') GROUP BY region ORDER BY region")

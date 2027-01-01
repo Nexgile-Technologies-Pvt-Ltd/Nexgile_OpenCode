@@ -15,14 +15,14 @@
  * It is all or nothing: one part without an answer, and there is a sentence that names the source and the reason, and no number. Nothing of a question, a key or a row goes into a log.
  */
 import { NoNumber } from '@nexgile/agent-ontology/numbers'
-import { checkQuestion, type CheckedColumn, type CheckedQuestion, factsOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
+import { checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
 import { type Plan, PLAN_LIMITS, planQuestion, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { runPlan } from '@nexgile/data-across/run'
 import { type OrgTx, patiently } from '@nexgile/db'
-import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
+import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { ask, type Asked, givenNow, type LookedAhead, lookAhead } from '../../data-connections/ask.ts'
@@ -467,7 +467,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   const asked = question.across?.objects ?? [...new Set([...[...plans.values()].flatMap(({ parts }) => parts), ...(beside?.parts ?? [])].flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const rests = restsOn(map, question, asked)
   const inThings = new Set(rests.flatMap(({ kind, id }) => (kind === 'thing' ? (askable.tables.find((table) => table.id === id)?.thing?.parts.map(({ table }) => table.id) ?? []) : [])))
-  const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }) }))
+  const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }), ...saidBy(askable, one, question, asked) }))
   return { question, askable, beside, plans, planOf, places, rests, uses, person: { id: userId, email }, manages: who.manages }
 }
 
@@ -479,6 +479,27 @@ export async function placeFor(env: DataEnv, tx: OrgTx, key: string, who: { user
   const row = id === undefined ? null : await connectionFor(tx, id, who)
   if (row && isThere(env, tx.orgId, row)) return { name: row.name, row }
   return { row: null, name: found ? `"${found.source.name}" cannot be asked from here: ${found.ways.length === 0 ? 'nothing leads to it at the moment' : 'only a Runtime of your agents reaches it'}. Connect it under Settings, Databases.` : 'A source of this question is not connected any more. Whoever looks after the databases can connect it under Settings, Databases.' }
+}
+
+/** What a number says, and what of it lies in different sources: a row of a split or a condition comes from another one than the rows that are added up, or there are sums in several. */
+function saidBy(askable: OpenMap['askable'], { kind, id }: Rests, question: CheckedQuestion, asked: readonly string[]): { number?: DataAcrossNumber } {
+  const over = askable.overThings?.numbers.find((one) => one.id === id)
+  const said = over ?? askable.numbers.find((one) => one.id === id)
+  if (kind !== 'number' || said === undefined) return {}
+  const objects = everyObjectOf(askable.tables)
+  const tables = new Map(askable.tables.map((table) => [table.id, table]))
+  const sourceOf = (object: string): string | undefined => objects.get(object)?.connection
+  const counted = [...new Set(over?.number ? over.number.parts.map(({ object }) => object) : over ? [] : [said.table!])]
+  const sources = new Set(counted.map(sourceOf))
+  const isSeveral = sources.size > 1
+  // by what it is split, or which rows were chosen: the fields of numbers over several sources name their table themselves
+  const named = question.across ? question.across.asked.flatMap(({ wanted }) => wanted.splits.map(({ object, over: thing }) => ({ id: thing ?? object, by: [object] })))
+    : everyTableOf(question).map(({ id: table }) => ({ id: table, by: (tables.get(table)?.thing?.parts.map((part) => part.table.id) ?? [table]).filter((one) => asked.includes(one)) }))
+  // and its own condition can need a field of another source
+  const needed = (over?.number?.parts ?? []).flatMap(({ ways }) => [...ways.keys()]).map((object) => ({ id: askable.tables.find(({ thing }) => thing?.parts.some(({ table }) => table.id === object))?.id ?? object, by: [object] }))
+  const beside = [...named, ...needed].filter(({ id: one, by }) => !counted.includes(one) && by.some((object) => !sources.has(sourceOf(object)))).map(({ id: one }) => one)
+  const apart = [...new Set(isSeveral ? counted : counted.length > 0 && beside.length > 0 ? [...beside, ...counted] : [])].flatMap((one) => tables.get(one)?.title ?? objects.get(one)?.title ?? [])
+  return { number: { formula: said.written.formula, where: said.written.where, apart: [...new Set(apart)].slice(0, 20), isSeveral } }
 }
 
 /** Over which connections an entry is asked. */

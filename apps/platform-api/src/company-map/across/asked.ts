@@ -4,7 +4,7 @@
  * no key that went from one part to the next.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { CompanyMapKey, DataAcross, DataAcrossPart, DataAcrossReason, DataQuestionState } from '@nexgile/platform-client'
+import type { CompanyMapKey, DataAcross, DataAcrossNumber, DataAcrossPart, DataAcrossReason, DataQuestionState } from '@nexgile/platform-client'
 import { inSteps } from '../../data-connections/steps.ts'
 import { textArray } from '../../modules/directory/store.ts'
 
@@ -29,6 +29,8 @@ export interface UseRecord extends CompanyMapKey {
   approvedAt?: string
   /** A table of a thing that stands here too. */
   isPart?: true
+  /** Of a number: what it said then. */
+  number?: DataAcrossNumber
 }
 export interface AcrossRow {
   id: string

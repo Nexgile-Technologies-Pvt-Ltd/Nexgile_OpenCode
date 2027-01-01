@@ -160,6 +160,8 @@ and to the region of this customer. It does not lead to a product, because it ca
 product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
 A number that is made of several can be split by what all of them lead to.
 
+In the [company map](../cloud/company-map.md) the page of an approved number lists these fields under **Can be split by**, for whoever may ask its sources.
+
 ### In a question
 
 It is written like every other number of the company, alone or beside others. Numbers of two tables can stand beside each other in the same way, such as the turnover of the ERP beside the

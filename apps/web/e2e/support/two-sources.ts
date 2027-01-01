@@ -17,7 +17,7 @@ const NUMBER = (title: string) => ({ type: 'integer', title, description: 'Its n
 const of = (connection: string) => ({ connection, time_zone: 'Europe/Berlin', rows: [{ who: 'role:sales', all: true }] })
 const ENTRIES = [
   { kind: 'object', content: { id: 'account', title: 'Account', description: 'A customer as Support knows it.', table: 'sales.accounts', key: ['account_no'], questions: of('support'), fields: { account_no: TEXT('Customer number'), name: TEXT('Name'), region: TEXT('Region') } } },
-  { kind: 'object', content: { id: 'complaint', title: 'Complaint', description: 'What a customer complained about.', table: 'sales.complaints', key: ['id'], questions: of('support'), fields: { id: NUMBER('Complaint number'), account_no: TEXT('Customer number'), state: TEXT('State') } } },
+  { kind: 'object', content: { id: 'complaint', title: 'Complaint', description: 'What a customer complained about.', table: 'sales.complaints', key: ['id'], questions: of('support'), fields: { id: NUMBER('Complaint number'), account_no: TEXT('Customer number'), state: TEXT('State'), opened_on: { type: 'string', format: 'date', title: 'Opened on', description: 'When it came.', agents_may: ['show', 'group'] } } } },
   { kind: 'object', content: { id: 'debtor', title: 'Debtor', description: 'A customer as ERP knows it.', table: 'sales.debtors', key: ['customer_no'], questions: of('erp'), fields: { customer_no: TEXT('Debtor number') } } },
   {
     kind: 'object',
@@ -52,9 +52,9 @@ export async function twoSources(page: Page, org: TestOrg): Promise<TwoSources> 
     const [support, erp] = shops as [Shop, Shop]
     await inShop(support, `
       create table sales.accounts (account_no text primary key, name text not null, region text);
-      create table sales.complaints (id int primary key, account_no text, state text);
+      create table sales.complaints (id int primary key, account_no text, state text, opened_on date);
       insert into sales.accounts select 'C-' || lpad(n::text, 6, '0'), 'Customer ' || n, (array['North', 'South', 'East', 'West'])[1 + n % 4] from generate_series(1, ${CUSTOMERS}) n;
-      insert into sales.complaints select n, 'C-' || lpad(n::text, 6, '0'), case when n % 13 = 0 then 'open' else 'closed' end from generate_series(1, ${CUSTOMERS}) n where n % 13 = 0 or n % 7 = 0;
+      insert into sales.complaints select n, 'C-' || lpad(n::text, 6, '0'), case when n % 13 = 0 then 'open' else 'closed' end, date '2026-10-01' + n % 90 from generate_series(1, ${CUSTOMERS}) n where n % 13 = 0 or n % 7 = 0;
       grant select on sales.accounts, sales.complaints to ${support.user}; analyze`)
     await inShop(erp, `
       create table sales.debtors (customer_no text primary key);

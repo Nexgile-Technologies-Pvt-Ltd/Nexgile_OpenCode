@@ -81,6 +81,8 @@ step for each source, in the order in which they were asked, and a last step for
   how long it took, what it read and how it ended. While the question runs, the steps fill up.
 - **What was sent to …** opens the statements of that source. Where a statement held keys of another source, their number stands in place of them.
 - Below stands the question in the words of the map, with links to the entries that it rests on.
+- Each number of the map that the answer uses has a card: its formula, which rows count, and what of it lies in different sources, such as **Customer and Order**. Each row is counted once. Of a
+  number that is made of several sums, each sum was worked out where its rows lie. The card shows what the number said when it was asked, and only to whoever may ask all of its sources.
 - When a source said no, its step has the reason, and the last step says that nothing was put together.
 
 Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questionId` with the scope `data:read` ([API tokens](api-tokens.md)).

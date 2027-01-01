@@ -75,6 +75,17 @@ export const DataAcrossPart = z.strictObject({
 })
 export type DataAcrossPart = z.infer<typeof DataAcrossPart>
 
+/** What a number of the map said when it was asked (ACR-7 #2462). */
+export const DataAcrossNumber = z.strictObject({
+  /** As people wrote them: `sum(net_amount)`, and `state != "cancelled"`. */
+  formula: z.string().max(10_000),
+  where: z.string().max(10_000).nullable(),
+  /** What lies in different sources, as people call it: `Customer` and `Order`. None: all of it lies in one. */
+  apart: z.array(z.string().max(300)).max(20),
+  /** Its sums go through tables of several sources. Each of them was worked out by itself, and `apart` names these tables. */
+  isSeveral: z.boolean(),
+})
+export type DataAcrossNumber = z.infer<typeof DataAcrossNumber>
 /** An entry of the company map that the question rests on, as it was called then. */
 export const DataAcrossUse = z.strictObject({
   kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: z.string().max(300),
@@ -84,6 +95,8 @@ export const DataAcrossUse = z.strictObject({
   sources: Count,
   /** A table of a thing that is in this list. */
   isPart: z.literal(true).optional(),
+  /** Of a number: what it said then. Not there for a question of before. */
+  number: DataAcrossNumber.optional(),
 })
 export type DataAcrossUse = z.infer<typeof DataAcrossUse>
 

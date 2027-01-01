@@ -36091,6 +36091,44 @@
                                   "isPart": {
                                     "type": "boolean",
                                     "const": true
+                                  },
+                                  "number": {
+                                    "type": "object",
+                                    "properties": {
+                                      "formula": {
+                                        "type": "string",
+                                        "maxLength": 10000
+                                      },
+                                      "where": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 10000
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "apart": {
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        }
+                                      },
+                                      "isSeveral": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "formula",
+                                      "where",
+                                      "apart",
+                                      "isSeveral"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
