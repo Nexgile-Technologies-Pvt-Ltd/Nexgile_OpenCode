@@ -19,7 +19,7 @@
 import type { RefusedByRight } from '@nexgile/platform-client';
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts';
 import { ordersApproval, ordersMerge } from '../../threads/quick-actions.ts';
-import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isOpenWord, unwrapCommand, withoutQuotes } from './shell-commands.ts';
 
 export type PersonAct = 'merge' | 'sources' | 'sign_ins' | 'threads' | 'commands';
 
@@ -75,7 +75,7 @@ export function stillMay(personId: string | undefined, act: PersonAct): 'yes' | 
 export function personToolRefusal(sessionId: string, call: PersonCall): string | undefined {
   if (!host) return undefined;
   const never = host.approvals?.();
-  if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && MAY_APPROVE.test(call.command) && approvesChange(call.command))) return never;
+  if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && MAY_APPROVE.test(withoutQuotes(call.command)) && approvesChange(call.command))) return never;
   return (call.source === undefined ? undefined : refusedTo(sessionId, 'sources')) ?? (merges(call) ? refusedTo(sessionId, 'merge') : undefined);
 }
 
@@ -97,7 +97,8 @@ const REQUEST_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr)(
 /** One whose text goes to a pull request or an issue, where GitLab takes a line such as `/merge` as an order. */
 const TEXT_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr|notes?|discussions?|comments?|threads?|reply)(?:$|[_.-])/i;
 /** What is in every command below; the line is taken apart only then. */
-const MAY_MERGE = /\b(?:merge|accept|push|completed?|contents|commits|files|refs|src|updateRefs?|createCommitOnBranch|enqueuePullRequest)|auto-?(?:merge|complete)/i;
+const MAY_MERGE = /\b(?:merge|accept|push|completed?|contents|commits|files|refs|src|updateRefs?|createCommitOnBranch|enqueuePullRequest)|auto-?(?:merge|complete)|\b[pm]r\s[^\n;|&]*[$`{]/i;
+const mayMerge = (command: string): boolean => MAY_MERGE.test(withoutQuotes(command));
 /** A call of an API that merges by itself: of GitHub, GitLab and Bitbucket. */
 const API_MERGE = /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])|(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])|(?:^|\/)merge_requests\/\d+\/merge(?:$|[/?])|(?:^|\/)pull-?requests\/\d+\/merge(?:$|[/?])/i;
 const MUTATION_MERGES = /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|mergeRequestAccept)\b/;
@@ -163,8 +164,10 @@ export function mergesRequest({ name, args }: { name: string; args: readonly str
   const [group, verb] = args.filter((arg) => !arg.startsWith('-'));
   const ordered = (): boolean => args.some(ordersMerge) || ordersMerge(line);
   const asksApi = (): boolean => apiMerges(args, line || args.join(' '));
-  if (name === 'gh') return (args.includes('pr') && args.includes('merge')) || (group === 'api' && asksApi());
-  if (name === 'glab') return (args.includes('mr') && (args.includes('merge') || args.includes('accept') || (/^(?:note|comment|create|new|update|for)$/.test(verb ?? '') && ordered()))) || (group === 'api' && asksApi());
+  // `gh pr $WHAT 7`: nobody can read whether it merges
+  const unread = (of: string): boolean => args.includes(of) && isOpenWord(args[args.indexOf(of) + 1] ?? '');
+  if (name === 'gh') return (args.includes('pr') && args.includes('merge')) || unread('pr') || (group === 'api' && asksApi());
+  if (name === 'glab') return unread('mr') || (args.includes('mr') && (args.includes('merge') || args.includes('accept') || (/^(?:note|comment|create|new|update|for)$/.test(verb ?? '') && ordered()))) || (group === 'api' && asksApi());
   if (name === 'az') {
     if (group === 'rest') return asksApi();
     return group === 'repos' && verb === 'pr' && args.some((arg, i) => /^--status=completed$/i.test(arg) || (/^completed$/i.test(arg) && args[i - 1] === '--status') || /^--auto-complete=true$/i.test(arg) || (arg === '--auto-complete' && !/^false$/i.test(args[i + 1] ?? '')));
@@ -174,11 +177,11 @@ export function mergesRequest({ name, args }: { name: string; args: readonly str
 }
 
 /** Whether a command line merges a pull request at the Git server: `mergesChange` without what goes to the main branch directly. */
-export const mergesPullRequest = (command: string): boolean => MAY_MERGE.test(command) && commandsOf(command).some((one) => mergesRequest(one, command));
+export const mergesPullRequest = (command: string): boolean => mayMerge(command) && commandsOf(command).some((one) => mergesRequest(one, command));
 
 /** Whether a command line brings a change into the main branch at the Git server. */
 export function mergesChange(command: string, mainBranches: readonly string[] = []): boolean {
-  if (!MAY_MERGE.test(command)) return false;
+  if (!mayMerge(command)) return false;
   const branches = ['main', 'master', ...mainBranches];
   return commandsOf(command).some((one) => mergesRequest(one, command)
     || (one.name === 'git' && pushesTo(one.args, new Set(branches)))
@@ -228,13 +231,15 @@ export function approvesChange(command: string): boolean {
 }
 
 /** Options of `git` before its command that take the next word. */
-const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
+const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source']);
 /** Options of `git push` that take the next word. */
 const PUSH_VALUE_OPTIONS = new Set(['-o', '--push-option', '--receive-pack', '--exec', '--repo']);
 
 function pushesTo(args: readonly string[], branches: ReadonlySet<string>): boolean {
   let i = 0;
   while (i < args.length && args[i]!.startsWith('-')) i += GIT_VALUE_OPTIONS.has(args[i]!) ? 2 : 1;
+  // `git subtree push --prefix=app origin main`
+  if (args[i] === 'subtree') i += args.slice(i).indexOf('push');
   if (args[i] !== 'push') return false;
   const names: string[] = [];
   for (i += 1; i < args.length; i++) {

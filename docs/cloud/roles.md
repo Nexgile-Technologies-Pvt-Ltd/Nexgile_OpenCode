@@ -129,7 +129,8 @@ An agent works for whoever wrote to it, often long after they did. It does these
 
 - **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through the API of GitHub, GitLab, Azure DevOps or Bitbucket, a line `/merge` in a text
   for GitLab, a push that names the main branch or asks GitLab to merge, a change of the main branch through an API, a tool of a source that does one of these,
-  and "Merge when ready", which looks at the moment of the merge at who turned it on.
+  and "Merge when ready", which looks at the moment of the merge at who turned it on. However such a command is written, it is read as the shell reads it. What a script does
+  that it starts is held by the access at the Git server and the rules of the branch.
 - **Use sources**: every tool of a connected source.
 - **Use saved sign-ins of the browser**: opening a page with a sign-in that is saved for a test environment, or typing a saved test account.
 
