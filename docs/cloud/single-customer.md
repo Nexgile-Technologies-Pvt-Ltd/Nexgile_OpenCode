@@ -29,7 +29,7 @@ One customer gets its own of everything, all in one account at AWS or Azure, whi
 | Workspaces | Each in a small virtual machine of its own, on machines that come and go with the work |
 | Database, files, keys, secrets | PostgreSQL 16, the cloud's file storage, each encrypted with a key of the installation |
 | Email | The cloud's mail service for your domain, a mail server of yours, or none |
-| Names and certificates | Two domains of yours. The certificates renew themselves |
+| Names and certificates | Two domains of yours, and a third one for [previews of apps](#previews-of-apps) if you want them. The certificates renew themselves |
 | Warnings | The cloud writes an email when something is not well, or when the month costs more than you said |
 
 What it does not have is anything of ours in between: no account of ours, no deploy of ours that reaches into it, no copy of
@@ -322,6 +322,76 @@ From here on everything happens in the product: the Owner invites the others, an
 4. Take your own address out of `administrator_addresses`, run `tofu apply` once more, and put the file and the one beside it where you keep
    such things. The next person needs both.
 
+## Previews of apps
+
+An app that runs in a workspace can have an address that colleagues open: [previews of apps](previews.md). An installation in a
+cloud has none until you give it **one more domain**, now or at any later time. Without it everything else works, and the pages
+offer no previews.
+
+The domain is registered for nothing else, such as `shop-previews.example`, because there runs the code of whoever wrote the app. A
+name below the product's domain or the frames' domain is refused. Ask for an entry in the
+[Public Suffix List](previews.md#switch-it-on) soon, because browsers learn it only with their next versions.
+
+**1. Say it in the file**, `customers/shop1.tfvars`:
+
+```hcl
+  previews_domain = "shop-previews.example"
+```
+
+*On AWS* that is all: the cloud makes the certificate for every name below the domain, and renews it.
+
+*On Azure* the certificate is yours, because Front Door does not renew one for every name below a domain. Get one for
+`*.shop-previews.example` from an [authority that Microsoft trusts](https://learn.microsoft.com/en-us/azure/frontdoor/domain), with
+an RSA key and everything between it and its authority in one PFX file. Put it into a key vault that holds nothing else, because Front
+Door may read all of that vault, in the same subscription:
+
+```sh
+az group create --name shop1-previews --location germanywestcentral
+az keyvault create --name shop1-previews --resource-group shop1-previews --location germanywestcentral --enable-rbac-authorization true
+az role assignment create --role "Key Vault Certificates Officer" --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --scope "$(az keyvault show --name shop1-previews --query id -o tsv)"
+az keyvault certificate import --vault-name shop1-previews --name previews --file previews.pfx --password "$(cat previews.password)"
+az keyvault show --name shop1-previews --query id -o tsv            # the key_vault_id of the next lines
+```
+
+```hcl
+  previews_certificate = { key_vault_id = "/subscriptions/…/vaults/shop1-previews", name = "previews" }
+```
+
+**Renewing it is yours too.** Import the next one under the same name a week before the old one ends: Front Door takes it by itself within
+three days. Put the date into a calendar that two people read, or let the key vault
+[order it from the authority by itself](https://learn.microsoft.com/en-us/azure/key-vault/certificates/how-to-integrate-certificate-authority).
+
+**2. The domain.** Make its zone first, and let whoever owns the domain delegate it, as in [step 3](#3-the-ground-and-your-domains):
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars -target='module.installation.module.dns_previews[0].aws_route53_zone.this'    # AWS
+tofu apply -var-file=customers/shop1.tfvars -target='module.installation.module.dns_previews[0].azurerm_dns_zone.this'    # Azure
+tofu state show 'module.installation.module.dns_previews[0].aws_route53_zone.this'                 # name_servers; azurerm_dns_zone on Azure
+```
+
+**3. Everything else**, when `dig +short NS shop-previews.example` answers from anywhere:
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars
+tofu output previews_address
+```
+
+On Azure, let the front door in once more, as in [step 5](#5-everything-else). If Azure says that Front Door may not read the
+certificate, wait five minutes and run the apply again: the right was given in that moment.
+
+**4. The web app and the switch.** Write the web app's files [again](#7-the-database-and-the-first-start) with one name more,
+`--previews shop-previews.example`, and copy them to their places. Then switch the part on:
+
+```sh
+bun infra/deploy/task.ts -- admin flags set cloud.previews --enabled true --allow-org shop --reason "previews of apps" --operator you@shop.example
+```
+
+**To take it away**, delete the lines from the file and run `tofu apply`: every address stops at once, and the apps and the work on them
+stay.
+
+This was tried against made-up clouds only. What a real account has to show stands with its steps in the owner's list.
+
 ## On one machine
 
 The whole product also runs on one Linux machine with Docker, from the same images as in a cloud: to try an installation before there is a cloud account, for a place without any cloud, and for the
@@ -390,7 +460,7 @@ machine has no more room, a start is refused with the reason. To let it wait for
 ### The web app
 
 It is built once for all installations, with three names that lead nowhere (`infra/deploy/web-env/installation.json`). Nobody builds it for a customer: on one machine the front door puts your names in
-their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any, writes the files for the bucket.
+their place when it starts, and for a cloud `bun infra/single-customer/names.ts --from apps/web --to <folder> --app … --frames … --storage …`, with `--previews …` where there are any ([below a domain of their own](#previews-of-apps)), writes the files for the bucket.
 
 ### The walk
 

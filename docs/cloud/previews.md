@@ -123,7 +123,7 @@ Paths below `/.nexgile/` are the platform's own and never reach the app.
 3. **What stands in front.** The web server or load balancer sends every request for `*.<preview domain>` to platform-api's public listener, with the host as the visitor
    asked for it, WebSockets included, and without a limit of its own for the size or the silence of a connection. With `PLATFORM_EDGE_SECRET` it sends
    `X-Nexgile-Edge-Secret`; if it cannot keep the host, it sends the visitor's host in `X-Nexgile-Preview-Host`, which counts only together with that secret. On Cloudflare
-   the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)). An installation [on one machine](single-customer.md#on-one-machine) needs only the
+   the Worker does it (`SITE = "previews"`, [infra/cloudflare/worker](../../infra/cloudflare/worker/site.ts)). An installation [in a customer's own cloud](single-customer.md#previews-of-apps) gets all of it from one line in its file, and one [on one machine](single-customer.md#on-one-machine) needs only the
    name of the domain in its `.env`: its front door does this step and the one before.
 4. **The Public Suffix List.** Ask for an entry for the preview domain (publicsuffix.org). With it, browsers count each preview as a site of its own, and one app cannot
    leave a cookie for the others ([why](../security/previews.md#what-remains)). Browsers know a new entry only with their next versions, so ask weeks before.

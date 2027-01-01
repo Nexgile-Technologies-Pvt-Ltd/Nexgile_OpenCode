@@ -22,6 +22,8 @@ describe('to the app', () => {
     const sent = {
       host: 'brave-otter-41.previews.example.net', connection: 'keep-alive', te: 'trailers', expect: '100-continue', upgrade: 'h2c', 'proxy-authorization': 'x', forwarded: 'for=203.0.113.7', via: '1.1 x', 'x-real-ip': '203.0.113.7',
       'x-forwarded-for': '203.0.113.7', 'x-forwarded-anything': '1', 'cf-connecting-ip': '203.0.113.7', 'cf-ipcountry': 'DE', 'true-client-ip': '203.0.113.7', 'fly-client-ip': '203.0.113.7', traceparent: '00-1', baggage: 'a=1',
+      // the front doors of an installation in a customer's own cloud
+      'x-azure-clientip': '203.0.113.7', 'x-azure-socketip': '203.0.113.7', 'x-azure-fdid': 'f', 'x-azure-ref': 'r', 'x-fd-healthprobe': '1', 'cloudfront-viewer-address': '203.0.113.7:443', 'cloudfront-viewer-country': 'DE', 'x-amz-cf-id': 'i', 'x-amzn-trace-id': 't',
       'x-nexgile-edge-secret': 'secret', 'x-nexgile-preview-host': 'other', 'x-nexgile-anything': '1', [PREVIEW_CALL_TOKEN_HEADER]: 'forged', [PREVIEW_CALL_WITHOUT_HEADER]: 'cookie',
     }
     const got = app({ ...sent, accept: '*/*', 'accept-encoding': 'br', 'user-agent': 'B' })

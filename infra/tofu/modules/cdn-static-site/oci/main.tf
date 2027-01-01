@@ -507,7 +507,8 @@ resource "oci_logging_log" "this" {
 
 locals {
   outputs = {
-    cdn_host_name = oci_core_public_ip.this.ip_address
-    dns_records   = [{ type = "A", values = [oci_core_public_ip.this.ip_address] }]
+    api_cdn_origin_id = null
+    cdn_host_name     = oci_core_public_ip.this.ip_address
+    dns_records       = [{ type = "A", values = [oci_core_public_ip.this.ip_address] }]
   }
 }
