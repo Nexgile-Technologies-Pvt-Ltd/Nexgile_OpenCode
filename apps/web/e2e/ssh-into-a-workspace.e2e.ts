@@ -148,6 +148,8 @@ test.describe('with a workspace', () => {
       // By its id: the person may have workspaces in other organisations of this database
       const forward = computer.start(['cloud', 'forward', workspace.id, '18123:8123', '--json'])
       await expect.poll(() => forward.out + forward.said, { timeout: 60_000 }).toContain('"open"')
+      // This computer's own end of the tunnel, never over a network
+      // nosemgrep: react-insecure-request
       await expect.poll(async () => await (await fetch('http://127.0.0.1:18123/')).text(), { timeout: 20_000 }).toBe('from the workspace')
 
       // An administrator switches it off: both end, and the workspace goes on
