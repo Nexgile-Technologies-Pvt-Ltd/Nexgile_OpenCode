@@ -66,6 +66,17 @@ describe('a proposal', () => {
     expect(after.content).toMatchObject({ formula: before.content.formula, unit: 'EUR', day: 'sent_on', description: 'With tax, and without what was sent back.' })
     expect((await a.use(eddie, 'company_map_read', { entries: ['number/turnover'] })).answer.entries[0]!.means).toBe('With tax, and without what was sent back.')
   })
+  test('goes to the entry that it names, also when a person has said since that it comes from somewhere else', async () => {
+    await propose(eddie, [word('Rush order')])
+    const { revision, content } = await entry('word/rush-order')
+    await a.map(a.editor, 'PUT', '/entries/word/rush-order', { revision, content: { ...content, source: [{ kind: 'document', ref: 'Handbook of sales' }], owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } } })
+    await a.approve('word/rush-order')
+    const { answer } = await propose(eddie, [{ ...word('Rush order', { description: 'It leaves on the same day.' }), entry: 'word/rush-order' }])
+    expect(answer.proposals).toEqual([{ title: 'Rush order', entry: 'word/rush-order', became: 'waits' }])
+    expect((await entry('word/rush-order')).proposals).toMatchObject([{ changes: expect.arrayContaining([{ path: ['description'], before: 'Of a test.', after: 'It leaves on the same day.' }]) }])
+    expect(await counts('word/rush-order')).toEqual(['Rush order'])
+    expect((await a.sql`select entry_id as id from company_map_entries where org_id = ${a.x.A} and entry_id like 'rush%'`).map(({ id }) => id)).toEqual(['rush-order'])
+  })
   test('that the map says already is no news', async () => {
     const [now] = (await a.use(eddie, 'company_map_read', { entries: ['word/backlog'] })).answer.entries
     const { answer, text } = await propose(eddie, [{ kind: 'word', entry: 'word/backlog', content: { title: now!.title, description: now!.says.description }, from: 'the handbook of sales' }])

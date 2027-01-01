@@ -237,6 +237,30 @@ describe('the organisation', () => {
     expect((await a.x.api.call(null, 'GET', '/.well-known/oauth-protected-resource/mcp')).body.scopes_supported).toEqual(expect.arrayContaining(MAP))
     expect((await a.mcp(null, { jsonrpc: '2.0', id: 1, method: 'ping' })).headers.get('www-authenticate')).toContain('company_map:read')
   })
+  test('turned on for one organisation it is there for that one alone, and a tool of somebody in both never hears of the other', async () => {
+    const both = await newcomer()
+    await addMember(a.x.w, a.x.c.orgB.id, both, 'editor')
+    const [grace, tool] = [await a.signIn(a.x.outsider), await a.signIn(both)]
+    await a.offFor(COMPANY_MAP_FLAG, a.x.c.orgB.id)
+    try {
+      expect(mapOf(await a.tools(grace))).toEqual([])
+      expect(await a.refused(grace, 'company_map_search', SEARCH)).toMatchObject({ code: 'feature_disabled', message: expect.not.stringContaining(orgA) })
+      // with one that has it there is nothing to choose
+      expect((await a.use(tool, 'company_map_search', SEARCH)).answer.organisation).toBe(orgA)
+      const { code, message } = await a.refused(tool, 'company_map_search', { ...SEARCH, organisation: a.x.c.orgB.slug })
+      expect([code, message]).toEqual(['not_found', expect.stringContaining(`There is one in: ${orgA}.`)])
+    } finally {
+      await a.offFor(COMPANY_MAP_FLAG, null)
+    }
+    await a.offFor(DATA_FLAG, a.x.c.orgB.id)
+    try {
+      expect(mapOf(await a.tools(grace))).toEqual(['company_map_search', 'company_map_read', 'company_map_propose'])
+      expect((await a.refused(tool, 'data_ask', { question: ONE_SOURCE, organisation: a.x.c.orgB.slug })).code).toBe('feature_disabled')
+      expect((await a.use(tool, 'data_ask', { question: ONE_SOURCE, organisation: orgA })).answer.rows).toHaveLength(1)
+    } finally {
+      await a.offFor(DATA_FLAG, null)
+    }
+  })
   test('while the systems cannot be asked the map is read, and a question says so', async () => {
     const tool = await a.signIn(a.editor)
     await a.flag(DATA_FLAG, false)

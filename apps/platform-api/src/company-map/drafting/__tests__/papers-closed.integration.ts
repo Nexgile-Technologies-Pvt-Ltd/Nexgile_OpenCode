@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type CompanyMapEntry, type CompanyMapList, ROUTES } from '@nexgile/platform-client'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
-import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { countingEntries } from '../../counting.ts'
 import { type DraftWorld, draftWorld, MODEL } from './draft-world.ts'
@@ -121,6 +121,30 @@ test('a document whose label keeps it from a model stays away from an agent, als
   await sql`update knowledge_files set label_id = ${label} where id = ${closed}`
   const own = (isPerson: boolean) => w.x.w.t.db.withOrg(w.x.A, (tx) => countingEntries(tx, { standing: { role: 'editor' }, isPerson, userId: w.P.editor.userId } as never, { now: Date.now(), keys: [{ kind: 'word', id: 'raven' }] }))
   expect([SECRET.test(JSON.stringify(await own(true))), SECRET.test(JSON.stringify(await own(false)))]).toEqual([true, false])
+  await sql`update knowledge_files set label_id = null where id = ${closed}`
+})
+
+test('another AI tool gets the sentence only for a person who may open the document, and only when its label lets a model read it (USE-8)', async () => {
+  const sql = w.x.w.t.admin
+  const at = new Date()
+  const mcp = async (userId: string | null, name: string, args: object): Promise<string> => {
+    const { token } = await w.x.w.t.db.withOrg(w.x.A, (tx) => insertToken(tx, { kind: userId ? 'personal' : 'service', userId, name: 'a tool', scopes: ['company_map:read'], serviceRole: userId ? null : 'viewer', createdBy: w.P.owner.userId, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000) }))
+    const res = await w.app.fetch(`${BASE}/mcp`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    return res.text()
+  }
+  const hears = async (userId: string | null) => {
+    const [read, found, guessed] = [await mcp(userId, 'company_map_read', { entries: ['word/raven'] }), await mcp(userId, 'company_map_search', { query: 'raven' }), await mcp(userId, 'company_map_search', { query: 'quentin' })]
+    expect([read.includes('word/raven'), found.includes('word/raven')]).toEqual([true, true])
+    return [read, found, guessed].map((text) => SECRET.test(text))
+  }
+  expect(await hears(w.P.editor.userId)).toEqual([true, true, true])
+  for (const userId of [w.P.viewer.userId, w.P.owner.userId, null]) expect([userId, await hears(userId)]).toEqual([userId, [false, false, false]])
+  const label = crypto.randomUUID()
+  await sql`insert into knowledge_labels (id, org_id, name, origin, rule, added) values (${label}, ${w.x.A}, 'Not for models', 'own', 'search_only', true)`
+  await sql`update knowledge_files set label_id = ${label} where id = ${closed}`
+  expect(await hears(w.P.editor.userId)).toEqual([false, false, false])
   await sql`update knowledge_files set label_id = null where id = ${closed}`
 })
 
