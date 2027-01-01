@@ -104,6 +104,16 @@ test('a mistake is said once, where it is', () => {
   expect(codes(swap(CUSTOMER, 'object: kna1', 'object: kna2'), swap(CUSTOMER, ', country: erp', ''), swap('ontology/links/customer-plant.yaml', 'fields: [delivering_plant]', 'fields: [name]'), swap('ontology/links/customer-plant.yaml', ', key_rule: { zeros: 4 }', ''))).not.toContain('KEYS_NOT_ALIKE')
 })
 
+test('the line ends of Windows and another order of the files change no finding', () => {
+  const windows = (bytes: Uint8Array) => new TextEncoder().encode(new TextDecoder().decode(bytes).replaceAll('\n', '\r\n'))
+  for (const example of MAP_EXAMPLES) {
+    const files = filesWith(good(example.base), example, example.changes)
+    const { findings } = checkPackage(files)
+    expect([example.name, checkPackage(new Map([...files].map(([path, bytes]) => [path, /\.(?:yaml|md)$/.test(path) ? windows(bytes) : bytes]))).findings]).toEqual([example.name, findings])
+    expect([example.name, checkPackage(new Map([...files].reverse())).findings]).toEqual([example.name, findings])
+  }
+})
+
 test('no broken file makes the checks fail', () => {
   // each line of the map is taken out once, and each file is cut in the middle
   const files = good('one-customer')
