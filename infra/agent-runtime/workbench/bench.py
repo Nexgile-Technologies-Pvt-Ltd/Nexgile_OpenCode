@@ -155,9 +155,21 @@ def weight(pids, there):
         try:
             with open(f"/proc/{pid}/smaps_rollup", "rb") as file:
                 total += next(int(line.split()[1]) for line in file if line.startswith(b"Pss:")) * 1024
+        except ProcessLookupError:
+            # it is about to end and has given its memory back already
+            continue
         except (OSError, StopIteration, IndexError, ValueError):
-            total += there[pid][1]
+            if not has_ended(pid):
+                total += there.get(pid, (0, 0))[1]
     return total
+
+
+def has_ended(pid):
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as file:
+            return file.read().rpartition(b")")[2].split()[0] in (b"Z", b"X")
+    except (OSError, IndexError):
+        return True
 
 
 class Job:
@@ -910,6 +922,9 @@ class Bench:
         live = [job for job in live if job.ended is None and job.why is None]
         # the quick count takes what is shared once for each process, so nothing ends before the exact one
         weights = {job.id: weight(left[job.id], there) for job in live} if sum(there[pid][1] for job in live for pid in left[job.id]) > limits["memory"] else {}
+        if sum(weights.values()) > limits["memory"]:
+            # they are read one after the other. One that ends meanwhile leaves its part of what is shared to those that are read later, and it counts twice: so it is looked at again
+            weights = {job.id: weight(left[job.id], there) for job in live}
         if sum(weights.values()) > limits["memory"]:
             max(live, key=lambda job: weights[job.id]).end("memory")
         elif live and used() > limits["disk"]:
