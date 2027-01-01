@@ -3244,6 +3244,11 @@ Channels in use:
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`. A connection that is free again goes to the organisation that holds the fewest, so one
   that asks for hundreds of things at once does not hold up the others. While nobody else waits it may have them all.
+- Some work asks for a second connection while it holds one: it keeps a lock of its own (a server change of a document, an import, a runner that is
+  started) while others write, or it needs the rights of the other pool. It goes before all who hold none, and from a pool size of 8 on the last
+  connection of each pool is for such work alone. So it always ends, also when it holds all the others. Before (until January 2027) 20 of them at once
+  stood still until each was given up after 5 s. That holds for a second connection and not for a third one. Where no lock is needed, pass `tx` on in
+  place of `db`: a connection that only waits is one that somebody else does not have.
 - When more ask than can be served in time, as after an outage, a new request is not put into the line: the gate knows how long a connection is held
   and how many turns a request takes, and says 503 at once when its turn would come too late. `Retry-After` is one second at first, and grows up to 20 while
   it goes on, with chance in it, so that not all come back together. Work outside of a request, such as a job, waits as ever.

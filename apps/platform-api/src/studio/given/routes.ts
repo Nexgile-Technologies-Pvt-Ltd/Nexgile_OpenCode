@@ -42,7 +42,7 @@ export function studioGivenHandlers(deps: AppDeps): Handlers<typeof STUDIO_GIVEN
   }
   const mine = async (ctx: RequestContext) => {
     const { tx, by } = open(ctx)
-    return giving(tx, by, ctx.principal.kind === 'user' && (await checksGiven(deps, by.userId)))
+    return giving(tx, by, ctx.principal.kind === 'user' && (await checksGiven(tx, deps.config, by.userId)))
   }
   return {
     'studio.given.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => listGiven(open(ctx).tx, query) },

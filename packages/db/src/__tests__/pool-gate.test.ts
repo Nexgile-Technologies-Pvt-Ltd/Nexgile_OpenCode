@@ -72,6 +72,44 @@ describe('PoolGate', () => {
     expect([gate.inUse, gate.waiting]).toEqual([0, 0])
   })
 
+  test('work that holds one and asks for another goes first, and the last connection is for it alone: as many at once as there are connections, and all get through', async () => {
+    const gate = new PoolGate(10, 1_000, undefined, undefined, true)
+    let most = 0
+    const work = async (of: string): Promise<void> => {
+      const mine = await gate.acquire('outer', of)
+      // all that may begin hold theirs before the first one asks for another
+      await Bun.sleep(5)
+      const another = await gate.acquire('inner', of, true)
+      most = Math.max(most, gate.inUse)
+      await Bun.sleep(1)
+      another()
+      mine()
+    }
+    await Promise.all(Array.from({ length: 60 }, (_, n) => work(n % 3 === 0 ? 'small' : 'large')))
+    expect([gate.inUse, gate.waiting, most]).toEqual([0, 0, 10])
+  })
+
+  test('whoever holds none leaves the last one free, and waits while only that one is free; a small pool keeps none', async () => {
+    const gate = new PoolGate(8, 1_000, undefined, undefined, true)
+    const held = await Promise.all(Array.from({ length: 7 }, () => gate.acquire('read')))
+    const late = gate.acquire('read', 'later')
+    const inner = await gate.acquire('inner', '', true)
+    expect([gate.inUse, gate.waiting]).toEqual([8, 1])
+    // one that holds one came after them and is before them
+    const second = gate.acquire('inner', '', true)
+    held.shift()!()
+    ;(await second)()
+    expect([gate.inUse, gate.waiting]).toEqual([7, 1])
+    inner()
+    held.push(await late)
+    expect([gate.inUse, gate.waiting]).toEqual([7, 0])
+    for (const one of held) one()
+    expect(gate.inUse).toBe(0)
+    const small = new PoolGate(7, 50, undefined, undefined, true)
+    for (let n = 0; n < 7; n++) await small.acquire('read')
+    expect(small.inUse).toBe(7)
+  })
+
   test('releasing twice frees one slot only', async () => {
     const gate = new PoolGate(2, 1000)
     const a = await gate.acquire('a')
