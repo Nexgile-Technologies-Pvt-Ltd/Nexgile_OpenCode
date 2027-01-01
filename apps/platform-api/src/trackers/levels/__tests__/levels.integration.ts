@@ -460,6 +460,27 @@ describe('the tickets of a spec afterwards', () => {
     expect((mapping.body as { mapping: { numbers: Record<string, unknown> } }).mapping.numbers).toMatchObject({ propose: 0, imported: 7 })
   })
 
+  test('a turn that is over before the last ticket: the next minute goes on with the others (#2506)', async () => {
+    writerIn(cloud)
+    const { id: trackerId } = await shop([], { status: 'nexgile' })
+    await started(trackerId)
+    const { id } = await spec([])
+    const many = (word: string) => `# Requirements\n\n## Requirements\n${Array.from({ length: 60 }, (_, i) => `\n### Requirement ${i + 1}: ${word} ${i + 1}\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL do it\n`).join('')}`
+    await write(id, many('Step'))
+    await made(id)
+    await minutes(trackerId, 1)
+    const named = (word: string) => cloud.keys('SHOP').filter((key) => cloud.see(key).title.startsWith(`${word} `)).length
+    expect(named('Step')).toBe(60)
+    // at the time of this clock, which goes ahead of the database's
+    await w.t.admin`update spec_documents set markdown = ${many('Stage')}, updated_at = ${new Date(w.clock.now)} where spec_id = ${id} and kind = 'requirements'`
+    for (const told of [50, 60]) {
+      w.clock.now += 60_000
+      await startDueLevels(levelsDeps(), { db: w.t.db, log: capture.logger, now: () => new Date(w.clock.now) })
+      await settle({ later: w.clock.now + 30_000, turnMs: 0 })
+      expect(named('Stage')).toBe(told)
+    }
+  })
+
   test('a look without changes asks Jira for nothing', async () => {
     writerIn(cloud)
     const { id: trackerId } = await shop([])
