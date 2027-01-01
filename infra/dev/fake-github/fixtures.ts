@@ -19,7 +19,16 @@ export interface FixtureApp {
 }
 
 export interface FixtureUser { login: string; id: number; name: string; email: string }
-export interface FixtureAccount { login: string; id: number; type: 'Organization' | 'User' }
+export interface FixtureAccount {
+  login: string
+  id: number
+  type: 'Organization' | 'User'
+  /**
+   * An organisation's people by login, as `GET /user/memberships/orgs` says: `admin` is an owner, null somebody who is no
+   * member (a guest in a repository). Whoever is not named here and sees one of its installations is an owner.
+   */
+  people?: Record<string, 'admin' | 'member' | null>
+}
 
 export interface FixtureInstallation {
   id: number

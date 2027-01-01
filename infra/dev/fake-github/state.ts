@@ -218,6 +218,17 @@ export class FakeState {
     return this.fixtures.installations.filter(i => !i.users || i.users.some(u => u.toLowerCase() === login.toLowerCase()))
   }
 
+  /** The organisations this person is in, and as what. */
+  memberships(login: string): { account: FixtureAccount; role: 'admin' | 'member' }[] {
+    const seen = new Set(this.userInstallations(login).map(i => i.account.toLowerCase()))
+    return this.fixtures.accounts.flatMap(account => {
+      if (account.type !== 'Organization') return []
+      const named = Object.entries(account.people ?? {}).find(([who]) => who.toLowerCase() === login.toLowerCase())
+      const role = named ? named[1] : seen.has(account.login.toLowerCase()) ? 'admin' as const : null
+      return role ? [{ account, role }] : []
+    })
+  }
+
   // ─── tokens ───────────────────────────────────────────────────────────
 
   /** The installation's permissions (its own, or the App's). */
