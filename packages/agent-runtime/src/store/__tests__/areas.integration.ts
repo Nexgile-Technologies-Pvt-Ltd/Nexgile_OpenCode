@@ -3510,9 +3510,13 @@ describe('no function reaches a row of another area', () => {
         // the maker of a key that was taken back is still somebody who asked
         expect(await store.revokeAccessKey(tx, 'second-key-of-agent', { by: 'maker', at })).toBeTruthy()
         expect(await store.makersOfDoorRun(tx, 'door-run')).toEqual(['maker', 'other-maker'])
-        // a call of a third key into the open run notes it, and a run of the Runtime itself keeps no key
-        expect(await store.openDoorRun(tx, { ...grant, key: 'letter 1', runId: 'other', caseId: 'other', releaseId: ids.releaseId, accessKey: 'third-key', at, deadlineAt: at })).toMatchObject({ isNew: false })
+        // a call of a third key into the open run says that the run does not name it yet, and a run of the Runtime itself keeps no key
+        expect(await store.openDoorRun(tx, { ...grant, key: 'letter 1', runId: 'other', caseId: 'other', releaseId: ids.releaseId, accessKey: 'third-key', at, deadlineAt: at })).toMatchObject({ isNew: false, hasKey: false })
+        await store.noteDoorKey(tx, 'door-run', 'third-key')
         expect(await doorKeys()).toEqual(['key-of-agent', 'second-key-of-agent', 'third-key'])
+        for (const accessKey of ['key-of-agent', 'third-key']) {
+          expect(await store.openDoorRun(tx, { ...grant, key: 'letter 1', runId: 'other', caseId: 'other', releaseId: ids.releaseId, accessKey, at, deadlineAt: at })).toMatchObject({ isNew: false, hasKey: true })
+        }
         expect(await store.makersOfDoorRun(tx, 'door-run')).toEqual(['maker', 'other-maker'])
         expect(await store.makersOfDoorRun(tx, ids.runId)).toEqual([])
         expect(await store.listOverdueDoorRuns(tx, new Date('2030-01-01'))).toEqual([{ runId: 'door-run', agent: 'booker' }])
