@@ -56,6 +56,7 @@ import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { keepOutputFilesSmall } from './output-files.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { lookBackHost } from './look-back.ts'
 import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
@@ -1900,6 +1901,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
       // WIS-7: the look through the notes of a memory
       memoryTidy: { isOn: () => isFeatureEnabled(MEMORY_TIDY_FEATURE), may: person => stillMay(person, 'threads') === 'yes' },
+      // WIS-6: the look back at chats
+      lookBack: lookBackHost({ workspaceId: cfg.workspaceId, emit: emitTaskEvents, may: person => stillMay(person, 'threads') === 'yes', isAllowed: () => orgAi?.allowsLookBack() ?? true, services: () => sideServices }),
       // AUT-1: how a run stands that something from outside started
       taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
       // AUT-5: the limits of the tasks
@@ -2222,6 +2225,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       // RUN-13: every language server and debug session ends
       codeCompletion.stop()
       await (await import('@nexgile/server-core/handlers/rpc/memory-tidy')).stopMemoryTidy()
+      await (await import('@nexgile/server-core/handlers/rpc/look-back')).stopLookBack()
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()

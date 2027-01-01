@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1104 channels.
+1112 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 861 | 0 |
+| Served by runner | 869 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 178 | |
@@ -1214,6 +1214,23 @@ Works in the cloud:
 | `memory:undoTidy` | Served by runner | editor and up, with `cowork.settings` | As above. |
 | `memory:setTidy` | Served by runner | editor and up, with `cowork.settings` | As above: the weekly look, the model, and lines of an index that lead to nothing. |
 | `memory:tidyChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
+
+### lookBack
+
+8 channels: 8 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `lookBack:get` | Served by runner | viewer and up | Behind `cloud.look_back` and the setting of the organisation; the desktop app has it without a switch. Only a chat of this workspace. |
+| `lookBack:make` | Served by runner | editor and up, with `cowork.threads.start` | As above. It may ask the small model, for the person who looks. |
+| `lookBack:answer` | Served by runner | editor and up, with `cowork.settings` and `cowork.files.change` | As above: takes a proposal over, or says no to it. What it needs depends on where the proposal goes to: a file needs the right to change files, the instructions, the memory and a skill the one for the settings, and a way to ask is a person's own. |
+| `lookBack:undo` | Served by runner | editor and up, with `cowork.settings` and `cowork.files.change` | As above: takes out what was taken over. |
+| `lookBack:getWorkstream` | Served by runner | viewer and up | As above: the proposals of the chats of a workstream together. |
+| `lookBack:getState` | Served by runner | viewer and up | As above: whether every chat is looked back at, and the person's own better ways to ask. |
+| `lookBack:set` | Served by runner | editor and up, with `cowork.settings` | As above: a look back at every chat that ended. |
+| `lookBack:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### caching
 

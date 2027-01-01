@@ -758,7 +758,7 @@ const BENEFIT_ENTERED = z.strictObject({ request_minutes: Count.nullable(), look
 const RAISE_RULE = z.strictObject({ on: z.boolean(), amount_usd: z.number().min(0) })
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
-const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
+const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'allow_look_back', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
 const MapEntryName = z.string().max(140).regex(/^(?:(?:object|link|number|example|read|rule|action)\/.{1,64}|variant\/.{3,129})$/)
@@ -2468,6 +2468,19 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'A person set the goal of a workstream, changed it, paused, resumed or ended it, let its values count from now on after what measures them was changed (`counted`), or had it measured at once (`round`). How it is measured, its target and what it may cost in a week.',
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', project_id: 'proj_ab12', goal_id: 'goal_ab12cd34ef56', change: 'set', measure: 'command', target: 60, weekly_usd: 20 },
+  },
+  // WIS-6: a look back at a chat, from runner events (src/cowork/look-back.ts)
+  'workspace.look_back_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      change: z.enum(['taken', 'declined', 'undone', 'on_for_all', 'off_for_all']),
+      target: z.enum(['workstream', 'folder', 'memory', 'skill', 'rule', 'service', 'packages', 'ask']).nullable(),
+      session_id: z.string().min(1).max(200).nullable(),
+    }),
+    description: 'A person took a proposal of the look back at a chat over (`taken`), said no to it (`declined`) or took it back (`undone`), or turned the look back at every chat of the workspace on or off. Where the proposal went to and which chat it came from, never its words.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', change: 'taken', target: 'workstream', session_id: '261231-quick-otter' },
   },
   'workspace.task_switched_off': {
     targetType: 'workspace',
@@ -8271,6 +8284,7 @@ export const AUDIT_ACTIONS = {
       default_permission_mode: z.enum(AI_PERMISSION_MODES).nullable().optional(),
       allow_bypass_permissions: z.boolean().optional(),
       allow_workspace_connections: z.boolean().optional(),
+      allow_look_back: z.boolean().optional(),
       default_connection_slug: AiSlug.nullable().optional(),
     }),
     description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",

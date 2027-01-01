@@ -87,6 +87,18 @@ export interface SessionRuntimeHooks {
   workstreamGoals?: Pick<NonNullable<import('../../threads/service').ThreadsServiceHost['goals']>, 'isOn' | 'may' | 'acted'>
   /** WIS-7: whether the notes of a memory are looked through here, and for whom that may still be done. The cloud runner sets it; without it they are, as in the desktop app. */
   memoryTidy?: { isOn(): boolean; may(personId: string): boolean }
+  /** WIS-6: whether there is a look back at chats here, for whom one may still be paid, and what a person did with a proposal, for the audit log. The cloud runner sets it; without it there is one, as in the desktop app. */
+  lookBack?: {
+    isOn(): boolean
+    may(personId: string): boolean
+    acted?(what: import('../../look-back/look-back').LookBackAct): void
+    /** US dollars per million tokens of a model; null: nobody knows. */
+    pricesOf?(connection: string, model: string): { input: number; output: number } | null
+    /** Whether the folder of a workstream can say what its workspace needs (MCH-3). */
+    hasEnvironments?(): boolean
+    /** The databases beside the workspace; undefined: there are none. */
+    services?(): import('@nexgile/shared/look-back/node').ServicesHere | undefined
+  }
   /** DOR-3: the public address of the platform this runner belongs to, whose own MCP server hears which thread calls. Only the cloud runner sets it. */
   platformAddress?: () => string | null
   /**

@@ -701,7 +701,7 @@ describe('the last error a workspace reported', () => {
 // ---- the policy ----
 
 describe('the policy', () => {
-  const unmanaged = { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null }
+  const unmanaged = { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, allowLookBack: true, defaultConnectionSlug: null }
 
   test('before it is saved: nothing managed, workspace connections allowed, version 0', async () => {
     const o = await newOrg()
@@ -716,7 +716,7 @@ describe('the policy', () => {
     // the first one is the default by itself (first-default.integration.ts), which is version 1
     await created(o.owner, o.org.id, { slug: 'first' })
     await created(o.owner, o.org.id, { slug: 'main' })
-    const put = { expectedVersion: 0, allowedModels: ['deepseek-*', 'deepseek-*', 'gpt-4.1'], allowedMcpServers: ['github', 'url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: 'main' }
+    const put = { expectedVersion: 0, allowedModels: ['deepseek-*', 'deepseek-*', 'gpt-4.1'], allowedMcpServers: ['github', 'url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, allowLookBack: false, defaultConnectionSlug: 'main' }
     const res = await app.call(o.admin, 'PUT', policyPath(o.org.id), put)
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
     expect(res.body.policy).toEqual({ ...put, expectedVersion: undefined, allowedModels: ['deepseek-*', 'gpt-4.1'], version: 2, updatedAt: new Date(w.clock.now).toISOString() })
@@ -728,21 +728,23 @@ describe('the policy', () => {
     expect(rows.map((r) => [r.actor_id, r.target_type, r.target_id, r.details])).toEqual([
       [o.owner.userId, 'organization', o.org.id, { changed: ['default_connection_slug'], default_connection_slug: 'first' }],
       [o.admin.userId, 'organization', o.org.id, {
-        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'],
+        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'allow_look_back', 'default_connection_slug'],
         allowed_models: ['deepseek-*', 'gpt-4.1'],
         allowed_mcp_servers: ['github', 'url:https://mcp.example.com/*'],
         default_permission_mode: 'ask',
         allow_bypass_permissions: false,
         allow_workspace_connections: false,
+        allow_look_back: false,
         default_connection_slug: 'main',
       }],
       [o.owner.userId, 'organization', o.org.id, {
-        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'],
+        changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'allow_look_back', 'default_connection_slug'],
         allowed_models: null,
         allowed_mcp_servers: null,
         default_permission_mode: null,
         allow_bypass_permissions: true,
         allow_workspace_connections: true,
+        allow_look_back: true,
         default_connection_slug: null,
       }],
     ])
@@ -762,6 +764,18 @@ describe('the policy', () => {
     expect((await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 1, allowedModels: Array.from({ length: 101 }, (_, i) => `m${i}`) })).status).toBe(400)
     expect((await app.call(o.editor, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 1 })).status).toBe(403)
     expect((await app.call(o.owner, 'GET', policyPath(o.org.id))).body.policy.version).toBe(1)
+  })
+
+  test('the look back at chats (WIS-6): a form that does not know of it leaves it as it is, and a workspace hears of it only when it is off', async () => {
+    const o = await newOrg()
+    const r = await runningWorkspace(o.org.id, o.owner)
+    const { allowLookBack: _, ...old } = unmanaged
+    expect((await rc('GET', 'ai-settings', r.session)).body.policy).not.toHaveProperty('allowLookBack')
+    await app.call(o.admin, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 0, allowLookBack: false })
+    expect((await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...old, expectedVersion: 1, defaultPermissionMode: 'ask' })).body.policy).toMatchObject({ allowLookBack: false, version: 2 })
+    expect((await rc('GET', 'ai-settings', r.session)).body.policy).toMatchObject({ allowLookBack: false })
+    await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 2 })
+    expect((await rc('GET', 'ai-settings', r.session)).body.policy).not.toHaveProperty('allowLookBack')
   })
 
   test('Bypass permissions forbidden: never the default beside it, a client that does not know the switch keeps it, and a runner hears it', async () => {

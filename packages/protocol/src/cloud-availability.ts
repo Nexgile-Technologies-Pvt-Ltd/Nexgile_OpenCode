@@ -785,6 +785,15 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'memory:undoTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above.' },
   'memory:setTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above: the weekly look, the model, and lines of an index that lead to nothing.' },
   'memory:tidyChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
+  // WIS-6: the look back at a chat that ended
+  'lookBack:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Behind `cloud.look_back` and the setting of the organisation; the desktop app has it without a switch. Only a chat of this workspace.' },
+  'lookBack:make': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'As above. It may ask the small model, for the person who looks.' },
+  'lookBack:answer': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings', 'cowork.files.change'], kind: 'invoke', note: 'As above: takes a proposal over, or says no to it. What it needs depends on where the proposal goes to: a file needs the right to change files, the instructions, the memory and a skill the one for the settings, and a way to ask is a person\'s own.' },
+  'lookBack:undo': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings', 'cowork.files.change'], kind: 'invoke', note: 'As above: takes out what was taken over.' },
+  'lookBack:getWorkstream': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As above: the proposals of the chats of a workstream together.' },
+  'lookBack:getState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As above: whether every chat is looked back at, and the person\'s own better ways to ask.' },
+  'lookBack:set': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above: a look back at every chat that ended.' },
+  'lookBack:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // caching (4): Prompt caching and the 1M context window.
   'caching:getExtendedPromptCache': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A setting for every member.' },

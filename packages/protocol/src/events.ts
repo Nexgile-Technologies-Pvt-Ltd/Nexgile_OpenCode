@@ -113,6 +113,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
   /** WIS-7: `memory`: the id of the project, or `account`. */
   [RPC_CHANNELS.memory.TIDY_CHANGED]: [workspaceId: string, memory: string]
+  /** WIS-6: null: what holds for the whole workspace. */
+  [RPC_CHANNELS.lookBack.CHANGED]: [workspaceId: string, sessionId: string | null]
   // Threads in projects (THR-01)
   [RPC_CHANNELS.threads.SETTINGS_CHANGED]: [settings: ThreadsSettings]
   [RPC_CHANNELS.threads.CHANGED]: [event: ProjectThreadsChangedEvent]

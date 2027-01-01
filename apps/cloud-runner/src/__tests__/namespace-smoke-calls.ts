@@ -205,6 +205,11 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'tools:getCodeGraphSettings', args: none },
     { channel: 'tools:setCodeGraphEnabled', args: () => [true] },
   ],
+  lookBack: [
+    { channel: 'lookBack:get', args: fx => [fx.wsId, fx.sessionId] },
+    { channel: 'lookBack:getWorkstream', args: fx => [fx.wsId, fx.projectId] },
+    { channel: 'lookBack:getState', args: ws },
+  ],
   memory: [
     { channel: 'memory:getOverview', args: ws },
     { channel: 'memory:setSettings', args: fx => [fx.wsId, {}] },
@@ -364,6 +369,7 @@ export const NO_WRITE_SMOKE: Readonly<Record<string, string>> = {
   phone: 'Its writes start or use a phone, which takes a machine with virtualisation, behind cloud.phone_emulator, which is off here; the tests in src/phone drive it.',
   containers: 'Its writes start, end or change Docker, whose programs only the image has and which this runner does not have here; the tests in src/containers drive it.',
   sideServices: 'Its writes start, end or empty the databases beside a workspace, whose programs only their images have; the tests in src/side-services drive it.',
+  lookBack: 'Its writes are refused without cloud.look_back, which is off here; look-back.test.ts of packages/server-core and apps/web/e2e/look-back.e2e.ts make them.',
   chatgpt: 'Its writes sign in with OpenAI, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',
   copilot: 'Its writes sign in with GitHub, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',
 }

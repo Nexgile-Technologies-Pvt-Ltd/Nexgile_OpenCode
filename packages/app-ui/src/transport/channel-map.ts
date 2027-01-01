@@ -708,6 +708,14 @@ export const CHANNEL_MAP = {
   undoMemoryTidy: invoke(RPC_CHANNELS.memory.UNDO_TIDY),
   setMemoryTidy: invoke(RPC_CHANNELS.memory.SET_TIDY),
   onMemoryTidyChanged: listener(RPC_CHANNELS.memory.TIDY_CHANGED),
+  getLookBack: invoke(RPC_CHANNELS.lookBack.GET),
+  makeLookBack: invoke(RPC_CHANNELS.lookBack.MAKE),
+  answerLookBack: invoke(RPC_CHANNELS.lookBack.ANSWER),
+  undoLookBack: invoke(RPC_CHANNELS.lookBack.UNDO),
+  getWorkstreamLookBack: invoke(RPC_CHANNELS.lookBack.GET_WORKSTREAM),
+  getLookBackState: invoke(RPC_CHANNELS.lookBack.GET_STATE),
+  setLookBackForAll: invoke(RPC_CHANNELS.lookBack.SET),
+  onLookBackChanged: listener(RPC_CHANNELS.lookBack.CHANGED),
 
   // Prompt caching & context
   getExtendedPromptCache: invoke(RPC_CHANNELS.caching.GET_EXTENDED_PROMPT_CACHE),

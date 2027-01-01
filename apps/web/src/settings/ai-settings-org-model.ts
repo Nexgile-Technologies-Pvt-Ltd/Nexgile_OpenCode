@@ -520,6 +520,8 @@ export interface PolicyForm {
   /** Off: nothing runs with Bypass permissions, so it cannot be the default either. */
   allowBypassPermissions: boolean
   allowWorkspaceConnections: boolean
+  /** WIS-6: whether chats can be looked back at; absent where the service does not know of it. */
+  allowLookBack?: boolean
   /** '' : none. */
   defaultConnectionSlug: string
 }
@@ -546,6 +548,7 @@ export function policyFormOf(policy: AiPolicy): PolicyForm {
     permissionMode: policy.defaultPermissionMode ?? '',
     allowBypassPermissions: policy.allowBypassPermissions,
     allowWorkspaceConnections: policy.allowWorkspaceConnections,
+    ...(policy.allowLookBack === undefined ? {} : { allowLookBack: policy.allowLookBack }),
     defaultConnectionSlug: policy.defaultConnectionSlug ?? '',
   }
 }
@@ -590,6 +593,7 @@ export function policyBody(form: PolicyForm, expectedVersion: number): PutAiPoli
     defaultPermissionMode: form.permissionMode || null,
     allowBypassPermissions: form.allowBypassPermissions,
     allowWorkspaceConnections: form.allowWorkspaceConnections,
+    ...(form.allowLookBack === undefined ? {} : { allowLookBack: form.allowLookBack }),
     defaultConnectionSlug: form.defaultConnectionSlug || null,
   }
 }
@@ -603,6 +607,7 @@ export function policyChanged(form: PolicyForm, stored: AiPolicy): boolean {
     && (body.defaultPermissionMode ?? null) === stored.defaultPermissionMode
     && body.allowBypassPermissions === stored.allowBypassPermissions
     && body.allowWorkspaceConnections === stored.allowWorkspaceConnections
+    && body.allowLookBack === stored.allowLookBack
     && (body.defaultConnectionSlug ?? null) === stored.defaultConnectionSlug
   )
 }

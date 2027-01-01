@@ -559,6 +559,8 @@ export interface Message {
   underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
+  /** What the step took, for the look back at the chat (WIS-6) */
+  took?: StepRecord;
   // Intermediate text (commentary between tool calls, not final response)
   isIntermediate?: boolean;
   // Hidden: a system-generated message that must reach the model (it drives a
@@ -816,6 +818,27 @@ export interface StoredMessage {
   underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
+  /** Persisted copy of `Message.took` */
+  took?: StepRecord;
+}
+
+/**
+ * What one step of a chat took, for the look back at the chat (WIS-6, docs/cloud/look-back.md). Written while the look back is on. It is saved in the same
+ * write as the session's `tokenUsage`, so the two never tell different sums.
+ */
+export interface StepRecord {
+  /** A tool: from its start to its result (ms). */
+  ms?: number;
+  /** Of that it waited for a person (ms). */
+  waitedMs?: number;
+  /** A person said no to it. */
+  refused?: true;
+  /** What the requests of the running turn had cost when this step ended (US dollars, as `usage_update` tells it). */
+  spentUsd?: number;
+  /** On the last message of a turn: what the turn added to `tokenUsage`, and the last sum that `spentUsd` had, which may be an estimate. */
+  turn?: { costUsd: number; toldUsd: number; endedAt: number };
+  /** The step was not done here: `chat`, in the chat that this one was branched from; `place`, at another place, where the chat was for a while. */
+  elsewhere?: 'chat' | 'place';
 }
 
 /**

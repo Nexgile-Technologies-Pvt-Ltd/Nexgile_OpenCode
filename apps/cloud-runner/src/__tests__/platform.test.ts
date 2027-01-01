@@ -203,7 +203,7 @@ describe('host hooks', () => {
     const names = RUNNER_HOSTS.flatMap(h => h.hook.split(', '))
     expect(new Set(names).size).toBe(names.length)
     expect(names.sort()).toEqual([
-      'captureException', 'keepThreadsAwake', 'memoryTidy', 'notifyThreads', 'onSessionStarted', 'onSessionStopped', 'outsideThreadChanged', 'outsideThreadsOff', 'platformAddress', 'setArtifactRenderChecker',
+      'captureException', 'keepThreadsAwake', 'lookBack', 'memoryTidy', 'notifyThreads', 'onSessionStarted', 'onSessionStopped', 'outsideThreadChanged', 'outsideThreadsOff', 'platformAddress', 'setArtifactRenderChecker',
       'setArtifactThumbnailer', 'setArtifactVisualExporter', 'setArtifactWebHost', 'setBrowserPaneFnsOverride', 'setBrowserPaneManager',
       'setChromeBrowserBridge', 'setComputerUseHost', 'setDevServerHost', 'setOsSecretProtector', 'setPageThumbnailer', 'setPhoneToolHost', 'setProjectFolderResolver',
       'taskEventSeen', 'taskFullChanged', 'taskLimitReached', 'taskLimitsSet', 'taskRunChanged', 'threadWaitOver', 'threadsFocus', 'updateBadgeCount', 'workItemThreadChanged', 'workItemThreadStepsChanged', 'workItemThreadTried', 'workstreamGoals', 'workstreamTold',

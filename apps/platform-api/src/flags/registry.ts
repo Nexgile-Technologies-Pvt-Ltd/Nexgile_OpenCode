@@ -700,6 +700,19 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner (`memoryTidy` in apps/cloud-runner/src/index.ts, through `enabledFeatures` of its heartbeat): no weekly look, and no note is left out; the web app through useFlag',
   },
   {
+    key: 'cloud.look_back',
+    description:
+      'A look back at a chat or a thread (WIS-6): while on for an organisation, a chat has **Look back**: how long each part of the work took, what each step cost, what was done again without success, what a person corrected and what went well, and up to three proposals for the next time (a line for the instructions, a note, a skill, a rule, the environment, a better way to ask), each taken over with one press and taken back for 30 days. The proposals of a workstream stand together. The small model of the workspace writes two sentences and proposals for at most 3 percent of what the chat cost, and its use counts in the budgets of whoever looks. An admin can switch it off for the organisation. Off: chats as before, and nothing is kept of their steps.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.lookBack.GET, RPC_CHANNELS.lookBack.MAKE, RPC_CHANNELS.lookBack.ANSWER, RPC_CHANNELS.lookBack.UNDO, RPC_CHANNELS.lookBack.GET_WORKSTREAM, RPC_CHANNELS.lookBack.GET_STATE, RPC_CHANNELS.lookBack.SET] },
+    enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/look-back.ts, through `enabledFeatures` of its heartbeat): nothing is kept of a step, and no chat is looked back at by itself; the web app through useFlag',
+  },
+  {
     key: 'cloud.rule_sets',
     description:
       'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',

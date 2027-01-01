@@ -203,6 +203,7 @@ export const FIELD_WORDS: Readonly<Record<SettingsKind, Readonly<Record<string, 
     defaultPermissionMode: 'How much an agent asks when a session starts. Empty: as people choose',
     allowBypassPermissions: 'Whether an agent may work without asking for anything',
     allowWorkspaceConnections: 'Whether members may add AI connections of their own in their workspaces',
+    allowLookBack: 'Whether a chat can be looked back at: what it cost, what went well, and what to do better',
     defaultConnectionSlug: 'The short name of the connection that is used when a workspace has none',
   },
   'ai-models': {

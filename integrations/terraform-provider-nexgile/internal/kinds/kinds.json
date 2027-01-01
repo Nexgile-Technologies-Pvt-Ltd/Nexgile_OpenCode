@@ -2566,6 +2566,12 @@
      "required": true
     },
     {
+     "name": "allowLookBack",
+     "as": "allow_look_back",
+     "words": "Whether a chat can be looked back at: what it cost, what went well, and what to do better.",
+     "type": "bool"
+    },
+    {
      "name": "defaultConnectionSlug",
      "as": "default_connection_slug",
      "words": "The short name of the connection that is used when a workspace has none.",

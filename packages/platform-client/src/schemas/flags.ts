@@ -116,6 +116,8 @@ export const FLAG_KEYS = [
   'cloud.workstream_goal',
   // WIS-7: a look through the notes of a memory: doubles, contradictions, what is gone
   'cloud.memory_tidy',
+  // WIS-6: what a chat cost, what went well, and what to do better next time
+  'cloud.look_back',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   'specs.enabled',

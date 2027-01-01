@@ -529,6 +529,21 @@ organisation, the page of a memory has **Tidy the memory**, and a note that look
   heartbeat on (30 seconds). Notes that were changed stay as they are; what could be taken back can be again when it is on, within its 30 days.
 - **How to see that it works**: `memory tidy` in the runner's log for each look, with the number of notes and findings. What people changed stands on the page itself.
 
+### cloud.look_back
+
+Not a kill switch: the rollout of the look back at a chat (WIS-6, [the guide](../cloud/look-back.md)), off by default. While it is on for an organisation, a chat
+and a thread have **Look back**, and a workstream shows what its chats propose for the next time. An admin can switch it off for the organisation under
+Settings, AI.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.look_back --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version. Chats from before show their cost as one sum, because nothing was kept of their steps.
+- **Turn it off when** its numbers differ from Usage, a look back costs more than 3 percent of its chat, or proposals are taken over that make the agents worse.
+  `bun run admin flags kill cloud.look_back …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: **Look back** is gone, its calls answer `FEATURE_DISABLED`, no chat is looked back at by itself, and nothing is kept of a step: from the next
+  heartbeat on (30 seconds). What people took over stays where it was written; it can be taken back when it is on again, within its 30 days.
+- **How to see that it works**: `look back` in the runner's log for each look back with the state of its words and what it cost, and `workspace.look_back_changed`
+  in the audit log for what people decided.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,

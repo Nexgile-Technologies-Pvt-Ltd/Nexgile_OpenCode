@@ -1196,6 +1196,18 @@ export interface ElectronAPI {
   setMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, settings: import('@nexgile/shared/memory/tidy/types').TidyChoices): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
   /** `memory`: the id of the project, or `account`. */
   onMemoryTidyChanged(callback: (workspaceId: string, memory: string) => void): () => void
+  /** WIS-6: the look back at a chat; null: there is none here. */
+  getLookBack(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/look-back/types').LookBackView | null>
+  /** Writes its words and proposals down, and asks a model where there is something to say. */
+  makeLookBack(workspaceId: string, sessionId: string, options?: { language?: string; isAgain?: boolean }): Promise<import('@nexgile/shared/look-back/types').LookBackView>
+  /** `target`: where the proposal goes to, as `targetOf` says it. `text`: the words that the person saw. */
+  answerLookBack(workspaceId: string, sessionId: string, target: import('@nexgile/shared/look-back/types').LookBackTarget, proposalId: string, answer: 'take' | 'no', text?: string): Promise<import('@nexgile/shared/look-back/types').LookBackView>
+  undoLookBack(workspaceId: string, target: import('@nexgile/shared/look-back/types').LookBackTarget, decisionId: string): Promise<void>
+  getWorkstreamLookBack(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/look-back/types').WorkstreamLookBack | null>
+  getLookBackState(workspaceId: string): Promise<import('@nexgile/shared/look-back/types').LookBackState | null>
+  setLookBackForAll(workspaceId: string, isForAll: boolean): Promise<import('@nexgile/shared/look-back/types').LookBackState>
+  /** `sessionId`: null: what holds for the whole workspace. */
+  onLookBackChanged(callback: (workspaceId: string, sessionId: string | null) => void): () => void
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>

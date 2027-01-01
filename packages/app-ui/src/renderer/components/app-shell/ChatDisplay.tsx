@@ -78,6 +78,7 @@ import { handOffReply, replyDraftsAtom, withReplyDraft } from "@/atoms/reply-dra
 import { dispatchFocusInputEvent } from "./input/focus-input-events"
 import { chatScrollTargetAtom } from "@/atoms/artifact-panel"
 import { sentMessageIndex } from "@/components/artifacts/artifact-navigation-model"
+import { placeOfStep } from "@/components/look-back/step-place"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
 import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from "@/atoms/user-questions"
@@ -1657,9 +1658,23 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // ring it for a moment
   const [scrollTarget, setScrollTarget] = useAtom(chatScrollTargetAtom)
   const [scrolledTo, setScrolledTo] = useState<string | null>(null)
+  const [shownStep, setShownStep] = useState<string>()
   // ART-30: or the turn that made an artifact's version (its user message), at that version's card
   useEffect(() => {
     if (!scrollTarget || !session || scrollTarget.sessionId !== session.id) return
+    // WIS-6: a step, in the run of steps that it belongs to
+    if (scrollTarget.step) {
+      const place = placeOfStep(allTurns, scrollTarget.step)
+      if (!place) return
+      const frame = () => turnRefs.current.get(getTurnKey(allTurns[place.index]!)) ?? null
+      const { activity } = place
+      setShownStep(activity)
+      if (!activity) setScrolledTo(place.message ?? null)
+      scrollToTurnIndex(place.index)
+      keepInView(() => (activity && frame()?.querySelector(`[data-step-id="${CSS.escape(activity)}"]`)) || frame(), !!activity)
+      setScrollTarget(null)
+      return
+    }
     if (scrollTarget.messageId) {
       if (!assistantTurnIndexByMessageId.has(scrollTarget.messageId)) return
       const { messageId } = scrollTarget
@@ -1701,10 +1716,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     setScrollTarget(null)
   }, [scrollTarget, session, allTurns, assistantTurnIndexByMessageId, scrollToFollowUpTurn, scrollToTurnIndex, keepInView, setScrollTarget])
   useEffect(() => {
-    if (!scrolledTo) return
-    const timer = setTimeout(() => setScrolledTo(null), 2400)
+    if (!scrolledTo && !shownStep) return
+    const timer = setTimeout(() => {
+      setScrolledTo(null)
+      setShownStep(undefined)
+    }, 2400)
     return () => clearTimeout(timer)
-  }, [scrolledTo])
+  }, [scrolledTo, shownStep])
 
   // Reply to a message: Reply puts it above the box (focused); a reply's quote brings the original
   // back into view and rings it, as Open in chat does
@@ -1995,7 +2013,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           key={turnKey}
                           turnKey={turnKey}
                           registerRef={registerTurnRef}
-                          isCurrentMatch={isCurrentMatch}
+                          isCurrentMatch={isCurrentMatch || (!!scrolledTo && scrolledTo === turn.message.id)}
                           isAnyMatch={isAnyMatch}
                         >
                           <MemoizedMessageBubble
@@ -2069,6 +2087,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         isStreaming={turn.isStreaming}
                         isComplete={turn.isComplete}
                         showCommentary={appShellContext?.showTurnCommentary ?? true}
+                        shownStep={shownStep && turn.activities.some(({ id }) => id === shownStep) ? shownStep : undefined}
                         isExpanded={expandedTurns.has(assistantUiKey)}
                         onExpandedChange={(expanded) => toggleTurn(assistantUiKey, expanded)}
                         expandedActivityGroups={expandedActivityGroups}

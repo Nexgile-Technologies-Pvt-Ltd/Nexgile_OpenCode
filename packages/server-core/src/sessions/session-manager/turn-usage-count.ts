@@ -9,6 +9,7 @@
 import type { AgentEventUsage } from '@nexgile/core/types'
 import type { SessionManager } from '../SessionManager'
 import { addTurnUsage } from '../turn-usage'
+import { noteTurn } from '../../look-back/recorder'
 import type { ManagedSession } from './managed-session'
 import { sessionModelPrices } from './model-settings'
 import { recordProjectTurnUsage } from './project-usage'
@@ -25,7 +26,12 @@ export function tokenUsageNow(managed: ManagedSession): ManagedSession['tokenUsa
   return now
 }
 
+/** What the running turn cost so far, by the last thing that its engine said. */
+export const openTurnUsd = (managed: ManagedSession): number =>
+  managed.openTurnUsage ? (tokenUsageNow(managed)?.costUsd ?? 0) - (managed.tokenUsage?.costUsd ?? 0) : 0
+
 export async function countTurnUsage(manager: SessionManager, managed: ManagedSession, usage: AgentEventUsage): Promise<void> {
+  const toldUsd = openTurnUsd(managed)
   managed.openTurnUsage = undefined
   managed.tokenUsage ??= { ...NOTHING_USED }
   // inputTokens = current context size (full conversation sent this turn), NOT accumulated
@@ -35,6 +41,7 @@ export async function countTurnUsage(manager: SessionManager, managed: ManagedSe
   const before = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
   // The profile's custom prices (PRV-04), or the organisation's contract, set the turn's cost when there are some
   addTurnUsage(managed.tokenUsage, usage, sessionModelPrices(managed))
+  noteTurn(managed, managed.tokenUsage.costUsd - before.costUsd, toldUsd)
   // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
   if (managed.projectId) {
     void recordProjectTurnUsage(managed, before, usage).catch(e => sessionLog.warn('[ProjectUsage] Failed to record a turn:', e))

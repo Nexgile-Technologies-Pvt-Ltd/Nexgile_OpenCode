@@ -859,6 +859,17 @@ export const RPC_CHANNELS = {
     SET_TIDY: 'memory:setTidy',
     TIDY_CHANGED: 'memory:tidyChanged',
   },
+  /** WIS-6: the look back at a chat that ended: its numbers with words and proposals, making it, an answer to a proposal, taking one back, the proposals of a workstream together, what holds for the workspace, and the push when any of it changed. */
+  lookBack: {
+    GET: 'lookBack:get',
+    MAKE: 'lookBack:make',
+    ANSWER: 'lookBack:answer',
+    UNDO: 'lookBack:undo',
+    GET_WORKSTREAM: 'lookBack:getWorkstream',
+    GET_STATE: 'lookBack:getState',
+    SET: 'lookBack:set',
+    CHANGED: 'lookBack:changed',
+  },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
     SET_EXTENDED_PROMPT_CACHE: 'caching:setExtendedPromptCache',

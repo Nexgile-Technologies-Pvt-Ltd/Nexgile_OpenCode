@@ -45,6 +45,7 @@ import { ChatToCloudButton } from '@/components/chat-to-cloud/ChatToCloudButton'
 import { ChatToComputerButton } from '@/components/chat-to-computer/ChatToComputerButton'
 import { useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { chatSharePaneAtom } from '@/atoms/chat-share'
+import { lookBackPaneAtom } from '@/atoms/look-back'
 import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
 import { ChatHeaderPrChip } from './pr-watch/ChatHeaderPrChip'
@@ -180,9 +181,10 @@ export const ChatHeader = React.memo(function ChatHeader({
   const toggleToCloud = React.useCallback(() => (toCloudPane === sessionId ? setToCloudPane(null) : openToCloud(sessionId)), [toCloudPane, sessionId, setToCloudPane, openToCloud])
   // Sharing the chat (SHW-4): a cloud workspace only
   const [sharePane, setSharePane] = useAtom(chatSharePaneAtom)
+  const isLookedBackAt = useAtomValue(lookBackPaneAtom) === sessionId
   const toggleShare = React.useCallback(() => setSharePane(open => (open === sessionId ? null : sessionId)), [sessionId, setSharePane])
   // A pane docked beside the transcript (browser, side question, source control) starts under the title row
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || toCloudPane === sessionId || sharePane === sessionId
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || toCloudPane === sessionId || sharePane === sessionId || isLookedBackAt
 
   const item = React.useMemo(() => {
     if (!metaItem || !sharedUrl || metaItem.sharedUrl === sharedUrl) return metaItem

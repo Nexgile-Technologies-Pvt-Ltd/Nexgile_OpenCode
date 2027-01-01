@@ -123,6 +123,7 @@ import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
+import { chatsOfWorkspace, chatToLookAt, type ChatInWorkspace, type ChatToLookAt } from './session-manager/look-back'
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
@@ -1580,6 +1581,14 @@ export class SessionManager implements ISessionManager {
 
   costWithSubtasks(sessionId: string): number | undefined {
     return costWithSubtasks.call(this, sessionId)
+  }
+
+  chatToLookAt(sessionId: string): Promise<ChatToLookAt | null> {
+    return chatToLookAt.call(this, sessionId)
+  }
+
+  chatsOfWorkspace(workspaceId: string): ChatInWorkspace[] {
+    return chatsOfWorkspace.call(this, workspaceId)
   }
 
   modelsUsedBy(sessionId: string): SessionModelUsed[] {

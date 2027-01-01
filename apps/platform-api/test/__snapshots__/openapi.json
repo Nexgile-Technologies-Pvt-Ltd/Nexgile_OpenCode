@@ -354225,6 +354225,9 @@
                       "allowWorkspaceConnections": {
                         "type": "boolean"
                       },
+                      "allowLookBack": {
+                        "type": "boolean"
+                      },
                       "defaultConnectionSlug": {
                         "anyOf": [
                           {
@@ -384726,6 +384729,9 @@
               "allowWorkspaceConnections": {
                 "type": "boolean"
               },
+              "allowLookBack": {
+                "type": "boolean"
+              },
               "defaultConnectionSlug": {
                 "anyOf": [
                   {
@@ -384744,6 +384750,7 @@
               "defaultPermissionMode",
               "allowBypassPermissions",
               "allowWorkspaceConnections",
+              "allowLookBack",
               "defaultConnectionSlug"
             ],
             "additionalProperties": false

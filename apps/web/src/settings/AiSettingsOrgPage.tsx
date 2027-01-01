@@ -449,6 +449,7 @@ function connectionName(slug: string | null, connections: readonly AiConnection[
 /** What a member who is not an admin sees. */
 function PolicyReadOnly({ policy, connections }: { policy: AiPolicy; connections: readonly AiConnection[] }) {
   const { t } = useTranslation()
+  const hasLookBack = useFlagOffByDefault('cloud.look_back', useCurrentOrg().orgId)
   const list = (values: string[] | null) => (values === null
     ? t('web.settings.ai.notManaged')
     : values.length === 0 ? t('web.settings.ai.noneAllowed') : values.join(', '))
@@ -458,6 +459,7 @@ function PolicyReadOnly({ policy, connections }: { policy: AiPolicy; connections
     ['defaultPermissionMode', t('web.settings.ai.permissionMode'), policy.defaultPermissionMode ? t(PERMISSION_LEVEL_LABEL_KEYS[policy.defaultPermissionMode]) : t('web.settings.ai.notManaged')],
     ['allowBypassPermissions', t('web.settings.ai.allowBypassPermissions'), policy.allowBypassPermissions ? t('web.settings.ai.yes') : t('web.settings.ai.no')],
     ['allowWorkspaceConnections', t('web.settings.ai.allowWorkspaceConnections'), policy.allowWorkspaceConnections ? t('web.settings.ai.yes') : t('web.settings.ai.no')],
+    ...(hasLookBack ? [['allowLookBack', t('web.settings.ai.allowLookBack'), policy.allowLookBack === false ? t('web.settings.ai.no') : t('web.settings.ai.yes')] satisfies [string, string, string]] : []),
     ['defaultConnectionSlug', t('web.settings.ai.defaultConnection'), connectionName(policy.defaultConnectionSlug, connections) ?? t('web.settings.ai.none')],
   ]
   return (
@@ -480,6 +482,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const hasLookBack = useFlagOffByDefault('cloud.look_back', org.orgId)
   const [base, setBase] = useState(stored)
   const [form, setForm] = useState<PolicyForm>(() => policyFormOf(stored))
   const [touched, setTouched] = useState(false)
@@ -684,6 +687,21 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
         </label>
         <p id={`${id}-own-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowWorkspaceConnectionsHint')}</p>
       </div>
+      {hasLookBack && (
+        <div className="flex flex-col gap-2">
+          <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">
+            <SettingsSwitch
+              checked={form.allowLookBack !== false}
+              disabled={busy}
+              aria-describedby={`${id}-look-back-hint`}
+              onChange={event => change({ allowLookBack: event.target.checked })}
+              data-ai-policy-field="allowLookBack"
+            />
+            {t('web.settings.ai.allowLookBack')}
+          </label>
+          <p id={`${id}-look-back-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowLookBackHint')}</p>
+        </div>
+      )}
 
       {problem && !problem.conflict && !problem.fieldReasons && <ProblemNotice problem={problem} />}
       {justSaved && <Notice tone="info">{t('web.settings.ai.policySaved')}</Notice>}

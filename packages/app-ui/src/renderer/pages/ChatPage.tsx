@@ -56,6 +56,9 @@ import { attachedDocument, documentKind } from '@/components/answer-source/docum
 import { ShareChatPane } from '@/components/chat-share/ShareChatPane'
 import { ChatToCloudPane } from '@/components/chat-to-cloud/ChatToCloudPane'
 import { chatSharePaneAtom } from '@/atoms/chat-share'
+import { lookBackPaneAtom } from '@/atoms/look-back'
+import { LookBackPane } from '@/components/look-back/LookBackPane'
+import { useCanLookBack } from '@/hooks/useLookBackPane'
 import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
 import { useCanShareChat } from '@/hooks/useChatShare'
 import { useCanGoToCloud } from '@/hooks/useChatsToCloud'
@@ -369,7 +372,15 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setSharePane(null)
     focusComposer()
   }, [setSharePane, focusComposer])
-  const titledPaneOpen = toCloudOpen || shareOpen
+  // The look back at the chat (WIS-6) in the same place; a project's thread has a view of its own for it too
+  const [lookBackPane, setLookBackPane] = useAtom(lookBackPaneAtom)
+  const canLookBack = useCanLookBack(sessionMeta)
+  const lookBackOpen = lookBackPane === sessionId && canLookBack && !!activeWorkspaceId && !hideHeader && !toCloudOpen && !shareOpen
+  const closeLookBack = React.useCallback(() => {
+    setLookBackPane(null)
+    focusComposer()
+  }, [setLookBackPane, focusComposer])
+  const titledPaneOpen = toCloudOpen || shareOpen || lookBackOpen
   React.useEffect(() => {
     if (!titledPaneOpen) return
     closeBrowserDock()
@@ -387,8 +398,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   React.useEffect(() => {
     if (otherSidePane && !otherPaneBefore.current && toCloudOpen) setToCloudPane(null)
     if (otherSidePane && !otherPaneBefore.current && shareOpen) setSharePane(null)
+    if (otherSidePane && !otherPaneBefore.current && lookBackOpen) setLookBackPane(null)
     otherPaneBefore.current = otherSidePane
-  }, [otherSidePane, toCloudOpen, setToCloudPane, shareOpen, setSharePane])
+  }, [otherSidePane, toCloudOpen, setToCloudPane, shareOpen, setSharePane, lookBackOpen, setLookBackPane])
   const shownAnswerSource = answerSource?.sessionId === sessionId && !otherSidePane ? answerSource : null
 
   // A pane that goes above or below the transcript on a chat page under 720px (the row turns to a column)
@@ -1102,6 +1114,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         <ChatToCloudPane key={sessionId} sessionId={sessionId} workspaceId={activeWorkspaceId} isProcessing={turnProcessing} onClose={closeToCloud} />
       )}
       {shareOpen && <ShareChatPane key={sessionId} sessionId={sessionId} isWorking={turnProcessing} onClose={closeShare} />}
+      {lookBackOpen && activeWorkspaceId && <LookBackPane key={sessionId} workspaceId={activeWorkspaceId} sessionId={sessionId} isWorking={turnProcessing} onClose={closeLookBack} />}
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}
       {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's

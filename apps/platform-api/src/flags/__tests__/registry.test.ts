@@ -89,6 +89,7 @@ describe('the registry', () => {
       // AUT-7: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.workstream_goal', false, '2027-06-28'],
       ['cloud.memory_tidy', false, '2027-06-28'],
+      ['cloud.look_back', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
       // MCH-13: off until the owner has tried it with real accounts of the clouds
@@ -1447,6 +1448,13 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'lookBack:answer': 'cloud.look_back',
+      'lookBack:get': 'cloud.look_back',
+      'lookBack:getState': 'cloud.look_back',
+      'lookBack:getWorkstream': 'cloud.look_back',
+      'lookBack:make': 'cloud.look_back',
+      'lookBack:set': 'cloud.look_back',
+      'lookBack:undo': 'cloud.look_back',
       'memory:answerTidy': 'cloud.memory_tidy',
       'memory:getTidy': 'cloud.memory_tidy',
       'memory:lookTidy': 'cloud.memory_tidy',
