@@ -326,7 +326,8 @@ test('a conversation says from which day its messages are, as soon as that is no
   await expect(messages(page).getByText(ENDS)).toBeVisible()
   const day = messages(page).locator('[data-day-above]')
   await expect(day).toHaveCount(0)
-  const today = await page.evaluate(() => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(Date.now()))
+  // the day of the message where the person is, whatever their clock says
+  const today = await page.evaluate((now) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now), Date.now())
   // the same window on the next morning
   await later(page, 86_400_000)
   await page.reload()
