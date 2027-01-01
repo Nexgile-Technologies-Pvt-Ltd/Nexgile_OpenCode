@@ -34616,6 +34616,7 @@
   "web.signIn.error.unknown": "L'accesso non è stato completato. Riprova.",
   "web.signIn.error.user_disabled": "Questo account è stato eliminato o disattivato. Se non l'hai eliminato tu, contatta l'amministratore.",
   "web.signIn.newHere": "Sei nuovo qui?",
+  "web.signIn.noCookies": "Il tuo browser non conserva i cookie di {{host}}, quindi qui nessuno può accedere. Consentili nelle impostazioni del browser e ricarica questa pagina.",
   "web.signIn.or": "oppure",
   "web.signIn.reauthBack": "Hai effettuato di nuovo l'accesso. Quello che avevi chiesto prima non è ancora stato fatto: chiedilo di nuovo ora.",
   "web.signIn.reauthContinue": "Accedi di nuovo",

@@ -31497,6 +31497,7 @@
   "web.signIn.error.unknown": "サインインが完了しませんでした。再試行してください。",
   "web.signIn.error.user_disabled": "このアカウントは削除されたか、無効になっています。削除していない場合は管理者にお問い合わせください。",
   "web.signIn.newHere": "初めてですか？",
+  "web.signIn.noCookies": "お使いのブラウザーが {{host}} の Cookie を保存しないため、ここではサインインできません。ブラウザーの設定で Cookie を許可し、このページを再読み込みしてください。",
   "web.signIn.or": "または",
   "web.signIn.reauthBack": "再度サインインしました。以前の申請はまだ完了していません。もう一度申請してください。",
   "web.signIn.reauthContinue": "もう一度サインイン",

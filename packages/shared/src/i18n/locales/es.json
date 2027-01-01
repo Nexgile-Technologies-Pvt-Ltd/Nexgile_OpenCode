@@ -34616,6 +34616,7 @@
   "web.signIn.error.unknown": "El inicio de sesión no se completó. Reintenta.",
   "web.signIn.error.user_disabled": "Esta cuenta se eliminó o está desactivada. Si no la eliminaste tú, contacta con tu administrador.",
   "web.signIn.newHere": "¿Eres nuevo aquí?",
+  "web.signIn.noCookies": "Tu navegador no guarda cookies de {{host}}, así que aquí nadie puede iniciar sesión. Permítelas en la configuración del navegador y vuelve a cargar esta página.",
   "web.signIn.or": "o",
   "web.signIn.reauthBack": "Ya iniciaste sesión de nuevo. Lo que pediste antes aún no está hecho: vuelve a pedirlo ahora.",
   "web.signIn.reauthContinue": "Iniciar sesión de nuevo",

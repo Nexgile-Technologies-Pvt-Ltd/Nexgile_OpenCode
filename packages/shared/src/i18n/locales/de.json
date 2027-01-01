@@ -37612,6 +37612,7 @@
   "web.signIn.error.unknown": "Die Anmeldung wurde nicht abgeschlossen. Versuche es erneut.",
   "web.signIn.error.user_disabled": "Dieses Konto wurde gelöscht oder ist deaktiviert. Falls du es nicht gelöscht hast, wende dich an deinen Administrator.",
   "web.signIn.newHere": "Neu hier?",
+  "web.signIn.noCookies": "Dein Browser behält keine Cookies für {{host}}, deshalb kann sich hier niemand anmelden. Erlaube sie in den Einstellungen deines Browsers, und lade diese Seite neu.",
   "web.signIn.or": "oder",
   "web.signIn.reauthBack": "Du hast dich erneut angemeldet. Was du vorher angefragt hast, ist noch nicht erledigt: Frag es jetzt noch einmal an.",
   "web.signIn.reauthContinue": "Erneut anmelden",

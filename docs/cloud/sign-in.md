@@ -69,6 +69,10 @@ or space characters, and is at most 2,048 characters. Anything else lands on `/`
 protected by the Origin check and the CSRF token, not by `SameSite`. The cookie holds a 32-byte random token
 (base64url, 43 characters); the database keeps only its SHA-256.
 
+A browser that is set to keep no cookies can sign nobody in, and the service can only say that the sign-in began in
+another browser. So the pages for signing in and signing up write a cookie of their own (`nexgile_keeps`), read it back
+and delete it at once. When it is not there, they say that the browser keeps none, before anybody tries.
+
 ## Expiry
 
 A session ends at the first of:

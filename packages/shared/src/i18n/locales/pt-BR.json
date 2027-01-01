@@ -34616,6 +34616,7 @@
   "web.signIn.error.unknown": "A entrada não foi concluída. Tente novamente.",
   "web.signIn.error.user_disabled": "Esta conta foi excluída ou está desativada. Se não foi você que a excluiu, fale com seu administrador.",
   "web.signIn.newHere": "Primeira vez aqui?",
+  "web.signIn.noCookies": "Seu navegador não guarda cookies de {{host}}, por isso ninguém consegue entrar aqui. Permita-os nas configurações do navegador e recarregue esta página.",
   "web.signIn.or": "ou",
   "web.signIn.reauthBack": "Você entrou novamente. O que você pediu antes ainda não foi feito: peça de novo agora.",
   "web.signIn.reauthContinue": "Entrar novamente",

@@ -39220,6 +39220,7 @@
   "web.signIn.error.unknown": "La connexion n’a pas abouti. Réessayez.",
   "web.signIn.error.user_disabled": "Ce compte a été supprimé ou désactivé. Si ce n’est pas vous qui l’avez supprimé, contactez votre administrateur.",
   "web.signIn.newHere": "Nouveau ici ?",
+  "web.signIn.noCookies": "Votre navigateur ne conserve pas les cookies de {{host}}, personne ne peut donc se connecter ici. Autorisez-les dans les réglages du navigateur, puis rechargez cette page.",
   "web.signIn.or": "ou",
   "web.signIn.reauthBack": "Vous vous êtes reconnecté. Ce que vous aviez demandé n’est pas encore fait : demandez-le à nouveau maintenant.",
   "web.signIn.reauthContinue": "Se reconnecter",

@@ -31499,6 +31499,7 @@
   "web.signIn.error.unknown": "登录未完成。请重试。",
   "web.signIn.error.user_disabled": "此账号已被删除或停用。如果不是你删除的，请联系管理员。",
   "web.signIn.newHere": "初次使用？",
+  "web.signIn.noCookies": "您的浏览器不保存 {{host}} 的 Cookie，因此无法在此登录。请在浏览器设置中允许 Cookie，然后重新加载此页面。",
   "web.signIn.or": "或",
   "web.signIn.reauthBack": "你已重新登录。之前申请的操作尚未完成：请现在重新申请。",
   "web.signIn.reauthContinue": "重新登录",
