@@ -6,6 +6,7 @@ import type { OtherWords } from '../studio/ontology/map-text'
 import { roleWord } from './graph/words'
 
 export const COMPANY_WORDS: OtherWords = {
+  'studio.errors.notAllowed': 'companyMap.quality.refused.notAllowed',
   'studio.changes.value.role': ({ name }) => roleWord(String(name)),
   'studio.changes.word.source.person': ({ name }) => String(name),
   'studio.map.kind.object': 'companyMap.kind.object',

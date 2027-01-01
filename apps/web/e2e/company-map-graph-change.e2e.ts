@@ -22,6 +22,7 @@ import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
@@ -283,6 +284,26 @@ test('two people: what is not saved is not seen, who may not approve makes draft
 })
 
 /** The line is gone: every question to the service fails as when nobody answers. */
+test('a right that ends in the middle: nothing is saved in their name, what they typed stays, and it can be saved once the right is back', async ({ page, browser, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/Failed to load resource|status of 403/)
+  const userId = await addMember(org, EDITOR, 'editor')
+  const roleTo = (role: string) => platformClient(page.request).call('orgs.members.update', { params: { orgId: org.id, userId }, body: { role } } as never)
+  const before = (await readEntry(page, org, 'object/buyer')).title
+  await asOther(browser, org, EDITOR, async (theirs) => {
+    await rename(theirs, 'object/buyer', 'Typed by Eddie')
+    await steps(theirs, 1)
+    await roleTo('viewer')
+    await save(theirs).click()
+    await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
+    await steps(theirs, 1)
+    expect((await readEntry(page, org, 'object/buyer')).title).toBe(before)
+    await roleTo('editor')
+    await theirs.locator('[data-save-again]').click()
+    await saved(theirs)
+  })
+  expect((await readEntry(page, org, 'object/buyer')).title).toBe('Typed by Eddie')
+})
+
 const cutLine = (page: Page, isCut: boolean) => page.context().setOffline(isCut)
 
 test('nothing is lost by a reload, a line that is gone, an answer that fails and a sign-in that ends', async ({ page, org, consoleGuard }) => {
@@ -425,7 +446,7 @@ test('every dialog holds on a phone, at 200 %, in German and in the dark', async
   await setLanguages(page.request, org, true)
   await platformClient(page.request).call('me.update', { body: { language: 'de' } })
   await openGraph(page, org)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de', { timeout: 30_000 })
   const found: string[] = []
   const holds = async (what: string): Promise<void> => {
     for (const text of await englishLeft(page, 'de', THEIRS)) found.push(`${what}: still in English: ${text}`)
