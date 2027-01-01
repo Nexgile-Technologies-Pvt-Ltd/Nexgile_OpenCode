@@ -10,7 +10,7 @@
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { decide, defaultResourceGrants } from '../../authz/authorize.ts'
-import { START_OUTSIDE_FLAG, type DoorCaller } from '../../cowork/threads/service.ts'
+import { needsNewWorkspace, START_OUTSIDE_FLAG, type DoorCaller } from '../../cowork/threads/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { historyClientNameOf } from '../actor.ts'
@@ -110,7 +110,7 @@ export function asToolFailure(err: unknown): unknown {
     case 'gone':
       return err.message === 'This thread was not found.' ? noThread() : new McpToolFailure('not_found', err.message)
     case 'feature_disabled':
-      return new McpToolFailure('feature_disabled', details.flag === START_OUTSIDE_FLAG ? THREADS_OFF : 'This is turned off for now in the organisation: nothing was started.', more)
+      return new McpToolFailure('feature_disabled', details.flag === START_OUTSIDE_FLAG ? THREADS_OFF : needsNewWorkspace(err) ? err.message : 'This is turned off for now in the organisation: nothing was started.', more)
     case 'quota_exceeded':
       return new McpToolFailure('limit_reached', `${err.message} Tell the person, and do not try again before that changes.`, more)
     case 'rate_limited':

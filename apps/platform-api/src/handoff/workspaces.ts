@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { mayThere, type OrgRole, placeIn, PROJECT_REPOSITORIES_MAX, type WorkspaceRole } from '@nexgile/platform-client'
-import { standingOfRow } from '../authz/own-roles.ts'
+import { isActiveRow, standingOfRow } from '../authz/own-roles.ts'
 import type { Standing } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import { isArchivedSql } from '../specs/repo-sync/unread.ts'
@@ -71,7 +71,7 @@ export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryId
         (select max(t.created_at) from cowork_threads t where t.org_id = w.org_id and t.workspace_id = w.id and t.acts_for = ${userId})) as "lastRun"
     from workspaces w
       join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
-      join memberships m on m.org_id = w.org_id and m.user_id = ${userId}
+      join memberships m on m.org_id = w.org_id and m.user_id = ${userId} and ${isActiveRow(tx)}
     where w.org_id = ${tx.orgId} and w.kind = 'interactive' and w.state not in ('deleted', 'deleting') and w.desired_state <> 'deleted'
       and (${onlyId ?? null}::uuid is null or w.id = ${onlyId ?? null}::uuid)
     order by w.created_at, w.id limit 500`

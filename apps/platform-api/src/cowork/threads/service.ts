@@ -93,7 +93,13 @@ export interface CoworkThreadsMetrics {
   refusals: Pick<Counter, 'inc'>
 }
 
-export type ThreadsFlag = typeof START_OUTSIDE_FLAG | 'cloud.tasks.start' | 'cloud.workspace.create'
+/** The switch of new workspaces: while it is off, a thread needs one that the person has. */
+export const NEW_WORKSPACES = 'cloud.workspace.create' as const
+const NO_NEW_WORKSPACE = 'No workspace of yours holds this repository, and new ones are switched off here. Ask the owner of a workspace for a place in it.'
+/** It is refused because the person works in no workspace with the repository and can have none made. */
+export const needsNewWorkspace = (error: ApiError): boolean => error.code === 'feature_disabled' && (error.details as { flag?: unknown } | undefined)?.flag === NEW_WORKSPACES
+
+export type ThreadsFlag = typeof START_OUTSIDE_FLAG | 'cloud.tasks.start' | typeof NEW_WORKSPACES
 
 /** What these functions need. main.ts sets it once per process; tests set their own. */
 export interface CoworkThreadsEnv {
@@ -599,7 +605,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
         tx,
         { userId: caller.userId, only: caller.workspaces?.map((id) => id.toLowerCase()) ?? null, readOnly: permissionMode === 'safe', ...(input.workspaceId === undefined ? {} : { workspaceId: input.workspaceId }), ...(input.repository === undefined ? {} : { repository: input.repository.trim() }) },
         async (repository, name) => {
-          if (!env.flagEnabled('cloud.workspace.create', { orgId: tx.orgId, userId: caller.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'cloud.workspace.create' } })
+          if (!env.flagEnabled(NEW_WORKSPACES, { orgId: tx.orgId, userId: caller.userId })) throw new ApiError('feature_disabled', NO_NEW_WORKSPACE, { details: { flag: NEW_WORKSPACES } })
           const { id } = await env.createWorkspace(tx, askerOf(caller), { personal: false, name, repositoryIds: [repository.id], resourceClass: 'small', idleStopMinutes: 30, timeZone: input.timeZone ?? 'UTC' })
           return id
         },

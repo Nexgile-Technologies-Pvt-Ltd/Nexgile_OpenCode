@@ -22,7 +22,7 @@ and is kept in the audit log (`admin.suspended`, `admin.unsuspended`) and in the
 |---|---|---|---|
 | Organisation | `--org <slug>` | Every gateway connection of the organisation closes (4106 `org_suspended`); every workspace that should run is asked to stop (reason `suspended`, the worker stops its runner within 60 s); the owners get an email (`org.suspended`, without the reason) | Every route of the organisation answers 403 `org_suspended`; the web app shows "<name> is suspended" (`web.suspended.title`) on each of its pages; nothing of it starts or wakes. Members keep their accounts and their other organisations |
 | Workspace | `--workspace <id>` | The workspace is asked to stop (reason `suspended`); its connections close when its runner stops (4102) | Starting it answers 403 `workspace_suspended`; opening it closes 4102 `workspace_suspended`. The organisation's other workspaces are untouched |
-| Person | `--user <email>` | Every open session of the person ends (`user_suspended`), and with it their gateway connections (4106 `session_revoked`) | The next sign-in ends at `/sign-in?error=account_suspended` (no session, no cookie). Their organisations and workspaces keep running for the other members |
+| Person | `--user <email>` | Every open session of the person ends (`user_suspended`), and with it their gateway connections (4106 `session_revoked`). The threads that they started from outside (chat, ticket, comment, API, another AI tool) stop as soon as the worker comes to it | The next sign-in ends at `/sign-in?error=account_suspended` (no session, no cookie). Nothing that they write in a chat, a ticket or a comment starts work. Their organisations and workspaces keep running for the other members |
 
 ## What it means
 

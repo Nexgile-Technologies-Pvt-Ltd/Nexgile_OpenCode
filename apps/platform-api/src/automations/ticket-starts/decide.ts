@@ -21,7 +21,7 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
 import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
 import { whatIsMissing } from '../../cowork/threads/refused.ts'
-import { mayWork, refusedAtDoor, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
+import { mayWork, needsNewWorkspace, refusedAtDoor, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../../cowork/threads/store.ts'
 import { archivedRepositories, projectRepositories, usualRepository } from '../../handoff/workspaces.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -122,6 +122,7 @@ const reasonOf = (err: ApiError): string | null => {
 /** Why work did not begin, as the ticket may say it; null: this is no answer but a fault, and is tried again. */
 function refusalOf(err: unknown): Refusal | 'off' | null {
   if (!(err instanceof ApiError) || err.code === 'internal' || err.code === 'unavailable') return null
+  if (needsNewWorkspace(err)) return 'no_workspace'
   if (err.code === 'feature_disabled' || err.code === 'org_suspended') return 'off'
   if (reasonOf(err) === 'repository_archived') return 'repository_archived'
   if (reasonOf(err) === 'too_many_waiting') return 'too_many_waiting'

@@ -30,7 +30,7 @@ import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
 import { isByPerson } from '../repository-rights/rule.ts'
 import { memberIdOf, registerResourceGrantResolver, type ResourceGrantResolver } from '../../authz/authorize.ts'
-import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingOfRow } from '../../authz/own-roles.ts'
+import { hasNoOwnRole, isActiveRow, isViewerRow, memberMay, ownRolesOn, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { WorkspaceRow } from './store.ts'
@@ -68,14 +68,15 @@ async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<
     from workspaces w
       left join workspaces p on p.id = w.thread_of
       left join workspace_access a on a.workspace_id = coalesce(w.thread_of, w.id) and a.user_id = ${userId}
-      left join memberships m on m.org_id = w.org_id and m.user_id = ${userId}
+      left join memberships m on m.org_id = w.org_id and m.user_id = ${userId} and ${isActiveRow(tx)}
     where w.id = ${workspaceId}`
   return rows[0] ?? null
 }
 
 /**
  * What `userId` is and may do in the workspace (PLT-08's claims): null when the workspace is unknown, deleted or
- * being deleted, an agent's workspace, or the person is not on its list (or no longer a member).
+ * being deleted, an agent's workspace, or the person is not on its list (or no longer a member, or switched off: a job
+ * that works for somebody asks here too, and no sign-in stands before it).
  */
 export async function placeFor(tx: OrgTx, workspaceId: string, userId: string): Promise<PersonPlace | null> {
   const r = await roleRow(tx, workspaceId, userId)
@@ -97,7 +98,7 @@ export async function workspacePeopleWho(tx: OrgTx, workspaceId: string, right: 
   const rows = await tx.named('runners.access_writers')<{ user_id: string; role: WorkspaceRole; who: Standing }>`
     select a.user_id, a.role, ${standingOfRow(tx)} as who
     from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
-    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId}
+    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId} and ${isActiveRow(tx)}
     order by a.user_id`
   return rows.filter((r) => mayThere(placeIn(r.role, r.who), right)).map((r) => r.user_id)
 }
@@ -111,7 +112,7 @@ export async function peopleForRunner(tx: OrgTx, workspaceId: string): Promise<R
   const rows = await tx.named('runners.access_people')<{ user_id: string; role: WorkspaceRole; who: Standing }>`
     select a.user_id, a.role, ${standingOfRow(tx)} as who
     from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
-    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId}
+    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId} and ${isActiveRow(tx)}
     order by a.user_id limit ${WORKSPACE_ACCESS_MAX + 1}`
   return rows.flatMap((r) => {
     const place = placeIn(r.role, r.who)
