@@ -18,7 +18,7 @@
  */
 import { spawn } from 'node:child_process'
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { refuseOutsideDevelopment } from '../infra/dev/guard.ts'
 import { docker, ERP_DATABASE, installInMySql, installInSqlServer, markInMySql, markInSqlServer, startMySql, startSqlServer, stateOf, SUPPORT_DATABASE, whyNoDocker } from '../infra/dev/company/containers.ts'
 import { addressOf, ask, installInPostgres, LOGINS, markIn, markOf, removeFromPostgres, SCHEMAS, SOURCES, type SystemName, SYSTEMS, TRUTH } from '../infra/dev/company/install.ts'
@@ -83,14 +83,17 @@ interface Running { pid: number; mark: string | null; startedAt: string }
 
 function placeFor(env: Readonly<Record<string, string | undefined>>): Place {
   const port = (variable: string): number => portOf({ [variable]: env[variable] ?? '' }, variable, STACK_PORTS.find((one) => one.env === variable)!.default)
-  const data = join(ROOT, 'infra', '.data')
+  // a second Lumina Lamps beside the first one, as its test makes it: with a folder, containers and ports of its own
+  const own = env.NEXGILE_DEV_COMPANY_DIR
+  const data = own ? resolve(own) : join(ROOT, 'infra', '.data')
+  const containerOf = (system: Contained): string => `nexgile-company-${system}${own ? `-${Bun.hash.crc32(data).toString(16)}` : ''}`
   const found = locatePostgres(postgresBinCandidates(process.platform, env.PATH ?? env.Path ?? ''))
   if ('missing' in found) throw new WrongUse(`PostgreSQL ${MIN_POSTGRES_MAJOR} or later is not installed here. Docker alone is not enough: the CRM runs without it (docs/agents/made-up-company.md)`)
   if ('tooOld' in found) throw new WrongUse(`The PostgreSQL of this machine has version ${found.tooOld}. It has to be ${MIN_POSTGRES_MAJOR} or later`)
   return {
-    data, stateFile: join(data, 'company.json'), lockFile: join(data, 'company.lock'), containers: { erp: 'nexgile-company-erp', support: 'nexgile-company-support' },
+    data, stateFile: join(data, 'company.json'), lockFile: join(data, 'company.lock'), containers: { erp: containerOf('erp'), support: containerOf('support') },
     ports: { erp: port('NEXGILE_DEV_COMPANY_ERP_PORT'), support: port('NEXGILE_DEV_COMPANY_SUPPORT_PORT'), warehouse: port('NEXGILE_DEV_COMPANY_WAREHOUSE_PORT'), salesforce: port('NEXGILE_DEV_COMPANY_SALESFORCE_PORT') },
-    cluster: { binDir: found.dir, dir: join(data, 'company-pg'), port: port('NEXGILE_DEV_COMPANY_PG_PORT'), logFile: join(data, 'logs', 'company-postgres.log'), owner: clusterOwner() },
+    cluster: { binDir: found.dir, dir: env.NEXGILE_DEV_COMPANY_PG_DIR ? resolve(env.NEXGILE_DEV_COMPANY_PG_DIR) : join(data, 'company-pg'), port: port('NEXGILE_DEV_COMPANY_PG_PORT'), logFile: join(data, 'logs', 'company-postgres.log'), owner: clusterOwner() },
   }
 }
 const readState = ({ stateFile }: Place): State | null => { try { const state = JSON.parse(readFileSync(stateFile, 'utf8')) as Partial<State>; return state.programs && state.standIns ? (state as State) : null } catch { return null } }
@@ -109,7 +112,13 @@ function withLock<T>({ lockFile, data }: Place, run: () => Promise<T>): Promise<
   return run().finally(() => rmSync(lockFile, { force: true }))
 }
 
+const WRITTEN = '# Written by `bun run company:dev`'
+/** Whoever names a folder (`NEXGILE_DEV_COMPANY_PG_DIR`) may name one with other databases: those are neither changed nor deleted. */
+function refuseOthers(dir: string): void {
+  if (clusterExists(dir) && !readFileSync(join(dir, 'postgresql.conf'), 'utf8').includes(WRITTEN)) throw new WrongUse(`The folder ${dir} holds a PostgreSQL that this command did not make. Name another one: NEXGILE_DEV_COMPANY_PG_DIR`)
+}
 async function startPostgres({ cluster }: Place): Promise<void> {
+  refuseOthers(cluster.dir)
   const there = await listening(cluster)
   if (there.kind === 'postgres') {
     if (there.ours) return
@@ -118,7 +127,7 @@ async function startPostgres({ cluster }: Place): Promise<void> {
   if (!clusterExists(cluster.dir)) {
     makeCluster(cluster, 'NEXGILE_DEV_COMPANY_PG_DIR')
     // the rows can be made again at any time, so nobody waits for the disk
-    appendFileSync(join(cluster.dir, 'postgresql.conf'), '\n# Written by `bun run company:dev`\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nwal_level = minimal\nmax_wal_senders = 0\nmax_wal_size = 4GB\nshared_buffers = 256MB\n')
+    appendFileSync(join(cluster.dir, 'postgresql.conf'), `\n${WRITTEN}\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nwal_level = minimal\nmax_wal_senders = 0\nmax_wal_size = 4GB\nshared_buffers = 256MB\n`)
   }
   const other = otherOwner(cluster.dir, cluster.owner)
   if (other) throw new WrongUse(other)
@@ -142,6 +151,8 @@ const running = (state: State | null, program: Program): Running | null => {
 /** `began` is told at once who runs, so that a start that is stopped while it waits leaves no program behind that nobody knows. */
 async function startProgram(place: Place, program: Program, { size, seed }: Pick<State, 'size' | 'seed'>, began: (one: Running) => void): Promise<void> {
   const logFile = join(place.data, 'logs', `company-${program}.log`)
+  // on a machine that has nothing yet, a program can be quicker than the PostgreSQL that makes this folder too
+  mkdirSync(dirname(logFile), { recursive: true })
   const out = openSync(logFile, 'w')
   const child = spawn(process.execPath, ['--no-env-file', join(ROOT, 'infra/dev/company/serve.ts'), program, `--size=${size}`, `--number=${seed}`, `--port=${place.ports[program]}`, `--database-url=${adminUrl(place)}`, `--folder=${place.data}`], { cwd: ROOT, stdio: ['ignore', out, out], detached: true, windowsHide: true })
   closeSync(out)
@@ -324,6 +335,7 @@ export async function main(argv: readonly string[], env: Readonly<Record<string,
       return 0
     case 'reset':
       if (!args.yes) throw new WrongUse('This deletes the databases of Lumina Lamps on this machine: `bun run company:dev reset --yes`')
+      refuseOthers(place.cluster.dir)
       await withLock(place, async () => {
         await stopAll(place, state, () => {})
         for (const container of Object.values(place.containers)) if ((await stateOf(container)) !== 'missing') await docker(['rm', '-f', '-v', container])

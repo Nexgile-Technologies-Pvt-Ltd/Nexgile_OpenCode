@@ -33,6 +33,8 @@ The CRM, the ERP and Support have three accounts each. They open made-up rows on
 
 The warehouse and Salesforce take a key. The command makes one for each on your machine, and `status` says in which file it lies. They are the fakes that the product's own tests use ([The made-up apps](made-up-apps.md)), with the rows of Lumina Lamps.
 
+If you work as root, and your checkout lies in a folder that the user `postgres` cannot reach, name another folder for the PostgreSQL: `NEXGILE_DEV_COMPANY_PG_DIR=/var/tmp/lumina bun run company:dev`. Set it for the other commands too.
+
 Without Docker, the ERP and Support lie in the PostgreSQL, with the same tables and rows. So does the ERP on a processor that is not x86-64, because SQL Server does not run there. The command says so. Statements that only SQL Server or MySQL understands cannot be tried there. `--stand-ins` asks for it on any machine.
 
 ## Ask it in the application

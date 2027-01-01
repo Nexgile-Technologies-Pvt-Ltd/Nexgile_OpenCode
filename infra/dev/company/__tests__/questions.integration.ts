@@ -130,7 +130,7 @@ test('the checks of the product have nothing against the right map, and find the
       // all five systems lie in one database here, each in a schema of its own, and the answers are the ones of the small company
       if (kind === 'objects' && !content.table.includes('.')) content.table = `${SCHEMAS[content.questions.connection as 'support']}.${content.table}`
       if (kind === 'numbers' && content.known) content.known.is = written(answers.get(id)!)
-      return { kind: kind.slice(0, -1) as MapEntry['kind'], content: content as MapEntry['content'], state: 'approved', writtenBy: { kind: 'person', id: 'person:somebody' }, writtenAt: '2027-01-01T00:00:00Z' }
+      return { kind: kind.slice(0, -1) as MapEntry['kind'], content: content as MapEntry['content'], state: 'approved', writtenBy: { kind: 'person', id: 'person:somebody', roles: [] }, writtenAt: '2027-01-01T00:00:00Z' }
     }))
     const connection = { query: async (text: string, values: readonly (string | number)[]) => (await pool.query(text, [...values])).rows as Array<Record<string, unknown>> }
     const databases = new Map(SYSTEMS.map((system) => [system as string, { reader: postgresReader(connection, system), rows: postgresRows(connection) }]))
