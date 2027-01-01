@@ -3,17 +3,23 @@
  * begins with one runs from the left. What other programs read (a CSV, a record in the project) has no such sign.
  */
 import { describe, expect, test } from 'bun:test'
-import { CONTROL_STATES, type CutoverRun, type CutoverStep, type OrgResults } from '@nexgile/platform-client'
+import { CONTROL_STATES, type CutoverRun, type CutoverStep, type OrgResults, type RuleWish } from '@nexgile/platform-client'
+import { VERDICT_FILE_WORDS } from '@nexgile/spec-model/verdict-words'
 import type { JSONContent } from '@tiptap/core'
 import { isRightToLeft, scriptRuns } from '../../../doc-files/scripts.ts'
 import { auditorsCsv, auditorsJob, type AuditorsList } from '../../controls/auditor-export.ts'
 import { planDocument, runContent, runDocument } from '../../cutover/record.ts'
+import { reasonsBook, type ReasonsRead } from '../../rule-reasons/report.ts'
+import { RULES, written } from '../../rule-samples/verdict-files/__tests__/rules.ts'
+import { exampleFrom, quoteFrom } from '../../rule-samples/verdict-files/send.ts'
 import { resultsFile } from '../../results/document.ts'
+import { readExcel } from '../../old-system-files/__tests__/read-excel.ts'
 import { translator } from '../words.ts'
 
 const L = '\u200e'
 const FIRM = 'شركة النور'
 const KIM = 'كريم'
+const BILL = 'فاتورة 12'
 const t = translator()
 
 /** What stands in a document, line by line. */
@@ -81,4 +87,32 @@ test('a Word file and a PDF know the sign: the line runs from the left, and what
   const line = `${L}${FIRM}${L}, 30`
   expect([isRightToLeft(line), isRightToLeft(`${FIRM}, 30`)]).toEqual([false, true])
   expect(scriptRuns(line)).toEqual([{ script: 'latin', text: L }, { script: 'right_to_left', text: FIRM }, { script: 'latin', text: `${L}, 30` }])
+})
+
+describe('an Excel file', () => {
+  const textsOf = (rows: ReadonlyArray<readonly unknown[]>) => rows.flat().filter((cell) => typeof cell === 'string')
+
+  test('of the reasons of rules: a ticket and its title, and the rule that a ticket comes near to', () => {
+    const wish = { kind: 'ticket', name: 'SHOP-7', title: FIRM, url: null, on: '2026-12-01', done: null } as unknown as RuleWish
+    const counts = { kept: 0, reason: 1, maybe: 0, none: 0, waiting: 0, all: 1, tickets: 1, requests: 0, fitNone: 1 }
+    const read = {
+      name: FIRM,
+      numbers: { rules: counts, wishes: counts },
+      rules: [{ ref: 'REQ-1', feature: FIRM, text: BILL, state: 'none', best: null, dropped: { ...wish, name: BILL } }],
+      wishes: [{ wish, nearest: { ref: 'REQ-1', text: FIRM } }],
+    } as unknown as ReasonsRead
+    const { title, sheets } = reasonsBook(read, new Date(0), t)
+    expect(title).toBe(`Why the requirements are as they are: ${FIRM}`)
+    expect(sheets.flatMap((sheet) => textsOf(sheet.rows))).toEqual(expect.arrayContaining([FIRM, BILL, `${L}${BILL}${L} ${FIRM}`, `REQ-1 ${FIRM}`]))
+  })
+
+  test('for an expert: the rule has its own words, by which it is found again, and what stands around other words is in its place', () => {
+    const rule = { ...RULES[0]!, text: `${BILL}  ${FIRM}` }
+    const example = exampleFrom(FIRM, [{ action: BILL, expected: FIRM }])
+    const handbook = quoteFrom(FIRM, { name: BILL, page: 4 }, false, VERDICT_FILE_WORDS.en)
+    expect([example, handbook]).toEqual([`${FIRM}\n${L}${BILL}${L} → ${FIRM}`, `${L}“${FIRM}${L}” (${BILL}, page 4)`])
+    const file = written({ rules: [rule], examples: new Map([[rule.id, example]]), handbook: new Map([[rule.id, { text: handbook, files: [] }]]) })
+    const rows = [...readExcel(file).values()].flat().flatMap((cells) => Object.values(cells))
+    expect(rows).toEqual(expect.arrayContaining([`${BILL} ${FIRM}`, example, handbook]))
+  })
 })

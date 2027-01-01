@@ -38,9 +38,9 @@ describe('a name', () => {
   })
 })
 
-describe('a file', () => {
-  const text = (value: string, marks?: object[]) => ({ type: 'text', text: value, ...(marks && { marks }) })
+const text = (value: string, marks?: object[]) => ({ type: 'text', text: value, ...(marks && { marks }) })
 
+describe('a file', () => {
   test('is made of held names, in rows, in paragraphs of several pieces, and in several lines of one cell', () => {
     const data = { by: FIRM, at: new Date(0), about: new Map([['a', BILL]]), sure: null }
     const made = onPaper(data, ({ by, at, about }) => ({
@@ -58,6 +58,23 @@ describe('a file', () => {
     expect(onPaper({ own, link: 'https://example.test/شركة' }, (of) => [of.own, { type: 'paragraph', content: [text(of.own)] }, of.link])).toEqual([own, { type: 'paragraph', content: [text(own)] }, 'https://example.test/شركة'])
     const plain = { name: 'Anna' }
     expect(onPaper(plain, (of) => of)).toBe(plain)
+  })
+})
+
+describe('the words of a person', () => {
+  const said = 'يدفع **12** يورو\nخلال 30  يوما'
+  const long = 'تدفع الفاتورة خلال ثلاثين يوما من يوم الشراء، وبعد ذلك تصبح أغلى بنسبة 5 %'
+  const paper = (...lines: string[]) => lines.map((line) => ({ type: 'paragraph', content: [text(line)] }))
+
+  test('keep the direction that they have: on one line, without their marks, in quotation marks and cut short', () => {
+    const plain = (of: string) => of.replaceAll('*', '').replace(/\s+/g, ' ')
+    const cut = (of: string) => `${of.slice(0, 40)}…`
+    const make = (of: { said: string; long: string }) => [plain(of.said), `“${of.long}”`, cut(of.long), `1. 4\n${of.said}`, ...paper(plain(of.said), cut(of.long))]
+    expect(onPaper({ said, long }, make)).toEqual(make({ said, long }))
+  })
+
+  test('with a word or a number of ours beside them are a line of ours', () => {
+    expect(onPaper({ said: 'الفاتورة', long }, (of) => [`${of.said} 12`, `${of.long.slice(0, 40)}… 12`])).toEqual([`${L}الفاتورة${L} 12`, `${L}${long.slice(0, 40)}… 12`])
   })
 })
 

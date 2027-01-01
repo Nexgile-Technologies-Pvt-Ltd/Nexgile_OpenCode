@@ -14,8 +14,8 @@ const FROM_RIGHT = new RegExp(RIGHT, 'u')
 const FIRST = /\p{L}/u
 /** The last letter and what follows it. */
 const LAST = /\p{L}(?=[^\p{L}]*$)/u
-/** Of ours, or from the left anyhow: what such a line has beside its names. */
-const OTHER = new RegExp(String.raw`(?!${RIGHT})[\p{L}\p{N}]`, 'u')
+/** Of ours, or from the left anyhow: what such a line has beside its names. An arrow points from the left to the right. */
+const OTHER = new RegExp(String.raw`(?!${RIGHT})[\p{L}\p{N}→]`, 'u')
 /** What changes places with a name that stands before it: after signs alone a number, or another name from the right. */
 const CROWDS = new RegExp(String.raw`[^\p{L}\p{N}]*(?:\p{N}|${RIGHT})`, 'uy')
 const ADDRESS = /^[a-z][a-z0-9+.-]*:\/\//i
@@ -62,21 +62,62 @@ export const inPlace = (t: Translate): Translate => (key, values) => {
 interface Node { type?: unknown; text?: unknown; content?: unknown }
 const isText = (node: Node | null): node is { text: string } => node?.type === 'text' && typeof node.text === 'string'
 
+/** What a sign behind a text holds when nothing of ours follows: nothing. */
+const AT_END = /\u200e(?=[^\p{L}\p{N}\u200e]*$)/u
+/** The letters and numbers of a text, and the signs inside of it: the same when a builder writes it on one line, without its marks, or in quotation marks. */
+const lettersOf = (text: string): string => text.replace(AT_END, '').replace(/[^\p{L}\p{N}\u200e]+/gu, '')
+/** So many letters say which text was cut. */
+const BEGIN = 24
+
+/** The texts of the data that somebody wrote, and which line is nothing but one of them. Nobody of ours says in which direction that one runs. */
+class Own {
+  private readonly written = new Map<string, string>()
+  private readonly letters = new Set<string>()
+  private readonly begun = new Map<string, string[]>()
+
+  get isEmpty(): boolean {
+    return this.written.size === 0
+  }
+
+  add(heldText: string, text: string): void {
+    if (this.written.has(heldText)) return
+    this.written.set(heldText, text)
+    for (const line of new Set([text, ...text.split('\n')])) {
+      const all = lettersOf(line)
+      if (all === '' || this.letters.has(all)) continue
+      this.letters.add(all)
+      const begin = all.slice(0, BEGIN)
+      const same = this.begun.get(begin)
+      if (same) same.push(all)
+      else this.begun.set(begin, [all])
+    }
+  }
+
+  /** As it was written, or null when something of ours stands on the line too. */
+  asWritten(line: string): string | null {
+    const written = this.written.get(line)
+    if (written !== undefined) return written
+    const all = lettersOf(line)
+    const isCut = (): boolean => line.trimEnd().endsWith('…') && all.length >= BEGIN && (this.begun.get(all.slice(0, BEGIN)) ?? []).some((one) => one.startsWith(all))
+    return this.letters.has(all) || isCut() ? line.replace(AT_END, '') : null
+  }
+}
+
 /**
  * Makes something to read out of `data`, with every name of it in its place: `make` gets the data with each text held, so it may put its lines together as it likes.
- * A text that stands alone is its writer's own, and comes out as it was written. Data without such letters is given to `make` as it is.
+ * A text that stands alone is its writer's own, and keeps the direction that it has. Data without such letters is given to `make` as it is.
  */
 export function onPaper<Data, Made>(data: Data, make: (data: Data) => Made): Made {
-  const own = new Map<string, string>()
+  const own = new Own()
   const heldData = eachText(data, (text) => {
     if (!FROM_RIGHT.test(text)) return text
     const one = held(text)
-    own.set(one, text)
+    own.add(one, text)
     return one
   })
-  if (own.size === 0) return make(data)
-  const line = (text: string): string => own.get(text) ?? ourLine(text)
-  return eachText(make(heldData), (text) => own.get(text) ?? text.split('\n').map(line).join('\n'), (nodes) => inLines(nodes, own))
+  if (own.isEmpty) return make(data)
+  const line = (text: string): string => (FROM_RIGHT.test(text) ? (own.asWritten(text) ?? ourLine(text)) : text)
+  return eachText(make(heldData), (text) => (FROM_RIGHT.test(text) ? (own.asWritten(text) ?? text.split('\n').map(line).join('\n')) : text), (nodes) => inLines(nodes, own))
 }
 
 /** The same value with each of its texts, also in what it holds. `inBlock`: the pieces of one paragraph, which are read together. */
@@ -93,15 +134,19 @@ function eachText<T>(value: T, write: (text: string) => string, inBlock?: (nodes
 }
 
 /** The pieces of a paragraph, such as a bold name with the day behind it, line by line. */
-function inLines(nodes: readonly Node[], own: ReadonlyMap<string, string>): Node[] {
+function inLines(nodes: readonly Node[], own: Own): Node[] {
   const out: Node[] = []
   let line: Node[] = []
   const end = (): void => {
     const texts = line.filter(isText)
     const all = texts.map((node) => node.text).join('')
-    if (texts.length === 1 && own.has(all)) out.push(...line.map((node) => (isText(node) ? { ...node, text: own.get(all)! } : node)))
-    else if (!FROM_RIGHT.test(all)) out.push(...line)
-    else {
+    const written = FROM_RIGHT.test(all) ? own.asWritten(all) : all
+    if (written === all) out.push(...line)
+    else if (written !== null) {
+      // the sign stands in the last piece that has one
+      const last = texts.findLast((node) => node.text.includes(MARK))
+      out.push(...line.map((node) => (isText(node) && node === last ? { ...node, text: texts.length === 1 ? written : node.text.replace(AT_END, '') } : node)))
+    } else {
       let from = 0
       let isFirst = beginsFromRight(all)
       for (const node of line) {
