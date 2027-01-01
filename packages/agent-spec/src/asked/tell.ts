@@ -217,10 +217,12 @@ function ofNoTable(askable: Askable, question: Question): string[] {
   return lines.length === 0 ? [] : [lines.join('\n')]
 }
 
+/** In the line of a number that looks back by itself. */
+export const COUNTS_BACK = 'up to the day that you ask for, by itself.'
 /** Whoever names its days by hand gets a number of other days, so its line says which day it wants. */
 const backLine = (number: AskableAcross['number'], id: string): string => {
   const back = number?.parts.find((part) => part.number === id)?.looksBack
-  return back === undefined ? '' : ` It counts over the ${back} up to the day that you ask for, by itself. So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.`
+  return back === undefined ? '' : ` It counts over the ${back} ${COUNTS_BACK} So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.`
 }
 const acrossLine = ({ id, name, title, description, unit, also: words, written: { formula, where }, number }: AskableAcross): string =>
   `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(number, id)}`

@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { LOOKED_IN_MORE } from '@nexgile/agent-spec/asked'
+import { COUNTS_BACK, LOOKED_IN_MORE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
@@ -671,9 +671,10 @@ const TRY_FIRST: Partial<Record<MapAskReason, string>> = {
 const lineOf = (told: string, number: string): string | undefined => told.split('\n').find((line) => line.startsWith(`- ${number}`) && !/[\w-]/.test(line[number.length + 2] ?? ''))
 /** Whether a number of the map says how things are on this day, such as what runs: its line says by which condition it counts. */
 const isOfToday = (told: string, number: string): boolean => lineOf(told, number)?.includes('today()') === true
-/** Over how many days a number counts, when its sentence says so, such as who bought something in the last 90 days. */
+/** Over how many days a number counts, when only its sentence says so, such as who bought something in the last 90 days. One that looks back by itself (`looks_back`) is asked for the last day alone. */
 function daysMeant(told: string, number: string): number | null {
-  const many = Number(/\b(\d{1,3})[\s-](?:days|tagen?|jours|d[ií]as|giorni|dagen|dni)\b/i.exec(lineOf(told, number) ?? '')?.[1])
+  const line = lineOf(told, number) ?? ''
+  const many = line.includes(COUNTS_BACK) ? 0 : Number(/\b(\d{1,3})[\s-](?:days|tagen?|jours|d[ií]as|giorni|dagen|dni)\b/i.exec(line)?.[1])
   return many > 1 ? many : null
 }
 /** Whether every time in a query is a single day. */

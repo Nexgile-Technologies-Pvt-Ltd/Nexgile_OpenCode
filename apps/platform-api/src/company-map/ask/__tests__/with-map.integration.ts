@@ -406,6 +406,17 @@ describe('a model that gives up before it has tried', () => {
       expect(told()).not.toContain('asks for a single day')
     }
   })
+  test('a single day for a number that looks back by itself is right, and nobody is told anything', async () => {
+    await w.write('number/bought-lately', { title: 'Bought lately', description: 'What was sent in the last 90 days.', thing: 'customer', formula: 'sum(invoice.amount)', day: 'invoice.sent_on', looks_back: '90 days', unit: 'EUR' })
+    await w.approve('number/bought-lately')
+    model.reset(first([withMap({ query: "SELECT bought_lately WHERE during('2026-12-15')", row: 'last' })]))
+    const { card } = (await ask('What was bought lately, on 15 December 2026?')).answer!
+    expect(told()).not.toContain('asks for a single day')
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('2026-09-17 to 2026-12-15')", row: 'last' })]))
+    const { card: byHand } = (await ask('What was bought from 17 September to 15 December 2026?')).answer!
+    expect([card!.value, Number(card!.value) > 0]).toEqual([byHand!.value, true])
+    expect(card!.says!.join(' ')).toContain('"Bought lately" looks back 90 days. It counts 2026-09-17 to 2026-12-15 here.')
+  })
   test('a row for each name, where nobody said GROUP BY: the model is told once that there is no total', async () => {
     const split = withMap({ query: 'SELECT customer_no, turnover FROM invoice', value_column: 'turnover', row: 'last' })
     model.reset(first([split], [withMap({ query: 'SELECT turnover FROM invoice', row: 'last' })]))
