@@ -64,8 +64,7 @@ test('what is not there yet is known, and nothing else is missing', () => {
   const { 'open, plan': open, ...rest } = first.mistakes
   // ACR-1 and ACR-3 (#2456, #2458): no question asks several sources yet
   expect(open!.filter((id) => !id.includes('('))).toHaveLength(90)
-  // ACR-5 (#2460): whoever may ask the CRM gets the contracts of all regions, and not those of their own
-  expect(rest).toEqual({ 'wrong, rights': ['running-contracts (editor)', 'running-contracts (member)'] })
+  expect(rest).toEqual({})
 })
 
 test('a planted mistake in the meaning, in the plan and in the agent is found, each under its name', () => {

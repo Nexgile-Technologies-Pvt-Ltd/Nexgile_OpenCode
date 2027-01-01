@@ -62,7 +62,9 @@ Never connect it to staging or to an installation that others use. Its accounts 
 | `viewer@acme.test` | no region | |
 | `helper@lumina.test` | every region | everything but Support |
 
-All but the last one are people of every development database ([CLAUDE.md](../../CLAUDE.md)). Who may not ask a source that a question needs gets no number.
+All but the last one are people of every development database ([CLAUDE.md](../../CLAUDE.md)). Who may not ask a source that a question needs gets no number. A contract of an account that nobody finds any more belongs to no region, so only who sees every region sees it.
+
+The CRM and the ERP hold to this table themselves, for the account `lumina_person`. To see it in the product, connect them with this account and choose **The database decides** under [Who sees which rows](../cloud/data-rows.md).
 
 ## What is wrong in it, on purpose
 

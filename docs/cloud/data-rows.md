@@ -73,6 +73,9 @@ connection goes to another server, and when another choice is made. Until somebo
 
 Which tables and columns may be seen stays what the connection says. An account that can see more gets no more.
 
+On Snowflake the person signs in with their user and with the **role of the connection**, so that nobody asks with a role that can change something. Somebody who looks
+after Snowflake gives this role to each of them (`grant role … to user …`), and the rules for the rows look at `current_user()`.
+
 ## What a person hears
 
 - An answer about such a table says **Only the rows that you may see**: on its card, in an email, and in what the agent hears.

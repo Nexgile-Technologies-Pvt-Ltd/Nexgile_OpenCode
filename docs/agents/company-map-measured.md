@@ -64,17 +64,17 @@ What the programs propose for the map, before a person looks, held against the r
 
 <!-- proposals: written by `bun run map:measure --write` -->
 
-### `scripted`, tables, 2027-01-01, `a97574e3f+`
+### `scripted`, tables, 2027-01-01, `cf3e348f1+`
 
-**46 of 58 proposals are right before a person looks (79 of 100)**, in 17.5 seconds.
+**50 of 60 proposals are right before a person looks (83 of 100)**, in 14.6 seconds.
 
 | What | Right, of those proposed | Of the right map, there | Wrong | Nobody proposed |
 | --- | --- | --- | --- | --- |
 | Tables | 22 of 30 | 22 of 22 | `crm: orders_export`, `crm: user_regions`, `erp: CUST_ALL`, `erp: ZREGION`, `erp: v_delivery_month`, `erp: v_margin`, `erp: v_sales_month`, `warehouse: SALES_MONTHLY` |  |
 | Links inside a system | 16 of 18 | 16 of 17 | `crm: orders_export(account_no) → crm: accounts(account_no)`, `erp: ZREGION(VKBUR) → erp: TVKBT(VKBUR)` | `product-product-group` |
-| Links between systems | 3 of 3 | 3 of 8 |  | `account-region`, `claim-product`, `parcel-order`, `returned-parcel-order`, `target-region` |
-| Things that several systems know | 2 of 3 | 2 of 2 | `erp: VBAK = crm: orders_export = warehouse: SHIPMENTS` |  |
-| Rules of their keys | 3 of 4 | 3 of 4 | `erp: ZRUECK(AUBEL) and warehouse: RETURNS(ORDER_NO)` |  |
+| Links between systems | 6 of 6 | 6 of 8 |  | `account-region`, `target-region` |
+| Things that several systems know | 2 of 2 | 2 of 2 |  |  |
+| Rules of their keys | 4 of 4 | 4 of 4 |  |  |
 | Records without a common number | 6942 of 6942 | 6942 of 15378 |  |  |
 
 <!-- end of proposals -->
@@ -87,6 +87,7 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `cf3e348f1+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `a97574e3f+` | `deepseek-flash` | notes | 1 | 6 of 10 | 3 of 70 | 0 of 20 | 20 of 20 | 26 | 0 | 47 | 18 | not asked | 13.9 s | 0.78 |
 | 2027-01-01 | `a97574e3f+` | `deepseek-flash` | tables | 1 | 5 of 10 | 4 of 70 | 0 of 20 | 19 of 20 | 35 | 0 | 52 | 5 | not asked | 12.5 s | 0.42 |
 | 2027-01-01 | `a97574e3f+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 114 of 199, 2 saw too much | 0.2 s | 0.00 |
@@ -104,7 +105,6 @@ Of the newest measurement of each model and way.
 | What came | Why | The trap | Questions | Which ones |
 | --- | --- | --- | --- | --- |
 | open | plan |  | 173 | `accounts-that-never-ordered (member)`, `accounts-that-never-ordered`, `active-customers (member)`, `active-customers`, `active-customers-france (member)`, `active-customers-france`, `active-customers-who-are-unhappy`, `average-order-december (member)`, `average-order-december`, `cancelled-share-by-channel (member)`, `cancelled-share-by-channel`, `claims-2026-by-country`, `claims-2026-by-product-group`, `claims-2026-by-region (editor)`, `claims-2026-by-region`, `claims-by-branch-fourth-quarter (editor)`, `claims-by-branch-fourth-quarter`, `claims-of-five-largest-customers`, `claims-of-key-accounts (editor)`, `claims-of-key-accounts`, `claims-of-service-contracts (editor)`, `claims-of-service-contracts`, `claims-per-thousand-orders-by-country`, `claims-per-thousand-pieces-by-group`, `claims-really-too-late`, `claims-with-unpaid-invoice`, `claims-within-two-weeks`, `claims-without-order`, `clients-nobody-knows`, `customers (member)`, `customers`, `customers-served-from-two-sites (editor)`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `customers-with-open-claims (editor)`, `customers-with-open-claims`, `days-from-order-to-arrival-december (member)`, `days-from-order-to-arrival-december`, `days-on-the-way-key-accounts (editor)`, `days-on-the-way-key-accounts (member)`, `days-on-the-way-key-accounts`, `days-to-pay-third-quarter (member)`, `days-to-pay-third-quarter`, `first-orders-fourth-quarter (member)`, `first-orders-fourth-quarter`, `five-largest-customers (member)`, `five-largest-customers`, `hours-to-close-2026 (editor)`, `hours-to-close-2026`, `invoices-paid-late-fourth-quarter (member)`, `invoices-paid-late-fourth-quarter`, `key-accounts-with-claim-and-overdue-invoice`, `largest-customers-2025 (member)`, `largest-customers-2025`, `left-customers-bought-2025 (member)`, `left-customers-bought-2025`, `lost-parcels-by-region (editor)`, `lost-parcels-by-region (member)`, `lost-parcels-by-region`, `loyal-customers (member)`, `loyal-customers`, `margin-third-quarter (member)`, `margin-third-quarter`, `margin-with-customers-who-claimed`, `new-customers-with-claim`, `open-claim-and-no-call (editor)`, `open-claim-and-no-call`, `open-claims-of-left-customers (editor)`, `open-claims-of-left-customers`, `open-opportunities-by-region (editor)`, `open-opportunities-by-region (member)`, `open-opportunities-by-region`, `open-opportunities-key-accounts (editor)`, `open-opportunities-key-accounts (member)`, `open-opportunities-key-accounts`, `open-opportunities-of-late-payers (member)`, `open-opportunities-of-late-payers`, `open-opportunities-of-quiet-customers (member)`, `open-opportunities-of-quiet-customers`, `open-opportunity-and-service-contract (editor)`, `open-opportunity-and-service-contract (member)`, `open-opportunity-and-service-contract`, `open-opportunity-without-call (editor)`, `open-opportunity-without-call (member)`, `open-opportunity-without-call`, `opportunities-over-credit-limit (member)`, `opportunities-over-credit-limit`, `orders-december (member)`, `orders-december`, `orders-on-30-september (member)`, `orders-on-30-september`, `orders-on-time-december (member)`, `orders-on-time-december`, `orders-third-quarter (member)`, `orders-third-quarter`, `orders-with-claim-and-return`, `over-credit-limit (member)`, `over-credit-limit`, `overdue-invoices (member)`, `overdue-invoices`, `paid-back-third-quarter-by-branch (member)`, `paid-back-third-quarter-by-branch`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `parcels-december-by-region`, `parcels-with-claim-by-carrier (editor)`, `parcels-with-claim-by-carrier`, `pieces-of-lamp-20 (member)`, `pieces-of-lamp-20`, `returns-2026-by-country (member)`, `returns-2026-by-country`, `returns-not-paid-back (member)`, `returns-not-paid-back`, `returns-paid-on-time-third-quarter (member)`, `returns-paid-on-time-third-quarter`, `service-contract-claim-and-no-order`, `service-contract-without-order (member)`, `service-contract-without-order`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-by-branch-fourth-quarter`, `shipping-cost-of-turnover-third-quarter (member)`, `shipping-cost-of-turnover-third-quarter`, `stars-by-branch (editor)`, `stars-by-branch`, `three-customers-with-most-claims (editor)`, `three-customers-with-most-claims`, `three-largest-open-opportunities (editor)`, `three-largest-open-opportunities (member)`, `three-largest-open-opportunities`, `three-products-with-most-claims`, `turnover-2026-by-country (member)`, `turnover-2026-by-country`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-by-branch (member)`, `turnover-by-branch`, `turnover-by-product-group (member)`, `turnover-by-product-group`, `turnover-change-november (member)`, `turnover-change-november`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-november (member)`, `turnover-november`, `turnover-of-customers-with-open-claims`, `turnover-of-customers-with-open-opportunity (member)`, `turnover-of-customers-with-open-opportunity`, `turnover-of-key-accounts (member)`, `turnover-of-key-accounts`, `turnover-over-target-november (member)`, `turnover-over-target-november`, `turnover-this-year-so-far (member)`, `turnover-this-year-so-far`, `turnover-under-frame-contracts (member)`, `turnover-under-frame-contracts`, `value-of-lost-parcels (member)`, `value-of-lost-parcels`, `value-of-orders-with-open-claims`, `web-share-november (member)`, `web-share-november`, `won-2026-by-branch (editor)`, `won-2026-by-branch (member)`, `won-2026-by-branch`, `won-2026-by-country (member)`, `won-2026-by-country`, `won-and-no-order (member)`, `won-and-no-order`, `won-of-left-customers (editor)`, `won-of-left-customers (member)`, `won-of-left-customers` |
-| wrong | rights |  | 2 | `running-contracts (editor)`, `running-contracts (member)` |
 
 ### `deepseek-flash`, tables, 2027-01-01
 
@@ -138,6 +138,8 @@ Of the newest measurement of each model and way.
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, rights on single rows (#2460).** The CRM and the ERP of the made-up company are connected with the account of which the database decides whose rows it gives. Nobody gets too much any more: `running-contracts` gives the editor and the member the contracts of their regions, 116 of 199 of what each person may and may not see is right (114 before), and 0 saw too much (2 before).
 
 **2027-01-01, the first day.** Nothing of the map is used for answers yet, so this is where the plan starts from.
 
