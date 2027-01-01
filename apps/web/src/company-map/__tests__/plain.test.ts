@@ -33,7 +33,7 @@ describe('a number', () => {
     ['count_different(customer)', 'Turnover is the number of different values of Customer, counted over the rows of “Order”.'],
     ['count(paid)', 'Turnover is the number of rows where Paid is yes, counted over the rows of “Order”.'],
     ['sum(net) / count()', 'Turnover is the sum of Net amount ÷ the number of rows, counted over the rows of “Order”.'],
-    ['100 * count(sent <= day) / count()', 'Turnover is 100 × (the number of rows where sent is Order day or less) ÷ the number of rows, counted over the rows of “Order”.'],
+    ['100 * count(sent <= day) / count()', 'Turnover is 100 × (the number of rows where sent is Order day or before) ÷ the number of rows, counted over the rows of “Order”.'],
   ])('says %s', (formula, sentence) => expect(says('number', 'Turnover', { object: 'order', formula })).toEqual([sentence]))
 
   test.each([
@@ -41,6 +41,8 @@ describe('a number', () => {
     ['state == "sent" and paid', 'Only rows count where State is “sent” and Paid is yes.'],
     ['state == "sent" or state == "paid"', 'Only rows count where State is “sent” or State is “paid”.'],
     ['not paid', 'Only rows count where Paid is no.'],
+    ['not is_missing(sent) and day > 2026-12-31', 'Only rows count where sent is not missing and Order day is after Dec 31, 2026.'],
+    ['day < today() and sent >= day', 'Only rows count where Order day is before today and sent is Order day or after.'],
     ['net > 100.00', 'Only rows count where Net amount is more than 100.00.'],
   ])('says which rows count: %s', (where, sentence) => expect(says('number', 'Turnover', { object: 'order', formula: 'sum(net)', where })[1]).toBe(sentence))
 
@@ -58,6 +60,35 @@ describe('a number', () => {
   test('says nothing while the formula or the rows are missing', () => {
     expect(says('number', 'Turnover', { formula: 'sum(net)' })).toEqual([])
     expect(says('number', 'Turnover', { object: 'order', formula: ' ' })).toEqual([])
+  })
+})
+
+describe('a number over a thing', () => {
+  const read = new Map<string, Record<string, unknown>>([
+    ['thing/order', { title: 'Order', in: { erp: { object: 'order', key: 'number', fields: { amount: 'net' } } } }],
+    ['object/order', { ...ORDER, fields: { ...ORDER.fields, state: { type: 'string', title: 'State', value_words: [{ word: 'cancelled', values: ['X'] }, { word: 'done', values: ['C', 'D'] }] } } }],
+    ['object/order-line', { title: 'Lines of orders', fields: { pieces: { type: 'integer', title: 'Pieces' } } }],
+    ['thing/buyer', { title: 'Buyer', in: { crm: { object: 'customer', key: 'no' } } }], ['object/customer', { ...CUSTOMER, fields: { ...CUSTOMER.fields, is_test: { type: 'boolean', title: 'Our own test' }, since: { type: 'string', format: 'date', title: 'Customer since' } } }],
+  ])
+  const ofOrder = (content: Record<string, unknown>, known = read): string[] => plainOf(i18n.t, { kind: 'number', id: 'it', title: 'Turnover', content: { thing: 'order', ...content } },
+    namedIn({ names: [...NAMES, { kind: 'thing', id: 'order', title: 'Order', state: 'approved' }, { kind: 'object', id: 'order-line', title: 'Lines of orders', state: 'approved' }, { kind: 'number', id: 'freight-cost', title: 'Freight', state: 'approved' }] as never }, known))
+
+  test('counts things, and not rows', () => {
+    expect(ofOrder({ formula: '100 * count(state == "X") / count()' })).toEqual(['Turnover is 100 × (the number of “Order” where State is “cancelled” (X)) ÷ the number of “Order”. Each “Order” counts once.'])
+    expect(ofOrder({ formula: 'sum(amount)' })).toEqual(['Turnover is the sum of Net amount. Each “Order” counts once.'])
+  })
+  test('says of which table a field is that has the name of one in front of it, in the condition and as the day too', () =>
+    expect(ofOrder({ formula: 'sum(amount) - sum(order_line.pieces)', where: 'not one_of(state, "X", "N") and not buyer.is_test', day: 'buyer.since' })).toEqual([
+      'Turnover is the sum of Net amount − the sum of Pieces of “Lines of orders”. It is about “Order”, and no row is added twice.',
+      'Only those count where not (State is one of “cancelled” (X) or “N”) and Our own test of “Buyer” is no.', 'For a month or a year, the day that counts is Customer since of “Buyer”.',
+    ]))
+  test('says its own fields also with its own name in front', () => expect(ofOrder({ formula: 'sum(order.amount)' })[0]).toBe('Turnover is the sum of Net amount. Each “Order” counts once.'))
+  test('made of other numbers, it goes over no rows', () =>
+    expect(ofOrder({ formula: '100 * freight_cost / turnover' })).toEqual(['Turnover is 100 × “Freight” ÷ “Turnover”. It is about “Order”.', 'Each number in it is counted by itself, and only the results are put together.']))
+  test('names the table also while nobody has read it', () => expect(ofOrder({ formula: 'sum(order_line.pieces)' }, new Map())[0]).toBe('Turnover is the sum of pieces of “Lines of orders”. It is about “Order”, and no row is added twice.'))
+  test('the tables in it are read for the sentence, each as what the map has', () => {
+    const names = [{ kind: 'object', id: 'order-line', title: null, state: 'draft' }, { kind: 'object', id: 'buyer', title: null, state: null }, { kind: 'thing', id: 'buyer', title: 'Buyer', state: 'approved' }, { kind: 'object', id: 'gone', title: null, state: null }] as never
+    expect(fieldsOfOthers('number', { thing: 'order', formula: 'sum(order_line.pieces) + sum(gone.net)', where: 'not buyer.is_test' }, names)).toEqual(['thing/order', 'object/order-line', 'thing/buyer'])
   })
 })
 
@@ -109,7 +140,7 @@ describe('the other kinds', () => {
   ]))
   test('a number over a thing has the names of its fields, each from the source that leads', () => {
     const read = new Map<string, Record<string, unknown>>([...READ, ['thing/buyer', { title: 'Buyer', in: { erp: { object: 'order', key: 'customer' }, crm: { object: 'customer', key: 'no', fields: { state: 'country' } } }, leading: 'crm' }]])
-    expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of rows, counted over the rows of “Buyer”.', 'Only rows count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])
+    expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of “Buyer”. Each “Buyer” counts once.', 'Only those count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])
   })
   test('a word that stands for a thing or a number, and one that only means something', () => {
     expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])

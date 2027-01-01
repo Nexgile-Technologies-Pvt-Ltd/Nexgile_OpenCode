@@ -52,7 +52,7 @@ function useWrittenBy(entry: MapEntry): string {
 function useOthers(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
   // what the map does not have is not asked for
   const notThere = new Set(entry.names.filter(({ state }) => state === null).map(keyText))
-  const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content).filter((key) => !notThere.has(key)))
+  const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content, entry.names).filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   return { read, named: useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf]) }
 }

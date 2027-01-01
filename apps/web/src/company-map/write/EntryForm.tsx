@@ -119,7 +119,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   // a lookup and an action offer the fields of their object, and an action those that the lookup gives which checks it
   const itsObject = kind === 'read' || kind === 'action' ? textOf(content.object) : ''
   const itsCheck = kind === 'action' ? textOf(fieldsOf(content.check).read) : ''
-  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
+  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content, names) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
