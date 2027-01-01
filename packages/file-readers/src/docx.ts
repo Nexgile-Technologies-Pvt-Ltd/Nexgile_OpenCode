@@ -207,11 +207,12 @@ export function openDocx(bytes: FileBytes, size = Infinity, isInside = false): O
     const pictures = new Pictures()
     const commentsBefore = comments.count
     const found: Record<'struck_text' | 'open_changes' | 'comments', number> = { struck_text: 0, open_changes: 0, comments: 0 }
-    const prepare = (document: XmlDocument): XmlDocument => {
+    /** `text`: that of the part. What no word of it speaks of is not looked for: each look goes through the whole document. */
+    const prepare = (document: XmlDocument, text: string): XmlDocument => {
       const arrows = readArrows(document)
       showSkipped(document)
-      writeChosenEntries(document)
-      fillFromData(document, () => (data ??= dataOf(file.parts, file.main)))
+      if (text.includes('ddList')) writeChosenEntries(document)
+      if (text.includes('dataBinding')) fillFromData(document, () => (data ??= dataOf(file.parts, file.main)))
       for (const { paragraph, text } of arrows) {
         // the words of the boxes follow their paragraph, the arrows follow them
         const last = allOf(paragraph, 'txbxContent').at(-1)
@@ -231,7 +232,8 @@ export function openDocx(bytes: FileBytes, size = Infinity, isInside = false): O
       const path = file.pathOf(id)
       if (path === null || pages.has(path)) continue
       pages.add(path)
-      const page = prepare(file.read(path))
+      const source = file.text(path)
+      const page = prepare(parseXml(source), source)
       const text = pageText(page)
       if (text) top.add(`Page ${kind}: ${text}`)
       for (const words of watermarks(page)) top.add(`Page watermark: ${words}`)
@@ -241,12 +243,13 @@ export function openDocx(bytes: FileBytes, size = Infinity, isInside = false): O
     const prepared: Parts = {}
     const inText: ReadingNote[] = []
     for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
-      const read = path === file.main ? parseXml(body) : file.read(path)
+      const source = path === file.main ? body : file.text(path)
+      const read = parseXml(source)
       if (cut && path !== file.main) onlyReferred(read, body)
       const part = (name: string, max: number) => readPart(bytes, name, max)
       const mark = (text: string) => commentMark(beside.push(text) - 1)
-      inText.push(...(await placeChunks(read, { related: file.related(path), part, beside: mark, convertDocx, isInside })))
-      prepare(read)
+      if (source.includes('altChunk')) inText.push(...(await placeChunks(read, { related: file.related(path), part, beside: mark, convertDocx, isInside })))
+      prepare(read, source)
       if (path === file.main) numbers.write(read)
       markPictures(read, { pictures, related: file.related(path), part, beside: mark })
       dropDeadLinks(read, file.related(path))
