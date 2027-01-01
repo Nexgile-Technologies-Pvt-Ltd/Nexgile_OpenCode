@@ -251,6 +251,14 @@ describe('creating', () => {
     expect(requests.map(r => r.body as object).map(body => ['runsOn' in body && body.runsOn, 'poolId' in body && body.poolId])).toEqual([[false, false], ['own_machines', false], [false, IDS.acme]])
   })
 
+  test('its system is sent only where it is not Linux (MCH-11)', async () => {
+    const { f, requests } = form(Array.from({ length: 2 }, () => ({ status: 201, body: { workspace: created } })))
+    const values = { name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' as const, place: { runsOn: 'own_machines' as const } }
+    await f.submit(values)
+    await f.submit({ ...values, system: 'windows' })
+    expect(requests.map(r => (r.body as { system?: string }).system)).toEqual([undefined, 'windows'])
+  })
+
   test('a workspace that was given another zone than the one the page starts with is not asked about its clock', async () => {
     const asked: string[] = []
     const make = async (timeZone: string) => {

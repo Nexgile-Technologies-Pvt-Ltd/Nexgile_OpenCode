@@ -27776,7 +27776,7 @@
   "web.settings.machines.empty.short": "Esvaziar",
   "web.settings.machines.empty.text": "A máquina não recebe trabalho até você pressionar Retomar. Todos os discos ficam nela, e os workspaces podem iniciar novamente então.",
   "web.settings.machines.empty.title": "Esvaziar {{name}}?",
-  "web.settings.machines.emptyHelp": "Pareie uma máquina Linux com Docker. Depois, um novo workspace pode rodar lá em vez de na nossa nuvem.",
+  "web.settings.machines.emptyHelp": "Pareie uma máquina Linux com Docker, um computador Windows ou um Mac. Depois, um novo workspace pode rodar lá em vez de na nossa nuvem.",
   "web.settings.machines.fact.cardProblem": "Nenhum workspace recebe esta placa.",
   "web.settings.machines.fact.cardUnknown": "Nenhum workspace recebe esta placa. Atualize o programa nesta máquina.",
   "web.settings.machines.fact.disk": "Disco",

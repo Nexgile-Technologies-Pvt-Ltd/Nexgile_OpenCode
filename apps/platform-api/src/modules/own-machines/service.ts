@@ -250,6 +250,7 @@ export class OwnMachines {
       fields.push('name')
     }
     if (change.paused !== undefined && change.paused !== (m.pausedAt !== null)) fields.push('paused')
+    if (change.trustedOnly === false && m.isolation === 'none') throw new ApiError('conflict', 'Workspaces run without a container on this machine, so it is for trusted people only.', { details: { reason: 'no_container' } })
     if (change.trustedOnly !== undefined && change.trustedOnly !== m.trustedOnly) fields.push('trusted_only')
     const poolId = change.poolId === undefined ? m.poolId : (change.poolId?.toLowerCase() ?? null)
     if (poolId !== m.poolId) {

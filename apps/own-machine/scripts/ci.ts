@@ -1,0 +1,111 @@
+/**
+ * MCH-11 (#2336): what `.github/workflows/machine-systems.yml` runs on a real Windows and a real Mac, which are thrown away afterwards: `bun scripts/ci.ts machine` and
+ * `bun scripts/ci.ts runner`. It makes an account, rules of the firewall and a service on the computer: not for your own. Every part runs, also after one that failed,
+ * and the run fails when one did. What a part wrote is in a file of `$RUNNER_TEMP/logs`, and here in full where it failed.
+ */
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { availableParallelism, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { OUT } from './build.ts'
+
+const ROOT = resolve(import.meta.dir, '../../..')
+const isWindows = process.platform === 'win32'
+const isMac = process.platform === 'darwin'
+const TARGET = `${isWindows ? 'windows' : 'macos'}-${process.arch}`
+const LOGS = join(process.env.RUNNER_TEMP ?? tmpdir(), 'logs')
+const say = (text: string) => process.stdout.write(`${text}\n`)
+
+interface Result {
+  name: string
+  code: number
+  seconds: number
+  counts: string
+}
+const results: Result[] = []
+
+interface Options {
+  cwd?: string
+  env?: Record<string, string>
+  minutes?: number
+  /** As an administrator: GitHub's Windows is one already. */
+  root?: boolean
+  /** Not a part of its own in the list. */
+  quiet?: boolean
+}
+async function run(name: string, argv: string[], { cwd = ROOT, env = {}, minutes = 10, root = false, quiet = false }: Options = {}): Promise<Result> {
+  const began = performance.now()
+  const all = root && isMac ? ['sudo', '-H', 'env', ...Object.entries({ PATH: process.env.PATH!, TMPDIR: '/tmp', ...env }).map(([k, v]) => `${k}=${v}`), ...argv] : argv
+  const log = join(LOGS, `${name.replaceAll(/[^A-Za-z0-9.-]+/g, '_')}.log`)
+  const child = Bun.spawn(all, { cwd, env: { ...process.env, ...env }, stdin: 'ignore', stdout: Bun.file(log), stderr: Bun.file(`${log}.err`), timeout: minutes * 60_000, killSignal: 'SIGKILL' })
+  const code = await child.exited
+  const text = `${await Bun.file(log).text()}\n${await Bun.file(`${log}.err`).text()}`
+  const counts = [...text.matchAll(/^\s*(\d+) (pass|fail|skip|todo)\s*$/gm)].map(([, n, what]) => `${n} ${what}`).join(', ')
+  const result = { name, code, seconds: Math.round((performance.now() - began) / 1000), counts }
+  if (!quiet) results.push(result)
+  // the end of a part that hangs is what matters
+  if (!quiet || code !== 0) say(`::group::${code === 0 ? 'ok' : 'FAILED'} ${name} (${result.seconds} s) ${counts}\n${text.length > 400_000 ? `… ${text.slice(-400_000)}` : text}\n::endgroup::`)
+  return result
+}
+const bun = process.execPath
+const test = (...files: string[]) => [bun, 'test', '--timeout', '60000', ...files]
+
+/** A PostgreSQL for this run alone, by whoever runs this: it does not start as root. */
+async function database(): Promise<string> {
+  if (isMac && !(await Bun.file('/opt/homebrew/opt/postgresql@17/bin/initdb').exists())) await run('brew install postgresql', ['brew', 'install', '--quiet', 'postgresql@17'], { minutes: 15, env: { HOMEBREW_NO_AUTO_UPDATE: '1' } })
+  const bin = isWindows ? process.env.PGBIN! : '/opt/homebrew/opt/postgresql@17/bin'
+  const folder = mkdtempSync(join(tmpdir(), 'pg-'))
+  const port = 5433
+  await run('initdb', [join(bin, 'initdb'), '-D', join(folder, 'data'), '-U', 'postgres', '--auth=trust', '--encoding=UTF8', '--locale=C'])
+  appendFileSync(join(folder, 'data', 'postgresql.conf'), `\nport = ${port}\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\nfsync = off\nmax_connections = 300\n`)
+  await run('start of postgresql', [join(bin, 'pg_ctl'), '-D', join(folder, 'data'), '-l', join(LOGS, 'postgresql.log'), '-w', 'start'])
+  return `postgres://postgres@127.0.0.1:${port}/postgres`
+}
+
+const PLATFORM = './apps/platform-api/src/modules/own-machines/__tests__'
+
+async function machine(): Promise<void> {
+  const whole = { NEXGILE_TEST_THIS_MACHINE: '1' }
+  await run('tests of apps/own-machine', test('./apps/own-machine/test'), { root: true, env: whole, minutes: 15 })
+  const TEST_DATABASE_URL = await database()
+  await run('the program is killed at random moments', test(`${PLATFORM}/kills.integration.ts`), { root: true, env: { ...whole, TEST_DATABASE_URL }, minutes: 15 })
+  await run('build of the program', [bun, 'apps/own-machine/scripts/build.ts', TARGET])
+  await run('build of the runner', [bun, 'apps/own-machine/scripts/runner-package.ts'], { minutes: 20 })
+  say(readdirSync(OUT).map((name) => `${name} ${Math.round(Bun.file(join(OUT, name)).size / 1e6)} MB`).join('\n'))
+  await run('the program as a customer uses it', test(`${PLATFORM}/native.integration.ts`), { root: true, env: { ...whole, TEST_DATABASE_URL }, minutes: 40 })
+}
+
+/** Each file of the runner in a process of its own: one that crashes or hangs takes no other with it. */
+async function runner(): Promise<void> {
+  const app = join(ROOT, 'apps/cloud-runner')
+  await run('a thread builds, tests and opens its pull request', test('./test/own-system.integration.test.ts'), { cwd: app, env: { NEXGILE_TEST_SIMULATOR: '1' }, minutes: 25 })
+  const pictures = { NEXGILE_TEST_PICTURES: LOGS }
+  const ownParts = ['test/own-system.integration.test.ts', 'src/screen/__tests__/own.test.ts', 'src/phone/__tests__/ios-real.test.ts']
+  await run('the screen of this computer', test('./src/screen/__tests__/own.test.ts'), { cwd: app, env: pictures })
+  if (isMac) await run('an iPhone in the simulator of Apple', test('./src/phone/__tests__/ios-real.test.ts'), { cwd: app, env: pictures, minutes: 25 })
+  const files = [...new Bun.Glob('{src,test}/**/*.test.ts').scanSync({ cwd: app })].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('/fixtures/') && !ownParts.includes(f)).sort()
+  const began = performance.now()
+  const waiting = [...files]
+  const ended: Result[] = []
+  await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 1) }, async () => {
+    for (let file = waiting.shift(); file; file = waiting.shift()) ended.push(await run(file, test(`./${file}`), { cwd: app, minutes: 4, quiet: true }))
+  }))
+  const failed = ended.filter((r) => r.code !== 0)
+  results.push({ name: `the runner's own tests, ${files.length} files`, code: failed.length, seconds: Math.round((performance.now() - began) / 1000), counts: failed.map((r) => `\n    ${r.name}: ${r.counts || `exit ${r.code}`}`).join('') })
+}
+
+mkdirSync(LOGS, { recursive: true })
+const parts = { machine, runner }
+const part = parts[process.argv[2] as keyof typeof parts]
+if (!part || process.env.CI !== 'true' || !(isWindows || isMac)) {
+  say('bun scripts/ci.ts machine|runner, on a Windows or a Mac of GitHub')
+  process.exit(2)
+}
+try {
+  await part()
+} catch (err) {
+  results.push({ name: 'this script', code: 1, seconds: 0, counts: err instanceof Error ? (err.stack ?? err.message) : String(err) })
+}
+const summary = results.map((r) => `${r.code === 0 ? 'ok    ' : 'FAILED'} ${r.name} (${r.seconds} s) ${r.counts}`).join('\n')
+writeFileSync(join(LOGS, 'summary.txt'), summary)
+say(`\n${summary}`)
+process.exit(results.some((r) => r.code !== 0) ? 1 : 0)

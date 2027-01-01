@@ -35,6 +35,8 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
   /** Checked before every request. See `WsRpcServerOptions.authorizeRequest`. */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
+  /** See `WsRpcServerOptions.argumentsFor`. */
+  argumentsFor?: (ctx: RequestContext, args: unknown[]) => unknown[]
   /** Metrics and spans around every request. See `WsRpcServerOptions.instrumentRequest`. */
   instrumentRequest?: (ctx: RequestContext, channel: string) => RequestInstrument | undefined
   rpcHost?: string
@@ -518,6 +520,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     maxClients: options.maxClients,
     canReceivePush: options.canReceivePush,
     authorizeRequest: options.authorizeRequest,
+    argumentsFor: options.argumentsFor,
     instrumentRequest: options.instrumentRequest,
     serverId: options.serverId ?? 'headless',
     serverVersion: options.serverVersion,

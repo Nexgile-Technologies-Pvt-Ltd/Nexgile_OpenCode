@@ -25482,7 +25482,7 @@
   "web.settings.machines.empty.short": "비우기",
   "web.settings.machines.empty.text": "재개를 누를 때까지 머신은 작업을 받지 않습니다. 모든 디스크는 그대로 남고, workspace는 그때 다시 시작할 수 있습니다.",
   "web.settings.machines.empty.title": "{{name}}을(를) 비울까요?",
-  "web.settings.machines.emptyHelp": "Docker가 있는 Linux 머신을 페어링하세요. 그러면 새 workspace가 우리 클라우드 대신 그곳에서 실행될 수 있습니다.",
+  "web.settings.machines.emptyHelp": "Docker가 있는 Linux 머신, Windows 컴퓨터 또는 Mac을 페어링하세요. 그러면 새 workspace가 우리 클라우드 대신 그곳에서 실행될 수 있습니다.",
   "web.settings.machines.fact.cardProblem": "이 카드를 받는 workspace가 없습니다.",
   "web.settings.machines.fact.cardUnknown": "이 카드를 받는 workspace가 없습니다. 이 머신의 프로그램을 업데이트하세요.",
   "web.settings.machines.fact.disk": "디스크",

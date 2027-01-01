@@ -1,6 +1,6 @@
 /**
  * PhonePanel — a phone for the app that a cloud workspace builds (MCH-8), in the Browser panel's place beside the transcript (`LiveDock`). The runner starts it
- * (an Android emulator); its picture and a person's touches go as in the Screen panel, under the same rules: everybody in the workspace sees it, an editor
+ * (an Android emulator, or on a Mac of the organisation Xcode's simulator); its picture and a person's touches go as in the Screen panel, under the same rules: everybody in the workspace sees it, an editor
  * drives it after Take over until they give it back, and only the owner takes it from another member.
  *
  * - Before one runs it says what it is for and starts one; where none can run (the machine, its size, the licence of the Android tools) it says why instead.
@@ -14,7 +14,7 @@ import { Check, ChevronDown, House, Maximize2, Minimize2, MapPin, Moon, MoreHori
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
-import { PHONE_LANGUAGES, PHONE_LIMITS, PHONE_SYSTEMS, RPC_CHANNELS, USUAL_PHONE, type PhoneAction, type PhonesState, type PhoneState, type PhoneSystem } from '@nexgile/shared/protocol'
+import { ANDROID_SYSTEMS, isAndroid, PHONE_LANGUAGES, PHONE_LIMITS, RPC_CHANNELS, type PhoneAction, type PhonesState, type PhoneState, type PhoneSystem } from '@nexgile/shared/protocol'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS } from '@/atoms/browser-dock'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { Button } from '@/components/ui/button'
@@ -40,7 +40,8 @@ const ENDED: Record<NonNullable<PhonesState['ended']>['how'], string> = {
   failed: 'cloud.phone.ended.failed',
   hung: 'cloud.phone.ended.hung',
 }
-const SYSTEMS = Object.keys(PHONE_SYSTEMS) as PhoneSystem[]
+/** What can be started here, the usual one first: phones with Android, or on a Mac of the organisation an iPhone (MCH-11). */
+const systemsOf = ({ systems }: PhonesState): PhoneSystem[] => systems ?? (Object.keys(ANDROID_SYSTEMS) as PhoneSystem[])
 const tell = (error: unknown) => { toast.error(error instanceof Error ? error.message : String(error), { id: TOAST_ID }) }
 
 function Message({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -55,7 +56,7 @@ function Message({ title, children }: { title: string; children?: React.ReactNod
 /** While no phone runs: what one is for, why there is none, or that it comes. */
 function NoPhone({ state, refused, mayStart, onStart }: { state: PhonesState; refused: string; mayStart: boolean; onStart: (system: PhoneSystem) => void }) {
   const { t } = useTranslation()
-  if (state.status === 'not-here') return <Message title={t('cloud.phone.notHere')}><p className="max-w-prose">{state.reason}</p><p className="max-w-prose">{t('cloud.phone.notHereHint')}</p></Message>
+  if (state.status === 'not-here') return <Message title={t('cloud.phone.notHere')}><p className="max-w-prose">{state.reason}</p>{systemsOf(state).every(isAndroid) && <p className="max-w-prose">{t('cloud.phone.notHereHint')}</p>}</Message>
   if (state.status === 'too-small') return <Message title={t('cloud.phone.tooSmall')}><p className="max-w-prose">{t('cloud.phone.tooSmallHint')}</p></Message>
   if (state.status === 'licence') return <Message title={t('cloud.phone.licence')}><p className="max-w-prose">{t('cloud.phone.licenceHint')}</p></Message>
   return (
@@ -64,7 +65,7 @@ function NoPhone({ state, refused, mayStart, onStart }: { state: PhonesState; re
       <p className="max-w-prose">{t(mayStart ? 'cloud.phone.emptyHint' : 'cloud.phone.emptyHintViewer')}</p>
       {mayStart && (
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          {[USUAL_PHONE, ...SYSTEMS.filter(system => system !== USUAL_PHONE)].map(system => (
+          {systemsOf(state).map(system => (
             <Button key={system} variant="secondary" onClick={() => onStart(system)}>{t('cloud.phone.start', { system: systemName({ system }) })}</Button>
           ))}
         </div>
@@ -139,17 +140,24 @@ function PhoneButtons({ phone, busy, act }: { phone: PhoneState; busy: boolean; 
   const locale = shownLocale('en')
   const offered = (PHONE_LANGUAGES as readonly string[]).includes(phone.language)
   const language = languageName(phone.language, offered, locale)
-  const button = (label: string, Icon: typeof Moon, action: PhoneAction, pressed?: boolean) => (
-    <Button variant="secondary" size="sm" aria-disabled={busy || undefined} aria-pressed={pressed} onClick={() => { if (!busy) act(action) }} className="aria-pressed:bg-accent-tint aria-pressed:text-accent">
+  const button = (label: string, Icon: typeof Moon, action: PhoneAction, pressed?: boolean, missing?: string) => (
+    <Button
+      variant="secondary" size="sm" aria-disabled={busy || missing !== undefined || undefined} aria-pressed={pressed} title={missing} aria-description={missing}
+      onClick={() => { if (!busy && missing === undefined) act(action) }}
+      // grey is only what it does not have: while the phone does something, nothing flickers
+      className={cn('aria-pressed:bg-accent-tint aria-pressed:text-accent', missing !== undefined && 'cursor-not-allowed opacity-50')}
+    >
       <Icon aria-hidden="true" />{label}
     </Button>
   )
+  /** What an iPhone does not have stays there, grey, and says why. */
+  const unlessIphone = (why: string) => (isAndroid(phone.system) ? undefined : t(why))
   return (
     <div role="group" aria-label={t('cloud.phone.buttons')} data-phone-buttons="" className="flex flex-wrap gap-1.5">
       {button(t('cloud.phone.turn'), RotateCw, { do: 'turn' })}
-      {button(t('cloud.phone.back'), Undo2, { do: 'back' })}
+      {button(t('cloud.phone.back'), Undo2, { do: 'back' }, undefined, unlessIphone('cloud.phone.iphoneNoBack'))}
       {button(t('cloud.phone.home'), House, { do: 'home' })}
-      {button(t('cloud.phone.noNetwork'), WifiOff, { do: 'network', on: !phone.hasNetwork }, !phone.hasNetwork)}
+      {button(t('cloud.phone.noNetwork'), WifiOff, { do: 'network', on: !phone.hasNetwork }, !phone.hasNetwork, unlessIphone('cloud.phone.iphoneNoNetwork'))}
       {button(t('cloud.phone.dark'), Moon, { do: 'dark', on: !phone.isDark }, phone.isDark)}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -265,7 +273,7 @@ export function PhonePanel({ dockId, sessionId, state, leading, onClose }: {
             <StyledDropdownMenuContent align="end">
               {running && <StyledDropdownMenuItem onSelect={() => { void act({ do: 'recents' }) }}><SquareStack aria-hidden="true" />{t('cloud.phone.recents')}</StyledDropdownMenuItem>}
               {running && <StyledDropdownMenuItem onSelect={() => setPlacing(true)}><MapPin aria-hidden="true" />{t('cloud.phone.placeItem')}</StyledDropdownMenuItem>}
-              {state.phones.length < PHONE_LIMITS.phones && SYSTEMS.map(system => (
+              {state.phones.length < PHONE_LIMITS.phones && systemsOf(state).map(system => (
                 <StyledDropdownMenuItem key={system} onSelect={() => { void start(system) }}><Smartphone aria-hidden="true" />{t('cloud.phone.startSecond', { system: systemName({ system }) })}</StyledDropdownMenuItem>
               ))}
               {(running || state.phones.length < PHONE_LIMITS.phones) && <StyledDropdownMenuSeparator />}
@@ -310,7 +318,8 @@ export function PhonePanel({ dockId, sessionId, state, leading, onClose }: {
                 ].join(' · ')}
               </p>
               <p className="flex flex-wrap items-center gap-1.5 text-foreground">
-                {t('cloud.phone.iphone')} <span className="rounded-full bg-info-tint px-2 py-0.5 text-info">{t('cloud.phone.iphoneNeedsMac')}</span>
+                {t(isAndroid(phone.system) ? 'cloud.phone.iphone' : 'cloud.phone.android')}{' '}
+                <span className="rounded-full bg-info-tint px-2 py-0.5 text-info">{t(isAndroid(phone.system) ? 'cloud.phone.iphoneNeedsMac' : 'cloud.phone.androidNeedsLinux')}</span>
               </p>
               {driving && phone.agentSessionId && <p role="status">{t('cloud.phone.agentWaits')}</p>}
             </div>

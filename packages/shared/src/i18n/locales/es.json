@@ -27776,7 +27776,7 @@
   "web.settings.machines.empty.short": "Vaciar",
   "web.settings.machines.empty.text": "La máquina no acepta trabajo hasta que pulses Reanudar. Todos los discos se quedan en ella y los workspaces pueden volver a iniciarse entonces.",
   "web.settings.machines.empty.title": "¿Vaciar {{name}}?",
-  "web.settings.machines.emptyHelp": "Empareja una máquina Linux con Docker. Así un workspace nuevo puede ejecutarse allí en lugar de en nuestra nube.",
+  "web.settings.machines.emptyHelp": "Empareja una máquina Linux con Docker, un ordenador Windows o un Mac. Así un workspace nuevo puede ejecutarse allí en lugar de en nuestra nube.",
   "web.settings.machines.fact.cardProblem": "Ningún workspace recibe esta tarjeta.",
   "web.settings.machines.fact.cardUnknown": "Ningún workspace recibe esta tarjeta. Actualiza el programa en esta máquina.",
   "web.settings.machines.fact.disk": "Disco",

@@ -29,6 +29,8 @@ there: the button is grey and the panel says why. The state of December 2026:
 | --- | --- | --- |
 | [A machine of your own](own-machines.md) with a processor by Intel or AMD | **Yes**, with `"phones": true` in its settings | Its Docker passes `/dev/kvm` on to workspaces from the size `large` on. The machine is a real one, or a virtual one whose host passes virtualisation on ([which ones](#a-machine-for-it)). |
 | The same with `"isolation": "microvm"` | No | Each workspace is a virtual machine itself, and its kernel has no virtualisation to pass on. |
+| [A Mac of your own](own-machines-windows-macos.md#an-iphone-in-the-phone-panel) | **An iPhone**, with Xcode | No Android phone: the workspace runs without a container there, and the emulator needs one. |
+| [A Windows computer of your own](own-machines-windows-macos.md) | No | It has neither: Apple allows its simulator on a Mac only, and the emulator needs a container. |
 | Docker on a developer's computer (Linux) | **Yes**, with `RUNNER_DOCKER_KVM=on` | As above. |
 | Fly.io | No | Its Machines are virtual machines without virtualisation inside: ["we currently don't support nested virtualisation"](https://community.fly.io/t/nested-virtualization-on-fly-io/11778). |
 | Google Kubernetes Engine | No | The nodes can have it ([nested virtualisation](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/nested-virtualization)), but each workspace there is a virtual machine of its own (GKE Sandbox), which has none inside. |
@@ -125,9 +127,8 @@ taken over for itself.
 
 ## iPhones
 
-Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no iPhones in the cloud. A Mac that you
-connect yourself is a task of its own ([#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336)),
-with the same panel and the same tool.
+Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no iPhones in the cloud. They run on
+[a Mac that you connect yourself](own-machines-windows-macos.md#an-iphone-in-the-phone-panel), with the same panel and the same tool.
 
 ## What a command can reach
 

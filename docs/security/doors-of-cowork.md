@@ -585,13 +585,13 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### Machines of a customer
 
-- **Addresses:** `POST /api/v1/machines/pair`, `GET /api/v1/machines/line`, `deps.ownMachines.doors.route`, `apps/own-machine/src/control.ts`, `apps/own-machine/src/doors.ts`, `apps/platform-api/src/modules/own-machines/loopback.ts`
+- **Addresses:** `POST /api/v1/machines/pair`, `GET /api/v1/machines/line`, `deps.ownMachines.doors.route`, `apps/own-machine/src/control.ts`, `apps/own-machine/src/doors.ts`, `apps/own-machine/src/native/keeper.ts`, `apps/own-machine/src/native/door.ts`, `apps/platform-api/src/modules/own-machines/loopback.ts`
 - **Switch:** `cloud.own_machines`
 - **Who may come:** a program that was paired with a key of one hour, which counts once; after that it signs with a key that never leaves the machine.
 - **What is behind it:** workspaces of that organisation that were given to this machine, with their secrets.
 - **The worst:** a stranger pairs a machine and gets the code and the secrets of an organisation; a machine reaches workspaces of others.
-- **What holds it:** the signature is made for this server, this line and this challenge; a removed machine is cut within seconds; through the line a runner reaches its own routes and nothing else; no more streams and bytes than the limits.
-- **Tests:** [`machines.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/machines.integration.ts), [`program.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/program.integration.ts), [`kills.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/kills.integration.ts), [`pools.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/pools.integration.ts)
+- **What holds it:** the signature is made for this server, this line and this challenge; a removed machine is cut within seconds; through the line a runner reaches its own routes and nothing else; no more streams and bytes than the limits. On Windows and macOS, where no container is between a workspace and the computer, the doors on the computer are ports of `127.0.0.1`: two want a word from a file that only the service's account reads, one the runner's own token. The workspaces run in an account of their own that the system holds back from the network; [the page for customers](../cloud/own-machines-windows-macos.md#read-this-first-there-is-no-container) says what that does not hold.
+- **Tests:** [`machines.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/machines.integration.ts), [`program.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/program.integration.ts), [`kills.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/kills.integration.ts), [`pools.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/pools.integration.ts), [`native.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts)
 - **Tried:** nobody yet
 - **Open:** nothing
 

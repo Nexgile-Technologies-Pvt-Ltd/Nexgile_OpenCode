@@ -25480,7 +25480,7 @@
   "web.settings.machines.empty.short": "空にする",
   "web.settings.machines.empty.text": "「再開」を押すまで、マシンは作業を受け付けません。ディスクはすべて残り、workspace はその後再起動できます。",
   "web.settings.machines.empty.title": "{{name}} を空にしますか？",
-  "web.settings.machines.emptyHelp": "Docker を備えた Linux マシンをペアリングします。新しい workspace をクラウドではなくそこで実行できます。",
+  "web.settings.machines.emptyHelp": "Docker を備えた Linux マシン、Windows コンピューター、または Mac をペアリングします。新しい workspace をクラウドではなくそこで実行できます。",
   "web.settings.machines.fact.cardProblem": "このカードを使う workspace はありません。",
   "web.settings.machines.fact.cardUnknown": "このカードを使う workspace はありません。このマシンのプログラムを更新してください。",
   "web.settings.machines.fact.disk": "ディスク",

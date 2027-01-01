@@ -25483,7 +25483,7 @@
   "web.settings.machines.empty.short": "清空",
   "web.settings.machines.empty.text": "在你按“恢复”之前，机器不接收工作。所有磁盘都保留在机器上，届时 workspace 可以再次启动。",
   "web.settings.machines.empty.title": "清空 {{name}}？",
-  "web.settings.machines.emptyHelp": "将装有 Docker 的 Linux 机器配对。之后新的 workspace 就可以在那里运行，而不是在我们的云中。",
+  "web.settings.machines.emptyHelp": "将装有 Docker 的 Linux 机器、Windows 电脑或 Mac 配对。之后新的 workspace 就可以在那里运行，而不是在我们的云中。",
   "web.settings.machines.fact.cardProblem": "没有 workspace 能使用这张显卡。",
   "web.settings.machines.fact.cardUnknown": "没有 workspace 能使用这张显卡。请更新此机器上的程序。",
   "web.settings.machines.fact.disk": "磁盘",

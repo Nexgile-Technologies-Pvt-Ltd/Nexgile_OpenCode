@@ -33,7 +33,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { availableParallelism, freemem, totalmem } from 'node:os'
+import { availableParallelism, freemem, tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -71,7 +71,7 @@ import { rememberedGitState } from './git-state.ts'
 import { PreviewApps, PREVIEW_APPS_FILE } from './preview-apps.ts'
 import { commentTaker, starterOf, type PreviewEngine } from './preview-starters.ts'
 import { createRunnerPreviews, previewTokenVerifier, projectOfRun, threadOfApp, PREVIEW_CHATS_FILE } from './previews.ts'
-import { redactText } from './telemetry/redact.ts'
+import { redactText, setRedactedWorkspace } from './telemetry/redact.ts'
 import { logEvent, onLogEvent, registerSecretValue, runnerLogger, type RunnerLogEvent } from './log.ts'
 import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
@@ -92,9 +92,11 @@ import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
+import { NO_PHONES_ON_WINDOWS, noPhones } from './phone/none.ts'
+import { ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
-import { createShutdown, installSignalHandlers } from './shutdown.ts'
+import { createShutdown, followParent, installSignalHandlers } from './shutdown.ts'
 import { MachineLoadReader } from './machine-load.ts'
 import { RunnerTunnels, tunnelAsker, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
 import { VolumeHold } from './volume-hold.ts'
@@ -130,6 +132,11 @@ setTestEnabledSignIns(cfg.testEnabledSignIns)
 // stand-in too (config.ts accepts NEXGILE_TEST_PROVIDER_STANDINS only with NEXGILE_ENV=test)
 if (cfg.testProviderStandIns.size > 0) globalThis.fetch = withStandIns(globalThis.fetch, cfg.testProviderStandIns)
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
+if (cfg.system) {
+  prepareOwnFolders(cfg)
+  setWorkspacePlace(cfg.workspaceRoot)
+  setRedactedWorkspace(cfg.workspaceRoot)
+}
 
 const version = process.env.NEXGILE_VERSION || readVersion()
 runnerLogger().setContext({ env: cfg.environment, version, workspace_id: cfg.workspaceId, runner_id: cfg.runnerId })
@@ -197,7 +204,8 @@ logEvent('runner.time_zone', { timeZone: cfg.timeZone, from: process.env.TZ ? 'T
 {
   const hardened = makeProcessNonDumpable()
   if (hardened.ok) logEvent('runner.hardened', { dumpable: false })
-  else if (cfg.mode === 'platform') fail(`the runner process cannot be made non-dumpable: ${hardened.reason}`)
+  // MCH-11: Windows and macOS have no such switch. There the page says that such a machine is for trusted people only, and asked for a yes
+  else if (cfg.mode === 'platform' && !cfg.system) fail(`the runner process cannot be made non-dumpable: ${hardened.reason}`)
   else logEvent('runner.hardened', { dumpable: true, reason: hardened.reason, effect: 'processes with the runner\'s user id can read its environment and memory' }, 'warn')
 }
 // RUN-16 step 1: the image sets NEXGILE_SANDBOX_REQUIRED=1, so every command runs in bubblewrap; a runner that
@@ -239,6 +247,8 @@ const earlyStop = (signal: NodeJS.Signals) => {
 }
 process.on('SIGTERM', earlyStop)
 process.on('SIGINT', earlyStop)
+let leave: () => void = () => earlyStop('SIGTERM')
+if (cfg.system) followParent(() => leave())
 
 // 4. The volume (RUN-04): nothing is written to it before its identity is checked and its lease taken.
 if (cfg.claimVolume) {
@@ -323,7 +333,7 @@ if (wrapper.argv) {
   const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
   setChildCommandWrapper(wrapper.argv, agentWrapper.argv ?? wrapper.argv)
   process.env[SANDBOX_NPROC_ENV] = String(limits.nproc)
-} else if (cfg.environment === 'staging' || cfg.environment === 'production') {
+} else if ((cfg.environment === 'staging' || cfg.environment === 'production') && !cfg.system) {
   fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
 }
 logEvent('runner.process_limits', {
@@ -420,7 +430,7 @@ if (platformApi) {
 // (`git-sandbox/`) goes first on PATH before RUN-03 starts, so no `git` of the runner's process tree runs outside.
 // The plan socket and the launcher run in a process of their own, so a synchronous `git` of the runner gets an answer.
 let gitSandbox: import('./git-sandbox/start.ts').RunnerGitSandbox | null = null
-if (sandboxForced) {
+if (sandboxForced && !cfg.system) {
   const [{ startRunnerGitSandbox, probeSyncGit }, { defaultSocketPath }, { ownGitSocketOf }, { CLAUDE_AUTH_ENV_KEYS, MANAGED_ANTHROPIC_AUTH_ENV_KEYS }] = await Promise.all([
     import('./git-sandbox/start.ts'),
     import('./github/access.ts'),
@@ -499,6 +509,7 @@ let pushStatus: ((state: DiskState) => void) | null = null
 let beatNow: (() => Promise<unknown>) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
+  ...(cfg.system ? { tmpDir: tmpdir() } : {}),
   // Every 30 s (tests scale it with NEXGILE_RUNNER_TEST_TIME_SCALE, as the volume's and the keys' timings)
   intervalMs: Math.max(1000, DISK_CHECK_MS * cfg.timeScale),
   onChange: (state) => {
@@ -789,7 +800,8 @@ if (platformApi && session) onRefusedWork(tellRefusedWork({
   emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
 }))
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
-const personGit = platformApi && session && github && !building
+// MCH-11: a company's Windows or Mac has no sandbox in which each session would see only its own: commits there stand in the app's name
+const personGit = platformApi && session && github && !building && !cfg.system
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: async (id, who) => {
       await people.askNow()
       const isPerson = who !== 'idle' && who.kind === 'person'
@@ -817,7 +829,8 @@ const peopleAtShells = (sessionId: string): string[] => {
   const own = personOfOwnSandbox(sessionId)
   return own ? [own] : terminals.peopleAt(sessionId)
 }
-if (platformApi && session && !building && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET) {
+// MCH-11: and nobody's own secrets, which every other program of the workspace could read there
+if (platformApi && session && !building && !cfg.system && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET) {
   ownSecrets = new OwnSecrets({
     root: ownSecretsDirOf(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET),
     api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000 }),
@@ -831,7 +844,7 @@ if (platformApi && session && !building && process.env.NEXGILE_GIT_CREDENTIAL_SO
   })
 }
 // MCH-13: the commands of each chat and thread sign in to the organisation's own cloud accounts with tokens that last minutes
-const cloudSignIns = platformApi && session && github && !building && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET
+const cloudSignIns = platformApi && session && github && !building && !cfg.system && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET
   ? new CloudSignIns({
     root: sessionIdentityDirOf(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET),
     api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000 }),
@@ -1252,9 +1265,10 @@ if (sandboxForced) {
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
     systemFolder: systemFolder(cfg.dataDir),
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
-    ...(building ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
+    ...(building || cfg.system ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
-  if (platformApi && session && !building) {
+  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11)
+  if (platformApi && session && !building && !cfg.system) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
     paths.systemsFolder = innerSystemsFolder(cfg)
     innerSystems = new InnerSystems({
@@ -1278,6 +1292,7 @@ if (sandboxForced) {
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
     paths,
+    ...(cfg.system === 'windows' ? { withoutSandbox: true as const } : {}),
     env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []), replaced: { PLAYWRIGHT_BROWSERS_PATH: browsersFolder(cfg.homeDir), UV_PYTHON_INSTALL_DIR: pythonsFolder(cfg.homeDir) } },
     limitRun: () => wrapper.argv ?? [],
     // `portRouter` is made below; a command asks only once the runner serves
@@ -1287,7 +1302,7 @@ if (sandboxForced) {
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
-      if (outcome.result !== 'sandboxed') logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
+      if ('reason' in outcome) logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
     },
   })
   setCommandLauncher(launcher.launch)
@@ -1308,12 +1323,17 @@ if (sandboxForced) {
     logEvent('sandbox.file_tool_refused', { tool: refusal.tool, pathClass: refusal.pathClass, ...(refusal.sessionId ? { sessionId: refusal.sessionId } : {}) }, 'warn')
   })
   // The bubblewrap probe, once: without it every command would fail, so the runner stays out of service
-  const backend = await getSandboxBackend()
-  logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
-  registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
+  const backend = cfg.system === 'windows' ? { kind: null, reason: 'Windows has no sandbox for its own programs' } : await getSandboxBackend()
+  if (cfg.system === 'windows') {
+    logEvent('runner.sandbox', { backend: null, reason: backend.reason, effect: "commands run with the rights of the agent's own user of this machine" }, 'warn')
+  } else {
+    logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
+    registerReadinessCheck('sandbox', () => backend.kind === (cfg.system ? 'sandbox-exec' : 'bwrap'))
+  }
   if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
-  if (paths.screenSocketDir && backend.kind === 'bwrap') {
+  if ((paths.screenSocketDir && backend.kind === 'bwrap') || (cfg.system && !building)) {
     const workspaceScreen = new WorkspaceScreen({
+      ...(cfg.system ? { own: { system: cfg.system, folder: join(cfg.dataDir, 'screen') } } : {}),
       launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale,
       // Its films are put together by a page of the agent's browser, which is made below
       film: { dir: join(cfg.configDir, 'screen', 'film'), openPage: () => browserHost.manager.openFilmPage() },
@@ -1321,14 +1341,14 @@ if (sandboxForced) {
     screen = workspaceScreen
     ;({ offerComputerUse } = await import('./screen/computer-use-host.ts'))
     // In every command's sandbox from the first on, with a socket in it once the screen is offered
-    mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
+    if (!cfg.system) mkdirSync(paths.screenSocketDir!, { recursive: true, mode: 0o755 })
     const offer = () => { void workspaceScreen.setOn(!platformApi || isFeatureEnabled(SCREEN_FEATURE)) }
     onEnabledFeaturesChanged(offer)
     offer()
   }
   machine = new WorkspaceMachine({
     launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
-    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc,
+    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, system: cfg.system,
     // Those of the company's machine, and those of the relays into its network (MCH-12)
     extraCertificates: [process.env.NODE_EXTRA_CA_CERTS, innerSystems?.certificates].filter(file => file !== undefined),
     offer: session ? session.registration.containers : WITHOUT_PLATFORM, timeScale: cfg.timeScale,
@@ -1343,6 +1363,7 @@ if (sandboxForced) {
   sideServices = new SideServices({
     launch: launcher.launch, dataDir: cfg.dataDir, workspaceId: session?.registration.workspace.id ?? 'dev', workspaceRoot: cfg.workspaceRoot, worktrees: join(cfg.configDir, 'worktrees'),
     isOffered: () => !platformApi || isFeatureEnabled(SIDE_SERVICES_FEATURE),
+    ...(cfg.system ? { root: join(cfg.dataDir, 'service-commands') } : {}),
     unsupported: backend.kind !== 'bwrap' ? 'This machine cannot keep the programs of a workspace apart, so it has no databases.' : databasesInstalled() ? null : 'The runner of this workspace has no databases.',
     runScript: scriptRunner(),
     containerPorts: () => machine?.state().docker.ports ?? [],
@@ -1369,9 +1390,17 @@ if (sandboxForced) {
       toWorkspace: port => portRouter.connect(port), workspacePorts: async () => (await portRouter.ports()).map(({ port }) => port),
       film: { dir: join(cfg.configDir, 'phones', 'film'), openPage: () => browserHost.manager.openFilmPage() },
     })
-    offerPhones = (offered) => { workspacePhones.setOffer(offered !== undefined, offered?.licenceAccepted === true) }
-    offerPhones(session ? session.registration.phones : { licenceAccepted: true })
     phones = workspacePhones
+  }
+  if (cfg.system === 'macos' && !building) {
+    phones = await (await import('./phone/ios/index.ts')).macPhones({
+      folder: phonesDataFolder(cfg.dataDir), homeDir: cfg.homeDir, timeScale: cfg.timeScale, film: { dir: join(cfg.configDir, 'phones', 'film'), openPage: () => browserHost.manager.openFilmPage() },
+    })
+  }
+  if (phones) {
+    const offer = phones
+    offerPhones = (offered) => { offer.setOffer(offered !== undefined, offered?.licenceAccepted === true) }
+    offerPhones(session ? session.registration.phones : { licenceAccepted: true })
     ;({ offerPhoneTool } = await import('./phone/tool.ts'))
   }
   setWorkspaceMachine(() => {
@@ -1382,7 +1411,8 @@ if (sandboxForced) {
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
     }
   })
-  if (platformApi && session && !building) {
+  // The editor in the browser is a program for Linux
+  if (platformApi && session && !building && !cfg.system) {
     const [{ WebEditors }, { Layers }, { WEB_EDITOR_LAYER }, { WEB_EDITOR_FEATURE }, { loadEditorSettingsState }, { isFolderTrusted }, { TERMINAL_FEATURE }] = await Promise.all([
       import('./web-editor/editors.ts'), import('./layers/layer.ts'), import('./web-editor/version.ts'), import('./web-editor/way.ts'), import('@nexgile/shared/editor-settings/storage'), import('@nexgile/shared/config/trusted-folders'),
       import('./terminal.ts'),
@@ -1917,6 +1947,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-08: a person's request keeps the runner busy for 60 s; a platform caller's starts work busy by itself
     if (ctx.principal?.kind === 'person') activity.touch('person_active')
   },
+  ...(cfg.system ? { argumentsFor: (ctx: { principal?: { kind: string } }, args: unknown[]) => (ctx.principal?.kind === 'platform' ? ownPaths(args) : args) } : {}),
   onClientConnected: info => {
     // OPS-07: a platform service (PLT-15's `callRunner`) names no workspace in its handshake. Its token names this
     // runner's workspace, and the runner serves one engine workspace, so its requests run there, as a person's do after
@@ -2121,7 +2152,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     browser: browserHost.manager,
     screen,
-    phones,
+    phones: phones ?? (cfg.system === 'windows' && session?.registration.phones ? noPhones(NO_PHONES_ON_WINDOWS) : null),
     machine,
     sideServices,
     terminals,
@@ -2457,6 +2488,7 @@ const shutdown = createShutdown({
 process.off('SIGTERM', earlyStop)
 process.off('SIGINT', earlyStop)
 installSignalHandlers(shutdown)
+leave = () => void shutdown.trigger('SIGTERM')
 
 const instance = await boot.catch((error: unknown) => {
   fail(`the engine did not start: ${error instanceof Error ? error.message : String(error)}`, 1)

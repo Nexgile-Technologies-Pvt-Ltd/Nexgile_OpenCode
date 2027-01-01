@@ -84,3 +84,20 @@ export function installSignalHandlers(controller: ShutdownController): void {
     process.on(signal, () => { void controller.trigger(signal) })
   }
 }
+
+/**
+ * MCH-11: on a company's own Windows or Mac the program of that machine holds the runner by its standard input. Windows has no signal that asks a process
+ * to end, and when that program is gone nobody could reach this runner any more: at the end of the input it stops, as with SIGTERM.
+ */
+export function followParent(leave: () => void, input: Pick<NodeJS.ReadStream, 'on' | 'resume'> = process.stdin): void {
+  let left = false
+  const once = () => {
+    if (left) return
+    left = true
+    leave()
+  }
+  input.on('end', once)
+  input.on('close', once)
+  input.on('error', once)
+  input.resume()
+}

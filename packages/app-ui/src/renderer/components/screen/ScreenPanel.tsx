@@ -69,7 +69,17 @@ function NoPicture({ screen, sessionId, mayStart }: { screen: ScreenState; sessi
       </Message>
     )
   }
+  if (screen.status === 'not-here') return <Message title={t('cloud.screen.notHere')}><p className="max-w-prose">{screen.reason}</p></Message>
   if (starting) return <Message title={t('cloud.screen.starting')} />
+  // The screen of a computer shows what is there; nothing on it begins or ends with that
+  if (screen.of) {
+    return (
+      <Message title={t(screen.ended === 'failed' ? 'cloud.screen.own.failed' : 'cloud.screen.own.empty')}>
+        <p className="max-w-prose">{t('cloud.screen.own.hint')}</p>
+        {mayStart && <Button variant="secondary" className="mt-2" onClick={() => { void start() }}>{t('cloud.screen.own.start')}</Button>}
+      </Message>
+    )
+  }
   const ended = screen.ended && t(ENDED[screen.ended])
   return (
     <Message title={ended || t('cloud.screen.empty')}>
@@ -108,7 +118,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
   const mayDrive = useRoleAllows(RPC_CHANNELS.screen.TAKEOVER)
   const sessions = useAtomValue(sessionMetaMapAtom)
   const [whole, setWhole] = React.useState(false)
-  const [source] = React.useState(() => screenSource(isMac))
+  const source = React.useMemo(() => screenSource(isMac, screen.of), [screen.of])
   const headRef = React.useRef<HTMLDivElement>(null)
   const controlsRef = React.useRef<LiveViewControls | null>(null)
 
@@ -134,7 +144,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
   }
   const setSize = (size: ScreenSize) => { void api.setSize(size).catch(tell) }
   const end = async () => {
-    const sure = screen.programs.length === 0 || await confirmDialog({
+    const sure = screen.of !== undefined || screen.programs.length === 0 || await confirmDialog({
       title: t('cloud.screen.endTitle'),
       description: t('cloud.screen.endHint', { programs: screen.programs.join(', ') }),
       confirmLabel: t('cloud.screen.end'),
@@ -171,14 +181,14 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
               : owner ? <Button onClick={takeOver} className="max-w-full"><span className="truncate">{t('cloud.browser.ownerTakeOver', { name: member })}</span></Button>
                 : null
         )}
-        {mayUse && screen.status !== 'too-small' && (
+        {mayUse && screen.status !== 'too-small' && (!screen.of || running) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" aria-label={t('cloud.screen.more')} className="text-secondary hover:text-foreground"><MoreHorizontal /></Button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end" className={whole ? 'z-floating-menu' : undefined}>
-              <div className="px-2 py-1 text-label-sm text-tertiary">{t('cloud.screen.size')}</div>
-              {SCREEN_LIMITS.sizes.map((size) => {
+              {!screen.of && <div className="px-2 py-1 text-label-sm text-tertiary">{t('cloud.screen.size')}</div>}
+              {!screen.of && SCREEN_LIMITS.sizes.map((size) => {
                 const chosen = size.width === width && size.height === height
                 return (
                   <StyledDropdownMenuItem key={size.width} role="menuitemradio" aria-checked={chosen} onSelect={() => { if (!chosen) setSize(size) }}>
@@ -189,8 +199,8 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
               })}
               {running && (
                 <>
-                  <StyledDropdownMenuSeparator />
-                  <StyledDropdownMenuItem onSelect={() => { void end() }}><MonitorOff aria-hidden="true" />{t('cloud.screen.end')}</StyledDropdownMenuItem>
+                  {!screen.of && <StyledDropdownMenuSeparator />}
+                  <StyledDropdownMenuItem onSelect={() => { void end() }}><MonitorOff aria-hidden="true" />{t(screen.of ? 'cloud.screen.own.end' : 'cloud.screen.end')}</StyledDropdownMenuItem>
                 </>
               )}
             </StyledDropdownMenuContent>
@@ -234,7 +244,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
                 '',
                 t('cloud.screen.sizeOf', { width, height }),
                 ...(screen.memoryBytes ? [t('cloud.screen.memory', { count: megabytes(screen.memoryBytes) })] : []),
-                t('cloud.screen.endsAfter', { count: SCREEN_LIMITS.unusedMs / 60_000 }),
+                ...(screen.of ? [] : [t('cloud.screen.endsAfter', { count: SCREEN_LIMITS.unusedMs / 60_000 })]),
               ].join(' · ')}
             </p>
             <div className="flex flex-wrap gap-1.5">

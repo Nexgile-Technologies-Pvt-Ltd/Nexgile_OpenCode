@@ -70,6 +70,7 @@ function workspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     threadOf: null,
     specProjectId: null,
     nextWakeAt: null,
+    system: 'linux',
     resourceClass: 'small',
     idleStopMinutes: 30,
     timeZone: 'Asia/Kolkata',

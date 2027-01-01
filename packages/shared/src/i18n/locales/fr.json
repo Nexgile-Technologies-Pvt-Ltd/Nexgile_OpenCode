@@ -34488,7 +34488,7 @@
   "web.settings.machines.empty.short": "Vider",
   "web.settings.machines.empty.text": "La machine ne prend aucun travail jusqu’à ce que vous appuyiez sur Reprendre. Tous les disques y restent et les workspaces peuvent redémarrer ensuite.",
   "web.settings.machines.empty.title": "Vider {{name}} ?",
-  "web.settings.machines.emptyHelp": "Appairez une machine Linux avec Docker. Un nouveau workspace peut alors y tourner au lieu de notre cloud.",
+  "web.settings.machines.emptyHelp": "Appairez une machine Linux avec Docker, un ordinateur Windows ou un Mac. Un nouveau workspace peut alors y tourner au lieu de notre cloud.",
   "web.settings.machines.fact.cardProblem": "Aucun workspace ne reçoit cette carte.",
   "web.settings.machines.fact.cardUnknown": "Aucun workspace ne reçoit cette carte. Mettez à jour le programme sur cette machine.",
   "web.settings.machines.fact.disk": "Disque",

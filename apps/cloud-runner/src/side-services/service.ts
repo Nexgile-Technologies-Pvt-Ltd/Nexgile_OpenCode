@@ -113,7 +113,7 @@ export class SideServices {
   /** Before the first command. */
   async prepare(): Promise<void> {
     prepareServicesFolder(this.files)
-    await this.gate.listen()
+    if (this.o.unsupported === null) await this.gate.listen()
     this.look()
   }
 

@@ -17,7 +17,8 @@ import {
 } from '@nexgile/shared/protocol'
 import { logEvent } from '../log.ts'
 import type { ScreenFilms, ScreenFilmsOptions } from './film.ts'
-import { ScreenServer, type RunningScreen, type ScreenEnd, type ScreenServerOptions } from './server.ts'
+import { OwnScreen, type OwnScreenOptions } from './own/server.ts'
+import { ScreenServer, type RunningScreen, type ScreenEnd, type ScreenServerOptions, type ServesScreen } from './server.ts'
 import { LiveSurface, type SurfaceDriver } from './surface.ts'
 import { assertMayDrive } from './takeover.ts'
 
@@ -39,6 +40,8 @@ export interface WorkspaceScreenOptions {
   /** What films need: a folder of the runner's own, and the page of a browser that puts them together. */
   film?: Pick<ScreenFilmsOptions, 'dir' | 'openPage'>
   server?: Partial<Pick<ScreenServerOptions, 'socketDir' | 'pictureDir' | 'program' | 'windowManager' | 'display'>>
+  /** MCH-11: the screen of a company's Windows or Mac, in the place of a display of the workspace's own. */
+  own?: Pick<OwnScreenOptions, 'system' | 'folder' | 'start'>
 }
 
 /** What an agent gets that may act on the screen now. */
@@ -80,7 +83,7 @@ class ScreenOfPeople implements RunningScreen, SurfaceDriver {
 }
 
 export class WorkspaceScreen implements IScreenHost {
-  private readonly server: ScreenServer
+  private readonly server: ServesScreen
   private readonly surface: LiveSurface<ScreenOfPeople>
   private readonly now: () => number
   private readonly scale: number
@@ -103,19 +106,19 @@ export class WorkspaceScreen implements IScreenHost {
     this.now = options.now ?? Date.now
     this.scale = options.timeScale ?? 1
     this.usedAt = this.now()
-    this.server = new ScreenServer({
-      ...options.server,
-      launch: options.launch,
-      size: () => this.size,
+    const told = {
       onStarting: () => {
         this.isStarting = true
         this.ended = undefined
         this.used()
         this.changed()
       },
-      onRunning: running => this.began(running),
-      onEnded: end => this.over(end),
-    })
+      onRunning: (running: RunningScreen) => this.began(running),
+      onEnded: (end: ScreenEnd) => this.over(end),
+    }
+    this.server = options.own
+      ? new OwnScreen({ ...options.own, ...told, timeScale: this.scale, onReason: () => this.changed(), onSize: size => this.hasSize(size) })
+      : new ScreenServer({ ...options.server, ...told, launch: options.launch, size: () => this.size })
     this.surface = new LiveSurface<ScreenOfPeople>({
       id: SCREEN, what: 'screen', now: this.now, scale: this.scale,
       ...(options.log ? { log: options.log } : {}),
@@ -135,7 +138,15 @@ export class WorkspaceScreen implements IScreenHost {
     if (!this.on || this.options.installed === false) return 'off'
     if (this.options.memoryMb !== null && this.options.memoryMb < SCREEN_LIMITS.memoryMb) return 'too-small'
     if (this.running) return 'running'
+    if (this.server.reason) return 'not-here'
     return this.isStarting ? 'starting' : 'ready'
+  }
+
+  /** The screen of a computer has its own size, and another one when somebody changes it there. */
+  private hasSize(size: ScreenSize): void {
+    if (size.width === this.size.width && size.height === this.size.height) return
+    this.size = size
+    this.changed()
   }
 
   /** The switch: on offers the screen, off ends it. */
@@ -164,7 +175,7 @@ export class WorkspaceScreen implements IScreenHost {
 
   /** Why no screen can be used now, in words; null when one can. */
   unavailable(): string | null {
-    return this.status === 'off' ? SCREEN_MESSAGES.off : this.status === 'too-small' ? SCREEN_MESSAGES.tooSmall : null
+    return this.status === 'off' ? SCREEN_MESSAGES.off : this.status === 'too-small' ? SCREEN_MESSAGES.tooSmall : this.status === 'not-here' ? this.server.reason! : null
   }
 
   private began(running: RunningScreen): void {
@@ -234,6 +245,8 @@ export class WorkspaceScreen implements IScreenHost {
       status,
       size: { ...this.size },
       programs: [...this.programs],
+      ...(this.options.own ? { of: this.options.own.system } : {}),
+      ...(status === 'not-here' ? { reason: this.server.reason! } : {}),
       ...(status === 'running' && this.memory > 0 ? { memoryBytes: this.memory } : {}),
       ...(holder ? { holder: { ...holder } } : {}),
       ...(agentSessionId ? { agentSessionId } : {}),
@@ -288,6 +301,7 @@ export class WorkspaceScreen implements IScreenHost {
   async setSize(size: ScreenSize, caller: BrowserPanelCaller): Promise<ScreenState> {
     this.surface.takeovers.assertMayChange(caller, 'change its size')
     this.refuseUnlessUsable()
+    if (this.options.own) throw new Error(SCREEN_MESSAGES.ownSize)
     if (!isScreenSize(size)) throw new Error('This is not one of the screen\'s sizes.')
     const next = { width: size.width, height: size.height }
     const running = this.running

@@ -27776,7 +27776,7 @@
   "web.settings.machines.empty.short": "Svuota",
   "web.settings.machines.empty.text": "La macchina non prende lavoro finché non premi Riprendi. Tutti i dischi restano lì e i workspace possono ripartire dopo.",
   "web.settings.machines.empty.title": "Svuotare {{name}}?",
-  "web.settings.machines.emptyHelp": "Abbina una macchina Linux con Docker. Poi un nuovo workspace può girare lì invece che nel nostro cloud.",
+  "web.settings.machines.emptyHelp": "Abbina una macchina Linux con Docker, un computer Windows o un Mac. Poi un nuovo workspace può girare lì invece che nel nostro cloud.",
   "web.settings.machines.fact.cardProblem": "Nessun workspace riceve questa scheda.",
   "web.settings.machines.fact.cardUnknown": "Nessun workspace riceve questa scheda. Aggiorna il programma su questa macchina.",
   "web.settings.machines.fact.disk": "Disco",

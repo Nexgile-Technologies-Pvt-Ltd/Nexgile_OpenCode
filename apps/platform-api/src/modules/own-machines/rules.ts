@@ -6,9 +6,11 @@
  * - `all` with `onlyHere` keeps every workspace out of our cloud. Which of the organisation's machines takes it stays a choice, unless a pool names it.
  * - Every other rule only says where a workspace runs when nobody chooses, and who is offered the pool.
  *
+ * A workspace for Windows or macOS (MCH-11, #2336) never runs in our cloud, whatever the rules say: there is Linux only.
+ *
  * The rules hold whether or not `cloud.own_machines` is on: a switch that is turned off must not send code to our cloud that may not go there.
  */
-import type { PlaceRule, PoolUsedBy, PoolWhenFull } from '@nexgile/platform-client'
+import type { MachineSystem, PlaceRule, PoolUsedBy, PoolWhenFull } from '@nexgile/platform-client'
 
 export interface PoolRule {
   id: string
@@ -25,6 +27,8 @@ export interface Work {
   repositoryIds: readonly string[]
   /** Whose it is. Null for one of the organisation's agents: the rules for people do not ask who happens to be its owner. */
   userId: string | null
+  /** What it runs on. */
+  system: MachineSystem
 }
 
 /** Where a workspace lies: a machine with its pool, or our cloud. */
@@ -63,11 +67,12 @@ export function placesFor(rules: readonly PoolRule[], work: Work): Places {
   const offered = pools.filter((p) => p.usedBy !== 'listed' || names(p))
   const everyone = pools.find((p) => p.onlyHere && p.usedBy === 'all') ?? null
   const usual = offered.find(names) ?? everyone ?? offered.find((p) => p.usedBy === 'all') ?? null
-  return { rule: everyone ? 'everyone' : null, conflict: null, cloud: everyone === null, loose: true, pools: offered, usual }
+  return { rule: everyone ? 'everyone' : null, conflict: null, cloud: everyone === null && work.system === 'linux', loose: true, pools: offered, usual }
 }
 
 /** Whether a workspace that lies there may start there. Only a rule for itself says no: who is offered a pool today is no question to one that is there. */
 export function mayStayAt(rules: readonly PoolRule[], work: Work, place: Place): boolean {
+  if (place === 'cloud' && work.system !== 'linux') return false
   const places = placesFor(rules, work)
   if (places.rule === null) return true
   if (places.rule === 'everyone') return place !== 'cloud'

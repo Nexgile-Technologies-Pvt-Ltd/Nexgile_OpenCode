@@ -33403,7 +33403,7 @@
   "web.settings.machines.empty.short": "Leeren",
   "web.settings.machines.empty.text": "Die Maschine nimmt keine Arbeit an, bis du Fortsetzen drückst. Alle Datenträger bleiben auf ihr, und die Workspaces können dann wieder starten.",
   "web.settings.machines.empty.title": "{{name}} leeren?",
-  "web.settings.machines.emptyHelp": "Verbinde eine Linux-Maschine mit Docker. Dann kann ein neuer Workspace dort laufen statt in unserer Cloud.",
+  "web.settings.machines.emptyHelp": "Verbinde eine Linux-Maschine mit Docker, einen Windows-Computer oder einen Mac. Dann kann ein neuer Workspace dort laufen statt in unserer Cloud.",
   "web.settings.machines.fact.cardProblem": "Kein Workspace bekommt diese Karte.",
   "web.settings.machines.fact.cardUnknown": "Kein Workspace bekommt diese Karte. Aktualisiere das Programm auf dieser Maschine.",
   "web.settings.machines.fact.disk": "Festplatte",

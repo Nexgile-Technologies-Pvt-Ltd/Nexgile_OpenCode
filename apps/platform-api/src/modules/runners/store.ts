@@ -6,7 +6,7 @@
  * clock see transitions, backoff and timeouts at the times they set.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { type CoworkRight, isAgentWorkspace, type MachineKind, type OrgRole, placeIn, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceRole, type WorkspaceState } from '@nexgile/platform-client'
+import { type CoworkRight, isAgentWorkspace, type MachineKind, type MachineSystem, type OrgRole, placeIn, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceRole, type WorkspaceState } from '@nexgile/platform-client'
 import type { Who } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
@@ -48,6 +48,8 @@ export interface WorkspaceRow {
   ownMachineId: string | null
   /** MCH-10: the pool of the organisation's machines that it was made for. As long as it has no machine it waits for one of it, and is never in our cloud. */
   ownMachinePoolId: string | null
+  /** MCH-11: what it is for. Another system than Linux runs only on a machine of the organisation. */
+  system: MachineSystem
 }
 
 interface RawWorkspace {
@@ -80,6 +82,7 @@ interface RawWorkspace {
   suspended_at: Date | null
   own_machine_id: string | null
   own_machine_pool_id: string | null
+  system: Exclude<MachineSystem, 'linux'> | null
 }
 
 function workspaceOf(r: RawWorkspace): WorkspaceRow {
@@ -113,6 +116,7 @@ function workspaceOf(r: RawWorkspace): WorkspaceRow {
     suspendedAt: r.suspended_at,
     ownMachineId: r.own_machine_id,
     ownMachinePoolId: r.own_machine_pool_id,
+    system: r.system ?? 'linux',
   }
 }
 
@@ -165,6 +169,7 @@ export interface NewWorkspace {
   at: Date
   /** MCH-9: on this machine of the organisation. */
   ownMachineId?: string | null
+  system?: MachineSystem
   /** MCH-10: made for this pool. Without `ownMachineId` it gets its machine with its first start, and has to be stopped until then. */
   ownMachinePoolId?: string | null
 }
@@ -172,9 +177,9 @@ export interface NewWorkspace {
 export async function insertWorkspace(tx: OrgTx, w: NewWorkspace): Promise<void> {
   await tx.named('runners.workspace_insert')`
     insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, spec_project_id, resource_class, idle_stop_minutes, time_zone,
-      desired_state, desired_reason, state, state_changed_at, provider, created_at, own_machine_id, own_machine_pool_id)
+      desired_state, desired_reason, state, state_changed_at, provider, created_at, own_machine_id, own_machine_pool_id, system)
     values (${w.id}, ${tx.orgId}, ${w.name}, ${w.ownerUserId}, ${w.kind}, ${w.threadOf ?? null}, ${w.specProjectId}, ${w.resourceClass}, ${w.idleStopMinutes}, ${w.timeZone},
-      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at}, ${w.ownMachineId ?? null}, ${w.ownMachinePoolId ?? null})`
+      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at}, ${w.ownMachineId ?? null}, ${w.ownMachinePoolId ?? null}, ${w.system && w.system !== 'linux' ? w.system : null})`
   let position = 0
   for (const repositoryId of w.repositoryIds) {
     await tx.named('runners.repository_insert')`

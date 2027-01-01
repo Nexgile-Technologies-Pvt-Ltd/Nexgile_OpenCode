@@ -96,7 +96,16 @@ export async function fetchFile(way: Way, release: Release, name: string, to: st
   }
 }
 
-export class Images {
+/** What new runners start from, whatever kind it is: an image of Docker, or the programs of ./native/packages.ts. */
+export interface RunnerPrograms {
+  readonly current: string | null
+  knows(id: string): boolean
+  look(): Promise<void>
+  make(release: Release, signal: AbortSignal): Promise<void>
+  forget(keep: readonly string[]): Promise<void>
+}
+
+export class Images implements RunnerPrograms {
   private readonly file: string
   /** By version of the program: those that are here. */
   private readonly known: Record<string, string>
