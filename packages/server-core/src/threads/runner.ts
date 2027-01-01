@@ -2987,7 +2987,7 @@ export class ThreadRunner {
       th.inbox = undefined
       th.lastActivityAt = at
     })
-    this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} "${thread.title}" started in ${modeSlug} mode (session ${sessionId})`)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} started in ${modeSlug} mode (session ${sessionId})`)
     this.host.changed(workspaceId, config.id)
     // Its first message needs the repository's host and a snapshot of its folder: meanwhile its agent starts
     const warm = this.host.sessions.warmAgent?.(sessionId)

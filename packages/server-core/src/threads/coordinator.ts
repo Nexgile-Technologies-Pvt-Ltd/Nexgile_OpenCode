@@ -1548,7 +1548,7 @@ export class ProjectCoordinator {
       // Nobody answers a prompt in the hidden chat: each is refused, and the agent goes on.
       const refuseAsks = () => {
         for (const ask of sessions.pendingPermissionAsks?.(sessionId) ?? []) {
-          this.host.log?.warn(`[threads] coordinator session ${sessionId} asked "${ask.description ?? ask.toolName ?? ask.type ?? 'permission'}": refused, nobody sees its chat`)
+          this.host.log?.warn(`[threads] coordinator session ${sessionId} asked for "${ask.toolName ?? ask.type ?? 'permission'}": refused, nobody sees its chat`)
           sessions.respondToPermission?.(sessionId, ask.requestId, false, false)
         }
       }
@@ -1987,7 +1987,7 @@ export class ProjectCoordinator {
       title,
       ...(fromEntryId ? { replyTo: fromEntryId } : {}),
     })
-    this.host.log?.info(`[threads] ${config.slug}: started thread ${record.id} "${title}"`)
+    this.host.log?.info(`[threads] ${config.slug}: started thread ${record.id}`)
     this.host.changed(workspaceId, config.id)
     this.host.onThreadStarted?.(workspaceId, project, record)
     const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === record.id) ?? record
