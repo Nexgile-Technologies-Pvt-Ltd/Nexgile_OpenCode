@@ -147,8 +147,8 @@ describe('who decides', () => {
     await m.add('word/gross-sales', { stands_for: { number: 'net-sales' }, source: { kind: 'person', ref: 'Finance' } }, m.admin)
     for (const description of ['Sales, with tax', 'What customers pay, tax included']) {
       const now = await m.entry('word/gross-sales')
-      await m.decide('word/gross-sales', { decision: 'change', revision: now.revision, content: { ...now.content, description }, note: '' })
-      expect((await m.entry('word/gross-sales', m.admin)).blocks).toEqual(['you_wrote'])
+      await m.decide('word/gross-sales', { decision: 'change', revision: now.revision, content: { ...now.content, description }, note: '' }, m.editor)
+      expect([(await m.entry('word/gross-sales', m.admin)).blocks, (await m.entry('word/gross-sales', m.owner)).blocks]).toEqual([['you_wrote'], []])
       expect((await m.refused(m.send('word/gross-sales', { decision: 'approve', ...seenOf(await m.entry('word/gross-sales', m.admin)), note: '' }, m.admin))).reason).toBe('you_wrote')
     }
     expect((await m.approve('word/gross-sales', m.owner)).entry.state).toBe('approved')

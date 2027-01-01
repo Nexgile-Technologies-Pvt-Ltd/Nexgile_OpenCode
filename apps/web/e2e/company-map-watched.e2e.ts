@@ -206,7 +206,8 @@ test('a save that fails, a sign-in that ends, two windows and ten presses: nothi
   await button(page, 'save').click()
   await expect(page.locator('[data-watch-refused="save"]')).toContainText(words('refused.changed'))
   await expect(limit(page)).toHaveValue('90')
-  await expect.poll(async () => { await button(page, 'save').click().catch(() => {}); return (await watchesOf(page, org))[0] }, { timeout: 20_000 }).toMatchObject({ rule: { is: 'under', limit: '90' }, quietDays: 9 })
+  // once it is saved the button is gone, and a press that waits for it would use up the time
+  await expect.poll(async () => { await button(page, 'save').click({ timeout: 1_000 }).catch(() => {}); return (await watchesOf(page, org))[0] }, { timeout: 20_000 }).toMatchObject({ rule: { is: 'under', limit: '90' }, quietDays: 9 })
   await expect(form(page)).toHaveCount(0)
 
   // it was taken out in the other window
