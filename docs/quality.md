@@ -77,12 +77,14 @@ when a screen changes a lot.
 `id`, its budget's name in `budgets.json` (`rendererInitialCssKb`, ...) or
 `lazyOnly:<marker>`, which the trend report matches between runs.
 
-Measured on `main` (Linux, 30 Dec 2026): renderer JS 7,065 KB (72%), gzipped
-2,076 KB (74%), renderer CSS 297 KB (**99%**), main process 43,773 KB (84%),
-preload 424 KB (61%). The CSS is above 90%, so every run's report warns about
-it until it is reduced or its budget is raised with a reason (see "Changing a
-budget"). `packages/app-ui/src/renderer/index.css` names the parts whose classes
-are not in it (`@source not`), because no window of the desktop app shows them.
+Measured on `main` (Linux, 1 Jan 2027): renderer JS 7,937 KB (81%), gzipped
+2,310 KB (83%), renderer CSS 296 KB (**99%**), main process 50,690 KB (**97%**),
+preload 519 KB (74%). The CSS and the main process are above 90%, so every run's
+report warns about them until they are reduced or their budget is raised with a
+reason (see "Changing a budget"). `packages/app-ui/src/renderer/index.css` names
+the files whose classes are in it, and with `@source not` the parts that no
+window of the desktop app shows. The playground, a page for developers, has a
+stylesheet of its own (`playground/playground.css`).
 
 ### Runtime (`apps/electron/e2e/performance.e2e.ts`, all three OSes)
 
