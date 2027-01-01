@@ -1,5 +1,5 @@
 /** The list of the sources (CMP-3): each one with its system, who reaches it, when it was read, how many entries stand on it, and how it is. */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Waypoints } from 'lucide-react'
 import type { CompanySource } from '@nexgile/platform-client'
@@ -65,6 +65,13 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
   }, ({ key }) => key)
   usePeriodicRefresh(() => { if (isShown) rows.again() }, REREAD_MS)
   const changes = useChanges(null, isShown)
+  // the list stays while one source is open. What somebody did there is in it when they come back, and not after the next look
+  const wasShown = useRef(isShown)
+  useEffect(() => {
+    if (isShown && !wasShown.current) { rows.again(); changes.again() }
+    wasShown.current = isShown
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it comes back
+  }, [isShown])
   const { items } = rows
   const manages = about?.manages ?? false
   const isRefused = rows.error !== null && sourceProblem(rows.error).notAllowed === true
