@@ -65,7 +65,8 @@ describe('whose memory it is', () => {
     expect(await textsOf(memoryWith(), place(second, there))).toEqual(['Pays late.'])
     const [{ all }] = await w.sql`select string_agg(m::text, '') as all from agent_memories m`
     expect(all).toContain('hidden:')
-    expect(all).not.toContain('3704')
+    // four digits alone stand in an id by chance
+    expect(all.replaceAll(' ', '')).not.toContain('37040044')
     // the same number in another spelling
     const third = await w.newRun()
     const spelledSo = (await checksWith(w.keys).check({ areaId: 'finance', caseId: third.caseId, place: 'input', value: IBAN.replaceAll(' ', '').toLowerCase() })).value as string

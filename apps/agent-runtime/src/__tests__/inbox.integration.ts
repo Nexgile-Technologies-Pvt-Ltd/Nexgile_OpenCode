@@ -8,6 +8,7 @@ import { ADDRESS_FORM, askApproval, askQuestion, openRun, readBefore, unknownRes
 import { installedRelease } from './installed-release.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { withoutIds } from './without-ids.ts'
 
 let t: TestInstallation
 let program: Program
@@ -694,7 +695,7 @@ describe('a result that nobody knows', () => {
     const id = await unknownResult(program, { run })
     const { body } = await post(olga, `/unknown-results/${id}/answer`, { saw: 'cannot_tell', where: 'the page of the card 4006 7346 9252 3202', words: 'Paid with 4006 7346 9252 3202.' })
     expect(body.result.looks).toEqual([{ person: 'Olga', at: expect.any(String), where: expect.stringMatching(/^the page of the card \[card 1 \w+\]$/), words: expect.stringMatching(/^Paid with \[card 1 \w+\]\.$/) }])
-    expect(JSON.stringify(await program.runtime.record.read({ areaId: 'finance', runId: run, after: 1, limit: 10 }))).not.toContain('4006')
+    expect(withoutIds(await program.runtime.record.read({ areaId: 'finance', runId: run, after: 1, limit: 10 }))).not.toContain('4006')
   })
 
   test('the list calls each action as the release of its own run does', async () => {
