@@ -52,6 +52,7 @@ import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
 import { RepairUnread, RepositoryFolders, WhyUnread } from './ConnectedRepositories'
+import { WarningNotRead } from './choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { BegunBefore } from '../new-change/BegunSays'
 import { ProjectEmpty } from './ProjectEmpty'
@@ -148,7 +149,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const connectedRef = useRef<HTMLDivElement>(null)
   useStaysInSight(connectedRef, pageRef, connectedName)
   const [disconnecting, setDisconnecting] = useState<SpecProjectRepository | null>(null)
-  const [lostForks, setLostForks] = useState<{ of: string; names: string[] } | null>(null)
+  const [lostForks, setLostForks] = useState<{ of: string; names: string[] } | { of: string; error: unknown } | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
   const [changeProblem, setChangeProblem] = useState<SpecsProblem | null>(null)
   const opensOthers = useFlag('specs.open_repository', org.orgId)
@@ -191,8 +192,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     setDisconnecting(repository)
     client.call('specs.forks.get', { params: { orgId: org.orgId, projectId: project.id } }).then(
       data => setLostForks({ of: repository.id, names: lostWithout(repository.id, data) }),
-      // the question stands without it
-      () => setLostForks(null),
+      error => setLostForks({ of: repository.id, error }),
     )
   }
 
@@ -365,7 +365,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           name="disconnect-repository"
           danger
           title={t('specs.project.repositories.disconnectTitle', { name: disconnecting.fullName })}
-          description={<DisconnectWords forks={lostForks?.of === disconnecting.id ? lostForks.names : []} />}
+          description={(
+            <>
+              <DisconnectWords forks={lostForks?.of === disconnecting.id && 'names' in lostForks ? lostForks.names : []} />
+              {lostForks?.of === disconnecting.id && 'error' in lostForks && <WarningNotRead of="forks" error={lostForks.error} again={() => askDisconnect(disconnecting)} />}
+            </>
+          )}
           confirmLabel={t('specs.project.repositories.disconnect')}
           busyLabel={t('specs.project.repositories.disconnecting')}
           describe={error => specsProblem(error)}

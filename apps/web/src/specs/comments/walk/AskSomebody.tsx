@@ -6,10 +6,12 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { PersonInput } from '../../components/PersonPicker'
 import type { Pickable } from '../../org-people'
 import { COMMENT_BUTTON } from '../buttons'
-import type { MentionCandidate } from '../model'
+import type { MentionCandidate, UnreadPeople } from '../model'
 
 export interface AskSomebodyProps {
   people: readonly MentionCandidate[]
+  /** They could not be read: without it none means that they are on their way. */
+  unread?: UnreadPeople | undefined
   /** The person who asks. */
   userId: string
   isBusy: boolean
@@ -20,7 +22,7 @@ export interface AskSomebodyProps {
   sendLabel?: string
 }
 
-export function AskSomebody({ people, userId, isBusy, onAsk, onCancel, sendLabel }: AskSomebodyProps) {
+export function AskSomebody({ people, unread, userId, isBusy, onAsk, onCancel, sendLabel }: AskSomebodyProps) {
   const { t } = useTranslation()
   const id = useId()
   const [person, setPerson] = useState<Pickable | null>(null)
@@ -54,7 +56,7 @@ export function AskSomebody({ people, userId, isBusy, onAsk, onCancel, sendLabel
       data-walk-ask-form=""
     >
       <PersonInput<Pickable>
-        people={people.length === 0 ? { status: 'loading' } : { status: 'ready', value: { people: people.map(({ userId: one, name }) => ({ userId: one, displayName: name, email: null })), truncated: false } }}
+        people={people.length === 0 ? (unread ? { status: 'error', error: unread.error, again: unread.again } : { status: 'loading' }) : { status: 'ready', value: { people: people.map(({ userId: one, name }) => ({ userId: one, displayName: name, email: null })), truncated: false } }}
         exclude={new Set([userId])}
         busy={isBusy}
         label={t('specs.comments.walk.ask.who')}

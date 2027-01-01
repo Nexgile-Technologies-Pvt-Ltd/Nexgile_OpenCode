@@ -17,6 +17,7 @@ import { byName } from '../by-name'
 import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
+import type { SpecsProblem } from '../specs-errors'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -126,6 +127,13 @@ export interface CommentPeople {
   guestsRead: boolean
   /** Those of `mention` who are guests: none is mentioned in a comment for members only. */
   guests: ReadonlySet<string>
+  /** They could not be read: whom one can mention and whether guests read is not known, which is not the same as nobody. */
+  unread?: UnreadPeople | undefined
+}
+export interface UnreadPeople {
+  error: unknown
+  problem: SpecsProblem
+  again(): void
 }
 export const NOBODY: CommentPeople = { mention: [], guestsRead: false, guests: new Set() }
 

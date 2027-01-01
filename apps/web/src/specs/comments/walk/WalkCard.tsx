@@ -19,7 +19,7 @@ import { shownText } from '../../editor/shown-text'
 import { COMMENT_BUTTON } from '../buttons'
 import { OtherPlace } from '../OtherPlace'
 import type { Finding } from '../kinds'
-import { commentAuthor, type MentionCandidate } from '../model'
+import { commentAuthor, type MentionCandidate, type UnreadPeople } from '../model'
 import { changeWords } from '../OfferActions'
 import { anchorWords } from '../other-place'
 import type { AnswerPreview } from '../store'
@@ -48,6 +48,8 @@ export interface WalkCardProps {
   draft: string
   busy: 'answer' | 'other' | null
   people: readonly MentionCandidate[]
+  /** They could not be read. */
+  unread?: UnreadPeople | undefined
   userId: string
   onDraft(text: string): void
   onPreview(preview: Omit<AnswerPreview, 'threadId'>): void
@@ -200,6 +202,7 @@ export function WalkCard(props: WalkCardProps) {
       {isAsking ? (
         <AskSomebody
           people={props.people}
+          unread={props.unread}
           userId={props.userId}
           isBusy={isLocked}
           onAsk={props.onAsk}
