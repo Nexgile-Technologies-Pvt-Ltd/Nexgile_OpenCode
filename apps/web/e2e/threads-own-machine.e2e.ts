@@ -17,7 +17,7 @@ import { autoModeVerdict } from '../../electron/e2e/support/fake-llm-server.ts'
 import { platformScript, setFlag } from './support/admin.ts'
 import { answersTo } from './support/answers.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
+import { expect, signInAs, signInEnds, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
 import { keyboardOf } from './support/hands.ts'
 import { containerOf } from './support/killed-runner.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
@@ -399,11 +399,11 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await expect(cardState(page, title)).toHaveAttribute('data-thread-state', 'resolved', { timeout: 60_000 })
   })
 
-  test('at a zoom of 200 %, on a phone and on its side there is room to write to a thread between its machine and what happens to it', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+  test('at a zoom of 200 %, on a phone and on its side there is room to write to a thread between its machine and what happens to it', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
     test.setTimeout(300_000)
     const title = 'Voucher makes the total 0.00'
     await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
-    const { route } = await open(page, org, fakeGithub, scriptedModel)
+    const { route, address } = await open(page, org, fakeGithub, scriptedModel)
     await startThreadsWithoutAsking(page, route, { worksOn: { own: true, size: 'small' } })
     await say(page, `Please.\nSTART ${title} :: PROPOSE voucher // REPORT The voucher works.`)
     await expect(cardState(page, title)).toHaveAttribute('data-thread-state', 'finished', { timeout: 180_000 })
@@ -432,6 +432,18 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await writeIn(page, pane, 'SAY Thank you.')
     await expect(pane.getByText('Thank you.', { exact: true })).toBeVisible({ timeout: 60_000 })
     await page.screenshot({ path: testInfo.outputPath('keyboard-390.png') })
+
+    // The sign-in ends while somebody writes to the thread: after the next one the words are still there
+    await page.evaluate(() => document.documentElement.classList.remove('has-keyboard'))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await box.click()
+    await page.keyboard.insertText('And what is with two vouchers?')
+    await expect(box).toContainText('And what is with two vouchers?')
+    consoleGuard.allow(/status of 401/)
+    await signInEnds(page, keep)
+    await signInAs(page, org.owner.email, address)
+    await expect(page.getByTestId('project-chat-input')).toBeVisible({ timeout: 120_000 })
+    await expect((await openPane(page, title)).locator('[contenteditable="true"]').first()).toContainText('And what is with two vouchers?', { timeout: 30_000 })
   })
 
   test('a choice of the machine whose answer comes late stands there and says that it is being saved; one that was not taken goes back, with a word', async ({ page, org, fakeGithub, scriptedModel }) => {
