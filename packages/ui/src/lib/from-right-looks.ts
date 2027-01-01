@@ -79,7 +79,10 @@ export const misplaced = (page: Page): Promise<string[]> =>
 
 /**
  * Whether a request would save the signs that hold such a name in its place on the screen. They are for the eyes only: a text of ours with a name goes into a field, and from
- * there to the server. The name can be cut off behind so many letters, and then the second sign is gone.
+ * there to the server. The name can be cut off behind so many letters, and then the second sign is gone. The bytes of a file are no text: among some
+ * millions of them there is everything, also these signs.
  */
-export const savesSigns = (request: { method(): string; postData?(): string | null }): boolean =>
-  request.method() !== 'GET' && /\u2068[^\u2069]{0,2000}?[\u0590-\u08ff]/.test(request.postData?.() ?? '')
+export const savesSigns = (request: { method(): string; postData?(): string | null }): boolean => {
+  const sent = request.method() === 'GET' ? null : request.postData?.()
+  return !!sent && !/[\0\ufffd]/.test(sent) && /\u2068[^\u2069]{0,2000}?[\u0590-\u08ff]/.test(sent)
+}

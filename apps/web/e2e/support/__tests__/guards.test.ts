@@ -439,6 +439,9 @@ describe('RequestGuard', () => {
     // signs that somebody typed themselves, around something else
     sends({ title: '\u2068Nova\u2069 (copy)' })
     expect(() => guard.check()).not.toThrow()
+    // the bytes of a file, read as text
+    c.emit('request', { ...request('http://localhost:5180/api/v1/objects/1/parts/3', 'PUT'), postData: () => '\ufffd\u0007\u2068\ufffdش\u0000' })
+    expect(() => guard.check()).not.toThrow()
     // cut off behind 200 letters: the second sign is gone
     sends({ title: '\u200e\u2068شركة ' })
     expect(() => guard.check()).toThrow('POST http://localhost:5180/api/v1/projects')
