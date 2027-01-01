@@ -476,6 +476,11 @@ html {
   outline-offset: -2px !important;
 }
 
+/* On the red, the line of the focus in its usual colour is 2.1 to 1 */
+[data-sonner-toast][data-type="error"] :is([data-button], [data-cancel]):focus-visible {
+  outline-color: var(--on-destructive) !important;
+}
+
 [data-sonner-toast].web-request-error [data-description] {
   display: block !important;
   font-size: var(--fs-label-sm);
