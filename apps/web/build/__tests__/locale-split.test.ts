@@ -3,11 +3,12 @@
  * Specs area's with its page, the shared app's with the workspace page.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
-import { build, type Rollup } from 'vite'
+import { build, type Plugin, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
 import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
@@ -260,12 +261,12 @@ describe('shellModules', () => {
 })
 
 describe('webLocaleSplit in a real build', () => {
-  const run = () =>
+  const run = (localeFile = resolve(FIXTURE, 'locales/en.json'), change = (plugin: Plugin) => plugin) =>
     build({
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
+      plugins: [change(webLocaleSplit({ localeFile, boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] }))],
       build: {
         write: false,
         minify: false,
@@ -306,5 +307,27 @@ describe('webLocaleSplit in a real build', () => {
       expect(entry.dynamicImports).toContain(later.fileName)
     }
     expect(chunks.some(chunk => chunk.code.includes('__NEXGILE_LOCALE'))).toBe(false)
+  }, 60_000)
+
+  test('a text that no module names ends the build, and the whole application is read for it once, not at each chunk of texts', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'locale-split-'))
+    const localeFile = join(folder, 'en.json')
+    writeFileSync(localeFile, JSON.stringify({ ...JSON.parse(readFileSync(resolve(FIXTURE, 'locales/en.json'), 'utf8')), 'studio.nobody': 'Nobody' }))
+    let read = 0
+    const counted = (plugin: Plugin): Plugin => {
+      const renderChunk = plugin.renderChunk as (this: object, ...args: unknown[]) => unknown
+      return Object.assign(plugin, {
+        renderChunk(this: Rollup.PluginContext, ...args: unknown[]) {
+          const context = Object.assign(Object.create(this) as Rollup.PluginContext, { getModuleIds: () => (read++, this.getModuleIds()), getModuleInfo: this.getModuleInfo.bind(this), error: this.error.bind(this) })
+          return renderChunk.apply(context, args)
+        },
+      })
+    }
+    try {
+      await expect(run(localeFile, counted)).rejects.toThrow('No module names these texts')
+      expect(read).toBe(1)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   }, 60_000)
 })
