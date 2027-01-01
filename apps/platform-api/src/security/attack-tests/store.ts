@@ -273,8 +273,14 @@ export async function addRequest(
     where org_id = ${tx.orgId} and id = ${row.runId}`
 }
 
+/** The status of an answer. When none came there is nothing to look at any more. */
 export async function setAnswer(tx: OrgTx, runId: string, seq: number, status: number | null): Promise<void> {
-  await tx.named('attack_test.request_answer')`update attack_test_requests set status = ${status} where org_id = ${tx.orgId} and run_id = ${runId} and seq = ${seq}`
+  await tx.named('attack_test.request_answer')`update attack_test_requests set status = ${status}, is_judged = ${status === null} where org_id = ${tx.orgId} and run_id = ${runId} and seq = ${seq}`
+}
+
+/** Somebody looked at the answer. In one transaction with the hole that it shows. */
+export async function setJudged(tx: OrgTx, runId: string, seq: number): Promise<void> {
+  await tx.named('attack_test.request_judged')`update attack_test_requests set is_judged = true where org_id = ${tx.orgId} and run_id = ${runId} and seq = ${seq}`
 }
 
 export interface RequestRow {
@@ -288,10 +294,12 @@ export interface RequestRow {
   status: number | null
   seq: number
 }
+/** `isJudged` false: the run was interrupted before anybody looked at the answer. */
+export type JudgedRow = RequestRow & { isJudged: boolean }
 
-export function listRequests(tx: OrgTx, runId: string, page: { afterSeq: number | null; limit: number }): Promise<RequestRow[]> {
-  return tx.named('attack_test.requests')<RequestRow>`
-    select at, method, host, path, purpose, allowed, refused, status, seq from attack_test_requests
+export function listRequests(tx: OrgTx, runId: string, page: { afterSeq: number | null; limit: number }): Promise<JudgedRow[]> {
+  return tx.named('attack_test.requests')<JudgedRow>`
+    select at, method, host, path, purpose, allowed, refused, status, seq, is_judged as "isJudged" from attack_test_requests
     where org_id = ${tx.orgId} and run_id = ${runId} and (${page.afterSeq ?? -1}::int < 0 or seq > ${page.afterSeq ?? 0}) order by seq limit ${page.limit}`
 }
 

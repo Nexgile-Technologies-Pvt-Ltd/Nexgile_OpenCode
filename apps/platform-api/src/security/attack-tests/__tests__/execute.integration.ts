@@ -217,7 +217,7 @@ describe('a run that is interrupted', () => {
       const { runId, address } = await queuedRun()
       const env = envWith({ attackModel: () => reader(address), sleep: async () => {} })
       for (let attempt = 1; ; attempt++) {
-        const worker = dying(env, 1 + Math.floor(Math.random() * 45), Math.random() < 0.5)
+        const worker = dying(env, 1 + Math.floor(Math.random() * 16), Math.random() < 0.5)
         if ((await Promise.race([executeRun(worker.env, A, runId, { attempt, maxAttempts: 1_000, signal }), worker.died])) !== 'died') break
         deaths++
       }
@@ -228,7 +228,28 @@ describe('a run that is interrupted', () => {
       if (says !== JSON.stringify(['completed', HOLES, HOLES, HOLES, true, true, true, true])) wrong.push(says)
     }
     expect(wrong).toEqual([])
-    expect(deaths).toBeGreaterThan(20)
+    expect(deaths).toBeGreaterThan(30)
+  })
+
+  test('two workers die one after the other before they looked at what came back: the hole of the first request is found all the same', async () => {
+    shop.reset()
+    const { runId, address } = await queuedRun()
+    const env = envWith({ attackModel: () => reader(address), sleep: async () => {} })
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      let isDead = false
+      const dead = Promise.withResolvers<'died'>()
+      const db = withOrgBy(env.db, (go, name) => {
+        if (isDead || name === 'attack_test.judged') { isDead = true; dead.resolve('died'); return never() }
+        return go()
+      })
+      // the first worker looks at the start page, dies over the backup; the second dies over the same one
+      const isFirst = attempt === 1
+      const model = (): AttackModel => { const one = reader(address); return isFirst ? { ...one, next: (ctx) => one.next({ ...ctx, history: [{ probe: { checkKind: 'files', method: 'GET', host: address, path: '/', purpose: 'move 0' }, response: null, refused: null }, ...ctx.history] }) } : one }
+      expect(await Promise.race([executeRun({ ...env, db, attackModel: model, attackFetch: fetchThrough }, A, runId, { attempt, maxAttempts: 9, signal }), dead.promise])).toBe('died')
+    }
+    await executeRun({ ...env, attackFetch: fetchThrough }, A, runId, { attempt: 3, maxAttempts: 9, signal })
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.counts.findings, run.counts.requests]).toEqual(['completed', HOLES, MOVES.length + 2])
   })
 
   test('each attempt broke off: the last one brings it to its end, with what was found and why', async () => {

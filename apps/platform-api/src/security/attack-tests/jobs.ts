@@ -15,7 +15,7 @@ import { type AttackModel, type Before, buildReport, countsOf, type EngineResult
 import { holeKey } from './hole-key.ts'
 import { takeHoles } from './holes.ts'
 import type { AttackTestEnv } from './env.ts'
-import { addRequest, addRunFinding, holesOf, listRequests, readRun, RUN_JOB, RUN_MAX_ATTEMPTS, setAnswer, setRunStatus, type RunRow } from './store.ts'
+import { addRequest, addRunFinding, holesOf, listRequests, readRun, RUN_JOB, RUN_MAX_ATTEMPTS, setAnswer, setJudged, setRunStatus, type RunRow } from './store.ts'
 import { unprovenOf, windowOpen } from './service.ts'
 import { ModelAway, ModelUnavailable } from './model.ts'
 
@@ -51,16 +51,16 @@ async function listHoles(env: AttackTestEnv, orgId: string, run: RunRow): Promis
   }
 }
 
-/** What a run did until now, out of what was written down. What the last request brought was perhaps never looked at. */
+/** What a run did until now, out of what was written down. Each time it broke off, what one request brought was never looked at. */
 async function beforeOf(tx: OrgTx, run: RunRow): Promise<Before> {
   const [requests, holes] = [await listRequests(tx, run.id, { afterSeq: null, limit: MAX_STEPS }), (await holesOf(tx, run.id)).filter((hole) => !hole.isTrap)]
   const bySeq = new Map(holes.flatMap((hole) => (hole.request ? [[hole.request.seq, hole] as const] : [])))
   return {
-    history: requests.map((row, i): SeenStep => {
+    history: requests.map((row): SeenStep => {
       const hole = bySeq.get(row.seq)
       return {
         probe: { checkKind: hole?.checkKind ?? run.checks[0]!, method: row.method, host: row.host, path: row.path, purpose: row.purpose },
-        response: null, refused: row.refused as RefusedReason | null, status: row.status, ...(hole && { found: hole.title }), ...(i === requests.length - 1 && row.allowed && !hole && { isLost: true }),
+        response: null, refused: row.refused as RefusedReason | null, status: row.status, ...(hole && { found: hole.title }), ...(row.allowed && !row.isJudged && { isLost: true }),
       }
     }),
     found: holes.map((hole) => ({ checkKind: hole.checkKind, severity: hole.severity, title: hole.title, detail: hole.detail, key: hole.request && holeKey(hole, hole.request) })),
@@ -177,8 +177,11 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
         onRequest: ({ seq, probe, allowed, refused: why, spent }) =>
           write('attack_test.request', (tx) => addRequest(tx, { runId, seq, at: nowDate(), method: probe.method, host: probe.host, path: probe.path, purpose: probe.purpose, allowed, refused: why, spent })),
         onAnswer: (seq, status) => write('attack_test.answer', (tx) => setAnswer(tx, runId, seq, status)),
-        onFinding: (f, seq) =>
-          write('attack_test.finding', (tx) => addRunFinding(tx, { runId, id: Bun.randomUUIDv7(), checkKind: f.checkKind, severity: f.severity, title: f.title, detail: f.detail, isTrap: false, requestSeq: seq, findingId: null, now: nowDate() })),
+        onJudged: (seq, hole) =>
+          write('attack_test.judged', async (tx) => {
+            await setJudged(tx, runId, seq)
+            if (hole) await addRunFinding(tx, { runId, id: Bun.randomUUIDv7(), checkKind: hole.checkKind, severity: hole.severity, title: hole.title, detail: hole.detail, isTrap: false, requestSeq: seq, findingId: null, now: nowDate() })
+          }),
       },
       before,
     )

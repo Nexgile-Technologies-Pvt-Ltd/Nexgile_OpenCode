@@ -2502,7 +2502,7 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | `attack_tests` | `created_by` | Who started the run | personal | contract | with the target | target, org, person (set to null) | no: who started it, kept beside the audit; set to null when the person is deleted |
 | `attack_tests` | `created_at`, `changed_at` | When the row was made and last changed | operational | contract | with the target | target, org | no |
 | `attack_test_requests` | `org_id`, `run_id`, `seq` | SCN-6: one request a run made, through its gateway | operational | contract | with the run | run, target, org | no |
-| `attack_test_requests` | `at`, `method`, `allowed`, `refused`, `status` | When the request was made, its method, whether the gateway allowed it, why it was refused, and the answer's status | operational | contract | with the run | run, target, org | no |
+| `attack_test_requests` | `at`, `method`, `allowed`, `refused`, `status`, `is_judged` | When the request was made, its method, whether the gateway allowed it, why it was refused, the answer's status, and whether the answer was looked at | operational | contract | with the run | run, target, org | no |
 | `attack_test_requests` | `host`, `path`, `purpose` | The address and path the run reached, and what for | customer-content | instructions | with the run | run, target, org | no: the record of calls to the organisation's own test system; no secret in it |
 | `attack_test_findings` | `org_id`, `run_id`, `id` | SCN-6: a weakness a run proved | operational | contract | with the run | run, target, org | no |
 | `attack_test_findings` | `check_kind`, `severity` | Which kind of check found it, and how bad | operational | contract | with the run | run, target, org | no |

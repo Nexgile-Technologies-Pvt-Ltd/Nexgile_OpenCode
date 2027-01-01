@@ -73,7 +73,7 @@ function effects(shop: ReturnType<typeof makeWeakShop>, over: Partial<EngineEffe
     stopped: () => false,
     async onRequest(r) { requests.push({ seq: r.seq, refused: r.refused, status: null, host: r.probe.host, at: clock.now }) },
     async onAnswer(seq, status) { requests.find((r) => r.seq === seq)!.status = status },
-    async onFinding(f) { findings.push(f) },
+    async onJudged(_seq, hole) { if (hole) findings.push(hole) },
     ...over,
   }
   return { fx, requests, findings, clock }

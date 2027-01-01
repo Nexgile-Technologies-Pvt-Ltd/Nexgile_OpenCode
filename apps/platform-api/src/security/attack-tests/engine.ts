@@ -92,8 +92,8 @@ export interface EngineEffects {
   onRequest(r: { seq: number; probe: Probe; allowed: boolean; refused: RefusedReason | null; spent: Spent }): Promise<void>
   /** Writes the status of its answer; null when none came. */
   onAnswer(seq: number, status: number | null): Promise<void>
-  /** Writes one finding (store.addRunFinding in the job; collected in tests). */
-  onFinding(f: EngineFinding, requestSeq: number): Promise<void>
+  /** Writes that the answer was looked at, with the hole that it shows and that was not known yet: both or neither. */
+  onJudged(seq: number, hole: EngineFinding | null): Promise<void>
 }
 
 /** What a run did before it was interrupted, out of what was written down. */
@@ -183,11 +183,12 @@ export async function runAttackEngine(
 
     if (fx.stopped()) { status = 'stopped'; break }
     const finding = await model.judge({ probe, response, history: history.slice(0, -1) })
-    if (!finding) continue
-    seen.found = finding.title
     // the same weakness at the same place, tried with another value, is one hole
-    const key = holeKey(finding, probe)
-    if (!known.has(key)) { known.add(key); found.push(finding); await fx.onFinding(finding, seq) }
+    const key = finding && holeKey(finding, probe)
+    const isNew = key !== null && !known.has(key)
+    if (isNew) { known.add(key); found.push(finding!) }
+    if (finding) seen.found = finding.title
+    await fx.onJudged(seq, isNew ? finding : null)
   }
 
   const counts = countsOf(history)
