@@ -2296,7 +2296,8 @@ metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner 
 
 ## Processes
 
-What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
+What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 (500 for
+the Pi agent's own subprocess, so that a command that takes the last memory is ended, and not the agent) and at
 most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
 the host's user ids they count together, and the start log says so), through `bin/limit-run`
 (`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The PID limit is the cgroup's `pids.max`, or

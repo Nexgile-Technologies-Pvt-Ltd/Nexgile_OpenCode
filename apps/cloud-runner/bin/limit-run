@@ -1,8 +1,9 @@
 #!/bin/sh
-# limit-run [--nproc=<n>] <command> [<argument>...]: run a command under the runner's process controls
+# limit-run [--nproc=<n>] [--oom=<n>] <command> [<argument>...]: run a command under the runner's process controls
 # (RUN-09 step 5, infra/runner/security/README.md "Processes"): at most <n> processes for its user
 # (RLIMIT_NPROC, soft and hard, so it cannot be raised again), nice 10, and oom_score_adj 1000 so the
-# kernel's OOM killer picks it before the runner. <n> is --nproc when given, else $NEXGILE_COMMAND_NPROC,
+# kernel's OOM killer picks it before the runner (--oom=<n>: another score, for the agent's own process, which
+# has to outlive its commands). The process cap is --nproc when given, else $NEXGILE_COMMAND_NPROC,
 # which the runner sets at start (process-limits.ts); the engine passes --nproc, since a child's
 # environment may be built without the runner's (an MCP server's is). Each step execs the next: the
 # command keeps this process id, its environment and PATH. Exits 125, without running anything, when
@@ -10,6 +11,14 @@
 n="${NEXGILE_COMMAND_NPROC:-}"
 case "${1:-}" in
   --nproc=*) n="${1#--nproc=}"; shift ;;
+esac
+oom=1000
+case "${1:-}" in
+  --oom=*) oom="${1#--oom=}"; shift ;;
+esac
+case "$oom" in
+  1000 | [1-9][0-9][0-9]) ;;
+  *) echo "limit-run: the OOM score (--oom) must be a whole number from 100 to 1000" >&2; exit 125 ;;
 esac
 case "$n" in
   '' | *[!0-9]* | 0*) echo "limit-run: the process cap (--nproc or NEXGILE_COMMAND_NPROC) must be a whole number from 1" >&2; exit 125 ;;
@@ -25,4 +34,4 @@ tool() {
   done
   echo "$1"
 }
-exec "$(tool prlimit)" --nproc="$n:$n" "$(tool nice)" -n 10 "$(tool sh)" -c 'echo 1000 > /proc/self/oom_score_adj || exit 125; exec "$@"' limit-run "$@"
+exec "$(tool prlimit)" --nproc="$n:$n" "$(tool nice)" -n 10 "$(tool sh)" -c "echo $oom"' > /proc/self/oom_score_adj || exit 125; exec "$@"' limit-run "$@"
