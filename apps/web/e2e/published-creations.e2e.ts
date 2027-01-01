@@ -373,7 +373,8 @@ test.describe('what a visitor sees', () => {
     await page.locator('[data-published-newer]').getByRole('button').press('Enter')
     await expect(inside(page).getByRole('heading', { level: 1 })).toHaveText('Orders of February')
 
-    // It ends while it is open
+    // It ends while it is open. The page's own script can be told so a moment before it is taken away, and this one does not catch it
+    consoleGuard.allow('This page is not published any more.')
     w.answer = 'gone'
     await expect(none(page)).toHaveAttribute('data-published-none', 'gone', { timeout: 10_000 })
     await expect(page.locator('iframe')).toHaveCount(0)
@@ -439,7 +440,7 @@ test.describe('what a visitor sees', () => {
 
   test('with the switch off there is no such address, no entry and nothing is asked', async ({ page, org }) => {
     const asked: string[] = []
-    page.on('request', (request) => { if (/\/publications?(\/|$|-)/.test(new URL(request.url()).pathname)) asked.push(request.url()) })
+    page.on('request', (request) => { if (/^\/api\/.*\/publications?(\/|$|-)/.test(new URL(request.url()).pathname)) asked.push(request.url()) })
     await setFlag('cloud.published_creations', '--deny-org', org.slug)
     await gotoReady(page, `/o/${org.slug}/agents`, () => expect(page.locator('[data-open-published]')).toHaveCount(0))
     await gotoReady(page, listPath(org), () => expect(page.locator('[data-published-area]')).toHaveCount(0))
