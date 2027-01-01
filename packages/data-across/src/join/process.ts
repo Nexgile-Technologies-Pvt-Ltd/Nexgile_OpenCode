@@ -138,7 +138,7 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
     rest: () => workers.rest(),
     async problem() {
       const { ok } = await workers.talk(async () => {})
-      return ok ? null : `The program that puts the parts of several sources together does not start on this machine (${process.platform}, ${process.arch}). It needs the library of DuckDB for this processor.`
+      return ok ? null : `The program that puts the parts of several sources together does not start on this machine (${process.platform}, ${process.arch}). It needs the library of DuckDB for this processor, and a system that lets a program give up its files and connections.`
     },
   }
 }

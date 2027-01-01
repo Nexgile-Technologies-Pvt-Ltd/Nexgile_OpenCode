@@ -7,8 +7,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DuckDBInstance } from '@duckdb/node-api'
 import { talkingProcess } from '@nexgile/agent-runtime/own-process'
 import { closedProcess } from '../index.ts'
+import { CLOSED, lock, WALLS } from '../lock.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'walls-'))
 const SECRET = 'planted-4711'
@@ -102,6 +104,31 @@ describe('with SQL', () => {
   })
 })
 
+test('two walls of DuckDB hold back a file, and each of them does it alone', async () => {
+  const read = async (settings: Record<string, string>, locked: boolean): Promise<string> => {
+    const connection = await (await DuckDBInstance.create(':memory:', settings)).connect()
+    if (locked) await lock(connection)
+    return connection.runAndReadAll(`select content from read_text('${join(folder, 'secret').replaceAll("'", "''")}')`).then((found) => String(found.getRowsJson()[0]![0]), (error: unknown) => String(error).split('\n')[0]!)
+  }
+  expect(await read({}, false)).toBe(SECRET)
+  expect(await read({ ...CLOSED }, false)).toContain('disabled')
+  expect(await read({}, true)).toContain('LocalFileSystem has been disabled')
+})
+
+test('the process that is used has all walls of its system before it says that it is ready', async () => {
+  const child = Bun.spawn([process.execPath, '--no-env-file', join(import.meta.dir, '../child.ts')], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', env: {} })
+  try {
+    const { value } = await child.stdout.getReader().read()
+    expect(JSON.parse(new TextDecoder().decode(value))).toEqual({ ready: true, walls: [...(WALLS[process.platform] ?? [])] })
+    if (process.platform !== 'linux') return
+    const limits = readFileSync(`/proc/${child.pid}/limits`, 'utf8')
+    for (const name of ['Max file size', 'Max core file size', 'Max open files']) expect(limits).toMatch(new RegExp(`^${name} +0 +0 `, 'm'))
+    expect(readFileSync(`/proc/${child.pid}/status`, 'utf8')).toMatch(/^NoNewPrivs:\t1$/m)
+  } finally {
+    child.kill()
+  }
+}, 30_000)
+
 describe.skipIf(process.platform !== 'linux')('with a program of its own', () => {
   const TRIES = [
     'read a file', 'read a file later', 'read a file with Bun', 'read its variables out of /proc', 'read the memory of who began it', 'read the variables of who began it', 'write a file', 'write a file later', 'write a file with Bun',
@@ -126,11 +153,8 @@ describe.skipIf(process.platform !== 'linux')('with a program of its own', () =>
   }, 60_000)
 
   test('the same tries work before the walls stand, so that this test would see it', async () => {
-    const source = readFileSync(join(import.meta.dir, 'walls-child.ts'), 'utf8').replace('walls: giveUp()', 'walls: []').replaceAll("'../lock.ts'", JSON.stringify(join(import.meta.dir, '../lock.ts')))
-    const open = join(import.meta.dir, `open-${process.pid}.ts`)
-    writeFileSync(open, source)
     try {
-      const { talk, rest } = talkingProcess({ child: open, atOnce: 4, ready: 0, mostMs: 20_000, mostMemory: 2 ** 31, env: { FOLDER: folder, PORT: String(port) } })
+      const { talk, rest } = talkingProcess({ child: join(import.meta.dir, 'walls-child.ts'), atOnce: 4, ready: 0, mostMs: 20_000, mostMemory: 2 ** 31, env: { FOLDER: folder, PORT: String(port), OPEN: 'yes' } })
       const failed: string[] = []
       await Promise.all(TRIES.filter((name) => name !== 'a file through DuckDB' && !name.includes('who began it') && name !== 'load a library').map(async (name) => {
         const answer = await talk(async (one) => {
@@ -143,7 +167,6 @@ describe.skipIf(process.platform !== 'linux')('with a program of its own', () =>
       expect(failed).toEqual([])
       expect(existsSync(join(folder, 'written')) && existsSync(join(folder, 'copied'))).toBe(true)
     } finally {
-      rmSync(open, { force: true })
       for (const name of ['written', 'copied']) rmSync(join(folder, name), { force: true })
       calls.length = 0
     }

@@ -150,6 +150,12 @@ describe('numbers', () => {
     expect(lines(answer)).toEqual([['a', '0.3', '0.2'], ['b', '20', '19.9999'], ['c', wide, wide]])
     expect(lines(answer, 1)).toEqual([['1']])
   })
+  test('an average, and a number divided by a number, keep what is behind the point', async () => {
+    const answer = await putTogether({ parts: two([['a', '1'], ['a', '2'], ['b', '10'], ['b', '4'], ['c', '300000000000000.03'], ['c', '0'], ['c', '5'], ['c', '-5']], []), asks: [step('select buyer, avg(amount), max(amount) / 4, count(*) / 8 from sale group by 1'), step('select buyer from sale group by 1 having avg(amount) > 75000000000000.0074')], asker })
+    expect(lines(answer)).toEqual([['a', '1.5', '0.5', '0.25'], ['b', '7', '2.5', '0.25'], ['c', '75000000000000.0075', '75000000000000.0075', '0.5']])
+    // this one is worked out in the closed process, and a double number has no place for its last digits
+    expect(lines(answer, 1)).toEqual([['c']])
+  })
   test('a division is exact to 15 digits behind the point, rounds the last one, and gives nothing in place of a wrong one', async () => {
     const cases: Array<[string, string, string | null]> = [['1', '3', '0.333333333333333'], ['2', '3', '0.666666666666667'], ['-2', '3', '-0.666666666666667'], ['2', '-3', '-0.666666666666667'], ['10', '4', '2.500000000000000'], ['0', '7', '0.000000000000000'], ['1', '0', null], ['0.000000000000001', '2', '0.000000000000001'], ['12345678901234.56', '0.1', '123456789012345.600000000000000'], ['99999999999999999999.5', '99999999999999999999.7', '1.000000000000000'], ['999999999999999.5', '1', '999999999999999.500000000000000'], ['1234567890123456.5', '1.001', 'numbers'], ['1e0', '3', '0.333333333333333']]
     for (const [over, under, wanted] of cases) expect([over, under, await sum(`quotient(${over}, ${under})`)]).toEqual([over, under, wanted])

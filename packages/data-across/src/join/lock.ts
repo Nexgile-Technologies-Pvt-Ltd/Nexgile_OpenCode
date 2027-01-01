@@ -33,6 +33,9 @@ const SYSTEMS: Partial<Record<NodeJS.Platform, { libraries: string[]; files: num
 }
 const [PR_SET_DUMPABLE, PR_SET_NO_NEW_PRIVS] = [4, 38]
 
+/** What has to stand on a system beside the walls of DuckDB. */
+export const WALLS: Partial<Record<NodeJS.Platform, readonly string[]>> = { linux: ['writes', 'dumps', 'files', 'memory'], darwin: ['writes', 'dumps'] }
+
 /** Gives up what this process never needs again, and says what that was. What is open stays open: the two lines to the one who started it. */
 export function giveUp(): string[] {
   const system = SYSTEMS[process.platform]

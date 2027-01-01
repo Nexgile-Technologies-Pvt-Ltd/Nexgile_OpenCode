@@ -2,8 +2,8 @@
 import { even } from './letters.ts'
 
 const NOTHING: ReadonlySet<string> = new Set(['', 'unknown', 'unbekannt', 'inconnu', 'inconnue', 'nieznany', 'nieznana', 'nieznane', 'brak', 'keine', 'kein', 'keine angabe', 'k a', 'ohne', 'aucun', 'aucune', 'none', 'null', 'nil', 'nan', 'undefined', 'n a', 'na', 'n d', 'nd', 'tbd', 'tba', 'not provided', 'not available', 'not known', 'nicht bekannt', 'non renseigne', 'nie dotyczy', 'dummy', 'asdf', 'qwertz', 'qwerty', 'test', 'same', 'siehe oben', 'see above', 'xxx', 'xx', 'x', 'privat', 'private', 'default', 'anonymous', 'anonym', 'gast', 'guest', 'to be deleted', 'geloescht', 'gelöscht', 'deleted', 'supprime', 'usuniety'])
-/** "Test customer 3", "Testfirma GmbH": made to try something. */
-const TRIED = /^(?:(?:test|tests|testing|demo|dummy|beispiel|sample|example|muster)(?:\s*(?:test|kunde|kunden|kundin|firma|customer|client|company|user|account|konto|klient|gmbh|ltd|inc|ag|name|entry|eintrag|\d+))*)$/u
+/** "Test customer 3", "Testfirma GmbH": made to try something. One digit at a time, so that a row of them can be read in one way alone and takes no time. */
+const TRIED = /^(?:(?:test|tests|testing|demo|dummy|beispiel|sample|example|muster)(?:\s*(?:test|kunde|kunden|kundin|firma|customer|client|company|user|account|konto|klient|gmbh|ltd|inc|ag|name|entry|eintrag|\d))*)$/u
 
 export function isNothing(text: string): boolean {
   const said = even(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

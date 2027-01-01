@@ -67,9 +67,10 @@ Measured with `bun packages/data-across/bench/join/speed.ts` on a machine with 4
 
 | What | Time | Memory |
 | --- | --- | --- |
-| 1,000 and 1,000 rows, asked now and then | 30 ms, 19 of 20 under 45 ms | |
-| 50 such questions at once | all after about 3 seconds | |
-| 5 million and 500,000 rows | about 2.5 seconds, 0.3 of it for the last step | 340 MB |
+| 1,000 and 1,000 rows, asked now and then | 30 ms, 19 of 20 under 40 ms | |
+| The same, each directly after the one before, so that it waits until a process has begun | 125 ms, 19 of 20 under 150 ms | |
+| 50 such questions at once | all after about 2.5 seconds | |
+| 5 million and 500,000 rows | about 2 seconds, 0.3 of it for the last step | 340 MB |
 
 One process waits for the next question for 5 minutes. It holds about 90 MB. When the machine is short of memory, it is ended first.
 

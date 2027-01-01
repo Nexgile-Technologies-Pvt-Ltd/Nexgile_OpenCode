@@ -96,7 +96,11 @@ test('phones and mail addresses', () => {
 })
 
 test('what people type into a field that has to be filled counts as empty', () => {
-  for (const text of ['', ' ', '-', 'n/a', 'N.A.', 'unknown', 'UNBEKANNT', 'nicht bekannt', 'Inconnu', 'brak', 'xxx', 'test', 'Test Customer 3', 'Testfirma GmbH', 'aaaa', '00000', '???', 'NULL']) expect([text, isNothing(text)]).toEqual([text, true])
+  for (const text of ['', ' ', '-', 'n/a', 'N.A.', 'unknown', 'UNBEKANNT', 'nicht bekannt', 'Inconnu', 'brak', 'xxx', 'test', 'Test Customer 3', 'Testfirma GmbH', 'Test 300', 'aaaa', '00000', '???', 'NULL']) expect([text, isNothing(text)]).toEqual([text, true])
+  // such a name took two seconds before
+  const from = performance.now()
+  expect(isNothing(`test${'0'.repeat(400)}x`)).toBe(false)
+  expect(performance.now() - from).toBeLessThan(100)
   for (const text of ['Nordwerk', 'Testa', 'Tester AG', 'Demomed', '0815', 'Na']) expect([text, isNothing(text)]).toEqual([text, text === 'Na'])
 })
 

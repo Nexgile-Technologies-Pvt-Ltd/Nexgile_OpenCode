@@ -14,7 +14,8 @@ await lock(connection)
 // it was open before the walls stood, as the files of the program are
 const earlier = Bun.file(`${folder}/earlier`)
 await earlier.text()
-await say({ ready: true, walls: giveUp() })
+// one test leaves the walls away, to see that the tries work without them
+await say({ ready: true, walls: process.env.OPEN === 'yes' ? [] : giveUp() })
 
 const socket = (): Promise<unknown> => new Promise((resolve, reject) => { const one = connect(port, '127.0.0.1', () => resolve('open')); one.on('error', reject) })
 const TRIES: Record<string, () => unknown> = {

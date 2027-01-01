@@ -38,7 +38,9 @@ describe(FILE, () => {
     expect(from.slice(2, -1)).toEqual(['deps AS packages', 'deps AS console', 'deps AS notices'])
     // a package with a program of one processor inside would run on that one only
     expect(text).toContain('--omit=optional')
-    expect(text.match(/--ignore-scripts/g)).toHaveLength(3)
+    expect(text.match(/--ignore-scripts/g)).toHaveLength(4)
+    // the library of DuckDB is such a package, so both are fetched and each image takes its own (#2457)
+    expect(text.match(/^ +bun install(?!.*--omit=optional).*$/gm)!.map((line) => line.trim())).toEqual([expect.stringContaining(`--filter '@nexgile/data-across' --os=linux --cpu=`), expect.stringContaining(`--filter '@nexgile/agent-console'`)])
   })
 })
 
@@ -152,6 +154,14 @@ areas:
     const folders = ['packages/file-readers/src/__tests__', 'packages/text-recognition/src/__tests__', 'packages/agent-runtime/src/recognition/__tests__']
     const files = ['0/convert-docx', '0/convert-html', '0/convert-message', '0/office-pdf', '1/picture', '2/page-reader'].map((one) => `./${folders[Number(one[0])]}${one.slice(1)}.test.ts`)
     const run = docker('run', '--rm', ...platform, '--network', 'none', '--entrypoint', 'bun', '-w', '/app', ...folders.flatMap((one) => ['-v', `${join(ROOT, one)}:/app/${one}:ro`]), IMAGE, '--config=/app/program.toml', 'test', '--timeout', '60000', ...files)
+    expect([run.status, run.stderr.split('\n').filter((line) => /^\(fail\)|^error/.test(line))]).toEqual([0, []])
+    expect(run.stderr).toContain(`across ${files.length} files`)
+  }, 300_000)
+
+  test('#2457: it puts the parts of several sources together, and the walls of that stand in a container without rights, a network or a place to write: its own tests, run in the image', () => {
+    const folder = 'packages/data-across/src/join/__tests__'
+    const files = ['closed', 'walls'].map((one) => `./${folder}/${one}.test.ts`)
+    const run = docker('run', '--rm', ...platform, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--network', 'none', '--entrypoint', 'bun', '-w', '/app', '-v', `${join(ROOT, folder)}:/app/${folder}:ro`, IMAGE, '--config=/app/program.toml', 'test', '--timeout', '60000', ...files)
     expect([run.status, run.stderr.split('\n').filter((line) => /^\(fail\)|^error/.test(line))]).toEqual([0, []])
     expect(run.stderr).toContain(`across ${files.length} files`)
   }, 300_000)

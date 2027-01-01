@@ -137,7 +137,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 makes the database or the closed process fail on purpose: a text that is turned into a number, a division, a date. Programs name the value that they could not read.
 - **What holds it back:** a message of a source never goes on with its words, only with its kind, as today. The closed process gives a code and the name of a field, and our program writes the sentence.
 - **Built by:** ACR-2 (#2457), ACR-3 (#2458), ACR-4 (#2459), ACR-8 (#2463), DRF-4 (#2449)
-- **Test:** waits for #2457
+- **Test:** [closed](../../packages/data-across/src/join/__tests__/closed.test.ts) "a value that is not of its type: the name of its column, and never the value" and [together](../../packages/data-across/src/join/__tests__/together.test.ts) "a value that is not what the entry says: the field as people call it, and never the value"
 - **Left:** nothing that we know.
 
 #### S8. What somebody else asked before

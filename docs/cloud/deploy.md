@@ -66,13 +66,14 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
   `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
   `NEXGILE_IMAGE_EXTRACT` (default `nexgile/knowledge-extract:dev`), `NEXGILE_IMAGE_RUNNER`, `NEXGILE_IMAGE_AGENT_RUNTIME` (default `nexgile/agent-runtime:dev`) and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
   `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
-- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 1,396 MB measured on 26 December 2026 plus 10
-  percent (1,536 MB). 347 MB of it are the model of the search by meaning (LNG-1.2), 750 MB the packages, most of which
+- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 1,618 MB measured on 1 January 2027 plus 10
+  percent (1,780 MB). 347 MB of it are the model of the search by meaning (LNG-1.2), 97 MB the library of DuckDB, which puts the parts of a question
+  over several sources together (ACR-2), 750 MB the other packages, most of which
   `@nexgile/shared` brings in, 107 MB Bun and 90 MB our sources. The issue proposed 400 MB; reaching that needs the packages
-  trimmed or the service bundled. `knowledge-extract`: 2,579 MB measured on 23 December 2026 plus 10 percent (2,837 MB), 733 MB of it the
+  trimmed or the service bundled. `knowledge-extract`: 2,856 MB measured on 1 January 2027 plus 10 percent (3,142 MB), 733 MB of it the
   speech models and 470 MB LibreOffice. The runner: RUN-02's record in
   `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
-  plus 10 percent (1,002 MB). The agent Runtime: 392 MB measured on 25 December 2026 plus 10 percent (432 MB).
+  plus 10 percent (1,002 MB). The agent Runtime: 665 MB measured on 1 January 2027 plus 10 percent (731 MB), and with LibreOffice 1,273 MB (1,400 MB).
 - **The API smoke test** (`infra/api/smoke-test.sh`) starts PostgreSQL 16 (the image `infra/compose.yaml` pins, with a
   password made for the run), runs the migrations as a one-off task of the image from its `WORKDIR apps/platform-api`
   (`bun ../../packages/db/src/migrate.ts up`), the way deploys run them, then the service with development settings:

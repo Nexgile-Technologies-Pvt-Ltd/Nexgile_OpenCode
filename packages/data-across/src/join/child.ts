@@ -8,7 +8,7 @@
 import { availableParallelism } from 'node:os'
 import { type DuckDBConnection, DuckDBInstance, type DuckDBPreparedStatement, type DuckDBType, DuckDBTypeId, type DuckDBValue, JsonDuckDBValueConverter } from '@duckdb/node-api'
 import { FRAME, framesOf, type GivenColumn, type SaidAnswer, type SaidAnswers, type SaidFacts, type SaidNo, type StatementFrame, type StatementsFrame, type TableFacts, type TablesFrame } from './frames.ts'
-import { CLOSED, giveUp, lock } from './lock.ts'
+import { CLOSED, giveUp, lock, WALLS } from './lock.ts'
 import { QUOTIENT } from './quotient.ts'
 import { MOST_DIGITS, sqlType } from './types.ts'
 
@@ -180,7 +180,10 @@ await lock(connection)
 const lanes = [connection, await instance.connect(), await instance.connect()].map((over) => ({ over, free: Promise.resolve() }))
 // what the first question would wait for otherwise: a statement of each kind has been through the program once
 await connection.runAndReadAll(`select sum(x::decimal(4, 2))::varchar from (select unnest(from_json('["1.5"]', '["VARCHAR"]')) as x)`)
-await say({ ready: true, walls: giveUp() })
+const walls = giveUp()
+// with a wall less it gets no rows
+if (WALLS[process.platform]?.some((one) => !walls.includes(one))) process.exit(1)
+await say({ ready: true, walls })
 
 let tables: Table[] = []
 let mostAnswerBytes = 0

@@ -120,8 +120,8 @@ describe('the Dockerfile of each image', () => {
   })
 
   test('SHP-1: the image of the agent Runtime copies the sources of every workspace package that the program loads', () => {
-    // The two that it does not load: the bench of the ontology is a script, and curry replaces an npm package that the Runtime does not have.
-    expect(sourceCopyProblems(readFileSync(join(ROOT, 'infra/Dockerfile.agent-runtime'), 'utf8'), 'apps/agent-runtime').map((p) => p.split('copy ')[1])).toEqual(['packages/agent-ontology/bench', 'packages/curry/src'])
+    // The three that it does not load: the bench of the ontology is a script, curry replaces an npm package that the Runtime does not have, and the made-up rows of data-across are for tests.
+    expect(sourceCopyProblems(readFileSync(join(ROOT, 'infra/Dockerfile.agent-runtime'), 'utf8'), 'apps/agent-runtime').map((p) => p.split('copy ')[1])).toEqual(['packages/agent-ontology/bench', 'packages/curry/src', 'packages/data-across/bench'])
   })
 
   test('the image of the agent Runtime has every source that the pages of the Console are built from', () => {
