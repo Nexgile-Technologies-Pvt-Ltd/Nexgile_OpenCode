@@ -116,6 +116,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
         // a line with a gap is two rings, and the first one has the colour of the ground. One pixel is enough on the inside, where it makes the edge thicker
         for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|oklab\([^)]*\)|color\([^)]*\)|#\w+) (?:0px 0px 0px (?:[2-9]|\d\d|1px inset)|-?[2-9]px 0px 0px 0px inset)/g)) lines.push(ring!)
+        // a field may have its line below; below a tab it says which one is chosen
+        if (one.matches('input, textarea, select')) for (const [, line] of style.boxShadow.matchAll(/(\w+\([^)]*\)|#\w+) 0px -[2-9]px 0px 0px inset/g)) lines.push(line!)
         // an entry of a menu or a list may be filled
         if (at === one && !part && one.matches('[role="option"], [role^="menuitem"]')) lines.push(style.backgroundColor)
         // the edge between two parts of a page shows it with a line that stands in it

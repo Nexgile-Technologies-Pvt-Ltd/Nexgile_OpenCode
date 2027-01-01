@@ -92,6 +92,13 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })
 
+  test('a field may have its line below, and a line that is always below a tab is none of the focus', async () => {
+    const below = (color: string) => `<style>.below:focus-visible { outline: none; box-shadow: inset 0 -2px ${color} }</style><textarea class="below" aria-label="Idea"></textarea>`
+    expect(await found(below('#1a73e8'), 1)).toEqual([])
+    expect(await found(below('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): textarea "Idea" (.below)'])
+    expect(await found('<style>.tab:focus-visible { outline: none } .tab { box-shadow: inset 0 -2px #1a73e8 }</style><button class="tab">Plan</button>', 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): button "Plan" (.tab)'])
+  })
+
   test('a line of the focus that grows is looked at when it is there, one with a gap is its outer ring, and the edge between two parts may show it with a line that stands in it', async () => {
     const edge = (color: string) => `<style>.edge { position: relative; width: 9px; height: 40px } .edge:focus-visible { outline: none } .edge::after { content: ""; position: absolute; inset: 0 3px } .edge:focus-visible::after { background: ${color} }</style><div role="separator" tabindex="0" aria-label="Width" class="edge"></div>`
     expect(await found('<button style="transition: outline-color 400ms; outline: 2px solid transparent" class="grows">One</button><style>.grows:focus-visible { outline-color: #1a73e8 !important }</style>', 1)).toEqual([])
