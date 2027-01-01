@@ -23,6 +23,7 @@ import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { coworkPath } from '../agents/agents-model'
+import { KnowledgeGuide } from '../KnowledgeGuide'
 import { CARD, FIELD, LINK } from '../looks'
 import { useRows } from '../use-rows'
 import { dataSettingsPath } from './paths'
@@ -113,6 +114,7 @@ function AnswersList({ place: { client, orgId, slug }, isWrongAddress, onOff }: 
           </div>
         )}
       </section>
+      <KnowledgeGuide part="answers" />
     </>
   )
 }

@@ -20,6 +20,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { KnowledgeGuide } from '../KnowledgeGuide'
 import { LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
@@ -111,6 +112,7 @@ function Connections({ slug, onOff }: PartProps) {
           }}
         />
       )}
+      <KnowledgeGuide part="databases" />
     </>
   )
 }

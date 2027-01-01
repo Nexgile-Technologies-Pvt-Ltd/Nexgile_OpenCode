@@ -45,6 +45,7 @@ export const GUIDE_FILES = {
   'plugin-rules': 'docs/cloud/plugin-rules.md',
   'cloud-sign-in': 'docs/cloud/cloud-sign-in.md',
   benefit: 'docs/cloud/benefit.md',
+  knowledge: 'docs/cloud/knowledge.md',
   'api-threads': 'docs/cloud/api-threads.md',
   'settings-api': 'docs/cloud/settings-api.md',
   'terminal-cloud': 'docs/terminal/cloud.md',

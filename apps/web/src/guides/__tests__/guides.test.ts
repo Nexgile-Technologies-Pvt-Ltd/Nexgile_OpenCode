@@ -5,6 +5,7 @@
  * are written, and say what an administrator has to be told: what is kept and how to stop it.
  */
 import { describe, expect, test } from 'bun:test'
+import { KNOWLEDGE_PARTS } from '../../cloud/KnowledgeGuide'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { API_CALLER_LIMITS, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
@@ -167,6 +168,11 @@ describe('the texts', () => {
     for (const block of blocks) if (block.type === 'pre') expect(block.text).not.toMatch(/user_?id|userArn|remote_user|email|sourceIp|remote_addr|client_ip|CallerIpAddress|identity\.apiKey"/i)
     // the files the guide makes can be the ones the form takes
     expect(source('api-logs')).toContain(`${API_CALLER_LIMITS.rows.toLocaleString('en')} rows and ${API_CALLER_LIMITS.fileBytes / 1024 / 1024} MB`)
+  })
+
+  test('the one about wiki, code, data, look back and memory has each part that a page leads to (#2301)', () => {
+    const ids = guide('knowledge').blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))
+    for (const [part, id] of Object.entries(KNOWLEDGE_PARTS)) expect({ part, there: ids.includes(id) }).toEqual({ part, there: true })
   })
 
   test("have only addresses of the systems' makers and PnP, of the open standard a request is signed by, our releases, names that stand for the reader's own, and those Microsoft's documentation makes up", () => {

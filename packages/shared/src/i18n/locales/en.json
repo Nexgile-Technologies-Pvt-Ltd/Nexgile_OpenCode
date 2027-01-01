@@ -75578,6 +75578,7 @@
   "web.keptTyping.small": "Make this small, to reach the page under it",
   "web.keptTyping.title": "What you typed is still here",
   "web.keptTyping.unnamed": "A text without a name",
+  "web.knowledge.guide": "How it works, what it costs and who sees what",
   "web.languages.check.anew": "Whoever works on the app translates new and changed texts with this command.",
   "web.languages.check.changed_one": "One English text changed after it was translated",
   "web.languages.check.changed_other": "{{count, number}} English texts changed after they were translated",
