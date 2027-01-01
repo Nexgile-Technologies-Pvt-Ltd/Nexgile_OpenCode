@@ -195,8 +195,8 @@ export function parseOnceText(input: string, now: Date = new Date()): ParsedOnce
   if (inMatch) {
     const amount = Number(inMatch[1]);
     if (amount < 1) return null;
-    const at = new Date(now.getTime() + amount * ONCE_UNITS[inMatch[2]!.toLowerCase()]!);
-    at.setSeconds(0, 0);
+    // Not with `setSeconds`: in the hour that comes twice when the clocks go back it answers with the first one
+    const at = new Date(Math.floor((now.getTime() + amount * ONCE_UNITS[inMatch[2]!.toLowerCase()]!) / 60_000) * 60_000);
     return make(at, inMatch[0].length);
   }
 
