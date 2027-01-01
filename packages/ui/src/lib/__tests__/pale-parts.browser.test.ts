@@ -59,6 +59,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(cell(''))).toEqual(['the edge of a field is too pale (1.0 on #ffffff): input "Labels" (.)'])
   })
 
+  test('a box to tick that is a sign has the edge of that sign, also while the mouse makes its ground darker', async () => {
+    const tick = (color: string, ground = 'none') => `<button role="checkbox" aria-checked="false" aria-label="Done" style="background: ${ground}">${sign(color)}</button>`
+    expect(await found(tick('#555') + tick('#555', '#eee'))).toEqual([])
+    expect(await found(tick('#bbb', '#eee'))).toContain('a box to tick or a switch is too pale (1.7 on #ffffff): button "Done" (.)')
+  })
+
   test('the edge of a message is the one of its card, which is further out', async () => {
     const message = (edge: string) => `<div data-message-box style="border: 1px solid ${edge}"><div><div><div><div><textarea aria-label="Message" style="border: 0; outline: none"></textarea></div></div></div></div></div>`
     expect(await found(message('#767676'))).toEqual([])

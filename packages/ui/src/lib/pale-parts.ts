@@ -204,12 +204,17 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (card) best = Math.max(best, around ? edge(card, around) : least)
     if (best < least) say('the edge of a field', one, best)
   }
+  /** A box to tick may be a sign, such as a circle: that is its edge, whatever the ground behind it does under the mouse. */
+  const signOf = (one: Element): number => {
+    const [signs, behind] = [drawnIn(one), area(one)]
+    return signs.length > 0 && behind ? bestOf(signs, behind) : 1
+  }
   for (const one of document.querySelectorAll('input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"]')) {
     if (isOff(one) || !isSeen(one) || (one.matches('input') && getComputedStyle(one).appearance !== 'none')) continue
     // a choice that is a whole card or a word says it with its words
     if (!one.matches('input') && one.textContent?.trim()) continue
     const drawn = [one, ...one.querySelectorAll('*'), ...(one.nextElementSibling && !one.nextElementSibling.textContent?.trim() ? [one.nextElementSibling] : [])]
-    const best = Math.max(...drawn.map((at) => { const around = area(at.parentElement); return around ? edge(at, around) : least }))
+    const best = Math.max(...drawn.map((at) => { const around = area(at.parentElement); return around ? edge(at, around) : least }), signOf(one))
     // one that draws nothing lies over a card, and the card says with its words and its edge what is chosen
     if (best === 1 && one.parentElement?.textContent?.trim()) continue
     if (best < least) say('a box to tick or a switch', one, best)
