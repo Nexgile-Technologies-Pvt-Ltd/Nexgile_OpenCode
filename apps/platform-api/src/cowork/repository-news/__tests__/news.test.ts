@@ -72,6 +72,30 @@ describe('pull requests', () => {
     // what was known stays when nobody asks now
     expect(newsOfPulls({ pulls: [pull()], before: before({ 7: { s: A, d: false, r: { 2: 'approved' } } }) }).seen).toEqual({ 7: { s: A, d: false, r: { 2: 'approved' } } })
   })
+  test('what is kept before tasks are started: what is new is new once more with the same key, and the commits after it are an event of their own', () => {
+    const [C, mark] = ['c'.repeat(40), [review({ id: null, at: null, text: '', said: 'approved' })]]
+    const keys = (o: Parameters<typeof newsOfPulls>[0]) => newsOfPulls(o).events.map((e) => e.key)
+    // nothing is new: nothing has to be kept
+    expect(newsOfPulls({ pulls: [pull({ sha: B })], before: before({ 7: { s: A, d: false } }) }).first).toBeNull()
+    // one that is there for the first time, with a word of somebody
+    const fresh = newsOfPulls({ pulls: [pull({ openedAt: at(11), reviews: mark })], before: before({ 3: { s: A, d: true } }) })
+    expect(fresh.first).toEqual({ 3: { s: A, d: true }, 7: { s: A, d: false, r: {}, f: { r: { '2:approved': A } } } })
+    expect(fresh.seen).toEqual({ 3: { s: A, d: true }, 7: { s: A, d: false, r: { 2: 'approved' } } })
+    const next = newsOfPulls({ pulls: [pull({ openedAt: at(11), reviews: mark, sha: B })], before: before(fresh.first!) })
+    expect(next.events.map((e) => [e.key, e.at])).toEqual([['pr_opened:7', at(11)], [`pr_updated:7:${B}`, new Date(at(11).getTime() + 1)], [`review:7:2:approved:${A}`, at(10)]])
+    expect(next.seen).toEqual({ 3: { s: A, d: true }, 7: { s: B, d: false, r: { 2: 'approved' } } })
+    // it became a draft: the next look, and the one after that, tell of it with the commit of the first one
+    const draft = newsOfPulls({ pulls: [pull({ sha: B, isDraft: true })], before: before({ 7: { s: A, d: false } }) })
+    expect(draft.first).toEqual({ 7: { s: A, d: false, f: { d: B } } })
+    const again = newsOfPulls({ pulls: [pull({ sha: C, isDraft: true })], before: before(draft.first!) })
+    expect(again.events.map((e) => e.key)).toEqual(['pr_opened:7', `pr_updated:7:${C}`, `pr_draft:7:${B}`])
+    expect(keys({ pulls: [pull({ sha: C, isDraft: true })], before: before(again.first!) })).toContain(`pr_draft:7:${B}`)
+    expect(again.seen).toEqual({ 7: { s: C, d: true } })
+    // the very first look: what was there before it is no news afterwards either
+    const very = newsOfPulls({ pulls: [pull({ isDraft: true, reviews: mark })], before: null })
+    expect(very.first).toEqual({ 7: { s: A, d: true, r: { 2: 'approved' } } })
+    expect(keys({ pulls: [pull({ isDraft: true, reviews: mark })], before: before(very.first!) })).toEqual(['pr_opened:7'])
+  })
   test('one that the list leaves out stays as it was known, and no more than 500 are kept, the newest', () => {
     const seen = Object.fromEntries(Array.from({ length: PULLS_SEEN_MAX }, (_, i) => [String(i + 1), { s: A, d: false }]))
     const next = newsOfPulls({ pulls: [pull({ number: 900 })], before: before(seen) }).seen
