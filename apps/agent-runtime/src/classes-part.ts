@@ -70,7 +70,9 @@ export function createClasses({ settings, areaSettings, store, clock, log }: Bas
           while (!over.signal.aborted) {
             await round().catch((error: unknown) => over.signal.aborted || log.error('documents_not_classed', errorWords(error)))
             bell = Promise.withResolvers<void>()
-            await Promise.race([bell.promise, pause(clock, LOOK_EVERY_MS, over.signal).catch(() => {})])
+            const rung = new AbortController()
+            await Promise.race([bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([over.signal, rung.signal])).catch(() => {})])
+            rung.abort()
           }
         })()
       },
