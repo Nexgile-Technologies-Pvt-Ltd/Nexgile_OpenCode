@@ -7269,6 +7269,7 @@
   "companyMap.match.why.no_source": "「{{list}}」のソースがなくなりました。または問い合わせる権限がありません。",
   "companyMap.match.why.no_table": "「{{list}}」のテーブル {{table}} を問い合わせできません。ソースになくなったか、接続で表示されていません。",
   "companyMap.match.why.not_asked": "「{{list}}」を {{source}} から読み込めませんでした。{{said}}",
+  "companyMap.match.why.not_complete": "「{{entry}}」に不足または誤りがあるため、まだマッチを作れません。内容はエントリ自体に表示されています。",
   "companyMap.match.why.portions": "「{{list}}」の読み取りには {{questions}} 回の問い合わせが必要です。この接続は 1 回の応答で最大 {{rows}} 行までしか返さず、マッチは最大 {{most}} 行までしか問い合わせません。接続の管理者はより多くの行を許可できます。",
   "companyMap.match.why.some_rows": "「{{list}}」の一部の行しか表示できないか、誰がどの行を見られるかまだ決まっていません。マッチはすべての行を対象とします。すべての行を閲覧できる人が作成できます。",
   "companyMap.match.why.stopped": "誰かが停止しました。",

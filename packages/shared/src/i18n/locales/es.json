@@ -8007,6 +8007,7 @@
   "companyMap.match.why.no_source": "La fuente de «{{list}}» ya no está, o puede que no puedas consultarla.",
   "companyMap.match.why.no_table": "No se puede consultar la tabla {{table}} de «{{list}}»: ya no está en su fuente, o la conexión no la muestra.",
   "companyMap.match.why.not_asked": "«{{list}}» no se pudo leer de {{source}}. {{said}}",
+  "companyMap.match.why.not_complete": "En «{{entry}}» falta algo o hay algo incorrecto, así que la coincidencia todavía no se puede crear. La propia entrada dice qué es.",
   "companyMap.match.why.portions": "Leer «{{list}}» requeriría {{questions}} consultas, porque esta conexión devuelve como máximo {{rows}} filas en una respuesta y una coincidencia hace como máximo {{most}}. Quien gestiona la conexión puede permitir más filas.",
   "companyMap.match.why.some_rows": "Puede que solo veas algunas filas de «{{list}}», o que nadie haya dicho aún quién ve cuáles, y una coincidencia abarca todas. Puede crearla alguien que vea todas las filas.",
   "companyMap.match.why.stopped": "Alguien la detuvo.",

@@ -7269,6 +7269,7 @@
   "companyMap.match.why.no_source": "“{{list}}”的来源已不存在，或者你可能无权查询它。",
   "companyMap.match.why.no_table": "无法查询“{{list}}”的表 {{table}}：它已不在其来源中，或者连接未显示它。",
   "companyMap.match.why.not_asked": "无法从 {{source}} 读取“{{list}}”。{{said}}",
+  "companyMap.match.why.not_complete": "“{{entry}}”中缺少内容或有错误，因此还无法建立匹配。条目本身会说明具体问题。",
   "companyMap.match.why.portions": "读取“{{list}}”需要 {{questions}} 次查询，因为此连接每次回答最多返回 {{rows}} 行，而一次匹配最多查询 {{most}} 次。管理该连接的人可以提高行数上限。",
   "companyMap.match.why.some_rows": "你可能只能看到“{{list}}”的部分行，或者尚未说明谁可以看到哪些行，而匹配涉及全部行。能看到所有行的人可以建立匹配。",
   "companyMap.match.why.stopped": "有人停止了它。",

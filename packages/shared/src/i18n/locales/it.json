@@ -8007,6 +8007,7 @@
   "companyMap.match.why.no_source": "La fonte di «{{list}}» non c'è più, oppure non puoi interrogarla.",
   "companyMap.match.why.no_table": "La tabella {{table}} di «{{list}}» non può essere interrogata: non è più nella sua fonte, oppure la connessione non la mostra.",
   "companyMap.match.why.not_asked": "Non è stato possibile leggere «{{list}}» da {{source}}. {{said}}",
+  "companyMap.match.why.not_complete": "In «{{entry}}» manca qualcosa o c'è qualcosa di sbagliato, quindi la corrispondenza non può ancora essere creata. La voce stessa dice di cosa si tratta.",
   "companyMap.match.why.portions": "Leggere «{{list}}» richiederebbe {{questions}} domande, perché questa connessione restituisce al massimo {{rows}} righe per risposta e una corrispondenza ne chiede al massimo {{most}}. Chi gestisce la connessione può consentire più righe.",
   "companyMap.match.why.some_rows": "Potresti vedere solo alcune righe di «{{list}}», oppure nessuno ha ancora indicato chi vede quali, e una corrispondenza riguarda tutte. Può crearla chi vede ogni riga.",
   "companyMap.match.why.stopped": "Qualcuno l'ha interrotta.",

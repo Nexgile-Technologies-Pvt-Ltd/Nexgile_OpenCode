@@ -8007,6 +8007,7 @@
   "companyMap.match.why.no_source": "A fonte de “{{list}}” não existe mais, ou você pode não ter permissão para consultá-la.",
   "companyMap.match.why.no_table": "A tabela {{table}} de “{{list}}” não pode ser consultada: ela não está mais na fonte, ou a conexão não a mostra.",
   "companyMap.match.why.not_asked": "Não foi possível ler “{{list}}” de {{source}}. {{said}}",
+  "companyMap.match.why.not_complete": "Falta algo ou há algo errado em “{{entry}}”, por isso o pareamento ainda não pode ser feito. A própria entrada diz o que é.",
   "companyMap.match.why.portions": "Ler “{{list}}” exigiria {{questions}} consultas, porque esta conexão retorna no máximo {{rows}} linhas por resposta, e um pareamento faz no máximo {{most}}. Quem cuida da conexão pode permitir mais linhas.",
   "companyMap.match.why.some_rows": "Você pode ver apenas algumas linhas de “{{list}}”, ou ninguém disse ainda quem vê quais, e um pareamento considera todas elas. Quem vê todas as linhas pode fazer o pareamento.",
   "companyMap.match.why.stopped": "Alguém interrompeu.",
