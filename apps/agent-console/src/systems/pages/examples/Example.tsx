@@ -25,7 +25,7 @@ export const Part = ({ title, from, children }: { title: string; from: string | 
       <h3 className="min-w-0 text-label font-semibold break-words">{title}</h3>
       <span className="text-label text-secondary">{from}</span>
     </div>
-    <div className="text-label break-words">{children}</div>
+    <div className="@container text-label break-words">{children}</div>
   </section>
 )
 

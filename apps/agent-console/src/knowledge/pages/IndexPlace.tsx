@@ -57,9 +57,10 @@ function Used() {
 /** The dot repeats what the words say. */
 function Place({ isUsed, go, children }: { isUsed: boolean; go?: ReactNode; children: ReactNode }) {
   return (
-    <li className="flex items-center gap-3">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <Dot tone={isUsed ? 'good' : 'plain'} />
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{children}</span>
+      {/* the button stands below the words where both have too little room beside each other */}
+      <span className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-x-2 gap-y-1">{children}</span>
       {go}
     </li>
   )

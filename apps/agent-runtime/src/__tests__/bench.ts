@@ -325,13 +325,19 @@ BOOKING_AREAS.push(...Object.keys(SETTING_AREAS).filter((area) => !JUDGED_AREAS.
   for (const [at, area] of JUDGED_AREAS.entries()) SETTING_AREAS[area] = at === 0 ? '' : `    quality: ${JSON.stringify({ refunds })}\n`
 }
 // and those of the budgets (#2054): one that begins without any, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `echo`
-const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
+const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = new Proxy({
   treasury: {}, exchequer: {}, bursary: {}, purse: {}, strongbox: {}, counter: {}, wallet: {}, kitty: {},
   abacus: { settings: '    twoPeople: [budgets]\n    budgets: { all: { for: area, per: month, money: "1500.00", atEnd: wait } }\n' },
   safe: { settings: '    locked: [budgets]\n    budgets: { all: { for: area, per: day, runs: 1, atEnd: refuse } }\n' },
   till: { parts: ['budgets'], settings: '    budgets: { all: { for: area, per: day, runs: 2, atEnd: wait } }\n' },
   coffer: { settings: `    budgets: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`b-${i + 1}`, { for: 'package', package: `package-${String(i + 1).padStart(4, '0')}`, per: 'month', money: '5.00', atEnd: 'warn' }])))}\n` },
-}
+}, {
+  // a second test that takes the same name would silently turn off the parts of the first one
+  set(areas, id, its) {
+    if (Object.hasOwn(areas, id)) throw new Error(`The area ${String(id)} belongs to another test already`)
+    return Reflect.set(areas, id, its)
+  },
+})
 // and those of guardrails as a service (GRD-6): in the first ones each test makes its policies, one has neither the pages that change settings nor the part "programs", and in one two people agree to each change
 for (const id of ['gauntlet', 'gorget', 'greave', 'vambrace', 'sabaton', 'pauldron']) BUDGET_AREAS[id] = { parts: ['organization_rules', 'programs', 'settings'] }
 BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
@@ -407,15 +413,15 @@ const ONE_PART = 'solitaire'
 TURNED_AREAS.push(ONE_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
-for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
-BUDGET_AREAS[EVERY_PART] = { parts: [...AREA_FEATURES] }
-BUDGET_AREAS.junction = { parts: [], settings: '    twoPeople: [parts]\n' }
-BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
+const TURNED_OTHERWISE: typeof BUDGET_AREAS = {
+  [EVERY_PART]: { parts: [...AREA_FEATURES] }, [NO_MODEL]: { parts: ['files'], settings: '    locked: [parts.web]\n' },
+  junction: { parts: [], settings: '    twoPeople: [parts]\n' }, interlock: { parts: [], settings: '    twoPeople: [parts]\n' },
+}
+for (const id of TURNED_AREAS) BUDGET_AREAS[id] = TURNED_OTHERWISE[id] ?? { parts: [] }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
 for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer', 'hygrometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
-BUDGET_AREAS[NO_MODEL] = { parts: ['files'], settings: '    locked: [parts.web]\n' }
 // nothing is installed there, and nobody has a role: the first day of a customer (#2215)
-BUDGET_AREAS.daybreak = { parts: [] }
+BUDGET_AREAS.dayspring = { parts: [] }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {

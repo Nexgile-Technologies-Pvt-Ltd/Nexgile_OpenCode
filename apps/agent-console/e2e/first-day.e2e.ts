@@ -8,7 +8,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 
 /** Nothing is installed in it, and the other tests leave it alone. */
-const AREA = 'daybreak'
+const AREA = 'dayspring'
 /** Its settings name no model. */
 const NO_MODEL = 'siding'
 
