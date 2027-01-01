@@ -911,6 +911,7 @@ It follows these documents, read on 2026-12-30: [developer.salesforce.com/docs/p
 | `POST /_dev/salesforce/delete_report` | { "report": "<number>" }: somebody deletes a report |
 | `POST /_dev/salesforce/reports_left` | { "runs": 0 }: so many reports can be run in this hour |
 | `POST /_dev/salesforce/currency` | { "code": "USD", "rate": 1.25 }: the company gets another currency beside the euro, and one euro is so much of it |
+| `POST /_dev/salesforce/records` | { "kind": "Account", "records": [{ "Id": "001…", "Name": "Nordwerk" }] }: these records in the place of all that are there of this kind |
 | `POST /_dev/salesforce/certificate` | nothing: an administrator enters a certificate for the app, and the answer has its private key |
 | `POST /_dev/salesforce/day` | { "calls": 0 }: so many calls are left for today |
 | `POST /_dev/salesforce/still_running` | { "times": 1 }: so many times, a key that was used before is answered with "the first request is still running" |

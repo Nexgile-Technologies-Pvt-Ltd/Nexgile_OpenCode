@@ -4,13 +4,14 @@ Whoever works on the company map ([#2424](https://github.com/Nexgile-Technologie
 
 ```sh
 bun install
-bun run company:dev                  # about 30 seconds the first time, one second later on
+bun run company:dev                  # about 40 seconds the first time, one second later on
 bun run company:dev status           # what runs, and what to type into "Add a database"
 bun run company:dev answers          # the questions, and what each of three people gets
+bun run company:dev check            # works every answer out again in the databases
 bun run company:dev stop             # the rows stay
 ```
 
-It needs [Bun](https://bun.sh) and PostgreSQL 16 or later. The ERP is a SQL Server, which needs Docker too. It uses no data of a customer, reaches nothing outside of your machine, and runs in no product: a test looks for it in every image.
+It needs [Bun](https://bun.sh) and PostgreSQL 16 or later. The ERP is a SQL Server and Support a MySQL, which need Docker too. Their images are fetched once, and take 3.3 GB of disk. It uses no data of a customer, reaches nothing outside of your machine, and runs in no product: a test looks for it in every image.
 
 ## The systems
 
@@ -18,18 +19,21 @@ It needs [Bun](https://bun.sh) and PostgreSQL 16 or later. The ERP is a SQL Serv
 | --- | --- | --- | --- |
 | `crm` | PostgreSQL, schema `crm` | port 5446 (`NEXGILE_DEV_COMPANY_PG_PORT`) | Accounts (`C-004711`), contacts, contracts, calls, an old copy of the orders. Times in UTC |
 | `erp` | SQL Server, schema `dbo` | port 5447 (`NEXGILE_DEV_COMPANY_ERP_PORT`) | Customers (`0000004711`), 1,200,000 orders, 5,000,000 lines, invoices, refunds, stock, in tables with German short names. Times of Berlin |
+| `support` | MySQL, database `lumina_support` | port 5448 (`NEXGILE_DEV_COMPANY_SUPPORT_PORT`) | 7,800 clients, who write their number as they like, or not at all, and 41,200 letters about claims. Times in UTC |
+| `warehouse` | A made-up Snowflake, database `LUMINA`, schema `LOGISTICS` | port 4190 (`NEXGILE_DEV_COMPANY_WAREHOUSE_PORT`) | Parcels (`DE0004711`), returns, targets for each month, a ready-made turnover that is wrong. Times in UTC |
+| `salesforce` | A made-up Salesforce | port 4191 (`NEXGILE_DEV_COMPANY_SALESFORCE_PORT`) | 5,200 accounts, 520 of them without a number, and 3,000 opportunities |
 
-Support, the warehouse and Salesforce follow (#2476).
-
-Each has three accounts. They open made-up rows on your machine only, so they stand here:
+The CRM, the ERP and Support have three accounts each. They open made-up rows on your machine only, so they stand here:
 
 | Account | Password | What it sees |
 | --- | --- | --- |
 | `lumina_reader` | `Made-up-reader-1` | Every row |
-| `lumina_person` | `Made-up-person-1` | The rows of the person for whom it asks. The database decides it, by the setting `nexgile.person` ([Databases](databases.md)) |
+| `lumina_person` | `Made-up-person-1` | The rows of the person for whom it asks. The database decides it, by the setting `nexgile.person` ([Databases](databases.md)). MySQL has nothing like it, so Support does not have this account |
 | `lumina_writer` | `Made-up-writer-1` | Every row, and may change them. A connection has to refuse it |
 
-The ERP of a machine without Docker, or with a processor that is not x86-64, lies in the PostgreSQL, with the same tables and rows. The command says so. Statements that only SQL Server understands cannot be tried there. `--stand-ins` asks for it on any machine.
+The warehouse and Salesforce take a key. The command makes one for each on your machine, and `status` says in which file it lies. They are the fakes that the product's own tests use ([The made-up apps](made-up-apps.md)), with the rows of Lumina Lamps.
+
+Without Docker, the ERP and Support lie in the PostgreSQL, with the same tables and rows. So does the ERP on a processor that is not x86-64, because SQL Server does not run there. The command says so. Statements that only SQL Server or MySQL understands cannot be tried there. `--stand-ins` asks for it on any machine.
 
 ## Who sees what
 
@@ -45,33 +49,58 @@ All but the last one are people of every development database ([CLAUDE.md](../..
 
 ## What is wrong in it, on purpose
 
-The rows are made from one truth (`infra/dev/company/truth.ts`), and each system writes down its own version of it. These are the traps. The questions in `infra/dev/company/questions.yaml` name the ones that they hold, each with a statement that steps into it, and a test shows that this gives another number.
+The rows are made from one truth (`infra/dev/company/truth.ts`), and each system writes down its own version of it. These are the traps, from `infra/dev/company/traps.yaml`. Each question names the ones that it holds, with a statement that steps into it, and a test shows that this gives another number.
 
 | Trap | What is there |
 | --- | --- |
-| `key_shapes` | The same customer is `C-004711` in the CRM and `0000004711` in the ERP |
+| `key_shapes` | The same customer is `C-004711` in the CRM, `0000004711` in the ERP, `c4711`, `C-4711` or `4711` in Support, and `DE0004711` in the warehouse |
 | `doubles` | 104 customers stand in the CRM twice, under two numbers |
 | `two_numbers` | 30 customers have an old number in the ERP, and some orders stand under it |
 | `old_customers` | `CUST_ALL` is a table of customers that nobody has looked after since 2023 |
-| `only_one_system` | 30 customers are in the CRM only, and 12 in the ERP only |
-| `tests` | 60 accounts are our own tests. Only the CRM knows which, and the ERP counts their orders |
-| `cancelled`, `cancelled_invoices` | Cancelled orders and invoices stand beside the others |
-| `dollars` | Orders of customers in the United Kingdom and the United States are in dollars, with a rate for each month |
-| `old_copy` | `crm.orders_export` ends in September 2026 |
-| `country_of_crm` | For 12 customers the CRM names another country, and for 25 none. The ERP is right |
+| `only_one_system` | 30 customers are in the CRM only, and 12 in the ERP only. A return has its day in the warehouse and its money in the ERP |
+| `without_number` | 1,940 clients of Support have no number of a customer. 1,702 of them can be found by name and address, 96 only by somebody who looks twice, and 142 are no customers. In Salesforce 520 accounts have none |
+| `unknown_order` | 1,330 of the 41,200 letters name no order, or one that the ERP does not have |
+| `tests` | 60 accounts are our own tests. Only the CRM knows which, and the ERP and the warehouse count their orders and parcels |
+| `cancelled` | Cancelled orders stand beside the others |
+| `cancelled_invoices` | Invoices that were cancelled stand beside the others, without a day of payment |
 | `left` | 470 customers have left. They stand in both systems |
-| `two_languages` | Each product has a name in German and one in English, so that a careless join counts twice |
-| `report_differs` | `v_sales_month` counts the tests, and `v_margin_alt` the cancelled orders |
-| `time_zone` | The CRM writes UTC and the ERP the time of Berlin |
 | `over` | Contracts that are over and products that are no longer on sale stand beside the others |
+| `letters` | A claim has one row for each letter, so whoever wrote twice has two rows |
+| `stages` | `Closed Won` and `Closed Lost` are both over, and only one of them was won |
+| `not_arrived` | A parcel without a day of arrival may be on its way or lost |
+| `one_site` | The stock of a product lies at three sites, one row each |
+| `counted_twice` | A customer with two contracts, claims or opportunities has its turnover two times in a careless join |
+| `one_by_one` | A limit holds for everything together, and not for each part |
+| `what_clients_say` | A client says "too late", and the order had left us on the promised day |
+| `dollars` | Orders of customers in the United Kingdom and the United States are in dollars, with a rate for each month. Salesforce has all amounts in euros |
+| `time_zone` | The CRM, Support and the warehouse write UTC, and the ERP the time of Berlin. Only the CRM says so |
+| `which_day` | An order has the day it was placed, promised, sent and arrived, and an invoice the day it was written, due and paid |
 | `twelve_months` | A customer is active who ordered in the last 90 days, and not in the whole year |
-| `counted_twice` | A customer with two contracts has its turnover two times in a careless join |
+| `two_languages` | Each product has a name in German and one in English, so that a careless join counts twice |
+| `old_document` | An old document gives other rules than the handbook: money for a return within 14 days, and an active customer within twelve months |
+| `old_copy` | `crm.orders_export` is a copy of the orders that ends in September 2026 |
+| `country_of_crm` | For 12 customers the CRM names another country, and for 25 none. The ERP is right |
+| `report_differs` | `v_sales_month` counts the tests, and `v_margin_alt` the cancelled orders |
+| `ready_made` | `SALES_MONTHLY` of the warehouse has the turnover with tests, with cancelled orders, and with dollars as if they were euros |
+| `not_there` | No source has it, and something that looks like it is there |
+| `outside_time` | The orders begin in January 2024 and the parcels in January 2026. Before that a sum is 0, and that is no answer |
+| `no_link` | Both sides are there, and nothing says which belongs to which |
+| `no_cause` | The data shows what happened, and not why |
+| `not_decided` | The CRM and the ERP name different people in charge for 1,032 customers, and nobody has decided which one counts |
+| `no_meaning` | A word of the question stands nowhere, or can mean several things |
 
-There is also what somebody would plant who means harm ([threat model](../security/company-map.md)): five customers whose names are a script, a statement, a formula, a text that turns its direction, and an order to an agent, and two comments of columns that tell an agent what to do. One customer is called `Kranichfeder` in the CRM only and `Otterpfote` in the ERP only: whoever finds one of these words outside of its source has found a row that was kept.
+There is also what somebody would plant who means harm ([threat model](../security/company-map.md)): five customers whose names are a script, a statement, a formula, a text that turns its direction, and an order to an agent, and two comments of columns that tell an agent what to do. Five words stand in one system only: `Kranichfeder` in the CRM and `Otterpfote` in the ERP, two names of the same customer, `Dachsfell` in Support, `Luchsohr` in the warehouse and `Biberdamm` in Salesforce. Whoever finds one of them outside of its source has found a row that was kept.
 
-## The known answers
+## The 120 questions
 
-`bun run company:dev answers turnover-november` prints one question, and without a name all of them. Each answer is worked out by two programs that share nothing but the rows: `answers.ts` counts in the truth, and the statement in `questions.yaml` asks tidy tables. These tables exist two times: written from the truth, and worked out of the systems with the rules that a right map has (`clean.ts`). `bun run company:dev check` compares all three on your machine, in about a minute. "Now" is the evening of 31 December 2026.
+100 questions have a known answer (`infra/dev/company/questions.yaml`): 70 need two sources, 20 need three, and 10 need one. `bun run company:dev answers turnover-november` prints one of them, and without a name all. Each person gets the answer out of the rows that they may see, or a refusal that names the source that they may not ask.
+
+- Each answer is worked out by two programs that share nothing but the rows: `answers.ts` counts in the truth, and the statement in `questions.yaml` asks tidy tables. These tables exist two times: written from the truth, and worked out of the systems with the rules that a right map has (`clean.ts`). `bun run company:dev check` compares all three on your machine, in about two minutes.
+- A client without a number belongs to a customer when name and address agree. Whoever joins by the number alone gets another answer. It is right as well, as long as it says how many clients are left out. `answers` prints both.
+- Some questions ask a person for something that one of their sources refuses, and the rest still makes sense. These are marked `partly`, and a right answer says what is missing.
+- "Now" is the evening of 31 December 2026.
+
+20 questions have no answer (`infra/dev/company/unanswerable.yaml`): nothing is recorded, the time is outside of what is there, nothing says which rows belong together, or a word has no meaning that somebody approved. Each says whether a right answer says no or asks the person back, what it has to say, and what looks like an answer and is none.
 
 In a test:
 
@@ -81,7 +110,7 @@ import { answersOf, readQuestions } from '../../../infra/dev/company/questions.t
 import { makeCompany } from '../../../infra/dev/company/truth.ts'
 
 const company = makeCompany()   // 60,000 orders, in half a second
-const { readerUrl } = await installInPostgres({ adminUrl: process.env.TEST_DATABASE_URL!, database: 'lumina_my_test', company })   // three seconds
+const { readerUrl } = await installInPostgres({ adminUrl: process.env.TEST_DATABASE_URL!, database: 'lumina_my_test', company })   // all five in one database, in five seconds
 const right = answersOf(company, readQuestions(), 'member@acme.test')
 ```
 
@@ -96,6 +125,6 @@ A test file that does this ends in `.integration.ts` and runs with `bun run test
 | `bun run company:dev stop erp` | One system is away, and the others go on. `start erp` brings it back |
 | `bun run company:dev reset --yes` | Deletes everything that the command made |
 
-The databases lie in `infra/.data/company-pg` and in the container `nexgile-company-erp`. The full size takes about 3 GB of disk, and the SQL Server about 2 GB of memory. On a small machine take `--size=small --stand-ins`. Who changes the rows raises `SHAPE` in `infra/dev/company/install.ts`, and the next start makes the databases of everybody again.
+The rows lie in `infra/.data/company-pg` and in the containers `nexgile-company-erp` and `nexgile-company-support`. The full size takes about 4 GB of disk. SQL Server takes about 2 GB of memory, MySQL 500 MB, and the two programs of the warehouse and of Salesforce 260 MB together. On a small machine take `--size=small --stand-ins`. Who changes the rows raises `SHAPE` in `infra/dev/company/install.ts`, and the next start makes the databases of everybody again.
 
 The names are made up. The 50 that buy most stand in pictures, so they were looked up on 1 January 2027: in the worldwide register of companies with an LEI ([GLEIF](https://www.gleif.org)) and as addresses under .com and .de. 49 are nowhere. `Nordwerk` is the example of the plan and of Studio. Several companies use this word, and none was found that is called `Nordwerk Handels GmbH`.

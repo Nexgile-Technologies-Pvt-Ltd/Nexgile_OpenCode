@@ -7,8 +7,11 @@ import { notThisMachine } from '../fake-business/stockly.ts'
 import { fromSources, SOURCES, TRUTH, truthTables, truthViews } from './clean.ts'
 import { crmRowRights, crmTables } from './crm.ts'
 import { erpRowRights, erpTables, erpViews } from './erp.ts'
+import { salesforceTables } from './salesforce.ts'
+import { supportTables } from './support.ts'
 import { finishing, linking, making, placeOf, type Table, textOf } from './tables.ts'
 import type { Company } from './truth.ts'
+import { warehouseTables } from './warehouse.ts'
 
 /**
  * Made up, and here on purpose: the databases listen on this machine only and hold nothing real. `reader` sees all rows, `person` the rows of whoever it asks
@@ -22,17 +25,17 @@ export const LOGINS = {
 /** Stands as the comment of a database, with what is in it behind it. */
 export const MARK = 'Lumina Lamps, a made-up company (infra/dev/company)'
 /** Another shape of the tables or the rows needs another number here: then a database of before is made again. */
-export const SHAPE = 1
+export const SHAPE = 2
 export const markOf = ({ size, seed }: Pick<Company, 'size' | 'seed'>): string => `${MARK}: ${size}, number ${seed}, shape ${SHAPE}`
 const UNFINISHED = `${MARK}: not finished`
 
 export class NotOurs extends Error {}
-export type SystemName = 'crm' | 'erp'
-export const SYSTEMS: readonly SystemName[] = ['crm', 'erp']
+export type SystemName = 'crm' | 'erp' | 'support' | 'warehouse' | 'salesforce'
+export const SYSTEMS: readonly SystemName[] = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
 /** The schema of each system. In one database they can lie beside each other. */
-export const SCHEMAS: Readonly<Record<SystemName, string>> = { crm: 'crm', erp: 'dbo' }
+export const SCHEMAS: Readonly<Record<SystemName, string>> = { crm: 'crm', erp: 'dbo', support: 'support', warehouse: 'LOGISTICS', salesforce: 'salesforce' }
 
-export const tablesOf = (system: SystemName, company: Company): Table[] => ({ crm: crmTables, erp: erpTables })[system](company)
+export const tablesOf = (system: SystemName, company: Company): Table[] => ({ crm: crmTables, erp: erpTables, support: supportTables, warehouse: warehouseTables, salesforce: salesforceTables })[system](company)
 
 const isName = (name: string): boolean => /^[a-z_][a-z0-9_]{0,62}$/.test(name)
 export function addressOf(adminUrl: string, database: string, login?: keyof typeof LOGINS): string {
@@ -41,7 +44,7 @@ export function addressOf(adminUrl: string, database: string, login?: keyof type
   if (login) { url.username = LOGINS[login].name; url.password = LOGINS[login].password }
   return url.href
 }
-async function withClient<T>(url: string, run: (client: pg.Client) => Promise<T>): Promise<T> {
+export async function withClient<T>(url: string, run: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url, application_name: 'lumina-lamps' })
   client.on('error', () => {})
   await client.connect()
@@ -86,13 +89,17 @@ class CopyIn {
   handleCopyData(): void {}
 }
 
+/** The rows of a table, into one that is there and empty. */
+export const copyInto = async (client: pg.Client, place: string, table: Table, how = ''): Promise<void> => {
+  const copy = new CopyIn(`copy ${place} from stdin${how}`, textOf(table, 'postgresql'))
+  client.query(copy as unknown as pg.Submittable)
+  await copy.done
+}
 /** Makes one table and its rows in one transaction, which PostgreSQL then need not write down twice. */
 const fill = (url: string, table: Table): Promise<void> => withClient(url, async (client) => {
   await client.query("begin; set local maintenance_work_mem = '256MB'; set local synchronous_commit = off")
   await client.query(making(table, 'postgresql'))
-  const copy = new CopyIn(`copy ${placeOf(table, 'postgresql')} from stdin with (freeze)`, textOf(table, 'postgresql'))
-  client.query(copy as unknown as pg.Submittable)
-  await copy.done
+  await copyInto(client, placeOf(table, 'postgresql'), table, ' with (freeze)')
   for (const statement of finishing(table, 'postgresql')) await client.query(statement)
   await client.query('commit')
   await client.query(`analyze ${placeOf(table, 'postgresql')}`)
@@ -134,16 +141,17 @@ export async function installInPostgres({ adminUrl, database, company, systems =
   const schemas = [...systems.map((system) => SCHEMAS[system]), ...(withTruth ? [TRUTH] : [])]
   const tables = systems.map((system) => tablesOf(system, company))
   const names = Object.values(LOGINS).map(({ name }) => name).join(', ')
-  await withClient(url, async (client) => { for (const schema of schemas) await client.query(`create schema ${schema}`) })
+  await withClient(url, async (client) => { for (const schema of schemas) await client.query(`create schema "${schema}"`) })
   // the large ones first
   await several([...tables.flat(), ...(withTruth ? truthTables(company) : [])].sort((a, b) => b.columns.length - a.columns.length), 4, (table) => fill(url, table))
   await withClient(url, async (client) => {
     for (const table of tables.flat()) for (const statement of linking(table, 'postgresql')) await client.query(statement)
     if (systems.includes('erp')) for (const statement of erpViews('postgresql')) await client.query(statement)
-    if (withTruth) for (const statement of [...truthViews(), ...(systems.length === SYSTEMS.length ? fromSources() : [])]) await client.query(statement)
+    if (withTruth) for (const statement of [...truthViews(), ...(systems.length === SYSTEMS.length ? fromSources(company) : [])]) await client.query(statement)
     await client.query('revoke create on schema public from public')
     for (const system of systems) {
-      await client.query(`grant usage on schema ${SCHEMAS[system]} to ${names}; grant select on all tables in schema ${SCHEMAS[system]} to ${names}; grant insert, update, delete on all tables in schema ${SCHEMAS[system]} to ${LOGINS.writer.name}`)
+      const schema = `"${SCHEMAS[system]}"`
+      await client.query(`grant usage on schema ${schema} to ${names}; grant select on all tables in schema ${schema} to ${names}; grant insert, update, delete on all tables in schema ${schema} to ${LOGINS.writer.name}`)
     }
     const [everything, byPerson] = [[LOGINS.reader.name, LOGINS.writer.name], LOGINS.person.name]
     for (const statement of [...(systems.includes('crm') ? crmRowRights(everything, byPerson) : []), ...(systems.includes('erp') ? erpRowRights('postgresql', everything, byPerson) : [])]) await client.query(statement)

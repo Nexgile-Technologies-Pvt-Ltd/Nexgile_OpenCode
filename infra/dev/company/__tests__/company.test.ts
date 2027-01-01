@@ -1,13 +1,14 @@
 /** Lumina Lamps (PRV-1, #2476): the same rows on every machine, every planted thing as often as it is written down, and nothing of it in a product. */
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { leftOutBy, readImageList, ROOT } from '../../../image-rules.ts'
 import { installInPostgres, markOf, SYSTEMS, tablesOf } from '../install.ts'
 import { FRONT } from '../names.ts'
 import { FIXED_NUMBER } from '../numbers.ts'
-import { answersOf, readQuestions } from '../questions.ts'
+import { answersOf, readQuestions, readTraps, readUnanswerable } from '../questions.ts'
 import { textOf } from '../tables.ts'
 import { type Company, HOSTILE_NAMES, makeCompany, ONLY_IN, PLANTED, SIZES } from '../truth.ts'
 
@@ -27,12 +28,15 @@ describe('the rows', () => {
     expect(found).toMatchInlineSnapshot(`
       {
         "crm": "27d6f593df0346a8",
-        "erp": "16b2d6a5cc8983d1",
+        "erp": "ec67c17379a4107d",
+        "salesforce": "7a8ce5b9af13d015",
+        "support": "6693c635f6ff8361",
+        "warehouse": "662dbfe02faa8cea",
       }
     `)
     const other = fingerprint(makeCompany({ seed: 7 }))
     for (const system of SYSTEMS) expect(other[system]).not.toBe(found[system]!)
-  })
+  }, 30_000)
 
   test('hold what was planted, as often as it is written down, also with other numbers', () => {
     for (const one of [company, makeCompany({ seed: 7 }), makeCompany({ seed: 0 })]) {
@@ -81,7 +85,18 @@ describe('the rows', () => {
 })
 
 describe('the questions', () => {
-  const questions = readQuestions()
+  const [questions, unanswerable, traps] = [readQuestions(), readUnanswerable(), readTraps()]
+  test('are 120: 70 over two sources, 20 over three, 10 over one, and 20 that nobody can answer', () => {
+    const over = (many: number): number => questions.filter(({ sources }) => sources.length === many).length
+    expect([over(2), over(3), over(1), questions.length, unanswerable.length]).toEqual([70, 20, 10, 100, 20])
+    expect(questions.filter(({ de }) => de !== undefined).length).toBeGreaterThanOrEqual(10)
+  })
+  test('step into every trap, and into none that nobody has written down', () => {
+    const used = new Set([...questions.flatMap(({ wrong }) => Object.keys(wrong)), ...unanswerable.map(({ trap }) => trap)])
+    expect([...used].sort()).toEqual(traps.map(({ name }) => name).sort())
+    const guide = readFileSync(join(ROOT, 'docs/agents/made-up-company.md'), 'utf8')
+    for (const { name, says } of traps) expect(guide).toContain(`| \`${name}\` | ${says} |\n`)
+  })
   test('have an id of their own, both sides of a trap, and an answer that says something', () => {
     expect(new Set(questions.map(({ id }) => id)).size).toBe(questions.length)
     for (const { id, question, unit, sql, sources } of questions) expect({ id, ok: Boolean(question && unit && sql && sources.length > 0) }).toEqual({ id, ok: true })
@@ -89,8 +104,8 @@ describe('the questions', () => {
   })
   test('have no answer for somebody who may not ask one of the sources', () => {
     const [forEditor, forHelper] = [answersOf(company, questions, 'editor@acme.test'), answersOf(company, questions, 'helper@lumina.test')]
-    for (const { id, sources } of questions) {
-      expect(forEditor.get(id)).toEqual(sources.includes('erp') ? { refused: ['erp'] } : { rows: expect.any(Array) })
+    for (const { id, sources, partly } of questions) {
+      expect(forEditor.get(id)).toEqual(sources.includes('erp') ? { refused: ['erp'] } : partly ? { partly: true } : { rows: expect.any(Array) })
       if (sources.some((source) => source !== 'support')) expect(forHelper.get(id)).toHaveProperty('refused')
     }
     expect(() => answersOf(company, questions, 'nobody@acme.test')).toThrow('nobody of Lumina Lamps')
@@ -98,12 +113,28 @@ describe('the questions', () => {
   test('give no row to somebody who sees none', () => { expect(answersOf(company, questions, 'viewer@acme.test').get('turnover-november')).toEqual({ rows: [[null, 0]] }) })
 })
 
+describe('a list that somebody has written wrongly is refused in a sentence with the file and the line', () => {
+  const read = (text: string): (() => unknown) => () => {
+    const folder = mkdtempSync(join(tmpdir(), 'company-lists-'))
+    try { writeFileSync(join(folder, 'traps.yaml'), text); return readTraps(folder) } finally { rmSync(folder, { recursive: true, force: true }) }
+  }
+  const good = '- name: one\n  says: Something\n  shows: null\n'
+  test('a right one is read, also with the line ends of Windows', () => { expect(read(good)()).toEqual([{ name: 'one', says: 'Something', shows: null }]); expect(read(good.replaceAll('\n', '\r\n'))()).toEqual(read(good)()) })
+  test.each([
+    ['no list', 'name: one', 'traps.yaml, line 1: the file is a list'], ['nothing', '', 'traps.yaml, line 1: the file is a list'], ['an entry without fields', `${good}- two\n`, 'traps.yaml, line 4: an entry has fields'],
+    ['a field that is missing', `${good}- name: two\n  shows: null\n`, 'traps.yaml, line 4: the field “says” is missing. It is a text'], ['one that nobody knows', `${good}- name: two\n  say: x\n`, 'traps.yaml, line 5: there is no field “say”. There are name, says, shows'],
+    ['a value of another kind', '- name: one\n  says: 7\n  shows: null\n', 'traps.yaml, line 2: “says” has to be a text'], ['a name twice', good + good, 'traps.yaml, line 4: “one” stands here a second time'],
+    ['broken YAML', '- name: "one\n  says: x\n', 'this is no YAML'], ['entries that point at each other', '- &a\n  name: one\n  says: x\n  shows: null\n- *a\n', 'line 5: an entry has fields'],
+    ['a value that points at another one', '- name: &a one\n  says: *a\n  shows: null\n', 'does not point at another one'], ['an endless file', `# ${'x'.repeat(1_000_001)}`, 'longer than one million bytes'],
+  ])('%s', (_, text, says) => { expect(read(text)).toThrow(says) })
+})
+
 describe('the databases', () => {
   const given = { database: 'lumina_crm', company }
   test('are only written on this machine', async () => {
     for (const host of ['nexgile-staging-db.fly.dev', '10.0.0.5', 'db.example.test']) await expect(installInPostgres({ ...given, adminUrl: `postgres://postgres@${host}:5432/postgres` })).rejects.toThrow(/this machine/)
   })
-  test('carry a mark that names their size, number and shape', () => { expect(markOf({ size: 'full', seed: FIXED_NUMBER })).toBe('Lumina Lamps, a made-up company (infra/dev/company): full, number 20270101, shape 1') })
+  test('carry a mark that names their size, number and shape', () => { expect(markOf({ size: 'full', seed: FIXED_NUMBER })).toBe('Lumina Lamps, a made-up company (infra/dev/company): full, number 20270101, shape 2') })
 })
 
 describe('no product holds it', () => {

@@ -3,8 +3,8 @@
  * statements: five million of them in seconds.
  */
 export type Dialect = 'postgresql' | 'sqlserver' | 'mysql'
-/** `text:80` and `char:10` have a length. `utc`: a moment, in UTC. `money`: two digits behind the point. `rate`: four. */
-export type Kind = 'int' | 'money' | 'rate' | 'date' | 'time' | 'utc' | 'flag' | `text:${number}` | `char:${number}`
+/** `text:80` and `char:10` have a length. `utc`: a moment, in UTC. `moment`: the same where the database does not know of which clock it is. `money`: two digits behind the point. `rate`: four. */
+export type Kind = 'int' | 'money' | 'rate' | 'date' | 'time' | 'utc' | 'moment' | 'flag' | `text:${number}` | `char:${number}`
 export interface Column { name: string; kind: Kind; /** What somebody wrote beside it in the database. Most have nothing. */ note?: string; isNeeded?: boolean }
 /** One row: a text for each column, in their order. Null: nothing stands there. */
 export type Put = (...values: ReadonlyArray<string | number | null>) => void
@@ -28,10 +28,16 @@ export const columns = (given: Readonly<Record<string, Kind | readonly [Kind, st
 }))
 
 const TYPES: Readonly<Record<Dialect, Readonly<Record<string, (length: number) => string>>>> = {
-  postgresql: { int: () => 'integer', money: () => 'numeric(15,2)', rate: () => 'numeric(9,4)', date: () => 'date', time: () => 'time(0)', utc: () => 'timestamptz(0)', flag: () => 'boolean', text: () => 'text', char: (n) => `char(${n})` },
-  sqlserver: { int: () => 'int', money: () => 'decimal(15,2)', rate: () => 'decimal(9,4)', date: () => 'date', time: () => 'time(0)', utc: () => 'datetime2(0)', flag: () => 'bit', text: (n) => `nvarchar(${n})`, char: (n) => `char(${n})` },
-  mysql: { int: () => 'int', money: () => 'decimal(15,2)', rate: () => 'decimal(9,4)', date: () => 'date', time: () => 'time', utc: () => 'datetime', flag: () => 'tinyint(1)', text: (n) => `varchar(${n})`, char: (n) => `char(${n})` },
+  postgresql: { int: () => 'integer', money: () => 'numeric(15,2)', rate: () => 'numeric(9,4)', date: () => 'date', time: () => 'time(0)', utc: () => 'timestamptz(0)', moment: () => 'timestamp(0)', flag: () => 'boolean', text: () => 'text', char: (n) => `char(${n})` },
+  sqlserver: { int: () => 'int', money: () => 'decimal(15,2)', rate: () => 'decimal(9,4)', date: () => 'date', time: () => 'time(0)', utc: () => 'datetime2(0)', moment: () => 'datetime2(0)', flag: () => 'bit', text: (n) => `nvarchar(${n})`, char: (n) => `char(${n})` },
+  mysql: { int: () => 'int', money: () => 'decimal(15,2)', rate: () => 'decimal(9,4)', date: () => 'date', time: () => 'time', utc: () => 'datetime', moment: () => 'datetime', flag: () => 'tinyint(1)', text: (n) => `varchar(${n})`, char: (n) => `char(${n})` },
 }
+/** The same in the words of Snowflake, whose made-up copy lies on a PostgreSQL and is filled like one. */
+export const makingInSnowflake = ({ schema, name, columns: all, key }: Table): string => `create table ${schema}.${name} (${all.map(({ name: column, kind, isNeeded }) => {
+  const [word = '', length] = kind.split(':')
+  const type = { int: 'number(10, 0)', money: 'number(15, 2)', rate: 'number(9, 4)', date: 'date', time: 'time', utc: 'timestamp_tz', moment: 'timestamp_ntz', flag: 'boolean' }[word] ?? `varchar(${length})`
+  return `${column} ${type}${isNeeded || key.includes(column) ? ' not null' : ''}`
+}).join(', ')})`
 const typeOf = (kind: Kind, dialect: Dialect): string => { const [word = '', length] = kind.split(':'); return TYPES[dialect][word]!(Number(length)) }
 const QUOTES: Readonly<Record<Dialect, readonly [string, string]>> = { postgresql: ['"', '"'], sqlserver: ['[', ']'], mysql: ['`', '`'] }
 export const quoted = (name: string, dialect: Dialect): string => QUOTES[dialect][0] + name + QUOTES[dialect][1]

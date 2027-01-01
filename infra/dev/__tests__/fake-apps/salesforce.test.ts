@@ -226,6 +226,16 @@ describe('what a test can do', () => {
     expect((await found("SELECT Floor__c FROM Case WHERE Floor__c = '3'"))).toHaveLength(1)
     await expect(apps.do('salesforce', 'change', { record: fire().Id, fields: { Contract_Level__c: 'x' } })).rejects.toThrow('bad value')
   })
+  it('puts records of its own in the place of all that are there of one kind, or changes nothing', async () => {
+    const Id = '001MADEUP000000007'
+    expect(await apps.do('salesforce', 'records', { kind: 'Account', records: [{ Id, Name: 'Nordwerk' }, { Name: 'Ohne Nummer' }] })).toMatchObject({ records: 2 })
+    expect((await found('SELECT Id, Name FROM Account ORDER BY Name')).map(({ Id, Name }) => [Id, Name])).toEqual([[Id, 'Nordwerk'], [expect.stringMatching(/^001.{15}$/), 'Ohne Nummer']])
+    for (const wrong of [{ kind: 'Accounts', records: [] }, { kind: 'Account' }, { kind: 'Account', records: ['x'] }, { kind: 'Account', records: [{ Id: '003MADEUP000000007', Name: 'x' }] }, { kind: 'Account', records: [], more: 1 }, { kind: 'Account', records: [{ Nmae: 'x' }] }]) {
+      expect(await apps.do('salesforce', 'records', wrong).then(() => 'taken', () => 'refused')).toBe('refused')
+    }
+    expect(await found('SELECT Id FROM Account')).toHaveLength(2)
+    expect(await apps.do('salesforce', 'records', { kind: 'Account', records: [] })).toMatchObject({ records: 0 })
+  })
 })
 
 describe('reports', () => {

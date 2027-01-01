@@ -338,6 +338,9 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 | 5446 | PostgreSQL of the made-up company (only `bun run company:dev`, [guide](../agents/made-up-company.md)) | `NEXGILE_DEV_COMPANY_PG_PORT` |
 | 5447 | SQL Server of the made-up company, its ERP (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_ERP_PORT` |
+| 5448 | MySQL of the made-up company, its Support (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_SUPPORT_PORT` |
+| 4190 | made-up Snowflake of the made-up company, its warehouse (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_WAREHOUSE_PORT` |
+| 4191 | made-up Salesforce of the made-up company (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_SALESFORCE_PORT` |
 
 The doctor checks every port above (4318 and 3300 only with `--profile=otel`), including the ones
 reserved for services later issues add (4111, 4130, 5181), so those issues do not change the

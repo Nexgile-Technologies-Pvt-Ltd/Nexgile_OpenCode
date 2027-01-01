@@ -4,12 +4,12 @@
  *
  * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md).
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { ANSWERS } from '../answers.ts'
 import { installInPostgres, removeFromPostgres, SOURCES, TRUTH } from '../install.ts'
-import { answersOf, ASKERS, askSql, isSame, readQuestions } from '../questions.ts'
+import { answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps } from '../questions.ts'
 import { makeCompany } from '../truth.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL
@@ -18,9 +18,10 @@ const database = `lumina_${randomBytes(4).toString('hex')}`
 const company = makeCompany()
 const questions = readQuestions()
 let client: pg.Client
+let url: string
 
 beforeAll(async () => {
-  const { url } = await installInPostgres({ adminUrl, database, company, withTruth: true })
+  ;({ url } = await installInPostgres({ adminUrl, database, company, withTruth: true }))
   client = new pg.Client({ connectionString: url })
   await client.connect()
 }, 60_000)
@@ -32,21 +33,37 @@ test('each question has its two ways, and no way is there without a question', (
   expect(questions.map(({ id }) => id).sort()).toEqual(Object.keys(ANSWERS).sort())
 })
 
-describe.each([...ASKERS, 'viewer@acme.test'].map((person) => [person] as const))('what %s gets', (person) => {
-  const right = answersOf(company, questions, person)
-  test('is the same in both ways, and the same out of the systems', async () => {
-    const differ: string[] = []
-    for (const question of questions) {
-      const answer = right.get(question.id)!
-      if ('refused' in answer) continue
-      for (const schema of [TRUTH, SOURCES]) {
-        const found = await askSql(query, question, { schema, person })
-        if (!isSame(found, answer.rows)) differ.push(`${question.id} (${schema}): ${JSON.stringify(answer.rows)} is not ${JSON.stringify(found)}`)
+/** Each person with a connection of their own, so that they are asked at the same time. */
+const PEOPLE = [...ASKERS, 'viewer@acme.test']
+test('each answer is the same in both ways, and the same out of the systems, for each person and with and without those who were found by name', async () => {
+  const differ: string[] = []
+  let asked = 0
+  await Promise.all(PEOPLE.flatMap((person) => (['all', 'number'] as const).map(async (match) => {
+    const own = new pg.Client({ connectionString: url })
+    await own.connect()
+    try {
+      const right = answersOf(company, questions, person, match)
+      for (const question of questions) {
+        const answer = right.get(question.id)!
+        // the numbers of Support and of Salesforce are all that the second way changes
+        if (!('rows' in answer) || (match === 'number' && !needsNumbers(question))) continue
+        for (const schema of [TRUTH, SOURCES]) {
+          const found = await askSql((text) => own.query(text), question, { schema, person, match })
+          asked++
+          if (!isSame(found, answer.rows)) differ.push(`${question.id} (${person}, ${match}, ${schema}): ${JSON.stringify(answer.rows)} is not ${JSON.stringify(found)}`)
+        }
       }
-    }
-    expect(differ).toEqual([])
-  }, 60_000)
-})
+    } finally { await own.end() }
+  })))
+  expect(differ).toEqual([])
+  expect(asked).toBeGreaterThan(800)
+}, 120_000)
+
+test('each trap is in the systems', async () => {
+  const missing: string[] = []
+  for (const { name, shows } of readTraps()) if (shows !== null && !(Number(Object.values((await query(shows)).rows[0] ?? {})[0]) >= (name === 'outside_time' ? 0 : 1))) missing.push(name)
+  expect(missing).toEqual([])
+}, 60_000)
 
 test('whoever steps into a trap gets another number', async () => {
   const right = answersOf(company, questions)

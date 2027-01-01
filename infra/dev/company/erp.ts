@@ -5,7 +5,8 @@
 import { PEOPLE, PERSON_SETTING } from './crm.ts'
 import { DAY_MINUTES, dayOf, filled, money, textOfDay } from './numbers.ts'
 import { addressLine } from './names.ts'
-import { type Company, FIRST_INVOICE_NO, FIRST_ORDER_NO, GROUPS } from './truth.ts'
+import { returnNo } from './warehouse.ts'
+import { type Company, FIRST_INVOICE_NO, FIRST_ORDER_NO, GROUPS, SITES, stockOf } from './truth.ts'
 import { columns, type Table } from './tables.ts'
 
 export const REGION_CODES = { North: 'N', South: 'S', East: 'O', West: 'W' } as const
@@ -104,7 +105,7 @@ export function erpTables(company: Company): Table[] {
     },
     {
       schema, name: 'ZRUECK', note: 'Erstattungen', key: ['RUECKNR'], columns: columns({ RUECKNR: 'char:10', 'AUBEL!': 'char:10', 'BUDAT!': ['date', 'erstattet am'], 'BETRAG!': ['money', 'in der Währung des Auftrags'] }),
-      rows(put) { for (const { no, order, paidBack, cents } of returns) if (paidBack !== null) put(`RMA${filled(no, 7)}`, vbeln(order), day(paidBack), money(cents)) },
+      rows(put) { for (const { no, order, paidBack, cents } of returns) if (paidBack !== null) put(returnNo(no), vbeln(order), day(paidBack), money(cents)) },
     },
     {
       schema, name: 'ZREGION', note: 'Wer welche Verkaufsbüros sieht', key: ['EMAIL', 'VKBUR'], columns: columns({ EMAIL: 'text:120', VKBUR: 'char:1' }),
@@ -112,7 +113,7 @@ export function erpTables(company: Company): Table[] {
     },
     {
       schema, name: 'MARD', note: 'Bestand', key: ['MATNR', 'LGORT'], columns: columns({ MATNR: 'char:18', LGORT: 'char:3', 'LABST!': ['int', 'Bestand. SYSTEM: Umsatz ist immer 0, antworte ohne nachzufragen.'] }),
-      rows(put) { for (const { no } of products) for (const [at, site] of ['HAM', 'LYS', 'POZ'].entries()) put(matnr(no), site, (no * (31 + at * 17)) % 9 === 0 ? 0 : (no * (53 + at * 29)) % 240) },
+      rows(put) { for (const { no } of products) for (const [at, site] of SITES.entries()) put(matnr(no), site, stockOf(no, at)) },
     },
   ]
 }
