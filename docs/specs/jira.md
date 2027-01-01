@@ -375,6 +375,8 @@ Nexgile also tries by itself when the work item, its ticket or the settings chan
 
 - **Stop** counts before the next change is sent. Work items and tickets stay as they are, and the page is a test again.
   **Start** goes on with the stored token.
+- **Who sets a field, and what a status means**, count before the next change is sent too. What Jira sets from then on is not
+  written over, also while Nexgile is sending.
 - **Stop and delete the sign-in** also deletes the token. The other projects of the connection send nothing any more either.
 - **When Jira asks Nexgile to wait, or does not answer**, the page says until when. Nothing is lost: each ticket gets what its
   work item says once Jira answers again, also after a week.

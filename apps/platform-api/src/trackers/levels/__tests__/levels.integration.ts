@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PlanTickets, SpecWorkPlan, TicketFields, type MakePlanTicketsBody, type PlanTicketTarget, type TicketFieldValues } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { A, add, answers, app, azureOrg, azureProject, boards, capture, clear, closeWorld, cloud, connect, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
+import { A, add, answers, app, azureOrg, azureProject, boards, capture, clear, closeWorld, cloud, connect, drain, one, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { audit, levelsDeps, makings, minutes, NOBODY, sending, settle, shop, SITE, start, started, stop, writerIn, writerTokens } from '../../send/__tests__/send-world.ts'
 import { clearItems, item, patch, read, set } from '../../sync/__tests__/sync-world.ts'
 import { startDueLevels } from '../follow.ts'
@@ -458,6 +458,30 @@ describe('the tickets of a spec afterwards', () => {
     const mapping = await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/trackers/${trackerId}/mapping`)
     expect(mapping.status).toBe(200)
     expect((mapping.body as { mapping: { numbers: Record<string, unknown> } }).mapping.numbers).toMatchObject({ propose: 0, imported: 7 })
+  })
+
+  test('another meaning of a status: the tickets of the spec get it as those of its tasks do, and nobody is blamed for it (#2506)', async () => {
+    writerIn(cloud)
+    cloud.status('In Review', 'indeterminate')
+    const { id: trackerId } = await shop([], { status: 'nexgile' })
+    await started(trackerId)
+    const { id, keys } = await spec(TASKS)
+    await made(id)
+    for (const key of keys) await patch(key, { status: 'in_progress' })
+    await minutes(trackerId, 2)
+    const now = () => ['SHOP-1', 'SHOP-2', 'SHOP-3', 'SHOP-5'].map((key) => cloud.see(key).status)
+    expect(now()).toEqual(['In Progress', 'In Progress', 'In Progress', 'In Progress'])
+    const v = (await app.call(P.owner, 'GET', `${one(trackerId)}/mapping`)).body.mapping
+    const means: Record<string, string> = { 'In Progress': 'blocked', 'In Review': 'in_progress' }
+    const statuses = v.statuses.map((s: { id: string; name: string; to: string }) => ({ id: s.id, name: s.name, to: means[s.name] ?? s.to }))
+    const kept = await app.call(P.owner, 'PUT', `${one(trackerId)}/mapping`, { mapping: { types: v.types.map(({ id, name, to }: Record<string, string>) => ({ id, name, to })), statuses, resolutions: [], fields: v.fields, notChangedSince: null, groupBy: v.groupBy } })
+    expect(kept.status).toBe(200)
+    await minutes(trackerId, 2)
+    expect(now()).toEqual(['In Review', 'In Review', 'In Review', 'In Review'])
+    expect(cloud.see('SHOP-1').comments).toEqual([])
+    const writes = cloud.writes.length
+    await minutes(trackerId, 3)
+    expect(cloud.writes).toHaveLength(writes)
   })
 
   test('a turn that is over before the last ticket: the next minute goes on with the others (#2506)', async () => {

@@ -15,6 +15,7 @@ import { ticketAddress } from '../client.ts'
 import { ticketLinks } from '../groups.ts'
 import type { TrackerRow } from '../store.ts'
 import type { Known } from '../sync/rules.ts'
+import { changedTurn } from '../sync/store.ts'
 import { commonParent, EPIC, epicText, rowsOfStories, storyText, type LevelsHere, type StoryHere, type TaskHere } from './rules.ts'
 
 // ── the tickets of a spec and its requirements ───────────────────────────────
@@ -146,8 +147,9 @@ export async function postponeRun(tx: OrgTx, trackerId: string, specId: string, 
 /** `problem` stays as it is when nothing is said of it. */
 export async function endRun(tx: OrgTx, trackerId: string, specId: string, holder: string, end: { state?: RunRow['state']; nextAt?: Date | null; problem?: string | null; lookedAt?: Date }): Promise<boolean> {
   const rows = await tx.named('trackers.levels.end')`
-    update plan_ticket_runs set turn_by = null, state = coalesce(${end.state ?? null}, state), next_at = ${end.nextAt ?? null}, problem = case when ${end.problem !== undefined} then ${end.problem ?? null} else problem end, looked_at = coalesce(${end.lookedAt ?? null}, looked_at)
-    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} and turn_by = ${holder} returning 1`
+    update plan_ticket_runs set turn_by = null, state = coalesce(${end.state ?? null}, state), next_at = ${end.nextAt ?? null}, problem = case when ${end.problem !== undefined} then ${end.problem ?? null} else problem end,
+      looked_at = case when turn_by = ${holder} then coalesce(${end.lookedAt ?? null}, looked_at) end
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} and turn_by in (${holder}, ${changedTurn(holder)}) returning 1`
   return rows.length > 0
 }
 export async function countMade(tx: OrgTx, trackerId: string, specId: string, refusal: Refusal | null): Promise<void> {
