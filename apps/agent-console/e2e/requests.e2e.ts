@@ -40,6 +40,7 @@ test('from the letter of a person to the answer: noted, proven, found, deleted, 
   await main(page).getByRole('link', { name: 'Note a request' }).click()
 
   // the form says what is missing, and by when the answer is due before anybody notes it
+  await settled(page)
   await main(page).getByRole('button', { name: 'Note the request' }).click()
   await expect(main(page)).toContainText('Write the name, up to 200 characters.')
   await expect(main(page)).toContainText('Choose what the person asks.')
