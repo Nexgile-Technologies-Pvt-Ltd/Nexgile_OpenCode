@@ -848,6 +848,11 @@
   object-fit: contain;
   background: #000;
 }
+/* The stage cuts off what reaches out of it, so it has the line of the focus itself */
+.spec-editor .spec-editor-content .spec-embed__stage:has(> .spec-embed__video:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
 .spec-editor .spec-editor-content .spec-embed__placeholder {
   display: flex;

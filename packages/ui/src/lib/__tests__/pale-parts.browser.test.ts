@@ -4,6 +4,7 @@
  * Needs Chromium (`npx playwright install chromium`); without it these tests are skipped with that reason.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import type { Browser, Page } from '@playwright/test'
 import { palePartsOf } from '../pale-parts'
 
@@ -65,6 +66,22 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     const tick = (color: string, ground = 'none') => `<button role="checkbox" aria-checked="false" aria-label="Done" style="background: ${ground}">${sign(color)}</button>`
     expect(await found(tick('#555') + tick('#555', '#eee'))).toEqual([])
     expect(await found(tick('#bbb', '#eee'))).toContain('a box to tick or a switch is too pale (1.7 on #ffffff): button "Done" (.)')
+  })
+
+  test('a line that the box around cuts off on all sides is not there', async () => {
+    const inBox = (style: string, link = '') => `<div style="overflow: hidden; width: 300px; ${style}"><a href="#" style="display: block; height: 40px; outline-offset: 2px; ${link}">Plan</a></div>`
+    expect(await found(inBox(''), 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): a "Plan" (.)'])
+    // one side is enough, and so are a line that is inside and a box around that has the line itself
+    expect(await found(inBox('padding-bottom: 6px'), 1)).toEqual([])
+    expect(await found(inBox('', 'outline-offset: -2px'), 1)).toEqual([])
+    expect(await found(`<style>div:has(> :focus-visible) { outline: 2px solid #1a73e8 }</style>${inBox('')}`, 1)).toEqual([])
+    // what has a place of its own is not in the box, which has none
+    expect(await found(inBox('', 'position: absolute; width: 300px'), 1)).toEqual([])
+  })
+
+  test('the buttons that the browser puts into a film have a line of its own', async () => {
+    const film = readFileSync(new URL('../../../../../apps/web/e2e/specs/fixtures/clip-vp9.mp4', import.meta.url)).toString('base64')
+    expect(await found(`<div style="padding: 9px"><video controls muted aria-label="Film" src="data:video/mp4;base64,${film}"></video></div>`, 6)).toEqual([])
   })
 
   test('the edge of a message is the one of its card, which is further out', async () => {

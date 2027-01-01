@@ -96,6 +96,24 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     for (const moves of document.getAnimations()) if (moves instanceof CSSTransition) moves.finish()
     const active = document.activeElement
     if (!active || active === document.body || active.tagName === 'IFRAME') return null
+    // one of the buttons that the browser itself puts into a film or a sound has the focus: it draws its own line there
+    if (active.matches('video, audio') && !active.matches(':focus-visible')) return null
+    /** Whether nothing is left of a line that stands `away` pixels outside: a box around it that hides or scrolls cuts off all four sides. */
+    const isCutOff = (at: Element, away: number): boolean => {
+      const box = at.getBoundingClientRect()
+      let sides = [[box.left - away, 'x'], [box.right + away, 'x'], [box.top - away, 'y'], [box.bottom + away, 'y']] as Array<[number, 'x' | 'y']>
+      let position = getComputedStyle(at).position
+      for (let around = at.parentElement; around && position !== 'fixed'; around = around.parentElement) {
+        const style = getComputedStyle(around)
+        // what stands at a place of its own reaches out of a box that is no place
+        if (position === 'absolute' && style.position === 'static') continue
+        position = style.position
+        if (around === document.body || around === document.documentElement || (style.overflowX === 'visible' && style.overflowY === 'visible')) continue
+        const edge = around.getBoundingClientRect()
+        sides = sides.filter(([place, way]) => (way === 'x' ? place >= edge.left && place <= edge.right : place >= edge.top && place <= edge.bottom))
+      }
+      return sides.every(([place, way]) => place < 0 || place > (way === 'x' ? innerWidth : innerHeight))
+    }
     const named = document.getElementById(active.getAttribute('aria-activedescendant') ?? '')
     // the frame of the chosen cell of a sheet lies over the cell
     const framesOn = (one: Element) => {
@@ -115,7 +133,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         if (part && style.content === 'none') return 1
         const around = area(!part && Number.parseFloat(style.outlineOffset) < 0 ? at : at.parentElement)
         if (!around) return least
-        const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 ? [] : [style.outlineColor]
+        const away = Number.parseFloat(style.outlineOffset)
+        const lines = style.outlineStyle === 'none' || Number.parseFloat(style.outlineWidth) < 1 || (!part && away >= 0 && isCutOff(at, away + 1)) ? [] : [style.outlineColor]
         // a line with a gap is two rings, and the first one has the colour of the ground. One pixel is enough on the inside, where it makes the edge thicker
         for (const [, ring] of style.boxShadow.matchAll(/(rgba?\([^)]*\)|oklch\([^)]*\)|oklab\([^)]*\)|color\([^)]*\)|#\w+) (?:0px 0px 0px (?:[2-9]|\d\d|1px inset)|-?[2-9]px 0px 0px 0px inset)/g)) lines.push(ring!)
         // a field may have its line below; below a tab it says which one is chosen
