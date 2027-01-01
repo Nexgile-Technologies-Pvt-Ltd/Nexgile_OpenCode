@@ -119,7 +119,7 @@ export function askedTests(engine: SqlEngine, start: () => Promise<MeaningsServe
         expect([of, where, lines.length === 0 ? [early.read([null])] : lines]).toEqual([of, where, await there(plain)])
       }
       // what needs every row is asked as ever
-      for (const query of ['select max(order_day), count(*) from order', 'select region, max(order_day) from order group by region', "select max(net_amount) filter (where state = 'open') from order", 'select max(net_amount - 5) from order', 'select sum(net_amount) from order', 'select max(net_amount) from order having max(net_amount) > 5'])
+      for (const query of ['select max(order_day), count(*) from order', 'select region, max(order_day) from order group by region', "select max(net_amount) filter (where state = 'open') from order", 'select max(net_amount - 5) from order', 'select sum(net_amount) from order', 'select region, max(net_amount) from order group by region having max(net_amount) > 5'])
         expect([query, write(checked(query), ['finance-lead'], FIGURES_TODAY, false).early]).toEqual([query, undefined])
     }, 60_000)
 
