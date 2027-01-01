@@ -9,7 +9,7 @@ import { Problem, Reading } from '../changes/parts'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { isPassing } from '../studio-errors'
-import { useKept } from '../tests/use-kept'
+import { useKeptFresh } from '../tests/use-kept'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Part, Refused, SUMMARY, useStep } from './parts'
@@ -135,7 +135,7 @@ export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesP
   const { t } = useTranslation()
   useNameInTitle(t('studio.releases.key.title'))
   const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId: params.orgId } }, { signal }), [client, params.orgId])
-  const { value, error, again } = useKept(read)
+  const { value, error, again } = useKeptFresh(read)
   const isThere = value !== null
   useEffect(() => {
     if (isThere) onArrived()

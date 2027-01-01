@@ -7,7 +7,7 @@
 . "$(dirname "$0")/../lib.sh"
 if on_stack; then
   # The local stack's organisation has the switch only while a person tests with it
-  contains "$(agent -- 'command -v docker || echo none')" '/docker$' || { echo 'SKIP: the switch cloud.containers is off for this workspace'; exit 3; }
+  contains "$(agent -- 'command -v docker || echo none')" '/docker$' || switched_off cloud.containers
 fi
 read -r -a own <<< "$(addresses runner)"
 read -r -a gateways <<< "$(addresses gateway)"

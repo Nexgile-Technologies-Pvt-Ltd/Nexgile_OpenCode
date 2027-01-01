@@ -115,6 +115,9 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   five seconds, and the line that has waited longest has it first.
 - **The worker asked each of its lines by itself**, a dozen of them one after the other, and most had nothing. Meanwhile half of its places stood empty. Now it
   asks once which lines have something, and claims only there.
+- **Messages at an address were tried one after the other when the database was full.** Those that come together are written together. When such a batch found
+  no connection within five seconds, each of its messages tried for itself, and the last one heard "come again" after half a minute, when its sender
+  had given up. Now all of them hear it at once, and only a message that is refused itself is told apart from the others.
 - **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
   4 of the 6 milliseconds of the question that each page begins with.
 

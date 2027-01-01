@@ -92,7 +92,8 @@ service and no content. When two people change the same one at the same moment, 
 - A server is a program in the same kind of sandbox as a command, with its own folder to write in and **no network at all**. It listens at a Unix socket, and the sandbox of each command carries
   `localhost:5432` to it. So no other workspace and no person on the internet has a port to reach. A container of the workspace's own
   [Docker](docker-in-a-workspace.md) reaches them as it reaches every program of the workspace: at `host.docker.internal:5432`, with the password that the variables hold.
-- Commands do not see the files of the servers, and none of the runner's passwords for them.
+- Commands, containers and the screen do not see the files of the servers, and none of the runner's passwords for them, also when they began before the
+  first database was switched on.
 - What somebody runs through a server (`COPY … FROM PROGRAM`) runs in the server's sandbox, which has less than a command: no network, no access to the Git host, and nothing to write in but that
   server's data.
 

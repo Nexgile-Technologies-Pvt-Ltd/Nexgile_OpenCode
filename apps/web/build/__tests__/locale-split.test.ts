@@ -268,7 +268,9 @@ describe('shellModules', () => {
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
       // the name of a route is no text: a page of the settings may ask one
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').replace(/platform\.call\('companyMap\.\w+'/g, '')
-      return /['"`]companyMap\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*company-map\//m.test(code)
+      // … which is not the folder of Studio for what a project takes from it (CMP-5): that one has its texts from Studio
+      const modules = [...code.matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'([^']*)'/gm)].map(([, path]) => path!.startsWith('.') ? resolve('/', dirname(name), path!) : `/${path}`)
+      return /['"`]companyMap\./.test(code) || modules.some(path => /(?:^|\/)company-map\//.test(path) && !path.startsWith('/studio/company-map/'))
     })
     expect(wrong).toEqual([])
   })

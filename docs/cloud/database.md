@@ -2831,6 +2831,11 @@ The base tables:
 - `0825_company_map_field_counts.sql` and `0826_company_map_field_counts_index.sql` (ONE-5, [which system leads](../agents/who-counts.md)) add to `company_map_key_counts` the columns `fields`,
   `fields_at`, `fields_why`, `fields_tries`, `fields_next_at` and `fields_asked_at`: in how many records of a thing its systems do not say the same of a field. Only rows of a thing have them. The index
   is for the clock. Both only add, and the numbers are made again by the next counting.
+- `0827_company_map_word_choices.sql` (USE-1, [with the company map](data-questions.md#with-the-company-map)) adds `company_map_word_choices` on the tenant convention with `guest_limit`: what a word with
+  several meanings means for one person, as the key of an entry of the map. Gone with the membership. Expand only: a new table.
+- `0828_company_wrong_answers.sql` (DRF-5, ["This is wrong"](company-map-wrong-answers.md)) adds `company_wrong_answers` and `company_wrong_said`, both on the tenant convention with `guest_limit`: an answer about data
+  that somebody called wrong, how it was counted, and which change of the company map the agent found for it; and what each person said of it, once for each person. The answer itself is not kept. The same question waits
+  there once at a time, and so does the same change. Expand only: new tables, which the previous release does not know.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -3370,8 +3375,10 @@ Sunday, the first day of a year, and the two nights when the clock jumps.
 
 - Only the time of day moves: a wait takes as long as it did, and the time limits of PostgreSQL hold. (Under `faketime`
   PostgreSQL never ends a statement at its `statement_timeout`.)
-- What a test starts as a program of its own with a short environment has today's clock. So the tests that kill a
-  whole service (`*-killed.integration.ts`) can fail for that reason alone. The times of files are today's as well.
+- What a test starts as a program of its own has the other day as well, also when it gets an environment of its own.
+- The times of files are today's. A test that compares one of them with now is red on every other day, and Git can take a
+  changed file for an old one. So look at a red test on an ordinary day too (`+7`) before you blame the day.
+- Leave out the tests that start a browser: Chromium does not work with a moved clock.
 
 A test that names a day turns red by itself once that day is over, on a morning when nobody changed anything. So:
 

@@ -14,6 +14,7 @@ import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexg
 import { mayWrite, type Viewer } from '../access.ts'
 import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
+import type { MapAt } from '../tried.ts'
 
 /** An entry that an answer rests on. */
 export interface Rests extends CompanyMapKey {
@@ -63,7 +64,7 @@ function readOf({ kind, digest, content, more }: Pick<EntryToAsk, 'kind' | 'dige
 export const mistakesIn = ({ kind, content }: Pick<EntryToAsk, 'kind' | 'content'>): string[] => SCHEMAS[kind as AskedKind].safeParse(withoutPapers(content)).error?.issues.map(({ message }) => message) ?? []
 
 /** Everything that this person may ask about now. `mapAt`: with the map of that moment, for a measurement of a version that does not count yet (PRV-2, quality/gate.ts). */
-export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: string): Promise<OpenMap> {
+export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: MapAt): Promise<OpenMap> {
   const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, ...(mapAt !== undefined && { at: mapAt }) })
   return { ...mapOf(viewer, { version, entries }), counting: entries }
 }
@@ -100,7 +101,8 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
   return entries.filter(({ missing, content }) => missing.length === 0 && typeof content.questions === 'object' && content.questions !== null).length
 }
 
-function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries'> {
+/** The same out of entries that somebody has read already. */
+export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
   // nothing is answered out of an entry that names something which does not count
   const good = entries.filter(({ missing }) => missing.length === 0)
@@ -146,7 +148,7 @@ export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries
 }
 
 /** Whether they say today what they said when the question began, for this person. */
-export async function stillSay(tx: OrgTx, viewer: Viewer, now: number | Date, rests: readonly Rests[], mapAt?: string): Promise<boolean> {
+export async function stillSay(tx: OrgTx, viewer: Viewer, now: number | Date, rests: readonly Rests[], mapAt?: MapAt): Promise<boolean> {
   if (rests.length === 0) return true
   const { entries } = await countingEntries(tx, viewer, { now, keys: rests.map(({ kind, id }) => ({ kind, id })), ...(mapAt !== undefined && { at: mapAt }) })
   return sayTheSame(rests, new Map(entries.filter(({ missing }) => missing.length === 0).map((entry) => [nameOf(entry), entry])))

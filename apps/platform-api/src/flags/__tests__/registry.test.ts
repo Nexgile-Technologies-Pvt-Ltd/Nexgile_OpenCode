@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_COMPANY_MAP_ROUTES, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
 import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, STUDIO_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
 
@@ -272,16 +272,28 @@ describe('the registry', () => {
       'companyMapTours.list': 'cloud.company_map',
       'companyMapVersions.back': 'cloud.company_map',
       'companyMapVersions.changes': 'cloud.company_map',
+      'companyMapVersions.entries': 'cloud.company_map',
       'companyMapVersions.entry': 'cloud.company_map',
       'companyMapVersions.list': 'cloud.company_map',
       'companyMapVersions.uses': 'cloud.company_map',
       'companyMapVersions.values': 'cloud.company_map',
+      'companyMapWords.forget': 'cloud.company_map',
+      'companyMapWords.list': 'cloud.company_map',
+      'companyMapWords.offered': 'cloud.company_map',
       // USE-10: questions to the company map
       'companyMap.ask': 'cloud.company_map',
       'companyMap.ask.forget': 'cloud.company_map',
       'companyMap.ask.forgetAll': 'cloud.company_map',
       'companyMap.ask.questions': 'cloud.company_map',
       'companyMap.ask.start': 'cloud.company_map',
+      'companyMap.wrong.again': 'cloud.company_map',
+      'companyMap.wrong.get': 'cloud.company_map',
+      'companyMap.wrong.list': 'cloud.company_map',
+      'companyMap.wrong.propose': 'cloud.company_map',
+      'companyMap.wrong.refuse': 'cloud.company_map',
+      'companyMap.wrong.said': 'cloud.company_map',
+      'companyMap.wrong.say': 'cloud.company_map',
+      'companyMap.wrong.takeBack': 'cloud.company_map',
       // EVR-4: a talk with the agent
       'talk.get': 'cloud.voice_talk',
       'talk.put': 'cloud.voice_talk',
@@ -1114,7 +1126,10 @@ describe('the registry', () => {
     // AUT-8: a workstream lives in a channel only while both are on
     for (const id of routes.keys()) if (id.startsWith('chatPrograms.')) expect([id, routes.get(id)]).toEqual([id, /Home$|homes$|workstreams$/.test(id) ? ['cloud.chat_programs', 'cloud.workstream_goal'] : ['cloud.chat_programs']])
     // STU-1: every route of Studio
-    for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
+    // CMP-5: what a project takes from the company map and gives to it needs both, and the map's switch stands before Studio's
+    const ofMap = Object.keys(STUDIO_COMPANY_MAP_ROUTES)
+    for (const id of ofMap) expect([id, routes.get(id)]).toEqual([id, ['cloud.company_map', 'studio.enabled']])
+    for (const id of STUDIO_ROUTE_IDS) if (!ofMap.includes(id)) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
     for (const id of routes.keys()) if (id.startsWith('studio.registry.')) expect(routes.get(id)).toEqual(['studio.enabled', 'studio.gaps.lib'])
     // LIB-4: projects that go to other organisations need a second switch
@@ -1312,6 +1327,14 @@ describe('the registry', () => {
       'companyMap.sourceChanges',
       'companyMap.try',
       'companyMap.tryEntry',
+      'companyMap.wrong.again',
+      'companyMap.wrong.get',
+      'companyMap.wrong.list',
+      'companyMap.wrong.propose',
+      'companyMap.wrong.refuse',
+      'companyMap.wrong.said',
+      'companyMap.wrong.say',
+      'companyMap.wrong.takeBack',
       'companyMapFiles.compare',
       'companyMapFiles.entries',
       'companyMapFiles.entry',
@@ -1345,10 +1368,14 @@ describe('the registry', () => {
       'companyMapTours.list',
       'companyMapVersions.back',
       'companyMapVersions.changes',
+      'companyMapVersions.entries',
       'companyMapVersions.entry',
       'companyMapVersions.list',
       'companyMapVersions.uses',
       'companyMapVersions.values',
+      'companyMapWords.forget',
+      'companyMapWords.list',
+      'companyMapWords.offered',
       // CMP-3: the sources of the company map
       'companySources.apart',
       'companySources.create',

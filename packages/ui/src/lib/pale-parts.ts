@@ -73,6 +73,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
   const say = (what: string, one: Element, seen: number) => found.add(`${what} is too pale (${seen.toFixed(1)} on ${hex(area(one.parentElement))}): ${nameOf(one)}`)
 
   if (of === 'focus') {
+    // a line that grows is looked at when it is there
+    for (const moves of document.getAnimations()) if (moves instanceof CSSTransition) moves.finish()
     const one = document.activeElement
     if (!one || one === document.body || one.tagName === 'IFRAME') return null
     // the caret, and the part of a date that is written, say it themselves
@@ -88,6 +90,11 @@ function lookForPale({ of, least }: { of: 'page' | 'focus'; least: number }): st
       const ring = /(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+) 0px 0px 0px (?:[2-9]|\d\d)/.exec(getComputedStyle(at).boxShadow)?.[1]
       return Math.max(line, ring ? contrast(over(parts(ring), around), around) : 1)
     })
+    // the edge between two parts shows it with a line that stands in it
+    if (one.matches('[role="separator"]')) for (const part of ['::before', '::after']) {
+      const [line, around] = [getComputedStyle(one, part), area(one.parentElement)]
+      if (line.content !== 'none' && around) seen.push(contrast(over(parts(line.backgroundColor), around), around))
+    }
     if (Math.max(...seen) < least) say('the line of the focus', one, Math.max(...seen))
     return [...found]
   }

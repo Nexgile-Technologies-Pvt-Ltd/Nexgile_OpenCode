@@ -23,6 +23,7 @@ import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import type { Connection, ModelsOfArea, Tested } from '../draft.ts'
 import { keptEdit, type Open, saveEdit } from '../open-edit.ts'
 import { isProvider, WAYS } from '../provider.ts'
@@ -298,6 +299,7 @@ function TakeAway({ area, me, connection: { name, change, waits }, roles, known 
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
+  const { open, send } = useSaw(change?.number ?? null)
   return (
     <>
       <ReasonDialog
@@ -307,7 +309,8 @@ function TakeAway({ area, me, connection: { name, change, waits }, roles, known 
         title={t('models.provider.remove.title', { name: visible(name) })}
         confirm={t('models.provider.remove')}
         reasonLabel={t('changes.reason')}
-        send={(reason) => client('settings.back', { params: { area, name: `modelConnections.${name}` }, body: { to: 0, replaces: change?.number ?? null, reason } })}
+        onOpen={open}
+        send={(reason) => send((replaces) => client('settings.back', { params: { area, name: `modelConnections.${name}` }, body: { to: 0, replaces, reason } }))}
         failed={(failure) => <Refused failure={failure} />}
         refresh={() => void known.refresh()}
         at={known.at}

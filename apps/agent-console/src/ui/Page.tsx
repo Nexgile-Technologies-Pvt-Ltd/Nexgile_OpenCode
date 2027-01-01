@@ -136,7 +136,7 @@ export function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>
   }, [])
   const ask = async (): Promise<void> => {
     setAsks(true)
-    await Promise.all([refresh?.(), answers.askFailed()])
+    await answers.askFailed(refresh)
     if (!isThere.current) return
     setAsks(false)
     // the sentence above stays as it is, so nothing would be read out

@@ -1,6 +1,6 @@
 /** What the Attack tests page shows of a target and of a run (SCN-6): ownership, the proof to place, the agreement, the numbers, the money and the report. The whole page runs in the browser. */
 import { describe, expect, test } from 'bun:test'
-import { ATTACK_TEST_CHECKS, ATTACK_TEST_OWNERSHIP, ATTACK_TEST_PROOFS, ATTACK_TEST_REASONS, ATTACK_TEST_REFUSALS, ATTACK_TEST_STATUSES, type AttackTest, type AttackTestAgreement, type AttackTestHole, type AttackTestTarget } from '@nexgile/platform-client'
+import { ATTACK_TEST_CHECKS, ATTACK_TEST_OWNERSHIP, ATTACK_TEST_PROOFS, ATTACK_TEST_REASONS, ATTACK_TEST_REFUSALS, ATTACK_TEST_STATUSES, type AttackTest, type AttackTestAgreement, type AttackTestHole, type AttackTestRequest, type AttackTestTarget } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -8,8 +8,10 @@ import { I18nextProvider } from 'react-i18next'
 import { attackTestsPath, placeOf } from '../address'
 import { limitIn } from '../dialogs'
 import { attackRefusal } from '../parts'
+import { NOT_SENT_KEYS, requestFile, requestRows } from '../request-file'
+import { blocksOf, Report } from '../Report'
 import { RunCard } from '../RunCard'
-import { TargetCard } from '../TargetCard'
+import { OwnSign, TargetCard } from '../TargetCard'
 import { firstOf } from '../use-attack-tests'
 import { CHECK_KEYS, OWNERSHIP_KEYS, PROOF_KEYS, REASON_KEYS, REFUSAL_KEYS, STATUS_KEYS, reasonWords, statusWords } from '../words'
 
@@ -33,9 +35,9 @@ const run = (over: Partial<AttackTest> = {}): AttackTest => ({
 
 const noop = () => {}
 const targetCard = (t: Partial<AttackTestTarget> = {}, a: AttackTestAgreement | null = null, proofToken: string | null = null, mayManage = true, mayAgree = mayManage) =>
-  html(<TargetCard target={target(t)} proofToken={proofToken} agreement={a} busy={false} mayManage={mayManage} mayAgree={mayAgree} onVerify={noop} onAgreement={noop} onStart={noop} />)
+  html(<TargetCard target={target(t)} proofToken={proofToken} agreement={a} busy={false} mayManage={mayManage} mayAgree={mayAgree} onVerify={noop} onAgreement={noop} onStart={noop} onRemove={noop} />)
 const runCard = (o: Partial<AttackTest> = {}, mayStop = true, holes: readonly AttackTestHole[] = []) =>
-  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} mayManage requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} onRecheck={noop} />)
+  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} mayManage onRequests={noop} onStop={noop} onRecheck={noop} />)
 
 describe('one target', () => {
   test('says what to prove and where, and shows the token once', () => {
@@ -59,6 +61,25 @@ describe('one target', () => {
     expect(says).toContain('tester@shop-demo.test')
     expect(says).toContain('At most 5 requests a second')
     expect(targetCard({ ownership: 'proven' }, null)).toContain('data-no-agreement')
+  })
+  test('who agreed and when stands there, also when they are gone', () => {
+    expect(wordsOf(targetCard({ ownership: 'proven' }, agreement({ acceptedByName: 'Olivia Owner', acceptedAt: AT })))).toContain('Agreed by Olivia Owner, Dec 1, 2026')
+    expect(wordsOf(targetCard({ ownership: 'proven' }, agreement({ acceptedByName: null, acceptedAt: AT })))).toContain('Agreed by somebody who is not here any more')
+  })
+  test('an agreement that could not be read is never called a missing one', () => {
+    const card = html(<TargetCard target={target({ ownership: 'proven' })} proofToken={null} agreement={null} agreementNotRead={<p>not read</p>} busy={false} mayManage mayAgree onVerify={noop} onAgreement={noop} onStart={noop} onRemove={noop} />)
+    expect(card).toContain('not read')
+    expect(card).not.toContain('data-no-agreement')
+    expect(card).not.toContain('data-agreement=""')
+  })
+  test('a token that nobody kept: the card says the way out, and the target can be removed', () => {
+    expect(targetCard({ ownership: 'unproven' })).toContain('data-token-gone')
+    expect(targetCard({ ownership: 'unproven' }, null, 'ngp-proof-token-xyz')).not.toContain('data-token-gone')
+    expect(targetCard()).toContain('data-remove')
+    expect(targetCard({}, null, null, false)).not.toMatch(/data-remove|data-token-gone/)
+  })
+  test('in the list of targets the sign has its words', () => {
+    for (const ownership of ATTACK_TEST_OWNERSHIP) expect(wordsOf(html(<OwnSign ownership={ownership} />)).trim()).toBe(t(OWNERSHIP_KEYS[ownership]))
   })
   test('why a target was refused has its words', () => {
     for (const refusal of ATTACK_TEST_REFUSALS) {
@@ -85,13 +106,13 @@ describe('one run', () => {
     const says = wordsOf(runCard())
     expect(says).toContain('Done')
     expect(says).toContain('7 found')
-    expect(says).toContain('0 traps touched')
+    expect(says).not.toContain('traps touched')
+    expect(wordsOf(runCard({ counts: { ...run().counts, trapsTouched: 2 } }))).toContain('2 traps touched')
     expect(says).toContain('42 requests')
     expect(says).toContain('3 refused')
     expect(says).toContain('6.10 US dollars, limit 10.00')
     expect(says).toContain('Report')
     expect(runCard()).toContain('data-findings="7"')
-    expect(runCard()).toContain('data-traps="0"')
   })
   test('when nobody entered what the model costs, the spend is not known', () => {
     expect(wordsOf(runCard({ spent: { ...run().spent, usd: null } }))).toContain('Spend not known, limit 10.00')
@@ -100,6 +121,7 @@ describe('one run', () => {
     expect(runCard({ status: 'running' })).toContain('data-stop')
     expect(runCard({ status: 'completed' })).not.toContain('data-stop')
     expect(runCard({ status: 'queued' })).toContain('data-stop')
+    expect(runCard({ status: 'stopping' })).not.toContain('data-stop')
   })
   test('every way a run waits or ended has its words, and the silent ones say nothing', () => {
     for (const reason of ATTACK_TEST_REASONS) expect(i18n.exists(REASON_KEYS[reason])).toBe(true)
@@ -145,6 +167,21 @@ describe('addresses and the money field', () => {
   })
 })
 
+describe('the report', () => {
+  const text = '# Attack test of shop-demo.test\n\nThe run finished.\n\n- Checks tried: files\n- Holes shown: 1\n\n## What was shown\n- **A <b>copy</b> is served** (high, files) — See [here](https://evil.test) ![x](https://evil.test/x.png).\n'
+  test('reads as headings, lists and words, without the signs of a file', () => {
+    expect(blocksOf(text).map((block) => (block.kind === 'list' ? block.items.length : block.text))).toEqual(['The run finished.', 2, 'What was shown', 1])
+    const page = runCard({ report: text })
+    expect(wordsOf(page)).not.toMatch(/\*\*|##/)
+    expect(page).toContain('Save the report as a file')
+  })
+  test('what a model wrote is text: no link, no picture, no HTML', () => {
+    const page = html(<Report text={text} />)
+    expect(page).not.toMatch(/<a |<img|<b>/)
+    expect(wordsOf(page)).toContain('![x](https://evil.test/x.png)')
+  })
+})
+
 describe('the holes of a run', () => {
   const hole = (over: Partial<AttackTestHole> = {}): AttackTestHole => ({
     id: id(20), check: 'files', severity: 'medium', title: 'A backup is served', detail: 'Every order can be read in it.', foundAt: AT, findingId: id(30),
@@ -167,6 +204,12 @@ describe('the holes of a run', () => {
     expect(runCard({ status: 'completed' }, true, [hole({ findingId: null })])).not.toContain('data-recheck')
     expect(runCard({ status: 'running' }, true, [hole()])).not.toContain('data-recheck')
   })
+  test('one alone can be tried again, and of very many the worst ones at once', () => {
+    const many = Array.from({ length: 51 }, (_, i) => hole({ id: id(100 + i) }))
+    expect(runCard({}, true, [hole(), hole({ id: id(21), findingId: null })]).match(/data-recheck-one/g)).toHaveLength(1)
+    expect(wordsOf(runCard({}, true, many.slice(1)))).toContain('Try all again after a repair')
+    expect(wordsOf(runCard({}, true, many))).toContain('Try the 50 worst ones again after a repair')
+  })
 })
 
 describe('the repository of a target', () => {
@@ -181,4 +224,23 @@ test('why a press was refused has its own words', () => {
   const refused = (status: number, code: string, details: object = {}) => attackRefusal({ status, code, details }).key
   for (const key of [refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(412, 'precondition_failed'), refused(409, 'version_conflict')]) expect(i18n.exists(key)).toBe(true)
   expect(new Set([refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(409, 'version_conflict')]).size).toBe(3)
+})
+
+describe('every request as a file', () => {
+  const request = (over: Partial<AttackTestRequest> = {}): AttackTestRequest => ({ at: AT, method: 'GET', host: 'shop-demo.test', path: '/search?q="a",b', purpose: 'a quote', allowed: true, refused: null, status: 500, ...over })
+  test('when, what, why, and what became of it', () => {
+    const [titles, sent, refused] = requestRows(t, [request(), request({ host: 'partners.test', path: '/', allowed: false, refused: 'not_in_agreement', status: null })])
+    expect(titles).toEqual(['Time', 'Method', 'Address', 'Why', 'Sent', 'Why it was not sent', 'Status of the answer'])
+    expect(sent).toEqual([AT, 'GET', 'https://shop-demo.test/search?q="a",b', 'a quote', 'yes', '', '500'])
+    expect(refused!.slice(4)).toEqual(['no', 'The address is not in the agreement.', ''])
+    for (const key of Object.values(NOT_SENT_KEYS)) expect(i18n.exists(key)).toBe(true)
+  })
+  test('all parts are in it, and what an attacker wrote is no formula', async () => {
+    const asked: unknown[] = []
+    const client = { call: async (_: string, { query }: { query: { cursor?: string } }) => (asked.push(query.cursor), query.cursor ? { items: [request({ purpose: '=cmd()' })], nextCursor: null } : { items: [request()], nextCursor: 'next' }) }
+    const file = await (await requestFile(client as unknown as Parameters<typeof requestFile>[0], 'o', 'r', t)).text()
+    expect(asked).toEqual([undefined, 'next'])
+    expect(file.trimEnd().split('\r\n')).toHaveLength(3)
+    expect(file).toContain("'=cmd()")
+  })
 })

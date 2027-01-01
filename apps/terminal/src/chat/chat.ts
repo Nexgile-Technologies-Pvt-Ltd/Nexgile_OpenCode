@@ -58,6 +58,7 @@ export class Chat {
   private readonly asked = new Map<string, Ask>()
   private isLoading = false
   private sent: Sent | null = null
+  private readonly onTheirWay = new Set<Promise<unknown>>()
   /** Names of the messages that came through here, and not from another window of this chat */
   private readonly own = new Set<string>()
   /** Plans that the person left for later */
@@ -85,6 +86,8 @@ export class Chat {
   get session(): Session { return this.state.session }
   get id(): string { return this.state.session.id }
   get isWorking(): boolean { return this.state.session.isProcessing }
+  /** Whether there is something to stop: also a message on its way, which the engine has not said anything about yet */
+  get canStop(): boolean { return this.isWorking || this.onTheirWay.size > 0 }
   get asks(): Ask[] { return [...this.asked.values()] }
 
   isOwn(message: Pick<Message, 'id' | 'sentAs'>): boolean { return this.own.has(message.sentAs ?? message.id) || this.own.has(message.id) }
@@ -218,8 +221,10 @@ export class Chat {
     const message: Message = { id, role: 'user', content: text, timestamp: Math.max(Date.now(), ...this.state.session.messages.slice(-1).map((one) => one.timestamp + 1)), isPending: true, ...(this.isWorking ? { isQueued: true } : {}) }
     this.state = { ...this.state, session: { ...this.state.session, messages: [...this.state.session.messages, message] } }
     this.events.change()
+    const arrives = this.engine.api.sendMessage(this.id, text, files.attachments, files.stored, { ...options, optimisticMessageId: id, sentAs: id })
+    this.onTheirWay.add(arrives)
     try {
-      await this.engine.api.sendMessage(this.id, text, files.attachments, files.stored, { ...options, optimisticMessageId: id, sentAs: id })
+      await arrives
     } catch (error) {
       if (error instanceof EngineGoneError) return
       this.sent = null
@@ -227,6 +232,8 @@ export class Chat {
       this.problem = error instanceof Error ? error.message : String(error)
       this.events.giveBack?.(text)
       this.events.change()
+    } finally {
+      this.onTheirWay.delete(arrives)
     }
   }
 
@@ -248,6 +255,8 @@ export class Chat {
   }
 
   async stop(): Promise<void> {
+    // A Stop that overtakes the message would find nothing to stop, and the work would begin after it
+    await Promise.allSettled(this.onTheirWay)
     await this.engine.api.cancelProcessing(this.id)
   }
 

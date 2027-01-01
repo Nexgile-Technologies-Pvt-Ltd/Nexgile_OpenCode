@@ -253,6 +253,7 @@ function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: st
   const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  usePeriodicRefresh(again, REFRESH_MS)
   const total = value?.first.total ?? 0
   const isShown = value !== null && total > 0 && (q !== '' || total <= FEW_PEOPLE)
   return (

@@ -1,4 +1,5 @@
 /** The two dialogs of **Bring your setup** (CLI-9): the keys of sources, and what would run, word for word */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SetupItem, SetupSecret } from '@nexgile/shared/setup-import/types'
@@ -63,7 +64,7 @@ export function KeysDialog({ sources, isKept, onSave, onClose }: { sources: read
                     <div key={id} className="space-y-1">
                       <label htmlFor={`${base}${id}`} className="block text-label [overflow-wrap:anywhere]">{secret.name}</label>
                       <Input
-                        id={`${base}${id}`} type="password" autoComplete="off" spellCheck={false} value={values.get(id) ?? ''} aria-describedby={`${base}${id}-about`}
+                        id={`${base}${id}`} type="password" {...KEY_FIELD} value={values.get(id) ?? ''} aria-describedby={`${base}${id}-about`}
                         onChange={event => { const { value } = event.target; setValues(before => new Map(before).set(id, value)) }}
                       />
                       <p id={`${base}${id}-about`} className="text-label-sm text-secondary">{t(`${W}.keys.${secret.place}`)}{secret.isSet ? `. ${t(`${W}.keys.isSet`)}` : ''}</p>

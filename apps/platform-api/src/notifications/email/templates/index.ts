@@ -769,6 +769,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.note_asked': mapNoteAskedEmail,
   'company_map.note_decided': mapNoteDecidedEmail,
   'company_map.worse': mapWorseEmail,
+  'company_map.wrong_found': mapWrongFoundEmail,
+  'company_map.wrong_answered': mapWrongAnsweredEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -2152,6 +2154,19 @@ function mapNoteDecidedEmail({ word, right, isYours, entry }: NotificationPayloa
   const base = `${P}.company_map.note_decided`
   const subject: Msg = ctx.detail === 'full' ? { key: `${base}.${right}.subject`, params: { word } } : { key: `${base}.minimal.subject` }
   return { subject, heading: subject, paragraphs: [{ key: `${base}.${right}.${isYours ? 'note' : 'entry'}` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry(entry)}` }, reason: reason(ctx) }
+}
+
+/** DRF-5: an answer that somebody called wrong waits for whoever looks after the map. */
+function mapWrongFoundEmail({ wrongId, what }: NotificationPayload<'company_map.wrong_found'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.wrong_found`
+  const subject: Msg = { key: `${base}.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${what}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?wrong=${wrongId}` }, reason: reason(ctx) }
+}
+/** DRF-5: what became of it, for whoever said it. */
+function mapWrongAnsweredEmail({ wrongId, what }: NotificationPayload<'company_map.wrong_answered'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.wrong_answered`
+  const subject: Msg = { key: `${base}.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${what}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?wrong=${wrongId}` }, reason: reason(ctx) }
 }
 
 /** PRV-2: what is new in the company map answers worse than what counted before. */

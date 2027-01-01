@@ -48,6 +48,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     improve.take improve.refuse improve.allow
     toolTexts.estimate toolTexts.start toolTexts.work toolTexts.take toolTexts.leave`,
   settings: 'ways.create ways.change ways.delete registry.settings registry.makeField registry.changeField registry.deleteField builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin rulePapers.setState rulePapers.addFile rulePapers.setPoints rulePapers.delete mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
+  company_map: 'companyMap.ofProject companyMap.entries companyMap.effect companyMap.take companyMap.given companyMap.give companyMap.projects',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']

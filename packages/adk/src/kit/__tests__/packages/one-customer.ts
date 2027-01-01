@@ -2,6 +2,7 @@
 import { agentPackage, askTables, boolean, date, decimal, integer, link, number, object, person, role, text, thing, word } from '@nexgile/adk'
 
 const SALES = role('sales-head')
+const COPIED = { companyMap: '2027-01-04T09:00:00Z' } as const
 const LIVE = { state: 'approved', owner: SALES, valid: { from: '2027-01-01', until: null } } as const
 const from = (ref: string, place: string) => ({ ...LIVE, source: { kind: 'database', ref, place } }) as const
 const said = (ref: string) => ({ ...LIVE, source: { kind: 'person', ref } }) as const
@@ -44,7 +45,7 @@ const client = object('client', {
     happy: integer({ title: 'How happy they are', description: 'From 1 to 5.' }),
   },
   questions: { connection: 'support', rows: ROWS, columns: { ref: { agentsMay: join_ }, new_ref: { agentsMay: join_ }, since: { agentsMay: group }, name: { agentsMay: group }, country: { agentsMay: group }, happy: { agentsMay: group } } },
-  ...from('support', 'support.clients'),
+  ...from('support', 'support.clients'), ...COPIED,
 })
 const invoice = object('invoice', {
   title: 'Invoices', description: 'One row for each invoice that went out.', table: 'dbo.INVOICES', key: ['invoice_no'],
@@ -118,7 +119,7 @@ const customer = thing('customer', {
   leads: { name: 'crm', country: 'erp', account_manager: 'crm' },
   ...LIVE,
   source: { kind: 'person', ref: 'The head of sales', quote: 'The CRM says who our customers are.' },
-  approved: APPROVED,
+  approved: APPROVED, ...COPIED,
 })
 const lineOfOrder = thing('order-line', {
   title: 'Line of an order', description: 'One line of an order, from the order to the parcel.',
@@ -138,6 +139,7 @@ const turnover = number('turnover', {
   description: 'What we have invoiced without tax. An invoice that was cancelled does not count.',
   object: invoice, formula: ({ row, sum }) => sum(row.net_amount), where: ({ row }) => row.state.isNot('cancelled'), unit: 'EUR', day: 'day',
   known: { from: '2026-10-01', to: '2026-12-31', is: '1240000.00' }, ...said('The head of finance'), owner: role('finance-head'),
+  ...COPIED,
 })
 const freightCost = number('freight-cost', {
   description: 'What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.',
@@ -169,7 +171,7 @@ export default agentPackage({
     link('customer-plant', { title: 'gets its goods from', from: { thing: customer, fields: ['delivering_plant'], keyRule: { zeros: 4 } }, to: { thing: plant }, many: 'from', ...WAREHOUSE }),
     link('invoice-customer', {
       title: 'went to', description: 'The invoice has the number of the customer as a whole number, which is the common one already.',
-      from: { object: invoice, fields: ['customer_no'] }, to: { thing: customer }, many: 'from', ...from('erp', 'dbo.INVOICES.CUSTNO'),
+      from: { object: invoice, fields: ['customer_no'] }, to: { thing: customer }, many: 'from', ...from('erp', 'dbo.INVOICES.CUSTNO'), ...COPIED,
     }),
     link('invoice-order-line', {
       title: 'is for', description: 'so-0045000123/26 and 10.0 become 45000123-10.',
@@ -182,7 +184,7 @@ export default agentPackage({
     link('plant-parcel', { title: 'sent', description: 'Depot DE/Hamburg (hall 3)* becomes HAMBURG, and that is the plant 1000.', from: { thing: plant }, to: { object: parcel, fields: ['depot'], keyRule: DEPOTS }, many: 'to', ...WAREHOUSE }),
     word('customer', {
       title: 'Customer', description: 'A company that has ordered from us at least once. Somebody who only asked for an offer is none.', also: ['client', 'buyer'], avoid: ['account', 'debtor'], language: 'en',
-      standsFor: { thing: customer }, ...said('The head of sales'), approved: APPROVED,
+      standsFor: { thing: customer }, ...said('The head of sales'), approved: APPROVED, ...COPIED,
     }),
     word('key-account', { title: 'Key account', description: 'A customer with one person in charge at our side who knows them by name.', ...said('The head of sales') }),
     word('turnover', {

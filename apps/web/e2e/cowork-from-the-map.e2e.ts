@@ -101,7 +101,7 @@ test('@slow the card says what of the company map counted, also against the word
   // a name opens what it said, for whoever looks
   const turnover = first.getByRole('button', { name: words('countedApproved', { title: 'Turnover' }) })
   await turnover.click()
-  const open = page.locator('[data-entry-of-chat]')
+  const open = cards.locator('[data-entry-of-chat]')
   await expect(open).toHaveAttribute('data-entry-of-chat', 'number/turnover')
   await expect(open).toContainText('All that was invoiced.')
   await expect(open.locator('[data-entry-formula]')).toHaveText('sum(amount)')

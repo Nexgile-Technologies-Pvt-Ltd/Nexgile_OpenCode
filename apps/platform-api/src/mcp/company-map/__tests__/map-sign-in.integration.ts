@@ -122,6 +122,22 @@ describe('a person who has it nowhere', () => {
       await a.letIn(true)
     }
   })
+
+  test('with the map and without the systems, a tool that only wants to ask gets nothing to allow', async () => {
+    const kim = await newcomer()
+    await a.offFor(DATA_FLAG, a.x.A)
+    try {
+      const { view, decide } = await asked(kim, ['data:read'])
+      expect([scopesOf(view!), view!.mapIn]).toEqual([['data:read'], []])
+      expect((await decide!({ allow: true })).body.error.code).toBe('scope_not_requested')
+      // beside the map it is left out, and the rest goes on
+      const both = await asked(kim, MAP)
+      expect([scopesOf(both.view!), both.view!.mapIn]).toEqual([['company_map:read', 'company_map:write'], [expect.any(String)]])
+    } finally {
+      await a.offFor(DATA_FLAG, null)
+    }
+    expect((await asked(kim, ['data:read'])).view!.mapIn).toHaveLength(1)
+  })
 })
 
 test('the systems cannot be asked: nobody is asked for that right. The map is off for everybody: the documents and the sign-in are those of before', async () => {

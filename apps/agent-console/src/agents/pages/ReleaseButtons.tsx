@@ -9,8 +9,10 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { ASKS_ONCE_MORE, refusalText } from '../changes.ts'
 import { Comparison } from './Comparison.tsx'
+import { StandsStill } from './StandsStill.tsx'
 
 export type Release = Answer<'releases.list'>['releases'][number]
 /** What a button needs to know of a release. */
@@ -40,6 +42,10 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
   const [isConfirmed, setConfirmed] = useState(false)
   const called = `${visible(name)} ${release.version}`
   const label = t(isBack ? 'agents.release.back' : 'agents.release.activate', { release: release.version })
+  /** With this one they compare it. Another one that is active meanwhile does not go without a word. */
+  const { saw: compared, open, send } = useSaw(active)
+  /** With the runs of now, as long as it is the same one. */
+  const old = active?.id === compared?.id ? active : compared
   return (
     <ReasonDialog
       label={label}
@@ -49,7 +55,8 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       leave={isBack ? t('agents.release.back.leave') : undefined}
       reasonLabel={t('agents.release.reason')}
       longest={LONGEST_REASON}
-      send={(reason) => client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: active?.id ?? null, ...(isConfirmed && { isConfirmed }) } })}
+      onOpen={open}
+      send={(reason) => send((seen) => client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: seen?.id ?? null, ...(isConfirmed && { isConfirmed }) } }))}
       failed={(failure) => <NotDone failure={failure} confirmed={[isConfirmed, setConfirmed]} />}
       onClose={() => setConfirmed(false)}
       refresh={refresh}
@@ -59,10 +66,11 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       onDone={refresh}
     >
       <div role="region" aria-label={t('agents.changes')} tabIndex={0} className="max-h-[45vh] overflow-auto rounded-lg border bg-paper px-4 py-3">
-        <Comparison area={area} release={release.id} from={active?.id} />
+        <Comparison area={area} release={release.id} from={compared?.id} />
       </div>
+      <StandsStill area={area} release={release.id} by="activate" />
       <p className="text-label">{t('agents.release.activate.more')}</p>
-      {active && active.openRuns > 0 && <p className="text-label">{t('agents.release.activate.open', { count: active.openRuns, version: active.version })}</p>}
+      {old && old.openRuns > 0 && <p className="text-label">{t('agents.release.activate.open', { count: old.openRuns, version: old.version })}</p>}
     </ReasonDialog>
   )
 }
@@ -92,6 +100,7 @@ export function RetireButton({ area, package: name, release, at, refresh, isActi
         {openRuns > 0 && <p>{t('agents.release.retire.open', { count: openRuns })}</p>}
         {isActive && <p className="font-medium">{t('agents.release.retire.active')}</p>}
       </div>
+      {isActive && <StandsStill area={area} release={release.id} by="retire" />}
     </ReasonDialog>
   )
 }

@@ -21,7 +21,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
-import { useRead } from '../changes/use-read'
+import { useRead, useReadBack } from '../changes/use-read'
 import { useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { FILTER_FIELD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
@@ -41,7 +41,7 @@ function Card({ one, orgSlug }: { one: OnShelf; orgSlug: string }) {
   const { title, description, area, summary, from } = one
   const needs = summary && [...summary.needs.connections.map((connection) => written(connection.title)), ...(summary.needs.roles.length > 0 ? [t('studio.store.needs.people', { count: summary.needs.roles.length })] : [])]
   return (
-    <li className="group relative flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 focus-within:border-accent hover:border-accent sm:p-5" data-store-card={one.key}>
+    <li className="group relative flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 focus-within:border-focus hover:border-accent sm:p-5" data-store-card={one.key}>
       <div className="flex min-w-0 flex-wrap items-center gap-2"><AreaMark area={area} /><StateMark of={one} />{'entry' in from && <UnitMark unit={from.entry.unit} />}</div>
       <div className="flex min-w-0 flex-col gap-1">
         {/* The whole card is the link, and its name is the title alone */}
@@ -176,7 +176,7 @@ function OpenStore({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
   const wanted = wantedOf(useShellSearch())
   const read = useCallback((signal: AbortSignal) => client.call('studio.store.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
-  const own = useRead(read)
+  const own = useReadBack(read)
   const { value: summaries } = useRead(summariesOfReady)
   const { value: words } = useRead(searchWords)
   // One list with the projects for each industry too (LIB-4)

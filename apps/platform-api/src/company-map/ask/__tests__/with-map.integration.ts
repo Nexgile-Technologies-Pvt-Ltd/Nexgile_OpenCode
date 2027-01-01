@@ -8,7 +8,8 @@ import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
-import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
+import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, ENTRIES, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
+import { keepChoice } from '../../across/chosen.ts'
 import { countAgain } from '../../quality/known.ts'
 import { askTheMap, type MapAsking } from '../answer.ts'
 import { type Call, first, MODEL } from './ask-world.ts'
@@ -439,4 +440,23 @@ test('the page Quality counts again what was counted with the map, with the righ
   await w.set(w.erp, { audience: { of: 'people', people: [w.owner.userId] } })
   const closed = await countAgain(env, { orgId: w.x.A, userId: w.editor.userId, manages: false }, { connectionId: null, plan }, new AbortController().signal)
   expect('no' in closed).toBeTrue()
+})
+
+test('a word with two meanings is what this person chose in a chat (USE-1): said to the model, counted anew after another choice, and no part of a measurement', async () => {
+  for (const [id, times] of [['turnover-north', 1], ['turnover-south', 3]] as const) {
+    await w.write(`number/${id}`, { ...(ENTRIES['number/turnover'] as object), title: 'Umsatz', formula: `sum(amount) * ${times}` })
+    await w.approve(`number/${id}`)
+  }
+  const choose = (means: string) => app.deps.db.withOrg(w.x.A, (tx) => keepChoice(tx, w.editor.userId, { said: 'Umsatz', means }, new Date()))
+  const counted = (name: string) => first([['count_with_map', { query: `SELECT ${name} FROM invoice i`, row: 'last' }] as Call])
+  const said = 'This person has said before what they mean.'
+  const asked = async (name: string, more: Parameters<typeof ask>[1] = {}) => { model.reset(counted(name)); const { answer } = await ask('Umsatz?', more); return [answer!.card?.value, model.asked.length, JSON.stringify(model.asked[0] ?? '').includes(said)] }
+  await choose('number/turnover-north')
+  expect(await asked('turnover_north')).toEqual([ALL, 1, true])
+  expect(await asked('turnover_north')).toEqual([ALL, 0, false])
+  await choose('number/turnover-south')
+  expect(await asked('turnover_south')).toEqual([euros(INVOICES.reduce((sum, { cents }) => sum + cents * 3, 0)), 1, true])
+  // what one person means is not what the map is measured by, nor what somebody else means
+  expect((await asked('turnover_south', { isMeasured: true })).slice(1)).toEqual([1, false])
+  expect((await asked('turnover_north', { who: w.admin })).slice(1)).toEqual([1, false])
 })

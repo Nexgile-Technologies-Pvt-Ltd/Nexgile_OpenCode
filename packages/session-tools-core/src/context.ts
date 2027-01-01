@@ -2180,6 +2180,9 @@ export type RunJourneysToolResult = ToolPictures;
 export interface UserQuestionSuggestion {
   answer: string;
   mode?: string;
+  /** What a word can mean (`word` of the question): its name, and what sets it apart. */
+  title?: string;
+  about?: string;
 }
 
 /** One question of an `ask_questions` set. */
@@ -2194,7 +2197,7 @@ export interface UserQuestionPrompt {
 
 /** What the agent asks the user (`ask_followup_question` or `ask_questions`). */
 export type UserQuestion =
-  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData }
+  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData; /** The program asks what this word of theirs means (company map), and the app writes the question in the person's language. */ word?: string }
   | { kind: 'questions'; questions: UserQuestionPrompt[] };
 
 /** What a `spec_checkpoint` card shows above its answers (the spec, its counts and warnings). */
@@ -2226,6 +2229,8 @@ export interface UserQuestionAnswer {
   answers?: string[][];
   /** What the app adds after the answer for the agent (a spec created for the workflow picked, who else answered) */
   note?: string;
+  /** Who answered, by the connection it came over. Not there on the desktop, and for an answer from outside. */
+  by?: string;
 }
 
 /** What `switchMode` did: the mode's display name, or why it refused. */

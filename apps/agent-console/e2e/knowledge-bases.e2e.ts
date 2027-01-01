@@ -318,10 +318,11 @@ test('an area with sixty packages: somebody finds the one whose agents search in
   await boxes.nth(2).check()
   // the workflows that bring documents have a list and a search of their own below it
   const find = dialog(page).getByRole('group', { name: 'Which agents search in it' }).getByRole('searchbox', { name: 'Find something in this list' })
-  await find.fill('GRÖSS')
+  await find.fill('Grösster')
   await expect(boxes).toHaveCount(0)
   await expect(dialog(page)).toContainText('0 entries of this list fit.')
-  await find.fill('größ')
+  // as somebody writes it in capitals, or on a Swiss keyboard
+  await find.fill('GRÖSS')
   await expect(boxes).toHaveCount(1)
   await boxes.check()
   await find.press('Enter')
@@ -495,6 +496,48 @@ test('a version is compared, approved, refused, and one goes back to an older on
   await dialog(page).getByLabel('Last day').fill('2031-01-31')
   await dialog(page).getByRole('button', { name: 'Approve now' }).click()
   await expect(main(page).locator('[data-version="3"]')).toContainText('Agents may decide by it until 31 Jan 2031.')
+})
+
+/** Half a minute later the page asks again, also behind a dialog. */
+async function hearsAgain(page: Page): Promise<void> {
+  const hears = page.waitForResponse((one) => one.request().method() === 'GET' && /\/knowledge-bases\/[^/]+$/.test(one.url()))
+  await page.clock.fastForward(31_000)
+  await hears
+  await settled(page)
+}
+
+test('a version that comes while its owner reads the question gets no yes and no "no" with it', async ({ page, context, bench, browser }) => {
+  const id = await approvedBase(bench, browser)
+  await using editor = await asRole(bench, browser, 'desk')
+  const brings = async (name: string, seen: number): Promise<void> => expect(await editor.send('POST', `knowledge-bases/${id}/changes?wait=15`, { put: [{ name, title: `About ${name}`, text: `What holds for ${name}.` }], seen })).toBeLessThan(300)
+  await brings('two', 1)
+  await page.clock.install()
+  await bench.signInAs(context, 'Lina Librarian', { [AREA]: ['librarian'] })
+  await page.goto(ofBase(bench, id, '/versions'))
+  const row = (version: number): Locator => main(page).locator(`[data-version="${version}"]`)
+  await main(page).getByRole('button', { name: 'Approve', exact: true }).click()
+  await page.clock.fastForward(5_000)
+  await brings('three', 2)
+  await hearsAgain(page)
+  await expect(page.getByRole('dialog', { name: 'Approve version 2' })).toContainText('Your yes is for version 2, and version 3 goes on waiting for you.')
+  await dialog(page).getByRole('button', { name: 'Approve now' }).click()
+  await expect(main(page)).toContainText('Version 3 waits for you')
+  await expect(row(2)).toContainText('In use')
+  await expect(row(3)).toContainText('Waits')
+
+  await main(page).getByRole('button', { name: 'Refuse', exact: true }).click()
+  await dialog(page).getByLabel('Why? Whoever made the change reads it.').fill('Three is wrong.')
+  await page.clock.fastForward(5_000)
+  await brings('four', 3)
+  await hearsAgain(page)
+  await dialog(page).getByRole('button', { name: 'Refuse now' }).click()
+  await expect(page.getByRole('dialog', { name: 'Refuse version 4' })).toContainText('Nothing is refused: version 4 has come meanwhile.')
+  await expect(row(3)).toContainText('Waits')
+  // whoever wants it after that gets it, and has to write nothing again
+  await dialog(page).getByRole('button', { name: 'Refuse now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  for (const version of [3, 4]) await expect(row(version)).toContainText('“Three is wrong.”')
+  await expect(row(5)).toContainText('In use')
 })
 
 test('a document that only one role may read is not there for the others, also not in a search', async ({ page, context, bench, browser }) => {

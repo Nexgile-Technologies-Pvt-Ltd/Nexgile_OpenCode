@@ -9,6 +9,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { Refused } from './Refused.tsx'
 
 type Scans = Answer<'knowledge_bases.scans'>
@@ -42,6 +43,8 @@ function Chosen({ area, base, scans, known, refresh: refreshBase }: { area: stri
   const act = useActWith({ data: known.data, at: known.at, refresh }, { unsure: 'pieces.level.unsure', refused: (error) => <Refused failure={{ error, isHeard: true }} /> })
   const { level, levelOfArea, mayChange, seen, documents, pages, next, reader } = scans
   const now = level ?? AS_AREA
+  /** From when the person chose: the panel stays open while they read what it costs. */
+  const saw = useSaw(seen)
   const nameOf = (choice: Choice): string => (choice === AS_AREA ? t('bases.scans.asArea', { level: t(`pieces.level.${levelOfArea}`) }) : t(`pieces.level.${choice}`))
   const close = (): void => {
     setWanted(null)
@@ -49,7 +52,7 @@ function Chosen({ area, base, scans, known, refresh: refreshBase }: { area: stri
   }
   const send = (choice: Choice): Promise<void> => {
     const reading = choice === AS_AREA ? null : choice
-    return act.run(() => client('knowledge_bases.set', { params: { area, base }, body: { reading, seen } }), {
+    return act.run(() => saw.send((seen) => client('knowledge_bases.set', { params: { area, base }, body: { reading, seen } })), {
       isDone: (heard) => heard.level === reading,
       said: t('pieces.level.chosen', { level: nameOf(choice) }),
       onDone: close,
@@ -62,7 +65,10 @@ function Chosen({ area, base, scans, known, refresh: refreshBase }: { area: stri
     <div className="space-y-3 text-label">
       {mayChange ? (
         <div>
-          <Segments label={t('bases.scans')} field="scans" options={([AS_AREA, ...LEVELS] as const).map((choice) => ({ id: choice, name: nameOf(choice) }))} chosen={wanted ?? now} onChoose={(choice) => setWanted(choice === now ? null : choice)} />
+          <Segments label={t('bases.scans')} field="scans" options={([AS_AREA, ...LEVELS] as const).map((choice) => ({ id: choice, name: nameOf(choice) }))} chosen={wanted ?? now} onChoose={(choice) => {
+            if (wanted === null) saw.open()
+            setWanted(choice === now ? null : choice)
+          }} />
           {wanted !== null && (
             <LevelPanel
               name={nameOf(wanted)}

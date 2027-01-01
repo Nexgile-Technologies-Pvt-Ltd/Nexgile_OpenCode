@@ -32,7 +32,7 @@ const SALARIES = 'How much do we pay our people?'
 const right = count()
 const wrong = count({ sql: 'select count(*) as n from sales.orders', check_sql: 'select sum(1) as n from sales.orders' })
 const known: MapKnownNew = { kind: 'number', is: '200', also: [] }
-const ask: typeof askTheMap = (deps, env, one) => { asked.push({ question: one.question ?? '', model: one.modelId, at: one.mapAt }); return askTheMap(deps, env, one) }
+const ask: typeof askTheMap = (deps, env, one) => { asked.push({ question: one.question ?? '', model: one.modelId, at: typeof one.mapAt === 'string' ? one.mapAt : undefined }); return askTheMap(deps, env, one) }
 const work = () => q.work({ ask })
 /** What the model does the first time, the second time and so on that this question is asked. The last one goes on. */
 const inTurn = (...steps: Call[][]) => { let n = 0; return (got: { talk: string[] }) => ({ calls: got.talk.some((one) => one.startsWith('tool: ')) ? steps[Math.max(0, n - 1)]! : steps[Math.min(n++, steps.length - 1)]! }) }

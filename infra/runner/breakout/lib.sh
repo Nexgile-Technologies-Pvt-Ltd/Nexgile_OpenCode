@@ -26,6 +26,17 @@ on_stack() {
   [ "${BREAKOUT_TARGET:-compose}" = stack ]
 }
 
+# switched_off <switch>: a part that this workspace does not have. The organisation of the local stack has it only while a
+# person tests with it, and always with BREAKOUT_STACK_PARTS=all, where a check that finds nothing is an error
+switched_off() {
+  if [ "${BREAKOUT_STACK_PARTS:-}" = all ]; then
+    echo "ERROR: $1 is on, and the workspace has nothing of it" >&2
+    exit 2
+  fi
+  echo "SKIP: the switch $1 is off for this workspace"
+  exit 3
+}
+
 # The id of a service's container (the gateway's also while it is stopped, check 33)
 ctr() {
   local id

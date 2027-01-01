@@ -4,7 +4,7 @@ What the data of an organisation means, once for all of it: which table holds th
 
 The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files [is there](company-map-as-code.md#the-map-as-files).
+> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map, and the map as files [is there](company-map-as-code.md#the-map-as-files).
 
 ## What is in it
 
@@ -25,6 +25,8 @@ An area such as Sales or Finance groups entries. It is no part of what an entry 
 An organisation can put both rights into roles of its own ([roles](roles.md)).
 
 **Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see, and what people wrote when they decided about it, or why it was stopped, is left out, because it can be about the other parts. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
+
+What is kept and for how long, what never is, and what goes to a model stands on [one page for whoever decides about it](company-map-privacy.md).
 
 ## The life of an entry
 

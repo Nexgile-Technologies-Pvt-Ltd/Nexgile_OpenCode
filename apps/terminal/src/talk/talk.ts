@@ -594,7 +594,7 @@ export class Talk {
   }
 
   async stop(): Promise<void> {
-    if (!this.chat?.isWorking) return
+    if (!this.chat?.canStop) return
     this.reply = null
     await this.chat.stop()
   }

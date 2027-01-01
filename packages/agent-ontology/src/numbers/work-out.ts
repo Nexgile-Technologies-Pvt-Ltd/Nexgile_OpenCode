@@ -8,7 +8,7 @@
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
-import { callsFor, NoNumber, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
+import { callsFor, NoNumber, ofOwnRows, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
 
 /** Why a line has no number: nothing counts there, something is divided by zero, or one of the sources has nothing of that time yet, so that its 0 would be no answer. */
@@ -168,14 +168,14 @@ async function valuesOf(number: AcrossNumber, part: NumberPart, wanted: WantedOf
 }
 
 interface InRange { currency: string | null; months: string[] }
-/** Which currencies are in these rows, and in which months. */
+/** Which currencies may be in these rows, and in which months. Some of them only stand in rows that other tables leave out: then there is a rate too many, and nothing else. */
 async function currenciesOf(part: NumberPart, question: Omit<PartQuestion, 'calls'>, ask: Pick<Ask, 'part'>, titleOf: (id: string) => string): Promise<InRange[]> {
   const places = new Map(part.changed.flatMap((one) => (one === null || typeof one === 'string' ? [] : [[`${one.object}\n${one.field}`, one] as const])))
   const fixed = [...new Set(part.changed.filter((one) => typeof one === 'string'))]
   if (places.size + fixed.length > 1) throw new NoNumber(`"${titleOf(part.number)}" adds up amounts whose currencies stand in different places. Make a number of each of them.`)
   const [holder] = places.values()
   const keys = [...(holder === undefined ? [] : [{ by: 'field' as const, field: holder }]), { by: 'month' as const, field: part.with!.day }]
-  const lines = await ask.part({ ...question, keys, calls: [{ name: 'count', args: [] }] })
+  const lines = await ask.part(ofOwnRows(question, keys, [{ name: 'count', args: [] }]))
   const found = new Map<string | null, string[]>()
   for (const { keys: [first, second] } of lines) {
     const [currency, month] = holder === undefined ? [fixed[0]!, first!] : [code(first), second!]
@@ -219,6 +219,7 @@ async function inOneCurrency(
     keys: [...question.keys, { by: rates.areOfMonths ? 'month' : 'day', field: day }, ...(holder ? [{ by: 'field' as const, field: holder }] : [])],
   })
   const without: Unchanged[] = []
+  const from = new Set<string>()
   for (const { keys, values } of found) {
     const [on, currency] = [keys[own] ?? null, holder ? code(keys[own + 1]) : (fixed as string)]
     const group = groupOf(keys.slice(0, own))
@@ -230,12 +231,15 @@ async function inOneCurrency(
       // no amount, or 0 of them: there is nothing to change
       if (value === null || (value.over === 0n && call.name === 'sum')) continue
       if (rate === null) { without.push({ currency, day: on }); continue }
+      if (currency !== into) from.add(currency!)
       const worth = times(value, rate)
       group.values[at] = call.name === 'sum' ? plus(before, worth) : before === null || (call.name === 'min' ? isLess(worth, before) : isLess(before, worth)) ? worth : before
     }
   }
   if (without.length > 0) throw noRateFor(without, titleOf(part.number), into)
-  if (!changed.some((one) => one.number === part.number && one.with === object)) changed.push({ number: part.number, from: currencies, into, with: object })
+  const before = changed.find((one) => one.number === part.number && one.with === object)
+  if (before) before.from = [...new Set([...before.from, ...from])].sort()
+  else if (from.size > 0) changed.push({ number: part.number, from: [...from].sort(), into, with: object })
 }
 
 const NOTHING: WorkedValue = { value: null, why: 'nothing' }

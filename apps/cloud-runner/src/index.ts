@@ -1192,7 +1192,7 @@ let personShells: import('./tunnels/shells.ts').PersonShells | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
-    { createSandboxLauncher, ownHistoryFolder, sandboxEnv },
+    { createSandboxLauncher, makeHiddenFolders, ownHistoryFolder, sandboxEnv },
     { setCommandLauncher },
     { setCommandEnvRule },
     { engineTempRoot, getSandboxBackend },
@@ -1242,6 +1242,7 @@ if (sandboxForced) {
   makeToolFolders(cfg.homeDir, folderFailed)
   // Before the first command: a sandbox hides what is there when it is made
   mkdirSync(engineTempRoot(), { recursive: true, mode: 0o700 })
+  makeHiddenFolders({ dataDir: cfg.dataDir, homeDir: cfg.homeDir }, folderFailed)
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)

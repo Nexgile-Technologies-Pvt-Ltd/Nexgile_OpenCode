@@ -240,6 +240,7 @@ export async function startRun(env: AttackTestEnv, orgId: string, input: { targe
         targetId: input.targetId,
         checks: [...new Set(input.checks)],
         allowedAddresses: agreement.addresses,
+        accounts: agreement.accounts,
         ratePerSecond: agreement.ratePerSecond,
         windowDays: agreement.windowDays,
         windowFromHour: agreement.windowFromHour,

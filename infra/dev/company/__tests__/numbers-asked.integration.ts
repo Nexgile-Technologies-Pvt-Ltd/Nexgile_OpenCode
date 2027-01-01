@@ -2,7 +2,7 @@
  * Questions in the question language about numbers that lie in several systems of Lumina Lamps (ACR-7, #2462): from the text, over the check, the plan and the systems, to the lines that somebody reads.
  * Each line is held against a count by hand (`by-hand.ts`).
  *
- * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md).
+ * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md). With COMPANY_TEST_KINDS=1 the ERP is a SQL Server and Support a MySQL (`own-kinds.ts`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
@@ -15,12 +15,14 @@ import { installInPostgres, removeFromPostgres } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
 import { differencesOf, numbersAsked } from '../numbers-asked.ts'
 import { makeCompany } from '../truth.ts'
+import { ownKinds } from './own-kinds.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL
 if (!adminUrl) throw new Error('TEST_DATABASE_URL is missing: a PostgreSQL of this machine (docs/cloud/database.md)')
 const database = `lumina_asked_numbers_${randomBytes(4).toString('hex')}`
 const company = makeCompany({ size: 'small' })
 const hand = new ByHand(company, LAST_DAY)
+const kinds = ownKinds(company)
 const askable = rightAskable(true)
 
 let client: pg.Client
@@ -29,9 +31,11 @@ beforeAll(async () => {
   const made = await installInPostgres({ adminUrl, database, company })
   client = new pg.Client({ connectionString: made.readerUrl, options: '-c default_transaction_read_only=on' })
   await client.connect()
-  way = await openWay(client)
-}, 120_000)
+  way = await openWay(client, kinds ? await kinds.start() : {})
+}, 400_000)
 afterAll(async () => {
+  await way?.close()
+  await kinds?.remove()
   await client?.end()
   await removeFromPostgres(adminUrl, database)
 })

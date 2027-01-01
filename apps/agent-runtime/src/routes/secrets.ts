@@ -626,10 +626,13 @@ export const secretRoutes = [
     who: RENEWS,
     summary: 'The new value that waits goes, and the one that holds stays.',
     params,
+    query: z.object({ /** The `id` of the one that the caller has seen. When another one waits by now, it stays. Left out: whichever waits. */ id: z.string().max(100).optional() }),
     errors: ['not_found', 'conflict'],
     answer: z.object({}),
-    async handle({ runtime, area, caller, params: { secret } }) {
-      if (!(await runtime.secretDesk.drop(area, secret, actorOf(caller)))) throw new HttpError('conflict', 'No new value waits for this secret.', { reason: 'nothing_waits' })
+    async handle({ runtime, area, caller, params: { secret }, query: { id } }) {
+      const dropped = await runtime.secretDesk.drop(area, secret, actorOf(caller), id ?? null)
+      if (dropped === 'other') throw new HttpError('conflict', 'Another new value waits by now, which you have not seen. It stays. Look at the page again.', { reason: 'waits_already' })
+      if (!dropped) throw new HttpError('conflict', 'No new value waits for this secret.', { reason: 'nothing_waits' })
       return {}
     },
   }),

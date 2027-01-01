@@ -92,6 +92,29 @@ describe('calculations with numbers', () => {
     expect(await lines("SELECT turnover FROM order WHERE during('2026-10', '2026-12')")).toEqual(['287.87'])
   })
 
+  test('of a year that begins in November, and beside the year before', async () => {
+    expect(await lines("SELECT turnover, orders WHERE during('2026-11 to 2027-10')")).toEqual(['217.77 | 3'])
+    expect(await lines("SELECT orders FILTER (WHERE during('2026-11 to 2027-10')) AS now, orders FILTER (WHERE during('2025-11 to 2026-10')) AS before, now - before FROM order")).toEqual(['3 | 2 | 1'])
+  })
+
+  test('are a percent of percents and an average of everything, and not one of the values that stand there', async () => {
+    const map = company()
+    map.numbers.cancelled = number('cancelled', { title: 'Cancelled', thing: 'order', formula: '100 * count(state == "cancelled") / count()', day: 'ordered_on' })
+    map.numbers.online = number('online', { title: 'Online', thing: 'order', formula: '100 * count(channel == "web") / count()', day: 'ordered_on' })
+    map.numbers['of-both'] = number('of-both', { title: 'Of both', thing: 'order', formula: '100 * cancelled / online' })
+    map.numbers['average-order'] = number('average-order', { title: 'Average order', thing: 'order', formula: 'average(net_amount)', where: 'currency == "EUR"', day: 'ordered_on', unit: 'EUR' })
+    // one of six is cancelled and four of six came over the web: a quarter, whatever the groups say. Euros are shown in cents: 524.995 and 289.465
+    expect(await lines('SELECT cancelled, online, of_both FROM order', { map })).toEqual(['16.6667 | 66.6667 | 25'])
+    expect(await lines("SELECT date_trunc('month'), of_both, average_order FROM order GROUP BY 1", { map })).toEqual(['2026-10 | 0 | 100.1', '2026-11 | 33.3333 | 525', '2026-12 | - | 7.77'])
+    expect(await lines('SELECT average_order FROM order', { map })).toEqual(['289.47'])
+  })
+
+  test('have a customer who moved in July where the CRM says today', async () => {
+    const own = rows()
+    own.account![0]!.region = 'South'
+    expect(await lines('SELECT c.region, orders FROM customer c GROUP BY c.region', { rows: own })).toEqual(['North | 1', 'South | 3', '- | 1'])
+  })
+
   test('with nothing are nothing, with the reason, and never 0', async () => {
     const map = company()
     map.numbers['average-order'] = number('average-order', { title: 'Average order', thing: 'order', formula: 'average(weight)', day: 'ordered_on' })

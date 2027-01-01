@@ -507,8 +507,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Answer the agent's question (ask_followup_question / ask_questions). False when it is no longer waiting
-  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
-    return sessionManager.respondToUserQuestion(sessionId, requestId, answer)
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
+    return sessionManager.respondToUserQuestion(sessionId, requestId, answer, undefined, authorOf(ctx.principal)?.id)
   })
 
   // ==========================================================================

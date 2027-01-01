@@ -4,6 +4,7 @@ import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import type { Answer } from '../../api/client.ts'
 import { type Age, ageOf, ageText, daysTogether, isSameAge, writtenAge, type WrittenAge, wrongAge } from '../age.ts'
 import type { BaseInGroups } from '../together.ts'
@@ -56,26 +57,30 @@ function KeepForAll({ area, bases, known, age, onKept }: { area: string; bases: 
   const { t } = texts
   const { client } = useConsole()
   const all = known.data!.bases
+  const saw = useSaw(all)
   const titleOf = (id: string): string => visible(bases.find((base) => base.id === id)?.title ?? id)
-  const others = all.filter((base) => !isSameAge(base.age, age))
-  const mine = others.filter(({ seen }) => seen !== null)
-  const notMine = others.filter(({ seen }) => seen === null)
-  if (mine.length === 0) return null
+  const toChange = (of: typeof all) => of.filter((base) => base.seen !== null && !isSameAge(base.age, age))
+  const count = toChange(all).length
+  if (count === 0) return null
+  // what the dialog lists and what goes out is how they were when it opened
+  const mine = toChange(saw.saw)
+  const notMine = saw.saw.filter((base) => base.seen === null && !isSameAge(base.age, age))
   return (
     <ReasonDialog
-      label={t('bases.age.keep', { count: mine.length })}
+      label={t('bases.age.keep', { count })}
       look="main"
       title={t('bases.age.keep', { count: mine.length })}
       confirm={t('bases.how.keep.go')}
       reasonLabel={null}
       // one after the other: what is so already stays as it is, so whoever sends it once more changes only the rest
-      send={async () => {
-        for (const base of mine) await client('knowledge_bases.set_settings', { params: { area, base: base.id }, body: { age, seen: base.seen! } })
-      }}
+      onOpen={saw.open}
+      send={() => saw.send(async (bases) => {
+        for (const base of toChange(bases)) await client('knowledge_bases.set_settings', { params: { area, base: base.id }, body: { age, seen: base.seen! } })
+      })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void known.refresh()}
       at={known.at}
-      hasArrived={() => mine.length === 0}
+      hasArrived={() => count === 0}
       said={() => t('bases.age.kept', { count: mine.length })}
       onDone={() => {
         onKept()

@@ -13,6 +13,7 @@ import { Menu } from '../../ui/Menu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Asking, ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { arrangedBy, isSameLook, type ViewLook } from '../arranged.ts'
 import { type Filter, keptOf } from '../filter.ts'
 import { type Choices, filterWords, isUnchanged } from '../find-words.ts'
@@ -250,9 +251,10 @@ function EditView({ area, views, onView, filter, chosen }: DialogProps & { chose
 function DeleteView({ area, views, onView, filter, chosen }: DialogProps & { chosen: View }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const saw = useSaw(chosen.version)
   const send = async (): Promise<void> => {
     try {
-      await client('run_views.delete', { params: { area, view: chosen.id }, query: { version: chosen.version } })
+      await saw.send((version) => client('run_views.delete', { params: { area, view: chosen.id }, query: { version } }))
     } catch (error) {
       // somebody else was faster: it is gone, and that is what was wanted
       if (!(error instanceof ApiError && error.code === 'not_found')) throw error
@@ -261,7 +263,7 @@ function DeleteView({ area, views, onView, filter, chosen }: DialogProps & { cho
   return (
     <ReasonDialog
       label={t('runs.views.delete')} title={t('runs.views.delete.title', { name: visible(chosen.name) })} confirm={t('runs.views.delete.now')} confirmLook="danger" reasonLabel={null}
-      send={send} failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at}
+      onOpen={saw.open} send={send} failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at}
       goesAway said={() => t('runs.views.deleted', { name: visible(chosen.name) })}
       onDone={() => {
         void views.refresh()

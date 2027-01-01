@@ -1,0 +1,166 @@
+/** Taking entries of the company map into a project of Studio, and their newer texts (CMP-5). Run by `bun run test:platform studio/company-map/__tests__/take`. */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { from } from '../../../company-map/__tests__/company-world.ts'
+import { closePackageReading } from '../../reading/index.ts'
+import { copiesWorld, fill, key, SMALL, type CopiesWorld } from './copies-world.ts'
+
+setDefaultTimeout(60_000)
+
+let t: CopiesWorld
+let m: CopiesWorld['m']
+beforeAll(async () => {
+  t = await copiesWorld('map-take')
+  ;({ m } = t)
+}, 120_000)
+beforeEach(async () => {
+  await t.empty()
+  await fill(t)
+})
+afterAll(async () => {
+  closePackageReading()
+  await t?.m.w.close()
+})
+const becomes = (entries: ReadonlyArray<{ kind: string; id: string; becomes: string }>) => entries.map((one) => `${one.kind}/${one.id} ${one.becomes}`).sort()
+
+describe('taking from the company map', () => {
+  test('a number brings its table along, each file says since when its text counted, and the connection to the source is there', async () => {
+    const id = await t.project()
+    expect(await t.ofProject(id)).toMatchObject({ version: 1, map: { number: null }, copyOf: null, copies: [], own: [], offers: [], may: { take: true, give: true } })
+    const effect = await t.effect(id, ['number/turnover'], { rowsFor: 'role:sales' })
+    expect(effect).toMatchObject({
+      projectVersion: 1, conflicts: [], refused: [], sources: [{ key: 'erp', name: 'ERP', connection: 'erp', is: 'new' }], tests: { count: 0, otherCount: 0, unsureCount: 0 },
+      entries: [{ kind: 'number', id: 'turnover', title: 'Turnover', becomes: 'new', chosen: true }, { kind: 'object', id: 'invoice', becomes: 'new', chosen: false }],
+      // the map says for this table who sees which rows
+      rows: { tables: 0 },
+    })
+    // looking has written nothing
+    expect(await t.version(id)).toBe(1)
+
+    const saved = await t.take(id, ['number/turnover'], { rowsFor: 'role:sales' })
+    expect(saved).toMatchObject({ saved: true, version: { version: 2, message: 'From the company map: Turnover' } })
+    const [number, object] = [await t.file(id, 'number/turnover'), await t.file(id, 'object/invoice')]
+    const counts = new Map(effect.entries.map((one) => [one.id, one.at]))
+    expect(number).toMatchObject({ id: 'turnover', title: 'Turnover', object: 'invoice', formula: 'sum(amount)', state: 'draft', company_map: counts.get('turnover') })
+    expect(object).toMatchObject({ state: 'draft', company_map: counts.get('invoice'), questions: { connection: 'erp', rows: [{ who: 'role:sales', all: true }] } })
+    // who approved it in the map is no approval here, and the owner is a person whom a package can name
+    for (const file of [number, object]) { expect(file).not.toHaveProperty('approved'); expect(file.owner).toBe(`person:${m.editor.email.toLowerCase()}`) }
+    expect(await t.file(id, 'connections.yaml')).toEqual({ connections: { erp: { kind: 'sql', title: 'ERP', access: 'person' } } })
+    expect(await t.states(id)).toEqual(['number/turnover same', 'object/invoice same'])
+
+    expect(await t.audits('studio.company_map.taken')).toEqual([
+      { version: 2, map: expect.any(String), entries: ['number/turnover', 'object/invoice'], new: 2, newer: 0, joined: 0, same: 0, connections: ['erp'] },
+    ])
+    // once more nothing is different, and nothing is written
+    expect(await t.take(id, ['number/turnover'])).toMatchObject({ saved: false })
+    expect([await t.version(id), (await t.audits('studio.company_map.taken')).length]).toEqual([2, 1])
+  })
+
+  test('a table whose rows everybody may see in the map: one role of the project gets all of them, or nobody until somebody says it', async () => {
+    await m.addApproved('object/region', { source: from('crm', 'sales.region'), questions: { connection: 'crm', rows: [] }, valid: { from: '2026-01-01', until: null } })
+    const [one, other] = [await t.project(), await t.project()]
+    const effect = await t.effect(one, ['object/region'])
+    // the roles that the project names, and the one that everybody has
+    expect(effect.rows).toEqual({ tables: 1, roles: ['role:employee', 'role:customer-service-lead'] })
+    await t.take(one, ['object/region'], { rowsFor: 'role:customer-service-lead' })
+    expect((await t.file(one, 'object/region')).questions).toEqual({ connection: 'crm', rows: [{ who: 'role:customer-service-lead', all: true }] })
+    await t.take(other, ['object/region'])
+    expect((await t.file(other, 'object/region')).questions).toEqual({ connection: 'crm', rows: [] })
+    // it is there now, and the project says it: a newer text of the map takes nothing of that away
+    await t.change('object/region', { description: 'Where a customer is.' })
+    expect((await t.effect(one, [])).rows.tables).toBe(0)
+    await t.take(one, [])
+    expect(await t.file(one, 'object/region')).toMatchObject({ description: 'Where a customer is.', questions: { rows: [{ who: 'role:customer-service-lead', all: true }] } })
+  })
+
+  test('whoever wrote it in the map does not approve it in the project alone', async () => {
+    const id = await t.project(SMALL, m.owner)
+    await t.take(id, ['number/turnover'], {}, m.owner)
+    const [version] = await m.w.t.admin`select created_by, written_by from studio_versions where project_id = ${id} and version = 2`
+    expect([version!.created_by, version!.written_by]).toEqual([m.owner.userId, [m.editor.userId]])
+  })
+
+  test('what nobody has approved, what the map does not have, and what somebody may not ask cannot be taken', async () => {
+    await m.add('number/draft', { title: 'A draft' })
+    const id = await t.project()
+    expect((await t.effect(id, ['number/draft', 'number/nothing', 'word/nothing'])).refused.map(({ id: entry, why }) => [entry, why])).toEqual([['draft', 'gone'], ['nothing', 'gone'], ['nothing', 'gone']])
+    await t.refused(t.takeCall(id, ['number/turnover'], { entries: [...(await t.effect(id, ['number/turnover'])).entries.map(({ kind, id: entry, at }) => ({ kind, id: entry, at })), { ...key('number/nothing'), at: '2027-01-01T00:00:00.000Z' }] }), 409, { reason: 'newer_map' })
+    // somebody who may ask the CRM only is told of the ERP what is told of something that nobody has
+    const seen = await t.effect(id, ['number/turnover', 'number/nothing'], {}, t.other)
+    expect([seen.entries, seen.refused.map(({ why, title }) => [why, title])]).toEqual([[], [['gone', null], ['gone', null]]])
+    expect((await t.entries(id, '', t.other)).entries.map(({ kind, id: entry }) => `${kind}/${entry}`)).toEqual(['object/customer'])
+    expect((await t.entries(id, '?source=erp', t.other)).entries).toEqual([])
+    expect(await t.version(id)).toBe(1)
+  })
+
+  test('a viewer looks and takes nothing, a stranger finds no project, and a wrong body is refused', async () => {
+    const id = await t.project()
+    await m.openFor('erp', [m.editor, m.owner, m.viewer])
+    expect((await t.ofProject(id, m.viewer)).may).toEqual({ take: false, give: false })
+    expect((await t.effect(id, ['number/turnover'], {}, m.viewer)).entries).toHaveLength(2)
+    await t.refused(t.takeCall(id, ['number/turnover'], {}, m.viewer), 403)
+    await t.refused(t.giveCall(id, ['number/turnover'], {}, m.viewer), 403)
+    const stranger = m.c.members.B.owner
+    for (const [method, rest, body] of [['GET', '', undefined], ['GET', '/entries', undefined], ['POST', '/effect', { entries: [key('number/turnover')] }], ['POST', '/take', { entries: [{ ...key('number/turnover'), at: '2027-01-01T00:00:00.000Z' }], base: 1 }], ['POST', '/given', { entries: [key('number/turnover')] }], ['POST', '/give', { entries: [key('number/turnover')], base: 1 }]] as const) {
+      await t.refused(t.call(stranger, method, `/projects/${id}/company-map${rest}`, body), 404)
+      await t.refused(t.call(stranger, method, `/projects/${id}/company-map${rest}`, body, m.c.orgB.id), 404)
+    }
+    await t.refused(t.call(m.editor, 'POST', `/projects/${id}/company-map/take`, { entries: [], base: 1 }), 400)
+    await t.refused(t.call(m.editor, 'POST', `/projects/${id}/company-map/take`, { entries: [{ kind: 'action', id: 'x', at: '2027-01-01T00:00:00.000Z' }], base: 1 }), 400)
+    await m.openFor('erp', [m.editor, m.owner])
+  })
+
+  test('with the switch off no route answers, and the project works on', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    const flag = async (on: boolean) => { await m.w.t.admin`update feature_flags set rules = ${{ enabled: on, percent: on ? 100 : 0 }} where key = 'cloud.company_map'`; await m.w.deps.flags.refresh() }
+    await flag(false)
+    try {
+      const off = { flag: 'cloud.company_map' }
+      for (const [method, rest, body] of [['GET', '', undefined], ['POST', '/effect', { entries: [key('number/turnover')] }], ['POST', '/give', { entries: [key('number/turnover')], base: 2 }]] as const) await t.refused(t.call(m.editor, method, `/projects/${id}/company-map${rest}`, body), 403, off)
+      await t.refused(t.call(m.editor, 'GET', '/company-map/projects'), 403, off)
+      expect(await t.edit(id, 'number/turnover', ['title: Turnover', 'title: Our turnover'])).toBe(3)
+    } finally { await flag(true) }
+    expect(await t.states(id)).toEqual(['number/turnover same changed', 'object/invoice same'])
+  })
+})
+
+describe('a newer version', () => {
+  test('a changed formula is said, with what is different, and comes in without losing what the project changed elsewhere', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'], { rowsFor: 'role:sales' })
+    await t.edit(id, 'number/turnover', ['also: [sales]', 'also: [sales, our sales]'])
+    // another entry of the map changes nothing here: the project is a copy of the version after it as well
+    await m.addApproved('word/old', { title: 'Old word', stands_for: { number: 'turnover' } })
+    const before = await t.ofProject(id)
+    expect(before.copyOf).toEqual(before.map)
+    await t.change('number/turnover', { description: 'Without what was cancelled.' })
+    expect(await t.states(id)).toEqual(['number/turnover newer changed', 'object/invoice same'])
+    const [now, effect] = [await t.ofProject(id), await t.effect(id, [])]
+    expect(now.copyOf!.at).toBe(before.map!.at)
+    expect(now.map!.at > before.map!.at).toBe(true)
+    expect(becomes(effect.entries)).toEqual(['number/turnover joined'])
+    expect(effect.entries[0]!.changes.map(({ path }) => path.join('.'))).toContain('description')
+    await t.take(id, [])
+    expect(await t.file(id, 'number/turnover')).toMatchObject({ description: 'Without what was cancelled.', also: ['sales', 'our sales'], state: 'draft' })
+    expect(await t.states(id)).toEqual(['number/turnover same changed', 'object/invoice same'])
+    expect((await t.ofProject(id)).copyOf).toEqual((await t.ofProject(id)).map)
+  })
+
+  test('where both changed the same place, a person decides, and nothing is written before', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    await t.edit(id, 'number/turnover', ['The sum of all invoices.', 'What we write on invoices.'])
+    await t.change('number/turnover', { description: 'The sum of all invoices, without tax.' })
+    const effect = await t.effect(id, ['number/turnover'])
+    expect(becomes(effect.entries)).toEqual(['number/turnover conflict'])
+    expect(effect.conflicts).toMatchObject([{ file: 'ontology/numbers/turnover.yaml', what: 'value', path: ['description'], base: 'The sum of all invoices.', theirs: 'What we write on invoices.', mine: 'The sum of all invoices, without tax.' }])
+    await t.refused(t.takeCall(id, ['number/turnover']), 409, { reason: 'same_place_changed', total: 1 })
+    expect(await t.version(id)).toBe(3)
+    const [{ file, path, what }] = effect.conflicts as [any]
+    for (const [take, says] of [['here', 'What we write on invoices.'], ['map', 'The sum of all invoices, without tax.']] as const) {
+      await t.take(id, ['number/turnover'], { decisions: [{ file, path, what, take }] })
+      expect((await t.file(id, 'number/turnover')).description).toBe(says)
+      if (take === 'here') await m.w.call(m.editor, 'POST', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions/3/restore`, { base: 4 }).then(({ status }) => expect(status).toBe(200))
+    }
+  })
+})

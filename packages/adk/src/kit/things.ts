@@ -1,9 +1,9 @@
 /** What lies in several sources, in code: things with their key rules, and the words of the company (`ontology/things` and `ontology/words`). */
 import type { Shape } from './data.ts'
-import { DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Ref } from './entry.ts'
+import { DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type CopyFields, type Entry, type EntryFields, type Ref } from './entry.ts'
 import type { NumberEntry, ObjectEntry } from './map.ts'
 
-const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
+const ENTRY_FIELDS = ['title', 'description', 'companyMap', 'state', 'source', 'owner', 'valid', 'approved'] as const
 const KEY_RULE = ['capitals', 'strip', 'stripEnd', 'after', 'before', 'only', 'zeros', 'values'] as const
 const KEY_READING = [...KEY_RULE, 'join', 'byField'] as const
 
@@ -63,7 +63,7 @@ export interface ThingPart<F extends Shape = Shape> extends KeyReading<keyof F &
   fields?: { readonly [common: string]: keyof F & string }
 }
 
-export interface ThingSpec<Parts extends { readonly [source: string]: Shape }> extends EntryFields {
+export interface ThingSpec<Parts extends { readonly [source: string]: Shape }> extends EntryFields, CopyFields {
   /** Where it lies, by the name of the connection. */
   in: { readonly [Name in keyof Parts]: ThingPart<Parts[Name]> }
   /** The part that says which ones there are. Needed with two parts and more. */
@@ -137,7 +137,7 @@ export function thing<const Parts extends { readonly [source: string]: Shape }>(
   })
 }
 
-export interface WordSpec extends EntryFields {
+export interface WordSpec extends EntryFields, CopyFields {
   /** The word, as people say it. */
   title: string
   /** What it means, in a few sentences. */

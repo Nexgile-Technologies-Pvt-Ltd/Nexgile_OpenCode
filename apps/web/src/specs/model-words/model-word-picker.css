@@ -27,7 +27,7 @@
   cursor: pointer;
   outline: none;
 
-  &:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  &:focus-visible { box-shadow: 0 0 0 2px var(--focus-ring); }
   &:disabled { cursor: default; opacity: .6; }
   &[data-invalid] { border-color: var(--destructive); }
   & > svg { width: .875rem; height: .875rem; flex: none; }

@@ -465,8 +465,8 @@ html {
 }
 
 [data-sonner-toast][data-type="error"] :is([data-close-button], .web-error-reference button):focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+  outline: 2px solid currentColor !important;
+  outline-offset: -2px !important;
 }
 
 [data-sonner-toast].web-request-error [data-description] {

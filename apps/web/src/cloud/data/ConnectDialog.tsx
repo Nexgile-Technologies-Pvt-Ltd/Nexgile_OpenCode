@@ -1,4 +1,5 @@
 /** Connect a database, or change where one is and how its account signs in (WIS-4). The secret goes to the platform and never comes back. */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DATA_APPS, DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, isDataApp, memberAllows, type DataApp, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
@@ -78,7 +79,7 @@ function OneField({ id, field: { name, type, isRequired }, system, value, isSecr
           )
         : (
             <input
-              {...shared} type={isSecret ? 'password' : 'text'} autoComplete={isSecret ? 'new-password' : 'off'} inputMode={type === 'number' ? 'numeric' : undefined} maxLength={type === 'number' ? 5 : 2_000}
+              {...shared} type={isSecret ? 'password' : 'text'} autoComplete="off" {...(isSecret && KEY_FIELD)} inputMode={type === 'number' ? 'numeric' : undefined} maxLength={type === 'number' ? 5 : 2_000}
               placeholder={name === 'port' && USUAL_PORTS[system] !== undefined ? String(USUAL_PORTS[system]) : undefined} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 ${type === 'number' ? 'w-28' : 'w-full'}`}
             />
           )}

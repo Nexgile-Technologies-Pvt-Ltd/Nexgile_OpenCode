@@ -2,7 +2,8 @@
  * "How it was worked out" beside a chat (ACR-3, docs/cloud/questions-over-several-sources.md): the plan of an answer over several sources, step by step, with what each source was
  * asked, how long it took and what it read. What was sent is there at a press, without the keys that went from one source to the next. The rows of an answer are in the chat alone.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -14,6 +15,7 @@ import { FIELD, FOCUS, LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useRows } from '../use-rows'
 import type { DataPlace } from './DataPanel'
+import { FromTheMap } from './from-the-map'
 import { NotRead, Pill } from './parts'
 import { aboutPart, endOfPart, endOfTogether, inOneLine, puttingBy, stepsOf, timeOf, tookOf } from './plan'
 import { Questions, whenOf, WholeQuestion } from './Questions'
@@ -26,10 +28,12 @@ interface Props {
   isWorking: boolean
   /** The answer at which somebody asked for it, and how often. */
   worked: { id: string; turn: number } | null
+  /** When a source of this chat was asked last, with the company map or without it. Null: none was. */
+  askedLast: string | null
 }
 
 /** The last answer over several sources of this chat, or the one that somebody chooses. Nothing where there is none. */
-export function WorkedOut({ place: { client, orgId, slug, workspaceId }, sessionId, isWorking, worked }: Props) {
+export function WorkedOut({ place: { client, orgId, slug, workspaceId }, sessionId, isWorking, worked, askedLast }: Props) {
   const { t } = useTranslation()
   const rows = useRows<DataAcross>(
     `${workspaceId}|${sessionId ?? ''}`, (page, signal) => client.call('data.across.ofWorkspace', { params: { orgId, workspaceId }, query: { ...page, ...(sessionId !== undefined && { sessionId }) } }, { signal }), ({ id }) => id,
@@ -57,6 +61,8 @@ export function WorkedOut({ place: { client, orgId, slug, workspaceId }, session
     },
   }, isWorking, shown?.state === 'running')
   if (shown === null && chosen === null) return null
+  // the questions to its sources lie between its beginning and its end
+  const isOlder = shown !== null && shown.id === rows.items?.[0]?.id && shown.ms !== null && askedLast !== null && Date.parse(askedLast) > Date.parse(shown.at) + shown.ms
   const items = [...(rows.items ?? []), ...(inList === null && shown ? [shown] : [])]
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-labelledby="worked-out" data-worked-out={shown?.id ?? ''}>
@@ -70,10 +76,21 @@ export function WorkedOut({ place: { client, orgId, slug, workspaceId }, session
               </select>
             )
           : shown && <p className="text-label-sm text-secondary wrap-anywhere" dir="auto">{shown.title}</p>}
+        {isOlder && <p className="text-label-sm text-secondary" data-asked-later="">{t('web.data.plan.later')}</p>}
       </div>
-      {shown ? <Plan key={shown.id} orgId={orgId} slug={slug} client={client} question={shown} /> : other.error !== null ? <NotRead error={other.error} reading={other.reading} onRetry={other.again} /> : <p role="status" className="px-1 text-label-sm text-secondary">{t('web.data.reading')}</p>}
+      {shown && <Rests key={`of ${shown.id}`} place={{ client, orgId, slug }} question={shown} />}
+      {shown ? <Plan key={shown.id} orgId={orgId} slug={slug} client={client} question={shown} isBelowNumbers={hasCounted(shown)} /> : other.error !== null ? <NotRead error={other.error} reading={other.reading} onRetry={other.again} /> : <p role="status" className="px-1 text-label-sm text-secondary">{t('web.data.reading')}</p>}
     </section>
   )
+}
+
+const hasCounted = ({ map, state }: DataAcross): boolean => state === 'ok' && map.uses.length > 0
+/** What of the map counted in it. A number says there too why no row of several sources counts twice. */
+function Rests({ place, question }: { place: Omit<DataPlace, 'workspaceId'>; question: DataAcross }) {
+  const { t } = useTranslation()
+  if (!hasCounted(question)) return null
+  const { map, at } = question
+  return <Suspense fallback={null}><FromTheMap show="counted" place={place} entries={map.uses.map(({ kind, id, isPart, number }) => ({ kind, id, isPart, note: number ? apartWords(number, t) : null }))} at={map.version?.at ?? at} /></Suspense>
 }
 
 /** The same below an answer that stands in no chat of a workspace, such as on the page Ask. */
@@ -87,7 +104,7 @@ export default function WorkedOutBelow({ place: { client, orgId, slug }, id }: {
   )
 }
 
-function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; client: DataPlace['client']; question: DataAcross }) {
+function Plan({ orgId, slug, client, question, isBelowNumbers = false }: { orgId: string; slug: string; client: DataPlace['client']; question: DataAcross; /** Its numbers stand above it already. */ isBelowNumbers?: boolean }) {
   const { t } = useTranslation()
   const { parts, state, reason, message, person, together, ms, rows, map } = question
   const steps = stepsOf(parts)
@@ -99,7 +116,7 @@ function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; 
   // what a link is called says nothing without its two ends
   const uses = map.uses.filter(({ kind }) => kind !== 'link')
   const hrefOf = ({ kind, id }: Pick<DataAcross['map']['uses'][number], 'kind' | 'id'>): string => `/o/${encodeURIComponent(slug)}/map/entries?${new URLSearchParams({ entry: `${kind}/${id}` })}`
-  const numbers = uses.flatMap(({ number, ...use }) => (number ? [{ ...number, key: use.id, title: use.title, href: hrefOf(use) }] : []))
+  const numbers = isBelowNumbers ? [] : uses.flatMap(({ number, ...use }) => (number ? [{ ...number, key: use.id, title: use.title, href: hrefOf(use) }] : []))
   return (
     <div className="flex min-w-0 flex-col gap-3">
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3" data-plan={state}>
@@ -146,14 +163,17 @@ function Plan({ orgId, slug, client, question }: { orgId: string; slug: string; 
 }
 
 const NUMBERS_SHOWN = 3
+/** Null: all of it lies in one source. */
+const apartWords = ({ apart, isSeveral }: DataAcrossNumber, t: TFunction): string | null => (apart.length > 1 ? t(isSeveral ? 'web.data.plan.apartSums' : 'web.data.plan.apartRows', { names: formatList(apart) }) : null)
 /** A number of the map as it was worked out (ACR-7): its formula, and that no row counts twice though what belongs to it lies in several sources. */
 export function NumberCard({ title, href, formula, where, apart, isSeveral }: DataAcrossNumber & { title: string; href: string }) {
   const { t } = useTranslation()
+  const lies = apartWords({ formula, where, apart, isSeveral }, t)
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-4 py-3" data-plan-number={title}>
       <h3 className="text-label font-semibold"><ShellLink href={href} className={`${LINK} wrap-anywhere`}>{title}</ShellLink></h3>
       <pre dir="ltr" className="min-w-0 rounded-md bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere">{[written(formula), where !== null && `where ${written(where)}`].filter((line) => line !== false).join('\n')}</pre>
-      {apart.length > 1 && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-plan-apart={apart.length}>{t(isSeveral ? 'web.data.plan.apartSums' : 'web.data.plan.apartRows', { names: formatList(apart) })}</p>}
+      {lies !== null && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-plan-apart={apart.length}>{lies}</p>}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 /** What the account, the card of a chat and the page of a source show alike of a person's own sign-in there (CTL-7). */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PersonSignIn } from '@nexgile/platform-client'
@@ -144,7 +145,7 @@ export function KeyDialog({ name, parts, onKey, onClose }: { name: string; parts
           spellCheck={false}
           // password managers offer to keep what a password field holds, as that of this page
           data-1p-ignore=""
-          data-lpignore="true"
+          data-lpignore="true" {...(isSecretPart(part) && KEY_FIELD)}
           maxLength={8000}
           error={problem?.part === part ? words : null}
           onChange={(event) => setTyped((now) => ({ ...now, [part]: event.target.value }))}

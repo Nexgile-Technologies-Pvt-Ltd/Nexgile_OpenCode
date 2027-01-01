@@ -15,6 +15,7 @@
  * It is all or nothing: one part without an answer, and there is a sentence that names the source and the reason, and no number. Nothing of a question, a key or a row goes into a log.
  */
 import { NoNumber } from '@nexgile/agent-ontology/numbers'
+import { NotWritten } from '@nexgile/agent-ontology/questions'
 import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
@@ -25,7 +26,7 @@ import { type OrgTx, patiently } from '@nexgile/db'
 import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
-import { ask, type Asked, givenNow, type LookedAhead, lookAhead } from '../../data-connections/ask.ts'
+import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
 import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -33,6 +34,7 @@ import type { Viewer } from '../access.ts'
 import { tableOf } from '../matches/lists.ts'
 import { waysTo } from '../sources/ways.ts'
 import { sayFields } from '../leads/say.ts'
+import type { MapAt } from '../tried.ts'
 import { BESIDE_MS, besideHere, type BesideHere, filled, hasRoom, lookedAlso, nameOfPart, otherLeads, type OtherLeads, sayOther, tellingOf, withoutOpen, withoutSaid } from './beside.ts'
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, type UseRecord } from './asked.ts'
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
@@ -61,8 +63,8 @@ export interface AskingAcross {
   lines?: number
   /** Told how its parts are, each time that one of them is another way than before: for whoever waits (USE-8). */
   onParts?: (parts: readonly PartRecord[]) => void
-  /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet. Undefined: what counts now. */
-  mapAt?: string | undefined
+  /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet, or one that is only tried (tried.ts). Undefined: what counts now. */
+  mapAt?: MapAt | undefined
   /** Another map than what counts today, for whoever compares two texts of it (versions/side.ts). It is opened once more before the answer is given. */
   map?: (tx: OrgTx, viewer: Viewer) => Promise<OpenMap>
 }
@@ -150,7 +152,8 @@ type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonl
 /** What the other systems say about the records of an answer. */
 type Further = Pick<AcrossAnswer, 'differs' | 'rows' | 'notes' | 'plan'>
 
-export const askAcross = (env: DataEnv, asking: AskingAcross, signal: AbortSignal): Promise<AskedAcross> => patiently(() => asked(env, asking, signal), { forMs: AWAY_MS })
+export const askAcross = (env: DataEnv, { title, question, ...asking }: AskingAcross, signal: AbortSignal): Promise<AskedAcross> =>
+  patiently(() => asked(env, { ...asking, title: kept(title), question: kept(question) }, signal), { forMs: AWAY_MS })
 
 async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): Promise<AskedAcross> {
   const { orgId, userId, id } = asking
@@ -397,7 +400,11 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   }
   /** Null: they would not get them. */
   function givenHere(tx: OrgTx, row: ConnectionRow, of: readonly Planned[], manages: boolean): Promise<string | null> {
-    const statements = of.flatMap(({ plan }) => plan.parts).filter(({ connection }) => places.get(connection)!.row.id === row.id).map((part) => statementOf(places.get(part.connection)!, part, part.asks, person).text)
+    // one that cannot be written gives no row, and says so when it is looked at
+    const statements = of.flatMap(({ plan }) => plan.parts).filter(({ connection }) => places.get(connection)!.row.id === row.id).flatMap((part) => {
+      const text = written(() => statementOf(places.get(part.connection)!, part, part.asks, person).text)
+      return text instanceof NotWritten ? [] : [text]
+    })
     return givenNow(tx, row, statements, { userId, manages, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, isForOthers: asking.isForOthers, ...(asking.readers && { readers: asking.readers }) }, new Date(env.now()))
   }
   async function mayNotHave(tx: OrgTx): Promise<No | null> {
@@ -552,6 +559,16 @@ function liesIn(askable: OpenMap['askable'], { kind, id }: Rests, places: Readon
   return [...new Set(connections.flatMap((connection) => places.get(connection)?.row.id ?? []))]
 }
 
+/** What was written, or why it cannot be: the map says something else than the source, such as a number where there is a text. */
+function written(write: () => string): string | NotWritten {
+  try {
+    return write()
+  } catch (error) {
+    if (error instanceof NotWritten) return error
+    throw error
+  }
+}
+
 /** Step 3. Whether each part would be asked, and all of them together fit into a day. Throws `NoPart` before the first source has given a row. */
 async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, chatId, isForOthers, readers }: AskingAcross, { places, person, manages }: Ready, planned: readonly Planned[], signal: AbortSignal): Promise<void> {
   const parts = planned.flatMap((of) => of.plan.parts.map((part) => ({ of, part })))
@@ -562,10 +579,12 @@ async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, 
     let bytes = 0
     for (const { of, part } of own) {
       const place = places.get(part.connection)!
-      const look = async (isFew: boolean): Promise<LookedAhead> => {
+      const look = async (isFew: boolean): Promise<Pick<LookedAhead, 'no' | 'bytes'>> => {
         const among = isFew ? { ...part.keys!.pairs[0]!, keys: [NO_KEY] } : null
+        const statement = written(() => statementOf(place, part, part.asks, person, { among }).text)
+        if (statement instanceof NotWritten) return { no: { state: 'refused', reason: 'not_read', message: statement.message }, bytes: null }
         const times = part.keys === null && !part.isFirstLines && part.expected !== null ? Math.min(DATA_ACROSS_LIMITS.questionsOfPart, Math.max(1, Math.ceil(part.expected / place.row.limits.rows))) : 1
-        return lookAhead(env, { orgId, connectionId, userId, manages, statement: statementOf(place, part, part.asks, person, { among }).text, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, ...(readers && { readers }) }, signal, { bytes, times })
+        return lookAhead(env, { orgId, connectionId, userId, manages, statement, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, ...(readers && { readers }) }, signal, { bytes, times })
       }
       let looked = await look(false)
       // nobody knows yet for how many keys it is asked: what fits for a few is begun, and the limits are looked at again for each question

@@ -30,8 +30,8 @@ describe('what an entry says', () => {
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)
-      // nothing of the entry is left out: its name and title stand above the fields
-      const fields = Object.keys(content).filter((name) => name !== 'id' && name !== 'title')
+      // nothing of the entry is left out: its name and title stand above the fields, and that it is a copy of the company map has a part of its own (`company-map/FromMap.tsx`)
+      const fields = Object.keys(content).filter((name) => !['id', 'title', 'company_map'].includes(name))
       // what is different in a variant is one field of its page, and a table with variants has one more
       const names = kind === 'variant' ? ['own', 'values', 'owner'] : kind === 'rule' && (content.table as { variants?: unknown } | undefined)?.variants ? [...fields, 'variants'] : fields
       expect(rows.map(({ field }) => field).sort(), from).toEqual(names.sort())

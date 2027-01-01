@@ -15,7 +15,7 @@ import { changesJson } from '../../studio/ontology/view.ts'
 import { isOpen, type Viewer } from '../access.ts'
 import { draftsIn, putFinds, readWhole, type CompanyFind, type WholeMap } from '../drafts.ts'
 import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from '../needs.ts'
-import { forFile, withoutPapers, withPapers } from '../papers/hide.ts'
+import { forFile, withoutPapers, withPapers, withQuotes } from '../papers/hide.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { memberNamed, personIdIn } from '../people.ts'
 import { putInAreas, type Decider, type Doer, type MapEnv } from '../service.ts'
@@ -82,16 +82,6 @@ function otherNames(files: readonly ReadFile[], { open, rows }: WholeMap): Map<s
   return others
 }
 
-type OneSource = Record<string, unknown>
-const sourcesIn = ({ source }: EntryContent): OneSource[] => (Array.isArray(source) ? source : source ? [source] : []).filter(isGroup) as OneSource[]
-const placeOf = ({ kind, ref, place }: OneSource): string => JSON.stringify([kind, ref, place ?? null])
-/** The words of a document are not in a file of somebody who may not read it. A file without them says nothing about them, so they stay. */
-function withQuotes(content: EntryContent, known: readonly EntryContent[]): EntryContent {
-  const quotes = new Map(known.flatMap(sourcesIn).flatMap((one) => (one.quote === undefined ? [] : [[placeOf(one), one.quote] as const])))
-  if (quotes.size === 0 || content.source === undefined) return content
-  const filled = (one: unknown) => (isGroup(one) && one.quote === undefined && quotes.has(placeOf(one)) ? { ...one, quote: quotes.get(placeOf(one)) } : one)
-  return { ...content, source: (Array.isArray(content.source) ? content.source.map(filled) : filled(content.source)) as EntryContent['source'] }
-}
 const withoutQuotes = (content: EntryContent): EntryContent => {
   const bare = (one: unknown) => { if (!isGroup(one)) return one; const { quote: _quote, ...rest } = one; return rest }
   return { ...content, ...(content.source !== undefined && { source: (Array.isArray(content.source) ? content.source.map(bare) : bare(content.source)) as EntryContent['source'] }) }

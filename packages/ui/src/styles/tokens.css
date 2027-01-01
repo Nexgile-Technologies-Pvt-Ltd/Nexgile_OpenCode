@@ -407,6 +407,9 @@
   --border-color-strong: var(--border-strong);
   --border-color-control: var(--border-control);
   --color-focus: var(--focus-ring);
+  /* a line around something has to be seen without words: 3:1, which the accent itself does not have in light */
+  --ring-color-accent: var(--focus-ring);
+  --outline-color-accent: var(--focus-ring);
 
   /* legacy (shadcn + pre-redesign) */
   --color-border: var(--border);

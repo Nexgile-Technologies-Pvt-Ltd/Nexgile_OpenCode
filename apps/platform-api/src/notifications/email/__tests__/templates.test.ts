@@ -302,6 +302,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
   }
   // PRV-2: a new version of the company map, or a new model, that answers worse
+  for (const what of ['found', 'unsure'] as const) one('company_map.wrong_found', { ...SAMPLE_PAYLOADS['company_map.wrong_found'], what }, ctx)
+  for (const what of ['better', 'right', 'refused'] as const) one('company_map.wrong_answered', { ...SAMPLE_PAYLOADS['company_map.wrong_answered'], what }, ctx)
   for (const what of ['version', 'model'] as const) for (const worse of [1, 2]) one('company_map.worse', { what, worse }, ctx)
   // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
   for (const detail of ['full', 'minimal'] as const) {
@@ -592,6 +594,17 @@ describe('a change of the company map (CMP-7)', () => {
     for (const became of COMPANY_MAP_BECAME) {
       const { subject, text, html } = mail({ became }, 'minimal')
       for (const secret of ['Turnover', 'turnover', 'Weekly', 'Board']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
+describe('an answer that somebody called wrong (DRF-5)', () => {
+  test('leads to what became of it, and says nothing of what anybody wrote', () => {
+    const { ctx } = ctxRecording()
+    for (const [type, whats] of [['company_map.wrong_found', ['found', 'unsure']], ['company_map.wrong_answered', ['better', 'right', 'refused']]] as const) {
+      const texts = whats.map((what) => renderEmail(type, { ...SAMPLE_PAYLOADS[type], what } as never, { ...ctx, detail: 'full' }))
+      expect(new Set(texts.map(({ subject }) => subject)).size).toBe(whats.length)
+      for (const { text } of texts) expect(text).toContain(`/o/${SAMPLE_ORG.slug}/map/quality?wrong=${SAMPLE_PAYLOADS[type].wrongId}`)
     }
   })
 })

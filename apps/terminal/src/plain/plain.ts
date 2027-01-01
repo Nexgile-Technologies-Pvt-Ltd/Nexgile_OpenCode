@@ -135,8 +135,8 @@ export async function runPlain(here: Here, args: Args, message: string): Promise
   prompter.onInterrupt = () => {
     if (Date.now() - pressedAt < LEAVES_WITHIN_MS) return quit()
     pressedAt = Date.now()
-    if (talk.chat?.isWorking) void talk.run(() => talk.stop())
-    write([talk.chat?.isWorking ? 'Stopping. Press Ctrl+C again to leave.' : 'Press Ctrl+C again to leave.'])
+    if (talk.chat?.canStop) void talk.run(() => talk.stop())
+    write([talk.chat?.canStop ? 'Stopping. Press Ctrl+C again to leave.' : 'Press Ctrl+C again to leave.'])
   }
   const onSignal = () => quit(EXIT.interrupted)
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, onSignal)

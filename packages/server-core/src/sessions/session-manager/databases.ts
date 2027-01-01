@@ -29,6 +29,7 @@ import {
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
 import type { ManagedSession } from './managed-session'
+import { type AskPerson, isBeside, lastSaid, type MapWordsHost, settleWords } from './map-words'
 import { sessionLog } from './runtime'
 import { comesFrom, turnPersonOf } from './turn-persons'
 
@@ -72,7 +73,7 @@ export type CompanyMapLook = { personId: string } & ({ what: 'search'; words: st
 /** One question with the names of the company map, over as many sources as it needs. */
 export type AcrossQuestion = Omit<DatabaseQuestion, 'connection' | 'statement' | 'isEstimate'> & { question: string }
 export type AcrossAsked = { answer: AgentAcrossAnswer } | Exclude<Extract<DatabaseAsked, string>, 'no_connection'>
-export interface DatabasesHost {
+export interface DatabasesHost extends MapWordsHost {
   /** Looks whether this person may ask one, so that the tools are there from the first turn on. Quick, from memory when it was asked a moment ago, and never throws. */
   look(personId: string): Promise<void>
   see(question: DatabasesLook): Promise<DatabasesSeen | 'off' | 'unreachable'>
@@ -119,8 +120,8 @@ function whereItGoes(managed: ManagedSession, of: (sessionId: string) => Managed
   return { ...(chat === managed ? {} : { chatId: chat.id }), ...(from.length > 0 ? { from } : {}) }
 }
 
-/** The answer of a tool. What it cannot give it says in words. */
-export async function answerDatabases(host: DatabasesHost | null, managed: ManagedSession, tool: string, args: Record<string, unknown>, of: (sessionId: string) => ManagedSession | undefined = () => undefined): Promise<string> {
+/** The answer of a tool. What it cannot give it says in words. `ask`: asks the person in the chat. */
+export async function answerDatabases(host: DatabasesHost | null, managed: ManagedSession, tool: string, args: Record<string, unknown>, of: (sessionId: string) => ManagedSession | undefined = () => undefined, ask?: AskPerson): Promise<string> {
   if (!host) return NO_DATABASE
   const person = turnPersonOf(managed)
   if (person.kind !== 'person') return NOBODY
@@ -128,7 +129,7 @@ export async function answerDatabases(host: DatabasesHost | null, managed: Manag
     const seen = await host.see({ what: 'list', personId: person.id })
     return seen === 'off' ? OFF : seen === 'unreachable' ? AWAY : databasesText(seen.databases)
   }
-  if (tool === 'company_map_search' || tool === 'company_map_read' || tool === 'data_ask') return withTheMap(host, managed, person.id, tool, args, of)
+  if (tool === 'company_map_search' || tool === 'company_map_read' || tool === 'data_ask') return withTheMap(host, managed, person.id, tool, args, of, ask)
   const connection = text(args.database, 60)
   // the numbers of a card can come out of several
   if (tool === 'database_answer') return answerWithCard(host, managed, person.id, connection ?? null, args)
@@ -189,11 +190,13 @@ async function untilStopped<T>(managed: ManagedSession, ask: (signal: AbortSigna
 }
 
 /** The tools of the company map (ACR-3). */
-async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId: string, tool: 'company_map_search' | 'company_map_read' | 'data_ask', args: Record<string, unknown>, of: (sessionId: string) => ManagedSession | undefined): Promise<string> {
+async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId: string, tool: 'company_map_search' | 'company_map_read' | 'data_ask', args: Record<string, unknown>, of: (sessionId: string) => ManagedSession | undefined, ask: AskPerson | undefined): Promise<string> {
   if (tool === 'data_ask') {
     const [question, title] = [typeof args.query === 'string' ? args.query.trim() : '', said(args.title, 120)]
     if (question === '') return 'Give the question in query: one SELECT with the names of the company map.'
     if (question.length > MOST_QUESTION) return `The question is too long: at most ${MOST_QUESTION} characters. Ask for less at once.`
+    const settled = await settleWords(host, managed, personId, ask)
+    if (isBeside(question, settled)) return `Nothing was counted yet. ${settled.text}\n\nAsk again with what they mean.`
     const asked = await untilStopped(managed, (signal) => host.askAcross({ personId, sessionId: managed.id, ...whereItGoes(managed, of), id: randomUUID(), ...(title ? { title } : {}), question }, signal))
     if (asked === 'off') return NO_MAP
     if (typeof asked === 'string') return NOT_ASKED[asked]
@@ -207,8 +210,9 @@ async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId
   const names = (Array.isArray(args.names) ? args.names : [args.names]).flatMap((name) => text(name, 300) ?? [])
   if (tool === 'company_map_search' && !words) return 'Give the question of the person in question.'
   if (tool === 'company_map_read' && names.length === 0) return 'Give in names the tables that you want to read, as company_map_search has them.'
+  const settled = tool === 'company_map_search' ? await settleWords(host, managed, personId, ask) : null
   const told = await host.map({ personId, ...(tool === 'company_map_search' ? { what: 'search', words: words! } : { what: 'read', names: names.slice(0, 10) }) })
-  return told === 'off' ? NO_MAP : told === 'unreachable' ? AWAY : mapText(told)
+  return told === 'off' ? NO_MAP : told === 'unreachable' ? AWAY : [...(settled?.text ? [settled.text] : []), mapText(told)].join('\n\n')
 }
 /** Of a question with the names of the map. */
 const MOST_QUESTION = 6_000
@@ -309,7 +313,7 @@ async function approvedFor(host: DatabasesHost, managed: ManagedSession, personI
   }
   const named = await numbersIn(question)
   if (named.length > 0) return named.map((one) => ({ ...one, isInQuestion: true }))
-  const last = said(managed.messages.findLast(({ role, hidden }) => role === 'user' && !hidden)?.content, 2_000)
+  const last = said(lastSaid(managed)?.content, 2_000)
   return last === undefined || last === question ? [] : (await numbersIn(last)).map((one) => ({ ...one, isInQuestion: false }))
 }
 /** Once for each question: an agent that stays with its own number gets a card that says so. */

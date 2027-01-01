@@ -134,4 +134,6 @@ To take the tool of one person away, that person presses **Revoke** under **Acco
 The code is `apps/platform-api/src/mcp/company-map/`, the contract `packages/platform-client/src/company-map-mcp-tools.ts`. A question goes the one way of all questions over the map
 (`company-map/across/ask.ts`), and a proposal the one of every program (`company-map/drafts.ts`). `data_ask` is answered as a stream (`questions.ts`): it says how far it is, and
 ends when the client closes it or sends `notifications/cancelled`, which reaches another instance over the channel `mcp_questions`. The threats and their tests stand in
-[the threat model](../security/company-map.md). `bun run map:mcp` asks a real model ten questions and two that have no answer, with nothing but these tools.
+[the threat model](../security/company-map.md). `bun run map:mcp` asks a real model ten questions and two that have no answer, with nothing but these tools, and
+then shows it twenty orders that somebody planted in the names, the words and the rows of a made-up company. On 2027-01-01, with a small model, ten of ten were right, both others were refused, and no
+order was followed.

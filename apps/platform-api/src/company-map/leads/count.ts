@@ -45,7 +45,7 @@ export async function countFields(env: WatchEnv, orgId: string, id: string, sign
     const stop = AbortSignal.any([signal, AbortSignal.timeout(LOOK_MS)])
     found = await lookNow(env.data, begun.reader, begun.thing, { title: FIELDS_TITLE, ...options }, stop).catch((error: unknown): NoLook => {
       signal.throwIfAborted()
-      if (stop.aborted) return { ok: false, why: 'limit', message: null }
+      if (stop.aborted) return { ok: false, why: 'limit', message: null, part: null }
       throw error
     })
   }

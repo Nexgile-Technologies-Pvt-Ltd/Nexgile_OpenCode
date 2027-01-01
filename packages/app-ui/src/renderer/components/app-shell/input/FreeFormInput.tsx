@@ -2,7 +2,7 @@ import { useInputSettings } from '@/hooks/useInputSettings'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { ownUseOfHost, useDictationHost, useRoleAllows } from '@/host'
+import { ownUseOfHost, useDictationHost, useMapSearch, useRoleAllows } from '@/host'
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -119,7 +119,7 @@ import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
-import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { DATA_MODE_SLUG, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
@@ -1036,7 +1036,10 @@ export function FreeFormInput({
   // The specs of the chat's repository (CWK-1): the line over the box, and work items and specs in the `@` menu
   const coworkSpecs = useCoworkSpecs(workspaceId, sessionId, workingDirectory, folderTrusted)
 
-  // Inline mention hook (for skills, sources, files and specs)
+  // What the company map has for the words after `@` (USE-1)
+  const findInMap = useMapSearch()
+
+  // Inline mention hook (for skills, sources, files, specs and the map)
   const inlineMention = useInlineMention({
     inputRef: richInputRef,
     skills: offeredSkills,
@@ -1046,6 +1049,8 @@ export function FreeFormInput({
     // Use workspace slug (not UUID) for SDK skill qualification
     workspaceId: workspaceSlug,
     findSpecs: coworkSpecs.find,
+    findInMap,
+    isMapFirst: sessionModeSlug === DATA_MODE_SLUG,
   })
 
   // Inline label menu hook (for #labels)
@@ -2191,9 +2196,10 @@ export function FreeFormInput({
           filter={inlineMention.filter}
           position={inlineMention.position}
           workspaceId={workspaceId}
-          maxWidth={coworkSpecs.find ? 360 : 280}
+          maxWidth={coworkSpecs.find || findInMap ? 360 : 280}
           isSearching={inlineMention.isSearching}
           withSpecs={!!coworkSpecs.find}
+          withMap={!!findInMap}
         />
 
         {/* Inline Label & State Autocomplete (#labels / #states) */}

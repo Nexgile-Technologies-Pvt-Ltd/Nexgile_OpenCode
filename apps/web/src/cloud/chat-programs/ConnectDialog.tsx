@@ -3,6 +3,7 @@
  * with each kind of program; a login never comes back. Slack (DOR-5): the app is made there of a file that the platform writes, and a page of Slack asks whether it may come in.
  * Microsoft Teams (DOR-6): the bot is made at Microsoft with the address from here, and the file of its app is there once the bot is connected (`AppFile.tsx`).
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, ExternalLink } from 'lucide-react'
@@ -147,7 +148,7 @@ export function ConnectDialog({ orgId, kinds, again, onClose, onConnected }: { o
         const enter = (value: string) => { clear(); setFields((last) => ({ ...last, [name]: value })) }
         return isLong ? <LongField key={`${kind.kind}:${way.way}:${name}`} {...all} field={field} busy={busy} onChange={enter} /> : (
           <TextField
-            key={`${kind.kind}:${way.way}:${name}`} {...all} label={label} hint={hint ?? undefined} disabled={busy} type={isSecret ? 'password' : 'text'} autoComplete="off" spellCheck={false} autoCapitalize="none"
+            key={`${kind.kind}:${way.way}:${name}`} {...all} label={label} hint={hint ?? undefined} disabled={busy} type={isSecret ? 'password' : 'text'} autoComplete="off" spellCheck={false} autoCapitalize="none" {...(isSecret && KEY_FIELD)}
             maxLength={MOST} enterKeyHint="go" className="w-full font-mono" data-chat-field={name} onChange={(event) => enter(event.target.value)}
           />
         )

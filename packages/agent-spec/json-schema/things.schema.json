@@ -56,6 +56,11 @@
           },
           "description": "Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so."
         },
+        "company_map": {
+          "type": "string",
+          "format": "date-time",
+          "description": "This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it."
+        },
         "state": {
           "type": "string",
           "enum": [

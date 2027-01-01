@@ -2831,6 +2831,12 @@
   "company_source_ways": {
     "optional": true
   },
+  "company_wrong_answers": {
+    "optional": true
+  },
+  "company_wrong_said": {
+    "optional": true
+  },
   "company_sources": {
     "optional": true
   },
@@ -2841,6 +2847,9 @@
     "optional": true
   },
   "company_map_asked": {
+    "optional": true
+  },
+  "company_map_word_choices": {
     "optional": true
   },
   "company_map_models": {

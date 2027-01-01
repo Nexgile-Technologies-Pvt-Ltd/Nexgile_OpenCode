@@ -22,6 +22,7 @@ import { refuseOverwriting } from '../meanwhile.ts'
 import { insertEntry, newProjectsAre } from '../access/store.ts'
 import { refuseChange, refuseProtected } from '../branches/check.ts'
 import { listBranches, markAllDeleted } from '../branches/store.ts'
+import { holdsCopies } from '../company-map/uses.ts'
 import { askGit } from '../git/links.ts'
 import { refuseLocked, type LocksEnv } from '../locks/check.ts'
 import { packageReading } from '../reading/index.ts'
@@ -137,6 +138,7 @@ export async function createProject(
     version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, tokenId: tokenIdOf(actor), createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
   })
   await writeFiles(tx, id, 1, [], files)
+  await holdsCopies(tx, { id, branchOf: null }, files.map((file) => file.path), at)
   // what a program began, it may go on with: nobody else has done anything here
   if (tokenIdOf(actor)) await setSentVersion(tx, id, 1)
   await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }), ...(unit && { unitId: unit }) })
@@ -257,6 +259,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   for (const file of write) after.set(file.path, file)
   const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, named: change.named && change.message !== '', basedOn: change.base, joined: older, restoredFrom: null }, [...write.map(({ path }) => path), ...gone], sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
+  await holdsCopies(tx, project, [...gone, ...write.map((file) => file.path)], version.createdAt)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
   const known = writtenBy.filter((id) => id !== null)
@@ -380,6 +383,7 @@ export async function restoreVersion(env: StudioEnv, tx: OrgTx, actor: StudioAct
   const version = await nextVersion(env, tx, actor, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
   await writeFiles(tx, projectId, version.version, ended, [])
   await takeAgain(tx, projectId, version.version, from, again.map(([path]) => path))
+  await holdsCopies(tx, project, changed, version.createdAt)
   await askGit(env.queue, tx, projectId)
   await record(env, tx, actor, 'studio.version.restored', projectId, { version: version.version, restoredFrom: from, changedFiles: changed.length })
   return { saved: true, version: versionJson(await knownVersion(tx, projectId, version.version)), joined: null }

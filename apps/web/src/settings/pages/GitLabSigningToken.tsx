@@ -3,6 +3,7 @@
  * secret: GitLab 19.0 and later makes one in the form of the webhook, where the address is needed first. With it Nexgile
  * checks a signature of each event, and the secret that the dialog made is not used any more. It lives only in this field.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WebhookSetupBody } from '@nexgile/platform-client'
@@ -64,8 +65,7 @@ export function GitLabSigningToken({ installationId }: { installationId: string 
                 value={token}
                 type="password"
                 disabled={busy}
-                autoComplete="off"
-                spellCheck={false}
+                {...KEY_FIELD}
                 className="w-full font-mono"
                 onChange={(event) => {
                   setToken(event.target.value)

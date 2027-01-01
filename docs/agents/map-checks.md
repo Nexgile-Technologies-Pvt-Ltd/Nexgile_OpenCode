@@ -99,7 +99,7 @@ It is then worked out **a second time, as the sum of its groups**. The turnover 
 - When the two differ, the whole is counted once more. If somebody has written into a source in between, the result is `not_run` and not a mistake.
 - A database that is needed for the number, and that nobody named or that is away, is named, and the number is `not_run`. One that is only needed to split it is left out.
 - A reason that holds a value of a row, such as a currency without a rate, is only said where examples may stand.
-- All questions of one number together get the 30 seconds of an entry.
+- All questions of one number together get the 30 seconds of an entry. What is known by then stays: when only its groups take too long, the `second way` is `not_run`, and the value and the known answer are there.
 
 ## The past cases of a rule
 

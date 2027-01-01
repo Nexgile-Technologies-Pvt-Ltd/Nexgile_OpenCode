@@ -1,7 +1,7 @@
 /** `ontology/objects/<id>.yaml`: a thing the company works with, such as an invoice: where it lies, its fields and its key. */
 import { z } from 'zod'
 import { dataSchemaWith } from './data.ts'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
 import { FieldNameSchema, text } from './text.ts'
@@ -35,6 +35,7 @@ export const ObjectSchema = z
     fields: z.record(FieldNameSchema, ObjectFieldSchema).describe('The fields by name.'),
     rates: RatesSchema.describe('This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day.').optional(),
     questions: QuestionsSchema.describe('Agents may answer questions out of this table. Without this field they may not.').optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((value, ctx) => {

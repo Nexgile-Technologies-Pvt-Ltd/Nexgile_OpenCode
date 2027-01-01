@@ -31,7 +31,9 @@ import { ownTexts } from '../../modules/message-rules/own-texts.ts'
 import { ABOUT_SIGNS, lookAtChat } from '../../modules/message-rules/quick-chat.ts'
 import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { ApiError } from '../../http/errors.ts'
+import { chosenWords } from '../across/chosen.ts'
 import type { ToldMap } from '../across/told.ts'
+import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
@@ -80,7 +82,7 @@ export interface MapAsking {
   /** It belongs to a measurement (quality/work.ts): the model works it out anew, whatever was counted for these words before, and it is in nobody's list. */
   isMeasured?: boolean
   /** The version of the map that this question is asked with, by its moment, for a measurement of one that does not count yet. Undefined: what counts now. Whoever reads the map for an answer hands it on to `countingEntries` (`at`). */
-  mapAt?: string | undefined
+  mapAt?: MapAt | undefined
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
   signal: AbortSignal
@@ -204,7 +206,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const words = [...earlier.map(({ question }) => question), row.question].join(' ')
     const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, words, now(), q.mapAt))
     if (sources.length === 0) return fail({ error: 'source' })
-    const { map, mark } = await inOrg('map', async (tx) => ({ map: await toldOfMap(env, tx, askingMap, { words }), mark: await markOfMap(tx, sources, q.mapAt) }))
+    const { map, mark } = await inOrg('map', async (tx) => {
+      const chosen = q.isMeasured ? undefined : await chosenWords(tx, userId)
+      return { map: await toldOfMap(env, tx, askingMap, { words }, chosen), mark: await markOfMap(tx, sources, q.mapAt, chosen) }
+    })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
 
     // CMP-8: what gives no answer now says why, and no model looks for another way to it

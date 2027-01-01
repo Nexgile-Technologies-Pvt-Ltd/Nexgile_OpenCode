@@ -75,7 +75,10 @@ export class AcpAgent {
     place.engine.serve(CLIENT_EDITOR_READ, (sessionId, path) => (this.client?.fs?.readTextFile ? readInEditor(peer, String(sessionId), String(path)) : null))
     place.engine.serve(CLIENT_EDITOR_WRITE, (sessionId, path, text) => {
       if (!this.client?.fs?.writeTextFile) throw new Error('This editor changes no files.')
-      return writeInEditor(peer, String(sessionId), String(path), String(text))
+      const written = writeInEditor(peer, String(sessionId), String(path), String(text))
+      // The engine does not wait for what the person sees
+      void written.then(() => this.sessions.get(String(sessionId))?.wrote(String(path))).catch(() => {})
+      return written
     })
     // The command does not wait for its terminal
     place.engine.serve(CLIENT_EDITOR_TERMINAL, (sessionId, command) => { this.sessions.get(String(sessionId))?.show(command as ShownCommand) })

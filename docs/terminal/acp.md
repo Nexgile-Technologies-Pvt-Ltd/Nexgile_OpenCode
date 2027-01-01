@@ -9,9 +9,10 @@ the same agent with the same chats, rights, limits and audit log as in the deskt
 - [What an editor cannot show](#what-an-editor-cannot-show) · [When something does not work](#when-something-does-not-work)
 - [For whoever looks after it](#for-whoever-looks-after-it) · [How it is tested](#how-it-is-tested)
 
-> **Where it was tried so far.** By hand on 1 January 2027, on Linux: in **Zed 1.33.0** and in **Emacs 29.3** (package
-> `agent-shell` 1.1.21), with the real program, the real engine and a made-up model. In the tests: with an editor that
-> they make up, which refuses every message that is not in the published schema. Nobody has used it from a JetBrains
+> **Where it was tried so far.** By hand on 1 January 2027, on Linux, with the real program, the real engine and a made-up
+> model: in **Zed 1.33.0** (also with the Claude engine), in **Emacs 29.3** (package `agent-shell` 1.1.21), in
+> **Neovim 0.13** (plugin CodeCompanion) and in **VS Code 1.151.1** (extension *ACP Client* 0.2.0, with the Claude
+> engine). In the tests: with an editor that they make up, which refuses every message that is not in the published schema. Nobody has used it from a JetBrains
 > program or Xcode yet: those steps come from their guides, and doing them once is on the list of #2294. The cloud
 > commands of the program are behind the switch `cloud.terminal_program`, which is **off** by default
 > ([feature flags](../cloud/feature-flags.md)).
@@ -29,7 +30,9 @@ guide is the one that counts.
 | JetBrains (IntelliJ IDEA, PyCharm, GoLand, …) with AI Assistant | AI Chat → ⋯ → Add Custom Agent, which opens `~/.jetbrains/acp.json`. Not for projects in WSL | [Agent Client Protocol](https://www.jetbrains.com/help/ai-assistant/acp.html) |
 | Xcode 27 or later | Settings → Intelligence → Agents → Add an Agent | [Coding intelligence](https://developer.apple.com/documentation/xcode/setting-up-coding-intelligence) |
 | Emacs 29 or later | the package `agent-shell`, see below | [agent-shell](https://github.com/xenodium/agent-shell) |
-| Neovim and others | a plugin for the protocol; the protocol keeps a [list of clients](https://agentclientprotocol.com/get-started/clients) | that of the plugin |
+| Neovim | the plugin CodeCompanion, see below | [CodeCompanion](https://codecompanion.olimorris.dev) |
+| VS Code | the extension *ACP Client*, see below. It is made by neither Microsoft nor us | [ACP Client](https://open-vsx.org/extension/formulahendry/acp-client) |
+| Others | the protocol keeps a [list of clients](https://agentclientprotocol.com/get-started/clients) | that of the plugin |
 
 ## Set it up
 
@@ -70,6 +73,42 @@ guide is the one that counts.
                :shell-prompt "Nexgile> " :shell-prompt-regexp "Nexgile> "
                :client-maker (lambda (buffer)
                                (acp-make-client :command "nexgile" :command-params '("acp") :context-buffer buffer)))))
+   ```
+
+   VS Code, in its `settings.json`, with the extension *ACP Client*:
+
+   ```json
+   {
+     "acp.agents": {
+       "Nexgile": { "command": "nexgile", "args": ["acp"], "env": {} }
+     }
+   }
+   ```
+
+   Neovim, in the set-up of CodeCompanion, then `:CodeCompanionChat adapter=nexgile`:
+
+   ```lua
+   require('codecompanion').setup({
+     adapters = { acp = { nexgile = function()
+       return {
+         name = 'nexgile', formatted_name = 'Nexgile', type = 'acp',
+         roles = { llm = 'assistant', user = 'user' },
+         opts = { vision = true },
+         commands = { default = { 'nexgile', 'acp' } },
+         defaults = { mcpServers = {}, timeout = 20000 },
+         parameters = {
+           protocolVersion = 1,
+           clientCapabilities = { fs = { readTextFile = true, writeTextFile = true } },
+           clientInfo = { name = 'CodeCompanion.nvim', version = '1.0.0' },
+         },
+         handlers = {
+           lifecycle = { setup = function() return true end, auth = function() return true end },
+           request = { build_messages = require('codecompanion.adapters.acp.helpers').build_messages },
+         },
+       }
+     end } },
+     interactions = { chat = { adapter = 'nexgile' } },
+   })
    ```
 
 3. Open a folder, choose **Nexgile** in the chat panel, and write what should be done. In Zed that is the **+** of the
@@ -134,6 +173,10 @@ ours. When a source needs a key, the agent says which one, and where to type it:
 | The agent asks whether you trust the folder | Yes lets it use what the folder itself brings: hooks, servers, instructions. No works without them |
 | A mode jumps back, a model is not in the list, a server of yours is not there | Your organisation does not allow it. The chat names the server |
 | Emacs asks "… has changed on file. Reload?" | A command, a formatter or the Claude engine wrote a file that you have open. Yes reads it again. `(global-auto-revert-mode 1)` in the init file does it by itself |
+| VS Code: "Your editor still shows an older text of …" | The extension writes the file, and leaves a window with unsaved text as it was. The file has both, what you typed and the change. Run **File: Revert File** before you type on, or the change is lost when you save |
+| VS Code: a question names only the file | The extension shows one line of a question and no difference. Say No when you want to see the change first, or look at it afterwards under Source Control |
+| Neovim: the agent does not see what you just typed | CodeCompanion gives it the text on the disk. Save first (`:w`) |
+| Neovim: *Always accept* at a command | CodeCompanion has words of its own for the answers. Here it means "Yes, and switch to auto mode" |
 | Something else | `/doctor` in the chat. The editor keeps what the program says: in Zed `dev: open acp logs`, in JetBrains ⋯ → Get ACP Logs |
 
 ## For whoever looks after it
@@ -191,7 +234,9 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   afterwards.
 - `packages/shared/src/agent/editor/__tests__/`: both engines around a call, and the commands for the terminals in real
   shells.
-- By hand, in Zed and in Emacs, as the box at the top says. Three mistakes that no made-up editor had shown were
-  repaired after that, and the made-up one is as strict now: a terminal that a step names after its release, a file that
-  somebody else wrote while the editor has it open, and a file that a model names twice in one call. JetBrains and
-  Xcode: #2294.
+- By hand, in the four editors that the box at the top names. What no made-up editor had shown was repaired after that, and
+  the made-up one does the same now: a terminal that a step names after its release; a file that somebody else wrote while
+  the editor has it open; a file that a model names twice in one call; a plan that waited for a program that is not there;
+  a tick that went away when somebody also wrote words; a message in the wrong place of a chat that is opened again; a Stop
+  after which the model was asked once more, and one that came before the work had begun; an editor that writes a file and
+  keeps its old text in the window; an editor that joins all texts of an answer. JetBrains and Xcode: #2294.

@@ -6,6 +6,8 @@
  *
  * GET  /versions          companyMapVersions.list     company_map.read      the versions, the last one first
  * GET  /versions/changes  companyMapVersions.changes  company_map.read      what is different between two of them, in the words of the entries
+ * GET  /versions/entry    companyMapVersions.entry    company_map.read      an entry as it counted at a moment
+ * GET  /versions/entries  companyMapVersions.entries  company_map.read      the same of several
  * POST /versions/back     companyMapVersions.back     company_map.approve   what counted then counts again: a new version, and nothing is overwritten
  * GET  /uses              companyMapVersions.uses     company_map.read      who uses these entries
  * POST /values            companyMapVersions.values   company_map.read      what a number is before and after a change, asked now with the rights of the caller, and kept nowhere
@@ -212,6 +214,10 @@ export const COMPANY_MAP_VERSION_ROUTES = {
   /** The text of an entry that counted at a moment. */
   'companyMapVersions.entry': defineRoute({
     ...reads, id: 'companyMapVersions.entry', method: 'GET', path: `${MAP}/versions/entry`, params: ofOrg, query: z.strictObject({ entry: Name, at }), response: CompanyMapEntry,
+  }),
+  /** The same of several (USE-1): the ones that counted then, and that this person may see. */
+  'companyMapVersions.entries': defineRoute({
+    ...reads, id: 'companyMapVersions.entries', method: 'GET', path: `${MAP}/versions/entries`, params: ofOrg, query: z.strictObject({ entries: Names, at }), response: z.strictObject({ entries: z.array(CompanyMapEntry).max(L.asked) }),
   }),
   'companyMapVersions.back': defineRoute({ ...people, id: 'companyMapVersions.back', answerSeconds: 50, method: 'POST', path: `${MAP}/versions/back`, params: ofOrg, body: CompanyMapBack, response: CompanyMapWentBack, idempotency: 'supported' }),
   'companyMapVersions.uses': defineRoute({ ...reads, id: 'companyMapVersions.uses', method: 'GET', path: `${MAP}/uses`, params: ofOrg, query: z.strictObject({ entries: Names }), response: CompanyMapUses }),

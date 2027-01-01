@@ -28,6 +28,7 @@ x-platform: &platform
     PLATFORM_HOST: 0.0.0.0
     PLATFORM_PUBLIC_URL: https://${COWORK_HOST:?the name of the app is missing in .env}
     PLATFORM_ALLOWED_ORIGINS: https://${COWORK_HOST}
+    PLATFORM_PREVIEWS_ADDRESS: ${PREVIEWS_HOST:+https://${PREVIEWS_HOST}}
     PLATFORM_TRUST_PROXY_HOPS: "1"
     # the copies speak with each other on networks that nothing outside this machine reaches: a machine for workspaces is connected to one of them, a browser to another
     PLATFORM_INTERNAL_HOST: 0.0.0.0
@@ -79,6 +80,7 @@ services:
       COWORK_HOST: ${COWORK_HOST:-}
       FRAMES_HOST: ${FRAMES_HOST:-}
       FILES_HOST: ${FILES_HOST:-}
+      PREVIEWS_HOST: ${PREVIEWS_HOST:-}
     volumes: [".:/cowork"]
 
   # Asks everybody outside without whom nothing works, as the platform does, and compares the clocks. It changes nothing.
@@ -103,6 +105,7 @@ services:
       COWORK_HOST: ${COWORK_HOST}
       FRAMES_HOST: ${FRAMES_HOST:?the name of the frames is missing in .env}
       FILES_HOST: ${FILES_HOST}
+      PREVIEWS_HOST: ${PREVIEWS_HOST:-}
     ports:
       - "${COWORK_LISTEN:-0.0.0.0}:443:443"
       - "${COWORK_LISTEN:-0.0.0.0}:80:80"

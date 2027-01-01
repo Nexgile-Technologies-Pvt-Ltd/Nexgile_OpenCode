@@ -29,7 +29,7 @@ export const QUERY_RULES = [
   '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits the question, and work out a sum of your own only when no number does.',
   '- Over many rows: sum, avg, min, max, count(*), count(DISTINCT x), each with FILTER (WHERE …), and round and + - * / between them. A part of a whole: 100 * sum(x) FILTER (WHERE …) / sum(x).',
   "- For each row: + - * /, days_between(a, b), and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, AND, OR, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
-  `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare it with this year, and not when somebody asks for last year. The words are ${PERIOD_HELP}`,
+  `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare it with this year, and not when somebody asks for last year. A number counts only the days that you name. When its line speaks of days that end with the one on which we count, such as an order in 90 days, name all of them, the first and the last one too: during('2026-10-03 to 2026-12-31') for 31 December. The words are ${PERIOD_HELP}`,
   "- Groups by time: date_trunc('month', order_day), also with day, week, quarter and year. year(…), quarter(…), month(…) and weekday(…) bring the same month of several years together.",
   "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference between them, so you never work it out yourself.",
   '- JOIN only along the links below. After "show" a column can stand in the answer, after "group" one line for each of its values, after "add up" its sum. Everything else is refused. For "which customers bought the most", a number of the customer that may only be joined is no group: JOIN the table of the customers and group by their name.',
@@ -63,8 +63,8 @@ export interface TablesTold {
   examples: string[]
 }
 
-/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. `several`: the words that mean several things, where somebody has looked at them already (`meantBy`). */
-export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity, several?: Meant['several']): TablesTold {
+/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. `meant`: where somebody has looked already which words mean several things, and what they mean for this person (`meantBy`). */
+export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity, meant?: Pick<Meant, 'several' | 'settled'>): TablesTold {
   const question = new Question(words)
   const examples = fittingExamples(askable, question)
   const named = new Set(examples.flatMap(({ query }) => [...namedIn(query)]))
@@ -84,7 +84,7 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others that fit less. Search with other words to see them.`}`] : []),
       ...ofNoTable(askable, question),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
-      ...(several ? askBack(several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) }))) : doubts(askable, question)),
+      ...(meant ? [...settledInWords(meant.settled), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),
     ].join('\n\n'),
     inFull: told.map(({ table }) => table.name),
     onlyNamed: onlyNamed.map(({ name }) => name),
@@ -260,6 +260,8 @@ function doubts(askable: Askable, question: Question): string[] {
 }
 const askBack = (found: ReadonlyArray<{ word: string; means: readonly string[] }>): string[] =>
   found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${means.join(' or ')}`).join('\n')}`]
+const settledInWords = (settled: Meant['settled']): string[] =>
+  settled.length === 0 ? [] : [`This person has said before what they mean. Go by it, and do not ask them again:\n${settled.map(({ word, means }) => `- "${word}": ${meaningInWords(means)}`).join('\n')}`]
 export const meaningInWords = ({ kind, field, name, title }: Pick<Meaning, 'kind' | 'field' | 'name' | 'title'>): string => `the ${field !== null ? 'column' : kind === 'number' ? 'number' : 'table'} ${name} (${title})`
 
 const termsOfNumber = ({ title, also: words, description }: Pick<AskableNumber, 'title' | 'also' | 'description'>): Term[] => [

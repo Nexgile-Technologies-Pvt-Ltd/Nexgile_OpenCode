@@ -49,7 +49,7 @@ function company(): Parameters<typeof sendDrafts>[2][number][] {
   return all
 }
 
-test('somebody opens a large map, goes from Finance to an invoice, finds a field and the way to a complaint', async ({ page, browser, org, addMember }) => {
+test('@speed somebody opens a large map, goes from Finance to an invoice, finds a field and the way to a complaint', async ({ page, browser, org, addMember }) => {
   await addMember(org, ADMIN, 'admin')
   const entries = company()
   for (let at = 0; at < entries.length; at += 2_500) await sendDrafts(page, org, entries.slice(at, at + 2_500))

@@ -74,10 +74,21 @@ describe.skipIf('problem' in built)('the clock', () => {
     return r.stdout.toString().trim()
   }
 
-  test('a program and what it starts have the other day', () => {
-    const [own, started] = run("console.log(Date.now()); console.log(Bun.spawnSync(['date', '+%s']).stdout.toString().trim())").split('\n').map(Number)
-    for (const at of [own!, started! * 1000]) expect(Math.abs(at - Date.now() - AHEAD * 1000)).toBeLessThan(30_000)
-  })
+  test('a program and what it starts have the other day, also with an environment of its own', () => {
+    const at = run(`
+      import { execFileSync, spawn } from 'node:child_process'
+      const env = { PATH: process.env.PATH }
+      console.log(Date.now() / 1000)
+      console.log(Bun.spawnSync(['date', '+%s']).stdout.toString().trim())
+      console.log(Bun.spawnSync(['date', '+%s'], { env }).stdout.toString().trim())
+      console.log((await new Response(Bun.spawn({ cmd: ['date', '+%s'], env, stdout: 'pipe' }).stdout).text()).trim())
+      console.log(execFileSync('date', ['+%s'], { env, encoding: 'utf8' }).trim())
+      // a program that starts another one
+      console.log(execFileSync(process.execPath, ['-e', "console.log(Bun.spawnSync(['date', '+%s'], { env: { PATH: process.env.PATH } }).stdout.toString())"], { env, encoding: 'utf8' }).trim())
+      spawn('date', ['+%s'], { env, stdio: 'inherit' })`).split('\n').map(Number)
+    expect(at).toHaveLength(7)
+    for (const one of at) expect(Math.abs(one * 1000 - Date.now() - AHEAD * 1000)).toBeLessThan(30_000)
+  }, 30_000)
 
   for (const [name, ahead] of [['ahead', AHEAD], ['behind', -AHEAD]] as const) {
     test(`a wait until a moment of the day is as long as it was, with the clock ${name}`, () => {

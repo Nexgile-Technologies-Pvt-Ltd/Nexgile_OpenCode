@@ -251,6 +251,24 @@ describe('the databases of a workspace', () => {
     expect(await databases.map({ personId: ANA, what: 'search', words: 'x' })).toBe('unreachable')
   })
 
+  it('which words mean several things is looked up and kept, and a platform of before knows of none (USE-1)', async () => {
+    const SEVERAL = { several: [{ word: 'turnover', means: ['north', 'south'].map((one) => ({ key: `number/turnover-${one}`, name: `turnover_${one}`, title: 'Turnover', about: `Of the ${one}.`, kind: 'number' })) }], kept: false }
+    const asks = [{ what: 'look', personId: ANA, said: 'What was our turnover?' }, { what: 'keep', personId: ANA, word: 'turnover', means: 'number/turnover-south' }] as const
+    answer = () => Response.json(SEVERAL)
+    for (const ask of asks) expect(await databases.words(ask)).toEqual(SEVERAL as never)
+    expect(asked).toEqual(asks.map((body) => ({ path: '/internal/v1/runner/data/map-words', body, authorization: 'Bearer nrs_session' })))
+    for (const [status, end] of [[404, { several: [], kept: false }], [400, { several: [], kept: false }], [503, 'unreachable'], [401, 'unreachable']] as const) {
+      answer = () => Response.json({ error: { code: 'x', message: 'No.' } }, { status })
+      expect([status, await databases.words(asks[0])]).toEqual([status, end as never])
+    }
+    answer = () => Response.json({ several: 'turnover' })
+    expect(await databases.words(asks[0])).toBe('unreachable')
+    setDisabledFeatures([COMPANY_MAP_FEATURE])
+    asked.length = 0
+    expect([await databases.words(asks[0]), asked]).toEqual(['off', []])
+    setDisabledFeatures([])
+  })
+
   it('a question over several sources goes as one line, and ends as one to one database does (ACR-3)', async () => {
     const ask = () => databases.askAcross({ ...ACROSS, chatId: 'above', from: ['door:slack'], title: 'How many' }, new AbortController().signal)
     answer = () => streams([json({ line: 'wait' }), 10, json(ACROSS_ANSWER)])

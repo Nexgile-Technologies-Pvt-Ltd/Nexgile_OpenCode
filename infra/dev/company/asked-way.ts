@@ -1,15 +1,17 @@
 /**
- * The way of a written question (`asked.ts`) through the product: it is checked against the right map, planned, and its parts are asked in the systems of Lumina Lamps, which lie in one PostgreSQL
- * here. So what a plan makes of a question can be held against what it means, and against the known answer.
+ * The way of a written question (`asked.ts`) through the product: it is checked against the right map, planned, and its parts are asked in the systems of Lumina Lamps. They lie in one PostgreSQL
+ * here, and those with an address of their own (`openWay`) in a database of their own kind. So what a plan makes of a question can be held against what it means, and against the known answer.
  */
 import type pg from 'pg'
+import { type OpenedDatabase, openDatabase } from '../../../packages/adk/src/map/database.ts'
 import { postgresReader, type TableDescription } from '../../../packages/agent-ontology/src/from-sql/index.ts'
-import { QUESTION_SQL, type QuestionTable, writeQuestion } from '../../../packages/agent-ontology/src/questions/index.ts'
+import { type KeyEngine, QUESTION_SQL, type QuestionTable, writeQuestion, type WrittenQuestion } from '../../../packages/agent-ontology/src/questions/index.ts'
 import { type Askable, askableOf, type CheckedQuestion, checkQuestion, everyTableOf } from '../../../packages/agent-spec/src/asked/index.ts'
 import { type PackageModel, readPackage } from '../../../packages/agent-spec/src/files/index.ts'
 import type { Row } from '../../../packages/data-across/src/join/index.ts'
 import { type Plan, planQuestion } from '../../../packages/data-across/src/plan/index.ts'
-import { runPlan, type Source } from '../../../packages/data-across/src/run/index.ts'
+import { ANY_CAPITALS, runPlan, type Source } from '../../../packages/data-across/src/run/index.ts'
+import { SUPPORT_DATABASE } from './containers.ts'
 import { SCHEMAS, type SystemName } from './install.ts'
 import { filesOfRightMap } from './right-map.ts'
 import { LAST_DAY } from './numbers.ts'
@@ -28,6 +30,8 @@ export function rightAskable(isAsMapped = false): Askable {
   return askableOf(map, Object.keys(map.objects), () => true, ['staff'], { things: Object.keys(map.things), connections: Object.keys(SCHEMAS) })
 }
 
+const textOf = ({ parts }: WrittenQuestion, sql: (typeof QUESTION_SQL)['postgresql']): string => parts.map((one) => (typeof one === 'string' ? one : sql.place(one + 1))).join('')
+
 /** Where a table of the map lies in the PostgreSQL that holds all systems. */
 const placeOf = (system: SystemName, place: string): { schema: string; name: string } => ({ schema: SCHEMAS[system], name: place.split('.').at(-1)! })
 
@@ -39,13 +43,19 @@ export interface Way {
   run(question: CheckedQuestion, tables?: Askable['tables']): Promise<{ rows: readonly Row[]; more: boolean }>
   /** For `runPlan`. Keeps each statement that went to a system. */
   source: Source
-  statements: Array<{ part: string; connection: string; text: string; values: string[] }>
+  statements: Array<{ part: string; connection: string; engine: string; text: string; values: string[] }>
   /** All rows of all tables of the map, in the order of their fields and with times of UTC, as `inOneDatabase` takes them. */
   rows(): Promise<Record<string, Row[]>>
+  /** Closes the databases that it has opened. The client is of whoever brought it. */
+  close(): Promise<void>
 }
 
-/** `client`: of somebody who may read all systems. */
-export async function openWay(client: pg.ClientBase): Promise<Way> {
+/** The ERP is a SQL Server at Lumina Lamps, and Support works with a MySQL. */
+export type OwnKinds = Partial<Record<Extract<SystemName, 'erp' | 'support'>, string>>
+const OWN_SCHEMAS = { erp: SCHEMAS.erp, support: SUPPORT_DATABASE } as const
+
+/** `client`: of somebody who may read all systems. `own`: the addresses of those that are asked in a database of their own kind, with the same rows. */
+export async function openWay(client: pg.ClientBase, own: OwnKinds = {}): Promise<Way> {
   const askable = rightAskable()
   const objects = new Map(askable.tables.flatMap((table) => (table.thing ? table.thing.parts.map(({ table: part }) => part) : [table])).map((table) => [table.id, table]))
   // every value as the text that the database writes
@@ -54,6 +64,14 @@ export async function openWay(client: pg.ClientBase): Promise<Way> {
   const { tables, notRead } = await postgresReader({ query }, 'Lumina Lamps').describe(wanted.map(({ schema, name }) => ({ schema, name })))
   if (notRead.length > 0) throw new Error(`Nobody could read ${notRead.map(({ table }) => table.name).join(', ')}.`)
   const described = new Map<string, TableDescription>(wanted.map(({ id, schema, name }) => [id, tables.find((one) => one.schema === schema && one.name === name)!]))
+  const opened = new Map<string, OpenedDatabase>()
+  for (const [system, url] of Object.entries(own) as Array<[keyof typeof OWN_SCHEMAS, string]>) {
+    const database = (await openDatabase(url, system))!
+    opened.set(system, database)
+    const its = wanted.filter(({ id }) => objects.get(id)!.connection === system)
+    const { tables: there } = await database.reader.describe(its.map(({ name }) => ({ schema: OWN_SCHEMAS[system], name })))
+    for (const { id, name } of its) described.set(id, there.find((one) => one.name === name)!)
+  }
   const sql = QUESTION_SQL.postgresql
   const statements: Way['statements'] = []
   const counts = new Map<string, number>()
@@ -61,15 +79,28 @@ export async function openWay(client: pg.ClientBase): Promise<Way> {
 
   const source: Source = {
     mostKeys: () => MOST_KEYS,
+    anyCapitals: (connection) => ANY_CAPITALS.has(opened.get(connection)?.reader.engine ?? 'postgresql'),
     async *ask({ id: part, connection, asks, tables: own }, among) {
       const used = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
         const { fields, zone, seen } = own.find((one) => one.id === id)!
         return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: seen!.where }]
       }))
-      const { parts, values, names, read } = writeQuestion(sql, asks, used, { today: asks.today, person: ASKER, ...(among && { among: { ...among, engine: 'postgresql' } }) })
-      const text = parts.map((one) => (typeof one === 'string' ? one : sql.place(one + 1))).join('')
-      statements.push({ part, connection, text, values })
-      yield (await query(text, values)).map((line) => read(names.map((name) => line[name] ?? null)))
+      const other = opened.get(connection)
+      const engine = other?.reader.engine ?? 'postgresql'
+      let written: WrittenQuestion
+      const write = (how: typeof sql): WrittenQuestion => {
+        written = writeQuestion(how, asks, used, { today: asks.today, person: ASKER, ...(among && { among: { ...among, engine: engine as KeyEngine } }) })
+        statements.push({ part, connection, engine, text: textOf(written, how), values: written.values })
+        return written
+      }
+      if (other) {
+        const answer = await other.rows.lines!(write)
+        if (!answer.ok) throw new Error(`${connection} did not answer: ${answer.why}`)
+        yield answer.value.map((line) => written.read(line))
+        return
+      }
+      const { names, values, read } = write(sql)
+      yield (await query(textOf(written!, sql), values)).map((line) => read(names.map((name) => line[name] ?? null)))
     },
   }
 
@@ -94,6 +125,7 @@ export async function openWay(client: pg.ClientBase): Promise<Way> {
       return { rows: rows.slice(0, question.limit), more: rows.length > question.limit }
     },
     source,
+    async close() { for (const { close } of opened.values()) await close() },
     async rows() {
       const all: Record<string, Row[]> = {}
       for (const { id, schema, name } of wanted) {

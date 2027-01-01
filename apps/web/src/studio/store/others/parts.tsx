@@ -10,7 +10,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { ShellLink } from '../../../shell/ShellLink'
 import { LINK } from '../../changes/parts'
-import { useRead } from '../../changes/use-read'
+import { useReadBack } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { usePress } from '../../meanwhile'
 import { useOnce } from '../../once'
@@ -52,7 +52,7 @@ export function LicenceLine({ licence }: { licence: StudioGivenLicence }) {
 /** What the own organisation gives. An action answers with the same, and the page shows that. */
 export function useGiving(client: StudioClient, orgId: string, isOn: boolean) {
   const read = useCallback((signal: AbortSignal) => client.call('studio.giving.get', { params: { orgId } }, { signal }), [client, orgId])
-  const { value, error, reading, again } = useRead(isOn ? read : null)
+  const { value, error, reading, again } = useReadBack(isOn ? read : null)
   const [put, setPut] = useState<{ after: unknown; giving: StudioGiving } | null>(null)
   const onChanged = useCallback((giving: StudioGiving) => setPut({ after: value, giving }), [value])
   return { giving: put && put.after === value ? put.giving : value, error, reading, again, onChanged }

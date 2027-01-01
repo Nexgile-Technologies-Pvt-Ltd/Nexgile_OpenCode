@@ -754,8 +754,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string, by?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note, by)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {

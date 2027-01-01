@@ -198,7 +198,8 @@ export class Asks {
       const words = [reason, ...notes].filter((text): text is string => !!text).map((text) => escaped(cleanVisibly(text)))
       return {
         toolCallId,
-        title: first ? `${cleanVisibly(first).slice(0, 300)}` : title,
+        // Some editors show nothing of a question but this line, so it says what a yes does
+        title: first ? `${file ? 'Change ' : ''}${cleanVisibly(first).slice(0, 300)}` : title,
         kind: request.change ? 'edit' : command ? 'execute' : kindOf(request.toolName),
         status: 'pending',
         content: [

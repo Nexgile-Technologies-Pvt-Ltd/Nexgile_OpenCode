@@ -81,6 +81,12 @@ export async function mapWorld(more: (deps: AppDeps) => object = () => ({})) {
       if (content[0]!.text !== `${structuredContent.code}: ${structuredContent.message}`) throw new Error(`the text says something else: ${content[0]!.text}`)
       return { code: structuredContent.code, message: structuredContent.message, details: structuredContent.details ?? {} }
     },
+    /** A switch that is on for everybody but this organisation. Null: for everybody again. */
+    async offFor(flag: string, orgId: string | null): Promise<void> {
+      const rules = { enabled: true, percent: 100, ...(orgId !== null && { denyOrgs: [orgId] }) }
+      await a.sql`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag}, ${rules}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      await x.w.deps.flags.refresh()
+    },
     /** Whether an administrator lets other AI tools in. */
     letIn: async (otherTools: boolean): Promise<void> => { await a.map(a.admin, 'PATCH', '', { otherTools }) },
     calls: async (tool: string): Promise<Array<{ code: string | null; outcome: string; target: string | null; details: any }>> =>

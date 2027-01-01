@@ -14,7 +14,7 @@ export interface Seen {
 export interface StageEvents<Mark> {
   /** Somebody points at it, or at nothing any more. */
   onPoint(mark: Mark | null, at: Point): void
-  onPress(mark: Mark | null): void
+  onPress(mark: Mark | null, at: Point): void
   /** The picture stands still again. */
   onRest(seen: Seen): void
 }
@@ -292,7 +292,7 @@ export abstract class PictureStage<Mark, Look> {
     held?.end(event.type === 'pointerup')
     if (this.pointers.size > 0) return
     this.pressed = null
-    if (pressed?.isStill && event.type === 'pointerup') this.events.onPress(this.under(pressed.at, event.pointerType === 'mouse' ? 2 : 14))
+    if (pressed?.isStill && event.type === 'pointerup') this.events.onPress(this.under(pressed.at, event.pointerType === 'mouse' ? 2 : 14), pressed.at)
   }
   /** The wheel scrolls the page, as everywhere, until somebody has pressed into the picture (`hasWheel`). With Ctrl, and with two fingers on a pad, it always comes closer. */
   private wheel = (event: WheelEvent): void => {

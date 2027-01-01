@@ -236,6 +236,15 @@ export async function lastPlan(tx: OrgTx, questionId: string, open: OpenSources)
   return row ? { ...row } : null
 }
 
+export interface CountedQuestion { id: string; question: string; known: KeptKnown; pageId: string | null; verdict: Judged['verdict']; connectionId: string | null; plan: Plan }
+/** The questions that had a number the last time, with how it was counted: for whoever tries what another map would make of them (DRF-5, wrong/known.ts). */
+export async function countedQuestions(tx: OrgTx, open: OpenSources, limit: number): Promise<CountedQuestion[]> {
+  const rows = await tx.named('map_quality.counted')<CountedQuestion>`
+    select q.id, q.question, q.known, q.page_id as "pageId", l.verdict, l.connection_id as "connectionId", l.plan from company_map_questions q ${lastOf(tx)}
+    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and l.plan is not null and l.question_revision = q.revision order by q.added_at, q.id limit ${limit}`
+  return rows.map((row) => ({ ...row }))
+}
+
 // ── for the clock ───────────────────────────────────────────────────────────
 
 export const waitingMeasures = async (tx: Tx, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>

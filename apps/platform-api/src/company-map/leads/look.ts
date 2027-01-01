@@ -21,8 +21,8 @@ import type { ThingHere } from './thing.ts'
 
 /** `nothing`: no two of its systems that this person may read have the same field. `nobody`: the right to one of them was taken away meanwhile. `limit`: a source gives less than was needed. */
 export type WhyNoLook = 'nothing' | 'nobody' | 'away' | 'limit' | 'no_room' | 'failed'
-/** `message`: what the source or its limits said, in their words. */
-export type NoLook = { ok: false; why: WhyNoLook; message: string | null }
+/** `message`: what the source or its limits said, in their words. `part`: the part of the thing that gave no answer. */
+export type NoLook = { ok: false; why: WhyNoLook; message: string | null; part: string | null }
 /** `part`: so many records of the leading system were looked at, because there are more than one look may read. Null: all of them. */
 export type DidLook = { ok: true; looked: Looked; /** The parts of the thing that were read, in the order of the values of a list. */ parts: string[]; part: number | null }
 
@@ -51,7 +51,7 @@ export async function lookNow(env: DataEnv, reader: Reader, thing: ThingHere, { 
   const { rows: mostRows, bytes, first } = { ...MOST, ...most }
   const today = new Date(env.now()).toISOString().slice(0, 10)
   const whole = wholeOf(thing.table, { columnsOf: thing.columnsOf, today, limit: mostRows, ...(list && { list }) })
-  if (!whole) return { ok: false, why: 'nothing', message: null }
+  if (!whole) return { ok: false, why: 'nothing', message: null, part: null }
   const stop = new AbortController()
   const until = AbortSignal.any([signal, stop.signal])
   const rows = whole.parts.map(() => new WaitingRows())
@@ -73,14 +73,14 @@ export async function lookNow(env: DataEnv, reader: Reader, thing: ThingHere, { 
     }
     const answer = await differClosed(own, whole.of, rows, signal)
     signal.throwIfAborted()
-    if (!answer.ok) return { ok: false, why: answer.why === 'broken' ? 'failed' : 'no_room', message: null }
+    if (!answer.ok) return { ok: false, why: answer.why === 'broken' ? 'failed' : 'no_room', message: null, part: null }
     return { ok: true, looked: answer.looked, parts: whole.of.parts.map(({ name }) => name), part }
   } catch (error) {
     signal.throwIfAborted()
-    if (error instanceof TooMany) return { ok: false, why: 'limit', message: null }
+    if (error instanceof TooMany) return { ok: false, why: 'limit', message: null, part: null }
     // the right to it was taken away since
-    if (error instanceof ApiError && error.code === 'not_found') return { ok: false, why: 'nobody', message: null }
-    if (error instanceof NoPart) return { ok: false, why: error.reason !== null && AWAY.has(error.reason) ? 'away' : error.state === 'over_limit' ? 'limit' : 'failed', message: error.message }
+    if (error instanceof ApiError && error.code === 'not_found') return { ok: false, why: 'nobody', message: null, part: null }
+    if (error instanceof NoPart) return { ok: false, why: error.reason !== null && AWAY.has(error.reason) ? 'away' : error.state === 'over_limit' ? 'limit' : 'failed', message: error.message, part: error.reason === null ? null : (whole.of.parts[whole.parts.findIndex(({ id }) => id === error.part)]?.name ?? null) }
     throw error
   } finally {
     stop.abort()

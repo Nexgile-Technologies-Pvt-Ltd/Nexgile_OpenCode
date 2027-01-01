@@ -8,6 +8,7 @@ import { setDatabasesHost } from '@nexgile/shared/databases/offered'
 import { createManagedSession, SessionManager } from './SessionManager.ts'
 import { type AcrossAsked, type AcrossQuestion, answerDatabases, type CompanyMapLook, type DatabaseAsked, type DatabaseNoteProposal, type DatabaseNoteProposed, type DatabaseQuestion, type DatabasesHost, type DatabasesLook, type DatabasesSeen, lookForDatabases, stopDatabaseQuestions } from './session-manager/databases'
 import type { ManagedSession } from './session-manager/managed-session'
+import type { MapWordsAsk } from './session-manager/map-words'
 
 const DATABASE = { name: 'sales', about: '', system: 'postgresql', state: 'ready' as const, tables: 1, readAt: null, limits: { seconds: 60, rows: 10, bytes: 1e9, dayBytes: 2e9, usedToday: 0 } }
 const ORDERS = { schema: 'sales', name: 'orders', kind: 'table' as const, about: null, rows: 3, hidden: 0 }
@@ -37,8 +38,11 @@ describe('the databases in a chat', () => {
     ask: async (question, signal) => { questions.push(question); return asks(signal) },
     propose: async (note) => { proposals.push(note); return proposed },
     map: async (look) => { maps.push(look); return map },
+    words: async (ask) => { wordsAsked.push(ask); return words },
     askAcross: async (question, signal) => { across.push(question); return asksAcross(signal) },
   }
+  let wordsAsked: MapWordsAsk[]
+  let words: Awaited<ReturnType<DatabasesHost['words']>>
   let maps: CompanyMapLook[]
   let map: AgentMap | 'off' | 'unreachable'
   let across: AcrossQuestion[]
@@ -53,6 +57,8 @@ describe('the databases in a chat', () => {
     sees = { databases: [DATABASE], tables: { schemas: [{ name: 'sales', tables: 1 }], items: [{ ...ORDERS, columns: 1 }], isMore: false }, named: null }
     asks = async () => answer()
     maps = []
+    wordsAsked = []
+    words = { several: [], kept: false }
     map = { tables: 2, rules: 'One SELECT.', text: 'customer: who buys here', unknown: [], notes: { items: [], isMore: false }, away: [] }
     across = []
     asksAcross = async () => acrossAnswer()

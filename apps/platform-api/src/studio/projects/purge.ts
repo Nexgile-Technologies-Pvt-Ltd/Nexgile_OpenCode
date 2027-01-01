@@ -7,6 +7,7 @@
  * statement takes more along than its own rows.
  */
 import type { OrgTx } from '@nexgile/db'
+import { forgetCopies } from '../company-map/uses.ts'
 
 export type InOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>
 
@@ -347,6 +348,7 @@ export async function purgeProject(inOrg: InOrg, projectId: string, mayGo: (tx: 
       await tx.named('studio.projects.purge_notices')`
         delete from notifications where org_id = ${tx.orgId} and type like 'studio.%' and payload ->> 'projectId' = ${projectId}
           and exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and (p.access = 'people' or p.unit_id is not null))`
+      await forgetCopies(tx, projectId)
       await tx.named('studio.projects.purge')`delete from studio_projects where org_id = ${tx.orgId} and id = ${projectId}`
       return 'gone' as const
     })

@@ -7,6 +7,10 @@ FRAMES_HOST=cowork.example-frames.com
 # Uploads and downloads of files.
 FILES_HOST=files.example.com
 
+# Previews: each app that somebody shares gets a name below this one. A domain that is registered for nothing else, with the name `*.example-previews.com` leading to this machine and in the
+# certificate too (docs/cloud/previews.md). Without it there are no previews.
+#PREVIEWS_HOST=example-previews.com
+
 # The address of this machine on which the front door listens: 0.0.0.0 is every one.
 COWORK_LISTEN=0.0.0.0
 

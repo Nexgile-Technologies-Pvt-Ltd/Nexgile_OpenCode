@@ -30,7 +30,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
-import { asksOfThings, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsBehind } from './needs.ts'
+import { asksOfThings, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
@@ -256,14 +256,16 @@ export async function onlyOpen({ tx, open }: Pick<Looking, 'open'> & { tx: OrgTx
   if (!open.all) for (const source of ownNeeds(kind, content, known).flatMap((condition) => condition.split('|'))) if (!open.keys.has(source) && !had.has(source)) throw invalid('content', `There is no source "${source}" that you can ask.`)
   const named = new Set(before ? namesIn(kind, before).map(nameOf) : [])
   // a thing is there for whoever may ask one of its sources, and its fields are not
-  const parts = asNodes((await readEntries(tx, kind === 'example' || (kind === 'number' && !open.all) ? partsBehind(kind, content, known).map(keyOfName) : [], open)).map(({ entry }) => entry))
+  const parts = asNodes([...beside, ...(await readEntries(tx, kind === 'example' || (kind === 'number' && !open.all) ? partsBehind(kind, content, known).map(keyOfName) : [], open)).map(({ entry }) => entry)])
   const all = new Map([...known, ...parts])
   for (const key of namesIn(kind, content, kind === 'example' ? all : known)) if (!known.has(nameOf(key)) && !named.has(nameOf(key))) throw invalid('content', `The map has no ${WORDS[key.kind]} "${key.id}".`)
-  if (open.all) return
-  for (const ask of asksOfThings(kind, content, all)) {
-    if (objectsFor(ask, all).every((id) => all.has(`object/${id}`))) continue
-    throw invalid('content', ask.field === null ? `How many there are of the thing "${ask.id}" is in a source that you cannot ask.` : `The thing "${ask.id}" has no field "${ask.field}" that you can ask.`)
-  }
+  const ask = open.all ? undefined : closedAsk(kind, content, known, parts)
+  if (ask) throw invalid('content', ask.field === null ? `How many there are of the thing "${ask.id}" is in a source that you cannot ask.` : `The thing "${ask.id}" has no field "${ask.field}" that you can ask.`)
+}
+/** What a number or a query asks of a thing that lies in a table which is not among `tables`, those that somebody may ask. */
+export function closedAsk(kind: CompanyMapKind, content: EntryContent, known: ReadonlyMap<string, Node>, tables: ReadonlyMap<string, Node>): ReturnType<typeof asksOfThings>[number] | undefined {
+  const all = new Map([...known, ...tables])
+  return asksOfThings(kind, content, all).find((ask) => !objectsFor(ask, all).every((id) => tables.has(`object/${id}`)))
 }
 const WORDS: Readonly<Record<CompanyMapKind, string>> = { object: 'object', link: 'link', number: 'number', example: 'example', read: 'read', rule: 'rule', action: 'action', thing: 'thing', word: 'word', match: 'match' }
 
@@ -604,7 +606,8 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
       const taken = takeProposal(asEntry(row.entry), body.proposal, me(now), at.toISOString())
       if (!taken) return refuse('no_such_proposal')
       const digestAfter = await digestOf(taken)
-      return { key, before: row, digestAfter, note: '', area: row.area, row: rewritten(now, row, taken, row.putBy?.[body.proposal]), audit: auditOf(now, key, 'company_map.entry_changed', row.digest, digestAfter) }
+      const from = row.given?.[body.proposal]
+      return { key, before: row, digestAfter, note: '', area: row.area, row: { ...rewritten(now, row, taken, row.putBy?.[body.proposal], ...(from?.writers ?? [])), ...(from && { from }) }, audit: auditOf(now, key, 'company_map.entry_changed', row.digest, digestAfter) }
     }
     case 'area': throw new Error('the area is no part of the text')
   }

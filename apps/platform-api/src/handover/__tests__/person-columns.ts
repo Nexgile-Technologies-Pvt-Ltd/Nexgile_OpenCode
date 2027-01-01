@@ -24,6 +24,10 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     // PRV-2: who wrote a question with its known answer, and who had them asked
     'company_map_questions.added_by',
     'company_map_gates.person_id',
+    // DRF-5: who said that an answer is wrong, in whose name the agent looks why, and who decided
+    'company_wrong_said.person_id',
+    'company_wrong_answers.looker_id',
+    'company_wrong_answers.ended_by',
     'company_map_measures.person_id',
     // CMP-6: who decided about a note beside the company map, and who asked its writer last
     'company_map_notes.asked_by',
@@ -728,6 +732,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'data_schedules.person_id',
     // USE-10: their own questions to the company map
     'company_map_asked.person_id',
+    // USE-1: what a word with several meanings means for them
+    'company_map_word_choices.person_id',
     'studio_finding_choices.user_id',
     'notifications.user_id',
     'push_devices.user_id',

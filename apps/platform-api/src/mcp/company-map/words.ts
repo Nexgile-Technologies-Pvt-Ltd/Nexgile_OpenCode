@@ -60,7 +60,7 @@ export function readText({ entries, notFound, ask, version, next }: Omit<Read, '
     ...(leftOut === undefined ? [] : [leftOut]),
   ].join('\n'))
   return [
-    entries.length === 0 ? 'None of these is in the company map for this person.' : `${entries.map(({ title }) => oneLine(title)).join(', ')} (${versionWords(version)})`,
+    entries.length === 0 ? 'None of these is in the company map for this person.' : `${count(entries.length, 'entry', 'entries')}, approved (${versionWords(version)}).`,
     ...(entries.length === 0 ? [] : [inMap([lines.join('\n\n')]), MAP_SAID_NOTE]),
     ...(notFound.length > 0 && entries.length > 0 ? [`Not in the company map for this person: ${notFound.join(', ')}.`] : []),
     ...(ask ? [`How to ask with data_ask. ${ask.rules}`, ask.tables] : []),

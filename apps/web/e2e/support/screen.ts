@@ -11,6 +11,7 @@ import { setFlag } from './admin.ts'
 import { expect, test, type TestOrg } from './fixtures.ts'
 import { routeRunnerSockets } from './runner-sockets.ts'
 import { en } from './session-checks.ts'
+import { steady } from './waits.ts'
 import { createReadyWorkspace } from './workspace.ts'
 
 export const FLAG = 'cloud.desktop_screen'
@@ -153,7 +154,8 @@ export async function placeOf(page: Page, folder: string, name: string): Promise
 
 /** Where a point of the screen is drawn in the page. */
 export async function drawnAt(page: Page, at: Point, size = { width: 1440, height: 900 }): Promise<Point> {
-  const box = (await picture(page).boundingBox())!
+  // a window that was just opened still grows
+  const box = (await steady(() => picture(page).boundingBox(), 200, { what: 'the place of the picture' }))!
   const scale = Math.min(box.width / size.width, box.height / size.height)
   return { x: box.x + (box.width - size.width * scale) / 2 + at.x * scale, y: box.y + (box.height - size.height * scale) / 2 + at.y * scale }
 }

@@ -28,6 +28,7 @@ export const PEOPLE_ONLY = Object.entries({
   git: 'studio.programs.people.git',
   assistant: 'studio.programs.people.assistant',
   settings: 'studio.programs.people.settings',
+  company_map: 'studio.programs.people.companyMap',
 } satisfies Record<StudioPeopleOnly, string>) as [StudioPeopleOnly, string][]
 
 /** Chosen at first. To ask for a release is chosen by whoever wants it. */

@@ -55,3 +55,24 @@ test('a browser that does not understand our code, or gets no file, reads after 
   await expect(page.getByText('Die Nexgile Console braucht lange zum Starten.')).toBeVisible()
   await expect(page.getByText('This browser is too old')).toBeHidden()
 })
+
+test('a button that is locked while its request is on its way keeps the keyboard, also where the browser takes the focus away in that moment (Chrome until 125)', async ({ page, bench, context }) => {
+  await bench.signInAs(context, 'Adam Admin', { atelier: ROLES.finance })
+  await page.addInitScript(() => {
+    const set = Element.prototype.setAttribute
+    HTMLButtonElement.prototype.setAttribute = function (name, value) {
+      set.call(this, name, value)
+      if (name === 'disabled') this.blur()
+    }
+  })
+  await page.goto(`${bench.address}/areas/atelier/changes`)
+  await page.getByRole('listitem', { name: 'Days to confirm an entry of the business map' }).getByRole('button', { name: 'Change', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog')
+  const save = dialog.getByRole('button', { name: 'Save' })
+  await dialog.getByLabel('The new value').fill('45')
+  await dialog.getByLabel('Reason, for the record').fill('The quarter ends')
+  await page.route('**/api/v1/areas/atelier/settings/**', (route) => route.abort())
+  await save.press('Enter')
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(save).toBeFocused()
+})

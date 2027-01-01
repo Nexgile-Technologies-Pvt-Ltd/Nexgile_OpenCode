@@ -102,7 +102,7 @@ export function linkNodeHeaders(homeDir: string, imageFolder: string = NODE_HEAD
   linkImageFolders(posix.join(homeDir, '.cache', 'node-gyp'), imageFolder, /^\d+\.\d+\.\d+$/, onError)
 }
 
-type FolderError = (folder: string, error: unknown) => void
+export type FolderError = (folder: string, error: unknown) => void
 
 /**
  * Links the image's folders with such a name into `folder`, beside what a project put there itself. Links of an earlier

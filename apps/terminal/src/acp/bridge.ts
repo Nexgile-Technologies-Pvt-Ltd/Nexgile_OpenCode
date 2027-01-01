@@ -54,8 +54,8 @@ export class Bridge {
   private readonly cards = new Map<Card, string>()
   private notice: Notice | null = null
   private remark: Chat['remark'] = null
-  /** A text that follows another one of its kind begins on a line of its own, also where the editor joins them */
-  private last: { kind: TextUpdate; id: string } | null = null
+  /** The last text of each kind since the person wrote. The next one begins on a line of its own: some editors join them, also over the steps between them */
+  private readonly last = new Map<TextUpdate, string>()
   private told = { plan: '', usage: '', title: '' }
   private failure: { id: string; words: string } | null = null
   private readonly lookups = new Set<Promise<void>>()
@@ -66,9 +66,12 @@ export class Bridge {
   private get folder(): string { return this.place.talk.folder }
 
   private send(update: SessionUpdate): void {
-    if (!('messageId' in update) && update.sessionUpdate !== 'usage_update' && update.sessionUpdate !== 'session_info_update') this.last = null
+    if (update.sessionUpdate !== 'usage_update' && update.sessionUpdate !== 'session_info_update') this.last.delete('user_message_chunk')
     this.place.send(update)
   }
+
+  /** The person wrote, and the editor shows it itself: what comes now stands below it. */
+  begins(): void { this.last.clear() }
 
   /** Tells what is there already, from its beginning. */
   replay(): void {
@@ -150,8 +153,11 @@ export class Bridge {
     this.texts.set(id, { text: whole, version, as })
     this.newest.set(kind, id)
     const messageId = version ? `${as}-${version}` : as
-    const gap = this.last?.kind === kind && this.last.id !== messageId ? '\n\n' : ''
-    this.last = { kind, id: messageId }
+    const last = this.last.get(kind)
+    const gap = last && last !== messageId ? '\n\n' : ''
+    if (kind === 'user_message_chunk') this.last.clear()
+    else this.last.delete('user_message_chunk')
+    this.last.set(kind, messageId)
     this.place.send({ sessionUpdate: kind, messageId, content: { type: 'text', text: gap + (isGrown ? whole.slice(before.text.length) : whole) } })
   }
 

@@ -146,6 +146,9 @@ export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
 
 export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false, options: { ownEnd?: boolean } = {}): Promise<void> {
   const managed = this.sessions.get(sessionId)
+  // The person's Stop right after Enter: their message is being taken in, and its turn has not claimed the session yet.
+  // It begins in a moment, and is what they want to stop. What sent nothing itself (`silent`) means a turn that it knows.
+  if (managed && !managed.isProcessing && !silent) await this.admissionTails.get(sessionId)
   if (!managed?.isProcessing) {
     return // Not processing, nothing to cancel
   }

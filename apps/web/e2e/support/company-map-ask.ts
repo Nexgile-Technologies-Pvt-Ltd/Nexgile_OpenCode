@@ -92,3 +92,30 @@ export const answersWith = (answers: ReadonlyArray<readonly [string, FakeTurn]>)
   if (offers !== undefined) return found ? call('ask_company_data', {}) : { text: `Hello. You said: ${question.slice(0, 40)}` }
   return found?.[1] ?? call('cannot_answer', { reasons: [{ why: 'other' }], closest: [] })
 }
+
+/** Everything that this browser keeps for the page, as one text: both storages, each record of each database, and each answer in a cache (PRV-3). */
+export const keptInBrowser = (page: Page): Promise<string> => page.evaluate(async () => {
+  const of = <T>(wanted: IDBRequest<T>) => new Promise<T>((done, failed) => { wanted.onsuccess = () => done(wanted.result); wanted.onerror = () => failed(wanted.error) })
+  const kept: unknown[] = [{ ...localStorage }, { ...sessionStorage }]
+  for (const { name } of await indexedDB.databases()) {
+    const base = await of(indexedDB.open(name!))
+    for (const store of base.objectStoreNames) kept.push([name, store, await of(base.transaction(store).objectStore(store).getAll())])
+    base.close()
+  }
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name)
+    for (const request of await cache.keys()) kept.push([request.url, await (await cache.match(request))?.text()])
+  }
+  return JSON.stringify(kept)
+})
+/** One record, one line and one answer, to see that `keptInBrowser` finds each of them. */
+export const plantInBrowser = (page: Page, value: string): Promise<void> => page.evaluate(async (value) => {
+  sessionStorage.setItem('planted', `${value}-session`)
+  await new Promise<void>((done, failed) => {
+    const open = indexedDB.open('planted', 1)
+    open.onupgradeneeded = () => { open.result.createObjectStore('rows').put({ deep: [value] }, 1) }
+    open.onsuccess = () => { open.result.close(); done() }
+    open.onerror = () => failed(open.error)
+  })
+  await (await caches.open('planted')).put('/planted', new Response(`${value}-cache`))
+}, value)

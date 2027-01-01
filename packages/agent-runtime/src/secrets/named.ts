@@ -399,9 +399,11 @@ export class NamedSecrets {
   }
 
   /** The new value goes, and the one that holds stays. False: none waits. */
-  async dropNext(areaId: string, name: string, actor: AreaActor): Promise<boolean> {
+  async dropNext(areaId: string, name: string, actor: AreaActor, seen: string | null = null): Promise<boolean | 'other'> {
     return this.deps.store.inArea(areaId, async (tx) => {
       await holdSettings(tx)
+      const next = seen === null ? null : await getSecret(tx, rowOfNext(name))
+      if (next && idOf(next) !== seen) return 'other'
       if (!(await deleteStoredSecret(tx, rowOfNext(name)))) return false
       await setNextOfSecret(tx, name, { keepHours: null, looks: null })
       await this.note(tx, 'secret.new_dropped', actor, name)

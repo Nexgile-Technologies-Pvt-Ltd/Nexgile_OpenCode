@@ -42,10 +42,10 @@ test('the one function that makes a text count is called from one place, which n
   expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^export async function settle\(person: SignedIn,/)
   expect(having(/\bsettle\(act\.person\b/, /^company-map\//)).toEqual(['company-map/service.ts', 'company-map/versions/back.ts'])
   expect(having(/new SignedIn\(/)).toEqual(['company-map/people.ts'])
-  // the tours keep which step of them a person has seen, and the picture tells who looks at it: they decide nothing in the map
-  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/graph/handlers.ts', 'company-map/quality/handlers.ts', 'company-map/routes.ts', 'company-map/tours.ts'])
+  // the tours keep which step of them a person has seen, the picture says who looks at it, and a chat keeps what a word means for one person: they decide nothing in the map
+  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/across/words-routes.ts', 'company-map/graph/handlers.ts', 'company-map/quality/handlers.ts', 'company-map/routes.ts', 'company-map/tours.ts', 'company-map/wrong/handlers.ts'])
   expect(code.get('company-map/tours.ts')!).not.toMatch(/\bsettle\(|\bput\(|from '\.\/(?:service|store)/)
-  expect(code.get('company-map/graph/handlers.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(/)
+  for (const path of ['company-map/across/words-routes.ts', 'company-map/graph/handlers.ts']) expect([path, /\bsettle\(|\bcountFrom\(/.test(code.get(path)!)]).toEqual([path, false])
   // the second one says yes to a version that was approved already, and that came out worse (PRV-2)
   expect(bodyOf('company-map/quality/gate.ts', 'letCount')).toMatch(/^export async function letCount\(person: SignedIn,[\s\S]*?!mayApprove\(looking\.viewer\)\) throw/)
 })
@@ -124,11 +124,11 @@ test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setSettings', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeUse'])
+  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'lastOfCopies', 'momentsOf', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeCopies', 'writeUse'])
 })
 
 test('files come in as drafts by whoever may write, and nothing in them is a decision', () => {
@@ -145,16 +145,31 @@ test('files come in as drafts by whoever may write, and nothing in them is a dec
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
 const READERS: Record<string, string> = {
   'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
+  'company-map/drafting/numbers/map.ts': 'no place: the numbers of a draft are tried in a copy of the map, and nothing of it is kept',
+  'company-map/leads/thing.ts': 'no place: the page of a thing shows which system leads today',
+  'company-map/leads/view.ts': 'no place: the page of a thing shows its fields and systems as they are today',
   'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
   'company-map/notes/meanings.ts': 'answer',
   'company-map/notes/shown.ts': 'no place: a term of Specs is one from the moment that it belongs to the entry (notes/term-uses.ts)',
   'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
+  'company-map/wrong/count.ts': 'no place: an answer that somebody called wrong is counted again with what counts today, and nothing of it is kept',
+  'company-map/wrong/view.ts': 'no place: what counts today stands beside what the agent proposes for an answer that somebody called wrong',
   'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',
+  'mcp/company-map/ask.ts': 'no place: a question of another AI tool, and the entries of its answer stand in its own record',
+  'mcp/company-map/find.ts': 'no place: another AI tool looks at what counts today',
+  'mcp/company-map/propose.ts': 'no place: what counts today stands beside what another AI tool proposes, which is a draft',
+  'studio/company-map/copies.ts': 'no place: what a project holds is in its files, and the save that writes them says it (the test below)',
 }
 test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {
-  const readers = having(/\b(?:countingEntries|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
+  const readers = having(/\b(?:countingEntries|countingForCopies|copiedTexts|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
   // a new one: call `reportUse` of company-map/versions/uses.ts where its place is made, and write here which part it is, or why it is no place that stays
   expect(readers).toEqual(Object.keys(READERS).sort())
   for (const [path, part] of Object.entries(READERS)) if (!part.startsWith('no place: ')) expect([path, new RegExp(`reportUse\\([\\s\\S]*?part: '${part}'`).test(code.get(path)!)]).toEqual([path, true])
+})
+test('wherever files of a project are written, the save says which copies of the map it has', () => {
+  const service = code.get('studio/projects/service.ts')!
+  const calls = (name: RegExp) => [...service.matchAll(name)].length
+  expect([having(/\bwriteFiles\(/, /^studio\//), calls(/await writeFiles\(/g), calls(/await holdsCopies\(/g)]).toEqual([['studio/projects/service.ts', 'studio/projects/store.ts'], 3, 3])
+  expect([having(/\breportCopies\(/), having(/\bholdsCopies\(/)]).toEqual([['studio/company-map/uses.ts'], ['studio/company-map/uses.ts', 'studio/projects/service.ts']])
 })

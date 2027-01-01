@@ -613,3 +613,5 @@ html[data-font="inter"] {
 [data-sonner-toast] :is([data-button], [data-close-button]) { pointer-events: var(--notice-press, auto); }
 [data-sonner-toast]:has(~ [data-sonner-toast]) { pointer-events: auto; }
 [data-sonner-toast][data-mounted='false']:has(~ [data-sonner-toast]) { --y: translateY(0); }
+/* The library draws the line of the focus as a shadow of 1.5 to 1, which nobody sees in dark. */
+:is([data-sonner-toast], [data-sonner-toast] :is([data-button], [data-cancel], [data-close-button])):focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: 2px !important; }

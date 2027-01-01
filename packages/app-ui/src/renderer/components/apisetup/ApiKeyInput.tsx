@@ -10,6 +10,7 @@
  * Used in: Onboarding CredentialsStep, Settings API dialog
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { searchItems } from '@nexgile/shared/search'
 import { ErrorNote } from "@/components/ui/error-note"
 import { useState, useEffect, useCallback, useRef } from "react"
@@ -1027,8 +1028,7 @@ export function ApiKeyInput({
             )}
             disabled={isDisabled}
             // A key is never offered for autofill, kept by the browser, or sent to a spelling service (WEB-06)
-            autoComplete="off"
-            spellCheck={false}
+            {...KEY_FIELD}
             aria-invalid={keyTooLong || undefined}
             aria-describedby={keyTooLong ? 'api-key-error' : undefined}
             autoFocus
@@ -1394,8 +1394,7 @@ export function ApiKeyInput({
                     placeholder={t("apiSetup.secretAccessKey")}
                     className="pr-10 border-0 bg-transparent shadow-none"
                     disabled={isDisabled}
-                    autoComplete="off"
-                    spellCheck={false}
+                    {...KEY_FIELD}
                   />
                   <button
                     type="button"
@@ -1470,8 +1469,7 @@ export function ApiKeyInput({
                   placeholder={t('apiSetup.provider.awsApiKeyPlaceholder')}
                   className="pr-10 border-0 bg-transparent shadow-none"
                   disabled={isDisabled}
-                  autoComplete="off"
-                  spellCheck={false}
+                  {...KEY_FIELD}
                   data-testid="aws-bedrock-api-key"
                 />
                 <button

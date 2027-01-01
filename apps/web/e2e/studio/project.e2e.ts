@@ -11,7 +11,7 @@
  * - Two people at once: each keeps what they changed, and a project that somebody else deleted meanwhile is deleted.
  * - A viewer has neither the menu nor the list of deleted projects.
  */
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -296,5 +296,44 @@ test('on a phone and at 320 px everything has its place, and a viewer has no men
     await expect(theirs.locator('[data-studio-deleted]')).toHaveCount(0)
   } finally {
     await context.close()
+  }
+})
+
+test('on a screen that was left the project and the list of projects ask every 30 seconds, and at once when somebody is there again', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const asked: string[] = []
+  const open = new Set<Request>()
+  page.on('request', (one) => {
+    if (one.method() !== 'GET' || !one.url().includes('/studio/projects')) return
+    asked.push(new URL(one.url()).pathname)
+    open.add(one)
+  })
+  const isOver = (one: Request) => { open.delete(one) }
+  page.on('requestfinished', isOver)
+  page.on('requestfailed', isOver)
+  await page.clock.install()
+  /** So many seconds by the clock of the page, in steps in which each answer comes. */
+  const passes = async (seconds: number, step: number) => {
+    for (let left = seconds; left > 0; left -= step) {
+      await page.clock.runFor(step * 1000)
+      await expect.poll(() => open.size).toBe(0)
+    }
+  }
+  for (const [address, end] of [[projectPath(org, project, { workflow: 'refund' }), `/studio/projects/${project.id}`], [studioPaths.home(org.slug), '/studio/projects']] as const) {
+    const asks = () => asked.filter((path) => path.endsWith(end)).length
+    await page.goto(address)
+    await expect(page.getByText('Refund a customer').first()).toBeVisible()
+    await page.mouse.move(200, 300)
+    const first = asks()
+    await passes(60, 3)
+    expect(asks() - first, `${address}, with somebody there`).toBeGreaterThan(4)
+    await passes(600, 30)
+    const left = asks()
+    await passes(300, 10)
+    expect(asks() - left, `${address}, left`).toBeGreaterThan(6)
+    expect(asks() - left, `${address}, left`).toBeLessThan(13)
+    const back = asks()
+    await page.mouse.move(300, 400)
+    await expect.poll(asks).toBeGreaterThan(back)
   }
 })

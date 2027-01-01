@@ -22,10 +22,10 @@ import { wantCounts } from '../watch/store.ts'
 import type { WatchEnv } from '../watch/env.ts'
 import { isBeside, leadsIn } from './count.ts'
 import { orderThing } from './jobs.ts'
-import { lookNow, type LookOptions } from './look.ts'
+import { lookNow, type LookOptions, type NoLook } from './look.ts'
 import { isOfNow } from './say.ts'
 import { askFields, fieldCounts } from './store.ts'
-import { type Looker, objectsIn, type Readable, readableIn, readerOf, readsField, thingFor } from './thing.ts'
+import { type Looker, objectsIn, type Readable, readableIn, readerOf, readsField, type ThingHere, thingFor } from './thing.ts'
 
 /** Somebody waits for the list. */
 const WHOLE_MS = 30_000
@@ -117,13 +117,13 @@ export async function listDifferences(env: WatchEnv, orgId: string, userId: stri
   const { thing, reader, own, systems } = begun
   const signal = AbortSignal.any([outside, AbortSignal.timeout(LIST_MS)])
   const found = await lookNow(env.data, reader, thing, { title: `The records that differ: ${own.title}`, list: { field, kinds, most }, wholeMs: WHOLE_MS, ...options }, signal).catch((error: unknown) => {
-    if (!outside.aborted && signal.aborted) return { ok: false, why: 'limit', message: null } as const
+    if (!outside.aborted && signal.aborted) return { ok: false, why: 'limit', message: null, part: null } as const
     throw error
   })
   // the right to it can be gone since. What was read is for nobody then
   await env.db.withOrg(orgId, async (tx) => { if (!(await fieldsView(env, tx, await lookerNow(tx, userId), entryId)).may.list) throw new ApiError('forbidden') }, { name: 'company_map.differences_still' })
   const head = { leads: own.state === 'decided' ? own.parts[0]! : null, at: new Date(env.now()).toISOString() }
-  if (!found.ok) return { ...head, parts: [], all: 0, items: [], part: null, why: { reason: found.why, said: found.message } }
+  if (!found.ok) return { ...head, parts: [], all: 0, items: [], part: null, why: { reason: found.why, said: saidBy(found, thing, systems) } }
   const { list, fields } = found.looked
   // the system that leads the thing is read for its key, also when it has not got this field
   const places = found.parts.flatMap((part, at) => (Object.hasOwn(fields[0]?.parts ?? {}, part) ? [{ part, at }] : []))
@@ -131,6 +131,13 @@ export async function listDifferences(env: WatchEnv, orgId: string, userId: stri
     ...head, parts: places.map(({ part }): MapSystem => systems.find((one) => one.part === part) ?? { part, name: part }), all: list?.all ?? 0, part: found.part, why: null,
     items: (list?.items ?? []).map(({ key, label, said, values, newest }) => ({ key, label, is: said, values: places.map(({ at }) => values[at] ?? null), newest })),
   }
+}
+/** One sentence that names the system, by the name that stands on the page already, and what it says. */
+function saidBy({ why, message, part }: NoLook, { table, columnsOf }: ThingHere, systems: readonly MapSystem[]): string | null {
+  const nameOf = (one: string): string => systems.find(({ part }) => part === one)?.name ?? one
+  if (why !== 'nothing') return message === null || part === null ? message : `"${nameOf(part)}" gave no answer. ${message}`
+  const gone = table.thing!.parts.find(({ table: { id } }) => columnsOf(id) === null)
+  return gone ? `"${nameOf(gone.name)}" shows no table "${gone.table.place}" now. It was renamed or taken out, or somebody has to check this source again.` : null
 }
 async function lookerNow(tx: OrgTx, userId: string): Promise<Looker> {
   const who = await askerNow(tx, { userId })

@@ -71,6 +71,10 @@ describe('its pages', () => {
     expect([response.status, await response.text()]).toEqual([200, ''])
     expect(Number(response.headers.get('content-length'))).toBeGreaterThan(100)
   })
+
+  test('a search engine keeps none of it: neither a page of the Console nor the sign-in', async () => {
+    for (const path of ['/', '/areas/finance/runs', '/sign-in']) expect([path, (await get(path, { redirect: 'manual' })).headers.get('x-robots-tag')]).toEqual([path, 'noindex'])
+  })
 })
 
 describe('what is not a page', () => {

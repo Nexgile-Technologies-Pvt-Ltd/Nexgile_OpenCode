@@ -101,7 +101,71 @@ describe('a file with text that is not saved', () => {
   }, 10_000)
 })
 
+describe('an editor that writes the file and leaves its window as it was', () => {
+  const typed = 'one, typed\ntwo\n'
+  beforeEach(() => {
+    aged(at('a.ts'), 'one\ntwo\n')
+    editor.writesPastWindow = true
+    editor.type(at('a.ts'), typed)
+  })
+
+  it('takes nothing of the agent back: what the person typed is saved once, and then the disk counts', async () => {
+    expect(await change('a.ts', now => now.replace('two', 'TWO'), 'first')).toEqual({ isSaved: true })
+    expect(disk('a.ts')).toBe('one, typed\nTWO\n')
+    expect(await editor.read(at('a.ts'))).toBe(typed)
+    // Later than the clock of any call
+    await Bun.sleep(60)
+    expect(await files.look(at('a.ts'))).toEqual({ kind: 'same' })
+    expect(await change('a.ts', now => `${now}three\n`, 'second')).toEqual({ isSaved: false })
+    expect(disk('a.ts')).toBe('one, typed\nTWO\nthree\n')
+    expect(await files.save(at('a.ts'))).toBe('nothing')
+    // Written once for the person, and once for each change: no look writes the file again
+    expect(editor.calls).toHaveLength(3)
+  })
+
+  it('does the same where the editor makes the change itself', async () => {
+    const own = async (call: string, text: (now: string) => string) => {
+      await files.beforeChange(call, at('a.ts'))
+      if (!await files.write(call, at('a.ts'), text(disk('a.ts')))) writeFileSync(at('a.ts'), text(disk('a.ts')))
+      await files.afterChange(call, at('a.ts'))
+      await Bun.sleep(60)
+    }
+    await own('first', now => now.replace('two', 'TWO'))
+    await own('second', now => `${now}three\n`)
+    await own('third', now => `${now}four\n`)
+    expect(disk('a.ts')).toBe('one, typed\nTWO\nthree\nfour\n')
+    expect(await files.look(at('a.ts'))).toEqual({ kind: 'same' })
+  })
+
+  it('leaves both texts as they are once the person types on in the older one, and says so', async () => {
+    await change('a.ts', now => now.replace('two', 'TWO'), 'first')
+    editor.type(at('a.ts'), `${typed}typed on\n`)
+    await Bun.sleep(60)
+    expect(await files.look(at('a.ts'))).toEqual({ kind: 'both', text: `${typed}typed on\n` })
+    await change('a.ts', now => `${now}three\n`, 'second')
+    expect(disk('a.ts')).toBe('one, typed\nTWO\nthree\n')
+    expect(await editor.read(at('a.ts'))).toBe(`${typed}typed on\n`)
+    // The person takes the file over, and types again
+    editor.writesPastWindow = false
+    editor.type(at('a.ts'), disk('a.ts'))
+    expect(await files.look(at('a.ts'))).toEqual({ kind: 'same' })
+    editor.type(at('a.ts'), 'all new\n')
+    expect(await files.look(at('a.ts'))).toEqual({ kind: 'unsaved', text: 'all new\n' })
+  }, 10_000)
+})
+
 describe('a file that is the same in both', () => {
+  it('keeps what somebody else wrote where nobody typed, also when the editor never looks at the disk', async () => {
+    aged(at('a.ts'), 'one\n')
+    editor.isWatching = false
+    editor.type(at('a.ts'))
+    await files.look(at('a.ts'))
+    aged(at('a.ts'), 'pulled\n')
+    expect(await change('a.ts', now => `${now}and the agent\n`)).toEqual({ isSaved: false })
+    expect(disk('a.ts')).toBe('pulled\nand the agent\n')
+    expect(await editor.read(at('a.ts'))).toBe('pulled\nand the agent\n')
+  })
+
   it('shows each change of the agent in the editor, also where the editor does not watch the disk', async () => {
     aged(at('a.ts'), 'one\n')
     editor.isWatching = false

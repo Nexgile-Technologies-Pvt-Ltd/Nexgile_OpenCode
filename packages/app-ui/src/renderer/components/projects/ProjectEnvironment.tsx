@@ -14,6 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound, Play, Plus, Square, Terminal, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useMarkdownLinks } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/shared/projects/types'
@@ -212,7 +213,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
             <span className="text-tertiary">=</span>
             <Input
               type="password"
-              autoComplete="off"
+              {...KEY_FIELD}
               value={secretValue}
               onChange={(e) => setSecretValue(e.target.value)}
               placeholder={t('projectEnvironment.secretValuePlaceholder')}

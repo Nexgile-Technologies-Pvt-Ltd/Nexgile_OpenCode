@@ -17,6 +17,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { keepWords, type Look, lookWords, missingOf, type OneSecret, pageOf, titleOf, type Use, useWords, whoWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
@@ -52,6 +53,8 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
   /** What the places said of the value that holds: it was asked here, and nobody else needs to know. */
   const [ofHolding, setOfHolding] = useState<Answer<'secrets.test'>['places'] | null>(null)
   const { next, uses, isWritable, mayChange } = one
+  /** The value that waits, while this person types another one in its place. */
+  const waiting = useSaw(next?.id ?? null)
   const title = titleOf(one)
   const mayGive = mayChange && isWritable
   const hasForm = mayGive && (next === null || isTyping)
@@ -112,7 +115,8 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
     if (lacks.length > 0) return focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
     setState('puts')
     try {
-      const { state: now } = await client('secrets.put_value', { params, body: { ...bodyOf(one.fields, given), keepHours: keep, replaces: next?.id ?? null } })
+      const give = (replaces: string | null) => client('secrets.put_value', { params, body: { ...bodyOf(one.fields, given), keepHours: keep, replaces } })
+      const { state: now } = await (isTyping ? waiting.send(give) : give(null))
       await refresh()
       hasGone()
       if (now === 'waits') await test()
@@ -182,15 +186,17 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
           </div>
         </form>
       )}
-      {next && !isTyping && (
+      {/* also while this person types another one in its place: somebody else can put yet another one there */}
+      {next && (
         <div className="space-y-1 text-label">
           <p className="font-medium wrap-anywhere">{t('secrets.next.by', { who: whoWords(t, next.by), at: momentIn(language, Date.parse(next.at), one.timeZone) })}</p>
           <p className="text-secondary">{next.keepHours === 0 ? t('secrets.next.keep.not') : t('secrets.next.keep', { time: keepWords(t, next.keepHours) })}</p>
-          {mayGive && (
+          {mayGive && !isTyping && (
             <div className="flex flex-wrap gap-2 pt-1">
               <Button
                 disabled={isBusy}
                 onClick={() => {
+                  waiting.open()
                   setTyping(true)
                   setState('idle')
                   focusOn(() => box.current?.querySelector<HTMLElement>('input, textarea'))
@@ -198,7 +204,7 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
               >
                 {t('secrets.next.other')}
               </Button>
-              <Button disabled={isBusy} onClick={() => void say('drop', () => client('secrets.drop', { params }))()}>
+              <Button disabled={isBusy} onClick={() => void say('drop', () => client('secrets.drop', { params, query: { id: next.id } }))()}>
                 {t('secrets.next.drop')}
               </Button>
             </div>

@@ -100,6 +100,8 @@ test('@slow a chat asks two sources with one question, and the panel beside it s
   await expect(step(page, 3).locator('[data-step-took]')).toContainText(/\d+ rows?.*(ms|s).*read/)
   await expect(step(page, 4)).toContainText('Here: put together by Customer number')
   await expect(step(page, 4)).toContainText(words('plan.nothingKept'))
+  // the invoice knows the number of its customer, so the table of the customers of the ERP was not asked: the line goes to the customer all the same
+  await expect(panel(page).locator('[data-counted-links="2"] li')).toHaveText(['Complaint is about Customer', 'Invoice is for Customer'])
   await shot(page, 'plan-light', false)
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })

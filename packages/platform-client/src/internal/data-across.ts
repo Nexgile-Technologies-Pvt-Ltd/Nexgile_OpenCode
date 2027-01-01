@@ -3,6 +3,7 @@
  *
  * POST /internal/v1/runner/data/map         runner.dataMap        what of the map this person may ask about: what fits some words, or a table by its name
  * POST /internal/v1/runner/data/ask-across  runner.dataAskAcross  one question with the names of the map, over as many sources as it needs
+ * POST /internal/v1/runner/data/map-words   runner.dataMapWords   which words of a question mean several things in the map, and what this person means by one (#2465)
  *
  * The answer to a question comes as lines, as that of one database does: `wait` every few seconds while it takes, and one last line with the whole answer. A line that breaks before that gave
  * nothing, never a part, and the question is stopped then.
@@ -20,6 +21,7 @@ import { RUNNER_DATA_LIMITS, RunnerDataNote } from './data.ts'
 /** The parts of the routes after `/internal/v1/runner/`. */
 export const DATA_MAP_ROUTE = 'data/map'
 export const DATA_ASK_ACROSS_ROUTE = 'data/ask-across'
+export const DATA_MAP_WORDS_ROUTE = 'data/map-words'
 
 export const RUNNER_MAP_LIMITS = {
   /** What the person asked, and words that an agent looks for. */
@@ -29,6 +31,11 @@ export const RUNNER_MAP_LIMITS = {
   nameChars: 300,
   /** Numbers that the words name, and things that one of them can mean. */
   meanings: 20,
+  /** Words of one question that a person is asked about, and what one of them can mean. Beyond that an agent asks in its own words. */
+  words: 3,
+  wordMeans: 6,
+  wordChars: 200,
+  keyChars: 400,
   /** Of the texts of one answer. */
   textChars: 120_000,
 } as const
@@ -61,6 +68,32 @@ export const RunnerDataMap = z.object({
   numbers: z.array(z.object({ id: z.string().max(200), name: z.string().max(RUNNER_MAP_LIMITS.nameChars), title: z.string().max(300) })).max(RUNNER_MAP_LIMITS.meanings).optional(),
 })
 export type RunnerDataMap = z.infer<typeof RunnerDataMap>
+
+export const RunnerDataMapWordsRequest = z.discriminatedUnion('what', [
+  /** Which of these words nobody can tell without asking: not those that this person has settled before. */
+  z.strictObject({ what: z.literal('look'), personId: z.uuid(), said: Text(RUNNER_MAP_LIMITS.wordsChars) }),
+  /** What this person chose, as they were asked: the word and the `key` of one of its meanings. */
+  z.strictObject({ what: z.literal('keep'), personId: z.uuid(), word: Text(RUNNER_MAP_LIMITS.wordChars), means: Text(RUNNER_MAP_LIMITS.keyChars) }),
+])
+export type RunnerDataMapWordsRequest = z.infer<typeof RunnerDataMapWordsRequest>
+
+export const RunnerDataMapWords = z.object({
+  several: z.array(z.object({
+    word: z.string().max(RUNNER_MAP_LIMITS.wordChars),
+    means: z.array(z.object({
+      key: z.string().max(RUNNER_MAP_LIMITS.keyChars),
+      /** Its name in a question, for the agent. */
+      name: z.string().max(RUNNER_MAP_LIMITS.nameChars),
+      /** For the person, in the words of the map. `about`: what sets it apart from the others. */
+      title: z.string().max(300), about: z.string().max(300).nullable(),
+      /** `number`, `thing`, `object` or `field`. A kind that this runner does not know is no reason not to ask. */
+      kind: z.string().max(20),
+    })).min(2).max(RUNNER_MAP_LIMITS.wordMeans),
+  })).max(RUNNER_MAP_LIMITS.words),
+  /** Of a choice: whether it was kept. False when the map has no such meaning for them any more. */
+  kept: z.boolean(),
+})
+export type RunnerDataMapWords = z.infer<typeof RunnerDataMapWords>
 
 export const RunnerDataAskAcross = z.strictObject({
   personId: z.uuid(),

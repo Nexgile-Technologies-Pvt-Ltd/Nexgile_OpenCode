@@ -74,6 +74,15 @@ describe('versions and what is different between them', () => {
       expect([path, (await m.w.call(m.owner, 'GET', m.url(path))).status]).toEqual([path, 404])
   })
 
+  test('several entries as they counted at a moment, each once, without the ones that did not count (USE-1)', async () => {
+    const then = async (entries: string, moment: string) => { const { status, body } = await m.w.call(m.owner, 'GET', m.url(`/versions/entries?entries=${entries}&at=${moment}`)); return [status, ((body.entries ?? []) as Array<{ kind: string; id: string; content: { formula?: string } }>).map(({ kind, id, content }) => `${kind}/${id} ${content.formula ?? ''}`.trim())] }
+    expect(await then('number/turnover,object/invoice,number/turnover,number/nobody', at[1]!)).toEqual([200, ['number/turnover sum(amount)', 'object/invoice']])
+    expect(await then('number/turnover', at[3]!)).toEqual([200, ['number/turnover sum(amount) * 2']])
+    expect([await then('number/turnover', at[0]!), await then('number/turnover', '2020-01-01T00:00:00.000Z')]).toEqual([[200, []], [200, []]])
+    for (const query of ['', `at=${at[1]}`, 'entries=number/turnover', `entries=turnover&at=${at[1]}`, `entries=${Array.from({ length: 51 }, (_, n) => `number/a${n}`).join(',')}&at=${at[1]}`]) expect([query, (await m.w.call(m.owner, 'GET', m.url(`/versions/entries?${query}`))).status]).toEqual([query, 400])
+    expect((await m.w.call(m.c.members.B.owner, 'GET', m.url(`/versions/entries?entries=number/turnover&at=${at[3]}`))).status).toBe(404)
+  })
+
   test('what is asked in the wrong words is said by the name of the field', async () => {
     for (const [path, field] of [
       ['/versions?before=yesterday', 'query.before'], ['/versions?entry=turnover', 'query.entry'], ['/versions?entry=report/turnover', 'query.entry'], ['/versions?limit=0', 'query.limit'], ['/versions?limit=51', 'query.limit'],

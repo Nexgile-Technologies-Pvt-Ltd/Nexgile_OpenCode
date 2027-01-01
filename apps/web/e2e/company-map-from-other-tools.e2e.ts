@@ -61,6 +61,11 @@ async function connected(access: string) {
 
 test('another AI tool: the map alone, then the systems too; taken back; kept out by an administrator', async ({ page, signInAs, org, requestGuard }) => {
   test.setTimeout(240_000)
+  // ---- while the switch is off there is nothing of it ----
+  await signIn(page, org.owner.email, `/o/${org.slug}/settings/api-tokens`)
+  await expect(page.getByRole('tab').first()).toBeVisible()
+  await expect(page.locator('[data-map-tools-switch]')).toHaveCount(0)
+
   sources = await twoSources(page, org)
   const turnover = Number(await sources.turnover(page))
   const { email } = org.owner

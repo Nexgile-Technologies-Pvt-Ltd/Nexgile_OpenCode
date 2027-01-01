@@ -63,7 +63,7 @@ import type { ObjectStore } from '../modules/storage/object-store.ts'
 import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
-import { developmentRules, FAKE_SERVICE_FILE_HOSTS } from '../knowledge/connections/development.ts'
+import { developmentRules, FAKE_SERVICE_FILE_HOSTS, WEAK_SHOP_HOSTS } from '../knowledge/connections/development.ts'
 import { madeUpWebhooks } from '../incidents/development.ts'
 import type { FetchRules } from '../knowledge/connections/session.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
@@ -325,6 +325,8 @@ export interface AppDeps {
   incidentWebhooks: FetchRules
   /** How attack tests resolve and reach a target's network (SCN-6), beside the rules of `safeFetch`. Left unset for the real network; tests have a network of their own. */
   attackTestReach?: Partial<TargetReach>
+  /** How an attack test calls its target (SCN-6), beside the rules of `safeFetch`: on a developer's machine the made-up shops answer. Left unset for the real network. */
+  attackTestRules?: Pick<FetchRules, 'resolve' | 'fetch'>
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -777,6 +779,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     ...(overrides.attackTestReach ? { attackTestReach: overrides.attackTestReach } : {}),
+    ...(config.knowledge.connectionsFakeUrl ? { attackTestRules: developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: WEAK_SHOP_HOSTS }]) } : {}),
+    ...(overrides.attackTestRules ? { attackTestRules: overrides.attackTestRules } : {}),
     relays,
     threadFollowers,
     sharedChatFollowers,

@@ -162,7 +162,7 @@ const DOES: Readonly<Record<MapMcpToolName, string>> = {
 export function insufficientMapScope(publicUrl: string, tools: readonly MapMcpToolName[], principal: Pick<McpPrincipal, 'kind' | 'scopes'> & { tokenKind?: string }): ApiError {
   const needed = [...new Set(tools.flatMap(scopesToUse))]
   const missing = needed.filter((scope) => !principal.scopes.includes(scope))
-  const what = `${[...new Set(tools)].map((name) => `${name} ${DOES[name]}`).join(', ')}: this needs the ${missing.join(' and ')} scope.`
+  const what = `${[...new Set(tools)].map((name) => `${name} ${DOES[name]}`).join(', ')}: this needs the ${missing.join(' and ')} ${missing.length === 1 ? 'scope' : 'scopes'}.`
   if (principal.kind !== 'api_token') return scopesNeeded(publicUrl, `${what} Sign in again and allow it.`, needed, principal.scopes, tools)
   const fix = principal.tokenKind === 'service' ? 'The token of a service works for no person, so it only looks at the company map. Use a personal API token that has this scope.' : 'Use an API token that has it.'
   return scopesNeeded(publicUrl, `${what} ${fix}`, needed, [], tools)

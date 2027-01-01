@@ -15,7 +15,7 @@ export function useKeptFocus<Pressed extends HTMLElement>(disabled: boolean): Re
   // with the change of the page and before it is drawn: afterwards the browser has taken the focus away
   useLayoutEffect(() => {
     if (disabled) {
-      had.current = document.activeElement === button.current
+      had.current ||= document.activeElement === button.current
       return
     }
     if (!had.current) return
@@ -33,7 +33,13 @@ export function useKeptFocus<Pressed extends HTMLElement>(disabled: boolean): Re
   }, [disabled])
   useLayoutEffect(() => {
     const own = button.current
+    // Chrome until 125 and a while after it takes the focus away in the moment of the lock, so before the effect above
+    const onBlur = (): void => {
+      if (own?.matches(':disabled')) had.current = true
+    }
+    own?.addEventListener('blur', onBlur)
     return () => {
+      own?.removeEventListener('blur', onBlur)
       if (own === null || !(had.current || document.activeElement === own)) return
       const around: Element[] = []
       for (let one = own.parentElement; one !== null; one = one.parentElement) around.push(one)

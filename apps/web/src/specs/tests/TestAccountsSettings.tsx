@@ -16,6 +16,7 @@
  *
  * One request at a time for each button (a double click sends one); a refusal (403) reads the project again.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -681,8 +682,7 @@ function SecretForm({ name, fixedKey, initialKey = '', focus = null, submitLabel
         hint={valueError ? undefined : t('specs.tests.accounts.valueHint', { max })}
         error={valueError}
         value={value}
-        autoComplete="new-password"
-        spellCheck={false}
+        {...KEY_FIELD}
         disabled={busy}
         onChange={(event) => setValue(event.target.value)}
         data-test-account-field="value"

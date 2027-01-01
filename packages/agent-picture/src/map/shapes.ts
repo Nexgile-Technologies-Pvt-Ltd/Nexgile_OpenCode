@@ -90,7 +90,7 @@ export function heightAt(box: Pick<SceneBox, 'height' | 'most' | 'rows'>, zoom: 
 }
 const spotOf = (box: SceneBox, { held }: MapMarked): Point => (held?.key === box.key ? held.at : box)
 
-interface Rect {
+export interface Rect {
   x: number
   y: number
   width: number
@@ -324,9 +324,25 @@ function textsOf(scene: Scene, zoom: number, marked: MapMarked, measure: Measure
   const name = `${zoom} ${marked.chosen} ${marked.pointed} ${marked.held ? `${marked.held.at.x} ${marked.held.at.y}` : ''}`
   const before = kept.get(scene)
   if (before?.name === name && before.way === marked.way) return before
-  const now = { name, way: marked.way, words: wordsOf(scene, zoom, marked, measure), names: zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure) : [] }
+  const now = { name, way: marked.way, words: wordsOf(scene, zoom, marked, measure), names: [...namesAt(scene, zoom, measure).values()] }
   kept.set(scene, now)
   return now
+}
+const keptNames = new WeakMap<Scene, { zoom: number; measure: Measure; names: ReadonlyMap<string, NamePlace> }>()
+/** From so far away that a box is no more than its name: where the names stand. It does not depend on what is marked. */
+function namesAt(scene: Scene, zoom: number, measure: Measure): ReadonlyMap<string, NamePlace> {
+  const before = keptNames.get(scene)
+  if (before?.zoom === zoom && before.measure === measure) return before.names
+  const names = new Map(zoom < NAMES && !scene.isFar ? namesOf(scene, zoom, measure).map((name) => [name.box.key, name] as const) : [])
+  keptNames.set(scene, { zoom, measure, names })
+  return names
+}
+/** What is seen of a box from here, in the picture: itself, and its name where that is wider. */
+export function spanOf(scene: Scene, box: SceneBox, zoom: number, measure: Measure): Rect {
+  const [width, height] = [box.width, heightAt(box, zoom)]
+  const name = namesAt(scene, zoom, measure).get(box.key)
+  const [left, right, half] = [Math.min(-width / 2, name ? (name.aside - name.width / 2) / zoom : 0), Math.max(width / 2, name ? (name.aside + name.width / 2) / zoom : 0), Math.max(height, name ? name.height / zoom : 0) / 2]
+  return { x: box.x + left, y: box.y - half, width: right - left, height: 2 * half }
 }
 
 /** Everything that is seen from here, in the order in which it lies over each other. */
@@ -393,7 +409,7 @@ const PORT = 5
 /** What is seen of a box on the screen: from far away only its name. Null: there was no room for it. */
 function seenOf(scene: Scene, box: SceneBox, camera: Camera, size: Size): Rect | null {
   if (camera.zoom >= NAMES) return rectOf(box, camera, size)
-  const name = kept.get(scene)?.names.find((one) => one.box.key === box.key)
+  const name = keptNames.get(scene)?.names.get(box.key)
   if (!name) return null
   const { x, y } = onScreen(camera, size, box)
   return { x: x + name.aside - name.width / 2, y: y - name.height / 2, width: name.width, height: name.height }

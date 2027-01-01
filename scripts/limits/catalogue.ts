@@ -24,7 +24,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -244,6 +244,7 @@ import {
   STUDIO_CASE_TEST_LIMITS,
   STUDIO_TREND_LIMITS,
   STUDIO_CLASS_LIMITS,
+  STUDIO_COMPANY_MAP_LIMITS,
   STUDIO_DECISION_TABLE_LIMITS,
   STUDIO_MAIL_DESIGN_LIMITS,
   STUDIO_JUDGE_LIMITS,
@@ -556,6 +557,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMap.match.back', 'ONE-4'],
   ['companyMap.match.*', 'ONE-3'],
   ['companyMap.quality.*', 'PRV-2'],
+  ['companyMap.wrong.*', 'DRF-5'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
@@ -577,6 +579,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapNumbers.*', 'USE-9'],
   ['companyMapFiles.*', 'USE-9'],
   ['companyMapTours.*', 'PRV-5'],
+  ['companyMapWords.*', 'USE-1'],
   ['coworkTours.*', 'LST-6'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -850,6 +853,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
   ['studio.decisionTables.*', 'FLW-4'],
+  ['studio.companyMap.*', 'CMP-5'],
   ['studio.mailDesigns.*', 'STP-3'],
   ['studio.rounds.*', 'QUA-4'],
   ['studio.improve.*', 'QUA-5'],
@@ -1124,6 +1128,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.dataAsk', 'WIS-4'],
   ['runner.dataNote', 'WIS-5'],
   ['runner.dataMap', 'ACR-3'],
+  ['runner.dataMapWords', 'USE-1'],
   ['runner.dataAskAcross', 'ACR-3'],
   ['runner.tunnels', 'CLI-4'],
   ['usage.containers', 'MCH-5'],
@@ -2902,6 +2907,24 @@ function mapMatchArea(): LimitArea {
   }
 }
 
+/** DRF-5: answers that somebody called wrong (docs/cloud/company-map-wrong-answers.md). */
+function mapWrongArea(): LimitArea {
+  const w = MAP_WRONG_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'DRF-5' })
+  return {
+    title: 'Answers that somebody called wrong',
+    intro: 'DRF-5 ([company-map-wrong-answers.md](company-map-wrong-answers.md)): "This is wrong" of an answer about data. The agent looks why with the rights and the limits of whoever said it, as with any other question.',
+    limits: [
+      row('Answers that one person called wrong and that nobody has looked at yet', 'person', num(w.ofPerson), '422 `limit_reached` (`details.limit`: `company_wrong_answers_person`)'),
+      row('The same of an organisation', 'organisation', num(w.open), '422 `limit_reached` (`details.limit`: `company_wrong_answers`)'),
+      row('The length of what somebody writes', 'request', `${num(w.saidChars)} characters`, '400 `validation_failed`'),
+      row('Changes of the map that the agent tries for one', 'answer', '40 by the program and 10 by the model', 'it says that it found nothing'),
+      row('What the model may cost for one', 'answer', 'US$0.50', 'it ends with what it has'),
+      row('How long it is kept after it ended', 'answer', `${num(w.keptDays)} days`, 'it is deleted, with what people wrote'),
+    ],
+  }
+}
+
 /** PRV-2: questions whose answer somebody knows (docs/cloud/company-map-quality.md). */
 function mapQualityArea(): LimitArea {
   const m = MAP_QUALITY_LIMITS
@@ -3086,6 +3109,8 @@ function studioArea(): LimitArea {
       { what: 'Measurements of the scores of a step that are kept', key: 'step', limit: num(STUDIO_CLASS_LIMITS.measurements), window: '—', over: 'the oldest measurement goes', owner: 'FLW-6' },
       { what: 'Decision tables in the library', key: 'organisation', limit: num(STUDIO_DECISION_TABLE_LIMITS.tables), window: '—', over: reached('studio_decision_tables'), owner: 'FLW-4' },
       { what: 'Versions of a decision table that are kept', key: 'table', limit: num(STUDIO_DECISION_TABLE_LIMITS.versions), window: '—', over: 'the oldest one goes, but not the one that projects can take, and none that a project has', owner: 'FLW-4' },
+      { what: 'Entries that a project takes from the company map or gives to it in one step, without those that come along', key: 'request', limit: num(STUDIO_COMPANY_MAP_LIMITS.chosen), window: '—', over: '400 `validation_failed`', owner: 'CMP-5' },
+      { what: 'Places that both the project and the company map changed, about which a person decides in one step', key: 'request', limit: num(STUDIO_COMPANY_MAP_LIMITS.decisions), window: '—', over: '400 `validation_failed`', owner: 'CMP-5' },
       { what: 'Designs of emails', key: 'organisation', limit: num(STUDIO_MAIL_DESIGN_LIMITS.designs), window: '—', over: reached('studio_mail_designs'), owner: 'STP-3' },
       { what: 'Versions of a design of emails that are kept', key: 'design', limit: num(STUDIO_MAIL_DESIGN_LIMITS.versions), window: '—', over: 'the oldest one goes', owner: 'STP-3' },
       { what: 'Pages that may stand in front of the page for people outside', key: 'organisation', limit: num(STUDIO_MAIL_DESIGN_LIMITS.fronts), window: '—', over: reached('studio_mail_fronts'), owner: 'STP-3' },
@@ -3817,6 +3842,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     companyNoteArea(),
     mapMatchArea(),
     mapQualityArea(),
+    mapWrongArea(),
     threadsArea(config),
     studioArea(),
   ]

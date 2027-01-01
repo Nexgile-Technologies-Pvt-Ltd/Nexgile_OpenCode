@@ -5,7 +5,7 @@
  * It is what this person may ask about today, as `askAcross` has it (map.ts): a draft and a source that they may not ask are not there, and nothing says so. What was approved and gives no
  * answer now, because its source changed, is told with the reason (`away`), so that nobody works it out in another way. The notes are those of CMP-6 (notes/meanings.ts), of the sources whose tables are told. No value of a source is in it, apart from the ones that people wrote into the map.
  */
-import { type AskableTable, meantBy, type Meant, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
+import { type AskableTable, type ChosenWords, meantBy, type Meant, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
 import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -13,6 +13,7 @@ import { fits, type KeptNote } from '../../data-connections/notes.ts'
 import type { ConnectionRow } from '../../data-connections/store.ts'
 import type { Viewer } from '../access.ts'
 import { mapFor, meaningsOn } from '../notes/meanings.ts'
+import type { MapAt } from '../tried.ts'
 import { placeFor } from './ask.ts'
 import { type OpenMap, openMap, stoppedIn } from './map.ts'
 
@@ -43,14 +44,14 @@ const NOTHING_MEANT: Meant = { numbers: [], several: [], settled: [] }
 const connectionsOf = ({ connection, thing }: AskableTable): string[] => [...new Set(thing ? thing.parts.map(({ table }) => table.connection) : [connection])]
 const partsOf = (table: AskableTable): readonly AskableTable[] => table.thing?.parts.map((part) => part.table) ?? [table]
 
-/** Null: there is nothing for them to ask about. `mapAt`: with the map of that moment, as `askAcross` takes it. */
-export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: string; manages: boolean }, looksFor: LooksFor, mapAt?: string): Promise<ToldMap | null> {
+/** Null: there is nothing for them to ask about. `mapAt`: with the map of that moment, as `askAcross` takes it. `chosen`: what words mean for this person (chosen.ts); a measurement goes without it. */
+export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: string; manages: boolean }, looksFor: LooksFor, { mapAt, chosen }: { mapAt?: MapAt | undefined; chosen?: ChosenWords | undefined } = {}): Promise<ToldMap | null> {
   const map = await openMap(tx, who, env.now(), mapAt)
   const { askable } = map
   const stopped = await stoppedFor(tx, who, map, looksFor)
   if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped), meant: NOTHING_MEANT }
-  const meant = 'words' in looksFor ? meantBy(askable, [looksFor.words]) : NOTHING_MEANT
-  const told = 'words' in looksFor ? { ...tellTables(askable, [looksFor.words], MOST_TOLD, MOST_NAMED, meant.several), unknown: [], rules: rulesFor(askable) } : { ...tellNamed(askable, looksFor.names), rules: '' }
+  const meant = 'words' in looksFor ? meantBy(askable, [looksFor.words], chosen) : NOTHING_MEANT
+  const told = 'words' in looksFor ? { ...tellTables(askable, [looksFor.words], MOST_TOLD, MOST_NAMED, meant), unknown: [], rules: rulesFor(askable) } : { ...tellNamed(askable, looksFor.names), rules: '' }
   const inFull = 'inFull' in told ? new Set(told.inFull) : new Set((looksFor as { names: readonly string[] }).names.map((name) => name.trim()))
   const tables = askable.tables.filter(({ id, name }) => inFull.has(name) || (!('inFull' in told) && inFull.has(id)))
 
@@ -91,7 +92,7 @@ async function stoppedFor(tx: OrgTx, who: Viewer, map: OpenMap, looksFor: LooksF
 const saysMore = ({ isDisputed, stopped, scope }: KeptNote): number => (isDisputed || stopped !== undefined ? 2 : scope === undefined ? 1 : 0)
 
 /** What people say about these tables, each by the name that it has in a question, and about the words. */
-async function notesFor(env: DataEnv, tx: OrgTx, { userId, readers }: Viewer & { userId: string }, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string, mapAt?: string): Promise<ToldMap['notes']> {
+async function notesFor(env: DataEnv, tx: OrgTx, { userId, readers }: Viewer & { userId: string }, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string, mapAt?: MapAt): Promise<ToldMap['notes']> {
   const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers, mapAt)
   const said = wordsOf(words)
   const found = new Map<string, KeptNote>()

@@ -158,6 +158,8 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   card?(heading: Ref<HTMLHeadingElement>): ReactNode
   /** Where it comes from, when the map has more to say about that than its sources. */
   from?: ReactNode
+  /** From where somebody gave a proposal that no program found. */
+  givenFrom?(from: NonNullable<MapEntry['from']>): ReactNode
   /** At the end, where the entry is kept, such as its file. */
   keptIn?: ReactNode
   hrefOf(key: MapKey): string
@@ -183,7 +185,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, givenFrom, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
   const t = useMapText()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
@@ -281,10 +283,11 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
       )}
       {proposals.length > 0 && (
         <Section title={t('studio.map.part.proposals')} name="proposals">
-          <p className="text-secondary">{t('studio.map.proposalsAbout')}</p>
-          {proposals.map(({ digest, at, lines, open }, nth) => (
+          <p className="text-secondary">{t(proposals.some(({ from: given }) => given) ? 'studio.map.proposalsGiven' : 'studio.map.proposalsAbout')}</p>
+          {proposals.map(({ digest, at, lines, open, from: given }, nth) => (
             <div key={digest} className="flex min-w-0 flex-col gap-2 rounded-md border border-[color:var(--border-control)] p-3" data-entry-proposal={digest}>
               <p id={`${id}-proposal-${nth}`} className={LABEL}>{formatDateTime(at)}</p>
+              {given && givenFrom?.(given)}
               <Changes lines={lines} />
               {open.length > 0 && <Points points={open} entry={entry} />}
               {mayDecide && (

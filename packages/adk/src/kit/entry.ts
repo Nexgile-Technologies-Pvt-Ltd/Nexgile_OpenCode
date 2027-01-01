@@ -131,6 +131,12 @@ export interface EntryFields {
   approved?: { by: Person; at: string; digest: Sha256; tested: boolean; note?: string }
 }
 
+/** What an entry says besides, when it can be a copy from the company map: an object, a link, a number, a thing or a word. */
+export interface CopyFields {
+  /** This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. */
+  companyMap?: string
+}
+
 /** `book-refund` as a title: `Book refund`. */
 export function titleOf(id: string): string {
   const words = String(id).replaceAll('-', ' ').trim()
@@ -157,10 +163,10 @@ export const headOf = (id: string, spec: { title?: string; description?: string 
 export const approvedOf = (approved: EntryFields['approved']) => approved && said({ ...approved })
 
 /** The last fields of an entry of the map, in the words of the format. */
-export function fieldsOf(spec: EntryFields) {
+export function fieldsOf(spec: EntryFields & CopyFields) {
   needs(spec, 'state', 'source', 'owner', 'valid')
   const source = Array.isArray(spec.source) ? (spec.source as SourceSpec[]).map(sourceOf) : sourceOf(spec.source as SourceSpec)
-  return said({ state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: approvedOf(spec.approved) })
+  return said({ company_map: spec.companyMap, state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: approvedOf(spec.approved) })
 }
 
 /** What to do when a value of another file is not there yet. */

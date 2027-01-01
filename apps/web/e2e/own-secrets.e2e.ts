@@ -94,7 +94,7 @@ test('added with the keyboard, for one workspace and until a day, replaced and d
   await expect(dialog(page)).toContainText(words('fault.nameReserved'))
   await field(page, 'name').fill('my_npm_token')
   await expect(field(page, 'value')).toHaveAttribute('type', 'password')
-  await expect(field(page, 'value')).toHaveAttribute('autocomplete', 'off')
+  await expect(field(page, 'value')).toHaveAttribute('autocomplete', 'new-password')
   await field(page, 'value').fill(values[0]!)
   await dialog(page).getByRole('radio', { name: words('some') }).check()
   await dialog(page).locator('[data-own-secret-save]').click()

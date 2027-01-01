@@ -352,7 +352,7 @@ function Keys({ seen, hand, words }: { seen: Seen; hand: Hand; words: Words }) {
         <label htmlFor={id} className="block font-semibold">{t('computers.type')}</label>
         <p id={`${id}-where`} className="mb-2 break-words text-secondary">{where}</p>
         <div className="flex flex-wrap gap-2">
-          <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
+          <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete={focus?.isSecret ? 'new-password' : 'off'} autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
           <Button type="submit" aria-disabled={hand.isBusy || !focus?.isField}>{t('computers.type.send')}</Button>
         </div>
       </form>

@@ -47,6 +47,8 @@ const talkHeaders = (site: string | null): Record<string, string> => ({
     "require-trusted-types-for 'script'", "trusted-types 'none'",
   ].join('; '),
   'permissions-policy': PAGE_HEADERS['permissions-policy'],
+  // people may find the page itself with a search engine, and never the window without its website around it
+  'x-robots-tag': site === null ? 'all' : 'noindex',
   // a website that lets in nothing without this word can have the window too
   ...(site === null ? { 'cross-origin-opener-policy': 'same-origin' } : { 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'cross-origin' }),
 })

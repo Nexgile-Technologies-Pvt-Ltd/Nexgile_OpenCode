@@ -149,4 +149,14 @@ export async function mapEntryThen(env: MapEnv, tx: OrgTx, viewer: Viewer, key: 
   return entry
 }
 
+/** The same of several, such as of those on which an answer rests (USE-1). What was not there, or is not for this person, is left out, and nothing says so. */
+export async function mapEntriesThen(env: MapEnv, tx: OrgTx, viewer: Viewer, keys: readonly CompanyMapKey[], at: string): Promise<CompanyMapEntry[]> {
+  const then = await versionAt(tx, at)
+  if (!then) return []
+  const look = await lookingFor(env, tx, viewer)
+  const entries: CompanyMapEntry[] = []
+  for (const key of new Map(keys.map((one) => [nameOf(one), one])).values()) { const entry = await entryThen(tx, look, key, then); if (entry) entries.push(entry) }
+  return entries
+}
+
 export const keyIn = (name: string | undefined): CompanyMapKey | undefined => (name === undefined ? undefined : keyOfName(name))

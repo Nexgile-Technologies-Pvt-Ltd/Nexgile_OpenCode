@@ -1,3 +1,4 @@
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Key, User, Lock, Eye, EyeOff, ShieldCheck } from 'lucide-react'
@@ -158,7 +159,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                     <Input
                       id="credential-username"
                       name="username"
-                      autoComplete="username"
+                      autoComplete="off"
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -180,7 +181,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                     <Input
                       id="credential-password"
                       name="password"
-                      autoComplete="current-password"
+                      {...KEY_FIELD}
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -214,7 +215,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                       <Input
                         id={`credential-header-${index}`}
                         name={headerName}
-                        autoComplete="off"
+                        {...KEY_FIELD}
                         type={showPassword ? 'text' : 'password'}
                         value={headerValues[headerName] || ''}
                         onChange={(e) => setHeaderValues(prev => ({
@@ -256,7 +257,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                   <Input
                     id="credential-value"
                     name="credential"
-                    autoComplete="current-password"
+                    {...KEY_FIELD}
                     type={showPassword ? 'text' : 'password'}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
