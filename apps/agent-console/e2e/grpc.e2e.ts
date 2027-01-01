@@ -88,13 +88,15 @@ test('a program of another area is not named, and whoever only works here is not
   await expect(page.getByRole('heading', { name: 'gRPC' })).toHaveCount(0)
 })
 
-test('without the setting nothing leads to the page, and it says how the interface is turned on', async ({ page, context, bench }, info) => {
+test('without the setting the page of the programs says that the interface is off, and who turns it on', async ({ page, context, bench }, info) => {
   await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
   await answers(page, (look) => (look.on = null))
   await page.goto(`${bench.address}/areas/buoy/programs`)
   await expect(main(page).getByRole('heading', { name: 'Webhooks of the area' })).toBeVisible()
-  await expect(main(page).getByRole('link', { name: 'gRPC' })).toHaveCount(0)
-  await open(page, bench, 'buoy')
+  await expect(card(page, 'gRPC')).toContainText('Off')
+  await expect(card(page, 'gRPC')).toContainText('No port is open. Whoever runs this program turns it on')
+  await main(page).getByRole('link', { name: 'gRPC', exact: true }).click()
+  await expect(main(page).getByRole('heading', { name: 'gRPC', level: 1 })).toBeVisible()
   await expect(main(page).getByText('Off', { exact: true })).toBeVisible()
   await expect(card(page, 'Settings')).toContainText('No port is open. Whoever runs this program turns it on')
   await expect(main(page).getByRole('link', { name: 'Save the file' })).toBeVisible()

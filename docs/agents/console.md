@@ -551,7 +551,7 @@ With the part `programs`, each agent on the list and on its own page, each workf
 
 ### gRPC
 
-Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
+The page has the card **gRPC**, for the [gRPC interface](grpc.md). While it is off, the card says so, and who turns it on. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
 
 ### Guardrails as a service
 
