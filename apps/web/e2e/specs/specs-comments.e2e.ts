@@ -253,6 +253,8 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   // Unread: the Owner opened it, so its dot is gone, also after a reload
   await owner.locator('[data-comment-close]').click()
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
+  // the service has to know it first: what a page still has to send goes with it when it is loaded anew
+  await expect.poll(async () => (await threads(team, documentId))[0]!.unread, soon()).toBe(false)
   await owner.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await openPanel(owner, 'comments')
