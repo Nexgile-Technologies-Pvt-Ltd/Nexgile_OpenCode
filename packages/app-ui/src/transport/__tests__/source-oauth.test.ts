@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  createLocalSourceSignIn,
   createPastedCodeInbox,
   createSignInRunner,
   parsePastedAuthCode,
   raceDeadline,
   waitForJoinedOAuthFlow,
+  NO_SIGN_IN_PAGE,
   SIGN_IN_RESTARTED,
   SIGN_IN_TIMED_OUT,
   type SourceOAuthArgs,
@@ -16,6 +18,28 @@ function deferred<T>() {
   const promise = new Promise<T>(r => { resolve = r })
   return { promise, resolve }
 }
+
+describe('the address that the server of a source names as its sign-in', () => {
+  const signIn = async (authUrl: unknown) => {
+    const calls: string[] = []
+    const opened: string[] = []
+    let isClosed = false
+    const { performOAuth } = createLocalSourceSignIn({
+      invoke: async (channel: string) => { calls.push(channel); return channel === 'oauth:start' ? { authUrl, state: 's', flowId: 'f' } : { success: true } },
+      openPage: async (url: string) => { opened.push(url) },
+      createCallbackServer: async () => ({ url: 'http://localhost:1', promise: Promise.resolve({ query: { code: 'c', state: 's' } }), close: () => { isClosed = true } }) as never,
+    })
+    return { result: await performOAuth({ sourceSlug: 'shop' }), calls, opened, isClosed }
+  }
+  it('opens when it is a page', async () => {
+    expect(await signIn('https://example.test/authorize')).toMatchObject({ result: { success: true }, opened: ['https://example.test/authorize'] })
+  })
+  it('is not opened when another program would get it, and nothing waits for it', async () => {
+    for (const url of ['search-ms:query=a', 'file:///tmp/a.desktop', 'obsidian://a', undefined]) {
+      expect(await signIn(url)).toEqual({ result: NO_SIGN_IN_PAGE, calls: ['oauth:start', 'oauth:cancel'], opened: [], isClosed: true })
+    }
+  })
+})
 
 describe('createSignInRunner', () => {
   function recordingRunner() {

@@ -6,6 +6,7 @@
  * browser, and waits here until the flow ends. One sign-in then answers every session waiting
  * on the source.
  */
+import { isWebPage } from '@nexgile/shared/utils/url-safety'
 
 export interface SourceOAuthArgs {
   sourceSlug: string
@@ -39,6 +40,7 @@ const POLL_INTERVAL_MS = 2_000
 
 export const SIGN_IN_RESTARTED: SourceOAuthResult = { success: false, error: 'A new sign-in replaced this one.' }
 export const SIGN_IN_TIMED_OUT: SourceOAuthResult = { success: false, error: 'The sign-in timed out. Try again.' }
+export const NO_SIGN_IN_PAGE: SourceOAuthResult = { success: false, error: 'The source names no page of the web for its sign-in.' }
 
 /**
  * One sign-in per card at a time: a repeat call for the same source and card (a double click)
@@ -249,6 +251,11 @@ export function createLocalSourceSignIn({ invoke, openPage, createCallbackServer
 
       // 3. Open browser for user consent (local — must open on the user's machine, not remote server)
       pasted = pastedCodes.wait(args.sourceSlug)
+      // The source's own server names this address, and the system starts a program for one that is no page
+      if (!isWebPage(startResult.authUrl)) {
+        await invoke('oauth:cancel', { flowId, state, error: NO_SIGN_IN_PAGE.error })
+        return NO_SIGN_IN_PAGE
+      }
       await openPage(startResult.authUrl)
 
       // 4. Wait for OAuth provider to redirect to our callback server (or for its code to be

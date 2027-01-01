@@ -10,6 +10,7 @@ loadShellEnv()
 
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, session, shell } from 'electron'
 import { applyAppChromiumFeatures } from './chromium-features'
+import { limitPermissionsOfFrames } from './frame-permissions'
 import { randomUUID } from 'crypto'
 import { homedir, userInfo } from 'os'
 import * as Sentry from '@sentry/electron/main'
@@ -515,6 +516,7 @@ async function createInitialWindows(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  limitPermissionsOfFrames(session.defaultSession)
   // Credentials: encrypt with the OS keychain (safeStorage) before anything reads them,
   // and migrate a machine-key credentials file on first launch (issue #10).
   try {

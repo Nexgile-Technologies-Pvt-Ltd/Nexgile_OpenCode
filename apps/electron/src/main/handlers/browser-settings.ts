@@ -5,17 +5,17 @@
  * connection (its check, and applying the settings after a change) and checking open pages again
  * after the project file is approved or revoked.
  */
-import { shell } from 'electron'
 import { registerBrowserSettingsHandlers as registerCore } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
 import { getChromeBrowserBridge } from '../chrome-extension/instance'
+import { openFileOutside } from '../open-outside'
 
 export { BROWSER_PROJECT_FILE_TEMPLATE, HANDLED_CHANNELS, browserProjectFolder } from '@nexgile/server-core/handlers/rpc/browser-settings'
 
 export function registerBrowserSettingsHandlers(server: RpcServer, deps: HandlerDeps): void {
   registerCore(server, {
-    openProjectFile: path => shell.openPath(path),
+    openProjectFile: path => openFileOutside(path),
     checkBrowser: async () => {
       const { getAgentBrowser, getBrowserSettings } = await import('@nexgile/shared/config/storage')
       const chrome = getChromeBrowserBridge()?.status()

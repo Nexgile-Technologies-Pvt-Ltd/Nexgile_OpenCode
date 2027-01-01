@@ -3,6 +3,7 @@ import { URL } from 'url';
 import { randomBytes, createHash } from 'crypto';
 import { NO_SIGN_IN_FOUND } from '../mcp-config/server-error.ts';
 import { openUrl } from '../utils/open-url.ts';
+import { isWebPage } from '../utils/url-safety.ts';
 import { generateCallbackPage } from './callback-page.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from './oauth-flow-types.ts';
@@ -731,11 +732,15 @@ async function tryFetchAuthServerMetadata(
     const response = await fetch(url);
     if (response.ok) {
       const data = await response.json() as OAuthMetadata;
-      if (data.authorization_endpoint && data.token_endpoint) {
+      if (!data.authorization_endpoint || !data.token_endpoint) {
+        onLog?.(`  ✗ Invalid metadata at ${url} (missing required fields)`);
+      } else if (![data.authorization_endpoint, data.token_endpoint, ...[data.registration_endpoint, data.revocation_endpoint].filter((one) => one != null)].every(isWebPage)) {
+        // The first one is opened on the person's computer, which starts a program for an address of another kind
+        onLog?.(`  ✗ Invalid metadata at ${url} (an address in it is no page of the web)`);
+      } else {
         onLog?.(`  ✓ Found OAuth metadata at ${url}`);
         return data;
       }
-      onLog?.(`  ✗ Invalid metadata at ${url} (missing required fields)`);
     } else {
       onLog?.(`  ✗ ${response.status} at ${url}`);
     }
