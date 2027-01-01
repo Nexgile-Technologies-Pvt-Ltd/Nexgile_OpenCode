@@ -18,6 +18,7 @@ export function planQuestion(given: ToPlan): PlanResult {
 }
 
 function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, limits: changed = {} }: ToPlan): Plan {
+  if (question.across) throw new NoPlan('not_possible', 'This question asks for numbers that are made of several sources. Each of their sums has a plan of its own, and `answerNumbers` of packages/data-across/src/numbers puts them together.')
   const limits: PlanLimits = { ...PLAN_LIMITS, ...changed }
   const expanded = expand(question, tables, isOnce)
   const notes = [...question.notes, ...expanded.notes]

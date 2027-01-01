@@ -89,6 +89,17 @@ test('a field has to say "join" only where somebody asks its table', () => {
   expect(codes(noJoin, swap('ontology/objects/kna1.yaml', questions, ''))).not.toContain('KEY_NOT_JOINED')
 })
 
+test('a number over a column that may not join has a finding where nobody else says it', () => {
+  const noJoin = (file: string, name: string): Change => { const before = new RegExp(`  ${name}: .*`).exec(new TextDecoder().decode(good('one-customer').get(`ontology/objects/${file}.yaml`)))![0]; return swap(`ontology/objects/${file}.yaml`, before, before.replace(', join]', ']')) }
+  // the key of a part: one finding, and not one more in each number of customers
+  expect(codes(noJoin('account', 'account_no'))).toEqual(['KEY_NOT_JOINED'])
+  // a link to a thing: only the number that goes over it knows that somebody needs it
+  const ofKeyAccounts = swap('ontology/numbers/credit-given.yaml', 'sum(credit_limit)', 'turnover * 1')
+  expect(codes(ofKeyAccounts)).toEqual([])
+  expect(codes(noJoin('invoice', 'customer_no'))).toEqual([])
+  expect(found(noJoin('invoice', 'customer_no'), ofKeyAccounts).map(({ message, path }) => [path, message])).toEqual([[['where'], '"where" of "credit-given" holds for each number in its formula, and "turnover" cannot be asked for it. "Customer number" of "Invoices" may not bring tables together: "agents_may" does not say "join" for it.']])
+})
+
 describe('words', () => {
   const TURNOVER = 'ontology/words/turnover.yaml'
   test('two languages have a word that looks alike', () => {

@@ -62,12 +62,16 @@ describe('a thing as a table', () => {
 })
 
 describe('what a model is told', () => {
-  test('a thing brings several systems together, and a question over several sources has two rules more', () => {
+  test('a thing brings several systems together, and a question over several sources has rules of its own', () => {
     const { text } = tellTables(world(), ['how much did our customers buy'], 1_000_000)
     expect(text).toContain('## customer: Customer\nA company that buys from us. Each system has its own number for it, and all of them mean the same one. One row for each account_no. It brings together what crm, erp and support say about it.')
     expect(text).toContain('- invoice JOIN customer ON invoice.customer_no = customer.account_no: several rows of invoice for one of customer')
     expect(rulesFor(world())).toContain('except behind EXISTS')
-    expect(rulesFor(world()).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 2)
+    // two of them, and three about numbers of several systems where the company has one
+    const { numbers } = COMPANY
+    expect(rulesFor(world({ numbers: {} })).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 2)
+    expect(Object.values(numbers).some((number) => number.thing !== undefined)).toBe(true)
+    expect(rulesFor(world()).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 5)
     expect(rulesFor(askableOf(COMPANY, ALL, NOW, ROLES))).toBe(QUERY_RULES)
     expect(tellNamed(world(), ['plant']).text).toContain('It brings together what erp and freight say about it.')
   })

@@ -2,14 +2,15 @@
  * Questions in plain language (DAT-5, docs/agents/questions.md). A model writes one SELECT over the names of the map, and here a program reads it, holds each
  * table, column, function and link against the map, and gives a tree from which the query of the database is written. The text of the model goes no further.
  */
-export { askableOf, openColumns, queryName, rowsFor } from './askable.ts'
-export type { AcrossSources, Askable, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries, RowsSeen } from './askable.ts'
-export { evenly, keyOfPart } from './things.ts'
+export { askableOf, objectsOfNumber, openColumns, queryName, rowsFor } from './askable.ts'
+export type { AcrossSources, Askable, AskableAcross, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries, OverThings, RowsSeen } from './askable.ts'
+export { evenly, keyOfPart, objectsOf, openNote } from './things.ts'
 export type { AskablePart, AskableThing, CommonKey } from './things.ts'
 export { checkQuestion, everyTableOf, FIRST_MONDAY, withNames } from './check.ts'
-export type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, ColumnKind, DayPart, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
+export type { AskedAcross, CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, ColumnKind, DayPart, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 export { columnsFor, type AskedOnce } from './columns.ts'
 export { factsOf, type AnswerLine } from './facts.ts'
+export { OWN_DAY } from './outside.ts'
 export { parseQuery } from './parse.ts'
 export { exampleOf, namedIn, shapeOf } from './patterns.ts'
 export { PERIOD_HELP, periodOf, type Days } from './periods.ts'

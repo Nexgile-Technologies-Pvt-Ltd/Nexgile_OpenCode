@@ -1,0 +1,578 @@
+/**
+ * A query about numbers that are made of several sources (#2462): `SELECT c.region, claims_per_1000_orders FROM customer c WHERE during('this year') GROUP BY c.region`. Each of them
+ * brings its own rows, its own conditions and its own day, and the map knows how they belong to the customer. So the tables of the query only name what the numbers are split by, and
+ * which of their rows count: nothing here joins anything.
+ *
+ * Whatever would count a row twice, or leave a source out without a word, is refused with the reason.
+ */
+import type { Expr, Spot } from '../expr/tree.ts'
+import { type AcrossNumber, type AskedNumber, checkAcross, columnsIn, DAY_SPLITS, type DaySpan, type DaySplit, type FieldAt, isObjectPlace, isWay, mapColumns, placeId, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, type OverThings } from './askable.ts'
+import type { CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
+import { unitIn } from './days.ts'
+import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
+import type { AskedExpr, AskedJoin, AskedQuery } from './parse.ts'
+import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
+import { both, compare, day, not, Rows, typeOf } from './rows.ts'
+import { found, listOf, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
+import { objectsOf, openNote, placeOf } from './things.ts'
+
+/** So many sums are asked for one question. Each of them is a question to a source, and some are two. */
+const MOST_SUMS = 24
+const MOST_PROBLEMS = 5
+const AT = { from: 0, to: 0 } as const
+
+type Mentioned = Pick<AskableNumber, 'id' | 'name' | 'title' | 'unit'> & { table: string | null }
+interface Entry {
+  key: string
+  number: AcrossNumber
+  /** Its own FILTER. */
+  spans: readonly DaySpan[] | null
+  only: Expr | null
+}
+type Key = { key: CheckedKey; of: 'own day' | (FieldAt & { title: string; by?: DaySplit }); spot: Spot }
+
+/** Without the places in the text. The days of a span and the two ends of a step are called `from` and `to` as well, and they count. */
+const bare = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => ((key === 'from' || key === 'to') && typeof inside === 'number' ? undefined : inside))
+const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
+
+/** Null: it asks for none of them, and is an ordinary query. */
+export function checkNumbers(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck | null {
+  const { overThings } = askable
+  if (!overThings || overThings.numbers.length === 0) return null
+  const check = new Numbers(text, query, askable, overThings, options)
+  return check.isAboutOne() ? check.run() : null
+}
+
+class Numbers {
+  private readonly text: string
+  private readonly query: AskedQuery
+  private readonly options: QuestionOptions
+  private readonly over: OverThings
+  private readonly scope: Scope
+  private readonly rows: Rows
+  private readonly objects: ReadonlyMap<string, AskableTable>
+  private readonly problems: QueryProblem[] = []
+  private readonly notes = new Set<string>()
+  /** Each number of the query, once. */
+  private readonly numbers = new Map<string, AcrossNumber>()
+  private readonly entries: Entry[] = []
+  private readonly keys: Key[] = []
+  private readonly keyColumns: Array<Omit<CheckedColumn, 'isOwnTitle'>> = []
+  private readonly links = new Set<string>()
+  private readonly asked = new Set<string>()
+  /** Names behind AS that are looked up right now. */
+  private readonly lookedUp = new Set<AskedExpr>()
+
+  constructor(text: string, query: AskedQuery, askable: Askable, over: OverThings, options: QuestionOptions) {
+    this.text = text
+    this.query = query
+    this.options = options
+    this.over = over
+    this.scope = new Scope(askable)
+    this.objects = objectsOf(askable.tables)
+    this.rows = new Rows(this.scope, () => this.today(), () => this.fail('not_allowed', 'during without a column is about the own day of each number. It stands alone in WHERE or in FILTER, or with AND beside other conditions.', query.where ?? query.items[0]!))
+  }
+
+  private today(): string {
+    const { today } = this.options
+    return typeof today === 'string' ? today : today(this.scope.used[0]?.table.zone ?? null)
+  }
+  private fail(code: QueryCode, message: string, { from, to }: Spot): never {
+    throw new QueryError(code, message, from, to)
+  }
+  private attempt<T>(work: () => T): T | null {
+    try {
+      return work()
+    } catch (error) {
+      if (!(error instanceof QueryError)) throw error
+      if (this.problems.length < MOST_PROBLEMS && !this.problems.some(({ message }) => message === error.message)) this.problems.push(error.problem)
+      return null
+    }
+  }
+
+  // which numbers it asks for
+
+  /** Whether one of the numbers stands where sums stand. */
+  isAboutOne(): boolean {
+    const { items, having, orderBy, from, joins } = this.query
+    const tables = new Map([...(from ? [from] : []), ...joins].flatMap(({ name, as }): Array<[string, AskableTable]> => {
+      const hits = found(name, this.scope.askable.tables, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
+      return hits.length === 1 ? [[wordOf(as ?? name), hits[0]!]] : []
+    }))
+    const hasColumn = (table: AskableTable, name: string): boolean => Object.keys(table.fields).some((one) => wordOf(one) === wordOf(name))
+    const isOne = (expr: AskedExpr): boolean => {
+      const called = calledIn(expr)
+      if (called !== null) return this.scope.acrossNamed(called) !== null
+      if (expr.kind !== 'name') return false
+      const number = this.scope.acrossNamed(expr.name)
+      if (number === null) return false
+      // a column that is called like the title of a number is that column. One with the very name of it is a question back
+      if (expr.table === null) return wordOf(number.name) === wordOf(expr.name) || ![...tables.values()].some((table) => hasColumn(table, expr.name))
+      const table = tables.get(wordOf(expr.table))
+      return table !== undefined && table.id === number.table && !hasColumn(table, expr.name)
+    }
+    const isIn = (expr: AskedExpr): boolean => isOne(expr) || insideOf(expr).some(isIn)
+    return [...items.map(({ expr }) => expr), ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].some(isIn)
+  }
+
+  /** A number of the map, also one of a single table: beside the others it is worked out like them. */
+  private numberOf(expr: AskedExpr): Mentioned | null {
+    const named = (name: string): Mentioned | null => this.scope.acrossNamed(name) ?? this.scope.numberNamed(name)
+    const called = calledIn(expr)
+    if (called !== null) return named(called)
+    if (expr.kind !== 'name') return null
+    const number = named(expr.name)
+    if (number === null) return null
+    if (expr.table !== null && this.scope.usedNamed(expr.table, expr).table.id !== number.table) return null
+    const isColumn = this.scope.used.some(({ table }) => Object.keys(table.fields).some((name) => wordOf(name) === wordOf(expr.name)))
+    if (!isColumn) return number
+    if (wordOf(number.name) !== wordOf(expr.name) || expr.table !== null) return null
+    return this.fail('two_meanings', `"${expr.name}" is a column and a number of the company. Write ${number.name}() for the number, or the table in front of the column.`, expr)
+  }
+  private mentioned(expr: AskedExpr): Array<{ one: Mentioned; spot: Spot }> {
+    const one = this.numberOf(expr)
+    return one ? [{ one, spot: expr }] : insideOf(expr).flatMap((inside) => this.mentioned(inside))
+  }
+  /** What it is made of, or why whoever asks gets none. */
+  private made({ id, title }: Mentioned, spot: Spot): AcrossNumber {
+    const before = this.numbers.get(id)
+    if (before) return before
+    const known = this.over.numbers.find((one) => one.id === id)
+    const number = known ? known.number : checkAcross(id, this.over.map, this.over.reach).number
+    if (number === null && !known) return this.fail('not_allowed', `"${title}" cannot stand beside a number of several sources. Ask for it in a query of its own.`, spot)
+    if (number === null || objectsOfNumber(number).some((object) => this.isClosed(object))) return this.fail('no_rows', `"${title}" is made of several sources, and the person who asks may not ask all of them. So there is no number for them: a part of it would look like the whole. Say so, and do not look for another way.`, spot)
+    this.numbers.set(id, number)
+    return number
+  }
+  private isClosed(object: string): boolean { return (this.objects.get(object) ?? { seen: null }).seen === null }
+
+  run(): QuestionCheck {
+    const { query } = this
+    const { items, groupBy, having: asksHaving, orderBy, isDistinct } = query
+    const extra = this.attempt(() => this.tables())
+    if (extra === null) return { ok: false, problems: this.problems }
+    for (const expr of [...items.map((one) => one.expr), ...(asksHaving ? [asksHaving] : []), ...orderBy.map((one) => one.expr)]) this.attempt(() => { for (const { one, spot } of this.mentioned(expr)) this.made(one, spot) })
+    if (isDistinct) this.attempt(() => this.fail('not_allowed', 'SELECT DISTINCT and the numbers of the company do not go together. Use GROUP BY.', items[0]!))
+    if (this.problems.length > 0) return { ok: false, problems: this.problems }
+
+    this.rows.fixed = textsIn(this.scope, query.where)
+    const where = this.attempt(() => this.conditions([...extra, ...(query.where === null ? [] : partsOfAnd(query.where))]))
+    this.attempt(() => { for (const one of groupBy) { const expr = this.itemOf(one) ?? one; if (this.isNumber(expr)) this.fail('not_allowed', 'A number is no group. GROUP BY names what each line of the answer stands for.', one); this.key(expr) } })
+    const columns = items.map((item) => this.attempt(() => this.column(item, groupBy.length === 0)))
+    for (const [at, column] of this.keyColumns.entries()) if (!columns.some((one) => one !== null && 'key' in one.from && one.from.key === at)) columns.push({ ...column, isOwnTitle: false })
+    const having = asksHaving === null ? null : this.attempt(() => this.having(asksHaving))
+    const order = orderBy.map((one) => this.attempt(() => ({ by: this.orderBy(one.expr, columns), isDescending: one.isDescending })))
+    const across = where === null || this.problems.length > 0 ? null : this.attempt(() => this.across(where))
+    this.attempt(() => this.tablesThatSayNothing())
+    if (this.problems.length > 0 || !across || !where) return { ok: false, problems: this.problems }
+
+    const keys = this.keys.map(({ key }) => key)
+    const sorted = order.filter((one) => one !== null)
+    // the same question gives the same order each time
+    if (sorted.length === 0) sorted.push(...keys.map((_, key) => ({ by: { key }, isDescending: false })))
+    const partly = this.onlySomeRows()
+    const question: CheckedQuestion = {
+      tables: this.named(), where: both([...(where.only ? [where.only] : []), ...(where.spans ? [inSpans(where.spans)] : [])]), keys, isGrouped: true, columns: columns.filter((one) => one !== null), having, order: sorted,
+      limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
+      used: { numbers: [...this.numbers.keys()], links: [...this.links], periods: this.rows.periods, partly }, notes: [...this.notes], across,
+    }
+    return { ok: true, question }
+  }
+
+  private onlySomeRows(): string[] {
+    return [...this.asked].filter((object) => { const note = onlySomeRows(this.objects.get(object)!); if (note !== null) this.notes.add(note); return note !== null })
+  }
+
+  // the tables
+
+  /** What stands behind ON beside the two columns that are equal. */
+  private tables(): AskedExpr[] {
+    const { from, joins, items } = this.query
+    if (from === null) {
+      if (joins.length > 0) this.fail('unexpected', 'FROM is missing: it names the table.', joins[0]!)
+      const number = items.flatMap(({ expr }) => insideAll(expr)).map((expr) => { const called = calledIn(expr) ?? (expr.kind === 'name' ? expr.name : null); return called === null ? null : this.scope.acrossNamed(called) }).find((one) => one !== null)
+      const table = this.scope.askable.tables.find(({ id, seen }) => id === number?.table && seen !== null)
+      if (table) this.scope.add({ name: table.name, as: null, from: items[0]!.from, to: items[0]!.to })
+      return []
+    }
+    this.scope.add(from)
+    return joins.flatMap((join) => this.joined(join))
+  }
+  private joined(join: AskedJoin): AskedExpr[] {
+    const table = this.scope.add(join, join.isLeft)
+    const pairs: Array<readonly [UsedColumn, UsedColumn]> = []
+    const others: AskedExpr[] = []
+    for (const part of join.on === null ? [] : partsOfAnd(join.on)) {
+      if (part.kind === 'compare' && part.op === '=' && part.left.kind === 'name' && part.right.kind === 'name') pairs.push([part.left, part.right].map((side) => this.scope.column(side.table, side.name, side)) as [UsedColumn, UsedColumn])
+      else others.push(part)
+    }
+    const by = this.scope.link(table, join.on === null ? null : pairs, join)
+    this.scope.joins.set(table, by)
+    if (join.isLeft && others.length > 0) this.fail('not_allowed', 'Behind ON of a LEFT JOIN a condition would take nothing out. Write it in WHERE.', others[0]!)
+    return others
+  }
+  /** As they stand in the query, for whoever reads how it was asked. */
+  private named(): CheckedTable[] {
+    return this.scope.used.map((used) => {
+      const by = this.scope.joins.get(used)
+      return { as: used.as, id: used.table.id, isOptional: used.isOptional, on: by ? { pairs: by.pairs.map(([mine, theirs]) => [`${used.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: null, ...(by.keys && { keys: by.keys }) } : null }
+    })
+  }
+  /** A table that no number leads to would say nothing, and whoever wrote the query believes that it does. */
+  private tablesThatSayNothing(): void {
+    if (this.scope.used.length < 2) return
+    for (const used of this.scope.used) {
+      const inside = objectsIn(used.table)
+      const all = [...this.numbers.values()].flatMap(({ parts }) => parts)
+      if (all.some(({ object }) => inside.includes(object)) || this.scope.askable.overThings!.numbers.some(({ id, table }) => this.numbers.has(id) && table === used.table.id)) continue
+      const over = used.table.thing ? used.table.id : undefined
+      for (const part of all) {
+        const why = whyIn(this.over.map, this.over.reach, part.object, inside[0]!, over)
+        const spot = [this.query.from!, ...this.query.joins][this.scope.used.indexOf(used)]!
+        if (why !== null) this.fail('unknown_link', `"${used.table.title}" takes no part in "${this.titleOf(part.number)}". ${why} Take ${used.called} out of the query.`, spot)
+      }
+    }
+  }
+
+  // fields and conditions
+
+  private titleOf(number: string): string { return own(this.over.map.numbers, number)?.title ?? number }
+  /** Where the value of a column stands. */
+  private fieldAt({ used, name, field }: UsedColumn): FieldAt & { title: string } {
+    const title = field.title ?? name
+    const note = openNote(used.table, name)
+    if (note !== null) this.notes.add(note)
+    return { ...placeOf(used.table, name), ...(used.table.thing && { over: used.table.id }), title }
+  }
+  private columnAt(path: string): UsedColumn {
+    const at = path.indexOf('.')
+    const used = this.scope.used.find((one) => one.as === path.slice(0, at))!
+    const name = path.slice(at + 1)
+    return { used, name, field: used.table.fields[name]!, path }
+  }
+
+  /** Whether the numbers count by this day. When only some of them do, its months would be those of an order for the one and nothing for the other. */
+  private isOwnDay({ object, field, title }: FieldAt & { title: string }, example: string, spot: Spot): boolean {
+    const parts = [...this.numbers.values()].flatMap((number) => number.parts)
+    const other = parts.find((part) => part.day === null || part.day.object !== object || part.day.field !== field)
+    if (!other) return true
+    const mine = parts.find((part) => part.day?.object === object && part.day.field === field)
+    if (mine) this.fail('two_meanings', `"${title}" is the day of "${this.titleOf(mine.number)}", and ${other.day === null ? `nobody has said on which day a row of "${this.titleOf(other.number)}" counts` : `"${this.titleOf(other.number)}" has another one`}. Write ${example} without a column: then each number counts by its own day.`, spot)
+    return false
+  }
+  private needsDays(spot: Spot): void {
+    for (const { noDays } of this.numbers.values()) if (noDays !== null) this.fail('not_allowed', noDays, spot)
+  }
+
+  /** `during('last month')` is about the own day of each number, and everything else about columns. */
+  private conditions(asked: readonly AskedExpr[]): { spans: DaySpan[] | null; only: Expr | null } {
+    let spans: DaySpan[] | null = null
+    const others: Expr[] = []
+    for (const part of asked) {
+      if (part.kind === 'rows' || (part.kind === 'not' && part.of.kind === 'rows')) this.fail('not_allowed', 'EXISTS and IN (SELECT …) do not go together with a number of several sources. Choose its rows with a column to which each of them leads.', part)
+      if (part.kind === 'call' && part.name === 'during') {
+        const isNamed = part.args[0] !== undefined && part.args[0].kind !== 'text'
+        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayColumn(part.args[0]!)), 'during(\'last month\')', part)) {
+          this.needsDays(part)
+          const days = part.args.slice(isNamed ? 1 : 0)
+          if (days.length === 0) this.fail('wrong_arguments', 'Say which days: during(\'last month\').', part)
+          spans = this.inBoth(spans, days.map((one) => { const { from, to } = this.rows.daysOf(one, OWN_DAY); return { from, to } }), part)
+          continue
+        }
+      }
+      const expr = this.rows.condition(part)
+      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used)?.is === 'day') this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part) }
+      others.push(expr)
+    }
+    return { spans, only: both(others) }
+  }
+
+  /** Days that lie in one of the first spans and in one of the second ones. */
+  private inBoth(one: readonly DaySpan[] | null, other: readonly DaySpan[], spot: Spot): DaySpan[] {
+    if (one === null) return [...other]
+    const spans = one.flatMap((a) => other.flatMap((b) => { const [from, to] = [a.from > b.from ? a.from : b.from, a.to < b.to ? a.to : b.to]; return from <= to ? [{ from, to }] : [] }))
+    return spans.length > 0 ? spans : this.fail('never_equal', 'No day lies in all of these times. To compare two of them write both into one: during(\'this year\', \'last year\').', spot)
+  }
+
+  // what each line stands for
+
+  /** What a number (`GROUP BY 1`) or a name behind AS means. */
+  private itemOf(expr: AskedExpr): AskedExpr | null {
+    const { items } = this.query
+    if (expr.kind === 'number') {
+      const item = /^\d{1,3}$/.test(expr.value) ? items[Number(expr.value) - 1] : undefined
+      return item ? item.expr : this.fail('unexpected', `There is no column ${expr.value}. The query has ${items.length}.`, expr)
+    }
+    if (expr.kind !== 'name' || expr.table !== null) return null
+    const named = items.find((item) => item.as !== null && wordOf(item.as) === wordOf(expr.name))
+    return !named || (named.expr.kind === 'name' && wordOf(named.expr.name) === wordOf(expr.name)) ? null : named.expr
+  }
+  /** Something that is worked out over many rows. */
+  private isNumber(expr: AskedExpr): boolean {
+    return this.numberOf(expr) !== null || (expr.kind === 'call' && (Object.hasOwn(FUNCTIONS, expr.name) || MEASURES.has(expr.name))) || (expr.kind !== 'case' && insideOf(expr).some((one) => this.isNumber(one)))
+  }
+
+  private key(expr: AskedExpr): number {
+    const { column, ...made } = this.keyOf(expr)
+    const at = this.keys.findIndex((one) => bare(one.key) === bare(made.key))
+    if (at >= 0) return at
+    const other = made.of === 'own day' ? this.keys.find(({ of }) => of === 'own day') : undefined
+    if (other) this.fail('not_allowed', 'One line stands for one span of time here. A month names its year already: GROUP BY date_trunc(\'month\').', expr)
+    this.keyColumns.push({ ...column, how: null, digits: null, number: null, from: { key: this.keys.length } })
+    return this.keys.push({ ...made, spot: expr }) - 1
+  }
+  private keyOf(expr: AskedExpr): Omit<Key, 'spot'> & { column: Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal'> } {
+    const ofOwnDay = (part: DaySplit): ReturnType<Numbers['keyOf']> => {
+      this.needsDays(expr)
+      return { key: { kind: 'part', part, field: OWN_DAY }, of: 'own day', column: { title: `${part[0]!.toUpperCase()}${part.slice(1)}`, kind: part, unit: null, isPersonal: false } }
+    }
+    const unit = expr.kind === 'call' && ['date_trunc', 'datetrunc', 'trunc'].includes(expr.name) && expr.args.length === 1 ? unitIn(expr.args[0]) : null
+    if (unit !== null) return ofOwnDay(unit)
+    const ofDay = (part: CheckedColumn['kind'], column: UsedColumn): ReturnType<Numbers['keyOf']> => {
+      const by = DAY_SPLITS.find((one) => one === part) ?? this.fail('not_allowed', 'The same month of several years cannot be brought together here. Write date_trunc(\'month\', …), with day, week, month, quarter or year.', expr)
+      const at = this.fieldAt(this.scope.may(column, 'group', expr))
+      if (this.isOwnDay(at, `date_trunc('${by}')`, expr)) return ofOwnDay(by)
+      return { key: { kind: 'part', part: by, field: column.path }, of: { ...at, by }, column: { title: at.title, kind: by, unit: null, isPersonal: column.field.personal === true } }
+    }
+    const part = dayPartOf(this.rows, expr)
+    if (part) return ofDay(part.part, part.column)
+    if (expr.kind !== 'name') return this.fail('not_allowed', expr.kind === 'case' ? 'Groups of your own are not possible beside a number of several sources. Group by the column itself.' : 'A line stands for a column here, or for a part of a day such as date_trunc(\'month\').', expr)
+    const column = this.scope.may(this.scope.column(expr.table, expr.name, expr), 'group', expr)
+    const type = typeOf(column.field, column.used) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
+    if (type.is === 'day') return ofDay('day', column)
+    const at = this.fieldAt(column)
+    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, isPersonal: column.field.personal === true } }
+  }
+
+  private column({ expr, as, from, to }: AskedQuery['items'][number], isOpen: boolean): CheckedColumn {
+    const title = as === null ? null : (as.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, 80) || null)
+    const isOwnTitle = title !== null
+    if (expr.kind === 'all') return this.fail('unexpected', 'Name the numbers and the columns that you need, and not all of them.', expr)
+    if (this.isOutside(expr)) {
+      const made = this.outside(expr)
+      const words = this.text.slice(from, to).replace(/\s+/g, ' ').trim()
+      return {
+        title: title ?? made.title ?? (words.length > 60 ? `${words.slice(0, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: made.unit, digits: made.digits,
+        isPersonal: false, number: made.number?.id ?? null, from: { formula: made.expr },
+      }
+    }
+    const before = this.keys.length
+    const at = this.key(expr)
+    if (!isOpen && at >= before) { this.keys.pop(); this.keyColumns.pop(); return this.fail('not_allowed', 'This column has another value in each row of a group. Put it into GROUP BY, or take it out.', expr) }
+    const column = this.keyColumns[at]!
+    return { ...column, title: title ?? column.title, isOwnTitle }
+  }
+
+  // formulas over numbers
+
+  private outside(expr: AskedExpr): Outside {
+    const one = this.numberOf(expr)
+    if (one) return this.ofNumber(one, expr)
+    switch (expr.kind) {
+      case 'number': return plainNumber(expr)
+      case 'minus': { const of = this.outside(expr.of); return { ...of, expr: { kind: 'minus', of: of.expr, from: expr.from, to: expr.to }, title: null, number: null } }
+      case 'math': return workedOut(expr, this.outside(expr.left), this.outside(expr.right))
+      case 'name': {
+        const item = this.itemOf(expr)
+        if (item && this.isNumber(item)) {
+          if (this.lookedUp.has(item)) this.fail('unexpected', `"${expr.name}" is made of itself here.`, expr)
+          this.lookedUp.add(item)
+          try { return this.outside(item) } finally { this.lookedUp.delete(item) }
+        }
+        this.scope.column(expr.table, expr.name, expr)
+        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Beside a number of the company stands another one, or a number that you write.`, expr)
+      }
+      case 'call': {
+        const { name, args } = expr
+        if (MEASURES.has(name)) return this.fail('unknown_function', `The company has no number of this name. It has ${listOf([...this.over.numbers, ...this.scope.askable.numbers].map((known) => known.name))}.`, expr)
+        if (name === 'round' && (args.length === 1 || args.length === 2)) { const digits = digitsOf(args, expr); return { ...this.outside(args[0]!), digits } }
+        // divided by zero it is empty already
+        if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
+        if (['coalesce', 'ifnull', 'nvl', 'zeroifnull'].includes(name)) return this.fail('not_allowed', 'What cannot be worked out stays empty, and is not 0. Take this function out.', expr)
+        const [first] = this.numbers.keys()
+        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, and round and + - * / between them. Ask for another sum in a query of its own.`, expr)
+      }
+      default: return this.fail('wrong_type', 'A number of the company has to stand here.', expr)
+    }
+  }
+  private ofNumber(one: Mentioned, expr: AskedExpr): Outside {
+    const number = this.made(one, expr)
+    const only = expr.kind === 'call' && expr.only !== null ? this.conditions(partsOfAnd(expr.only)) : { spans: null, only: null }
+    const key = bare([one.id, only])
+    let at = this.entries.findIndex((entry) => entry.key === key)
+    if (at < 0) at = this.entries.push({ key, number, ...only }) - 1
+    return {
+      expr: { kind: 'reference', reference: { root: 'row', path: ['number', one.id, String(at)] }, from: expr.from, to: expr.to },
+      money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole: isWhole(number), isDay: false, unit: number.unit, title: one.title, number: { id: one.id }, digits: null,
+    }
+  }
+  /** Turnover by region adds up to the turnover. A share, and everything else that is worked out of several sums, does not. */
+  private howMade(expr: Expr): HowMade | null {
+    const place = pathOf(expr)?.[2]
+    if (place === undefined) return null
+    const { number } = this.entries[Number(place)]!
+    const callOf = (formula: Expr | undefined): HowMade | null => {
+      const path = pathOf(formula)
+      if (path === null) return null
+      const [first, second] = path
+      return first === 'number' ? callOf(number.values.find(({ name }) => name === second)?.formula) : ((number.parts.find(({ name }) => name === first)?.calls[Number(second)]?.name as HowMade | undefined) ?? null)
+    }
+    return callOf(number.values.at(-1)?.formula)
+  }
+
+  private having(expr: AskedExpr): Expr {
+    const { from, to } = expr
+    switch (expr.kind) {
+      case 'logic': return { kind: 'logic', op: expr.op, left: this.having(expr.left), right: this.having(expr.right), from, to }
+      case 'not': return not(this.having(expr.of))
+      case 'between': return both([this.having({ kind: 'compare', op: '>=', left: expr.of, right: expr.low, from, to }), this.having({ kind: 'compare', op: '<=', left: expr.of, right: expr.high, from, to })])!
+      case 'compare': {
+        if (!this.isOutside(expr.left) && !this.isOutside(expr.right)) return this.fail('not_allowed', 'HAVING compares numbers of the company. A condition about single rows belongs to WHERE.', expr)
+        return compare(({ '=': '==', '<>': '!=' } as Record<string, '==' | '!='>)[expr.op] ?? (expr.op as '<'), this.outside(expr.left).expr, this.outside(expr.right).expr, expr)
+      }
+      default: return this.fail('wrong_type', 'HAVING needs a comparison: HAVING turnover > 1000.', expr)
+    }
+  }
+  /** Also by the name that a number has behind AS. */
+  private isOutside(expr: AskedExpr): boolean {
+    if (this.isNumber(expr)) return true
+    if (expr.kind === 'math') return this.isOutside(expr.left) || this.isOutside(expr.right)
+    const item = expr.kind === 'name' ? this.itemOf(expr) : null
+    return item !== null && this.isNumber(item)
+  }
+  private orderBy(expr: AskedExpr, columns: ReadonlyArray<CheckedColumn | null>): CheckedQuestion['order'][number]['by'] {
+    const { items } = this.query
+    const place = expr.kind === 'number' ? Number(expr.value) - 1 : expr.kind === 'name' && expr.table === null ? items.findIndex((item) => item.as !== null && wordOf(item.as) === wordOf(expr.name)) : -1
+    if (expr.kind === 'number') this.itemOf(expr)
+    const column = columns[place]
+    if (place >= 0 && column) return column.from
+    if (this.isOutside(expr)) return { formula: this.outside(expr).expr }
+    const before = this.keys.length
+    const at = this.key(expr)
+    if (at < before) return { key: at }
+    this.keys.pop()
+    this.keyColumns.pop()
+    return this.fail('not_allowed', 'ORDER BY names a column of the answer.', expr)
+  }
+
+  // the ways of each number
+
+  private across(where: { spans: readonly DaySpan[] | null; only: Expr | null }): NonNullable<CheckedQuestion['across']> {
+    const sums = this.entries.reduce((sum, { number }) => sum + number.parts.length, 0)
+    if (sums > MOST_SUMS) this.fail('too_large', `These numbers are made of ${sums} sums together, and one question takes ${MOST_SUMS}. Ask for fewer of them at once.`, this.query.items[0]!)
+    const splits = this.keys.filter(({ of }) => of !== 'own day')
+    const asked = this.entries.map(({ number, spans, only }): AskedNumber => {
+      const [day] = this.keys.flatMap(({ key, of }) => (of === 'own day' && key.kind === 'part' ? [key.part as DaySplit] : []))
+      const expr = both([where.only, only].filter((one) => one !== null))
+      for (const object of objectsOfNumber(number)) this.asked.add(object)
+      const wanted: AskedNumber['wanted'] = {
+        splits: splits.map(({ of, spot }) => {
+          const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
+          const why = whyNotSplit(this.over.map, number, at, this.over.reach)
+          if (why !== null) this.fail('counted_twice', `${why} Ask for it without "${title}", or split it by something else.`, spot)
+          return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot)])) }
+        }),
+        day: day ?? null, days: where.spans === null || spans === null ? (spans ?? where.spans) : this.inBoth(where.spans, spans, this.query.where!), where: expr === null ? null : this.chosen(number, expr), known: false,
+      }
+      return { number, wanted }
+    })
+    let split = 0
+    return { asked, places: this.keys.map(({ of }) => (of === 'own day' ? splits.length : split++)), objects: [...this.asked].sort() }
+  }
+
+  private chosen(number: AcrossNumber, only: Expr): AskedNumber['wanted']['where'] {
+    const columns = new Map(columnsIn(only).map((path) => [path, this.fieldAt(this.columnAt(path))]))
+    const spot = this.query.where ?? this.query.items[0]!
+    const ways = new Map(number.parts.map((part) => {
+      const own = new Map<string, readonly Step[]>()
+      for (const at of columns.values()) {
+        const why = whyIn(this.over.map, this.over.reach, part.object, at.object, at.over)
+        if (why !== null) this.fail('counted_twice', `The rows of "${this.titleOf(part.number)}" cannot be chosen by "${at.title}". ${why}`, spot)
+        own.set(at.object, this.way(part, at, at.title, spot, own.get(at.object)))
+      }
+      return [part.name, own] as const
+    }))
+    return { expr: mapColumns(only, ([path]) => { const { object, field } = columns.get(path!)!; return [object, field] }), ways }
+  }
+
+  /** From the rows of a sum to the table with a field. */
+  private way(part: AcrossNumber['parts'][number], { object, over }: FieldAt, title: string, spot: Spot, before = part.ways.get(object)): readonly Step[] {
+    const way = this.over.reach.to(part.object, object, over)
+    if (!isWay(way)) throw new Error(`Nothing leads from "${part.object}" to "${object}".`)
+    if (before !== undefined && bare(before) !== bare(way)) this.fail('two_meanings', `"${title}" stands in a table to which "${this.titleOf(part.number)}" leads in two ways, and only one of them can be meant in a question. Ask without it.`, spot)
+    const objects = [object, ...way.flatMap(({ from, to }) => [from, to]).filter(isObjectPlace).map(placeId)]
+    if (objects.some((one) => this.isClosed(one))) this.fail('no_rows', `"${this.titleOf(part.number)}" leads to "${title}" over a source that the person who asks may not ask. So there is no number for them. Say so, and do not look for another way.`, spot)
+    for (const one of objects) this.asked.add(one)
+    for (const { link } of way) if (link !== null) this.links.add(link)
+    this.asWritten(part, object, way, title)
+    return way
+  }
+  /** The query may bring the two together over other links than the map does for this number. */
+  private asWritten(part: AcrossNumber['parts'][number], object: string, way: readonly Step[], title: string): void {
+    const holds = (id: string) => this.scope.used.find(({ table }) => objectsIn(table).includes(id))
+    const [first, last] = [holds(part.object), holds(object)]
+    if (!first || !last || first === last) return
+    const written = this.linksBetween(first, last)
+    const taken = way.flatMap(({ link }) => link ?? [])
+    if (written !== null && taken.length > 0 && !(written.every((link) => taken.includes(link)) && taken.every((link) => written.includes(link)))) {
+      this.notes.add(`"${this.titleOf(part.number)}" finds its "${title}" over ${taken.map((link) => `"${link}"`).join(' and ')}, as the map says, and not over ${written.map((link) => `"${link}"`).join(' and ')}, as the query is written.`)
+    }
+  }
+  private linksBetween(from: UsedTable, to: UsedTable, seen: readonly UsedTable[] = []): string[] | null {
+    if (from === to) return []
+    for (const [used, { other, link }] of this.scope.joins) {
+      const next = used === from ? other : other === from ? used : null
+      if (next === null || seen.includes(next)) continue
+      const more = this.linksBetween(next, to, [...seen, from])
+      if (more) return [link.id, ...more]
+    }
+    return null
+  }
+}
+
+/** `claims()`, `measure(claims)` */
+function calledIn(expr: AskedExpr): string | null {
+  if (expr.kind !== 'call') return null
+  const [of, ...more] = expr.args
+  if (of === undefined) return Object.hasOwn(FUNCTIONS, expr.name) ? null : expr.name
+  return MEASURES.has(expr.name) && more.length === 0 && (of.kind === 'name' || of.kind === 'text') ? (of.kind === 'name' ? of.name : of.value) : null
+}
+/** What stands directly in an expression. */
+function insideOf(expr: AskedExpr): AskedExpr[] {
+  switch (expr.kind) {
+    case 'call': return expr.args
+    case 'math':
+    case 'compare':
+    case 'logic': return [expr.left, expr.right]
+    case 'minus':
+    case 'not': return [expr.of]
+    case 'between': return [expr.of, expr.low, expr.high]
+    default: return []
+  }
+}
+const pathOf = (expr: Expr | undefined): string[] | null => (expr?.kind === 'reference' && expr.reference.root === 'row' ? expr.reference.path : null)
+const insideAll = (expr: AskedExpr): AskedExpr[] => [expr, ...insideOf(expr).flatMap(insideAll)]
+const objectsIn = ({ id, thing }: AskableTable): string[] => (thing ? thing.parts.map((part) => part.table.id) : [id])
+
+const inSpans = (spans: readonly DaySpan[]): Expr => {
+  const own: Expr = { kind: 'reference', reference: { root: 'row', path: [OWN_DAY] }, ...AT }
+  return spans.map(({ from, to }) => both([compare('>=', own, day(from, AT), AT), compare('<=', own, day(to, AT), AT)])!).reduce((left, right): Expr => ({ kind: 'logic', op: 'or', left, right, ...AT }))
+}
+
+/** Counts, and what is worked out of them without a division: it has nothing behind the point. */
+function isWhole({ parts, values }: AcrossNumber): boolean {
+  const isIn = (expr: Expr): boolean => {
+    switch (expr.kind) {
+      case 'literal': return expr.type === 'whole'
+      case 'minus': return isIn(expr.of)
+      case 'math': return expr.op !== '/' && isIn(expr.left) && isIn(expr.right)
+      case 'reference': {
+        const [first, second] = pathOf(expr)!
+        return first === 'number' ? isIn(values.find(({ name }) => name === second)!.formula) : parts.find(({ name }) => name === first)!.calls[Number(second)]!.name.startsWith('count')
+      }
+      default: return false
+    }
+  }
+  return isIn(values.at(-1)!.formula)
+}

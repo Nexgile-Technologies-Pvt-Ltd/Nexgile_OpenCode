@@ -18,12 +18,13 @@ export const ASKER = { id: 'u-owner', email: 'owner@acme.test' }
 /** As many keys as SQL Server takes in one question, and a few less. */
 const MOST_KEYS = 2_000
 
-export function rightAskable(): Askable {
+/** `isAsMapped`: with the currency of each amount, as the numbers over several sources need it. */
+export function rightAskable(isAsMapped = false): Askable {
   const read = readPackage(filesOfRightMap())
   if (!read.ok) throw new Error(read.problems.map(({ message }) => message).join('\n'))
   const map = structuredClone(read.package.model) as PackageModel
   // these queries write down the rate of each month themselves. Of amounts that name their currency the language does not take that from anybody: for them there are the numbers of the map
-  for (const { fields } of Object.values(map.objects)) for (const field of Object.values(fields)) if (field.type === 'string') delete field.currency_field
+  if (!isAsMapped) for (const { fields } of Object.values(map.objects)) for (const field of Object.values(fields)) if (field.type === 'string') delete field.currency_field
   return askableOf(map, Object.keys(map.objects), () => true, ['staff'], { things: Object.keys(map.things), connections: Object.keys(SCHEMAS) })
 }
 

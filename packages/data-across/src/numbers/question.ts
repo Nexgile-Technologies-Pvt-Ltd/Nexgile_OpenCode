@@ -7,7 +7,7 @@
 import type { PartKey, PartQuestion, RatesQuestion } from '@nexgile/agent-ontology/numbers'
 import { type AskableTable, type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, type ColumnKind, type CommonKey, evenly, FIRST_MONDAY, keyOfPart } from '@nexgile/agent-spec/asked'
 import type { Expr, LiteralType } from '@nexgile/agent-spec/expr'
-import { type FieldAt, fieldOfThing, isObjectPlace, mapColumns, type MapForReach, placeId, type Step } from '@nexgile/agent-spec/meanings'
+import { type DaySpan, type FieldAt, fieldOfThing, isObjectPlace, mapColumns, type MapForReach, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import type { Link, LinkEnd, ObjectField } from '@nexgile/agent-spec/schema'
 import { call, ref, together } from '../plan/trees.ts'
 
@@ -107,6 +107,9 @@ const asked = (tables: CheckedTable[], { tables: known, today, limit }: Around, 
 /** Of a day or a time by its day, the first and the last one among them. */
 const between = (path: string, from: string | null, to: string): Expr[] => [...(from === null ? [] : [compare('>=', ref(path), literal('date', from))]), compare('<=', ref(path), literal('date', to))]
 
+const inSpans = (path: string, spans: readonly DaySpan[]): Expr =>
+  spans.map(({ from, to }) => together(between(path, from, to))!).reduce((left, right): Expr => ({ kind: 'logic', op: 'or', left, right, from: 0, to: 0 }))
+
 /** Its columns: one for each key, and then one for each call. */
 export function questionOf(part: PartQuestion, around: Around): CheckedQuestion {
   const tables = new Tables(around.map, part.object)
@@ -115,7 +118,7 @@ export function questionOf(part: PartQuestion, around: Around): CheckedQuestion 
   const inTables = (expr: Expr): Expr => mapColumns(expr, ([object, field]) => [pathOf({ object: object!, field: field! })])
   const keys = part.keys.map(({ by, field }: PartKey): CheckedKey => (by === 'field' ? { kind: 'field', field: pathOf(field) } : { kind: 'part', part: by, field: pathOf(field) }))
   return asked(tables.all, around, {
-    where: together([...(part.where === null ? [] : [inTables(part.where)]), ...(part.days === null ? [] : between(pathOf(part.days.of), part.days.from, part.days.to))]),
+    where: together([...(part.where === null ? [] : [inTables(part.where)]), ...(part.days === null ? [] : [inSpans(pathOf(part.days.of), part.days.spans)])]),
     keys, isGrouped: true,
     columns: [
       ...part.keys.map(({ by, field }, at) => column(by === 'field' ? kindOf(around.tables.get(field.object)!.fields[field.field]!) : by, { key: at })),

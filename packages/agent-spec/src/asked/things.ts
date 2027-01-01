@@ -47,6 +47,11 @@ function renamed(rule: KeyReading, fields: readonly string[], names: readonly st
   if (rule.by_field === undefined) return rule
   return { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) }
 }
+/** In which object the values of a column stand, and how it is called there. */
+export function placeOf({ id, thing }: Pick<AskableTable, 'id' | 'thing'>, column: string): { object: string; field: string } {
+  const from = own(thing?.from, column)
+  return thing && from ? { object: thing.parts.find(({ name }) => name === from.part)!.table.id, field: from.field } : { object: id, field: column }
+}
 /** How the thing calls a field of a part. */
 const nameOf = (from: AskableThing['from'], part: string, field: string): string | undefined => Object.keys(from).find((name) => from[name]!.part === part && from[name]!.field === field)
 const mayJoin = ({ fields }: AskableTable, names: readonly string[]): boolean => names.every((name) => rightsOf(own(fields, name)).includes('join'))
@@ -188,3 +193,14 @@ const keyOfThing = (table: AskableTable): CommonKey => {
   const { key } = table.thing!.parts[0]!
   return { fields: table.key, rule: renamed(key.rule, key.fields, table.key) }
 }
+
+/** The objects of these tables and of the parts of things among them, by their ids. */
+export const objectsOf = (tables: readonly AskableTable[]): Map<string, AskableTable> => new Map(tables.flatMap((table) => (table.thing ? table.thing.parts.map((part) => part.table) : [table])).map((table) => [table.id, table]))
+
+/** A field that several parts have, and nobody has decided which of them counts. Null: it has one place, or somebody has said it. */
+export function openNote({ thing, fields, title }: Pick<AskableTable, 'thing' | 'fields' | 'title'>, field: string): string | null {
+  const open = own(thing?.open, field)
+  if (!open) return null
+  return `"${fields[field]!.title ?? field}" of ${title} stands in ${listed(open.map((part) => `"${part}"`))}, and nobody has decided which of them counts. This answer has the value of "${thing!.from[field]!.part}". Say so.`
+}
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)

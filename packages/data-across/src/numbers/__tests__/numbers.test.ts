@@ -1,7 +1,7 @@
 /** What a number asks of three sources, by chance and by hand. Each answer is held against one database that has all tables. */
 import { describe, expect, test } from 'bun:test'
 import { NoNumber, type PartQuestion, WHOLE, workOut } from '@nexgile/agent-ontology/numbers'
-import { type AskableTable, askableOf, type CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type AskableTable, askableOf, type CheckedQuestion, objectsOf } from '@nexgile/agent-spec/asked'
 import { type Expr, parseExpression } from '@nexgile/agent-spec/expr'
 import { checkAcross, DAY_SPLITS, isWay, type MapForNumbers, objectPlace, Reach, splitsOf } from '@nexgile/agent-spec/meanings'
 import { dice, inOneDatabase, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '../../../bench/index.ts'
@@ -9,7 +9,7 @@ import { putTogether, type Row } from '../../join/index.ts'
 import { planQuestion } from '../../plan/index.ts'
 import { runPlan } from '../../run/index.ts'
 import { MadeUpSources } from '../../run/__tests__/made-up-sources.ts'
-import { asking, mayAsk, objectsOf, questionOf } from '../index.ts'
+import { asking, mayAsk, questionOf } from '../index.ts'
 
 const QUESTIONS = Number(process.env.QUESTIONS_BY_CHANCE ?? 300)
 const AT_ONCE = 150
@@ -63,7 +63,7 @@ function byChance(seed: number, reach: Reach): PartQuestion {
   return {
     object, ways, calls,
     where: chance(0.6) ? expr(Array.from({ length: 1 + below(2) }, condition).join(one([' and ', ' or ']))) : null,
-    days: days.length > 0 && chance(0.3) ? { of: one(days), from: '2026-03-01', to: one(['2026-06-30', '2026-12-31', '2027-01-01']) } : null,
+    days: days.length > 0 && chance(0.3) ? { of: one(days), spans: [{ from: '2026-03-01', to: one(['2026-06-30', '2026-12-31', '2027-01-01']) }, ...(chance(0.3) ? [{ from: '2025-01-01', to: '2025-06-30' }] : [])] } : null,
     keys: [...(texts.length > 0 && chance(0.7) ? some(texts, 2).map((field) => ({ by: 'field' as const, field })) : []), ...(days.length > 0 && chance(0.4) ? [{ by: one(DAY_SPLITS), field: one(days) }] : [])],
   }
 }

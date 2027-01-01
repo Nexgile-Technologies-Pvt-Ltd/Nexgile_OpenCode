@@ -6,5 +6,5 @@ export { ROW_FUNCTIONS, ROW_HELP, allOf, checkRows, columnOf, columnsIn, fixedIn
 export type { AskedTable, CheckedRows, Columns, RowsOptions } from './rows.ts'
 export { NUMBER_FUNCTIONS, NUMBER_HELP, checkFormula, checkNumber } from './number.ts'
 export type { CheckedFormula, CheckedNumber, NumberFunction, NumberProblem } from './number.ts'
-export { DAY_SPLITS, DEEPEST_NUMBER, MOST_PARTS, Reach, checkAcross, fieldOfThing, idOfName, isObjectPlace, isWay, mapColumns, nameOfId, namesInNumber, namesInText, objectPlace, placeId, splitsOf, thingPlace, whyIn, whyNotSplit } from './across/index.ts'
-export type { AcrossNumber, ChangedWith, CheckedAcross, FieldAt, MapForNumbers, MapForReach, NameAt, NumberPart, Place, Split, Splits, Step } from './across/index.ts'
+export { DAY_SPLITS, DEEPEST_NUMBER, MOST_PARTS, Reach, checkAcross, fieldOfThing, idOfName, isObjectPlace, isWay, mapColumns, nameOfId, namesInNumber, namesInText, objectPlace, placeId, splitsOf, thingPlace, whyIn, whyNotSplit, WHOLE } from './across/index.ts'
+export type { AcrossNumber, AskedNumber, ChangedWith, CheckedAcross, DaySpan, DaySplit, FieldAt, MapForNumbers, MapForReach, NameAt, NumberPart, Place, Split, Splits, Step, WantedOf } from './across/index.ts'

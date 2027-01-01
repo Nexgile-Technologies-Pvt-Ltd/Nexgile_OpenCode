@@ -2,7 +2,7 @@
  * A question names things and objects, and a source knows tables. Here each thing becomes the tables of its parts: the one that leads says which ones there are, and each other part that the
  * question needs is put beside it by the common key. What comes out names tables of sources alone.
  */
-import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, openNote } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { everyOf, fieldOf, fitsWithout, formulasOf, type Gone, pathsOfKey, renamed, renamedQuestion, tableOf } from './trees.ts'
@@ -76,8 +76,8 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
     if (!table.thing) return path
     const from = table.thing.from[field]
     if (!from) throw new Error(`No part of "${table.id}" has the field "${field}".`)
-    const open = table.thing.open[field]
-    if (open) notes.add(`"${table.fields[field]!.title ?? field}" of ${table.title} stands in ${listed(open.map((part) => `"${part}"`))}, and nobody has decided which of them counts. This answer has the value of "${from.part}". Say so.`)
+    const note = openNote(table, field)
+    if (note !== null) notes.add(note)
     return `${nameOf(as, from.part)}.${from.field}`
   }
 

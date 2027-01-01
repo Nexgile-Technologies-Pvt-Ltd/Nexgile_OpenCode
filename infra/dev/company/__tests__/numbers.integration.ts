@@ -12,7 +12,7 @@ import { type PackageModel, readPackage } from '../../../../packages/agent-spec/
 import { type AcrossNumber, checkAcross, fieldOfThing, Reach, splitsOf, whyNotSplit } from '../../../../packages/agent-spec/src/meanings/index.ts'
 import { sqlProblem } from '../../../../packages/agent-spec/src/sql/index.ts'
 import type { Row } from '../../../../packages/data-across/src/join/index.ts'
-import { asking, mayAsk, objectsOf } from '../../../../packages/data-across/src/numbers/index.ts'
+import { asking, mayAsk } from '../../../../packages/data-across/src/numbers/index.ts'
 import { openWay, type Way } from '../asked-way.ts'
 import { ByHand, type Counted, sinceWhen, worked } from '../by-hand.ts'
 import { installInPostgres, removeFromPostgres } from '../install.ts'
@@ -174,8 +174,8 @@ const TRAPS: Record<string, Trap> = {
   'a number that is made of itself': { id: 'target-reached', change: (own) => { own.numbers.target!.object = undefined; own.numbers.target!.thing = 'region'; own.numbers.target!.formula = 'target_reached * 2' }, says: 'circle' },
   'claims for each order, and the person may not see Support': { id: 'claims-per-1000-orders', asker: 'of the ERP', says: 'is made of several sources, and you may not ask all of them' },
   'more groups than an answer puts together': { id: 'orders', by: 'customer.name', limit: 1_000, says: 'There are more than 1,000 groups' },
-  'the share of parcels in a time in which the warehouse had none': { id: 'shipping-share', days: { from: '2025-01-01', to: '2025-12-31' }, says: 'not_begun' },
-  'a share of a target that nobody has set': { id: 'of-nothing', days: { from: '2026-01-01', to: '2026-12-31' }, change: (own) => { write(own, 'no-target', { object: 'target', thing: undefined, formula: 'sum(amount)', where: 'amount < 0', day: 'month', unit: 'EUR' }); write(own, 'of-nothing', { thing: 'region', formula: '100 * turnover / no_target', where: undefined, day: undefined, unit: '%' }) }, says: 'divided_by_zero' },
+  'the share of parcels in a time in which the warehouse had none': { id: 'shipping-share', days: [{ from: '2025-01-01', to: '2025-12-31' }], says: 'not_begun' },
+  'a share of a target that nobody has set': { id: 'of-nothing', days: [{ from: '2026-01-01', to: '2026-12-31' }], change: (own) => { write(own, 'no-target', { object: 'target', thing: undefined, formula: 'sum(amount)', where: 'amount < 0', day: 'month', unit: 'EUR' }); write(own, 'of-nothing', { thing: 'region', formula: '100 * turnover / no_target', where: undefined, day: undefined, unit: '%' }) }, says: 'divided_by_zero' },
 }
 describe('no number comes out of', () => {
   for (const [name, { id, by, day = null, days = null, change, asker, limit, says }] of Object.entries(TRAPS)) {

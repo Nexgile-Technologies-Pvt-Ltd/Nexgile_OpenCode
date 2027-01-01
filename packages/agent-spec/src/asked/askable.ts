@@ -3,7 +3,7 @@
  * not exist for the model, and `check.ts` says no to it.
  */
 import type { Expr } from '../expr/tree.ts'
-import { checkNumber, checkRows, isNever, type Columns } from '../meanings/index.ts'
+import { type AcrossNumber, checkAcross, checkNumber, checkRows, isNever, type Columns, type MapForNumbers, Reach } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
@@ -51,6 +51,22 @@ export interface AskableNumber {
   currency: string | null
   day: string | null
 }
+/**
+ * A number that is made of several sources: one of a thing (#2462). It stands apart from the others, because nobody can write it as the sum of one table. A question with one of them
+ * is worked out by `packages/data-across/src/numbers`.
+ */
+export interface AskableAcross extends Pick<AskableNumber, 'id' | 'name' | 'title' | 'description' | 'also' | 'written' | 'unit'> {
+  /** The thing to which it belongs, when a question can name it. */
+  table: string | null
+  /** Null: whoever asks may not ask all sources in it, and a part of it would look like the whole. */
+  number: AcrossNumber | null
+}
+export interface OverThings {
+  numbers: readonly AskableAcross[]
+  /** What of the map can be asked here. Every way of a number, and of what it is split by, goes over this and nothing else. */
+  map: MapForNumbers
+  reach: Reach
+}
 export interface AskableLink {
   id: string
   from: { table: string; fields: readonly string[] }
@@ -75,6 +91,8 @@ export interface Askable {
   examples: readonly AskableExample[]
   /** A question may go to several sources. Then it may also say which rows count by what stands in another table (`EXISTS`), because nobody can put the lines of two sources together first. */
   isAcross?: true
+  /** With `isAcross`: the numbers that are made of several sources. */
+  overThings?: OverThings
 }
 
 export interface MapEntries {
@@ -131,7 +149,7 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   const ofMap = Object.fromEntries([...new Set(across?.things)].flatMap((id) => { const thing = isIn(entries.things ?? {}, id); return thing && isInUse('things', id) ? [[id, thing]] : [] }))
   const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse, ofMap, plain)]
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
-    // one over a thing takes more than one source, and is no number of a single database (#2462)
+    // one over a thing takes more than one source, and is no number of a single database: `overThings`
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
     const { formula, where, currency } = checkNumber(number, entries.objects[number.object]!)
     if (!formula || (number.where !== undefined && !where)) return []
@@ -141,8 +159,30 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
-  return { tables, links, numbers, examples, ...(across !== undefined && { isAcross: true as const }) }
+  if (across === undefined) return { tables, links, numbers, examples }
+  return { tables, links, numbers, examples, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf) }
 }
+
+/** `ids`: the objects that a question can be about, and those that are parts of its things. No number goes over another one. */
+function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null): OverThings {
+  const inUse = <T>(part: 'links' | 'numbers', all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => isInUse(part, id)))
+  const tables = new Map([...new Set(ids)].flatMap((id) => { const table = tableOf(id); return table && connections.includes(table.connection) ? [[id, table] as const] : [] }))
+  const map: MapForNumbers = { objects: Object.fromEntries([...tables.keys()].map((id) => [id, entries.objects[id]!])), things, links: inUse('links', entries.links), numbers: inUse('numbers', entries.numbers) }
+  const reach = new Reach(map)
+  const numbers = Object.entries(map.numbers).flatMap(([id, one]): AskableAcross[] => {
+    if (isObjectNumber(one)) return []
+    // one with a mistake, or over a table that nobody can ask here, is left out. The check of the map has said why
+    const { number } = checkAcross(id, map, reach)
+    if (number === null) return []
+    return [{
+      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && Object.hasOwn(things, one.thing) ? one.thing : null,
+      written: { formula: one.formula, where: one.where ?? null }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
+    }]
+  })
+  return { numbers, map, reach }
+}
+/** Every table that is asked for it. */
+export const objectsOfNumber = ({ parts }: Pick<AcrossNumber, 'parts'>): string[] => [...new Set(parts.flatMap((part) => [part.object, ...part.ways.keys(), ...(part.with ? [part.with.object] : [])]))]
 
 /** A link that somebody made for a thing comes before one that goes to its part in one source. */
 function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, AskableTable>, isInUse: InUse, things: Readonly<Record<string, MapThing>>, plain: readonly AskableLink[]): AskableLink[] {

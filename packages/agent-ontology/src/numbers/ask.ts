@@ -7,10 +7,8 @@
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/meanings'
-import type { AcrossNumber, DAY_SPLITS, FieldAt, NumberPart, Split, Step } from '@nexgile/agent-spec/meanings'
+import type { AcrossNumber, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
-
-export type DaySplit = (typeof DAY_SPLITS)[number]
 
 /** By what the rows of a table are put into groups. */
 export type PartKey =
@@ -28,8 +26,8 @@ export interface PartQuestion {
   /** The ways to the other objects that it needs. Each row leads to one row there, or to none, and stays in both cases. */
   ways: ReadonlyMap<string, readonly Step[]>
   where: Expr | null
-  /** Only rows of these days. */
-  days: { of: FieldAt; from: string; to: string } | null
+  /** Only rows of these days: of one of the spans. */
+  days: { of: FieldAt; spans: readonly DaySpan[] } | null
   keys: readonly PartKey[]
   calls: readonly PartCall[]
 }
@@ -46,19 +44,6 @@ export interface Ask {
   /** The first day that stands in this column, among the rows of the person: `2026-01-02`. Null: there is no row with a day. */
   firstDay(at: FieldAt): Promise<string | null>
 }
-
-/** What somebody wants to know of a number. */
-export interface WantedOf {
-  splits: readonly Split[]
-  day: DaySplit | null
-  /** By the day of each sum: claims by the day of the letter, and orders by the day of the order. */
-  days: { from: string; to: string } | null
-  /** What holds for every sum, with the ways of each of them. In the expression a column is `[object, field]`. */
-  where: { expr: Expr; ways: ReadonlyMap<string, ReadonlyMap<string, readonly Step[]>> } | null
-  /** Only the rows of the known answer. */
-  known: boolean
-}
-export const WHOLE: WantedOf = { splits: [], day: null, days: null, where: null, known: false }
 
 /** Why there is no number, in words for whoever asked. It is never a number that is nearly right. */
 export class NoNumber extends Error {
@@ -79,8 +64,8 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   return {
     object: part.object, ways,
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
-    days: wanted.days === null ? null : { of: part.day!, ...wanted.days },
-    keys: [...wanted.splits.map(({ object, field, over }): PartKey => ({ by: 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
+    days: wanted.days === null ? null : { of: part.day!, spans: wanted.days },
+    keys: [...wanted.splits.map(({ object, field, over, by }): PartKey => ({ by: by ?? 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
   }
 }
 

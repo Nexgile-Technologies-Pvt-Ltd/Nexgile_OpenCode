@@ -87,6 +87,22 @@ describe('what a row leads to', () => {
     expect(way(map, 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
     expect(way(map, 'letter', 'order')).toEqual(['thing/order', 'object/order'])
   })
+  test('never goes over a column by which the map lets no tables come together', () => {
+    const map = company()
+    map.objects['letter']!.fields['client_ref']!.agents_may = ['show', 'group']
+    // and it does not take the customer of the order in place of whoever wrote the letter
+    expect(way(map, 'letter', 'account')).toBeNull()
+    expect(whyIn(map, new Reach(map), 'letter', 'account')).toBe('"client_ref" of "Letters" may not bring tables together: "agents_may" does not say "join" for it.')
+    // the same for the key of a part, and for a part whose partners are only found by a match
+    map.objects['letter']!.fields['client_ref']!.agents_may = ['join']
+    expect(way(map, 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
+    map.objects['buyer']!.fields['buyer_no']!.agents_may = ['show']
+    expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('"buyer_no" of "Buyers" may not bring tables together: "agents_may" does not say "join" for it.')
+    map.things['customer']!.in['erp'] = { object: 'buyer', key: 'buyer_no', match: 'same-customer' }
+    expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('The rows of "Buyers" find their partners by the match "same-customer", and no number goes over a match.')
+    // where nothing hangs together anyway, no column is blamed
+    expect(whyIn(map, new Reach(map), 'target', 'buyer')).toBe('No link of the map leads from "Targets" to "Buyers". Draw one.')
+  })
   test('is unclear over two ways of the same length, and clear when one is shorter', () => {
     const map = company()
     map.links.billed = link('billed', 'order', 'billed_to', 'buyer', 'buyer_no')
@@ -116,7 +132,7 @@ describe('what a row leads to', () => {
     map.things.customer!.in.old = { object: 'nowhere', key: 'no' }
     expect(way(map, 'order', 'account')).toEqual(['object/buyer', 'thing/customer', 'object/account'])
     for (let n = 0; n < 2_000; n++) {
-      map.objects[`t-${n}`] = object(`t-${n}`, 'erp', ['id'], { id: { type: 'string' } })
+      map.objects[`t-${n}`] = object(`t-${n}`, 'erp', ['id'], { id: { type: 'string', agents_may: ['join'] } })
       map.links[`l-${n}`] = link(`l-${n}`, `t-${n}`, 'id', `t-${n + 1}`, 'id')
     }
     const before = performance.now()

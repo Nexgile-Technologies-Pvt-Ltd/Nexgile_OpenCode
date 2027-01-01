@@ -6,9 +6,9 @@
  * and the line says why.
  */
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
-import type { AcrossNumber, FieldAt, NumberPart } from '@nexgile/agent-spec/meanings'
+import { WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
-import { callsFor, NoNumber, questionFor, WHOLE, type Ask, type DaySplit, type PartCall, type PartLine, type PartQuestion, type WantedOf } from './ask.ts'
+import { callsFor, NoNumber, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
 
 /** Why a line has no number: nothing counts there, something is divided by zero, or one of the sources has nothing of that time yet, so that its 0 would be no answer. */
@@ -88,7 +88,8 @@ const daysFrom = (from: string, to: string): number => parseDay(to)! - parseDay(
 
 /**
  * Parcels since 2026 out of a turnover since 2024 are no share of anything, and no parcels in 2025 are not 0 parcels. So each source is asked for its first day where that could be: in a number
- * of several of them, and where a single sum has found nothing. What lies before it gets no number, and of what lies around it the answer says since when it counts.
+ * of several of them, where numbers of several stand beside each other, and where a single sum has found nothing. What lies before it gets no number, and of what lies around it the answer says
+ * since when it counts.
  */
 async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly WantedOf[], lines: readonly WorkedLine[], firstDay: Ask['firstDay']): Promise<Worked['begins']> {
   const known = new Map<string, Promise<string | null>>()
@@ -99,20 +100,22 @@ async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly Wan
     return first
   }
   const begins = new Map<string, string>()
+  const withDay = numbers.map(({ parts }) => parts.filter(({ day }) => day !== null))
+  const isSeveral = new Set(withDay.flat().map(({ day }) => `${day!.object}\n${day!.field}`)).size > 1
+  const earliestOfAll = isSeveral ? (await Promise.all(withDay.flat().map(({ day }) => firstOf(day!)))).filter((first) => first !== null).sort()[0] : undefined
   await Promise.all(numbers.map(async (number, index) => {
     const { day: split, days, splits } = wanted[index]!
-    const all = number.parts.filter(({ day }) => day !== null)
-    const isSeveral = new Set(all.map(({ day }) => `${day!.object}\n${day!.field}`)).size > 1
+    const all = withDay[index]!
     const isNothing = days !== null && lines.every(({ sums }) => [...sums[index]!.values()].every((value) => value === null || value.over === 0n))
     if (all.length === 0 || !(isSeveral || isNothing)) return
     const firsts = await Promise.all(all.map(async (part) => ({ part, first: await firstOf(part.day!) })))
     const rows = firsts.flatMap(({ part, first }) => (first === null ? [] : [{ number: part.number, first }]))
     // without a time every source is asked for all that it has, and the one that begins first says since when that is
-    const earliest = days?.from ?? rows.map(({ first }) => first).sort()[0]
+    const earliest = days?.map(({ from }) => from).sort()[0] ?? earliestOfAll ?? rows.map(({ first }) => first).sort()[0]
     for (const line of lines) {
       const word = split === null ? null : line.keys[splits.length]
       if (split !== null && (word === null || word === undefined)) continue
-      const last = [split === null ? null : lastOf(word!, split), days?.to ?? null].filter((day) => day !== null).sort()[0]
+      const last = [split === null ? null : lastOf(word!, split), days?.map(({ to }) => to).sort().at(-1) ?? null].filter((day) => day !== null).sort()[0]
       if (last !== undefined && rows.some(({ first }) => last < first)) line.values[index] = { value: null, why: 'not_begun' }
     }
     for (const { number: id, first } of rows) if (daysFrom(earliest!, first) > A_WEEK && (begins.get(id) ?? '') < first) begins.set(id, first)
@@ -235,35 +238,39 @@ async function inOneCurrency(
   if (!changed.some((one) => one.number === part.number && one.with === object)) changed.push({ number: part.number, from: currencies, into, with: object })
 }
 
+const NOTHING: WorkedValue = { value: null, why: 'nothing' }
+const MATH = { '+': plus, '-': minus, '*': times } as const
+
+/** A formula over values that are known already. One that is not there has none either, and the first reason counts. */
+export function workFormula(formula: Expr, of: (path: readonly string[]) => WorkedValue): WorkedValue {
+  switch (formula.kind) {
+    case 'literal': { const value = exactOf(String(formula.value)); return value ? { value, why: null } : NOTHING }
+    case 'minus': { const one = workFormula(formula.of, of); return isNone(one) ? one : { value: { ...one.value, over: -one.value.over }, why: null } }
+    case 'reference': return of((formula.reference as { path: string[] }).path)
+    case 'math': {
+      const [left, right] = [workFormula(formula.left, of), workFormula(formula.right, of)]
+      if (isNone(left)) return left
+      if (isNone(right)) return right
+      if (formula.op !== '/') return { value: MATH[formula.op](left.value, right.value), why: null }
+      const value = by(left.value, right.value)
+      return value ? { value, why: null } : { value: null, why: 'divided_by_zero' }
+    }
+    default: throw new NoNumber('This formula is made of something else than numbers.')
+  }
+}
+
 /** What the formulas make of the sums of one line: first the numbers in it, and then itself. */
 function formulaOf(number: AcrossNumber, sums: ReadonlyMap<string, Exact | null>): WorkedValue {
   const known = new Map<string, WorkedValue>()
-  const nothing: WorkedValue = { value: null, why: 'nothing' }
-  const both = (left: WorkedValue, right: WorkedValue, work: (a: Exact, b: Exact) => WorkedValue): WorkedValue => (isNone(left) ? left : isNone(right) ? right : work(left.value, right.value))
-  const made = (value: Exact): WorkedValue => ({ value, why: null })
-  const valueOf = (expr: Expr): WorkedValue => {
-    switch (expr.kind) {
-      case 'literal': { const value = exactOf(String(expr.value)); return value ? made(value) : nothing }
-      case 'minus': { const of = valueOf(expr.of); return of.value === null ? of : made({ ...of.value, over: -of.value.over }) }
-      case 'reference': {
-        const { path } = expr.reference as { path: string[] }
-        if (path[0] === 'number') return known.get(path[1]!) ?? nothing
-        const value = sums.get(path.join('.'))
-        return value ? made(value) : nothing
-      }
-      case 'math': {
-        const work = { '+': plus, '-': minus, '*': times } as const
-        return both(valueOf(expr.left), valueOf(expr.right), (a, b) => {
-          if (expr.op !== '/') return made(work[expr.op](a, b))
-          const value = by(a, b)
-          return value ? made(value) : { value: null, why: 'divided_by_zero' }
-        })
-      }
-      default: throw new NoNumber(`The formula of "${number.id}" cannot be worked out.`)
-    }
+  let last = NOTHING
+  for (const { name, formula } of number.values) {
+    last = workFormula(formula, (path) => {
+      if (path[0] === 'number') return known.get(path[1]!) ?? NOTHING
+      const value = sums.get(path.join('.'))
+      return value ? { value, why: null } : NOTHING
+    })
+    known.set(name, last)
   }
-  let last: WorkedValue = nothing
-  for (const { name, formula } of number.values) { last = valueOf(formula); known.set(name, last) }
   return last
 }
 

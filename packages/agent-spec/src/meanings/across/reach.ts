@@ -8,6 +8,7 @@
 import type { BusinessObject } from '../../schema/objects.ts'
 import { isObjectLink, type Link, type LinkEnd } from '../../schema/links.ts'
 import { commonNames, keyFields, leadingPart, ownField, type MapThing } from '../../schema/things.ts'
+import { isNever, rightsOf } from '../rows.ts'
 
 /** An object or a thing of the map: `object/order`, `thing/customer`. */
 export type Place = `object/${string}` | `thing/${string}`
@@ -26,6 +27,8 @@ interface Edge extends Step {
   /** One row of `from` can have several of `to`. */
   isMany: boolean
 }
+/** Why no question may go a step of the map: a column by which its table may not be brought together with others, or partners that only a match finds. */
+export type Closed = { object: string } & ({ field: string } | { match: string })
 
 export interface MapForReach {
   objects: Readonly<Record<string, BusinessObject>>
@@ -46,9 +49,15 @@ export class Reach {
   private readonly map: MapForReach
   private readonly edges = new Map<Place, Edge[]>()
   private readonly known = new Map<Place, Map<Place, readonly Step[] | Unclear>>()
+  /** Steps that nobody may go. They stay among the others: who closes the way that is meant wants a refusal, and no other way with another meaning. */
+  private readonly closed = new Map<string, Closed>()
 
-  constructor(map: MapForReach) {
+  /** The check of a package says it at the key and at the link itself (KEY_NOT_JOINED, LINK_NOT_JOINED) that a column may not join, and each number over them would only say it once more. */
+  private readonly isSaidAlready: boolean
+
+  constructor(map: MapForReach, { isSaidAlready = false }: { isSaidAlready?: boolean } = {}) {
     this.map = map
+    this.isSaidAlready = isSaidAlready
     for (const thing of Object.values(map.things)) this.partsOf(thing)
     for (const link of Object.values(map.links)) this.along(link)
   }
@@ -61,11 +70,23 @@ export class Reach {
     else this.edges.set(from, [edge])
   }
 
+  private close(from: Place, to: Place, link: string | null, closed: Closed | null): void {
+    if (closed) for (const step of [[from, to], [to, from]]) this.closed.set([...step, link].join(' '), closed)
+  }
+
+  /** The first column among these by which tables may not be brought together. A table that no question can ask has no such right, and a column that is not there is the finding of another check. */
+  private closedBy(id: string, fields: readonly string[], isSaid: boolean): Closed | null {
+    const object = own(this.map.objects, id)
+    const field = object?.questions === undefined ? undefined : fields.find((name) => { const field = own(object.fields, name); return field !== undefined && !rightsOf(field).includes('join') })
+    return field === undefined || (isSaid && !isNever(own(object!.fields, field))) ? null : { object: id, field }
+  }
+
   private partsOf(thing: MapThing): void {
     const to = thingPlace(thing.id)
     for (const part of Object.values(thing.in)) {
       const object = own(this.map.objects, part.object)
       if (object === undefined) continue
+      this.close(objectPlace(part.object), to, null, part.match === undefined ? this.closedBy(part.object, keyFields(part), this.isSaidAlready) : { object: part.object, match: part.match })
       this.add(objectPlace(part.object), to, null, false)
       // a thing is there once, whatever its source says: of two rows with its key one counts, as in every question (docs/agents/questions-across.md)
       this.add(to, objectPlace(part.object), null, false)
@@ -86,6 +107,14 @@ export class Reach {
   private along(link: Link): void {
     const [from, to] = [this.holderOf(link.from), this.holderOf(link.to)]
     if (from === null || to === null) return
+    const connections = [link.from, link.to].map(({ object }) => (object === undefined ? undefined : own(this.map.objects, object)?.questions?.connection))
+    // a link between two sources, or to a thing, has no finding of its own
+    const isSaid = this.isSaidAlready && connections[0] !== undefined && connections[0] === connections[1]
+    for (const [{ thing, fields }, place] of [[link.from, from], [link.to, to]] as const) {
+      if (fields === undefined) continue
+      const names = thing === undefined ? fields : fields.map((field) => fieldOfThing(this.map, this.map.things[thing]!, field)!.field)
+      this.close(from, to, link.id, this.closedBy(placeId(place), names, isSaid))
+    }
     this.add(from, to, link.id, link.many === 'to' || link.many === 'both')
     this.add(to, from, link.id, link.many === 'from' || link.many === 'both')
   }
@@ -121,6 +150,22 @@ export class Reach {
    * the client who wrote it, and not of whoever placed the order that it names. `over`: the thing that is meant, where an object is a part of several.
    */
   to(base: string, object: string, over?: string): readonly Step[] | Unclear | undefined {
+    const way = this.drawn(base, object, over)
+    return isWay(way) && this.closedOn(way) ? undefined : way
+  }
+
+  /** What closes the way that the map draws. Null: nothing does, or there is none. */
+  whyClosed(base: string, object: string, over?: string): Closed | null {
+    const way = this.drawn(base, object, over)
+    return isWay(way) ? this.closedOn(way) : null
+  }
+
+  private closedOn(way: readonly Step[]): Closed | null {
+    for (const { from, to, link } of way) { const closed = this.closed.get([from, to, link].join(' ')); if (closed) return closed }
+    return null
+  }
+
+  private drawn(base: string, object: string, over?: string): readonly Step[] | Unclear | undefined {
     if (base === object) return []
     const [all, goal] = [this.from(objectPlace(base)), objectPlace(object)]
     const things = (this.edges.get(goal) ?? []).filter(({ to, link }) => link === null && !isObjectPlace(to))
@@ -185,6 +230,11 @@ export function whyIn(map: MapForReach, reach: Reach, from: string, object: stri
   if (way !== undefined) {
     const over = way.ways.map((steps) => listed(steps.slice(0, -1).map((step) => titleOf(step.to))))
     return `There are two ways from ${titleOf(objectPlace(from))} to ${titleOf(to)}${over[0] === over[1] ? '' : `, over ${over[0]} and over ${over[1]}`}, and nobody has said which one is meant. Draw a link that leads there directly.`
+  }
+  const closed = reach.whyClosed(from, object, over)
+  if (closed) {
+    if ('match' in closed) return `The rows of ${titleOf(objectPlace(closed.object))} find their partners by the match "${closed.match}", and no number goes over a match.`
+    return `"${own(own(map.objects, closed.object)!.fields, closed.field)?.title ?? closed.field}" of ${titleOf(objectPlace(closed.object))} may not bring tables together: "agents_may" does not say "join" for it.`
   }
   const several = reach.severalOn(objectPlace(from), to)
   if (several === null) return `No link of the map leads from ${titleOf(objectPlace(from))} to ${titleOf(to)}. Draw one.`

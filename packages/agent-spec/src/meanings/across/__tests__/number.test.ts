@@ -170,7 +170,7 @@ describe('two ways', () => {
   test('to the same table are no way until somebody says which', () => {
     const map = mapWith(over('claim', 'count(buyer.country == "DE")'))
     map.links['letter-customer']!.to = { thing: 'customer' }
-    map.objects.letter = object('letter', 'support', ['id'], { id: { type: 'integer' }, claim_no: { type: 'integer' }, one: { type: 'string' }, other: { type: 'string' } })
+    map.objects.letter = object('letter', 'support', ['id'], { id: { type: 'integer' }, claim_no: { type: 'integer' }, one: { type: 'string', agents_may: ['join'] }, other: { type: 'string', agents_may: ['join'] } })
     map.links = { one: link('one', 'letter', 'one', { thing: 'customer' }), other: link('other', 'letter', 'other', { thing: 'customer' }) }
     expect(checkAcross('mine', map).problems.map(({ message }) => message)).toEqual(['There are two ways from "Letters" to "Buyers", and nobody has said which one is meant. Draw a link that leads there directly.'])
   })

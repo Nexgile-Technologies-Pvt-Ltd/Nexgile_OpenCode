@@ -3,11 +3,13 @@
  * could be anything but a value, a title or the name of something that the map knows, and a program writes the query of the database from it.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
-import { allOf, columnsIn, partsOf } from '../meanings/index.ts'
+import { allOf, type AskedNumber, columnsIn, partsOf } from '../meanings/index.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { parseQuery, type AskedExpr, type AskedJoin, type AskedQuery } from './parse.ts'
+import { checkNumbers } from './numbers.ts'
+import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
-import { both, call, compare, DAY_PARTS, day, not, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
+import { both, call, compare, day, not, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 
@@ -15,6 +17,7 @@ export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_o
 /** What each row has, or each group of rows. */
 export type CheckedKey =
   | { kind: 'field'; field: string }
+  /** `field`: in a question about numbers over several sources it can be `OWN_DAY`. */
   | { kind: 'part'; part: DayPart; field: string }
   | { kind: 'choice'; cases: Array<{ when: Expr; then: string }>; otherwise: string | null }
   /** A number that is worked out in each row. Never for groups. */
@@ -87,6 +90,19 @@ export interface CheckedQuestion {
   used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[] }
   /** For whoever reads the answer, and for the model. */
   notes: string[]
+  /**
+   * It asks for numbers that are made of several sources (#2462), and no query of a database can say it. `packages/data-across/src/numbers` works it out. In its formulas a number is
+   * `['number', id, place]`, with its place in `asked`. Whoever writes queries refuses such a formula.
+   */
+  across?: AskedAcross
+}
+export interface AskedAcross {
+  /** The same number stands here twice when it is asked for of other days, or of other rows. All of them have the same splits. */
+  asked: AskedNumber[]
+  /** For each of `keys` its place among the splits, or after the last of them: the own day. */
+  places: number[]
+  /** Every table that is asked. */
+  objects: string[]
 }
 export type QuestionCheck = { ok: true; question: CheckedQuestion } | { ok: false; problems: QueryProblem[] }
 
@@ -100,33 +116,9 @@ export interface QuestionOptions {
 /** The tables of a question and those that only choose among its rows. Each `as` is there once. */
 export const everyTableOf = ({ tables, chosen = [] }: Pick<CheckedQuestion, 'tables' | 'chosen'>): CheckedTable[] => [...tables, ...chosen.flatMap((one) => one.tables)]
 
-const FUNCTIONS: Readonly<Record<string, HowMade>> = {
-  sum: 'sum', total: 'sum', avg: 'average', average: 'average', mean: 'average', min: 'min', minimum: 'min', max: 'max', maximum: 'max', count: 'count', count_big: 'count', count_if: 'count', countif: 'count',
-  count_distinct: 'count_different', count_different: 'count_different', approx_count_distinct: 'count_different', approx_distinct: 'count_different',
-}
-/** `measure(turnover)`: some systems have a word for a number with one meaning. */
-const MEASURES = new Set(['measure', 'number', 'metric', 'aggregate', 'agg'])
-/** The ways to write the month of a day as a text. */
-const PATTERNS: Readonly<Record<string, DayPart>> = { 'yyyy-mm': 'month', '%y-%m': 'month', yyyy: 'year', '%y': 'year', 'yyyy-mm-dd': 'day', '%y-%m-%d': 'day', 'yyyy-"q"q': 'quarter', 'yyyy-q': 'quarter' }
-const TO_TEXT = new Set(['to_char', 'date_format', 'format_date', 'strftime', 'format', 'to_varchar'])
-const PART_OF: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }
 /** A Monday, from which days are counted as numbers. */
 export const FIRST_MONDAY = '1900-01-01'
 const MOST_PROBLEMS = 5
-/** Of a rule about rows, so that it fits into a note. */
-const LONGEST_RULE = 400
-
-interface Outside {
-  expr: Expr
-  money: Money | null
-  isWhole: boolean
-  isDay: boolean
-  unit: string | null
-  title: string | null
-  number: AskableNumber | null
-  digits: number | null
-}
-
 const madeBy = (expr: Expr): HowMade | null => (expr.kind === 'call' && Object.values(FUNCTIONS).includes(expr.name as HowMade) ? (expr.name as HowMade) : null)
 const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))
 const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
@@ -134,6 +126,8 @@ const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
 export function checkQuestion(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true })
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
+  const overThings = checkNumbers(text, parsed.query, askable, options)
+  if (overThings) return overThings
   const first = new Check(text, parsed.query, askable, options, null).run()
   if (!first.ok || first.always === null) return first
   // what holds for every number of the query is a condition of its rows, so that an index can help and no group stands there with nothing in it
@@ -196,7 +190,7 @@ class Check {
     const tables = this.attempt(() => this.tables())
     if (tables === null) return { ok: false, problems: this.problems, always: null }
     // "currency = 'EUR' AND amount > 100": the first part says in which currency the second one counts
-    this.rows.fixed = this.textsIn(this.scope, query.where)
+    this.rows.fixed = textsIn(this.scope, query.where)
     const parts = query.where === null ? [] : partsOfAnd(query.where)
     const where = both(parts.filter((part) => choiceIn(part) === null).map((part) => this.attempt(() => this.rows.condition(part))).filter((one) => one !== null))
     const chosen = parts.map((part) => choiceIn(part)).filter((one) => one !== null).map((one) => this.attempt(() => this.chosen(one))).filter((one) => one !== null)
@@ -229,23 +223,10 @@ class Check {
     }
   }
 
-  /** Without a word about it, somebody takes the sum of their own region for that of the company. */
   private onlySomeRows(): string[] {
-    const partly = new Map([this.scope, ...this.choosing].flatMap(({ used }) => used).flatMap(({ table }) => (table.seen?.where ? [[table.id, { title: table.title, rule: table.seen.rule }] as const] : [])))
-    for (const { title, rule } of partly.values()) {
-      const those = rule === undefined || rule.length > LONGEST_RULE ? '' : `: those with ${rule}`
-      this.notes.add(`The person who asks may see only some rows of "${title}"${those}. This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "${title}".`)
-    }
+    const partly = new Map([this.scope, ...this.choosing].flatMap(({ used }) => used).flatMap(({ table }) => { const note = onlySomeRows(table); return note === null ? [] : [[table.id, note] as const] }))
+    for (const note of partly.values()) this.notes.add(note)
     return [...partly.keys()]
-  }
-
-  private textsIn(scope: Scope, where: AskedExpr | null): Map<string, string> {
-    return new Map((where === null ? [] : partsOfAnd(where)).flatMap((part) => {
-      if (part.kind !== 'compare' || part.op !== '=' || part.left.kind !== 'name' || part.right.kind !== 'text') return []
-      const { table, name } = part.left
-      const used = scope.used.filter((one) => Object.hasOwn(one.table.fields, name) && (table === null || wordOf(one.called) === wordOf(table)))
-      return used.length === 1 ? [[`${used[0]!.as}.${name}`, part.right.value] as const] : []
-    }))
   }
 
   private tables(): CheckedTable[] {
@@ -300,7 +281,7 @@ class Check {
     }
     inner.add(query.from!)
     const joined = query.joins.map((join) => this.joined(join, inner, rows))
-    rows.fixed = this.textsIn(inner, query.where)
+    rows.fixed = textsIn(inner, query.where)
 
     const columnAt = (side: NamedColumn): { column: UsedColumn; isInner: boolean } => {
       const isInner = inner.has(side.table, side.name) || !this.scope.has(side.table, side.name)
@@ -435,7 +416,7 @@ class Check {
   private keyOf(expr: AskedExpr, isGroup: boolean): { key: CheckedKey } & Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal'> {
     const right = isGroup ? 'group' : 'show'
     if (expr.kind === 'case') return { key: this.choice(expr), title: '', kind: 'text', unit: null, isPersonal: false }
-    const part = this.partOf(expr)
+    const part = dayPartOf(this.rows, expr)
     if (part) {
       const { name, field, path } = this.scope.may(part.column, right, expr)
       return { key: { kind: 'part', part: part.part, field: path }, title: field.title ?? name, kind: part.part, unit: null, isPersonal: field.personal === true }
@@ -462,23 +443,6 @@ class Check {
     const [as, name] = [path.slice(0, path.indexOf('.')), path.slice(path.indexOf('.') + 1)]
     const used = this.scope.used.find((one) => one.as === as)!
     return { used, name, field: used.table.fields[name]!, path }
-  }
-
-  /** `date_trunc('month', d)`, `year(d)`, `to_char(d, 'YYYY-MM')`, `date(d)` */
-  private partOf(expr: AskedExpr): { part: DayPart; column: UsedColumn } | null {
-    if (expr.kind !== 'call') return null
-    const begin = this.rows.beginOf(expr)
-    if (begin) return { part: begin.unit, column: begin.column }
-    const { name, args } = expr
-    if (name === 'date' && args.length === 1) return { part: 'day', column: this.rows.dayColumn(args[0]!) }
-    if (name === 'week' && args.length === 1) return this.fail('not_allowed', 'A week without its year means several weeks. Write date_trunc(\'week\', order_day).', expr)
-    if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return { part: PART_OF[DAY_PARTS[name]!]!, column: this.rows.dayColumn(args[0]!) }
-    if (TO_TEXT.has(name) && args.length === 2) {
-      const [of, pattern] = args[0]!.kind === 'text' ? [args[1]!, args[0]!] : [args[0]!, args[1]!]
-      const part = pattern.kind === 'text' && Object.hasOwn(PATTERNS, pattern.value.toLowerCase()) ? PATTERNS[pattern.value.toLowerCase()]! : null
-      return part === null ? this.fail('not_allowed', 'Write date_trunc(\'month\', order_day). The answer writes the months itself.', expr) : { part, column: this.rows.dayColumn(of) }
-    }
-    return null
   }
 
   private choice({ cases, otherwise }: Extract<AskedExpr, { kind: 'case' }>): CheckedKey {
@@ -515,13 +479,12 @@ class Check {
 
   private outside(expr: AskedExpr): Outside {
     const { from, to } = expr
-    const plain = { money: null, isWhole: false, isDay: false, unit: null, title: null, number: null, digits: null }
     const own = this.numberOf(expr)
     if (own) return this.named(own, expr)
     switch (expr.kind) {
-      case 'number': return { ...plain, expr: { kind: 'literal', type: expr.value.includes('.') ? 'decimal' : 'whole', value: expr.value, from, to }, isWhole: !expr.value.includes('.') }
+      case 'number': return plainNumber(expr)
       case 'minus': { const of = this.outside(expr.of); return { ...of, expr: { kind: 'minus', of: of.expr, from, to }, title: null, number: null } }
-      case 'math': return this.workedOut(expr)
+      case 'math': return workedOut(expr, this.outside(expr.left), this.outside(expr.right))
       case 'name': {
         const item = this.itemOf(expr)
         if (item && this.isOverRows(item)) return this.outside(item)
@@ -532,27 +495,10 @@ class Check {
     }
   }
 
-  private workedOut(expr: Extract<AskedExpr, { kind: 'math' }>): Outside {
-    const { op, from, to } = expr
-    const [left, right] = [this.outside(expr.left), this.outside(expr.right)]
-    const [a, b] = [left.money, right.money]
-    if (left.isDay || right.isDay) this.fail('wrong_type', 'With days nothing is worked out here.', expr)
-    if (op === '*' && a && b) this.fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
-    if ((op === '+' || op === '-' || op === '/') && a && b && a.currency !== b.currency) this.fail('wrong_currency', 'These amounts are in different currencies, and nothing is converted.', expr)
-    const isPlain = (one: Outside) => one.expr.kind === 'literal'
-    const money = op === '/' ? (a && b ? null : a) : (a ?? b)
-    // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know
-    const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null)
-    return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null }
-  }
-
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): Outside {
     const { name, args } = expr
     if (MEASURES.has(name)) return this.fail('unknown_function', `The company has no number of this name. It has ${listOf(this.scope.askable.numbers.map((one) => one.name)) || 'none'}.`, expr)
-    if (name === 'round' && (args.length === 1 || args.length === 2)) {
-      const digits = args.length === 1 ? 0 : args[1]!.kind === 'number' && /^[0-6]$/.test(args[1]!.value) ? Number(args[1]!.value) : this.fail('wrong_arguments', 'Numbers are rounded to 0 to 6 digits.', expr)
-      return { ...this.outside(args[0]!), digits }
-    }
+    if (name === 'round' && (args.length === 1 || args.length === 2)) { const digits = digitsOf(args, expr); return { ...this.outside(args[0]!), digits } }
     // a sum of nothing is 0 already, and what is divided by zero is empty
     if (['coalesce', 'ifnull', 'nvl', 'zeroifnull'].includes(name) && args.length > 0 && (args.length === 1 || (args.length === 2 && isZero(args[1]!)))) {
       const of = this.outside(args[0]!)
@@ -795,8 +741,6 @@ function rooted(tables: readonly CheckedTable[], root: string, conditions: Expr[
 }
 
 const spotOf = ({ from, to }: Spot): Spot => ({ from, to })
-const isZero = (expr: AskedExpr): boolean => expr.kind === 'number' && Number(expr.value) === 0
-const partsOfAnd = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...partsOfAnd(expr.left), ...partsOfAnd(expr.right)] : [expr])
 
 /** The columns that have one text in every row for which this holds. */
 function fixedOf(expr: Expr | null): Map<string, string> {

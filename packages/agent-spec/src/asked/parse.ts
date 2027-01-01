@@ -503,6 +503,8 @@ class Reader {
     // current_date and its relatives have no brackets
     if (['current_date', 'current_timestamp', 'localtimestamp', 'sysdate', 'systimestamp'].includes(text)) return { kind: 'call', name: 'today', args: [], isDistinct: false, only: null, from, to }
     if (['current_user', 'session_user', 'user', 'system_user', 'current_role', 'current_schema', 'current_catalog'].includes(text) && !this.isSign('.')) return { kind: 'name', table: null, name: token.written, from, to }
+    // a number of the company with rows of its own: turnover FILTER (WHERE …)
+    if (this.isWord('filter') && this.isSign('(', this.ahead(1)) && this.isWord('where', this.ahead(2))) { const only = this.filter(); return { kind: 'call', name: text, args: [], isDistinct: false, only, from, to: this.tokens[this.at - 1]!.to } }
     return { kind: 'name', table: null, name: token.written, from, to }
   }
 
@@ -513,15 +515,17 @@ class Reader {
     const args = this.isSign(')') ? [] : this.list(() => this.expr(), 20, 'values')
     if (this.isWord('order') || this.isWord('separator') || this.isWord('within')) this.fail('not_allowed', 'The values inside a function have no order.')
     this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
-    let only: AskedExpr | null = null
-    if (this.isWord('filter') && this.isSign('(', this.ahead(1))) {
-      this.at += 2
-      this.need('word', 'where', 'Write FILTER (WHERE …).')
-      only = this.expr()
-      this.need('sign', ')', 'FILTER has no end.')
-    }
+    const only = this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
     if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. The answer says the total and the shares by itself. For the first ones, sort with ORDER BY and take LIMIT.')
     return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  private filter(): AskedExpr {
+    this.at += 2
+    this.need('word', 'where', 'Write FILTER (WHERE …).')
+    const only = this.expr()
+    this.need('sign', ')', 'FILTER has no end.')
+    return only
   }
 
   private cases(token: Token): AskedExpr {

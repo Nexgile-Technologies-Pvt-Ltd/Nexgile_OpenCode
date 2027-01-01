@@ -115,7 +115,7 @@ export class Memory implements Ask {
     for (const row of this.rows[question.object]!) {
       const one = this.inRow(question, row)
       if (question.where && !one.fits(question.where)) continue
-      if (question.days) { const day = one.field(question.days.of)?.slice(0, 10) ?? null; if (day === null || day < question.days.from || day > question.days.to) continue }
+      if (question.days) { const day = one.field(question.days.of)?.slice(0, 10) ?? null; if (day === null || !question.days.spans.some(({ from, to }) => day >= from && day <= to)) continue }
       const keys = question.keys.map((key) => { const value = one.field(key.field); return value === null || key.by === 'field' ? value : dayWord(value, key.by) })
       const name = JSON.stringify(keys)
       const group = groups.get(name) ?? { keys, rows: [] }

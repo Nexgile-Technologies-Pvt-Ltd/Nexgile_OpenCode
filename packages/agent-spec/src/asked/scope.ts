@@ -6,7 +6,7 @@ import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
 import { type CommonKey, namesOfKey } from './things.ts'
-import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import { openColumns, queryName, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
 
@@ -42,7 +42,7 @@ const listOf = (names: readonly string[], most = 40): string => (names.length > 
 const fail = (code: ConstructorParameters<typeof QueryError>[0], message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 
 /** What a name can be, the exact one first, and the other words that people use after it. */
-function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
+export function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
   const wanted = wordOf(name)
   for (const way of ways) {
     const hits = all.filter((one) => way(one).some((word) => wordOf(word) === wanted))
@@ -152,8 +152,8 @@ export class Scope {
   column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }): UsedColumn {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
-    const number = table === null ? this.numberNamed(name) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name} FROM ${queryName(number.table)}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
+    const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
     const tables = table === null ? this.used : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
@@ -167,6 +167,12 @@ export class Scope {
 
   numberNamed(name: string): AskableNumber | null {
     const hits = found(name, this.askable.numbers, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
+    return hits.length === 1 ? hits[0]! : null
+  }
+
+  /** One that is made of several sources. */
+  acrossNamed(name: string): AskableAcross | null {
+    const hits = found(name, this.askable.overThings?.numbers ?? [], [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
     return hits.length === 1 ? hits[0]! : null
   }
 
