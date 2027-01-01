@@ -20,6 +20,7 @@ import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { LINK, Problem, SaidHere } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { Change } from '../improve/Change'
 import { ChangeDialogs, titlesOf } from '../improve/Dialogs'
@@ -78,6 +79,8 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const store = useMemo(() => new ProjectStore(client, orgId, projectId), [client, orgId, projectId])
   const { open: project, error: projectError } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => { void store.read() }, [store])
+  // what could not be read comes with one press, also when the page has no place yet where it says so
+  const readProject = useReadAgain(useCallback(() => void store.read(), [store]), projectError)
   const files = project?.files
   const model = useMemo(() => (files ? readFiles(files).package.model : null), [files])
   const { mayWork: mayEdit, isProtected, hasBranches } = useRights(project?.project ?? null)
@@ -164,7 +167,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
         </p>
       </header>
       <SaidHere>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-finding-said="">{said}</p>}</SaidHere>
-      {projectError !== null && !project && <Problem error={projectError} onRetry={() => void store.read()} />}
+      {projectError !== null && !project && <Problem error={projectError} onRetry={readProject} />}
       <div className="grid min-w-0 items-start gap-4 text-label lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="proposed-change" className={CARD} data-finding-part="change">

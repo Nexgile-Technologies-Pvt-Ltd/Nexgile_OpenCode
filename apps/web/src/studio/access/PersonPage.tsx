@@ -22,6 +22,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useSession } from '../../shell/session'
 import { useShellTitle } from '../../shell/titles'
 import { LINK, MoreButton, Problem } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioAccessPath, studioGroupPath, studioProjectPath, studioRuntimesPath, studioUnitsPath } from '../paths'
@@ -185,6 +186,7 @@ function OpenPerson({ userId, client }: { userId: string; client: StudioClient }
   useShellTitle('studio.person.title')
   const store = useMemo(() => new AccessStore<StudioPersonAccess>(() => client.call('studio.access.person', { params: { orgId: org.orgId, userId } })), [client, org.orgId, userId])
   const { value, error, reading } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const again = useReadAgain(store.read, error)
   useEffect(() => void store.read(), [store])
   usePeriodicRefresh(() => void store.read(), REFRESH_MS)
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
@@ -203,7 +205,7 @@ function OpenPerson({ userId, client }: { userId: string; client: StudioClient }
       </header>
       {!mayManage && <Notice tone="info">{t(org.personal ? 'studio.access.personal' : 'studio.errors.notAllowed')}</Notice>}
       {mayManage && isGone && <Notice tone="info"><p data-person-gone="">{t('studio.person.gone')}</p></Notice>}
-      {mayManage && error !== null && !isGone && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+      {mayManage && error !== null && !isGone && <Problem error={error} reading={reading} onRetry={again} />}
       {mayManage && !value && error === null && <LoadingRows label={t('studio.access.loading')} />}
       {mayManage && person && value && (
         <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

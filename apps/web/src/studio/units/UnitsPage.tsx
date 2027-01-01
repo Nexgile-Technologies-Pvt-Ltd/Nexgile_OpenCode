@@ -20,6 +20,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { ACCESS_FLAG } from '../access/access-words'
 import { LINK, Problem, SaidHere } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath, studioUnitsPath } from '../paths'
@@ -54,6 +55,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
   const { t } = useTranslation()
   const ask = useCallback(() => askPlace(client, orgId, unitId), [client, orgId, unitId])
   const [{ value, error, reading }, store] = useStore(ask)
+  const again = useReadAgain(store.read, error)
   const [dialog, setDialog] = useState<'rename' | 'move' | 'close' | null>(null)
   usePeriodicRefresh(() => { if (dialog === null) void store.read() }, REFRESH_MS)
   const changed = useCallback(() => { void store.read(); onChanged() }, [store, onChanged])
@@ -74,7 +76,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
   const done = (words: string) => { setDialog(null); onSaid(words); changed() }
   return (
     <div className={`${PAGE_STACK} wrap-anywhere`} data-unit-pane={unitId ?? 'company'} data-ready={value ? '' : undefined}>
-      {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.unit.reading')} />}
       {value && (
         <>
@@ -130,7 +132,7 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
     if (saidAt.current !== unitId) setSaid('')
   }, [unitId])
   const say = useCallback((words: string, about: UnitId) => { saidAt.current = about; setSaid(words) }, [])
-  const read = useCallback(() => void store.read(), [store])
+  const read = useReadAgain(store.read, error)
 
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
   const roleMay = !org.personal && memberAllows(org, 'studio.unit.manage')

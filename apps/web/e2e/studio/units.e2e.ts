@@ -650,10 +650,9 @@ test('when the units cannot be read, each place that needs them says so, and one
     await expect(missing).toHaveCount(3)
     for (const key of ['studio.unit.belongs.label', 'studio.access.who.label', 'studio.texts.proposed.heading'] as const) await expect(missing.filter({ hasText: en(key) })).toHaveCount(1)
     isBroken = false
-    for (const left of [2, 1, 0]) {
-      await again.first().click()
-      await expect(missing).toHaveCount(left)
-    }
+    // the line is back for all three of them
+    await again.first().click()
+    await expect(missing).toHaveCount(0)
     await expect(page.locator('[data-unit-select-new]')).toBeVisible()
     await expect(page.locator('[data-new-project-access]')).toBeVisible()
   })
