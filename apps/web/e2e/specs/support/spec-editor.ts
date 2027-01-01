@@ -262,18 +262,31 @@ export async function selectText(page: Page, text: string): Promise<void> {
       // not what stands under the name: who made the page and when is no text of the document, and its date has numbers ("Dec 30, 2026")
       const ofTheDocument = (node: Node) => (node.parentElement?.closest('[data-under-title]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: ofTheDocument })
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent?.indexOf(text) ?? -1
-        if (at < 0) continue
-        const range = document.createRange()
-        range.setStart(node, at)
-        range.setEnd(node, at + text.length)
-        const selection = window.getSelection()!
-        selection.removeAllRanges()
-        selection.addRange(range)
-        return true
+      const nodes: Text[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
+      const range = document.createRange()
+      const whole = nodes.find((node) => node.data.includes(text))
+      if (whole) {
+        range.setStart(whole, whole.data.indexOf(text))
+        range.setEnd(whole, whole.data.indexOf(text) + text.length)
+      } else {
+        // a mark of the checks (a blank to fill in, a word of the list of terms) comes a moment after the typing and divides the text of its paragraph
+        const blocks = Map.groupBy(nodes.filter((node) => !node.parentElement?.closest('[contenteditable="false"]')), (node) => node.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, td, th, pre') ?? node)
+        const parts = [...blocks.values()].find((each) => each.map((node) => node.data).join('').includes(text))
+        if (!parts) return false
+        const start = parts.map((node) => node.data).join('').indexOf(text)
+        let before = 0
+        for (const node of parts) {
+          const after = before + node.data.length
+          if (start >= before && start < after) range.setStart(node, start - before)
+          if (start + text.length > before && start + text.length <= after) range.setEnd(node, start + text.length - before)
+          before = after
+        }
       }
-      return false
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return true
     }, text)
     expect(found, `the editor has the text "${text}"`).toBe(true)
     await page.waitForFunction(
