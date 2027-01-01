@@ -145,6 +145,11 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/MessageRulesPage.tsx',
   '/apps/web/src/settings/pages/PluginsPage.tsx',
 ]
+/**
+ * Lists that the whole app loads with the client and whose texts only areas show: they come with each area that reaches the list, and not at the
+ * start. What a token may do is read where one is made.
+ */
+export const LISTS_OF_AREAS: readonly string[] = ['/packages/platform-client/src/schemas/api-tokens.ts']
 /** The keys of the web app: where an area names one, the app's chunk leaves it out unless a module of the app names it too. */
 const AREA_PREFIXES = ['companyMap.', 'specs.', 'studio.', 'web.']
 
@@ -266,6 +271,7 @@ export interface LocaleSplitOptions {
   mapBoundaries?: readonly string[]
   /** Where the settings and the account start: `SETTINGS_BOUNDARIES` by default. */
   settingsBoundaries?: readonly string[]
+  listsOfAreas?: readonly string[]
 }
 
 /** The Vite plugin. Put it before the others: it takes the locale file's import from Vite's JSON plugin. */
@@ -277,6 +283,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
   const coworkBoundaries = options.coworkBoundaries ?? COWORK_BOUNDARIES
   const mapBoundaries = options.mapBoundaries ?? MAP_BOUNDARIES
   const settingsBoundaries = options.settingsBoundaries ?? SETTINGS_BOUNDARIES
+  const listsOfAreas = options.listsOfAreas ?? LISTS_OF_AREAS
   let build = false
   let split: ReturnType<typeof splitMessages> | undefined
   /** Said for every chunk with texts: to find it again for each of them took ten minutes. */
@@ -346,10 +353,10 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
           if (info.isEntry) entries.push(id)
         }
         const from = (names: readonly string[]) => [...graph.keys()].filter(module => names.some(name => normalise(module).endsWith(name)))
-        const reached = (starts: string[], stops: readonly string[]) =>
-          [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module)).map(module => this.getModuleInfo(module)?.code ?? '')
+        const reached = (starts: string[], stops: readonly string[], without: readonly string[] = []) =>
+          [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module) && !without.some(name => normalise(module).endsWith(name))).map(module => this.getModuleInfo(module)?.code ?? '')
         const messages = english()
-        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
+        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries], listsOfAreas)
         // An area reaches the shell's route table, and through it the other areas: those have their own strings
         const specs = reached(from(specsBoundaries), [...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
         const app = reached(from(boundaries), [])

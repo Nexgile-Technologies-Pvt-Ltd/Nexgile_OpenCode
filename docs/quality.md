@@ -487,6 +487,9 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
   the account, and the shared app's mount modules. A key counts as named when a
   string in the code equals it, or starts it in a template or a concatenation;
   then every key under that prefix goes in.
+  A list that the whole app loads with the client and that only areas show, such
+  as what a token may do, does not count here (`LISTS_OF_AREAS`): its texts come
+  with each area that reaches it.
 - `locale-en-specs-<hash>.js`, the other keys the Specs area names. It loads
   together with the area's page (`apps/web/src/shell/routes.tsx`).
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails

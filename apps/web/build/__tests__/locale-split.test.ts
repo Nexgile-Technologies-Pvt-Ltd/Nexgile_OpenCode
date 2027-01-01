@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Plugin, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
-import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, LISTS_OF_AREAS, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -279,6 +279,15 @@ describe('shellModules', () => {
     expect(wrong).toEqual([])
   })
 
+  test('what a token may do is said by the areas alone, so that its texts need not be there at the start', async () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const readers: string[] = []
+    for await (const file of new Glob('**/*.{ts,tsx}').scan(src)) if (!/__(?:tests|fixtures)__/.test(file) && /\bAPI_TOKEN_SCOPES\b/.test(readFileSync(join(src, file), 'utf8'))) readers.push(file)
+    expect(LISTS_OF_AREAS).toEqual(['/packages/platform-client/src/schemas/api-tokens.ts'])
+    expect(readers.length).toBeGreaterThan(0)
+    expect(readers.filter((file) => !/^(?:account|settings|specs|studio)\//.test(file))).toEqual([])
+  })
+
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
     expect(APP_BOUNDARIES).toEqual(['/packages/app-ui/src/renderer/mount.tsx', '/packages/app-ui/src/renderer/artifact-web-mount.tsx'])
   })
@@ -290,7 +299,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [change(webLocaleSplit({ localeFile, boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] }))],
+      plugins: [change(webLocaleSplit({ localeFile, boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'], listsOfAreas: ['/locale-split/list.js'] }))],
       build: {
         write: false,
         minify: false,
@@ -323,7 +332,7 @@ describe('webLocaleSplit in a real build', () => {
     expect(Object.keys(messagesOf(studio!))).toEqual(['studio.area'])
     expect(Object.keys(messagesOf(security!))).toEqual(['web.security.area'])
     expect(Object.keys(messagesOf(map!))).toEqual(['companyMap.area'])
-    expect(Object.keys(messagesOf(settings!))).toEqual(['web.settings.area'])
+    expect(Object.keys(messagesOf(settings!))).toEqual(['web.list.a', 'web.settings.area'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
     for (const later of [specs!, studio!, security!, map!, settings!, app!]) {
