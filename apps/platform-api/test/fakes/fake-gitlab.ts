@@ -66,7 +66,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gitHttpBackend } from '../../../../infra/dev/fake-github/git-http.ts'
-import { git, gitEnv, isAncestor, listBranches, revParse } from '../../../../infra/dev/fake-github/repos.ts'
+import { branchMoves, git, gitEnv, isAncestor, keepMoves, listBranches, movedBy, revParse } from '../../../../infra/dev/fake-github/repos.ts'
 import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.ts'
 import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { FakeGitRepository } from './git-repository.ts'
@@ -675,6 +675,16 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
       const said = m[2] === '/events' ? mrsOf(p.id).flatMap((mr) => mr.discussions.flatMap((d) => d.notes.map((n, i) => ({ note: noteJson(mr, n, i > 0), title: mr.title })))) : []
+      // PRQ-9: who pushed. https://docs.gitlab.com/api/events/#list-all-visible-events-for-a-project, read 2026-12-31
+      if (m[2] === '/events' && url.searchParams.get('action') === 'pushed') {
+        const dir = repoDir(p)
+        const pushes = (seeded.has(p.id) ? listBranches(dir) : []).flatMap(({ name }) => branchMoves(dir, name).map((move) => ({ ...move, name }))).sort((a, b) => b.at.getTime() - a.at.getTime())
+        return page(pushes.map(({ before, after, by, at, name }, i) => ({
+          id: 90_000 - i, project_id: p.id, action_name: before === null ? 'pushed new' : 'pushed to', target_id: null, target_iid: null, target_type: null, target_title: null, created_at: at.toISOString(), imported: false, imported_from: 'none',
+          ...(by === null ? { author_id: null, author_username: null } : { author_id: user(by).id, author_username: by, author: user(by) }),
+          push_data: { commit_count: 1, action: before === null ? 'created' : 'pushed', ref_type: 'branch', commit_from: before, commit_to: after, ref: name, commit_title: '', ref_count: null },
+        })), url)
+      }
       const answer = gitlabNewsAnswer(newsOf(p.id), p.id, `${baseUrl}/${fullPathOf(p)}`, m[2]!, url.searchParams, said)
       if (answer !== undefined) return answer === null ? notFound('Not') : Array.isArray(answer) ? page(answer, url) : json(answer)
     }
@@ -1093,7 +1103,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (made.code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 500 })
       const sha = made.stdout.trim()
       // the branch moves from what it was when the commit started (a new one from nothing), or the commit is refused
-      if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir }).code !== 0) return json({ message: 'Could not update the branch: it changed meanwhile' }, { status: 400 })
+      if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir, env: gitEnv(movedBy(tokenUser(tok).username)) }).code !== 0) return json({ message: 'Could not update the branch: it changed meanwhile' }, { status: 400 })
       if (isFirst) p.defaultBranch = branch
       syncBranches(p)
       writes.push(`commit ${branch}`)
@@ -1827,6 +1837,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       mkdirSync(dirname(repoDir(project)), { recursive: true })
       if (git(['init', '-q', '--bare', '-b', 'main', repoDir(project)], { env: gitEnv() }).code !== 0) throw new Error('fake GitLab: git init failed')
       for (const [key, value] of [['http.receivepack', 'true'], ['uploadpack.allowFilter', 'true'], ['uploadpack.allowAnySHA1InWant', 'true']] as const) git(['config', key, value], { cwd: repoDir(project) })
+      keepMoves(repoDir(project))
       seeded.add(project.id)
     },
     seedRepository(projectId, files = { 'README.md': '# A fake GitLab project\n' }) {
@@ -1859,6 +1870,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         mkdirSync(dirname(dest), { recursive: true })
         ok(['clone', '-q', '--bare', work, dest])
         ok(['config', 'http.receivepack', 'true'], dest)
+        keepMoves(dest)
         // a partial clone (`--filter=blob:none`) asks for its blobs later, as GitLab allows
         ok(['config', 'uploadpack.allowFilter', 'true'], dest)
         ok(['config', 'uploadpack.allowAnySHA1InWant', 'true'], dest)

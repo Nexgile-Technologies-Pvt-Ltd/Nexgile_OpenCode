@@ -285,13 +285,24 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
         const status = !who.may(made ? 'CreateBranch' : 'GenericContribute')
           ? made ? 'createBranchPermissionRequired' : 'writePermissionRequired'
           : c.guarded.has(r.name.slice(HEADS.length)) ? 'rejectedByPolicy'
-          : git.setRef(r.name, r.newObjectId === NOWHERE ? null : r.newObjectId, made ? null : r.oldObjectId) ? 'succeeded' : 'staleOldObjectId'
+          : git.setRef(r.name, r.newObjectId === NOWHERE ? null : r.newObjectId, made ? null : r.oldObjectId, who.email ?? who.name) ? 'succeeded' : 'staleOldObjectId'
         return { ...r, repositoryId: null, updateStatus: status, success: status === 'succeeded' }
       }),
     )
   }
 
   if (area === 'pushes' && request.method === 'POST') return push(c, who, input())
+  // PRQ-9: https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pushes/list, read 2026-12-31
+  if (area === 'pushes' && request.method === 'GET' && !id) {
+    const wanted = query.get('searchCriteria.refName') ?? ''
+    const all = git.moves(wanted.slice(HEADS.length))
+    const [skip, top] = [Number(query.get('$skip') ?? 0), Number(query.get('$top') ?? 100)]
+    const identity = (by: string) => ({ displayName: by.split('@')[0], uniqueName: by, id: idOf(by), descriptor: by.includes('@') ? `aad.${idOf(by)}` : `aadsp.${idOf(by)}` })
+    return listOf(all.slice(skip, skip + top).map((m, i) => ({
+      pushId: all.length - skip - i, date: at(m.at), pushedBy: m.by === null ? null : identity(m.by), url: `${c.url}/pushes/${all.length - skip - i}`,
+      ...(query.get('searchCriteria.includeRefUpdates') === 'true' ? { refUpdates: [{ repositoryId: null, name: wanted, oldObjectId: m.before ?? NOWHERE, newObjectId: m.after }] } : {}),
+    })))
+  }
 
   if (area === 'pullrequestquery' && request.method === 'POST') {
     const queries = (input().queries ?? []) as Array<{ type: string; items: string[] }>
@@ -355,7 +366,7 @@ function push(c: GitContext, who: GitCaller, body: Record<string, any>): SourceA
     if (change.changeType !== 'add' && !there) return failed(400, `The path '${change.item.path}' specified in the ${change.changeType} operation does not exist.`, 'InvalidArgumentValueException')
     files[path] = change.changeType === 'delete' ? null : change.newContent!.contentType === 'base64encoded' ? Buffer.from(change.newContent!.content, 'base64') : change.newContent!.content
   }
-  const sha = git.write(branch, files, { message: commit.comment, parent, at: new Date(c.now()), author: { name: who.name, email: 'nexgile@example.test' } })
+  const sha = git.write(branch, files, { message: commit.comment, parent, at: new Date(c.now()), author: { name: who.name, email: 'nexgile@example.test' }, by: who.email ?? who.name })
   if (!sha) return failed(409, `TF401028: The reference '${update.name}' has already been updated by another client, so you cannot update it. Please try again.`, 'GitReferenceStaleException')
   return { status: 201, body: { commits: [{ commitId: sha, treeId: git.entry(sha, '')!.sha, comment: commit.comment, parents: parent ? [parent] : [], url: `${c.url}/commits/${sha}` }], refUpdates: [{ name: update.name, oldObjectId: current ?? NOWHERE, newObjectId: sha, repositoryId: null }], pushId: c.nextId(), date: at(new Date(c.now())), url: `${c.url}/pushes/1` } }
 }

@@ -27,7 +27,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gitEnv, isAncestor, revParse } from './repos.ts'
+import { gitEnv, isAncestor, movedBy, revParse } from './repos.ts'
 import { changedFilesJson, type Bases } from './rest.ts'
 import type { Actor, FakeState } from './state.ts'
 
@@ -381,7 +381,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     if (typeof b0.sha !== 'string' || typeOf(dir, b0.sha) !== 'commit') return invalid('Object does not exist')
     if (revParse(dir, ref)) return invalid('Reference already exists')
     // the empty old value: only when the ref does not exist (two creates at once: one 422)
-    const r = gitBytes(dir, ['update-ref', ref, b0.sha, ''])
+    const r = gitBytes(dir, ['update-ref', ref, b0.sha, ''], { env: movedBy(s.actorLogin(actor)) })
     if (r.code !== 0) return invalid('Reference already exists')
     return json(refJson(ref, b0.sha, api), 201)
   }
@@ -397,7 +397,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     if (b0.force !== true && !isAncestor(dir, current, b0.sha)) return invalid('Update is not a fast forward')
     const branch = rest.slice(3).join('/')
     if (s.repo(fullName)?.protectedBranches?.includes(branch)) return invalid('Changes must be made through a pull request.')
-    const r = gitBytes(dir, ['update-ref', ref, b0.sha, current])
+    const r = gitBytes(dir, ['update-ref', ref, b0.sha, current], { env: movedBy(s.actorLogin(actor)) })
     // the ref moved meanwhile: GitHub answers the same
     if (r.code !== 0) return invalid('Update is not a fast forward')
     return json(refJson(ref, b0.sha, api))
@@ -442,7 +442,7 @@ async function putFile(s: FakeState, req: Request, fullName: string, path: strin
     const author = { GIT_AUTHOR_NAME: s.botLogin, GIT_AUTHOR_EMAIL: `${s.app.botUserId}+${s.botLogin}@users.noreply.github.com`, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
     const commit = s.signatures.byGitHub(ok(dir, ['commit-tree', ok(dir, ['write-tree'], { env: index }), ...(parent ? ['-p', parent] : []), '-F', '-'], { input: message, env: author }))
     // the ref moved meanwhile: GitHub answers 409
-    if (gitBytes(dir, ['update-ref', ref, commit, parent ?? '']).code !== 0) return json({ message: `is at another commit than expected`, documentation_url: 'https://docs.github.com/rest' }, 409)
+    if (gitBytes(dir, ['update-ref', ref, commit, parent ?? ''], { env: movedBy(s.actorLogin(actor)) }).code !== 0) return json({ message: `is at another commit than expected`, documentation_url: 'https://docs.github.com/rest' }, 409)
     const api = `${b.api}/repos/${fullName}`
     return json({ content: { name: path.split('/').at(-1), path, sha: blob, url: `${api}/contents/${path}?ref=${name}` }, commit: commitJson(s, dir, commit, api, `${b.web}/${fullName}`) }, there ? 200 : 201)
   } finally {

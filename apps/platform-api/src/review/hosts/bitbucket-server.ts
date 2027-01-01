@@ -16,7 +16,8 @@ import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import { serverCommentsOf } from '../../specs/repo-sync/bitbucket-server-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { ApprovalRefused, type OwnAccount } from '../host.ts'
+import { personOf } from '../../specs/repo-sync/request-to-read.ts'
+import { ApprovalRefused, commitOrNone, PUSH_PAGES, type BranchPush, type OwnAccount } from '../host.ts'
 import { besideOf, bitbucketBuild, FILES_MAX, headMoved, OVERTAKEN } from './bitbucket.ts'
 import { changedFileOf, isRefused, openPullRequests, spanOf, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
@@ -191,6 +192,24 @@ export function bitbucketServerTalks(client: BitbucketHostClient): TalkHost {
       },
       async take(number, _approval, us) {
         client.ok('pull_requests.unapprove', await decide(number, us, { status: 'UNAPPROVED' }))
+      },
+      /**
+       * https://developer.atlassian.com/server/bitbucket/rest/v1002/api-group-pull-requests/: the activities, the newest first. `RESCOPED` is a push to one of the two branches, with the commits before
+       * and after. What was pushed before the opening is of whoever opened it: only an admin of the repository may ask for earlier pushes.
+       */
+      async pushes({ number, headSha }) {
+        const all = await client.pages('pull_requests.activities', `/pull-requests/${number}/activities?limit=100`, PUSH_PAGES * 100, { scope: READ })
+        if (!all || all.more) return null
+        const found: BranchPush[] = []
+        for (const a of all.items) {
+          const who = obj(a.user)
+          const person = personOf(who.id, who.name, who.displayName)
+          const by = person && { ...person, isProgram: who.type === 'SERVICE' }
+          const [before, after] = [commitOrNone(a.previousFromHash), commitOrNone(a.fromHash)]
+          if (a.action === 'RESCOPED' && after !== null && after !== before) found.push({ before, after, by })
+          if (a.action === 'OPENED') found.push({ before: null, after: found.length === 0 ? headSha : (found.at(-1)!.before ?? ''), by })
+        }
+        return found
       },
     },
     showCheck: (which, state, url) => bitbucketBuild(client, which, state, url),

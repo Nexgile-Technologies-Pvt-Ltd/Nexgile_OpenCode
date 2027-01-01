@@ -5,7 +5,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { branchSha, commits, git, gitEnv, isAncestor, listBranches, revParse, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
+import { branchMoves, branchSha, commits, git, gitEnv, isAncestor, keepMoves, listBranches, movedBy, revParse, type BranchMove, type CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 
 export interface TreeEntry {
   path: string
@@ -41,6 +41,7 @@ export class FakeGitRepository {
     this.git(['config', 'http.receivepack', 'true'])
     this.git(['config', 'uploadpack.allowFilter', 'true'])
     this.git(['config', 'uploadpack.allowAnySHA1InWant', 'true'])
+    keepMoves(dir)
   }
 
   private git(args: string[], input?: string): string {
@@ -96,9 +97,20 @@ export class FakeGitRepository {
   }
 
   /** `true` when the ref was as `old` says (null: not there) and is `sha` now (null: gone). */
-  setRef(ref: string, sha: string | null, old: string | null): boolean {
+  setRef(ref: string, sha: string | null, old: string | null, by?: string): boolean {
     if (git(['check-ref-format', ref], { cwd: this.dir }).code !== 0) return false
-    return git(sha === null ? ['update-ref', '-d', ref, old ?? NOBODY] : ['update-ref', ref, sha, old ?? NOBODY], { cwd: this.dir }).code === 0
+    return git(sha === null ? ['update-ref', '-d', ref, old ?? NOBODY] : ['update-ref', ref, sha, old ?? NOBODY], { cwd: this.dir, env: gitEnv(by === undefined ? {} : movedBy(by)) }).code === 0
+  }
+
+  /** Moves a branch to one commit after the other, each as a push of its own. */
+  moveAlong(branch: string, commits: readonly string[], by: string): void {
+    const moved = git(['update-ref', '--stdin'], { cwd: this.dir, env: gitEnv(movedBy(by)), input: commits.map((sha) => `start\nupdate refs/heads/${branch} ${sha}\ncommit\n`).join('') })
+    if (moved.code !== 0) throw new Error(`git update-ref failed: ${moved.stderr.trim()}`)
+  }
+
+  /** Who pushed to the branch, the newest first. */
+  moves(branch: string): BranchMove[] {
+    return branchMoves(this.dir, branch)
   }
 
   isAncestor(a: string, b: string): boolean {
@@ -199,7 +211,7 @@ export class FakeGitRepository {
    * makes it a merge of these commits too, whose files are to be given. Answers the commit, or null when the branch is not at
    * `parent` any more; `force` (PRQ-3) puts it there wherever it is, as a forced push does.
    */
-  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string }; force?: boolean } = {}): string | null {
+  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string }; force?: boolean; /** Who pushes it. */ by?: string } = {}): string | null {
     const current = this.head(branch)
     const parent = o.parent === undefined ? current : o.parent
     const who = o.author ?? PERSON
@@ -232,7 +244,7 @@ export class FakeGitRepository {
     const r = spawnSync('git', ['fast-import', '--quiet', '--date-format=raw'], { cwd: this.dir, env: gitEnv(), input: Buffer.concat(parts), maxBuffer: 16 * 1024 * 1024 })
     if (r.status !== 0) throw new Error(`git fast-import failed: ${r.stderr.toString().slice(0, 500)}`)
     const sha = this.git(['rev-parse', made]).trim()
-    const moved = this.setRef(`refs/heads/${branch}`, sha, current === null || o.force ? current : parent)
+    const moved = this.setRef(`refs/heads/${branch}`, sha, current === null || o.force ? current : parent, o.by)
     this.git(['update-ref', '-d', made])
     return moved ? sha : null
   }

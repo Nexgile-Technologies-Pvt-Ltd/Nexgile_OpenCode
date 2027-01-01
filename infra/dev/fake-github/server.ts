@@ -32,7 +32,7 @@ import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInsta
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { reviewCommentJson, reviewsRoute } from './reviews.ts'
-import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
+import { activityJson, apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
 import { devSigningRoute } from './signatures.ts'
 import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
@@ -846,6 +846,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const name = role && role !== 'none' ? role : repo.private ? 'none' : 'read'
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
+      }
+      // PRQ-9: with `contents: read`, as the documents say
+      if (method === 'GET' && rest[0] === 'activity' && rest.length === 1) {
+        if (actor.kind === 'installation' && !actor.token.permissions.contents) return json({ message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest' }, 403)
+        const { page, link } = activityJson(state, repo.fullName, url, b)
+        return json(page, 200, link ? { link } : {})
       }
       // SCN-3: what GitHub itself found, and what a pipeline left there (alerts.ts)
       const alerts = await state.alerts.answer(req, repo.fullName, rest, actor.kind === 'installation' ? actor.token.permissions : null, b)
