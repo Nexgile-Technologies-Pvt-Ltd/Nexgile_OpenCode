@@ -29,7 +29,7 @@ const EVENTS: Record<SessionEvent['type'], Line> = {
   text_delta: { of: [{ type: 'text_delta', delta: 'I look ', turnId: 't' }], shows: 'I look' },
   text_complete: { of: [answers('It is done.')], shows: 'It is done.' },
   // What an editor has it keeps. The words that count follow on a line of their own
-  text_discard: { of: [{ type: 'text_delta', delta: 'I thi', turnId: 't' }, { type: 'text_discard', turnId: 't' }, answers('I think so.', 't2')], shows: /\\n\\nI think so\./ },
+  text_discard: { of: [{ type: 'text_delta', delta: 'It is', turnId: 't' }, { type: 'text_discard', turnId: 't' }, answers('I think so.', 't2')], shows: /\\n\\nI think so\./ },
   messages_retracted: { of: [answers('A wrong way.'), { type: 'messages_retracted', turnIds: ['t'], toolUseIds: [] }, answers('The right one.', 't2')], shows: /\\n\\nThe right one\./ },
   user_message: { of: [{ type: 'user_message', message: { id: 'app', role: 'user', content: 'Said in the app', timestamp: at }, status: 'accepted' }], shows: /user_message_chunk.*Said in the app/ },
   messages_truncated: { of: [{ type: 'messages_truncated', fromMessageId: 'said' }], shows: 'taken back' },

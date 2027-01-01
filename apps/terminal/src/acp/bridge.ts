@@ -46,7 +46,10 @@ export interface BridgePlace {
 }
 
 export class Bridge {
-  private readonly texts = new Map<string, { text: string; version: number }>()
+  /** `as`: the name that the editor knows a text by */
+  private readonly texts = new Map<string, { text: string; version: number; as: string }>()
+  /** The newest text of each kind */
+  private readonly newest = new Map<TextUpdate, string>()
   private readonly steps = new Map<string, string>()
   private readonly cards = new Map<Card, string>()
   private notice: Notice | null = null
@@ -132,22 +135,35 @@ export class Bridge {
   takeFailure(): string | null {
     const { failure } = this
     this.failure = null
-    if (failure) this.texts.set(failure.id, { text: failure.words, version: 0 })
+    if (failure) this.texts.set(failure.id, { text: failure.words, version: 0, as: failure.id })
     return failure?.words ?? null
   }
 
   private text(id: string, whole: string, kind: TextUpdate): void {
-    const before = this.texts.get(id)
+    const before = this.texts.get(id) ?? this.renamed(id, whole, kind)
     if (before?.text === whole || (!before && !whole.trim())) return
     // At its end a text loses the empty lines that it was written with
     if (before && before.text.trimEnd() === whole.trimEnd()) return
     const isGrown = !!before && whole.startsWith(before.text)
     const version = before && !isGrown ? before.version + 1 : before?.version ?? 0
-    this.texts.set(id, { text: whole, version })
-    const messageId = version ? `${id}-${version}` : id
+    const as = before?.as ?? id
+    this.texts.set(id, { text: whole, version, as })
+    this.newest.set(kind, id)
+    const messageId = version ? `${as}-${version}` : as
     const gap = this.last?.kind === kind && this.last.id !== messageId ? '\n\n' : ''
     this.last = { kind, id: messageId }
     this.place.send({ sessionUpdate: kind, messageId, content: { type: 'text', text: gap + (isGrown ? whole.slice(before.text.length) : whole) } })
+  }
+
+  /** While it is written a text has a name of ours, and the engine's own once it is whole. It is the same text, and not told twice. */
+  private renamed(id: string, whole: string, kind: TextUpdate): { text: string; version: number; as: string } | undefined {
+    const name = this.newest.get(kind) ?? ''
+    const told = this.texts.get(name)
+    if (!told || !whole.startsWith(told.text.trimEnd()) || this.place.talk.chat?.session.messages.some((message) => message.id === name)) return undefined
+    this.texts.delete(name)
+    this.texts.set(id, told)
+    this.newest.set(kind, id)
+    return told
   }
 
   private turn(turn: Turn, isLast: boolean): void {

@@ -39,7 +39,7 @@ describe('nexgile acp', () => {
     const script: ScriptedToolCall[] = []
     const world = await World.make({ files: { 'total.ts': ON_DISK }, script })
     const path = join(world.folder, 'total.ts')
-    script.push(read(path), edit(path, 'prices.length', 'prices.reduce((a, b) => a + b, 0)'), bash('cat total.ts > seen.txt && echo "1 passed"'), reply('The sum is right now.'))
+    script.push(read(path), edit(path, 'prices.length', 'prices.reduce((a, b) => a + b, 0)'), bash('cat total.ts > seen.txt && echo "1 passed"'), reply('The sum is right now.', 60))
     const files = new Map([[path, NOT_SAVED]])
     const { editor, close, log } = startEditor(world, { files, isOnDisk: true, onQuestion: () => 'Yes' }, { args: ['--mode', 'manual'] })
     expect(await editor.start()).toMatchObject({ protocolVersion: 1 })
