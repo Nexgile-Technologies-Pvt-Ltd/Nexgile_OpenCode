@@ -21,7 +21,7 @@ import { namesFeaturePage } from '../feature-page.ts'
 import type { SourceReader } from '../requirement-sources.ts'
 import { noDetails, readDetails, type Details } from './details.ts'
 import { documentRefSql, linksOf, passageOf, type LinkRow, type StepContext, type Way } from './links.ts'
-import { idOf, kindOf, placeRef, type Start } from './refs.ts'
+import { idOf, kindOf, placeRef, UUID, type Start } from './refs.ts'
 
 /** What the person may read, besides the project's specs and documents. */
 export interface ConnectionsReader extends SourceReader {
@@ -46,6 +46,8 @@ export interface Walk {
   /** Whether the person reads knowledge files at all, and those of the answer that they may open. */
   knowledge: boolean
   files: ReadonlyMap<string, ReadableKnowledgeFile>
+  /** The files that something links to and that nobody can open any more: they were deleted. */
+  gone: ReadonlySet<string>
   /** The repositories (`spec_project_repositories`) whose changes the person may read; null: every one (BRN-4 is off). */
   changes: ReadonlySet<string> | null
   /** A guest of the project (SGN-10): what was read from its code is not for them. */
@@ -221,6 +223,16 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
 
   let files: ReadonlyMap<string, ReadableKnowledgeFile> = new Map()
   const fileIds = refs.flatMap((r) => (kindOf(r) === 'knowledge' ? [idOf(r)] : []))
+  let gone: ReadonlySet<string> = new Set()
+  // what is deleted is nothing that only this person may not open: whether a file is there says nothing of what is in it
+  const readGone = async () => {
+    const shut = [...new Set(fileIds.filter((id) => !files.has(id)))]
+    if (shut.length === 0) return
+    const ids = `{${shut.filter((id) => UUID.test(id)).join(',')}}`
+    const there = await tx.readFilesAs('platform', () => tx.named('specs.connections.files_there')<{ id: string }>`
+      select f.id from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${ids}::uuid[]) and f.status <> 'deleted'`)
+    gone = new Set(shut.filter((id) => !there.some((f) => f.id === id)))
+  }
   const readFiles = async () => {
     files = await readableKnowledgeFiles(tx, reader.userId, fileIds, { countingIn: projectId, ...(reader.places ? { places: reader.places } : {}) })
   }
@@ -230,6 +242,7 @@ export async function walkConnections(tx: OrgTx, reader: ConnectionsReader, proj
     // one of another project is known here only by what rests on it
     if (!file || (file.projectId !== null && file.projectId !== projectId && rows.length === 0)) throw new ApiError('not_found')
   } else if (reader.knowledge && fileIds.length > 0) await parts.read(readFiles, new Set(['sources']))
+  if (fileIds.length > 0) await parts.read(readGone, new Set(['sources']))
   const changes = isGuest ? new Set<string>() : hasPersonAccess ? new Set(rows.flatMap((r) => (r.x?.kind === 'change' && typeof r.x.repositoryId === 'string' && reader.opens?.has(r.x.repositoryId) ? [String(r.x.refId)] : []))) : null
-  return { start: ref, project: { id: projectId, key: context.projectKey }, found, rows, details, knowledge: reader.knowledge, files, changes, isGuest, missing: parts.missing, closed }
+  return { start: ref, project: { id: projectId, key: context.projectKey }, found, rows, details, knowledge: reader.knowledge, files, gone, changes, isGuest, missing: parts.missing, closed }
 }

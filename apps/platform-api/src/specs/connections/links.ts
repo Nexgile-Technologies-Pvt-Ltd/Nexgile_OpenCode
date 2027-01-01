@@ -239,7 +239,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
         join open_points op on op.org_id = ${org} and op.id = z.point_id and op.project_id = ${c.projectId} and op.kind = 'contradiction' and op.state = 'open'
         join open_point_sides b on b.org_id = op.org_id and b.point_id = op.id and b.id <> z.id
         left join spec_documents d on ${inProject} and d.id = b.document_id
-      where (b.file_id is not null and not ${isDeleted(tx.fragment`b.file_id`)}) or d.id is not null` },
+      where b.file_id is not null or d.id is not null` },
     { part: 'documents', from: ['spec'], ways: START, sql: tx.fragment`
       select n.r, case when s.project_id = ${c.projectId} then 'spec:' || s.id else 'closed:' || s.id end, 'contradicts', 'out', ${none}
       from n join spec_overlaps v on v.org_id = ${org} and (v.spec_a = n.id or v.spec_b = n.id) and v.level = 'conflict' and v.agreed_at is null
@@ -279,11 +279,10 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
     { part: 'sources', from: [...DOCUMENTS, 'work_item'], ways: START, sql: tx.fragment`
       select z.r, 'knowledge:' || l.file_id, 'refers_to', 'out', ${none}
       from (select n.r, 'work_item' as type, n.id from n where n.k = 'work_item' and n.w = 'start' union all select o.r, 'document', o.id from own o where o.whole and o.w = 'start') z
-        join knowledge_links l on l.org_id = ${org} and l.target_type = z.type and l.target_id = z.id where not ${isDeleted(tx.fragment`l.file_id`)}` },
+        join knowledge_links l on l.org_id = ${org} and l.target_type = z.type and l.target_id = z.id` },
     { part: 'sources', from: DOCUMENTS, ways: START, sql: tx.fragment`
       select o.r, 'knowledge:' || m.target_ref, 'refers_to', 'out', ${none}
-      from own o join spec_document_mentions m on m.org_id = ${org} and m.document_id = o.id and m.target_kind = 'knowledge'
-      where o.whole and o.w = 'start' and not ${isDeleted(tx.fragment`(case when m.target_ref ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then m.target_ref::uuid end)`)}` },
+      from own o join spec_document_mentions m on m.org_id = ${org} and m.document_id = o.id and m.target_kind = 'knowledge' where o.whole and o.w = 'start'` },
     { part: 'sources', from: ['knowledge'], ways: START, sql: tx.fragment`
       select n.r, ${ref(d)}, 'refers_to', 'in', ${none}
       from n join spec_document_mentions m on m.org_id = ${org} and m.project_id = ${c.projectId} and m.target_kind = 'knowledge' and m.target_ref = n.id::text join spec_documents d on ${inProject} and d.id = m.document_id

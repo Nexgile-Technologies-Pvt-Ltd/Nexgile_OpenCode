@@ -323,7 +323,7 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
     else if (field(r.x, 'kind') && field(r.x, 'id') && !opens(r.x!)) hidden = kindOf(t) === 'knowledge' || field(r.x, 'kind') === 'knowledge' ? 'knowledge' : 'source'
     else if (kindOf(t) === 'knowledge' && !walk.files.has(idOf(t))) {
       // not known whether they may: the part is missing
-      if (walk.missing.has('sources')) continue
+      if (walk.missing.has('sources') || walk.gone.has(idOf(t))) continue
       hidden = 'knowledge'
     } else if (walk.isGuest && r.x?.evidence === true) hidden = 'code'
     const thing = put(hidden ? `closed:${field(r.x, 'id') ?? `${t}|${f}|${i}`}` : t, step, hidden)
