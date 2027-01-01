@@ -19,6 +19,7 @@ import { triageItem } from '../../service.ts'
 import { readItem } from '../../store.ts'
 import { newAlarmSecret, orgOfAlarmSecret } from '../address.ts'
 import { example } from './examples.ts'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 
 setDefaultTimeout(60_000)
 
@@ -687,6 +688,7 @@ describe('what is refused stores nothing', () => {
     await w.t.admin`update spec_projects set archived_at = now() where id = ${projectId}`
     await refusals(projectId, [['an archived project', () => post(next, SHOP), [404, 'not_found']]])
     await w.t.admin`update spec_projects set archived_at = null where id = ${projectId}`
+    await whileShut(w.t.admin, A, (state) => refusals(projectId, [[state, () => post(next, SHOP), [404, 'not_found']]]))
     await sent(next, SHOP)
 
     expect((await call(P.editor, 'DELETE', pathOf(projectId))).body).toEqual({ deleted: true })

@@ -20,6 +20,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } fro
 import { sweepFeedbackAttachments } from '../attachments.ts'
 import { eraseFeedbackSubmitter, feedbackOrgPart, sweepFeedbackSubmitters } from '../privacy.ts'
 import { newSenderKey, orgOfSenderKey } from '../senders.ts'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 
 setDefaultTimeout(60_000)
 
@@ -537,6 +538,7 @@ describe('the attack list: nothing gets through', () => {
     await w.t.admin`update spec_projects set archived_at = now() where id = ${projectId}`
     await refused(s.key)
     await w.t.admin`update spec_projects set archived_at = null where id = ${projectId}`
+    await whileShut(w.t.admin, A, () => refused(s.key))
     const { body } = await call(P.editor, 'POST', `${org()}/feedback-senders/${s.id}/key`, { key: s.key })
     await refused(s.key)
     expect((await send(body.sender.key, { text: 'With the new one' })).status).toBe(201)

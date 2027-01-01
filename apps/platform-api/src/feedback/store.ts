@@ -1133,7 +1133,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
           p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
         join organizations o on o.id = f.org_id
-        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null
+        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         for update of f`
     : await tx.named('feedback.form_by_token')<PublicFormRow>`
         select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro, f.tell_by_itself as "tellByItself",
@@ -1141,7 +1141,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
           p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
         join organizations o on o.id = f.org_id
-        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null`
+        where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`
   return rows[0] ?? null
 }
 
