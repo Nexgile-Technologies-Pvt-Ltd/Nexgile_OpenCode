@@ -13,11 +13,11 @@ For administrators. Five things let people and agents find an answer where it st
 
 ## The wiki of a repository
 
-**Where:** Cowork, **Wiki**. **What it needs:** an AI connection that every workspace of the organisation may use.
+**Where:** **Cowork**, **Wikis**. **What it needs:** an AI connection that every workspace of the organisation may use.
 
 - An agent reads the code and writes the pages. Behind each sentence stand the lines it rests on; a sentence without one is thrown away before the page is saved.
 - After a push to the default branch only the parts are written again whose lines changed. What a person wrote stays theirs.
-- **What it costs:** each question to the model counts in your usage. The limits for a month are 20 US dollars for one wiki and 100 for all of them, until an administrator sets others under **Settings for all wikis**.
+- **What it costs:** each question to the model counts in your usage. The limits for a month are 20 US dollars for one wiki and 100 for all of them, until an administrator sets others under **Settings of all wikis**.
 - **Who sees it:** whoever may open the repository. Editors change pages; only Owners and Admins have it written, stop it or delete it.
 
 ## Questions about code without a workspace
@@ -37,12 +37,12 @@ For administrators. Five things let people and agents find an answer where it st
 - You choose the schemas or tables that may be seen, and the columns that are hidden. Until then nobody can ask anything. What is not chosen is not there for a chat, not even by name.
 - A question is measured before it is asked. At first one question may read 10 GB, one person 20 GB in a day, and the database works 60 seconds on it at most.
 - The password stays with the platform. A workspace gets rows only.
-- **The record** of a connection has every question with its statement, who asked and what it read, for 180 days, and never the rows.
+- **Asked before** of a connection has every question with its statement, who asked and what it read, for 180 days, and never the rows.
 - PostgreSQL and SQL Server were tried with real servers. Snowflake, BigQuery, Databricks and Amazon Redshift were tried with made-up ones so far: try yours with one small table first.
 
 ## Answers about data, and kept pages
 
-**Where:** the mode **Data** of a chat; kept pages stand under Cowork, **Answers about data**.
+**Where:** the mode **Data** of a chat; kept pages stand under **Cowork**, **Kept answers**.
 
 - The number on a card comes from the database and not from the agent. It is counted in a second way where there is one, and the card says whether both agree.
 - A page that is opened asks the database again, with the rights of whoever opens it. Who may not ask the database does not see the page either.
