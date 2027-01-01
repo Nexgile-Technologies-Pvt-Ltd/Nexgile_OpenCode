@@ -1378,11 +1378,12 @@ function limitReachedComments(c: WorkItemsContext): ApiError {
 export async function unassignRemovedMember(tx: OrgTx, c: WorkItemsContext, projectId: string, userId: string, opts: { outside?: boolean } = {}): Promise<number> {
   const at = new Date(c.now())
   const items = await tx.named('specs.work_items.unassign')<{ id: string; projectId: string }>`
-    update work_items set assignee_user_id = null, version = version + 1, updated_at = ${at}
-    where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId}
-      and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
-      ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
-    returning id, project_id as "projectId"`
+    with theirs as (
+      select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId} and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
+        ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
+      order by id for no key update)
+    update work_items w set assignee_user_id = null, version = version + 1, updated_at = ${at} from theirs where w.org_id = ${tx.orgId} and w.id = theirs.id
+    returning w.id, w.project_id as "projectId"`
   for (const it of items) {
     await writeEvents(tx, it, 'system', null, [{ field: 'assignee', old: userId, new: null }], at)
     const row = (await readItem(tx, it.id)) as WorkItemRow

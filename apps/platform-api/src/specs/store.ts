@@ -436,16 +436,20 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await touchProject(tx, projectId, at)
 }
 
+/** The projects that somebody has a role on, always in the same order: two Owners who leave at once are counted one after the other. */
+export async function lockProjectsOf(tx: OrgTx, userId: string): Promise<void> {
+  await tx.named('specs.member.lock_projects')`
+    select p.id from spec_projects p join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}::uuid
+    where p.org_id = ${tx.orgId} order by p.id for no key update of p`
+}
+
 /**
  * Whoever left the organisation, or was removed from it, has no role on its projects any more: an invitation later starts
  * without them. Only the last Owner of a project keeps the row, since a project always has one. It gives nothing while
  * they are away, and **Pass on** takes it when it makes somebody else the Owner (`handover/kinds/specs.ts`).
  */
 export async function removeOrgMember(tx: OrgTx, events: SpecsEventContext, e: Pick<MemberRemoved, 'userId' | 'actor' | 'at'>): Promise<number> {
-  // the projects first, always in the same order: two Owners who leave at once are counted one after the other
-  await tx.named('specs.member.lock_projects')`
-    select p.id from spec_projects p join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${e.userId}::uuid
-    where p.org_id = ${tx.orgId} order by p.id for no key update of p`
+  await lockProjectsOf(tx, e.userId)
   const gone = await tx.named('specs.member.left_org')<{ projectId: string; role: SpecsRole }>`
     delete from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.user_id = ${e.userId}::uuid
       and (not ${ownsProjectRow(tx)} or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> pm.user_id))

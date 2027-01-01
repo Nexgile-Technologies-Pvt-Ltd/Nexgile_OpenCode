@@ -301,6 +301,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'company_source_ways.created_by',
     'company_sources_apart.said_by',
     'data_connections.created_by',
+    'data_connections.reading_confirmed_by',
     'data_questions.user_id',
     'data_notes.person_id',
     'data_notes.kept_by',

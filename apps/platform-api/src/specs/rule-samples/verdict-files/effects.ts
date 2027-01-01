@@ -26,9 +26,8 @@ import { settleRule, verdictOf } from '../../rule-checks/settle.ts'
 import { askOutside, checksById, checksOfRules, lockChecks, lockRule, lockRules, type CheckRow, type LockedRule } from '../../rule-checks/store.ts'
 import { takeConfirmationBack, writeConfirmation } from '../../rule-confirmations.ts'
 import type { SpecsChangeActor } from '../../store.ts'
-import { uuidArray } from '../../work-items/rules.ts'
 import { answerOf, effectOf, isOutrun, type RuleSamplesEnv } from '../service.ts'
-import { countToWrite, holdFile, holdOn, readFileRow, rowsToTakeBack, rowsToWrite, verdictBefore, writeCheckOfRow, writeDone, type FileRecord, type RowDone, type RowToWrite } from './store.ts'
+import { countToWrite, holdFile, holdOn, readFileRow, rowsToTakeBack, rowsToWrite, verdictBefore, writeCheckOfRow, writeChecksOfGrades, writeDone, type FileRecord, type RowDone, type RowToWrite } from './store.ts'
 
 export const FINISH_JOB = 'specs.verdict_files.finish'
 /** So long nobody else writes what a file does; longer than a server needs for one verdict. */
@@ -165,9 +164,7 @@ async function confirmAtOnce(worker: Worker, file: FileRecord, documentId: strin
       insert into rule_check_answers (id, org_id, project_id, check_id, state, wording, answered_by, answered_at)
       select gen_random_uuid(), ${tx.orgId}, project_id, id, 'confirmed', wording, ${actor.userId}, ${at} from made`
     await writeDone(tx, done.map(({ ruleId, ...d }) => ({ ...d, effect: confirmed.has(ruleId) ? 'confirmed' : 'marked' })))
-    await tx.named('specs.verdict_files.grade_checks')`
-      update rule_sample_grades g set check_id = w."checkId" from jsonb_to_recordset((${{ v: done.map((d) => ({ id: gradeOf.get(d.id), checkId: d.checkId })) }}::jsonb) -> 'v') as w(id uuid, "checkId" uuid)
-      where g.org_id = ${tx.orgId} and g.id = w.id and g.id = any(${uuidArray(done.map((d) => gradeOf.get(d.id)!))}::uuid[])`
+    await writeChecksOfGrades(tx, done.map((d) => ({ id: gradeOf.get(d.id)!, checkId: d.checkId })))
     return new Set(done.map((d) => d.id))
   })
 }

@@ -16,7 +16,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
 import { moveBy, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
-import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
+import { answeredOrWaiting, oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
 import { storeFrame } from '../store.ts'
 import * as world from './frames-world.ts'
@@ -241,6 +241,23 @@ describe('a frame changes', () => {
     expect(all[0]!.frame!.differences).toEqual([{ what: 'text', part: 'Order now', before: 'Buy now', after: 'Order now' }])
     expect(all[2]!.frame!.differences).toEqual([{ what: 'text', part: 'Order now', before: 'Pay now', after: 'Order now' }])
     expect(errorOf(await stillRight(P.editor, doc, before!))).toEqual([409, 'conflict', 'changed_again'])
+  })
+
+  test('"still right" is said while the file is looked at: it waits for the frame, and has nothing that the look asks for next', async () => {
+    const { file, pay, doc } = await shown()
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await nextDay()
+    const [source] = await sources(doc)
+    const said = await oneAfterTheOther(
+      world.w,
+      (tx) => tx`select 1 from figma_frames where id = ${source!.frame!.frameId} for no key update`,
+      () => stillRight(P.editor, doc, source!),
+      async (tx) => {
+        await tx`select 1 from requirement_sources where id = ${source!.id} for no key update`
+        await tx`select 1 from requirement_source_frames where source_id = ${source!.id} for update`
+      },
+    )
+    expect([said.status, (await states(doc))['1.1']]).toEqual([200, 'same'])
   })
 
   test('only the versions that a place rests on, and their pictures, are kept', async () => {

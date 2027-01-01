@@ -433,20 +433,26 @@ export async function framesOf(tx: OrgTx, sourceIds: readonly string[], shown: b
 /** `Checkout / Pay`: how a source calls its frame. */
 export const frameLabel = (fileName: string, frameName: string | null): string => cutChars(frameName ? `${fileName} / ${frameName}` : fileName, REQUIREMENT_SOURCE_LIMITS.labelChars)
 
+/** The frame of a source, before the source itself: whoever stores what a frame shows now has the frame and then asks for the sources that name it. */
+export async function lockFrameOf(tx: OrgTx, sourceId: string): Promise<string | null> {
+  const [of] = await tx.named('specs.figma.source_frame')<{ frameId: string }>`select frame_id as "frameId" from requirement_source_frames where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  if (of) await tx.named('specs.figma.confirm_lock')`select 1 from figma_frames where org_id = ${tx.orgId} and id = ${of.frameId} for no key update`
+  return of?.frameId ?? null
+}
+
 /**
  * "Still right": what the frame shows now takes the place of what the source rested on. `again`: it changed since the
  * person looked; `as_it_was`: there is nothing to say, or somebody said it already; `gone`: it shows nothing any more.
  */
 export async function takeFrameOfNow(tx: OrgTx, sourceId: string, changedAt: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
-  const [of] = await tx.named('specs.figma.source_frame')<{ frameId: string }>`select frame_id as "frameId" from requirement_source_frames where org_id = ${tx.orgId} and source_id = ${sourceId}`
-  if (!of) return 'as_it_was'
-  await tx.named('specs.figma.confirm_lock')`select 1 from figma_frames where org_id = ${tx.orgId} and id = ${of.frameId} for update`
+  const frameId = await lockFrameOf(tx, sourceId)
+  if (!frameId) return 'as_it_was'
   const [row] = await tx.named('specs.figma.confirm')<{ state: 'same' | 'changed' | 'gone'; now: number | null; changedAt: Date | null }>`
     select state, now_version as now, changed_at as "changedAt" from requirement_source_frames where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
   if (!row || row.state === 'same') return 'as_it_was'
   if (row.changedAt!.getTime() !== changedAt.getTime()) return 'again'
   if (row.now === null) return 'gone'
   await settle(tx, [sourceId], row.now)
-  await dropOldVersions(tx, of.frameId)
+  await dropOldVersions(tx, frameId)
   return 'taken'
 }
