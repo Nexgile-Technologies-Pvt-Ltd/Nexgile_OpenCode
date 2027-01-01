@@ -62,8 +62,8 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
     if (open && row) nav.current!.scrollLeft += open.left < row.left ? open.left - row.left : Math.max(0, open.right - row.right)
   }, [tab.id])
   return (
-    // on a screen that is not high (a phone on its side, the page at 400 %) the head would leave no room for the rest, so it goes away when somebody scrolls
-    <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground [@media(max-height:32rem)]:overflow-y-auto" data-company-map={tab.id}>
+    // on a screen that is not high (a phone on its side, the page at 400 %) the head would leave no room for the rest, so all of it scrolls in the page and the head goes away
+    <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground" data-company-map={tab.id}>
       <header className="shrink-0 bg-accent-tint px-4 pt-3 sm:px-6">
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('companyMap.title')}</h1>

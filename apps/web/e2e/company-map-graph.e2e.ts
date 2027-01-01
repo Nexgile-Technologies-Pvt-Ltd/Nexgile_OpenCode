@@ -282,6 +282,14 @@ test('as a list it is the same, with the same filters, and the words of the fiel
   await expect(page.locator('[data-map-list]')).toHaveAttribute('data-map-list', '17')
   await expect(field).toHaveValue('')
   await expectNoSeriousViolations(page)
+  // one press of an arrow key is one row, whatever links a row has besides
+  const names = page.locator('[data-list-row] > div > a')
+  const at = () => names.evaluateAll((all) => all.indexOf(document.activeElement as HTMLAnchorElement))
+  await names.first().focus()
+  for (const [key, row] of [['ArrowDown', 1], ['ArrowDown', 2], ['ArrowUp', 1], ['End', 16], ['ArrowDown', 16], ['Home', 0], ['ArrowUp', 0]] as const) {
+    await page.keyboard.press(key)
+    expect(await at(), key).toBe(row)
+  }
 })
 
 test('what somebody moved stays there, and a new entry throws nobody around', async ({ page }) => {

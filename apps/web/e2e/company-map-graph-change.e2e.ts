@@ -283,6 +283,15 @@ test('a right that ends in the middle: nothing is saved in their name, what they
     await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
     await steps(theirs, 1)
     expect((await readEntry(page, org, 'object/buyer')).title).toBe(before)
+    // the page knows it by now: what is not saved can be looked at, and no key begins anything more
+    await theirs.reload()
+    await steps(theirs, 1)
+    await box(theirs, 'object/buyer').focus()
+    for (const key of ['m', 'l', 'j']) await theirs.keyboard.press(key)
+    await expect(theirs.locator('[role="menu"], [data-map-picking]')).toHaveCount(0)
+    await expect(box(theirs, 'object/buyer')).toBeFocused()
+    await save(theirs).click()
+    await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
     await roleTo('editor')
     await theirs.locator('[data-save-again]').click()
     await saved(theirs)
@@ -670,12 +679,18 @@ test('@speed a map of 1,000 entries is there within a second, and a change stand
   const words = Array.from({ length: 990 }, (_, n) => ({ kind: 'word' as const, content: { id: `word-${n}`, title: `Word ${n}`, description: `What we mean by it, number ${n}.`, source: { kind: 'person', ref: `Olivia ${n}` } } }))
   for (let at = 0; at < words.length; at += 330) await sendDrafts(page, org, words.slice(at, at + 330))
   const counts = browserName === 'chromium' && test.info().config.workers === 1 && (await budgetCounts(page))
-  const opens: number[] = []
-  for (let n = 0; n < (counts ? 20 : 3); n++) {
+  const open = async (): Promise<number> => {
     await page.goto(graphPath(org))
     // from the first byte of the page to the first box of the map on the screen
-    opens.push(await page.waitForFunction(() => document.querySelector('[data-stop]') && performance.now(), undefined, { polling: 'raf' }).then(async (one) => Math.round(Number(await one.jsonValue()))))
+    return page.waitForFunction(() => document.querySelector('[data-stop]') && performance.now(), undefined, { polling: 'raf' }).then(async (one) => Math.round(Number(await one.jsonValue())))
   }
+  const [size, onPhone, opens] = [page.viewportSize()!, [] as number[], [] as number[]]
+  // on a phone it is one thing with what goes with it, out of the same 1,000
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (let n = 0; n < (counts ? 20 : 3); n++) onPhone.push(await open())
+  await expect(page.locator('[data-map-around]')).toBeVisible()
+  await page.setViewportSize(size)
+  for (let n = 0; n < (counts ? 20 : 3); n++) opens.push(await open())
   await rests(page)
   const changed: number[] = []
   for (let n = 0; n < 10; n++) {
@@ -691,8 +706,9 @@ test('@speed a map of 1,000 entries is there within a second, and a change stand
   const pressed = Date.now()
   await save(page).click()
   await saved(page)
-  console.log(`[company map] 1,000 entries: content p95 ${percentile(opens, 0.95)} ms of ${opens.length}; a change stands in the picture after ${percentile(changed, 0.95)} ms (p95 of 10); saved after ${Date.now() - pressed} ms`)
+  console.log(`[company map] 1,000 entries: content p95 ${percentile(opens, 0.95)} ms of ${opens.length}, on a phone ${percentile(onPhone, 0.95)} ms; a change stands in the picture after ${percentile(changed, 0.95)} ms (p95 of 10); saved after ${Date.now() - pressed} ms`)
   if (!counts) return
   expect(percentile(opens, 0.95)).toBeLessThan(1_000)
+  expect(percentile(onPhone, 0.95)).toBeLessThan(1_000)
   expect(percentile(changed, 0.95)).toBeLessThan(200)
 })
