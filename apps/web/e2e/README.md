@@ -294,7 +294,7 @@ ZAP's baseline scan of the sign-in page (`ghcr.io/zaproxy/zaproxy:2.17.1`, pinne
 `apps/web/security/zap-accepted.json` does not accept (each accepted alert has a reason and a date at
 most 90 days ahead). The ZAP report is uploaded with the job's results, kept 30 days.
 
-The three `speed` jobs run the budgets of time (`@perf` and `@speed`) in Chromium on the built app, one test at a time.
+The five `speed` jobs run the budgets of time (`@perf` and `@speed`) in Chromium on the built app, one test at a time.
 Until 1 January 2027 they were a step of `security`, behind its tests, so nobody saw a budget while one of those was red.
 
 ### Nightly run

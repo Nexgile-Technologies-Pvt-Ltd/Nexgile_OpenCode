@@ -360,13 +360,13 @@ jobs:
   # typing target, 20 remote carets, went from p95 22-33 ms alone to 57 ms beside a second such test, #430). Jobs of their
   # own: in `security` nobody saw a budget while a test before them was red.
   speed:
-    name: Web budgets of time (built app, ${{ matrix.shard }}/3)
+    name: Web budgets of time (built app, ${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -423,7 +423,7 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: perf
-        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1 --shard=${{ matrix.shard }}/3
+        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1 --shard=${{ matrix.shard }}/5
 
       - name: Stop the local stack
         if: always()
