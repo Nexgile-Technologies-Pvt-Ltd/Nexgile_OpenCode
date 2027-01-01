@@ -136,6 +136,8 @@ export class SessionStore {
   private readonly listeners = new Set<() => void>()
   private loadedAt = 0
   private sequence = 0
+  /** The newest `me.get`. */
+  private latest: Promise<void> | undefined
   private first: Promise<void> | null = null
   /** On its way, until somebody is signed in again. */
   private signingOut: Promise<void> | null = null
@@ -190,7 +192,7 @@ export class SessionStore {
     return this.first
   }
 
-  /** `me.get` now; only the latest call's answer is kept. */
+  /** `me.get` now; only the latest call's answer is kept, and whoever waits for an older one waits for it: the session is new after this. */
   readonly refresh = (): Promise<void> => {
     if (this.snap.state === 'idle' || this.snap.state === 'error') this.set({ state: 'loading' })
     return this.load()
@@ -202,7 +204,17 @@ export class SessionStore {
     return this.refresh()
   }
 
-  private async load(): Promise<void> {
+  /**
+   * An organisation tells its pages that somebody left it, and they ask at the same moment as the page of the person who leaves. That page goes
+   * on to "/" when its own question is answered: with the old session it would lead back to the organisation.
+   */
+  private load(): Promise<void> {
+    const mine: Promise<void> = this.read().then(() => (this.latest === mine ? undefined : this.latest))
+    this.latest = mine
+    return mine
+  }
+
+  private async read(): Promise<void> {
     const mine = ++this.sequence
     try {
       const me = await this.deps.client.call('me.get', {})

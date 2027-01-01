@@ -285,6 +285,27 @@ describe('refreshing', () => {
     await first
     expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
   })
+
+  test('whoever waits for an answer that a newer one overtook goes on with the newer session, and not with the one of before', async () => {
+    const h = harness()
+    h.answer(me({ currentOrgId: ACME.orgId }))
+    await h.store.ensureLoaded()
+    const calls: Array<(value: unknown) => void> = []
+    ;(h.store as unknown as { deps: { client: { call: () => Promise<unknown> } } }).deps.client.call = () => new Promise((resolve) => calls.push(resolve))
+    // the person left Acme: the dialog asks, and so does the page that hears of it
+    const left = me({ currentOrgId: BETA.orgId, memberships: [BETA] })
+    const seen: unknown[] = []
+    const gone = h.store.refresh().then(() => seen.push(h.store.snapshot().session?.memberships.map((m) => m.orgId)))
+    void h.store.refresh()
+    void h.store.refresh()
+    calls[0]!(left)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(seen).toEqual([])
+    calls[1]!(left)
+    calls[2]!(left)
+    await gone
+    expect(seen).toEqual([[BETA.orgId]])
+  })
 })
 
 describe('signed out', () => {
