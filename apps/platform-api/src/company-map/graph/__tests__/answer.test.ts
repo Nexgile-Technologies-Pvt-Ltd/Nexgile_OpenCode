@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { graphEntriesOf, type SeenForGraph } from '../answer.ts'
 
-const seen = (kind: SeenForGraph['kind'], id: string, content: SeenForGraph['content'] = {}, more: Partial<SeenForGraph> = {}): SeenForGraph => ({ kind, id, title: id, content, state: 'approved', area: null, ...more })
+const seen = (kind: SeenForGraph['kind'], id: string, content: Partial<SeenForGraph['content']> = {}, more: Partial<SeenForGraph> = {}): SeenForGraph => ({ kind, id, title: id, content: { id, title: id, ...content }, state: 'approved', area: null, ...more })
 const order = seen('object', 'order', { table: { connection: 'erp', name: 'orders' } })
 
 describe('what the graph is told', () => {

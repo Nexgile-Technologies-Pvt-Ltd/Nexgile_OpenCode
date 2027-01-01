@@ -336,11 +336,16 @@ export default function GitPage() {
       {/* PRQ-6: whose name stands on what agents commit */}
       {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} accountsStay={byRights && rule === 'person'} onIdentity={setIdentity} />}
 
-      {/* PRQ-7: the key that signs what agents commit */}
-      {!handed && signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
+      {/* Two cards beside each other where there is room; one alone, such as in a personal space, has all of it */}
+      {!handed && (signs || byRights) && (
+        <div className="grid min-w-0 gap-6 empty:hidden xl:grid-cols-2 [&>:only-child]:col-span-full [&>div>section]:h-full" data-git-pair="">
+          {/* PRQ-7: the key that signs what agents commit */}
+          {signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
 
-      {/* CTL-5: the repositories of the list for everybody, or what each person may read at the Git host */}
-      {!handed && byRights && hasRoute('git.settings.get') && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} identity={names ? identity : 'bot'} onRule={setRule} />}
+          {/* CTL-5: the repositories of the list for everybody, or what each person may read at the Git host */}
+          {byRights && hasRoute('git.settings.get') && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} identity={names ? identity : 'bot'} onRule={setRule} />}
+        </div>
+      )}
 
       {/* ... and the commits, with their names and signatures */}
       {!handed && canManage && ((names && identity !== 'bot') || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
