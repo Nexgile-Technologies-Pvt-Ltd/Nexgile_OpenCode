@@ -97,10 +97,10 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
       {dialog === 'close' && dialogProps && (
         <CloseUnitDialog
           {...dialogProps}
-          onDone={() => {
+          onDone={(go) => {
             setDialog(null)
             onSaid(t('studio.unit.said.closed', { name: written(dialogProps.unit.name) }), dialogProps.unit.parentId)
-            navigateShell(studioUnitsPath(orgSlug, dialogProps.unit.parentId), { replace: true })
+            go(studioUnitsPath(orgSlug, dialogProps.unit.parentId), { replace: true })
             onChanged()
           }}
         />

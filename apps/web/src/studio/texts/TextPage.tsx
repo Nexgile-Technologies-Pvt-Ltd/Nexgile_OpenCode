@@ -200,12 +200,15 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
         <ConfirmDialog
           name="studio-delete-text" title={t('studio.texts.removeTitle', { name: written(now.text.title) })} description={now.uses.length === 0 ? t('studio.texts.removeText') : t('studio.texts.removeUsed', { count: now.uses.length, number: formatNumber(now.uses.length) })}
           confirmLabel={t('studio.texts.removeButton')} busyLabel={t('studio.texts.removing')} danger describe={(caught) => textProblem(t, caught)} onClose={() => setIsDeleting(false)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.texts.delete', { params }))
-            keepUnsent(placeOf(textId), null)
-            setIsDeleting(false)
-            navigateShell(studioTextsPath(org.slug))
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.texts.delete', { params }))
+              keepUnsent(placeOf(textId), null)
+              setIsDeleting(false)
+              now.go(studioTextsPath(org.slug))
+            })())
+          }}
         />
       )}
     </div>

@@ -3,7 +3,7 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, wayFromHere, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
@@ -289,6 +289,22 @@ describe('navigateShell', () => {
     expect(fake.entries).toEqual(['/', '/o/acme/agents'])
     expect(currentPath()).toBe('/o/acme/agents')
     expect(told).toBe(1)
+  })
+
+  test('an answer that comes late leads on only on the page of the press', () => {
+    navigateShell('/o/acme/studio/groups/7')
+    const go = wayFromHere()
+    // another choice on the same page
+    navigateShell('/o/acme/studio/groups/7?find=mia')
+    navigateShell('/o/acme/specs')
+    go('/o/acme/studio/access')
+    go('/o/acme/studio/access', { replace: true })
+    go('/o/acme/studio/access', { isGone: true })
+    expect(fake.entries).toEqual(['/', '/o/acme/studio/groups/7', '/o/acme/studio/groups/7?find=mia', '/o/acme/specs'])
+    // who is back where they pressed is led on
+    fake.history.back()
+    go('/o/acme/studio/access')
+    expect(currentPath()).toBe('/o/acme/studio/access')
   })
 
   test('moving to the address already shown adds no entry, so Back leaves the page after a double click', () => {

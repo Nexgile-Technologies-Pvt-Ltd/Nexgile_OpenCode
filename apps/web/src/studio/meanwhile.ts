@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { withRequestToasts } from '../notifications/request-toasts'
 import { codeOf } from '../shell/errors'
-import { navigateShell } from '../shell/router'
+import { navigateShell, wayFromHere } from '../shell/router'
 import { matchStudioRoute } from './paths'
 import { studioProblem, type StudioProblem } from './studio-errors'
 
@@ -79,6 +79,8 @@ export interface Press {
   /** What had the button is still shown. */
   isThere(): boolean
   focus: TakeFocus
+  /** Leads on when the answer is here. Whoever is on another page by then stays there. */
+  go: typeof navigateShell
   /** For an error that the page or the form shows by itself. When it is not shown any more, the person reads it where they are. */
   failed(error: unknown): void
   /** The same for what a dialog waits for. The error goes on to the dialog. */
@@ -97,6 +99,7 @@ export function usePress(problemOf?: ProblemOf): () => Press {
     return {
       isThere,
       focus: focusLater(),
+      go: wayFromHere(),
       failed,
       watch: (sent) => sent.catch((error: unknown) => {
         failed(error)

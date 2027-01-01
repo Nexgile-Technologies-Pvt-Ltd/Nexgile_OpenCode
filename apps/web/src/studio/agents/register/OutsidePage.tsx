@@ -262,12 +262,15 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
       {isDeleting && outside && (
         <ConfirmDialog
           name="registry-outside-delete" title={t('studio.registry.outside.deleteTitle', { name })} description={t('studio.registry.outside.deleteAbout')} confirmLabel={t('studio.registry.outside.delete')} busyLabel={t('studio.registry.note.busy')} danger describe={studioProblem} onClose={() => setDeleting(false)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.registry.deleteOutside', { params }))
-            keepUnsent(placeOf(outsideId), null)
-            setDeleting(false)
-            navigateShell(studioAgentsPath(slug), { replace: true })
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.registry.deleteOutside', { params }))
+              keepUnsent(placeOf(outsideId), null)
+              setDeleting(false)
+              now.go(studioAgentsPath(slug), { replace: true })
+            })())
+          }}
         />
       )}
     </div>

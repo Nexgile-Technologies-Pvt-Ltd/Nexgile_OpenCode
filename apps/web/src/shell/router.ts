@@ -153,6 +153,17 @@ export function navigateShell(path: string, opts: MoveOptions = {}): void {
   else leaving(go, { to: path, byLink: opts.byLink === true })
 }
 
+/**
+ * For what leads on when an answer comes, such as to what was made or back to the list after a deletion. Called at the press, it gives a `navigateShell` that
+ * works only on the page of the press: whoever has gone on to another page by then stays there. Another query is the same page.
+ */
+export function wayFromHere(): typeof navigateShell {
+  const from = currentPath()
+  return (path, opts) => {
+    if (currentPath() === from) navigateShell(path, opts)
+  }
+}
+
 // One workspace host per document. The first page and the two sibling products can share its
 // shell, but switching accounts, organisations or workspace hosts cannot.
 let appPath: string | undefined

@@ -17,7 +17,6 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { MoreButton, Problem, SaidHere } from '../changes/parts'
@@ -190,11 +189,14 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
         <ConfirmDialog
           name="studio-delete-group" danger title={t('studio.access.group.deleteTitle', { name: written(group.name) })} confirmLabel={t('studio.access.group.delete')} busyLabel={t('studio.project.delete.busy')}
           description={t('studio.access.group.deleteText', { count: group.projects, number: formatNumber(group.projects) })} describe={(caught) => accessProblem(t, caught)} onClose={() => setDialog(null)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.groups.delete', { params, body: because(why) }))
-            setDialog(null)
-            navigateShell(studioAccessPath(org.slug))
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.groups.delete', { params, body: because(why) }))
+              setDialog(null)
+              now.go(studioAccessPath(org.slug))
+            })())
+          }}
         />
       )}
     </div>
