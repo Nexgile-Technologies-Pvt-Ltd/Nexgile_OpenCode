@@ -3313,6 +3313,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { id } = (await readPublicKey(RELEASE_KEY.trust.public_key))!
     await installation.owner`update releases set key_ids = array[${id}] where key_ids = '{}' and not is_draft`
   },
+  /** All of them, for a person who works in very many. */
+  async areasOfBench() {
+    return { areas: installation.settings().areas.map(({ id }) => id) }
+  },
   /** Until this test is over, these areas have only the parts that the settings of the bench write. */
   async asWritten({ areas }) {
     for (const area of areas) {
