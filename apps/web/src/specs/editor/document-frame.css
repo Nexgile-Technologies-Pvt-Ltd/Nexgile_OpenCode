@@ -186,8 +186,9 @@
     align-items: center;
     padding-inline: 0;
 
-    /* The room beside a word gives way before the word does: letters that somebody spreads, or longer words, need it */
-    &::before, &::after { flex: 0 1000 var(--tab-room, .375rem); content: ""; }
+    /* The room beside a word gives way before the word does: letters that somebody spreads, or longer words, need it. It is a width and no
+       basis, which does not count when a tab says how wide it wants to be; and the word gives so little that no letter of it is cut */
+    &::before, &::after { flex: 0 100000 auto; width: var(--tab-room, .375rem); content: ""; }
     & > svg { display: none; width: 1rem; height: 1rem; flex: none; }
     & > .frame-tab-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     & > .frame-tab-words ~ * { margin-inline-start: .25rem; }
