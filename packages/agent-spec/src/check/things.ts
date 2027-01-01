@@ -91,11 +91,14 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
   }
 }
 
+const holdsDay = ({ kind }: ExprType): boolean => kind === 'date' || kind === 'time'
 /** Of several rows that are one thing: the new number has to become a key as the old one does, and the first of them is known by a day. */
 function checkRows(name: string, part: ThingPart, object: BusinessObject, file: string, add: Add): void {
   const { moved_to: moved, first_by: first } = part
   const [own, other] = [keyOf(part, object), moved === undefined ? null : keyOf({ ...part, key: moved }, object)]
-  const why = notAlike(own, other)
+  const [is, becomes] = [own?.pieces[0]?.type, other?.pieces[0]?.type]
+  // a rule can make digits of a day, and it is no number of anybody all the same
+  const why = is && becomes && holdsDay(becomes) && !holdsDay(is) ? { first: sayType(is), second: sayType(becomes) } : notAlike(own, other)
   if (why !== null) {
     add({
       code: 'KEYS_NOT_ALIKE', file, path: ['in', name, 'moved_to'],

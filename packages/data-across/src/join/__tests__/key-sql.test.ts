@@ -49,7 +49,7 @@ test('numbers, days, a key of three columns and the longest table', async () => 
 }, 60_000)
 
 test('of a row with a new number it is the key of this number, and where the rule leaves nothing of that, its own', async () => {
-  for (const rule of [{}, { strip: 'C-', zeros: 'none' as const }, { only: 'digits' as const }, { capitals: true }]) {
+  for (const rule of [{}, { strip: 'C-', zeros: 'none' as const }, { only: 'digits' as const }, { capitals: true as const }]) {
     const [own, news] = [commonKeyMaker(['whole'], rule), commonKeyMaker(['text'], rule)]
     const wanted = texts.map((text, at) => news([text]) ?? own([wholes[at]!]))
     expect(await theirs(['whole'], rule, 'text')).toEqual(wanted)

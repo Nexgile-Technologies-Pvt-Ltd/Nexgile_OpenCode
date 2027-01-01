@@ -19,8 +19,11 @@ export interface AnswerTable {
   seen: Expr | null
 }
 export interface AnswerAsker { today: string; person?: { id: string; email: string | null } }
-/** Only the rows that belong to one of these keys, which another source has given. `columns`: of the question, such as `t0.customer_no`. Several only with a rule. */
-export interface AnswerAmong { columns: readonly string[]; rule: KeyReading | null; keys: readonly string[] }
+/**
+ * Only the rows that belong to one of these keys, which another source has given. `columns`: of the question, such as `t0.customer_no`. Several only with a rule. `moved`: the column with the
+ * new number of a row that got one. Where a key stands in it, that is the key of the row.
+ */
+export interface AnswerAmong { columns: readonly string[]; rule: KeyReading | null; moved?: string; keys: readonly string[] }
 
 type Line = Readonly<Record<string, Readonly<Record<string, AnswerValue>> | null>>
 type Side = { is: 'text' | 'day' | 'flag'; value: string | null } | { is: 'number'; value: Exact | null }
@@ -144,7 +147,9 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
     lines = lines.filter((line) => steps.reduce((all, step) => all.flatMap(step), [line]).some((one) => where === null || holds(where, one)) !== isNot)
   }
   if (among) {
-    const keyOfLine = commonKeyOf(among, (path) => shape(path), (path, line: Line) => { const [as, name] = place(path); return line[as]?.[name] ?? null }, (value, zone) => local(value, zone).day)
+    const keyBy = (columns: readonly string[]) => commonKeyOf({ columns, rule: among.rule }, (path) => shape(path), (path, line: Line) => { const [as, name] = place(path); return line[as]?.[name] ?? null }, (value, zone) => local(value, zone).day)
+    const [ownKey, newKey] = [keyBy(among.columns), among.moved === undefined ? null : keyBy([among.moved])]
+    const keyOfLine = (line: Line): string | null => newKey?.(line) ?? ownKey(line)
     const keys = new Set(among.keys)
     lines = lines.filter((line) => { const key = keyOfLine(line); return key !== null && keys.has(key) })
   }
@@ -228,7 +233,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
 }
 
 /** The key of a line as the other source writes it. Null: it has none, and belongs to nobody. */
-function commonKeyOf<L>({ columns, rule }: AnswerAmong, shapeOf: (path: string) => { type: string; format?: string; zone: string }, valueOf: (path: string, line: L) => AnswerValue, dayOf: (value: AnswerValue, zone: string) => string): (line: L) => string | null {
+function commonKeyOf<L>({ columns, rule }: Pick<AnswerAmong, 'columns' | 'rule'>, shapeOf: (path: string) => { type: string; format?: string; zone: string }, valueOf: (path: string, line: L) => AnswerValue, dayOf: (value: AnswerValue, zone: string) => string): (line: L) => string | null {
   const shapes = columns.map(shapeOf)
   const isNumber = ({ type, format }: { type: string; format?: string }): boolean => type === 'integer' || format === 'decimal'
   const textAt = (at: number, line: L): string | null => {

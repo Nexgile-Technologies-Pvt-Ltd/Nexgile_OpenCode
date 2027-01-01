@@ -18,7 +18,7 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('NO_KEY', 'yes-or-no-as-a-key', { file: CUSTOMER, path: 'in.crm.key' }, swap(CUSTOMER, 'key: account_no, strip: "C-", zeros: none', 'key: key_account')),
   of('KEYS_NOT_ALIKE', 'zeros-off-and-zeros-on', { file: CUSTOMER, path: 'in.erp.zeros' }, erp('erp: { object: kna1, key: kunnr, zeros: 10 }')),
   of('KEY_NOT_JOINED', 'a-key-that-may-not-join', { file: CUSTOMER, path: 'in.crm.key' }, swap('ontology/objects/account.yaml', 'agents_may: [show, join]', 'agents_may: [show]')),
-  of('KEYS_NOT_ALIKE', 'a-new-number-that-is-a-day', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'zeros: none, moved_to: new_ref', 'moved_to: since')),
+  of('KEYS_NOT_ALIKE', 'a-new-number-that-is-a-day', { file: CUSTOMER, path: 'in.support.moved_to' }, swap(CUSTOMER, 'zeros: none, moved_to: new_ref', 'moved_to: since'), swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: [show, join]')),
   of('KEY_NOT_JOINED', 'a-new-number-that-may-not-join', { file: CUSTOMER, path: 'in.support.moved_to' }, swap('ontology/objects/client.yaml', "twice.', agents_may: [show, join]", "twice.', agents_may: [show]")),
   of('NO_FIRST_ROW', 'the-first-one-by-a-name', { file: CUSTOMER, path: 'in.support.first_by' }, swap(CUSTOMER, 'first_by: since', 'first_by: name')),
   of('NO_FIRST_ROW', 'the-first-one-by-a-day-that-nobody-may-use', { file: CUSTOMER, path: 'in.support.first_by' }, swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: never')),
