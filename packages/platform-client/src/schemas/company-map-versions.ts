@@ -154,6 +154,11 @@ export type CompanyMapValue = z.infer<typeof CompanyMapValue>
 export const CompanyMapValues = z.strictObject({
   /** The last whole month and the last whole year. `all`: the number has no day, and these are the values over everything. */
   periods: z.array(z.strictObject({ period: z.enum(['month', 'year', 'all']), from: z.iso.date().nullable(), until: z.iso.date().nullable(), before: CompanyMapValue, after: CompanyMapValue })).max(2),
+  /**
+   * The known answer of the text that waits, and what this text comes to for its days. `isRight`: null where there is no value to hold it against. Null: it has none or one for some of its rows
+   * only, nothing waits, or the source shows the caller only some of the rows.
+   */
+  known: z.strictObject({ from: z.iso.date().nullable(), until: z.iso.date().nullable(), is: z.string(), comesTo: CompanyMapValue, isRight: z.boolean().nullable() }).nullable(),
   /** The source shows the caller only some of its rows, so these values are theirs and not those of the company. */
   isOwnRows: z.boolean(),
   askedAt: at,

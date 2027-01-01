@@ -409,7 +409,10 @@ test('a thing on which 12 numbers hang goes out with them, answers that take lon
   await menuOf(page, 'object/ticket', 'change')
   await expect(dialog(page, 'change').locator('[data-write="title"]')).toHaveValue(LONG.trim())
   expect(await layoutProblems(page)).toEqual([])
-  await page.keyboard.press('Escape')
+  // whoever takes it over as it was has changed nothing
+  await dialog(page, 'change').locator('[data-write-save="draft"]').click()
+  await expect(dialog(page, 'change')).toHaveCount(0)
+  await steps(page, 2)
   await save(page).click()
   await saved(page)
   expect(await layoutProblems(page)).toEqual([])

@@ -107,8 +107,8 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
 /** The same out of entries that somebody has read already. */
 export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
-  // nothing is answered out of an entry that names something which does not count
-  const good = entries.filter(({ missing }) => missing.length === 0)
+  // nothing is answered out of an entry that names something which does not count, and a word or a rule is no table: whoever takes a number into a project has read all kinds
+  const good = entries.filter(({ kind, missing }) => missing.length === 0 && (kind === 'match' || Object.hasOwn(PARTS, kind)))
   const matches = new Map<string, MatchEntry>()
   for (const entry of good) {
     const read = readOf(entry)
@@ -137,7 +137,7 @@ export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: Checked
 }
 
 /** The entries over which a question about numbers of several sources goes, though it does not name them: the numbers in a number, and the links and things on the way of each sum. */
-function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
+export function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
   if (!across) return []
   const ways = across.asked.flatMap(({ number, wanted }): Array<readonly Step[]> => [
     ...number.parts.flatMap((part) => [...part.ways.values()]), ...wanted.splits.flatMap((split) => [...split.ways.values()]), ...[...(wanted.where?.ways.values() ?? [])].flatMap((ways) => [...ways.values()]),

@@ -20,7 +20,7 @@ import { companyMap } from '../map'
 import { problemWords } from '../problem-words'
 import { COMPANY_WORDS } from '../words'
 import { EntryForm } from '../write/EntryForm'
-import { bodyOf, startOf } from '../write/new'
+import { bodyOf, fromTable, startOf, withSource } from '../write/new'
 import { ChooseKind } from '../write/NewEntry'
 import { ADAM, EDDIE, madeUpMap, NOW, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
 
@@ -248,6 +248,31 @@ describe('the forms', () => {
       expect([kind, seen.blocks, seen.problems]).toEqual([kind, [], []])
       expect([kind, seen.sources]).toEqual([kind, [kind === 'object' ? 'database crm' : 'person Eddie Editor']])
     }
+  })
+
+  test('no form asks where an entry comes from, and none loses it: as a text, as a form, and with another table', () => {
+    const source = { kind: 'database', ref: 'erp', place: 'dbo.VBAK' }
+    const was = { title: 'Order', table: 'dbo.VBAK', source }
+    expect(withSource('object', was, { title: 'Order', table: 'dbo.VBAK' }).source).toEqual(source)
+    expect(withSource('object', was, { title: 'Order', table: ' dbo.VBAP ' }).source).toEqual({ ...source, place: 'dbo.VBAP' })
+    // the table is not chosen yet, the text says another source, and an entry that somebody wrote who knows it
+    expect(withSource('object', was, { title: 'Order' }).source).toEqual(source)
+    const said = { title: 'Order', source: { kind: 'person', ref: 'Eddie' } }
+    expect(withSource('object', was, said)).toBe(said)
+    expect(withSource('object', { ...was, source: said.source }, { title: 'Order', table: 'dbo.VBAP' }).source).toEqual(said.source)
+    expect(withSource('word', { title: 'Turnover' }, { title: 'Sales' })).toEqual({ title: 'Sales' })
+    expect([fromTable('object', { table: ' t.orders ' }, ' shop '), fromTable('object', {}, 'shop'), fromTable('object', { table: 't' }, ' '), fromTable('number', { table: 't' }, 'shop')])
+      .toEqual([{ kind: 'database', ref: 'shop', place: 't.orders' }, { kind: 'database', ref: 'shop' }, null, null])
+  })
+
+  test('the form has the fields of this map: nothing of the copy in a project, and a table of rates only for a number over a thing', () => {
+    const server = madeUpMap()
+    const number = { id: 'turnover', title: 'Turnover', description: 'What was sold.', formula: 'sum(net)', company_map: { version: 3 } }
+    const of = (content: Record<string, unknown>) => form(server, 'number', 'turnover', { ...number, ...content })
+    const [overObject, overThing, withRates] = [of({ object: 'order' }), of({ thing: 'customer' }), of({ object: 'order', rates: { object: 'rate' } })]
+    for (const markup of [overObject, overThing, withRates]) expect(textOf(markup)).not.toMatch(/company.?map/i)
+    const RATES = /exchange rate|rates/i
+    expect([overObject, overThing, withRates].map((markup) => RATES.test(textOf(markup)))).toEqual([false, true, true])
   })
 
   test('a new entry counts at once wherever the person is: it holds from the earlier of their day and the day in UTC', () => {

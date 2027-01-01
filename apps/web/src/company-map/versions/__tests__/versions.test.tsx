@@ -14,7 +14,7 @@ import { companyMap } from '../../map'
 import { COMPANY_WORDS } from '../../words'
 import { BEFORE_ALL, versionsPlaceOf, versionsQuery, withFirstPage } from '../place'
 import { inOrder, placesIn, Uses } from '../Uses'
-import { isUnknown, Period } from '../Values'
+import { isUnknown, Known, Period } from '../Values'
 import { VersionList } from '../VersionList'
 import { isChangeOfNumber } from '../WhatItChanges'
 import WorkedOutWith from '../WorkedOutWith'
@@ -144,6 +144,17 @@ describe('both values of a number', () => {
     expect(shown(of(null, null, 'not_complete', 'No column "a".'), of(null, null, 'not_complete', 'No column "b".'))).toMatch(/No column "a"\..*No column "b"\./)
     // what the source says is a text
     expect(html(<Period period={{ period: 'all', from: null, until: null, before: of(null, null, 'other', '<script>x</script>'), after: of('1', null) }} second="change" />)).not.toContain('<script>')
+  })
+
+  test('a known answer that does not come out any more stands out, with both values and what there is to decide', () => {
+    const shown = (comesTo: CompanyMapValue, isRight: boolean | null, days = { from: '2026-11-01' as string | null, until: '2026-11-30' as string | null }) => html(<Known known={{ ...days, is: '42483535.19', comesTo, isRight }} />)
+    const wrong = shown(of('43660000.50'), false)
+    expect(wrong).toContain('data-known-answer="wrong"')
+    expect(textOf(wrong)).toMatch(/Nov 1\s–\s30, 2026: the known answer is €42,483,535\.19, and this text comes to €43,660,000\.50 Either the change is not right/)
+    expect(textOf(shown(of(null), false))).toContain('this text comes to no value, because no row counts')
+    const right = shown(of('42483535.19'), true, { from: null, until: null })
+    expect([right.includes('data-known-answer="right"'), textOf(right).includes('Over everything: it comes to €42,483,535.19, which is the known answer.')]).toEqual([true, true])
+    for (const why of COMPANY_MAP_NO_VALUE) { const text = textOf(shown(of(null, null, why, 'ERP says "no".'), null)); expect([why, RAW.exec(text)?.[0] ?? null, text.includes('Nobody could hold it against this text: ')]).toEqual([why, null, true]) }
   })
 
   test('only a source that did not say it leaves the one who approves in the dark', () => {

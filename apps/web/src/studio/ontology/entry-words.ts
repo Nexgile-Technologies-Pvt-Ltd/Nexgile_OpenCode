@@ -295,7 +295,7 @@ export const CHECK_WORDS = {
   read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer', 'second way': 'secondWay', query: 'query',
   'common key': 'commonKey', partners: 'partners',
   // what the company map tries of each entry (docs/cloud/company-map.md)
-  complete: 'complete', names: 'names', tables: 'tables', days: 'days',
+  complete: 'complete', names: 'names', tables: 'tables', days: 'days', 'one name': 'oneName', joins: 'joins',
 } as const
 const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
 /** What a check has looked at. One that only a newer program knows has its name. */

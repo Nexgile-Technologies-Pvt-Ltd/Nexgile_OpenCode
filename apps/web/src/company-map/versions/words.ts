@@ -45,6 +45,12 @@ export function periodName(t: TFunction, { period, from }: Pick<CompanyMapValues
   return dateTimeFormat(activeLanguage(), { timeZone: 'UTC', year: 'numeric', ...(period === 'month' && { month: 'long' }) }).format(new Date(`${from}T00:00:00Z`))
 }
 
+/** The days of a known answer, such as "Nov 1 – 30, 2026", or that it is about everything. */
+export function daysName(t: TFunction, { from, until }: Pick<NonNullable<CompanyMapValues['known']>, 'from' | 'until'>): string {
+  if (from === null || until === null) return t('companyMap.values.all')
+  return dateTimeFormat(activeLanguage(), { timeZone: 'UTC', dateStyle: 'medium' }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${until}T00:00:00Z`))
+}
+
 export interface ValueChange { kind: 'less' | 'more' | 'same' | 'other'; words: string }
 /** How much more or less the second one is. Null: one of them is missing, or they count something else. */
 export function changeOfValues(t: TFunction, before: CompanyMapValue, after: CompanyMapValue): ValueChange | null {

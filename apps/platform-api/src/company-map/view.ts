@@ -23,6 +23,7 @@ import { approverOf, isAlone, isYours, memberNamed, namesOfPeople, personIdIn, t
 import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type GivenFrom, type MapHead, type MapRow, type TextRow } from './store.ts'
 import { PLACES } from './versions/places.ts'
 import type { VersionAt } from './versions/store.ts'
+import { warningsOf } from './warnings.ts'
 
 /** Somebody who looks at the map, and what has to be known about the map for it. */
 export interface Looking {
@@ -185,7 +186,8 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
     revision: row.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : row.digest, updatedAt: row.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, row, closed), more: more || proposals.length < (entry.proposals ?? []).length,
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
-    open: more ? [] : pointsJson(entry.open), problems,
+    // of an entry that was taken out nobody has to hear that another one has its name
+    open: more ? [] : pointsJson([...(entry.open ?? []), ...(row.removed ? [] : await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other]))))]), problems,
     checks: !more && entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
     outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined, proposed: stateOf(row) === 'approved' && proposals.length > 0, inCode: row.inCode && 'content' in row.inCode ? row.inCode.at : null,
     leave: row.leaving ? { by: nameFor(row.leaving.by), byCode: row.leaving.by === null, at: row.leaving.at, note: isCut ? '' : row.leaving.note } : null,

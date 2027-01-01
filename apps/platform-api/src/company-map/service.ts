@@ -30,7 +30,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
-import { asksOfThings, asNodes, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
+import { asksOfThings, asNodes, isGroup, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, isYours, memberNamed, type SignedIn } from './people.ts'
@@ -549,12 +549,24 @@ async function broughtBack(now: Situation, row: MapRow): Promise<Outcome> {
   }
 }
 
+/** An object comes from its table, as long as nobody says it otherwise. Null: it names no table, or not in which source that lies. */
+function tablePlace(kind: CompanyMapKind, { table, questions }: Readonly<Record<string, unknown>>): { kind: 'database'; ref: string; place: string } | null {
+  const source = kind === 'object' && isGroup(questions) ? questions.connection : undefined
+  return typeof source === 'string' && source !== '' && typeof table === 'string' && table.trim() !== '' ? { kind: 'database', ref: source, place: table.trim() } : null
+}
+/** Where an entry comes from after a change that does not say it: from where it came before. An object that came from its table, and has another table now, comes from that one. */
+function sourceAfter(kind: CompanyMapKind, before: EntryContent, sent: Readonly<Record<string, unknown>>): unknown {
+  const [was, is] = [tablePlace(kind, before), tablePlace(kind, sent)]
+  const { source } = before
+  return was && is && isGroup(source) && source.kind === 'database' && source.ref === was.ref && source.place === was.place && (is.ref !== was.ref || is.place !== was.place) ? is : source
+}
+
 /** The whole content that somebody writes over an entry. Null: it says this already. */
 async function contentAfter({ tx, open }: Situation, { entry }: MapRow, sent: Record<string, unknown>): Promise<EntryContent | null> {
   const before = entry.content
   if (sent.id !== undefined && sent.id !== before.id) throw invalid('content.id', `The id of an entry stays "${before.id}". Change its name instead.`)
   // where it comes from stays when the page does not say it, and so do words of a document that are not shown to this person
-  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: before.source }), ...wordsHidden(before, open.closed), ...sent }, before.id), before.owner)
+  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: sourceAfter(entry.kind, before, sent) }), ...wordsHidden(before, open.closed), ...sent }, before.id), before.owner)
   return contentText(content) === contentText(before) ? null : content
 }
 
@@ -733,7 +745,7 @@ export async function createEntry(env: MapEnv, tx: OrgTx, act: Decider, { kind, 
     if (problem) throw invalid('content.id', problem)
   }
   const wanted = typeof sent.id === 'string' ? sent.id : idFrom(title, kind as Parameters<typeof idFrom>[1])
-  let content = await newContent(now, sent, wanted)
+  let content = await newContent(now, kind, sent, wanted)
   const there = await entryFor(tx, now, { kind, id: wanted })
   if (there) throw new MapRefused('taken', { reason: 'taken', entry: there })
   // an id that is taken by something that they do not see is not told: they get the next one
@@ -744,13 +756,13 @@ export async function createEntry(env: MapEnv, tx: OrgTx, act: Decider, { kind, 
   return answer(now, { kind, id }, version)
 }
 
-async function newContent({ tx, act, env }: Situation, sent: Record<string, unknown>, id: string): Promise<EntryContent> {
+async function newContent({ tx, act, env }: Situation, kind: CompanyMapKind, sent: Record<string, unknown>, id: string): Promise<EntryContent> {
   const own = `person:${act.person.userId}`
   const content = contentFrom(sent, id)
   return {
     ...(await withOwner(tx, { ...content, owner: content.owner ?? own })),
-    // what somebody writes by hand comes from them, unless they say where they read it
-    source: content.source ?? { kind: 'person', ref: own }, valid: content.valid ?? { from: new Date(env.now()).toISOString().slice(0, 10), until: null },
+    // what somebody writes by hand comes from them, unless they say where they read it, or it is a table
+    source: content.source ?? tablePlace(kind, content) ?? { kind: 'person', ref: own }, valid: content.valid ?? { from: new Date(env.now()).toISOString().slice(0, 10), until: null },
   } as EntryContent
 }
 
@@ -830,7 +842,7 @@ export async function saveTogether(env: MapEnv, tx: OrgTx, act: Decider, { entri
   const sent = (one: SaveOf<'make'> | SaveOf<'change'>): Record<string, unknown> => withIds(one, ids) as Record<string, unknown>
   const written: Array<{ place: number; kind: CompanyMapKind; content: EntryContent; row?: MapRow; area?: string | null }> = []
   const same: CompanyMapKey[] = []
-  for (const one of fresh) written.push({ place: one.place, kind: one.kind, area: one.area ?? null, content: await inPlace(one.place, newContent(now, sent(one), ids.get(nameOf(one)) ?? one.id)) })
+  for (const one of fresh) written.push({ place: one.place, kind: one.kind, area: one.area ?? null, content: await inPlace(one.place, newContent(now, one.kind, sent(one), ids.get(nameOf(one)) ?? one.id)) })
   for (const one of others) {
     const row = rows.get(nameOf(one))!
     const content = await inPlace(one.place, contentAfter(now, row, sent(one)))

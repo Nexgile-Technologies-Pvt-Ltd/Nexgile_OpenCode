@@ -178,6 +178,7 @@ describe('a number over a thing, which can lie in several sources', () => {
     await w.shop.admin.query(`alter role ${w.shop.reader} nologin`)
     expect(['not_ready', 'failed']).toContain((await w.tryThem(['bought-by-each'], w.P.editor, w.makeApp()))[0]!.why!)
     await w.shop.admin.query(`alter role ${w.shop.reader} login`)
+    await w.halfAMinute()
     expect(await one('bought-by-each')).toMatchObject({ why: null, value: '93768.75' })
   })
 

@@ -15,6 +15,7 @@ import { sessionStore } from '../../../shell/session'
 import { letterOf } from '../../../specs/menu/letter-keys'
 import { MapWords } from '../../../studio/ontology/map-text'
 import { isGroup, keepUnsent, unsentOf } from '../../../studio/unsent'
+import { useSources } from '../../sources'
 import { COMPANY_WORDS } from '../../words'
 import type { MapAnswer, MapView, Places } from '../source'
 import { PickBanner } from '../PickBanner'
@@ -27,7 +28,7 @@ import { Desk, type DeskState } from './desk'
 import { deskCalls } from './desk-calls'
 import { DeskBar } from './DeskBar'
 import { type Act, type Doing, type GraphEditing, isDoing, isEnd } from './editing'
-import { withChanges } from './entries'
+import { namesWith, withChanges } from './entries'
 import { NameForm } from './NameForm'
 
 const Dialogs = lazyPart(() => import('./Dialogs'))
@@ -141,7 +142,8 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
   const entries = useMemo(() => withChanges(entriesNow, nets, lag), [entriesNow, nets, lag])
   // whoever writes the first entry of theirs is responsible for it, and nobody has told the page yet what they are called
   const user = useSyncExternalStore(sessionStore.subscribe, sessionStore.snapshot).session?.user
-  const names = useMemo(() => (edit && user ? { [`person:${user.id}`]: user.displayName?.trim() || user.email || '', ...answer.names } : answer.names), [edit, user, answer.names])
+  const { all: sources } = useSources()
+  const names = useMemo(() => (edit && user ? namesWith(answer.names, user, sources ?? []) : answer.names), [edit, user, sources, answer.names])
   const keep = edit ? `map.${edit.name}.graph` : ''
   const [places, setPlaces] = useState<OwnPlaces>(() => (edit ? (unsentOf(`${keep}.places`, isPlaces) ?? {}) : {}))
   const there = useMemo(() => new Set<string>(entriesNow.map(graphKey)), [entriesNow])

@@ -144,7 +144,8 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                         <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] max-[49.99rem]:mt-0 max-[49.99rem]:size-6" />
                       </label>
                     ) : rowOf === undefined ? <Sign item={item} /> : hasBoxes && <span aria-hidden="true" className="w-4 shrink-0 max-[49.99rem]:w-6" />}
-                    <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    {/* the line of the open one goes under its words, and not through them */}
+                    <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="-mb-1 flex min-w-0 flex-1 flex-col gap-0.5 pb-1">
                       {rowOf ? rowOf(item, mine.has(key)) : (
                         <>
                           <span dir="auto" className="text-label font-semibold wrap-anywhere">{name}</span>

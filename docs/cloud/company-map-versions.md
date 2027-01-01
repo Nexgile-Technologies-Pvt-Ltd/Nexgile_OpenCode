@@ -33,6 +33,8 @@ Before somebody approves a number they see what it was and what it will be: for 
 
 Both values are counted now, in the source, and with the rights of the person who looks. Each question stands in the record of questions as theirs, under "Before and after: Turnover", and counts for their limits. Nothing of a value is kept. Where the source shows somebody only some of the rows (docs/cloud/data-rows.md), the values are theirs and not those of the company, and the page says so.
 
+When the text that waits has a known answer, its value for the days of that answer is counted too, and the page says whether the two are the same. A change that makes a known answer wrong can still be approved: perhaps the answer was wrong. A known answer for some of the rows only (`known.where`) is left to the check of the map, and for somebody who sees only some of the rows there is nothing to compare.
+
 A side without a value says why:
 
 | Reason | What it means |

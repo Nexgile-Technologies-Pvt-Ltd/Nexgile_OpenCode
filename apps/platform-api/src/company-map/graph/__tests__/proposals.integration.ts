@@ -26,7 +26,9 @@ beforeAll(async () => {
   m = await companyWorld('props')
   await m.source('CRM')
   await m.source('ERP', [m.owner, m.admin])
-  for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', `sales.${key}`) }, m.owner)
+  // their keys may bring them together, so nothing but what the drafts say stands beside a link or a thing
+  const fields = Object.fromEntries(Object.entries(WORDS.object('x').fields as Record<string, object>).map(([name, field]) => [name, name === 'number' || name === 'customer' ? { ...field, agents_may: ['show', 'join'] } : field]))
+  for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', `sales.${key}`), ...(key.startsWith('object/') && { fields }) }, m.owner)
   await m.addApproved('object/buyer', { source: from('erp', 'dbo.buyer') }, m.owner)
 }, 120_000)
 afterAll(async () => { await m?.w.close() })

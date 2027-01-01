@@ -11,7 +11,7 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
 import { written } from '@nexgile/agent-spec/signs'
 import { CHIP } from '../Chips'
-import { changeOfValues, periodName, valueInWords } from './words'
+import { changeOfValues, daysName, periodName, valueInWords } from './words'
 import type { VersionsClient } from './use-versions'
 
 /** What is known of both values, for whoever decides with them. `unknown`: the source did not say them. */
@@ -54,6 +54,7 @@ export function Values({ client, orgId, id, before, after, second, isWanted, isS
   return (
     <div className="flex min-w-0 flex-col gap-2" data-values={isAsking ? 'asking' : error !== null ? 'failed' : 'said'} aria-busy={isAsking || undefined}>
       {shown?.periods.map((period) => <Period key={period.period} period={period} second={second} />)}
+      {shown?.known && <Known known={shown.known} />}
       <div role="status" className="text-label-sm text-secondary empty:hidden">
         {isAsking && !shown ? t('companyMap.values.asking') : shown ? [shown.isOwnRows ? t('companyMap.values.ownRows') : null, t('companyMap.values.askedNow')].filter(Boolean).join(' ') : null}
       </div>
@@ -82,6 +83,21 @@ export function Period({ period, second }: { period: CompanyMapValues['periods']
         </>
       )}
       {change && <span className={`${CHIP} ${CHANGE[change.kind] ?? 'bg-info-tint text-info'}`} data-value-change={change.kind}>{change.words}</span>}
+    </div>
+  )
+}
+
+/** Somebody knows what comes out for some days. A change that makes it wrong can be right all the same, and whoever approves has to know of it. */
+export function Known({ known: { is, comesTo, isRight, ...days } }: { known: NonNullable<CompanyMapValues['known']> }) {
+  const t = useMapText()
+  const words = { period: daysName(t, days), answer: valueInWords(is, comesTo.unit) }
+  if (isRight !== false) return (
+    <p className="min-w-0 text-label text-secondary wrap-anywhere" data-known-answer={isRight ? 'right' : 'unknown'}>{t(isRight ? 'companyMap.values.known.right' : 'companyMap.values.known.unknown', words)}{!isRight && <> <Why of={comesTo} /></>}</p>
+  )
+  return (
+    <div className="rule-point text-label" data-risk="high" data-known-answer="wrong">
+      <p className="min-w-0 wrap-anywhere">{t('companyMap.values.known.wrong', words)} <Said of={comesTo} /></p>
+      <p className="min-w-0 text-label-sm wrap-anywhere">{t('companyMap.values.known.which')}</p>
     </div>
   )
 }

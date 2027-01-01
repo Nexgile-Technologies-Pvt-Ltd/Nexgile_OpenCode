@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { EVERYTHING } from '../../../company-map/access.ts'
 import { textsFrom } from '../../../company-map/store.ts'
-import { from } from '../../../company-map/__tests__/company-world.ts'
+import { from, WORDS } from '../../../company-map/__tests__/company-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { copiesWorld, fill, key, SMALL, type CopiesWorld } from './copies-world.ts'
 
@@ -55,6 +55,47 @@ describe('taking from the company map', () => {
     // once more nothing is different, and nothing is written
     expect(await t.take(id, ['number/turnover'])).toMatchObject({ saved: false })
     expect([await t.version(id), (await t.audits('studio.company_map.taken')).length]).toEqual([2, 1])
+  })
+
+  test('a number over a thing brings the thing and its tables along, also out of a map that has words and rules, and goes back the same way', async () => {
+    const today = { valid: { from: '2026-01-01', until: null } }
+    await m.addApproved('thing/client', {
+      title: 'Client', in: { crm: { object: 'customer', key: 'number' }, erp: { object: 'invoice', key: 'customer' } }, leading: 'crm', leads: { amount: 'erp' }, source: [from('crm'), from('erp')], ...today,
+    }, m.owner)
+    await m.addApproved('number/per-client', { title: 'Turnover of clients', object: undefined, thing: 'client', day: undefined, formula: 'sum(amount)', source: [from('crm'), from('erp')], ...today }, m.owner)
+    await m.addApproved('word/client', { title: 'Client', stands_for: { thing: 'client' }, ...today })
+    await m.addApproved('rule/refund', { source: { kind: 'person', ref: 'The head of finance' }, ...today })
+    const id = await t.project()
+    const effect = await t.effect(id, ['number/per-client'], { rowsFor: 'role:sales' })
+    expect({ entries: becomes(effect.entries), refused: effect.refused, sources: effect.sources.map((one) => one.key).sort() }).toEqual({
+      entries: ['number/per-client new', 'object/customer new', 'object/invoice new', 'thing/client new'], refused: [], sources: ['crm', 'erp'],
+    })
+    expect(await t.take(id, ['number/per-client', 'word/client'], { rowsFor: 'role:sales' })).toMatchObject({ saved: true })
+    expect(await t.states(id)).toEqual(['number/per-client same', 'object/customer same', 'object/invoice same', 'thing/client same', 'word/client same'])
+    // the project has a word now too
+    await t.edit(id, 'number/per-client', ['Turnover of clients', 'Turnover of our clients'])
+    expect(becomes((await t.given(id, ['number/per-client'])).entries).map((one) => one.split(' ')[0])).toContain('number/per-client')
+  })
+
+  test('a number that looks into another thing brings the link along over which it finds that one', async () => {
+    const today = { valid: { from: '2026-01-01', until: null } }
+    const joined = (title: string) => ({ type: 'string', title, agents_may: ['show', 'join'] })
+    const fields = { ...(WORDS.object('x').fields as object), number: joined('Number'), customer: joined('Customer') }
+    await m.addApproved('object/account', { source: from('crm', 'sales.account'), fields, ...today })
+    await m.addApproved('object/sale', { source: from('erp', 'sales.sale'), fields, ...today })
+    await m.addApproved('thing/client', { title: 'Client', in: { crm: { object: 'account', key: 'number' } }, leading: 'crm', source: from('crm'), ...today })
+    await m.addApproved('thing/order', { title: 'Order', in: { erp: { object: 'sale', key: 'number' } }, leading: 'erp', source: from('erp'), ...today })
+    await m.addApproved('link/is-for', { title: 'is for', from: { object: 'sale', fields: ['customer'] }, to: { thing: 'client' }, source: from('erp'), ...today })
+    const said = { kind: 'person', ref: `person:${m.editor.userId}` }
+    await m.addApproved('number/of-clients', { title: 'Turnover of clients', object: undefined, thing: 'order', formula: 'sum(amount)', where: 'client.day > 2020-01-01', source: [from('crm'), from('erp'), said], ...today }, m.owner)
+    const id = await t.project()
+    expect(becomes((await t.effect(id, ['number/of-clients'], { rowsFor: 'role:sales' })).entries)).toEqual([
+      'link/is-for new', 'number/of-clients new', 'object/account new', 'object/sale new', 'thing/client new', 'thing/order new',
+    ])
+    // nobody knows a person by the id that the map has of them, and the file says the sources as they were
+    await t.take(id, ['number/of-clients'], { rowsFor: 'role:sales' })
+    expect((await t.file(id, 'number/of-clients')).source).toEqual([from('crm'), from('erp'), { kind: 'person', ref: `person:${m.editor.email.toLowerCase()}` }])
+    expect(await t.states(id)).not.toContain('number/of-clients newer')
   })
 
   test('a table whose rows everybody may see in the map: one role of the project gets all of them, or nobody until somebody says it', async () => {
