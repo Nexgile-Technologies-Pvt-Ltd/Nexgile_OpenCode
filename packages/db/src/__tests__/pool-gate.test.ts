@@ -50,6 +50,27 @@ describe('PoolGate', () => {
     expect(gate.inUse).toBe(0)
   })
 
+  test('a free connection goes to whoever holds the fewest, so one that asks for hundreds does not hold up the others', async () => {
+    const gate = new PoolGate(6, 1000)
+    // while nobody else waits it may have all of them
+    const held = await Promise.all(Array.from({ length: 6 }, () => gate.acquire('start', 'large')))
+    expect([gate.inUse, gate.waiting]).toEqual([6, 0])
+    const order: string[] = []
+    const ask = (of: string, n: number) => gate.acquire('read', of).then((release) => (order.push(`${of}${n}`), release))
+    const all = [...Array.from({ length: 50 }, (_, n) => ask('large', n)), ask('small', 0), ask('small', 1), ask('tiny', 0)]
+    const free = async () => {
+      held.shift()!()
+      await Bun.sleep(1)
+    }
+    // the small ones come first, although fifty were there before them, and take turns with each other
+    for (let n = 0; n < 4; n++) await free()
+    expect(order).toEqual(['small0', 'tiny0', 'small1', 'large0'])
+    while (held.length > 0) await free()
+    for (const one of all) (await one)()
+    expect(order.slice(3)).toEqual(Array.from({ length: 50 }, (_, n) => `large${n}`))
+    expect([gate.inUse, gate.waiting]).toEqual([0, 0])
+  })
+
   test('releasing twice frees one slot only', async () => {
     const gate = new PoolGate(2, 1000)
     const a = await gate.acquire('a')

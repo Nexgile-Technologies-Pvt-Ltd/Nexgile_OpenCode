@@ -475,6 +475,29 @@ describe('waiting for a change', () => {
     expect(T.app.deps.threadFollowers.count).toBe(before)
   })
 
+  test('many starts at the same moment wait outside the database, and each thread is there once', async () => {
+    const boss = await T.w.signIn(`lst4-boss-${Date.now().toString(36)}@a.test`)
+    await addMember(T.w, T.A, boss, 'admin')
+    const ci = await T.token('service', boss, undefined, { name: 'matrix' })
+    const ws = await T.workspace(boss, [T.repos.app.id])
+    await T.name(ci, boss, [ws])
+    let isOver = false
+    let most = 0
+    const look = (async () => {
+      while (!isOver) {
+        const [row] = (await T.w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and wait_event = 'advisory'`) as unknown as [{ n: number }]
+        most = Math.max(most, row.n)
+        await Bun.sleep(2)
+      }
+    })()
+    const all = await Promise.all(Array.from({ length: 25 }, (_, n) => T.api(ci, 'POST', T.path(), { workspaceId: ws, task: `${TASK} ${n}` })))
+    isOver = true
+    await look
+    expect([new Set(all.map(({ status }) => status)), new Set(all.map(({ body }) => body.id)).size]).toEqual([new Set([202]), 25])
+    // one decides, and one more stands in front of the lock
+    expect(most).toBeLessThanOrEqual(1)
+  })
+
   test('a caller that hangs up leaves its place; one caller has at most so many', async () => {
     const thread = await working(ravi)
     const { threadFollowers } = T.app.deps

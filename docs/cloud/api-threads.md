@@ -299,7 +299,7 @@ Every refusal has `error.code` and a sentence in `error.message`. For limits, `e
 | 404 | The thread, the workspace or the repository is not there, or you may not see it |
 | 409 | It is not possible now. `details.reason` says why, such as `no_question` for an answer when the thread asks nothing any more |
 | 422 | The budget is over what one thread may have |
-| 429 | Too many threads in an hour or a day, or too many calls in a minute. Wait for `Retry-After` seconds |
+| 429 | Too many threads in an hour or a day, too many calls in a minute, or very many that start in the same moment. Wait for `Retry-After` seconds |
 
 The numbers of your organisation can be asked from an owner. The usual ones: 30 threads an hour and 200 a day for one token, and 20 threads an
 hour for one person.

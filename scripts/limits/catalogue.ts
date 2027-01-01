@@ -319,6 +319,7 @@ import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/stor
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
 import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
 import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/routes.ts'
+import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
@@ -2739,6 +2740,7 @@ function threadsArea(c: PlatformConfig): LimitArea {
       row('Threads and cloud runs that wait', 'organisation', num(t.waitingPerOrg), 'at once', '402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`)', 'DOR-1'),
       row('Messages that wait for one thread', 'thread', num(t.waitingMessages), 'at once', '409 `conflict` (`details.reason`: `too_many_waiting`)', 'DOR-1'),
       row('How long `waitFor=change` waits', 'call', `${num(a.waitMax)} s; ${num(a.wait)} s when the call names none`, '—', `${invalid}; at the end of the time the thread comes back as it stands`),
+      row('Time that a call waits which starts a thread or writes to one, while others of the organisation do so', 'organisation', `${num(TURN_WAIT_MS / 1000)} s`, '—', '429 `rate_limited` with `Retry-After` (`details.limitKey`: `cowork_threads.turns`)'),
       row('Calls that wait for a change', 'caller', num(WAITING_PER_CALLER), 'at once', '429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`)'),
       row('Calls that wait for a change', 'instance', num(WAITING_PER_PROGRAM), 'at once', 'the same'),
       row('Workspaces of a service token', 'token', num(a.tokenWorkspaces), '—', invalid),

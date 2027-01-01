@@ -317,7 +317,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   async function runOnce<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
-    const release = await gate.acquire(name)
+    const release = await gate.acquire(name, orgId)
     let committing = false
     try {
       const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {

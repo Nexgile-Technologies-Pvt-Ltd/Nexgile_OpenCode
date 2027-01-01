@@ -34,6 +34,7 @@ import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { HandoffConfig } from '../../config.ts'
 import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runsWaiting, type NoRoom } from '../../handoff/limits.ts'
+import { orgTurns } from '../../handoff/turns.ts'
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
@@ -575,7 +576,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
   const level = input.level ?? 1
   if (level > L.levels) throw tooDeep()
 
-  const made = await env.db.withOrg(
+  const made = await orgTurns.take(caller.orgId, () => env.db.withOrg(
     caller.orgId,
     async (tx) => {
       await lockKey(tx, caller.door, key)
@@ -621,7 +622,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
       return { row, created: true as const, others: chosen.others }
     },
     { name: 'cowork.threads.start' },
-  )
+  ), () => refusedAt(env, caller.orgId, 'turns'))
   const { row } = made
   if (made.created) {
     env.logger.info('A thread was asked for from outside', { event: 'cowork_threads.requested', thread_id: row.id, org_id: row.orgId, workspace_id: row.workspaceId, workspace_choice: row.workspaceChoice, door: row.door, service: row.isService, budget_usd: row.budgetUsd, waits_for: row.waitsFor })
@@ -689,7 +690,7 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
   const key = checkedKey(input.key)
   const text = checkedText('text', input.text, L.message)
   const files = checkedFiles(input.files)
-  return env.db.withOrg(
+  return orgTurns.take(caller.orgId, () => env.db.withOrg(
     caller.orgId,
     async (tx) => {
       await lockOrgHandoff(tx)
@@ -719,7 +720,7 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
       return sent(env, after, message, true)
     },
     { name: 'cowork.threads.send' },
-  )
+  ), () => refusedAt(env, caller.orgId, 'turns'))
 }
 
 const sent = (env: CoworkThreadsEnv, row: ThreadRow, m: MessageRow, created: boolean): SentMessage => ({ thread: threadJson(row, env.publicUrl), message: { id: m.id, state: m.state, createdAt: new Date(m.createdAt).toISOString() }, created })

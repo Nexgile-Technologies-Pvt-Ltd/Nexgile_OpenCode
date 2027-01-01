@@ -2964,7 +2964,8 @@ server has none, and fail in CI if they would be.
   its lock passes, or marked `dead` when that was its last attempt.
 - When the database goes away while a claim runs, the claim may be made without its answer. So a worker whose last poll
   failed first calls `giveBack`: the jobs that it holds without knowing them are due again at once, and that attempt does
-  not count. A job that ended while the database could not be told keeps its lock, because it ran.
+  not count. A job that ended while the database could not be told is not given back, because it ran: the worker tells how it ended as
+  soon as the database answers again.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
   jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
@@ -3102,7 +3103,10 @@ Channels in use:
   request of a signed-in person asks 9 times in place of 16, and takes the API 1.7 ms of computing in place of 2.3 ms (31 December 2026).
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
-  `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
+  `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`. A connection that is free again goes to the organisation that holds the fewest, so one
+  that asks for hundreds of things at once does not hold up the others. While nobody else waits it may have them all.
+- What decides about the threads and cloud runs of an organisation holds its lock. Many such decisions at once wait for each other in the program
+  (`handoff/turns.ts`) and not at the lock, where each of them would hold a connection.
 - A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. So is a server that has no connection left (SQLSTATE
   `53300`). A full disk (`53100`) is one with the reason `disk_full`: 503 and `db_disk_full`, with a sentence that says so. What reads
   goes on, and what a job or an agent's answer has to write is asked again like after a lost connection. `maybeDone` says that `COMMIT` was sent and no answer came: the change may be stored. The pools reconnect when

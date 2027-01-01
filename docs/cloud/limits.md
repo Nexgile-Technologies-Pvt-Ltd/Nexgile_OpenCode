@@ -2863,18 +2863,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threadMachines.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
-| `threads.answer` (POST /api/v1/orgs/:orgId/threads/:threadId/asks/:askId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.asks` (GET /api/v1/orgs/:orgId/threads/:threadId/asks) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.calls` (GET /api/v1/orgs/:orgId/threads/:threadId/calls) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.changes` (GET /api/v1/orgs/:orgId/threads/:threadId/changes) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.list` (GET /api/v1/orgs/:orgId/threads) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.messages` (GET /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.patch` (GET /api/v1/orgs/:orgId/threads/:threadId/patch) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.places` (GET /api/v1/threads/places) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.read` (GET /api/v1/orgs/:orgId/threads/:threadId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.start` (POST /api/v1/orgs/:orgId/threads) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
-| `threads.stop` (POST /api/v1/orgs/:orgId/threads/:threadId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.answer` (POST /api/v1/orgs/:orgId/threads/:threadId/asks/:askId) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.asks` (GET /api/v1/orgs/:orgId/threads/:threadId/asks) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.calls` (GET /api/v1/orgs/:orgId/threads/:threadId/calls) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.changes` (GET /api/v1/orgs/:orgId/threads/:threadId/changes) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.list` (GET /api/v1/orgs/:orgId/threads) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.messages` (GET /api/v1/orgs/:orgId/threads/:threadId/messages) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.patch` (GET /api/v1/orgs/:orgId/threads/:threadId/patch) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.places` (GET /api/v1/threads/places) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.read` (GET /api/v1/orgs/:orgId/threads/:threadId) | person, or token of the organisation | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.start` (POST /api/v1/orgs/:orgId/threads) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.stop` (POST /api/v1/orgs/:orgId/threads/:threadId/stop) | person, or token of the organisation | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `ticketStarts.list` (GET /api/v1/orgs/:orgId/ticket-starts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.read` (GET /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
 | `ticketStarts.update` (PATCH /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
@@ -4528,6 +4528,7 @@ DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threa
 | Threads and cloud runs that wait | organisation | 100 | at once | 402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`) | DOR-1 |
 | Messages that wait for one thread | thread | 20 | at once | 409 `conflict` (`details.reason`: `too_many_waiting`) | DOR-1 |
 | How long `waitFor=change` waits | call | 50 s; 30 s when the call names none | — | 400 `validation_failed`; at the end of the time the thread comes back as it stands | DOR-2 |
+| Time that a call waits which starts a thread or writes to one, while others of the organisation do so | organisation | 20 s | — | 429 `rate_limited` with `Retry-After` (`details.limitKey`: `cowork_threads.turns`) | DOR-2 |
 | Calls that wait for a change | caller | 200 | at once | 429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`) | DOR-2 |
 | Calls that wait for a change | instance | 5,000 | at once | the same | DOR-2 |
 | Workspaces of a service token | token | 100 | — | 400 `validation_failed` | DOR-2 |
