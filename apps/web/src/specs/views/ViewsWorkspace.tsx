@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { ListTodo } from 'lucide-react'
 import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -868,7 +869,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     const key = wasAbout.current
     if (key === null || failure) return
     wasAbout.current = null
-    if (document.activeElement === null || document.activeElement === document.body) focusItem(key)
+    if (isFocusLost()) focusItem(key)
   }, [failure])
   const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
   const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)

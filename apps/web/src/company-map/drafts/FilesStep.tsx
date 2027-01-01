@@ -78,7 +78,7 @@ export function FilesStep({ store, snapshot, client, org, heading, first, onNext
           </div>
           <div className="max-w-xl">
             <TextField
-              ref={nameField} id={`${id}-name`} dir="auto" autoComplete="off" label={t('companyMap.model.name.label')} hint={t('companyMap.model.name.hint')} error={wrong} value={name} disabled={isLooking} list={`${id}-models`}
+              ref={nameField} id={`${id}-name`} dir="auto" autoComplete="off" enterKeyHint="go" label={t('companyMap.model.name.label')} hint={t('companyMap.model.name.hint')} error={wrong} value={name} disabled={isLooking} list={`${id}-models`}
               onChange={({ target }) => { setWrong(null); store.setName(target.value) }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); next() } }} data-model-name=""
             />
             <datalist id={`${id}-models`}>{(snapshot.models ?? []).map((model) => <option key={model.name} value={model.name} />)}</datalist>

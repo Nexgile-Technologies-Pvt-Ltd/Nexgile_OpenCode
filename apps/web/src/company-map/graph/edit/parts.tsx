@@ -1,6 +1,7 @@
 /** Small parts of the dialogs in which somebody changes the map (GRF-2). */
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { detailString } from '../../../shell/errors'
@@ -15,7 +16,7 @@ export function ReadingStatus({ known: { error, again } }: { known: Known }) {
   useEffect(() => {
     const dialog = place.current?.closest('dialog')
     return () => {
-      const isWaiting = dialog?.open && (document.activeElement === document.body || document.activeElement === dialog || document.activeElement?.closest('button, dialog')?.matches('button'))
+      const isWaiting = dialog?.open && (isFocusLost() || document.activeElement === dialog || document.activeElement?.closest('button, dialog')?.matches('button'))
       if (isWaiting) dialog.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus()
     }
   }, [])
