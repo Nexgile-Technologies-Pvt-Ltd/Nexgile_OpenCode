@@ -44,6 +44,7 @@ import { startCredentialSocket, type CredentialSocket } from './credential-socke
 import { LargeFiles } from './large-files.ts'
 import { SUBMODULES_FEATURE } from './submodules.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
+import { plainHttpFor } from './plain-http.ts'
 import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
 import { GitHostTokens, webPortsOf, type HostToken } from '../gitlab/host-tokens.ts'
@@ -166,7 +167,7 @@ export function defaultSocketPath(cfg: RunnerConfig): string {
 export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitHubAccessHandle> {
   const { cfg, registration } = opts
   const env = opts.env ?? process.env
-  const allowHttp = cfg.environment === 'development' || cfg.environment === 'test'
+  const allowHttp = plainHttpFor(cfg)
   const socketPath = defaultSocketPath(cfg)
 
   // Every child process (agent commands, MCP servers, the engine's own git and gh) finds the socket and the

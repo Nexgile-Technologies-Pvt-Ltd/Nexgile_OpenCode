@@ -230,6 +230,9 @@ opened, and nothing reaches the machine from outside. Everything goes through th
   is refused, and the page says that there is a copy.
 - **After a cut** the program connects again within two seconds of the network being back.
 - **A removed machine** is refused at once, and so is every program that shows its certificate.
+- **Git goes through it too**, for what a thread pushes in a person's name, for imported code and for a server behind a relay. Inside the
+  machine that is plain HTTP to one address, `platform.machine.internal`, which exists only in the closed network of a workspace. Git
+  there speaks plain HTTP to no other address, and the connection to us is encrypted.
 
 Every key, pairing, refusal, change and removal is in the [audit log](audit-log.md).
 
