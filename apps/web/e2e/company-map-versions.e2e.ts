@@ -422,7 +422,7 @@ test('a personal space: one person writes, approves and goes back alone, and no 
 
 test('with many versions a day finds what counted then, also on a phone', async ({ page, browser, org }) => {
   const ids = Array.from({ length: 31 }, (_, n) => `word-${n}`)
-  await asPerson(browser, org, EDITOR, (hers) => sendDrafts(hers, org, ids.map((id, n) => ({ kind: 'word', content: { id, title: `Word ${n}`, description: 'A word of the shop.', source: { kind: 'person', ref: 'Olivia' } } }))))
+  await asPerson(browser, org, EDITOR, async (hers) => void (await sendDrafts(hers, org, ids.map((id, n) => ({ kind: 'word', content: { id, title: `Word ${n}`, description: 'A word of the shop.', source: { kind: 'person', ref: 'Olivia' } } })))))
   await approveAll(page, org, ids.map((id) => `word/${id}`))
   await page.goto(path(org))
   const day = page.locator('[data-versions-day]')
