@@ -88,6 +88,11 @@ describe('a question', () => {
     const got = await w.ask('How many customers by city?')
     expect(got.answer!.card).toMatchObject({ kind: 'rows', check: { state: 'same' } })
     expect(got.answer!.card!.points!.labels).toEqual(['Berlin', 'Köln'])
+
+    // a list of one is its number, and says what it is the number of
+    w.model.reset(first([count({ sql: `${sql} desc limit 1`, check_sql: "select 'Köln' as city, count(*) as n from sales.customers where city = 'Köln'", label_column: 'city', row: 'all' })]))
+    const one = await w.ask('How many customers by city, in the last of them?')
+    expect(one.answer!.card).toMatchObject({ kind: 'number', value: '100', period: 'Köln', check: { state: 'same' }, look: { row: 'all' } })
   })
 
   test('the same words again are counted the same way, without a model, until somebody writes another meaning down', async () => {

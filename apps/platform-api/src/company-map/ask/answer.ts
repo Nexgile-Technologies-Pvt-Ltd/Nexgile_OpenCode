@@ -80,6 +80,14 @@ interface Took {
 /** Another copy has the question now, or the person took it away. */
 class Lost extends Error {}
 
+/** "By month this year" has one row in January, and a model may give any single number as a list of one. Either is read as a number, and not as a chart with one bar. */
+export function oneNumber(card: DataAnswerCard): DataAnswerCard {
+  const [label, ...more] = card.points?.labels ?? []
+  const value = card.points?.series[0]?.values[0]
+  if (card.kind !== 'rows' || label === undefined || more.length > 0 || card.points!.series.length > 1 || value == null) return card
+  return { ...card, kind: 'number', value, period: card.period ?? label }
+}
+
 /** Throws nothing: whatever happens is a line. */
 export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Promise<void> {
   const begun = performance.now()
@@ -239,7 +247,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan, notes: notesMark(source.notes) }))
     // each of its steps waits for the database by itself: what the source has answered is not asked for again
     const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal), { forMs: OUTAGE_MS })
-    return throughOutage(count, { forMs: OUTAGE_MS })
+    const counted = await throughOutage(count, { forMs: OUTAGE_MS })
+    return 'card' in counted ? { ...counted, card: oneNumber(counted.card) } : counted
   }
 
   async function byModel(row: asked.AskedRow, { sources, offers, earlier, putBack, hasSigns }: { sources: Source[]; offers: Offer[]; earlier: asked.AskedRow[]; putBack: (text: string) => Promise<string>; hasSigns: boolean }): Promise<void> {
