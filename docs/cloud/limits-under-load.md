@@ -80,6 +80,19 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   the messages of threads behind them. Now only a workspace that does not run yet is looked after.
 - **Who may see a thread** was the question that the database heard most often, and it took four milliseconds because of roles that hardly any
   organisation has. Now it asks for them only where they are switched on.
+- **A start compared thousands of messages with each other.** On the first day of an installation the database plans its questions for empty tables. Three
+  of them joined the list of messages with itself, and with some thousand messages in it one start took up to 15 seconds. Now they ask first which messages
+  are meant.
+- **The worker left places empty.** Each job that ended put off the next look at the line by 50 milliseconds. With eight quick jobs all eight places stood
+  empty until the last one was over, and messages to threads waited for up to a minute behind the messages of tasks. Now the first place that is free is
+  taken at once.
+- **2,000 open pages read at the same moment** when the database was back, and each of them asked every second while it was away: 56,000 lines in the log in
+  half a minute, and no connection for the people who waited. Now a few read at a time, one line says it, and nothing that came meanwhile is missed.
+- **Messages to threads stood still behind a noisy sender.** Their jobs go to the runner, which may take minutes, so they keep to half of the places of a
+  worker. They also came after all others, and while an alarm sent 50 messages a second there was always another one. Now both take turns.
+- **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.
+- **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
+  4 of the 6 milliseconds of the question that each page begins with.
 
 ## Alarms
 
