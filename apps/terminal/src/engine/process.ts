@@ -21,6 +21,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { EXIT_ALREADY_RUNS } from './exit'
+import { endWhenIdle } from './idle'
 import { useKeyStore } from './key-store'
 import { offerShippedFiles } from './shipped'
 import { ensureWorkspace } from './workspace'
@@ -28,6 +29,7 @@ import { VERSION } from '../version'
 
 const IDLE_MS = Number(process.env.NEXGILE_ENGINE_IDLE_MS) || 30_000
 const LOOK_EVERY_MS = Math.min(1_000, IDLE_MS)
+const LAST_LOOK_MS = 1_000
 
 process.on('unhandledRejection', (reason) => {
   console.error(`[engine] Unhandled rejection: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`)
@@ -126,16 +128,20 @@ async function main(): Promise<void> {
     process.exit(0)
   }
 
-  publishEndpoint({ kind: 'terminal', url: `ws://127.0.0.1:${instance.port}`, token, version: VERSION })
+  const publish = () => publishEndpoint({ kind: 'terminal', url: `ws://127.0.0.1:${instance.port}`, token, version: VERSION })
+  publish()
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void end(signal))
 
-  let neededAt = Date.now()
-  setInterval(() => {
-    const isNeeded = instance.serverHandlerContext.getConnectedClientCount() > 0
-      || [...instance.sessionManager.sessions.keys()].some((id) => worksOn(instance.sessionManager, id))
-    if (isNeeded) neededAt = Date.now()
-    else if (Date.now() - neededAt >= IDLE_MS) void end('nobody needs it')
-  }, LOOK_EVERY_MS)
+  endWhenIdle({
+    isNeeded: () => instance.serverHandlerContext.getConnectedClientCount() > 0
+      || [...instance.sessionManager.sessions.keys()].some((id) => worksOn(instance.sessionManager, id)),
+    publish: () => { if (!isEnding) publish() },
+    withdraw: withdrawEndpoint,
+    end: () => void end('nobody needs it'),
+    idleMs: IDLE_MS,
+    lookEveryMs: LOOK_EVERY_MS,
+    lastLookMs: LAST_LOOK_MS,
+  })
 }
 
 main().catch((error: unknown) => {

@@ -4,7 +4,7 @@
  */
 import { createHmac, randomUUID } from 'node:crypto'
 import type { MessageUnderRules } from '@nexgile/core/types'
-import { MESSAGE_RULE_LIMITS, type MessageFoundKind, type MessageOutcome } from '@nexgile/platform-client'
+import { MESSAGE_RULE_LIMITS, type MessageFoundKind, type MessageOutcome } from '@nexgile/platform-client/schemas/message-rules'
 import type { LookedAt, MessageRulesInForce, RuleThatHolds, TextFrom } from '@nexgile/shared/message-rules'
 import { type MessageRulesHere, NOT_KNOWN_YET } from '../rules/index.ts'
 import type { AgentRecords } from './agent-records.ts'

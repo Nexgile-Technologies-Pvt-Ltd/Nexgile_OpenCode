@@ -1,5 +1,5 @@
 /**
- * Canonical locale registry — single source of truth for the app's languages.
+ * Canonical locale registry — the app's languages (`languages.ts`) with their messages.
  *
  * What is here is in the first script of every app, so it is English only. The
  * other languages (`app-languages.ts`) come in parts, for whoever reads them:
@@ -11,6 +11,7 @@
 
 // ─── Translation resources ───────────────────────────────────────────────────
 import enMessages from "./locales/en.json";
+import { LANGUAGES, type LanguageCode } from "./languages";
 
 // ─── Registry ────────────────────────────────────────────────────────────────
 
@@ -20,7 +21,7 @@ interface LocaleEntry {
 }
 
 export const LOCALE_REGISTRY = {
-  en: { nativeName: "English", messages: enMessages },
-} satisfies Record<string, LocaleEntry>;
+  en: { ...LANGUAGES.en, messages: enMessages },
+} satisfies Record<LanguageCode, LocaleEntry>;
 
-export type LanguageCode = keyof typeof LOCALE_REGISTRY;
+export type { LanguageCode };

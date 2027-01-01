@@ -1411,6 +1411,9 @@ describe('browser build', () => {
     // the coding agents' setup snippets, which only the Connect a coding agent page and the guide's test read.
     expect(pkg.exports).toEqual({
       '.': './src/index.ts',
+      // two rules for an address, which the program of a workspace reads without the rest of the client (LST)
+      './browser-address': './src/browser-address.ts',
+      './source-address': './src/source-address.ts',
       // the files for a build server, which one page of Studio shows (OPN-1)
       './build-server': './src/build-server.generated.ts',
       // the lines of an answer of `companyMap.ask`, read by the web app and by our programs on somebody's computer (USE-2): it needs types only

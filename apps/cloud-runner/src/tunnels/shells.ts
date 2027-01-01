@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Duplex } from 'node:stream'
-import { TUNNEL_LIMITS } from '@nexgile/platform-client'
+import { TUNNEL_LIMITS } from '@nexgile/platform-client/schemas/tunnels'
 import { SSH_DOOR_PORT, TUNNEL_PEOPLE, TUNNEL_SIGN_INS, type TunnelSignIn } from '@nexgile/platform-client/internal'
 import type { TunnelNo, TunnelWhat } from '@nexgile/platform-client/tunnel-line'
 import { connectThroughInbound, type InboundSocket, type PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'

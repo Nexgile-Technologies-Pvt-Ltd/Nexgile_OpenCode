@@ -16,7 +16,7 @@
  * Log event: `org_ai_settings.connection_error` (`slug`, `code`, `sent`).
  */
 import { randomUUID } from 'node:crypto'
-import { AI_CONNECTION_ERROR_CODES } from '@nexgile/platform-client'
+import { AI_CONNECTION_ERROR_CODES } from '@nexgile/platform-client/schemas/ai-settings'
 import { AI_CONNECTION_ERROR_WARNING, OrgConnectionWorkspaceSlug } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent } from '../log.ts'
