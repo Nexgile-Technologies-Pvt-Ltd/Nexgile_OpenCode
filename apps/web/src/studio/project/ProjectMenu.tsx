@@ -25,6 +25,7 @@ import { useLibraryWords } from '../texts/library-words'
 import { UnitField } from '../units/Belongs'
 import type { UnitId } from '../units/unit-words'
 import { nameOf, textOf } from './name'
+import { useOpened, writtenMeanwhile } from '../opened'
 
 /** Few people need these, so they are loaded when somebody asks for them. */
 const PutInDialog = lazy(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
@@ -58,7 +59,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
   name: string; heading: string; text?: string; button: string; title: string; description: string; children?(busy: boolean): ReactNode; send(about: About, opened: About): Promise<void>; onClose(): void
 }) {
   const { t } = useTranslation()
-  const [opened] = useState<About>({ title: first, description: before })
+  const { opened, heard } = useOpened<About>({ title: first, description: before })
   const [title, setTitle] = useState(first)
   const [description, setDescription] = useState(before)
   const [isMissing, setIsMissing] = useState(false)
@@ -77,6 +78,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
     try {
       await send({ title: wanted, description: textOf(description) }, opened)
     } catch (caught) {
+      heard(caught)
       setError(caught)
       setBusy(false)
       now.failed(caught)
@@ -117,7 +119,13 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
             // Only what the person changed: somebody else may have written the other one meanwhile, and the page behind the dialog may show that already
             const body = { ...(about.title !== opened.title && { title: about.title }), ...(about.description !== opened.description && { description: about.description }) }
             if (Object.keys(body).length > 0) {
-              await client.call('studio.projects.update', { params, body })
+              try {
+                await client.call('studio.projects.update', { params, body: { ...body, was: opened } })
+              } catch (caught) {
+                // the page behind the dialog is old
+                if (writtenMeanwhile(caught)) void onChanged()
+                throw caught
+              }
               await onChanged()
             }
             onClose()

@@ -192,6 +192,11 @@ the newest version as `base`.
 The joined text is checked by reading it again. A file that is no valid YAML in one of the three states is not joined; the whole file is then
 one place. `packages/agent-spec/src/merge` does all of this without a server, so a command line or a page can use it too.
 
+What stands beside the files has no version: the title and the description of a project, a [group](project-members.md), a [set of tests](test-sets.md), the
+name of a [Runtime](connect-studio.md), and who answers for a table of the [library](decision-tables.md). A change of these says with `was` what the person
+saw. When somebody else has changed the same field since, nothing is saved: 409 `conflict` with `reason: changed_meanwhile`, and `now` has what stands
+there. The page shows it and keeps what the person typed; the next press replaces it. Without `was` the change is written as it comes.
+
 ## The routes
 
 All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change, as far as the

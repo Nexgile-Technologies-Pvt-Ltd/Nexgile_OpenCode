@@ -5,6 +5,7 @@
 import type { StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { writtenMeanwhile } from './opened'
 
 export interface StudioProblem {
   key: string
@@ -72,6 +73,9 @@ export const unlessSo = <T>(sent: Promise<T>, isSo: () => Promise<boolean>): Pro
     return undefined
   })
 
+/** So much of what somebody else has written stands in the sentence about it. */
+const WORDS_SHOWN = 200
+
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const code = codeOf(error)
@@ -87,6 +91,11 @@ export function studioProblem(error: unknown): StudioProblem {
   if (locked) return { key: locked.path === '' ? 'studio.locks.refused.project' : 'studio.locks.refused.part', values: { part: locked.path, reason: written(locked.reason) } }
   if (reasonOf(error) === 'locked_already') return { key: 'studio.locks.refused.already' }
   if (reasonOf(error) === 'protected' && detailString(error, 'branch')) return { key: 'studio.branches.errors.protected', values: { name: detailString(error, 'branch')! } }
+  const theirs = writtenMeanwhile(error)
+  if (theirs) {
+    const words = Object.values(theirs).find((one) => typeof one === 'string' && one !== '') as string | undefined
+    return words === undefined ? { key: 'studio.errors.changedMeanwhile' } : { key: 'studio.errors.changedMeanwhileTo', values: { words: written(words.length > WORDS_SHOWN ? `${words.slice(0, WORDS_SHOWN)}…` : words) } }
+  }
   if (reasonOf(error) === 'no_font') return { key: 'studio.errors.noFont' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }

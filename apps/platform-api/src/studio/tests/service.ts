@@ -12,6 +12,7 @@ import {
   type StudioSetTests, type StudioSetWithRelease, type StudioTestSet, type StudioTestSetCreate, type StudioTestSetUpdate, type StudioTestsMade,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
@@ -152,6 +153,7 @@ export async function updateSet(env: StudioEnv, tx: OrgTx, actor: Person, projec
   await holdProject(tx, projectId)
   const set = await knownSet(tx, projectId, setId)
   if (to.allWithRelease && set.tests.kind === 'runs') throw refuse('allWithRelease', 'A set of real runs runs with a release as a whole. There is nothing to turn on.')
+  refuseOverwriting<{ title: string; ownerId: string | null }>({ title: set.title, ownerId: set.owner?.id ?? null }, to, to.was)
   const changed = {
     ...(to.allWithRelease !== undefined && to.allWithRelease !== set.allWithRelease && { allWithRelease: to.allWithRelease }), ...(to.title !== undefined && to.title !== set.title && { title: to.title }), ...(to.ownerId !== undefined && to.ownerId !== set.owner?.id && { ownerId: to.ownerId }),
   }

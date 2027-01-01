@@ -7,8 +7,9 @@
  * projects, which an Owner or Admin finds anyway. When the directory takes a group away, nobody can be asked: its right goes with it.
  */
 import { forNobody, sqlState, type OrgTx } from '@nexgile/db'
-import { STUDIO_ACCESS_LIMITS as L, type OrgRole, type StudioGroup, type StudioGroupDetail, type StudioGroupFound, type StudioGroupList, type StudioGroupPerson } from '@nexgile/platform-client'
+import { STUDIO_ACCESS_LIMITS as L, type OrgRole, type StudioGroup, type StudioGroupChange, type StudioGroupDetail, type StudioGroupFound, type StudioGroupList, type StudioGroupPerson } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { groupHasRoles, rightsChanged, rightsOfGroup } from '../../modules/own-roles/changed.ts'
 import { mustHave } from '../../modules/own-roles/service.ts'
 import { peopleOfHolder } from '../../modules/own-roles/store.ts'
@@ -127,8 +128,9 @@ async function holdGroup(tx: OrgTx, id: string): Promise<{ name: string; descrip
   throw missing()
 }
 
-export async function updateGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, to: { name?: string | undefined; description?: string | undefined }): Promise<StudioGroup> {
+export async function updateGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, to: StudioGroupChange): Promise<StudioGroup> {
   const was = await holdGroup(tx, id)
+  refuseOverwriting(was, to, to.was)
   const next = { name: to.name ?? was.name, description: to.description ?? was.description }
   const changed = (['name', 'description'] as const).filter((field) => next[field] !== was[field])
   if (changed.length > 0) {

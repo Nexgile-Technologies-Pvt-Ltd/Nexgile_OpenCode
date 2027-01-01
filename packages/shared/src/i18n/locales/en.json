@@ -57234,6 +57234,8 @@
   "studio.edit.writes.lines": "the file {{file}} with an entry of JSON in each line",
   "studio.edit.writes.nothing": "Nothing is chosen",
   "studio.edit.writes.pictures": "pictures",
+  "studio.errors.changedMeanwhile": "Somebody else changed this meanwhile, so nothing was saved. Save again to put yours in its place.",
+  "studio.errors.changedMeanwhileTo": "Somebody else changed this meanwhile, so nothing was saved. It says “{{words}}” now. Save again to put your words in its place.",
   "studio.errors.fileLimit": "A project has at most {{max}} files. Nothing was saved. Delete files that nobody needs, or put several short ones into one.",
   "studio.errors.gone": "This does not exist any more, or you can't see it.",
   "studio.errors.hasReleases": "A release of this project is published, and Runtimes may work with it. Take back its releases first, in the step Release.",
