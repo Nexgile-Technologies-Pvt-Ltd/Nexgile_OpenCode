@@ -112,10 +112,13 @@ export function noteJumps(how: string | { mark: string; asideIn: string }): void
       if (!shift.hadRecentInput) for (const { node, previousRect: before, currentRect: now } of shift.sources) {
         // what was out of the window before, nobody saw
         if (!node?.isConnected || before.height === 0) continue
+        const part = node instanceof Element ? node : node.parentElement
+        // notices lie on each other, and the next one pushes those back that are there
+        if (part?.closest('[data-sonner-toaster]')) continue
         const stood = at - stoodSince(node)
         const isOut = now.height === 0
         const isAside = !isOut && Math.abs(now.y - before.y) < MOVED_PX
-        if (isAside && !(asideIn !== null && Math.abs(now.x - before.x) >= MOVED_PX && (node instanceof Element ? node : node.parentElement)?.closest(asideIn))) continue
+        if (isAside && !(asideIn !== null && Math.abs(now.x - before.x) >= MOVED_PX && part?.closest(asideIn))) continue
         if (stood >= STOOD_MS && !(isAside ? readsTheSame(node, 'left', before.x, now.x, at) : readsTheSame(node, 'top', before.y, now.y, at))) {
           const words = gone.filter((one) => one.at <= at + 20 && at - one.at <= REASON_MS).map((one) => one.words)
           console.debug(mark + JSON.stringify({
