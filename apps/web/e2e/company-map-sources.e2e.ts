@@ -16,12 +16,16 @@ import { dialog, done, found, foundOf, madeUpTable, MadeUpHouse, oneSource, path
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { said, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-sources') })
 
 const shops: Shop[] = []
 async function shopOf(name: string): Promise<Shop> {

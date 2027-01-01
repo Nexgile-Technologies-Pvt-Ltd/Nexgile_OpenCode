@@ -95,7 +95,7 @@ function interruptedByItself(error: unknown): boolean {
 }
 
 /** The same while `page.reload()` waits: the load that Chromium began by itself ends ours. The page has its time to show, and then loads once more. */
-const endedByAnother = (error: unknown): boolean => error instanceof Error && error.message.includes('net::ERR_ABORTED')
+const endedByAnother = (error: unknown): boolean => error instanceof Error && /net::ERR_ABORTED|Not attached to an active page/.test(error.message)
 
 /** At most so long a test waits in Safari's engine until the files of the page that it leaves are there. */
 const FILES_MS = 5_000

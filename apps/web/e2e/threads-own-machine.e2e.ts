@@ -23,6 +23,7 @@ import { containerOf } from './support/killed-runner.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
 import { loadUntilShown } from './support/load.ts'
+import { freshOwner } from './support/notifications.ts'
 import { budgetCounts } from './support/perf.ts'
 import { pictures } from './support/pictures.ts'
 import { platformClient } from './support/platform.ts'
@@ -30,6 +31,9 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('own-machine') })
 
 const FLAG = 'cloud.thread_machines'
 const docker = (...args: string[]): string => execFileSync('docker', args, { encoding: 'utf8' }).trim()

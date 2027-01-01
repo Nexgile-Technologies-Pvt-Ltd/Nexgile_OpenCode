@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories } from './support/code-findings.ts'
 import { savedAt } from './support/downloads.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
@@ -27,6 +28,9 @@ import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { shareModel } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('attack-tests') })
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

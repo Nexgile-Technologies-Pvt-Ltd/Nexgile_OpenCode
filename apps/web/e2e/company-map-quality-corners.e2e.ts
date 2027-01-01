@@ -16,12 +16,16 @@ import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
 import { closeMessages } from './support/notices.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-quality') })
 
 const CUSTOMERS = 'How many customers do we have?'
 const words = (key: string, values?: Record<string, string | number>): string => en(`companyMap.quality.${key}`, values)

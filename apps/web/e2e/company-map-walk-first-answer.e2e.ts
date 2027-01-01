@@ -17,9 +17,13 @@ import { dialog, field, pathOf as databasesPath, unsaved, WIDE } from './support
 import { expect, signInAs, signInNew, test, type TestOrg } from './support/fixtures.ts'
 import { englishLeft, setLanguages, waitsForItsWords } from './support/languages.ts'
 import { hasLoaded, layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { Walk } from './walks/walk.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-walk') })
 
 /** An hour for a person, with the time to read. The pages themselves may take a small part of it. */
 const GOAL_SECONDS = 300
