@@ -206,8 +206,11 @@ test('two tabs, Back and Forward, a press twice; answers that take long or fail,
   })
   await page.reload()
   await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
-  await file(page, 'src/checkout.ts').scrollIntoViewIfNeeded()
-  await expect(file(page, 'src/checkout.ts')).toContainText(words('difference.reading'))
+  // loaded again, the page goes to the group of its address first
+  await expect(async () => {
+    await file(page, 'src/checkout.ts').scrollIntoViewIfNeeded()
+    await expect(file(page, 'src/checkout.ts')).toContainText(words('difference.reading'), { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.locator('[data-steps]')).toBeVisible()
   await shot(page, 'waits-for-lines')
   mode = 'fail'

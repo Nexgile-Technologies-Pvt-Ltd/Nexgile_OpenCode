@@ -454,7 +454,8 @@ test.describe('Settings, Previews', () => {
     await other.goto(settingsPage(org))
     await expect(rule(other)).toBeVisible()
     let puts = 0
-    page.on('request', (request) => { if (request.method() === 'PUT') puts += 1 })
+    // the app itself writes down in which organisation somebody is
+    page.on('request', (request) => { if (request.method() === 'PUT' && request.url().includes('/preview-rules')) puts += 1 })
     // Further: nothing ends by it, so nothing is asked
     await rule(page).selectOption('public')
     await save(page).dblclick()
