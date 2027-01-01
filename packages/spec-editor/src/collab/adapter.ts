@@ -24,6 +24,7 @@ import * as Y from 'yjs'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import { endOfWord, isWordChar, replacedIn, sentenceAround, standsIn, startOfWord } from './replaced-text.ts'
 import { stagesBetween, stagesOfSteps } from './stages.ts'
+import { withUnsaid } from './unsaid.ts'
 import { kindIsSource, type SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
 import { SpecSerializeError } from '../serialize.ts'
@@ -969,11 +970,15 @@ export const yjsAdapter: CollabDocAdapter = {
     const schema = specSchema(kind)
     const fragment = fragmentOf(doc)
     const { doc: current, meta } = readDoc(doc, kind)
-    const next = schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc)
+    const said = schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc)
     if (kindIsSource(kind)) {
-      applySource(doc, current, next, meta, origin)
+      applySource(doc, current, said, meta, origin)
       return
     }
+    // what somebody types right now and the text cannot say stays, as long as the document then says this text
+    const kept = withUnsaid(current, said)
+    const text = kept === said ? null : serializeSpecDoc(kept)
+    const next = text !== null && (text === markdown || text === serializeSpecDoc(said)) ? kept : said
     if (current.eq(next)) return
     doc.transact(() => {
       for (const stage of stagesBetween(current, next)) updateYFragment(doc, fragment, stage, meta)
