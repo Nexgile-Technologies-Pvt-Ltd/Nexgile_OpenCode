@@ -309,7 +309,9 @@ valid: { from: 2027-01-01, until: null }
   `ask_tables` ([Python](../../sdks/python/README.md)) do. `more` and `facts` can be left out.
 - All tables are in the database of `connection`, at most 60 for one read. Links and numbers between them come along by themselves.
 - Which rows a person sees is said by the tables, for every database in the same way, also when the connection has `access: itself`. Where the database
-  has rules about rows of its own and the connection has `access: person`, `person: row_rules` adds them. Then both hold.
+  has rules about rows of its own and the connection has `access: person`, `person: row_rules` adds them. Then both hold, and
+  a question is refused when the database has none for this account. Without this line nothing is missing: the database still
+  hears of the person, and the rows that count are those of the tables.
 - An agent uses it as every other read: `tools: [read:ask-figures]`, with a [policy](policies.md) that allows it.
 
 ### What the model writes, and what is asked

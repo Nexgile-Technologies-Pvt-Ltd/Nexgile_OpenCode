@@ -216,6 +216,28 @@ describe('what holds a question back holds it back for each of its systems', () 
     })
   })
 
+  test('the account of the person, and nothing about them in the call: the map says which rows count, and what the database rules itself holds beside it', async () => {
+    const whole = structuredClone(w.package)
+    whole.connections!.connections.crm!.access = 'person'
+    const customers = w.place('customer')
+    await has({ package: whole }, async () => {
+      w.parts.personAccess = { look: () => Promise.resolve('ready') } as never
+      w.restart()
+      const linesOf = async () => ((await w.ask('olivia', LATE)).result as unknown as { output: { rows: string[][] } }).output.rows
+      try {
+        const calls = spied()
+        expect(await linesOf()).toEqual(byHand('olivia', LATE) as string[][])
+        expect(calls.map(({ connection, forPerson, operation }) => [connection, forPerson, operation.person])).toEqual([['warehouse', null, undefined], ['crm', 'olivia', undefined]] as never)
+        await w.crm.unsafe(`alter table ${customers} enable row level security; create policy own on ${customers} using (current_setting('nexgile.person', true) = 'olivia' and cust_id like '%1')`)
+        const own = new Set(w.rows.customer.filter(({ customer_no }) => String(customer_no).endsWith('1')).map(({ name }) => name))
+        expect(await linesOf()).toEqual((byHand('olivia', LATE) as string[][]).filter(([name]) => own.has(name!)))
+      } finally {
+        delete w.parts.personAccess
+        await w.crm.unsafe(`drop policy if exists own on ${customers}; alter table ${customers} disable row level security`)
+      }
+    })
+  })
+
   test('the settings of any one of them, and a class that does not go there, also when that comes between our look and the question', async () => {
     const { connectors } = w.parts
     try {

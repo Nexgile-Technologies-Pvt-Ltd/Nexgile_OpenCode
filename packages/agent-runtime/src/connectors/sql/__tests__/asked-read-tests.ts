@@ -112,6 +112,19 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
       }
     }, 60_000)
 
+    test('over the account of a person it has the rows that the map gives their roles, and no word about the person is missing in the call', async () => {
+      const over = (operation: AskedOperation) =>
+        shop.connector.read({ ...callOf(operation as unknown as JsonObject, { query: 'not looked at here' }, { outputSchema: null, forPerson: 'mia@acme.test' }), connection: 'warehouse' })
+      for (const roles of [['finance-lead'], ['sales-person']]) {
+        const operation = operationOf('select region, count(*), sum(net_amount) from order group by region', roles)
+        const outcome = await over(operation)
+        expect(outcome).toMatchObject({ kind: 'done' })
+        expect([roles, sorted(linesOf(outcome as Extract<ToolOutcome, { kind: 'done' }>))]).toEqual([roles, sorted(byHand(operation.asks, roles))])
+        // whoever says that the database has rules of its own hears that it has none for this account
+        expect(await over({ ...operation, person: 'row_rules' })).toMatchObject({ kind: 'refused', code: 'no_row_rules' })
+      }
+    }, 60_000)
+
     test('the connection can allow fewer lines, and then there are more', async () => {
       const { settings, password } = shop.connections.warehouse!
       shop.connections.few = { settings: { ...settings, most_rows: 5 }, password }

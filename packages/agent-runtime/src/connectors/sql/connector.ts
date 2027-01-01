@@ -26,7 +26,7 @@ import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
 import { type AskedOperation, type AskedTable, isAskedOperation } from './operation.ts'
 import { partsOf } from './parts.ts'
 import { SessionPool } from './pool.ts'
-import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
+import { behindInWords, operationOf, personOfAsked, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
 import { DEFAULT_AT_ONCE, isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
@@ -235,7 +235,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       over.signal.throwIfAborted()
       const forPerson = await untilOver(inWordsOfDatabase(call), over.signal)
       const written = operation && questionOf(operation, { input: call.input, forPerson, person: call.person })
-      const person = written ? written.person : personOf(asks!, forPerson)
+      const person = written ? written.person : personOfAsked(asks!, forPerson)
       const found = await untilOver(poolOf(call.areaId, call.connection, call.isForCheck), over.signal)
       secrets = found.secrets
       // before anything is asked: nobody has to wait for a no
