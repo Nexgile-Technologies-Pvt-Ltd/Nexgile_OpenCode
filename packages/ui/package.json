@@ -68,6 +68,7 @@
     "./usual-digits": "./src/lib/usual-digits.ts",
     "./translated-page": "./src/lib/translated-page.ts",
     "./frame-focus": "./src/lib/frame-focus.ts",
+    "./focus-clear": "./src/lib/focus-clear.ts",
     "./leaving": "./src/lib/leaving.ts",
     "./cut-paste": "./src/lib/cut-paste.ts",
     "./one-line-paste": "./src/lib/one-line-paste.ts",
