@@ -42,8 +42,9 @@ test('a mistake in the middle: nothing comes in, and every mistake is named with
     'ontology/examples/open-ones.yaml': `id: open-ones\ntitle: How many\nquestion: How many?\nquery: SELECT count() FROM invoice\nanswer: { number: open }\n${REST}`,
   }
   const found = await mistakesIn(files)
+  // the quote that nobody closed is in line 2, where it has to be closed, and not where the file ends
   expect(found.map(([file, line, field]) => [String(file).replace('ontology/', ''), line, field])).toEqual([
-    ['examples/open-ones.yaml', 5, 'answer'], ['links/invoice-customer.yaml', 5, 'from.fields.0'], ['numbers/elsewhere.yaml', null, ''], ['numbers/lost.yaml', 4, 'object'], ['numbers/open.yaml', 4, ''],
+    ['examples/open-ones.yaml', 5, 'answer'], ['links/invoice-customer.yaml', 5, 'from.fields.0'], ['numbers/elsewhere.yaml', null, ''], ['numbers/lost.yaml', 4, 'object'], ['numbers/open.yaml', 2, ''],
     ['numbers/strange.yaml', 6, 'sum_of'], ['numbers/turnover.yaml', 7, 'formula'],
   ])
   console.info(found.map((one) => one.join(' | ')).join('\n'))
