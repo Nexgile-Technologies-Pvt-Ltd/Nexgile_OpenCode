@@ -328,3 +328,6 @@ export function startSentence(text: string, locale?: string): string {
     return first.toLocaleUpperCase() + text.slice(first.length)
   }
 }
+
+/** A sentence with its full stop, where it has no end yet: that of Japanese and Chinese behind their letters. */
+export const withItsEnd = (words: string): string => words.trimEnd().replace(/[\p{L}\p{M}\p{N})]$/u, (last) => `${last}${/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(last) ? '。' : '.'}`)

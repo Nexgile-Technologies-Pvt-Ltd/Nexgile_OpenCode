@@ -282,8 +282,11 @@ export interface RescueOptions {
 /** Whether the app did not start: index.html's start-up loader is still in the page (main.tsx replaces it). */
 export const NOT_STARTED = "document.getElementById('_loader') !== null"
 
-/** Whether the page says that nothing came ("Can't reach the server. Check your connection and try again."). */
-export const SAYS_OFFLINE = `document.body.innerText.includes(${JSON.stringify(words['cloud.common.offline'])})`
+/**
+ * Whether the page says that nothing came: "Can't reach the server. Check your connection and try again." of a list or a card, or
+ * "The cloud service did not answer. …" with Retry in place of the whole page, when it asked who is signed in or what the organisation has.
+ */
+export const SAYS_OFFLINE = `${JSON.stringify(['cloud.common.offline', 'web.shell.sessionFailed'].map(key => words[key]))}.some(text => document.body.innerText.includes(text))`
 /** So many times the app asks for the same before it says so (`DEFAULT_RETRY_DELAYS_MS` of @nexgile/platform-client, and the first time). */
 const TRIES = 3
 

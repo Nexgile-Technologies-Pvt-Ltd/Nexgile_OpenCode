@@ -411,6 +411,14 @@ describe('rescueCutLoads', () => {
     expect(seen.reloads).toBe(3)
   })
 
+  it('a page that got no answer is known by its words: those of a list, and those of Retry in place of the whole page', () => {
+    const says = (innerText: string): boolean => new Function('document', `return ${SAYS_OFFLINE}`)({ body: { innerText } }) as boolean
+    expect(says("Chats\nCan't reach the server. Check your connection and try again.")).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again.\nRetry')).toBe(true)
+    expect(says('Could not connect\nThe cloud service did not answer. Check your connection and try again. Reference: 01a2')).toBe(true)
+    expect(says('Chats\nNo chats yet')).toBe(false)
+  })
+
   it('loads a page again that says it cannot reach the server, when a read that nothing answered yet was cut each of the three times', async () => {
     const { page: p, emitter, seen, state } = page({ started: true, offline: true })
     const stop = rescueCutLoads(p, fast)
