@@ -8939,8 +8939,8 @@ export const AUDIT_ACTIONS = {
   },
   'data.page_changed': {
     targetType: 'data_connection',
-    details: z.strictObject({ connection: DataName, sources: OfSources, page: Uuid, fields: z.array(z.enum(['title', 'opens_with', 'numbers'])).max(3) }),
-    description: 'A person changed such a page, or put the numbers of now in the place of the kept ones (`numbers`).',
+    details: z.strictObject({ connection: DataName, sources: OfSources, page: Uuid, fields: z.array(z.enum(['title', 'opens_with', 'numbers', 'number'])).max(3), number: z.string().max(64).optional() }),
+    description: 'A person changed such a page, or put the numbers of now in the place of the kept ones (`numbers`). `number`: instead of its own SQL it asks for this number of the company map from now on.',
     sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', fields: ['title'] },
   },
   'data.page_deleted': {

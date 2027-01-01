@@ -34,6 +34,7 @@ import { Ask, Refusal, WhyNot } from './kept-parts'
 import { NotRead, Pill } from './parts'
 import { ScheduleDialog } from './ScheduleDialog'
 import { ThisIsWrong } from './this-is-wrong'
+import { MapHasNumber, UseNumberDialog } from './UseNumberDialog'
 import { dataProblem } from './words'
 
 /** The version of the company map that an answer rests on (CMP-7). It is loaded with the texts of the map, and only for an answer that rests on it. */
@@ -79,11 +80,13 @@ function useKept(place: KeptPlace, pageId: string, isSeen: boolean, { isHeld = f
   }, [asksByItself])
   const isWaiting = page?.mySchedules.some(({ runs }) => runs[0]?.state === 'waiting' && runs[0].reason === null) ?? false
   usePeriodicRefresh(() => { if (!read.reading && !asking.busy && !isHeld) read.again() }, isWaiting ? ASKING_MS : REREAD_MS)
-  return { read, page, answer, ask, asking }
+  /** The page has another question: what its database said is not its answer any more. */
+  const isAnother = (saved: DataPage) => { put(saved); setAnswer(null) }
+  return { read, page, answer, ask, asking, isAnother }
 }
 
 /** The card with the numbers of now, or with those of then while the database is asked, or because it says nothing. */
-function Answer({ place, kept: { read, page, answer, ask, asking }, children }: { place: KeptPlace; kept: ReturnType<typeof useKept>; children?: ReactNode }) {
+function Answer({ place, kept: { read, page, answer, ask, asking }, onUseNumber, children }: { place: KeptPlace; kept: ReturnType<typeof useKept>; onUseNumber?(): void; children?: ReactNode }) {
   const { t } = useTranslation()
   const [isWorkedOut, setWorkedOut] = useState(false)
   const { client, orgId, slug } = place
@@ -98,6 +101,7 @@ function Answer({ place, kept: { read, page, answer, ask, asking }, children }: 
   const { busy, error } = asking
   // the plan of a question is for whoever asked it, and the kept numbers can be those of somebody else
   const plan = isOld ? undefined : card?.across?.id
+  const hasNumber = onUseNumber && page.mapNumbers && <MapHasNumber numbers={page.mapNumbers} onUse={onUseNumber} />
   const again = <button type="button" className={ANSWER_BUTTON_STRONG} disabled={busy} onClick={() => ask()} data-ask-again=""><RotateCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : ''} />{t(busy ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>
   return (
     <div className="flex min-w-0 flex-col gap-3" aria-busy={busy || undefined} data-page-answer={card === null ? 'none' : isOld ? 'kept' : 'now'}>
@@ -108,14 +112,14 @@ function Answer({ place, kept: { read, page, answer, ask, asking }, children }: 
         ? (
           <div className={busy ? 'opacity-60' : ''}>
             <DataAnswerWorkedOutContext.Provider value={plan === undefined ? null : workedOut}><DataAnswerEntryContext.Provider value={isOfMap ? Entry : null}><DataAnswerCard
-              card={card} hasTitle isStatementClosed={isOfMap} marks={marksOf(page, card, t)} beside={isOfMap && <MapChanged place={place} page={page} card={card} put={read.put} />}
+              card={card} hasTitle isStatementClosed={isOfMap} marks={marksOf(page, card, t)} beside={isOfMap ? <MapChanged place={place} page={page} card={card} put={read.put} /> : hasNumber}
               actions={<>{again}{children}<ThisIsWrong place={place} about={{ kind: 'page', id: page.id }} card={card} /></>}
               said={isOld && <span className="rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" data-kept-at="">{t('web.data.page.keptAt', { time: formatDateTime(page.keptAt) })}</span>}
             /></DataAnswerEntryContext.Provider></DataAnswerWorkedOutContext.Provider>
             {isWorkedOut && plan !== undefined && <div className="mt-3"><Suspense fallback={null}><WorkedOutBelow place={place} id={plan} /></Suspense></div>}
           </div>
         )
-        : !busy && (answer !== null || error !== null) && <div className={`${CARD} flex flex-wrap gap-2 p-4`}>{again}{children}</div>}
+        : !busy && (answer !== null || error !== null) && <div className={`${CARD} flex flex-wrap gap-2 p-4`}>{hasNumber && <div className="min-w-0 basis-full">{hasNumber}</div>}{again}{children}</div>}
     </div>
   )
 }
@@ -182,7 +186,7 @@ export default function KeptPageInText({ place, pageId, title }: { place: KeptPl
 export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; pageId: string; back: ReactNode; onOff(error: unknown): void }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  const [dialog, setDialog] = useState<{ of: 'change' | 'delete' } | { of: 'clock' | 'stop'; schedule: DataSchedule | null } | null>(null)
+  const [dialog, setDialog] = useState<{ of: 'change' | 'delete' | 'number' } | { of: 'clock' | 'stop'; schedule: DataSchedule | null } | null>(null)
   const kept = useKept(place, pageId, true, { isHeld: dialog !== null, onOff })
   const { read, page } = kept
   const { client, orgId, slug } = place
@@ -221,7 +225,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           </div>
         )}
       </header>
-      <Answer place={place} kept={kept}>
+      <Answer key={page.connection === null ? 'map' : 'own'} place={place} kept={kept} onUseNumber={() => setDialog({ of: 'number' })}>
         {mySchedules.length === 0 && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
         {may.change && opensWith === 'kept' && <button type="button" className={ANSWER_BUTTON} disabled={kept.asking.busy} onClick={() => kept.ask(true)} data-keep-numbers="">{t('web.data.page.keepNow')}</button>}
       </Answer>
@@ -241,6 +245,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           act={async () => { read.put((await client.call('data.deleteSchedule', { params: { orgId, pageId, scheduleId: ofDialog.id } })).page); close() }}
         />
       )}
+      {dialog?.of === 'number' && <UseNumberDialog place={place} page={page} onSaved={(saved) => { kept.isAnother(saved); close() }} onOld={read.again} onClose={leave} />}
       {dialog?.of === 'change' && <ChangePage place={place} page={page} onSaved={(saved) => { read.put(saved); close() }} onOld={read.again} onClose={leave} />}
       {dialog?.of === 'delete' && (
         <Ask

@@ -353,6 +353,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.updateNote` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.updatePage` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.updateSchedule` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.useNumber` (POST /api/v1/orgs/:orgId/data-pages/:pageId/number) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.workspaceQuestions` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `environments.build` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.get` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |

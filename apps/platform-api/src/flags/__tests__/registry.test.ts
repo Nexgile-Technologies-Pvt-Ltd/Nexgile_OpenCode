@@ -1465,6 +1465,7 @@ describe('the registry', () => {
       'data.updateNote',
       'data.updatePage',
       'data.updateSchedule',
+      'data.useNumber',
       'data.workspaceQuestions',
       'environments.build',
       'environments.builds.get',

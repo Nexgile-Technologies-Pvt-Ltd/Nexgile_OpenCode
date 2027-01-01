@@ -53,6 +53,9 @@ describe('a page over two sources', () => {
     expect(await list(k.a.editor)).toEqual([page.id])
     for (const query of ['&query=turnover', '&query=erp', '&query=crm%20regions', `&connectionId=${k.a.erp.id}`]) expect([query, await list(k.a.editor, query)]).toEqual([query, [page.id]])
     expect(await list(k.a.editor, '&query=warehouse')).toEqual([])
+    // whoever looks for a known answer wants none of the map itself
+    expect(await list(k.a.editor, '&of=database')).toEqual([])
+    expect((await k.status(k.a.editor, 'GET', `${k.at()}?of=map`)).code).toBe(400)
   })
 
   test('the same page sent twice is there once, and an id of somebody else says so', async () => {
@@ -166,8 +169,13 @@ describe('asked again', () => {
 
   test('fifty people open it in the same moment, and each one gets the number', async () => {
     const page = await k.keep()
-    // a service that has no room for five seconds says so, and whoever presses once more gets it: on a computer that does other things beside these tests
-    const opened = async (who: Person, tries = 3): ReturnType<typeof k.status> => { const one = await k.status(who, 'POST', k.at(page.id, '/answers'), {}); return one.code === 503 && tries > 1 ? opened(who, tries - 1) : one }
+    // this service has four connections to its database, and a real one twenty: on a busy computer it says to some that it has no room, and they press once more, as people do
+    const opened = async (who: Person, tries = 20): ReturnType<typeof k.status> => {
+      const one = await k.status(who, 'POST', k.at(page.id, '/answers'), {})
+      if (one.code !== 503 || tries === 1) return one
+      await Bun.sleep(500)
+      return opened(who, tries - 1)
+    }
     const answers = await Promise.all(Array.from({ length: 50 }, (_, n) => opened(n % 2 ? colleague : k.a.editor)))
     expect(answers.map(({ code, said }) => [code, said.card?.value ?? said.no])).toEqual(answers.map(() => [200, turnoverOf(11)]))
   }, 60_000)
