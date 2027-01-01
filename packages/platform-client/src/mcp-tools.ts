@@ -6656,11 +6656,13 @@ const ProposeSummaryOutput = z.strictObject({
     .strictObject({
       about: OnePageAbout,
       language: z.string().max(8),
-      pages: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, kind: z.string().max(40), opening: z.string().max(4000), dates: z.array(SummaryLine).max(20), finished: z.boolean() })).max(200),
+      pages: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, kind: z.string().max(40), opening: z.string().max(4000), dates: z.array(SummaryLine).max(20), /** More of its lines say a date. */ moreDates: z.boolean(), finished: z.boolean() })).max(200),
       morePages: z.number().int().min(0),
       phases: z.array(z.strictObject({ ref: SummaryRef, name: SummaryLine, start: z.string().nullable(), target: z.string().nullable() })).max(200),
       releases: z.array(z.strictObject({ ref: SummaryRef, name: SummaryLine, date: z.string().nullable(), released: z.boolean() })).max(50),
+      moreReleases: z.number().int().min(0),
       decisions: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, owner: z.string().max(200).nullable(), due: z.string().nullable() })).max(50),
+      moreDecisions: z.number().int().min(0),
       themes: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, people: z.number().int().min(0) })).max(20),
       /** The summary that was named, with what changed in its sources since. */
       summary: z
