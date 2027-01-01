@@ -16,6 +16,7 @@ import { packPluginBundle } from '@nexgile/shared/plugins/bundle'
 import { computePluginContentHash } from '@nexgile/shared/plugins/content'
 import { removeCopies } from '@nexgile/shared/plugins/copies'
 import { sha256Hex } from '@nexgile/shared/skills/library-bundle'
+import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { DesktopOrgPlugins } from '../desktop-org-plugins'
 
 const ACME = '01936f3c-7a2b-7c4d-8e5f-60718293a4b1'
@@ -28,7 +29,11 @@ let bundles: Map<string, Uint8Array>
 let asked: Array<{ org: string; repositories: string[]; known: string | null; authorization: string | null }>
 let fetched: string[]
 let isAway: boolean
+/** Something happens while the platform is asked. */
+let meanwhile: (() => void) | null
 let base = ''
+/** Where the person is signed in. */
+let address = ''
 let server: ReturnType<typeof Bun.serve>
 
 const refuse = (status: number, code: string) => Response.json({ error: { code, message: 'No.', requestId: '01936f3c-7a2b-7c4d-8e5f-60718293a4ff' } }, { status })
@@ -46,6 +51,7 @@ beforeAll(() => {
       if (org.off) return refuse(403, 'feature_disabled')
       if (rest === 'plugin-rules/mine') {
         const { repositories, known } = (await request.json()) as { repositories: string[]; known: string | null }
+        meanwhile?.()
         asked.push({ org: orgId!, repositories, known, authorization: request.headers.get('authorization') })
         const own = new Set(org.repositories.flatMap(keysOfRepository).map((key) => createHash('sha256').update(key).digest('hex')))
         const stamp = String(org.rules?.stamp ?? '')
@@ -82,6 +88,8 @@ beforeEach(() => {
   warned = []
   open = []
   isAway = false
+  address = base
+  meanwhile = null
   signedIn = true
   disk = null
   profile = { email: 'mia@acme.test', name: 'Mia', organisations: [{ id: ACME, slug: 'acme', name: 'Acme' }] }
@@ -97,7 +105,7 @@ async function start(): Promise<DesktopOrgPlugins> {
   for (const one of open.splice(0)) one.stop()
   const plugins = new DesktopOrgPlugins({
     account: {
-      status: () => ({ address: base, signedIn, needsSignIn: false, signInPending: false, profile }),
+      status: () => ({ address, signedIn, needsSignIn: false, signInPending: false, profile }),
       getProfile: async () => (signedIn ? profile : null),
       getApiToken: async () => 'ngat_of_the_app',
     },
@@ -128,9 +136,10 @@ function space(name: string, ...folders: string[]): string {
 }
 const filesOf = (name: string, text: string) => ({ '.claude-plugin/plugin.json': JSON.stringify({ name, version: '1.0.0' }), 'commands/go.md': text })
 /** A plugin on a list, whose files the platform has. */
-function onTheList(name: string, standing: OnTheList['standing'] = 'allowed', { text = name, number = 1 } = {}): OnTheList {
-  const folder = put(mkdtempSync(join(home, 'made-')), filesOf(name, text))
-  const tar = packPluginBundle(name, Object.entries(filesOf(name, text)).map(([path, words]) => ({ path, bytes: new TextEncoder().encode(words), executable: false })))
+function onTheList(name: string, standing: OnTheList['standing'] = 'allowed', { text = name, number = 1, more = {} as Record<string, string> } = {}): OnTheList {
+  const files = { ...filesOf(name, text), ...more }
+  const folder = put(mkdtempSync(join(home, 'made-')), files)
+  const tar = packPluginBundle(name, Object.entries(files).map(([path, words]) => ({ path, bytes: new TextEncoder().encode(words), executable: false })))
   const id = `01936f3c-7a2b-7c4d-8e5f-${String(++count).padStart(12, '0')}`
   bundles.set(`${id} ${number}`, tar)
   return { id, name, standing, description: '', version: '1.0.0', number, sha256: sha256Hex(tar), contentHash: computePluginContentHash(folder), bytes: tar.length, programs: [] }
@@ -147,11 +156,14 @@ describe('where the rules hold', () => {
     const own = space('own', checkout('blog', 'https://github.com/mia/blog.git'))
     const work = space('work', join(checkout('shop', 'git@github.com:Acme/Shop.git'), 'packages'))
     for (const root of [own, work]) put(join(root, 'plugins', 'from-anywhere'), filesOf('from-anywhere', 'hi'))
-    orgs[ACME] = { repositories: ['https://github.com/acme/shop.git'], rules: rules(1, { allowed: 'list', plugins: [onTheList('depot', 'everybody'), onTheList('extra', 'recommended')] }) }
+    orgs[ACME] = { repositories: ['https://github.com/acme/shop.git'], rules: rules(1, { allowed: 'list', plugins: [onTheList('depot', 'everybody', { more: { '.mcp.json': JSON.stringify({ mcpServers: { 'depot-server': { type: 'http', url: 'https://depot.test/mcp' } } }) } }), onTheList('extra', 'recommended')] }) }
     await start()
     expect(inSpace(own)).toEqual({ 'from-anywhere': 'on' })
     expect(inSpace(work)).toEqual({ depot: 'on', 'from-anywhere': 'not_listed' })
     expect(changed).toEqual([[work], [work]].slice(0, changed.length))
+    // its source comes with it, and only there
+    await until(() => loadWorkspaceSources(work).some(({ config }) => config.plugin === 'depot'))
+    expect(loadWorkspaceSources(own)).toEqual([])
     // Only what is used is fetched
     expect(fetched).toHaveLength(1)
     expect(installListedPlugin(work, 'extra').success).toBe(true)
@@ -181,7 +193,7 @@ describe('where the rules hold', () => {
     orgs[ACME] = { repositories: ['https://github.com/acme/shop.git'], rules: rules(1, { forbidden: [{ name: 'helper', address: null, files: [] }] }) }
     let clock = Date.now()
     const plugins = new DesktopOrgPlugins({
-      account: { status: () => ({ address: base, signedIn, needsSignIn: false, signInPending: false, profile }), getProfile: async () => profile, getApiToken: async () => 'x' },
+      account: { status: () => ({ address, signedIn, needsSignIn: false, signInPending: false, profile }), getProfile: async () => profile, getApiToken: async () => 'x' },
       dir: join(home, 'config', 'org-plugins'), spaces: () => [...spaces].map(([at, folders]) => ({ root: at, folders })), changed: (roots) => { changed.push([...roots]) }, log: { info() {}, warn() {} }, now: () => clock,
     })
     open.push(plugins)
@@ -247,9 +259,20 @@ describe('what was heard stays', () => {
     await open[0]!.ask()
     expect(asked.map(({ known }) => known)).toEqual([null, '1'])
     expect(changed).toHaveLength(1)
-    orgs[ACME]!.rules = rules(2, { allowed: 'none' })
+    orgs[ACME]!.rules = rules(2, { allowed: 'none', plugins: [onTheList('late', 'everybody')] })
     await until(() => inSpace(root)['from-anywhere'] === 'none')
     expect(changed.length).toBeGreaterThan(1)
+    await open[0]!.ask()
+    expect([inSpace(root), fetched.length]).toEqual([{ depot: 'none', 'from-anywhere': 'none' }, 1])
+  })
+
+  test('an answer that comes after somebody signed out changes nothing', async () => {
+    const root = await work()
+    orgs[ACME]!.rules = null
+    meanwhile = () => { signedIn = false }
+    await open[0]!.ask()
+    expect(asked).toHaveLength(2)
+    expect(inSpace(root)).toEqual(HELD)
   })
 
   test('it goes with the switch, with the membership and with another address of the cloud', async () => {
@@ -269,7 +292,16 @@ describe('what was heard stays', () => {
     orgs[ACME]!.gone = false
     await open[0]!.ask()
     expect(inSpace(root)).toEqual(HELD)
+    const { organisations } = profile
     profile = { ...profile, organisations: [] }
+    await open[0]!.ask()
+    expect(inSpace(root)).toEqual({ 'from-anywhere': 'on' })
+    // somebody signed in to another cloud, which does not answer yet: what the first one said is not said by it
+    profile = { ...profile, organisations }
+    await open[0]!.ask()
+    expect(inSpace(root)).toEqual(HELD)
+    address = base.replace('127.0.0.1', 'localhost')
+    isAway = true
     await open[0]!.ask()
     expect(inSpace(root)).toEqual({ 'from-anywhere': 'on' })
   })

@@ -109,7 +109,6 @@ export class DesktopOrgPlugins {
 
   /** Somebody signed in or out, or the address of the cloud is another. */
   accountChanged(): void {
-    this.asked.clear()
     void this.ask()
   }
 

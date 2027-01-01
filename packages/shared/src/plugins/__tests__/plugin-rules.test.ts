@@ -23,7 +23,7 @@ import { invalidatePluginsCache, loadEnabledPlugins, loadInstalledPlugin, loadIn
 import { getPluginPath, getWorkspacePluginsPath, PLUGIN_NAME_PATTERN } from '../paths.ts';
 import { checkPluginUpdates, installPluginFromArchive, installPluginFromGit, updatePlugin } from '../remote-install.ts';
 import { isPluginOutOfChat } from '../roots.ts';
-import { joinPluginRules, setPluginRuleSource, type ForbiddenPlugin, type ListedPlugin, type PluginRules } from '../rules.ts';
+import { forbiddenHere, joinPluginRules, setPluginRuleSource, type ForbiddenPlugin, type ListedPlugin, type PluginRules } from '../rules.ts';
 import { getPluginRecord, updatePluginRecord } from '../state.ts';
 import { planPluginTurn } from '../turn.ts';
 import type { PluginInstallSource } from '../types.ts';
@@ -159,6 +159,38 @@ describe('twenty ways to load a plugin that is not allowed', () => {
       }
     });
   }
+
+  it('what is forbidden is known by each of its marks alone', () => {
+    const from = (source: PluginInstallSource, name = 'other') => ({ name, path: pluginAt(tempDir(), name), record: { enabled: true, installedAt: 1, updatedAt: 1, source } });
+    const git = (url: string, path?: string) => from({ type: 'git', url, ...(path && { path }) });
+    const shop = (url: string, path?: string, plugin = 'other') => from({ type: 'marketplace', marketplace: 'm', plugin, url, ...(path && { path }) });
+    const nowhere = { forbidden: [], forbiddenMarketplaces: [] };
+    const repository = { ...nowhere, forbidden: [forbid({ address: 'https://github.com/bad/tickets' })] };
+    const folder = { ...nowhere, forbidden: [forbid({ address: 'https://github.com/mixed/tools/plugins/tickets' })] };
+    const market = { ...nowhere, forbiddenMarketplaces: ['https://github.com/bad/market'] };
+    const name = { ...nowhere, forbidden: [forbid({ name: 'tickets' })] };
+    for (const [which, one, says] of [
+      [repository, git('git@github.com:Bad/Tickets.git'), 'plugin'], [repository, git('https://github.com/bad/tickets', 'deep/er'), 'plugin'], [repository, shop('bad/tickets', 'deep'), 'plugin'],
+      [repository, git('https://github.com/bad/tickets-too'), null], [repository, from({ type: 'local', path: '/bad/tickets' }), null],
+      [folder, git('mixed/tools', 'plugins/tickets'), 'plugin'], [folder, git('mixed/tools', 'plugins/tickets/'), 'plugin'], [folder, git('mixed/tools', 'plugins/other'), null], [folder, git('mixed/tools'), null],
+      [market, shop('bad/market'), 'marketplace'], [market, shop('bad/market', 'plugins/other'), 'marketplace'], [market, git('bad/market', 'plugins/other'), 'marketplace'], [market, shop('bad/marketplace'), null],
+      [name, shop('good/market', '', 'Tickets'), 'plugin'], [name, from({ type: 'created' }, 'tickets'), 'plugin'], [name, shop('good/market'), null],
+    ] as const) expect([one.record.source, forbiddenHere(which, one)]).toEqual([one.record.source, says]);
+    // what nobody can look at could be anything
+    const unread = from({ type: 'created' });
+    mkdirSync(join(unread.path, 'deep/'.repeat(41)), { recursive: true });
+    expect([forbiddenHere({ ...nowhere, forbidden: [forbid({ files: ['0'.repeat(64)] })] }, unread), forbiddenHere(nowhere, unread)]).toEqual(['plugin', null]);
+  });
+
+  it('one that the organisation gives to everybody is not installed beside that', async () => {
+    const given = onTheList('style', 'everybody', { mark: 'given' });
+    for (const which of ['all', 'list'] as const) {
+      rules = acme(which, { plugins: [given] });
+      expect((await install(listed.get(given.contentHash)!)).error).toBe('Acme gives "style" to everybody already.');
+    }
+    rules = acme('none', { plugins: [{ ...given, standing: 'allowed' }] });
+    expect(installListedPlugin(ws, 'style')).toMatchObject({ success: false });
+  });
 
   it('the four that install one: from a folder, an archive, a marketplace and the organisation\'s list', async () => {
     const from = pluginAt(tempDir(), 'tickets');

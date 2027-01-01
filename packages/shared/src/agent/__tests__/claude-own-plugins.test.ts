@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createRequire } from 'node:module'
@@ -166,6 +166,15 @@ describe('plugins that the Claude program has of its own', () => {
     says({ which: 'list' })
     expect(ofAChat().settings).toEqual({ enabledPlugins: { 'egret@lake': false, 'heron@lake': false, 'kestrel@birds': false, 'osprey@skills-dir': false } })
     rmSync(join(repo, '.claude'), { recursive: true })
+  })
+
+  it('one that the settings of the person name, and that is not installed yet, is switched off by its name too', () => {
+    const file = join(home, '.claude', 'settings.json')
+    const own = JSON.parse(readFileSync(file, 'utf8')) as { enabledPlugins?: object }
+    writeFileSync(file, JSON.stringify({ ...own, enabledPlugins: { ...own.enabledPlugins, 'heron@lake': true } }))
+    says({ which: 'list' })
+    expect(ofAChat().settings).toEqual({ enabledPlugins: { 'heron@lake': false, 'kestrel@birds': false, 'osprey@skills-dir': false } })
+    writeFileSync(file, JSON.stringify(own))
   })
 
   it('a program that started before the rule gets no call of theirs through, and the next turn starts a new one', () => {

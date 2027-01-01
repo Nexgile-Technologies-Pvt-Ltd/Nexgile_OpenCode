@@ -92,13 +92,18 @@ describe('copies', () => {
   test('what has another checksum, other files or another name is never used, and is said at once', async () => {
     const good = make('one');
     const other = packPluginBundle('one', files('one', 'evil'));
-    for (const [plugin, tar] of [[good, other], [{ ...good, sha256: sha256Hex(other) }, other], [{ ...make('two'), name: 'three' }, there.get(make('two').sha256)!]] as const) {
+    const same = packPluginBundle('one', files('one', 'one'));
+    // the same files, in a tar that is not the one that was signed
+    const longer = new Uint8Array([...same, ...new Uint8Array(512)]);
+    for (const [plugin, tar, words] of [
+      [good, other, 'checksum'], [good, longer, 'checksum'], [{ ...good, sha256: sha256Hex(other) }, other, 'files that arrived'], [{ ...make('two'), name: 'three' }, there.get(make('two').sha256)!, 'called two'],
+    ] as const) {
       there.set(plugin.sha256, tar);
       troubles = [];
       await open().hold([plugin]);
       expect(copies.copyOf(plugin)).toBeNull();
       expect(readdirSync(root)).toEqual([]);
-      expect(troubles).toMatchObject([[{ id: plugin.id, number: 1, what: 'not_here' }]]);
+      expect(troubles).toMatchObject([[{ id: plugin.id, number: 1, what: 'not_here', words: expect.stringContaining(words) }]]);
       copies.stop();
     }
     expect(arrived).toBe(0);
