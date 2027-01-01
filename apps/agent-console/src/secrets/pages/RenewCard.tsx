@@ -295,6 +295,7 @@ function Uses({ area, uses, looks, isNew }: { area: AreaOfMe; uses: readonly Use
           const look = said.get(use.id)
           const page = pageOf(area, use)
           const words = useWords(t, use)
+          const found = look && lookWords(t, look.state)
           return (
             <Row key={use.id}>
               <RowName>
@@ -309,7 +310,7 @@ function Uses({ area, uses, looks, isNew }: { area: AreaOfMe; uses: readonly Use
               </RowName>
               {hasLooks && (
                 <Cell>
-                  <Pill tone={look ? lookWords(look.state).tone : 'none'}>{look ? t(lookWords(look.state).words) : t('secrets.look.notYet')}</Pill>
+                  <Pill tone={found?.tone ?? 'none'}>{found?.text ?? t('secrets.look.notYet')}</Pill>
                   {look?.message && (
                     <span lang="en" className="mt-1 block text-secondary">
                       {visible(look.message)}

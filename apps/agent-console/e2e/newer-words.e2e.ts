@@ -10,6 +10,11 @@ import { brokenByNewerWords, isThere, kindOf } from './support/newer.ts'
 
 const PAGES_AT_ONCE = 4
 const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
+/** What there is only when something has happened. Each of these pages has lists that no page above has. */
+const HAPPENED = [
+  'a note that somebody has seen what is worth a look', 'yes on a card in a conversation', 'yes to an approval', 'a computer that a person takes over', 'a workbench that is given back',
+  'a release that is activated', 'the name of a round of judging',
+]
 
 test('a word of a newer Runtime stands there itself, on every page that the links of an area lead to, and breaks none of them', async ({ bench, browser }) => {
   test.setTimeout(900_000)
@@ -47,4 +52,18 @@ test('a word of a newer Runtime stands there itself, on every page that the link
   await inTurn([...pages.values()], async (page, url) => { broken.push(...await brokenByNewerWords(page, url, tried)) })
   expect(tried.size).toBeGreaterThan(200)
   expect(broken).toEqual([])
+})
+
+test.describe('a page about something that has happened', () => {
+  // a word without a text is told in the console of the browser, where the maker of the page finds it
+  test.use({ isRefusal: /.*/ })
+  for (const name of HAPPENED) test(`shows a word of a newer Runtime, and goes on: ${name}`, async ({ bench, context }) => {
+    test.setTimeout(240_000)
+    const { page } = await BUTTONS[name]!.open(bench, context)
+    const url = page.url()
+    for (const one of context.pages()) await one.close()
+    const tried = new Set<string>()
+    expect(await brokenByNewerWords(await context.newPage(), url, tried)).toEqual([])
+    expect(tried.size).toBeGreaterThan(5)
+  })
 })

@@ -5,8 +5,7 @@ import { fieldsOf, inOrder } from '@nexgile/agent-spec/values'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
-import type { Texts } from '../../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../../i18n/index.ts'
 import { ComesOfIt } from '../../inbox/pages/ComesOfIt.tsx'
 import { SendingNotice } from '../../inbox/pages/parts.tsx'
 import { OutsideBox, Values } from '../../inbox/pages/Values.tsx'
@@ -124,10 +123,12 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
   }, [ask])
   const value = look?.output && 'value' in look.output ? look.output.value : null
   const head = look?.state === 'done' && value !== null ? headOf(one.output, value, allOf(one.schema, one.input)) : null
-  const state = STATES[look?.state ?? 'works']
+  const state = look?.state ?? 'works'
+  // a newer Runtime may have a state that this page does not know: its own word stands there
+  const { tone, words } = Object.hasOwn(STATES, state) ? STATES[state] : { tone: 'none' as const, words: null }
   const back = look?.state === 'done' && one.undo && value !== null ? inputOfUndo(one.undo.schema, one.input, value) : null
   const isAsked = look?.state === 'waits' && look.asks === null
-  const result = head === null ? t(isAsked ? 'connections.try.state.held' : state.words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : head.map((each) => told(t, each)).join(' · ')
+  const result = head === null ? isAsked ? t('connections.try.state.held') : words === null ? plainWord(state) : t(words) : 'count' in head ? t('connections.try.entries', { count: head.count }) : head.map((each) => told(t, each)).join(' · ')
   const title = one.title[language]
   // whoever does not see the page hears how it ended, and that it waits for them
   useHeard(() => (look && look.state !== 'works' ? `${title}: ${result}` : null), { when: look && `${look.state} ${look.asks?.id ?? ''}`, isAnswer: true })
@@ -146,7 +147,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
           ))}
         </th>
         <td role="cell" ref={place} tabIndex={-1} data-press-result={isNewest ? '' : undefined} className="min-w-0 border-0 py-2 align-top break-words @max-2xs:block">
-          <Pill tone={state.tone}>{result}</Pill>
+          <Pill tone={tone}>{result}</Pill>
         </td>
       </tr>
       <tr role="row" className="hover:bg-transparent @max-2xs:block">

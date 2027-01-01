@@ -20826,6 +20826,8 @@
   "web.common.ruleSet_other": "Le regole qui non lo consentono. Insiemi di regole: {{sets}}.",
   "web.common.supportReference": "Riferimento per l'assistenza",
   "web.common.unexpected": "Qualcosa è andato storto. Riprova tra un momento.",
+  "web.common.unexpectedAnswer": "Questa pagina non riesce a leggere la risposta dell’app. Ricarica la pagina.",
+  "web.common.unexpectedAnswerDone": "È stato fatto, ma questa pagina non riesce a leggere la risposta. Ricarica la pagina per vederlo.",
   "web.common.unexpectedWithId": "Qualcosa è andato storto. Riprova tra un momento. Se continua a succedere, passa questo riferimento al supporto: {{requestId}}",
   "web.common.valueCopied": "Copiato",
   "web.common.valueNotCopied": "Il browser non l'ha copiato. Seleziona il testo.",

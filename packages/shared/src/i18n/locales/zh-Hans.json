@@ -19187,6 +19187,8 @@
   "web.common.ruleSet_other": "此处的规则不允许这样做。规则集：{{sets}}。",
   "web.common.supportReference": "支持参考号",
   "web.common.unexpected": "出错了。请稍后重试。",
+  "web.common.unexpectedAnswer": "此页面无法读取应用的响应。请重新加载页面。",
+  "web.common.unexpectedAnswerDone": "操作已完成，但此页面无法读取响应。请重新加载页面查看。",
   "web.common.unexpectedWithId": "出错了。请稍后重试。如果问题持续出现，请将此参考信息提供给支持团队：{{requestId}}",
   "web.common.valueCopied": "已复制",
   "web.common.valueNotCopied": "浏览器没有复制。请改为选中文本。",

@@ -5,7 +5,7 @@
 import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
-import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, lastWords, reasonOf, retryAfterOf, serviceWords, statusOf, wasDoneUnread } from '../shell/errors'
 import { writtenMeanwhile } from './opened'
 
 export interface StudioProblem {
@@ -49,8 +49,8 @@ export const unitProblem = (error: unknown): StudioProblem | null => {
   return key === undefined ? null : { key }
 }
 
-/** Nobody answered. What was asked for may have been done: only what is there now says whether. */
-export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '')
+/** Nobody answered, or nobody can read the answer. What was asked for may have been done: only what is there now says whether. */
+export const isUnanswered = (error: unknown): boolean => ['network', 'timeout'].includes(codeOf(error) ?? '') || wasDoneUnread(error)
 
 /** The service was not there or had too much to do. The same can work a moment later. */
 export const isPassing = (error: unknown): boolean => {

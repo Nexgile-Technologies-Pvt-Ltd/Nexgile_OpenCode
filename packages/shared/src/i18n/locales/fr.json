@@ -25430,6 +25430,8 @@
   "web.common.ruleSet_other": "Les règles ici ne l’autorisent pas. Ensembles de règles : {{sets}}.",
   "web.common.supportReference": "Référence d’assistance",
   "web.common.unexpected": "Une erreur est survenue. Réessayez dans un instant.",
+  "web.common.unexpectedAnswer": "Cette page ne peut pas lire la réponse de l’application. Rechargez la page.",
+  "web.common.unexpectedAnswerDone": "L’action a été effectuée, mais cette page ne peut pas lire la réponse. Rechargez la page pour voir le résultat.",
   "web.common.unexpectedWithId": "Une erreur est survenue. Réessayez dans un instant. Si cela se reproduit, transmettez cette référence au support : {{requestId}}",
   "web.common.valueCopied": "Copié",
   "web.common.valueNotCopied": "Votre navigateur ne l’a pas copié. Sélectionnez le texte à la place.",

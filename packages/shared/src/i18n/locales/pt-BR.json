@@ -20826,6 +20826,8 @@
   "web.common.ruleSet_other": "As regras aqui não permitem isso. Conjuntos de regras: {{sets}}.",
   "web.common.supportReference": "Referência de suporte",
   "web.common.unexpected": "Algo deu errado. Tentar novamente em instantes.",
+  "web.common.unexpectedAnswer": "Esta página não consegue ler a resposta do aplicativo. Recarregue a página.",
+  "web.common.unexpectedAnswerDone": "Foi feito, mas esta página não consegue ler a resposta. Recarregue a página para ver.",
   "web.common.unexpectedWithId": "Algo deu errado. Tentar novamente em instantes. Se continuar acontecendo, passe esta referência ao suporte: {{requestId}}",
   "web.common.valueCopied": "Copiado",
   "web.common.valueNotCopied": "Seu navegador não copiou. Selecione o texto.",

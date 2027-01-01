@@ -4,7 +4,7 @@ import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
-import type { TextKey, Texts } from '../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { keyOfRule, nameOfAny, nameOfRule } from '../rules/names.ts'
 import { FOLLOWED } from '../rules/words.ts'
 import { seconds } from '../schedules/clock.ts'
@@ -133,6 +133,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
     case 'calls_wrong': return t('alerts.when.calls_wrong')
+    default: return plainWord(when.kind)
   }
 }
 
@@ -251,6 +252,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       const title = quoted(texts, String(found.title))
       return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t('alerts.found.calls_wrong', { title, count: number('times') })
     }
+    default: return plainWord(when.kind)
   }
 }
 
@@ -373,5 +375,6 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
+    default: return null
   }
 }

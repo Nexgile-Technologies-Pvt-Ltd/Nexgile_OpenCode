@@ -25,7 +25,7 @@ import { settingsProblem } from '../../settings/settings-errors'
 import { agentProblem } from '../../specs/agent/model'
 import { evidenceProblem } from '../../specs/connections/evidence'
 import { specsProblem } from '../../specs/specs-errors'
-import { studioProblem } from '../../studio/studio-errors'
+import { isUnanswered, studioProblem } from '../../studio/studio-errors'
 import en from '../../../../../packages/shared/src/i18n/locales/en.json'
 import { busyWords, lastWords } from '../errors'
 
@@ -57,4 +57,16 @@ test('what is left has the id that support asks for, and a reason that is none o
   expect(lastWords(refused(409, 'conflict', 'disk_full', 'req-1'))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } })
   expect(lastWords(new Error('x'))).toEqual({ key: 'web.common.unexpected' })
   for (const key of ['web.common.noChanges', 'web.common.noRoom'] as const) expect(en[key]).toContain('You can still read everything.')
+})
+
+describe('an answer that a page of before an update cannot read', () => {
+  const unread = (method: string) => ({ status: 200, code: 'invalid_response', method, message: 'English for a developer' })
+  test.each(Object.keys(PARTS))('%s says that it was done, so that nobody does it again, and what helps', (part) => {
+    expect(PARTS[part]!(unread('POST'))?.key).toBe('web.common.unexpectedAnswerDone')
+    expect(PARTS[part]!(unread('GET'))?.key).toBe('web.common.unexpectedAnswer')
+  })
+
+  test('counts in Studio as one that got lost: the page looks whether it was done', () => {
+    expect([isUnanswered(unread('PUT')), isUnanswered(unread('GET')), isUnanswered({ ...unread('PUT'), status: 500 })]).toEqual([true, false, false])
+  })
 })

@@ -20826,6 +20826,8 @@
   "web.common.ruleSet_other": "Las reglas de aquí no permiten esto. Conjuntos de reglas: {{sets}}.",
   "web.common.supportReference": "Referencia de soporte",
   "web.common.unexpected": "Algo salió mal. Reintenta en un momento.",
+  "web.common.unexpectedAnswer": "Esta página no puede leer la respuesta de la aplicación. Recarga la página.",
+  "web.common.unexpectedAnswerDone": "Se hizo, pero esta página no puede leer la respuesta. Recarga la página para verlo.",
   "web.common.unexpectedWithId": "Algo salió mal. Reintenta en un momento. Si sigue pasando, da esta referencia a soporte: {{requestId}}",
   "web.common.valueCopied": "Copiado",
   "web.common.valueNotCopied": "Tu navegador no lo copió. Selecciona el texto en su lugar.",

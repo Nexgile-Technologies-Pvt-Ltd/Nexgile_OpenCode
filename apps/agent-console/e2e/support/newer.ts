@@ -7,8 +7,11 @@ import en from '../../src/i18n/locales/en.json' with { type: 'json' }
 const NEWER = 'newer_word_of_the_runtime'
 /** The name of a thing, and no word that the page has to know. */
 const NAMES = /^(id|.*Id|name|title|slug|email|key|href|path|url|language|locale|currency|zone|timeZone|area|package|workflow|agent|person|text|sentence|description|label|model|column|table|field|file|folder|host|address|version|release|cursor|next|requestId|input|output)$/
-/** The page for a new agent of another platform asks for the form with this very name: without it there is no page. */
-const ASKED_FOR = '/areas/finance/other-agents .form.forms[].kind'
+/**
+ * Words that no newer Runtime changes alone: the name of the form for an agent of another platform, by which its page asks for it, and a field that the
+ * schema of a workflow requires, which the same schema describes.
+ */
+const ASKED_FOR = /\/other-agents \.form\.forms\[\]\.kind$|\.required\[\]$/
 
 /** Every word that the code of the pages has, or that a key of a text ends with. */
 function wordsOfPages(): ReadonlySet<string> {
@@ -73,7 +76,7 @@ export async function brokenByNewerWords(page: Page, url: string, tried: Set<str
   await page.goto(url)
   await isThere(page)
   for (const [place, word] of places) {
-    if (place === ASKED_FOR || tried.has(place)) continue
+    if (ASKED_FOR.test(place) || tried.has(place)) continue
     tried.add(place)
     now = place
     said = ''

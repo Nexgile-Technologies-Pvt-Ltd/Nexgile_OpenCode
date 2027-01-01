@@ -24653,6 +24653,8 @@
   "web.common.ruleSet_other": "Die Regeln hier erlauben das nicht. Regelsätze: {{sets}}.",
   "web.common.supportReference": "Support-Referenz",
   "web.common.unexpected": "Etwas ist schiefgelaufen. Versuch es gleich noch einmal.",
+  "web.common.unexpectedAnswer": "Diese Seite kann die Antwort der App nicht lesen. Lade die Seite neu.",
+  "web.common.unexpectedAnswerDone": "Es wurde erledigt, aber diese Seite kann die Antwort nicht lesen. Lade die Seite neu, um es zu sehen.",
   "web.common.unexpectedWithId": "Etwas ist schiefgelaufen. Versuch es gleich noch einmal. Wenn es weiter passiert, gib dem Support diese Referenz: {{requestId}}",
   "web.common.valueCopied": "Kopiert",
   "web.common.valueNotCopied": "Dein Browser hat es nicht kopiert. Markiere stattdessen den Text.",

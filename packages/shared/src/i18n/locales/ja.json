@@ -19185,6 +19185,8 @@
   "web.common.ruleSet_other": "ここのルールでは許可されていません。ルールセット: {{sets}}。",
   "web.common.supportReference": "サポート参照",
   "web.common.unexpected": "問題が発生しました。しばらくしてから再試行してください。",
+  "web.common.unexpectedAnswer": "このページはアプリからの応答を読み取れません。ページを再読み込みしてください。",
+  "web.common.unexpectedAnswerDone": "処理は完了しましたが、このページは応答を読み取れません。ページを再読み込みして確認してください。",
   "web.common.unexpectedWithId": "問題が発生しました。しばらくしてから再試行してください。繰り返し発生する場合は、この参照番号をサポートにお伝えください: {{requestId}}",
   "web.common.valueCopied": "コピーしました",
   "web.common.valueNotCopied": "ブラウザーがコピーしませんでした。代わりにテキストを選択してください。",

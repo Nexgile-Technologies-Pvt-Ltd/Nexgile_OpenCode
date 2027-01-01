@@ -76635,6 +76635,8 @@
   "web.common.ruleSet_other": "The rules here do not allow this. Sets of rules: {{sets}}.",
   "web.common.supportReference": "Support reference",
   "web.common.unexpected": "Something went wrong. Try again in a moment.",
+  "web.common.unexpectedAnswer": "This page cannot read the answer of the app. Reload the page.",
+  "web.common.unexpectedAnswerDone": "It was done, but this page cannot read the answer. Reload the page to see it.",
   "web.common.unexpectedWithId": "Something went wrong. Try again in a moment. If it keeps happening, give this reference to support: {{requestId}}",
   "web.common.valueCopied": "Copied",
   "web.common.valueNotCopied": "Your browser did not copy it. Select the text instead.",

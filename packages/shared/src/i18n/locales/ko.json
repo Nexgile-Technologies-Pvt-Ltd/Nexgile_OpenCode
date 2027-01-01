@@ -19186,6 +19186,8 @@
   "web.common.ruleSet_other": "현재 규칙에서는 허용되지 않습니다. 규칙 집합: {{sets}}.",
   "web.common.supportReference": "지원 참조",
   "web.common.unexpected": "문제가 발생했습니다. 잠시 후 다시 시도하세요.",
+  "web.common.unexpectedAnswer": "이 페이지가 앱의 응답을 읽을 수 없습니다. 페이지를 새로고침하세요.",
+  "web.common.unexpectedAnswerDone": "처리되었지만 이 페이지가 응답을 읽을 수 없습니다. 페이지를 새로고침해 확인하세요.",
   "web.common.unexpectedWithId": "문제가 발생했습니다. 잠시 후 다시 시도하세요. 계속 발생하면 지원팀에 이 참조를 알려주세요: {{requestId}}",
   "web.common.valueCopied": "복사됨",
   "web.common.valueNotCopied": "브라우저에서 복사되지 않았습니다. 대신 텍스트를 선택하세요.",
