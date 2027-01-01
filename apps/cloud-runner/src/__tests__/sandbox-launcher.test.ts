@@ -18,7 +18,7 @@ import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, hiddenFoldersOnDisk, makeHiddenFolders, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, hiddenFoldersOnDisk, droppedForCommands, makeHiddenFolders, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -68,6 +68,12 @@ describe('commandEnv', () => {
     const certificates = ['/etc/ssl/certs/ca-certificates.crt', '/run/nexgile-bootstrap/rpc-ca.crt']
     expect(sandboxEnv({ ...paths, systemFolder: '/data/system' }, certificates)).toMatchObject({ NEXGILE_SANDBOX_SYSTEM: '/data/system', NEXGILE_SANDBOX_TRUSTED: certificates[0] })
     expect(sandboxEnv(paths, certificates).NEXGILE_SANDBOX_TRUSTED).toBeUndefined()
+  })
+
+  it("keeps from commands the runner's own variables, the credentials and where everybody's own secrets are", () => {
+    const rules = { dropped: droppedForCommands(['ANTHROPIC_API_KEY', 'GH_TOKEN']), workspaceSecrets: () => ({}) }
+    const env = { PATH: '/bin', NEXGILE_RUNNER_MODE: 'dev', ANTHROPIC_API_KEY: 'k', GH_TOKEN: 't', [OWN_SECRETS_ROOT_ENV]: '/tmp/.nexgile-own' }
+    for (const purpose of ['other', 'mcp', 'setup', 'hook', 'terminal', 'lsp', 'script', 'engine'] as const) expect(commandEnv(env, purpose, rules)).toEqual({ PATH: '/bin' })
   })
 
   it('lets commands write the tool folders of the home folder, not the home folder, and names the file their bash reads first', () => {

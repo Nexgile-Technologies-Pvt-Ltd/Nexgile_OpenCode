@@ -1192,7 +1192,7 @@ let personShells: import('./tunnels/shells.ts').PersonShells | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
-    { createSandboxLauncher, makeHiddenFolders, ownHistoryFolder, sandboxEnv },
+    { createSandboxLauncher, droppedForCommands, makeHiddenFolders, ownHistoryFolder, sandboxEnv },
     { setCommandLauncher },
     { setCommandEnvRule },
     { engineTempRoot, getSandboxBackend },
@@ -1288,7 +1288,7 @@ if (sandboxForced) {
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
-  const dropped = new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
+  const dropped = droppedForCommands([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
   // Commands and MCP servers never get a runner variable or an AI connection's credentials from this process
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
