@@ -403,7 +403,7 @@ export const SETTINGS_VALUES = {
     isPaused: has(data.isPaused).default(false),
   }),
   'chat-programs': z.strictObject({ isPaused: z.boolean() }),
-  'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean() }) }),
+  'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean(), data: z.boolean().optional() }) }),
   'ticket-answers': z.strictObject({ status: has(answers.status), questions: has(answers.questions), report: has(answers.report) }),
   'ticket-starts': z.strictObject({ assigned: has(starts.assigned), mentioned: has(starts.mentioned), roles: has(starts.startedBy).shape.roles, people: has(starts.startedBy).shape.people, repositoryId: has(starts.repositoryId) }),
   budgets: z.strictObject({ ...CreateBudgetBody.shape, userId: Id.nullable().default(null) }),

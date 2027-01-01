@@ -13,6 +13,7 @@ import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { ThreadRow } from '../threads/store.ts'
 import { whyFailed, whyStopped } from '../threads/words.ts'
 import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
+import { type DataContents, dataMessage, noteMessage } from './data/words.ts'
 import type { RoomRow } from './store.ts'
 import { isOfWorkstream, type WorkstreamContent, type WorkstreamContents, workstreamMessage, type WordTools } from './workstreams/words.ts'
 
@@ -87,7 +88,7 @@ export function shownOf(row: ThreadRow, more: { since: Date; isDefault: boolean;
 }
 
 /** What each kind of message is made of (`cowork_chat_messages.content`). */
-export interface Contents extends WorkstreamContents {
+export interface Contents extends WorkstreamContents, DataContents {
   /** Words of ours, once. */
   say: { text: string; buttons?: Button[] }
   /** Changes while the thread works. `conversationId`: for its button. */
@@ -304,6 +305,11 @@ export function messageOf(any: AnyContent, o: { id: string; shows: Shows; now: D
       return inApp(content, o.shows)
     case 'end':
       return endMessage(content, o.shows, o.now)
+    // an answer is made once, by whoever counted it (data/work.ts), and nobody here knows what it says
+    case 'data':
+      return dataMessage(content, { id: o.id, agent: SPEAKER }) ?? { text: 'Ask once more to see this again.', agent: SPEAKER, isOnlyThere: true }
+    case 'data_note':
+      return noteMessage(content, { id: o.id, agent: SPEAKER })
     case 'repository': {
       const { options, more, chosen } = content
       if (chosen) return { text: `Repository **${said(chosen.name)}**, chosen by ${said(chosen.by, 100)}.`, agent: SPEAKER }
@@ -380,7 +386,8 @@ export const WORDS = {
   budget: `I cannot start now: ${BUDGET_IS_USED}`,
   too_many_waiting: 'Too many messages wait for this thread already. Write this one again when it has answered.',
   too_long: 'This is too long for me. Write it shorter, or start the work in the app.',
-  help: (room: boolean, onlyNamed = false) =>
+  /** `asks`: a question for a number is answered here too (USE-4). */
+  help: (room: boolean, onlyNamed = false, asks = false) =>
     [
       `Give me a task${room ? ' by naming me' : ''}, such as "Repair the total of orders with a voucher". ${onlyNamed ? 'What you write below it with my name in it' : 'Everything that you write here after it'} goes to the same thread. I understand too:`,
       '• status: how the thread stands',
@@ -389,6 +396,7 @@ export const WORDS = {
       ...(room ? ['• repo default owner/name: the repository of this channel'] : []),
       '• new: begins something new in this conversation',
       '• link, unlink: connects your account, or ends that',
+      ...(asks ? [`Ask me for a number too, such as "turnover of December", and I answer at once${room ? ', with what everybody in this channel may see' : ''}. When I take a question for a task, write "data:" before it, and "task:" the other way round.`] : []),
       'Files and pictures go along: at most 5, each at most 5 MB. I never merge a pull request.',
     ].join('\n'),
 } as const

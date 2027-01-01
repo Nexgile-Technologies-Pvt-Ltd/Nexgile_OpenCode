@@ -121,14 +121,14 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
       ...read,
       handle: (ctx, { params, query }) => {
         on(params.orgId)
-        return chatRooms(orgScope(ctx).tx, mayChange(ctx), query)
+        return chatRooms(orgScope(ctx).tx, env, mayChange(ctx), query)
       },
     },
     'chatPrograms.readRoom': {
       authz: manage, rateLimit: READS, audit: null,
       handle: (ctx, { params }) => {
         on(params.orgId)
-        return chatRoom(orgScope(ctx).tx, params.roomId)
+        return chatRoom(orgScope(ctx).tx, env, params.roomId)
       },
     },
     'chatPrograms.updateRoom': {

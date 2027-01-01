@@ -6321,9 +6321,15 @@ export const AUDIT_ACTIONS = {
   },
   'cowork_chat.room_changed': {
     targetType: 'cowork_chat_room',
-    details: z.strictObject({ programId: Uuid, kind: ChatKind, repositoryId: Uuid.nullable(), who: z.enum(CHAT_ROOM_WHO), showsReports: z.boolean(), showsCode: z.boolean(), showsCost: z.boolean() }),
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, repositoryId: Uuid.nullable(), who: z.enum(CHAT_ROOM_WHO), showsReports: z.boolean(), showsCode: z.boolean(), showsCost: z.boolean(), showsData: z.boolean().optional() }),
     description: "Someone changed a channel of a chat program: the repository that threads work in, who may start one, or what its messages show.",
     sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3', who: 'linked', showsReports: true, showsCode: false, showsCost: false },
+  },
+  'cowork_chat.number_shown': {
+    targetType: 'cowork_chat_room',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, question: Uuid, result: z.enum(['card', 'none', 'no']), connection: z.string().max(200).nullable(), readers: z.number().int().min(1), isPart: z.boolean() }),
+    description: 'An answer about a source was shown in a channel of a chat program, to this many people, with what each of them may see. The answer itself is not kept.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', question: '01a2273d-97a2-7000-9e62-918f72541cd7', result: 'card', connection: 'ERP', readers: 6, isPart: true },
   },
   'cowork_chat.account_linked': {
     targetType: 'cowork_chat_account',

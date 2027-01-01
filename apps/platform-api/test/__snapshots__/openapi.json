@@ -385869,6 +385869,9 @@
                           },
                           "cost": {
                             "type": "boolean"
+                          },
+                          "data": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -412180,6 +412183,9 @@
                     "type": "boolean"
                   },
                   "cost": {
+                    "type": "boolean"
+                  },
+                  "data": {
                     "type": "boolean"
                   }
                 },

@@ -4846,6 +4846,9 @@ DOR-1 ([threads-from-outside.md](threads-from-outside.md)) and DOR-2 ([api-threa
 | How late a message to the bot may arrive | message | 1 hour | — | nothing is done, and the bot says so | DOR-4 |
 | A link that connects an account in a chat program | account | 10 minutes; 5 tries of its number | — | the bot sends a new one, after wrong numbers only an hour later | DOR-4 |
 | People that are named for a channel | channel | 200 | — | 400 `validation_failed` | DOR-4 |
+| Questions for a number | channel | 200 | 24 hours | the bot says so, once an hour to each person | USE-4 |
+| Questions for a number in chat programs | person | 100 | 24 hours | the bot says so, once an hour | USE-4 |
+| People in a channel whose rights are looked at for an answer | channel | 2,000 | — | the answer goes to the person who asked, alone | USE-4 |
 
 ## Studio
 

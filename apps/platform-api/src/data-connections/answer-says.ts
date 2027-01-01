@@ -9,17 +9,17 @@ import type { Missing } from './clock.ts'
 
 /** So many rows of an answer that is no single number stand in a message. */
 export const ROWS_SAID = 10
-const said = (text: string, most = 300): string => {
+export const said = (text: string, most = 300): string => {
   const line = text.replace(/\s+/g, ' ').trim()
   return plain(line.length > most ? `${line.slice(0, most - 1)}…` : line)
 }
 const cut = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most - 1)}…` : text)
 
 /** The first rows of the answer, one after the other. */
-function rowsOf({ points }: Pick<DataAnswerCard, 'points'>): { rows: Array<{ label: string; value: string | null }>; more: number } {
+export function rowsOf({ points }: Pick<DataAnswerCard, 'points'>, most = ROWS_SAID): { rows: Array<{ label: string; value: string | null }>; more: number } {
   if (!points) return { rows: [], more: 0 }
   const all = points.series.flatMap(({ name, values }) => points.labels.map((label, at) => ({ label: name ? `${label}, ${name}` : label, value: values[at] ?? null })))
-  return { rows: all.slice(0, ROWS_SAID), more: Math.max(0, all.length - ROWS_SAID) }
+  return { rows: all.slice(0, most), more: Math.max(0, all.length - most) }
 }
 
 type AnswerPayload = Omit<NotificationPayload<'data.answer'>, 'pageId' | 'title' | 'timeZone'>
@@ -31,8 +31,8 @@ export function payloadOf(card: DataAnswerCard): AnswerPayload {
   }
 }
 
-const timeIn = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
-const withUnit = (value: string, unit: string | null): string => `**${plain(numberInWords(value, unit, 'en'))}**${unitBeside(unit) ? ` ${said(unitBeside(unit)!, 40)}` : ''}`
+export const timeIn = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
+export const withUnit = (value: string, unit: string | null): string => `**${plain(numberInWords(value, unit, 'en'))}**${unitBeside(unit) ? ` ${said(unitBeside(unit)!, 40)}` : ''}`
 
 export const checkInWords = ({ state, value }: Pick<DataAnswerCard['check'], 'state' | 'value'>, unit: string | null): string =>
   state === 'same' ? 'Counted in two ways, and both say the same.' : state === 'none' ? 'Counted in one way only.' : value === null ? 'Counted in two ways, and the second one says something else.' : `Counted in two ways that differ: the second one gives ${numberInWords(value, unit, 'en')}.`

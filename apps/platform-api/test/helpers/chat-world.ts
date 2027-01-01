@@ -12,7 +12,7 @@ import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import { registerCoworkChatJobs, chatEnvOf } from '../../src/cowork/chat/jobs.ts'
 import type { ChatEnv } from '../../src/cowork/chat/env.ts'
 import type { ChatProgramKind } from '../../src/cowork/chat/kinds.ts'
-import { CHECK_JOB, HEAR_JOB, LIVES_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
+import { CHECK_JOB, DATA_JOB, HEAR_JOB, LIVES_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
 import { linkAccount, seeAccount } from '../../src/cowork/chat/store.ts'
 import { chatThreadListener } from '../../src/cowork/chat/threads.ts'
 import { registerCoworkThreadJobs } from '../../src/cowork/threads/dispatcher.ts'
@@ -82,7 +82,10 @@ export interface ChatFake {
   leadsTo?(post: (raw: RawEvent) => Promise<{ status: number; body: string }>): void
   /** Somebody of the company, and a channel, where the chat program gives them their numbers. */
   person?(name: string): Promise<Account>
-  room?(name: string, isClosed: boolean): Promise<Room>
+  /** `people`: who is in it, where the chat program would put everybody into a new one. */
+  room?(name: string, isClosed: boolean, people?: readonly Account[]): Promise<Room>
+  /** A channel that another company may read too. */
+  shared?(name: string, people: readonly Account[]): Promise<Room>
   thread(room: Room, name: string): Spot
   own(account: Account): Spot
   /** Each gives what the chat program sends for it. */
@@ -263,7 +266,7 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   hear(sent: Sends): Promise<void>
   /** Fills in the form as an administrator, and goes through the page of the chat program where it has one. */
   connect(o?: { programId?: string; fields?: Record<string, string>; who?: Person }): Promise<Answer>
-  newRoom(name: string, isClosed: boolean): Promise<Room>
+  newRoom(name: string, isClosed: boolean, people?: readonly Account[]): Promise<Room>
   /** Runs the jobs until nothing is due within `forMs`. `workers`: so many at the same time, each with a memory of its own. */
   settle(forMs?: number, o?: { workers?: number }): Promise<void>
   /** Time goes by, and what is due happens. */
@@ -284,7 +287,7 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   close(): Promise<void>
 }
 
-const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, LIVES_JOB, WORK_JOB, STOP_JOB]
+const OURS = [HEAR_JOB, SEND_JOB, DATA_JOB, CHECK_JOB, LIVES_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
 
 /** `on`: another world whose people and clock it shares. */
@@ -373,7 +376,7 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
     T, fake, env, programId, approvals, answersApproval, errors, flag, api,
     who: { owner: await somebody('Olivia O.'), admin: await somebody('Adam A.'), dana: await somebody('Dana D.'), ravi: await somebody('Ravi R.'), viewer: await somebody('Victor V.'), mia: await somebody('Mia M.') },
     post, connect,
-    newRoom: async (name, isClosed) => (fake.room ? fake.room(name, isClosed) : { id: `C-${name}`, name, ...(isClosed ? { isClosed } : {}) }),
+    newRoom: async (name, isClosed, people) => (fake.room ? fake.room(name, isClosed, people) : { id: `C-${name}`, name, ...(isClosed ? { isClosed } : {}) }),
     async hear(sent) {
       const { status, body } = await post(sent)
       if (status !== 200) throw new Error(`the event was answered ${status} ${body}`)

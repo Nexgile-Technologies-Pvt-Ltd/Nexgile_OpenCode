@@ -55,7 +55,7 @@ const FAULTS: Partial<Record<FakeProblem, 'limit_429' | 'error_500' | 'lost_answ
 
 export interface SlackChat extends ChatFake {
   slack: World
-  room(name: string, isClosed: boolean): Promise<Room>
+  room(name: string, isClosed: boolean, people?: readonly Account[]): Promise<Room>
   /** The key of a person at the made-up Slack. */
   keyOf(account: Account): string
   /** What was caught since the last call, for what the helper has no name for. */
@@ -182,9 +182,13 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
       await person(account)
       return account
     },
-    async room(name, isClosed) {
-      const { id } = (await slack.do('slack', 'channel', { name, private: isClosed })) as { id: string }
+    async room(name, isClosed, people) {
+      const { id } = (await slack.do('slack', 'channel', { name, private: isClosed, ...(people && { people: ['adam', ...people.map(nameOf)] }) })) as { id: string }
       return { id, name, ...(isClosed ? { isClosed } : {}) }
+    },
+    async shared(name, people) {
+      const { id } = (await slack.do('slack', 'channel', { name, shared: true, people: ['adam', ...people.map(nameOf)] })) as { id: string }
+      return { id, name }
     },
     thread: (room, name) => ({ id: `${room.id}/${name}`, room }),
     own(account) {

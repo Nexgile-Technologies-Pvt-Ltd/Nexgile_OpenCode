@@ -8,6 +8,7 @@ import type { RepositoryRights } from '../../modules/repository-rights/service.t
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { START_OUTSIDE_FLAG } from '../threads/service.ts'
+import type { ChatData } from './data/env.ts'
 import type { ChatProgramKind, KindDeps } from './kinds.ts'
 import { credentialOf, type ProgramRow } from './store.ts'
 
@@ -31,6 +32,8 @@ export interface ChatEnv {
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
   /** CTL-5: which repositories the person of a message may read. */
   rights: Pick<RepositoryRights, 'beforeShowing' | 'shown' | 'isUnread'>
+  /** USE-4: questions for a number of the organisation. */
+  data: ChatData
   /** `cowork_chat_events_total{kind,result}`, `cowork_chat_messages_total{kind,result}` */
   heard: { inc(labels: { kind: string; result: string }): void }
   said: { inc(labels: { kind: string; result: string }): void }

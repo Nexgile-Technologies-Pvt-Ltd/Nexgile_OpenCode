@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
+  CHAT_DATA_LIMITS,
   CHAT_PROGRAM_LIMITS,
   COWORK_THREAD_API_LIMITS,
   COWORK_THREAD_LIMITS,
@@ -319,6 +320,7 @@ import { ASK_LIMITS } from '../../apps/platform-api/src/pull-requests/ask/questi
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
+import { MOST_READERS } from '../../apps/platform-api/src/cowork/chat/data/audience.ts'
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
 import { MAP_ASK_SECONDS } from '../../apps/platform-api/src/company-map/ask/answer.ts'
 import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
@@ -2950,6 +2952,9 @@ function threadsArea(c: PlatformConfig): LimitArea {
       row('How late a message to the bot may arrive', 'message', duration(CHAT_TOO_OLD_MS / 1000), '—', 'nothing is done, and the bot says so', 'DOR-4'),
       row('A link that connects an account in a chat program', 'account', '10 minutes; 5 tries of its number', '—', 'the bot sends a new one, after wrong numbers only an hour later', 'DOR-4'),
       row('People that are named for a channel', 'channel', num(CHAT_PROGRAM_LIMITS.named), '—', invalid, 'DOR-4'),
+      row('Questions for a number', 'channel', num(CHAT_DATA_LIMITS.roomDay), '24 hours', 'the bot says so, once an hour to each person', 'USE-4'),
+      row('Questions for a number in chat programs', 'person', num(CHAT_DATA_LIMITS.personDay), '24 hours', 'the bot says so, once an hour', 'USE-4'),
+      row('People in a channel whose rights are looked at for an answer', 'channel', num(MOST_READERS), '—', 'the answer goes to the person who asked, alone', 'USE-4'),
     ],
   }
 }

@@ -53,10 +53,10 @@ export const COWORK_TABLE_FILES: Record<string, TableFile> = {
   },
   cowork_chat_rooms: {
     columns: ['id', 'org_id', 'program_id', 'outside_id', 'name', 'is_private', 'is_shared', 'is_there', 'is_archived', 'repository_id', 'who', 'people',
-      'shows_reports', 'shows_code', 'shows_cost', 'version', 'created_at', 'updated_by', 'updated_at'],
+      'shows_reports', 'shows_code', 'shows_cost', 'shows_data', 'version', 'created_at', 'updated_by', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_rooms')<Row>`
       select id, org_id, program_id, outside_id, name, is_private, is_shared, is_there, is_archived, repository_id, who, people, shows_reports, shows_code,
-        shows_cost, version, created_at, updated_by, updated_at
+        shows_cost, shows_data, version, created_at, updated_by, updated_at
       from cowork_chat_rooms where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   cowork_chat_accounts: {

@@ -157,6 +157,13 @@ export async function teamsChat(now: () => number, certificate: { pem: string; b
       const id = isClosed ? ((await teams.do('teams', 'channel', { team: name, name: CHANNEL, kind: 'private' })) as { id: string }).id : team.channels.find((one) => one.name === CHANNEL)!.id
       return { id: `${team.id}/${id}`, name: `${name} / ${CHANNEL}`, ...(isClosed && { isClosed }) }
     },
+    async shared(name, people) {
+      const team = (await teams.do('teams', 'team', { name, owner: 'adam', channels: [CHANNEL] })) as { id: string }
+      // the app comes into the team first
+      await post!(await does('install', { person: 'adam', in: `${name}/${CHANNEL}` }))
+      const { id } = (await teams.do('teams', 'channel', { team: name, name: 'together', kind: 'shared', people: people.map((one) => keys.get(one.id)!) })) as { id: string }
+      return { id: `${team.id}/${id}`, name: `${name} / together` }
+    },
     thread: (room, name) => ({ id: `${room.id}/${name}`, room }),
     own(account) {
       const key = keys.get(account.id) ?? account.id

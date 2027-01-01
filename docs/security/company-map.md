@@ -153,8 +153,8 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A2 is in the channel, in the chat of three people, reads the document of Specs, gets the mail of a schedule, or joins later and scrolls back.
 - **What holds it back:** in a channel only what everybody there may see is given, and nothing with a guest or somebody without an account. In a shared chat a part counts that all its people may ask. A document keeps the meaning, and the value is asked anew by whoever presses. A schedule asks for each person who gets it.
 - **Built by:** USE-4 (#2468), USE-1 (#2465), USE-5 (#2469), USE-3 (#2467), USE-6 (#2470)
-- **Test:** waits for #2468
-- **Left:** who joins a channel later can read what was given to the people of before. The page for administrators says it.
+- **Test:** [chat-data-suite](../../apps/platform-api/test/helpers/chat-data-suite.ts) "who reads it" with 16 mixes of people in Slack and 15 in Teams, "somebody comes in who may see less" and "somebody comes in who may see nothing of it"; [readers](../../apps/platform-api/src/company-map/ask/__tests__/readers.integration.ts) "the number is the one of the rows that everybody may see"; the document and the mail wait for #2469 and #2470
+- **Left:** who joins a channel later can read what was given to the people of before. The page for administrators says it. In Teams nobody tells the bot which other apps read a team.
 
 #### S10. Values in what was meant to be names and counts
 
@@ -253,7 +253,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A4 is a customer called `<img src=x onerror=…>`, `@channel`, `[press here](https://…)`, `=HYPERLINK(…)` or a name that turns the line around. It is shown on a page, in a card of Slack, in a mail, in a CSV file, in the terminal and in the picture of the graph.
 - **What holds it back:** each place shows a value as the text that it is, with the function that the product has for this place. Nothing of a source becomes a link, a picture that is loaded, a mention, a formula or a sign that steers a terminal.
 - **Built by:** USE-1 (#2465), USE-2 (#2466), USE-3 (#2467), USE-4 (#2468), GRF-1 (#2451), USE-8 (#2472), CMP-4 (#2436)
-- **Test:** [company-map-around](../../apps/web/e2e/company-map-around.e2e.ts) "markup, links and signs that turn a line around are text in the list, on the page of an entry, in the form and among the sure ones"; the rest waits for #2468
+- **Test:** [company-map-around](../../apps/web/e2e/company-map-around.e2e.ts) "markup, links and signs that turn a line around are text in the list, on the page of an entry, in the form and among the sure ones"; [chat-data-suite](../../apps/platform-api/test/helpers/chat-data-suite.ts) "the names of a source call nobody, lead nowhere and do not break the message"
 - **Left:** a name that looks like another name.
 
 ### What stays behind

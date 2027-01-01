@@ -4284,6 +4284,12 @@
        "words": "What it cost.",
        "type": "bool",
        "required": true
+      },
+      {
+       "name": "data",
+       "as": "data",
+       "words": "Answers about the sources of the organisation, with what everybody in the channel may see. Without it each goes to whoever asked, alone.",
+       "type": "bool"
       }
      ],
      "required": true

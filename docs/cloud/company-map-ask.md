@@ -101,8 +101,8 @@ and how it ended, without the words.
 
 ## For a program of the platform
 
-`askTheMap(deps, env, asking)` is the whole service: it takes a person, a question and an id, and gives the same lines as the route. A chat program uses it in the name of the person
-who wrote. The routes are in `packages/platform-client/src/schemas/company-map-ask.ts`:
+`askTheMap(deps, env, asking)` is the whole service: it takes a person, a question and an id, and gives the same lines as the route. The bot of a [chat program](chat-programs.md#ask-for-a-number) uses it in the name of the person
+who wrote. `readers` are all the people who will read the answer, such as those in a channel: a source, a note, an entry and a row count only when each of them may see it. The routes are in `packages/platform-client/src/schemas/company-map-ask.ts`:
 
 | | |
 | --- | --- |
