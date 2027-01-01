@@ -97,6 +97,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/studio-tests.integration.ts': 251,
   'apps/agent-runtime/src/__tests__/microsoft-killed.integration.ts': 248,
   'apps/agent-runtime/src/__tests__/case-sets-killed.integration.ts': 242,
+  'apps/agent-runtime/src/__tests__/quiet-work-killed.integration.ts': 240,
   'apps/agent-runtime/src/__tests__/customers-killed.integration.ts': 238,
   'apps/agent-runtime/src/__tests__/connection-checks-killed.integration.ts': 236,
   'apps/agent-runtime/src/__tests__/business-killed.integration.ts': 234,
@@ -176,6 +177,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/memory-of-me-killed.integration.ts': 102,
   'apps/agent-runtime/src/__tests__/proposed-memory-killed.integration.ts': 102,
   'apps/agent-runtime/security/console.integration.ts': 100,
+  'apps/agent-runtime/src/__tests__/every-route-stopped.integration.ts': 90,
   'infra/load/agents/files.integration.ts': 65,
 }
 /** The seconds of a file that is not one of them: 362 of the Runtime took 30 on average, 55 of platform-api 17. */

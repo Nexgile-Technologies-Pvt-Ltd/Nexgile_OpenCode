@@ -16,6 +16,7 @@ import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
+import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
 import { MailRefused, type Mailer } from './mailer.ts'
@@ -253,7 +254,11 @@ async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, 
   if (!may) return null
   // its class can have gone up since they were asked
   if (!isForOperators && classes && !(await classes.whoSees(tx, [row.caseId]))(row.caseId, person.roles)) return null
-  return { caseId: row.caseId, until: isForOperators || row.standInAskedAt !== null ? row.endsAt : row.deadlineAt, request: row.request }
+  // the clockwork has not been there yet, such as after a night in which nothing ran: whose time is over, nobody can answer any more, and whose stand-in is due now has longer
+  const due = stepDue<ApprovalRow | QuestionRow>(row, now)
+  if (due?.nextAt === null) return null
+  const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
+  return { caseId: row.caseId, until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

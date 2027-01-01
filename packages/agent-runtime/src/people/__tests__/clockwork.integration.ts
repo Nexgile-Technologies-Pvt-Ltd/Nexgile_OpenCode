@@ -4,6 +4,7 @@ import type { ApprovalRequest } from '../../contracts/index.ts'
 import { addNotices, addStop, endStop } from '../../store/index.ts'
 import { testCertificates } from '../../telemetry/testing/index.ts'
 import { COLLECT_HARM_MS, COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, smtpMailer, type Mail, type Mailer } from '../index.ts'
+import { sendNext } from '../mail/outbox.ts'
 import { startMailServer } from '../testing/index.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -525,6 +526,21 @@ describe('emails', () => {
       await working
     }
   }, 10_000)
+
+  test('after a time in which nothing ran the emails may be first: nobody hears that something waits whose end has passed, and what goes to the stand-in says until when it really waits', async () => {
+    const only = (standInRole: string | null) => ({ people: { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole } })
+    const [alone, both] = [await asked(only(null)), await asked(only('role:cfo'))]
+    w.clock.forward(97 * HOUR)
+    expect(await sendNext(w.deps, 'finance', { mailer, address: 'https://a.example' })).toBe('sent')
+    expect(mails.map(({ to, text }) => [to, text.includes(alone.id), text.includes(both.id)])).toEqual([['ada@acme.test', false, true]])
+    const until = mails[0]!.text
+    // then the clockwork comes, and the one that ended is over
+    await newClockwork(false).round()
+    expect([await stateOf(alone.id), await stateOf(both.id)]).toEqual(['over', 'open'])
+    const [row] = (await w.sql`select ends_at as at from approvals where id = ${both.id}`) as Array<{ at: Date }>
+    expect(row!.at.getTime()).toBeGreaterThan(w.clock.at + 47 * HOUR)
+    expect(until).toContain(row!.at.toLocaleString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }))
+  })
 
   test('two programs at the same moment send each person one email', async () => {
     const runId = await w.newRun()
