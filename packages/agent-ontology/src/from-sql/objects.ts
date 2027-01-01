@@ -24,7 +24,8 @@ export interface TableMeaning {
   /** It stands in the map in place of the comment of the table. Otherwise it only helps where there is no comment. */
   isBetter?: boolean
   also?: string[]
-  columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
+  /** `isBetter`: as for the table. The comment of the column is in another language than the map. */
+  columns: Map<string, { title?: string; description?: string; isBetter?: boolean; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
   currencies: Map<string, string>
   model: string
@@ -112,8 +113,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     const field = fields[fieldNames.get(column) ?? '']
     if (!field) continue
     if (said.title !== undefined) field.title = said.title
-    // The words of the people who made the table count more than those of a model
-    if (said.description !== undefined && field.description === undefined) field.description = said.description
+    // The words of the people who made the table count more than those of a model, unless the readers of the map may not understand them
+    if (said.description !== undefined && (field.description === undefined || said.isBetter)) field.description = said.description
   }
   for (const [amount, currency] of meaning?.currencies ?? []) {
     const field = fields[fieldNames.get(amount) ?? '']

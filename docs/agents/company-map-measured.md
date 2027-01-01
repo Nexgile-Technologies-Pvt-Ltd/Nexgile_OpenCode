@@ -96,7 +96,7 @@ bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it
 
 `--show` says each entry that is not right, `--language de` lets it write in German, `--most 5` is the most that one draft may cost, and `--number` and `--write` are those of `map:measure`.
 
-- **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence.
+- **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence in the language of the draft.
 - **Numbers** are counted in the runs that read the papers of the company too. The draft and the right map have to give the same value for November, for the third quarter and for all there is, however the formula is written. **By another day** counts the same rows on another day. **Wrong** has the name of a number of the right map and gives something else. Numbers that nobody in the right map has are not counted.
 - **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it.
 

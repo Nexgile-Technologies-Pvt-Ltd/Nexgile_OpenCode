@@ -69,7 +69,7 @@ export function withoutSources<T extends Pick<Proposals, 'things' | 'links'>>(pr
 /** Behind the name of a thing whose own name a table has already. */
 const AS_ONE = '-as-one'
 
-export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'>, { sources, map, at }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string }): AcrossDrafts {
+export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'>, { sources, map, at, language = 'en' }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string; language?: string }): AcrossDrafts {
   const byName = new Map(sources.map((source) => [source.name, source]))
   const finds: Record<AcrossFind['kind'], AcrossFind[]> = { object: [], thing: [], link: [] }
   const not: NotDrafted[] = []
@@ -193,11 +193,13 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     }
     const name = nameOfThing(aboutOf(table.name, table.comment)) ?? object.content.title
     const id = wishForThing(name, object.connection)
+    // the words of the program are English, and a model has said already what one row of this table is in the language of the map
+    const title = language.startsWith('en') || !isByModel(object.content) ? firstLarge(name) : object.content.title
     finds.thing.push({
-      kind: 'thing', content: { id, title: firstLarge(name), in: { [object.connection]: partOf(one) }, source: found },
-      open: [{ kind: 'guess', code: 'thing_of_one', field: 'in', risk: 'low', text: `Is "${firstLarge(name)}" a thing that other systems name too?`, reason: `Only ${nameOf({ source, table })} has a table of them, and columns of other systems lead to it.` }],
+      kind: 'thing', content: { id, title, in: { [object.connection]: partOf(one) }, source: found },
+      open: [{ kind: 'guess', code: 'thing_of_one', field: 'in', risk: 'low', text: `Is "${title}" a thing that other systems name too?`, reason: `Only ${nameOf({ source, table })} has a table of them, and columns of other systems lead to it.` }],
     })
-    return { id, title: firstLarge(name), key }
+    return { id, title, key }
   }
 
   for (const link of proposals.links) {
@@ -229,6 +231,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
 const nameOf = ({ source, table }: Pick<Part, 'source' | 'table'>): string => `${table.name} of ${source}`
 const placeIn = (connection: string, table: string): string => JSON.stringify([connection, table])
 const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
+const isByModel = ({ source }: EntryContent): boolean => [source].flat().some((one) => (one as FoundIn | undefined)?.found_by?.method === 'model')
 const firstLarge = (text: string): string => titleFrom(text.split(' '), text)
 const listed = (texts: readonly string[], most = 6): string => (texts.length <= most ? new Intl.ListFormat('en').format(texts) : `${texts.slice(0, most).join(', ')} and ${texts.length - most} more`)
 

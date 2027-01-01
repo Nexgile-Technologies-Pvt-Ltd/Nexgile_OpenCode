@@ -19,6 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { MINUTES } from '@nexgile/agent-ontology/bench'
+import { otherLanguageOf } from '@nexgile/agent-ontology/drafting'
 import type { KeyReading } from '@nexgile/agent-spec/key-rules'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
 import { SCHEMAS, SYSTEMS, type SystemName, withClient } from '../../infra/dev/company/install.ts'
@@ -96,7 +97,7 @@ export interface DraftRun {
   counts: Omit<Record<Proposed, ProposalCount>, 'pairs'>
   /** Of a run that read the papers too. */
   numbers?: { found: number; of: number; otherDay: string[]; wrong: string[]; missing: string[]; /** Nobody in the right map has them. */ more: number }
-  /** Objects that have a name of their own and a sentence that says what they are. */
+  /** Objects that have a name of their own and a sentence that says what they are, in the language of the draft. */
   named: number
   questions: number
   points: number
@@ -137,7 +138,8 @@ export async function measureDrafts({ model, runs, language, most, seed = FIXED_
       const numbers = withPapers ? await countNumbers(run.numbers, rightOnes, world.valueOf) : null
       const { counts: { pairs: _pairs, ...counts }, right, proposed } = await countProposals(draftedOf(entries), world.company, keysOf)
       const objects = entries.filter(({ kind }) => kind === 'object').map(({ content }) => content)
-      const named = objects.filter(({ title, description, table }) => description && String(title).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() !== short(table).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).length
+      const isOther = (text: unknown): boolean => typeof text === 'string' && otherLanguageOf([text], language) !== null
+      const named = objects.filter(({ title, description, table }) => description && !isOther(description) && String(title).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() !== short(table).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).length
       const { ok: _ok, ...refused } = asked
       made.push({
         at: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: commitNow(), model: model?.id ?? 'programs', language, run: n, number: seed, ended: run.why ?? run.state, right, proposed, counts, ...(numbers && { numbers: shortOf(numbers) }), named,
@@ -152,6 +154,10 @@ export async function measureDrafts({ model, runs, language, most, seed = FIXED_
         for (const point of run.openPoints) say(`open: ${[point.source && NAMES[point.source as SystemName], point.of, point.why, point.said].filter(Boolean).join(' ')}`)
         for (const { source, table, why, said } of run.leftOut) say(`left out: ${source} ${table} ${why} ${said ?? ''}`)
         for (const { title, description, table } of objects) say(`object: ${table} = ${title}: ${description ?? ''}`)
+        const columns = objects.flatMap(({ table, fields }) => Object.entries(fields as Record<string, { description?: string }>).flatMap(([name, { description }]) => (description ? [{ name: `${table}.${name}`, description }] : [])))
+        const others = columns.filter(({ description }) => isOther(description))
+        say(`${others.length} of ${columns.length} columns with a sentence have it in another language`)
+        for (const { name, description } of others) say(`another language: ${name}: ${description}`)
       }
     }
     return made

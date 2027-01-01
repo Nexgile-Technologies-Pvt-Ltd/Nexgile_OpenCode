@@ -149,6 +149,10 @@ describe('the draft', () => {
     expect(content).toMatchObject({ id: 'umsatz', title: 'Umsatz', formula: 'sum(net)', unit: 'EUR', source: { kind: 'database', ref: 'shop', place: 'sales.v_sales_month.umsatz_eur', read_at: '2027-01-01T00:00:00Z' } })
     expect(open!.map(({ code, risk }) => [code, risk])).toEqual([['guessed_number', 'high'], ['known_answer', 'low']])
   })
+  test('with a title in letters that no id has, its id comes from the name that it has there', () => {
+    expect(['売上高', 'Umsatz 売上', 'Καθαρά έσοδα', 'Größe', '2026'].map((title) => put({ title }).content.id)).toEqual(['umsatz-eur', 'umsatz-eur', 'umsatz-eur', 'groesse', '2026'])
+    expect(put({ title: '売上高', places: [{ place: at, column: '売上' }] }).content.id).toBe('number')
+  })
   test('of somebody\'s answer or question it says that there is one, and no word of it', () => {
     const { content, open } = put({ places: [{ place: { ...at, kind: 'question', name: null, id: 'question abc' }, column: 'sum' }, { place: { ...at, kind: 'answer', name: null, id: 'answer 0197' }, column: 'sum' }] })
     expect((content.source as { place: string }[]).map(({ place: where }) => where)).toEqual(['a question that is asked often (abc): sum', 'a kept answer (0197): sum'])
