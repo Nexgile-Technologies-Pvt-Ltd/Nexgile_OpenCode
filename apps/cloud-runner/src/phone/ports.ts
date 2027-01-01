@@ -2,8 +2,8 @@
  * The ports between the workspace's commands and its phones (MCH-8), both ways, since each has a network of its own:
  *
  * - For the commands: that of the Android Debug Bridge (5037), the two of each phone (5554 and 5555, and the next ones for the second phone), and those
- *   that a test forwards (`adb forward`, which Appium, Maestro and debuggers use). The emulator's own service (`grpc.ts`) is never among them: a person
- *   who holds a phone could not hold up what comes that way.
+ *   that a test forwards (`adb forward`, which Appium, Maestro and debuggers use). The emulator's own service (`grpc.ts`) is never among them. That is no wall:
+ *   from the phone it is at `10.0.2.2`, and it may do what `adb` may.
  * - For the phones: what the workspace's dev servers and containers listen on, so an app finds its server at `10.0.2.2:<port>`, and with `adb reverse` at
  *   `localhost:<port>`.
  *
@@ -153,11 +153,14 @@ export class PhonePorts {
         }
         return
       }
+      // One after the other: what comes meanwhile waits at the phone, and not in the runner's memory
+      upstream.pause()
       turn = turn.then(async () => {
         const forwarded = await this.o.forwarded().catch(() => [])
         this.setPhones([...this.fixed, ...forwarded])
         await pause(SEEN_MS)
         client.write(chunk)
+        upstream.resume()
       })
     })
     upstream.on('end', () => { void turn.then(() => client.end()) })

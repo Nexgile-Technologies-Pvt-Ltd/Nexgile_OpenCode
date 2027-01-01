@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import net from 'node:net'
-import { Duplex } from 'node:stream'
+import { Duplex, PassThrough } from 'node:stream'
 import { serveAdb } from '../../../../../infra/dev/fake-android/adb.ts'
 import { serveEmulator } from '../../../../../infra/dev/fake-android/emulator.ts'
 import { MadeUpPhone } from '../../../../../infra/dev/fake-android/phone.ts'
@@ -60,7 +60,7 @@ test('a command speaks with the phone through the bridge, and reaches no port th
   const adb = new Adb(() => through(files.portsSocket, ADB_PORT), 'emulator-5554')
   expect((await adb.shell('echo here')).out).toBe('here\n')
   expect(await adb.state()).toBe('device')
-  // The emulator's own service, which would let a command hold up the person who has the phone
+  // The emulator's own service
   expect(through(files.portsSocket, 8554)).rejects.toThrow('ERR')
   expect(through(files.portsSocket, 22)).rejects.toThrow('ERR')
   expect(openIn(files.ports)).toEqual([5037, 5554, 5555])
@@ -87,6 +87,34 @@ test('a port that a test forwards is open before the command that asked for it g
   const forwarded = await through(files.portsSocket, port)
   const heard = await new Promise<string>(resolve => forwarded.once('data', chunk => resolve(String(chunk))))
   expect(heard).toBe('port 6790 of the made-up phone\n')
+})
+
+test('what comes while a port opens waits at the phone: a command that only says the words does not fill the runner\'s memory', async () => {
+  const phone = new PassThrough({ highWaterMark: 1_024 })
+  const slow = phoneFiles(join(folder, 'slow'))
+  preparePhoneFolder(slow)
+  const other = new PhonePorts({ files: slow, toPhones: async () => phone, toWorkspace: async () => null, forwarded: async () => [] })
+  other.open()
+  other.keep([ADB_PORT])
+  const client = await through(slow.portsSocket, ADB_PORT)
+  let said = ''
+  client.on('data', (chunk) => { said += chunk })
+  client.write('host:forward:')
+  await until(() => phone.readableLength > 0 || said.length > 0)
+  let taken = 0
+  // What a phone says without an end: it goes on as soon as somebody takes it
+  for (let i = 0; i < 200; i++) {
+    if (!phone.write(Buffer.alloc(1_024, 65 + (i % 26)))) await Promise.race([new Promise(resolve => phone.once('drain', resolve)), Bun.sleep(15)])
+    if (!phone.writableNeedDrain) taken++
+    else break
+  }
+  expect(taken).toBeLessThan(10)
+  const sent = taken + 1
+  phone.end()
+  await until(() => said.length >= sent * 1_024)
+  expect(said.replace('host:forward:', '')).toBe(Array.from({ length: sent }, (_, i) => String.fromCharCode(65 + i).repeat(1_024)).join(''))
+  client.destroy()
+  other.close()
 })
 
 test('the phones reach the ports of the workspace that are open, and with `adb reverse` the one that was asked for', async () => {

@@ -2,9 +2,9 @@
  * One Android phone (MCH-8), as the panel and the agents use it. Its picture, touches, keys, clipboard and place go through the emulator's own service
  * (`grpc.ts`), and the rest through the Android Debug Bridge (`adb.ts`).
  */
-import { createReadStream, statSync } from 'node:fs'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { BrowserPanelInput, PhoneAction } from '@nexgile/shared/protocol'
+import { openReal } from '@nexgile/shared/utils/open-real'
 import type { ScreenPixels } from '../screen/picture.ts'
 import type { SurfaceDriver } from '../screen/surface.ts'
 import { AdbError, quoted, type Adb } from './adb.ts'
@@ -329,13 +329,20 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   // -- Apps -----------------------------------------------------------------------------------------
 
   async install(path: string): Promise<InstalledApp> {
-    const before = await this.packages()
-    const { size } = statSync(path)
-    const said = await this.adb.feed(`cmd package install -r -t -S ${size}`, createReadStream(path), INSTALL_LIMIT_MS)
-    if (!/^Success/m.test(said)) throw new Error(whyNotInstalled(said))
-    const now = await this.packages()
-    const app = [...now].find(([name, at]) => before.get(name) !== at)?.[0]
-    return app ? { app } : {}
+    // Open before anything is asked of the phone: a command hears that, and could put a link to another file in its place. What goes to a phone any command can read
+    const file = await openReal(path)
+    if (!file) throw new Error('This file went, or became another one, while it was looked at. Nothing was installed.')
+    try {
+      const before = await this.packages()
+      const { size } = await file.stat()
+      const said = await this.adb.feed(`cmd package install -r -t -S ${size}`, file.createReadStream({ autoClose: false }), INSTALL_LIMIT_MS)
+      if (!/^Success/m.test(said)) throw new Error(whyNotInstalled(said))
+      const now = await this.packages()
+      const app = [...now].find(([name, at]) => before.get(name) !== at)?.[0]
+      return app ? { app } : {}
+    } finally {
+      await file.close()
+    }
   }
 
   /**

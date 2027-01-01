@@ -262,9 +262,20 @@ async function main(): Promise<number> {
     check((await olivia.refusal('phone:start', 'android-15')).includes('licence'), 'with it none starts until somebody accepted the licence')
     const before = await openTerminal('before the licence')
     check((await olivia.run(before, 'command -v adb; ls -d ~/.android/sdk 2>/dev/null; true')) === '', 'and no command finds the Android tools')
-    platform.setHeartbeatAnswer({ enabledFeatures: [PHONE_FEATURE], phones: { licenceAccepted: true } })
-    const offered = await waitFor('phones to be offered', () => olivia.state && olivia.state.status !== 'licence' && olivia.state)
+    const accept = async () => {
+      platform!.setHeartbeatAnswer({ enabledFeatures: [PHONE_FEATURE], phones: { licenceAccepted: true } })
+      return waitFor('phones to be offered', () => olivia.state && olivia.state.status !== 'licence' && olivia.state)
+    }
+    // Every command may write where the tools come: a link there is no way into the runner's own files
+    await olivia.run(before, 'ln -s /data/config ~/.android/sdk')
+    const offered = await accept()
     if (!check(offered.status === 'ready', 'once it is accepted a phone can start', offered.reason ?? offered.status)) return 1
+    check(docker('exec', container, 'sh', '-c', 'ls -d /data/config/licenses /data/config/platform-tools').out === '' && log().includes('"phone.tools_refused"'), 'a link that a command put in the place of their folder leads the runner nowhere')
+    await olivia.run(before, 'rm ~/.android/sdk')
+    platform.setHeartbeatAnswer({ enabledFeatures: [PHONE_FEATURE], phones: { licenceAccepted: false } })
+    await waitFor('the licence to be taken back', () => olivia.state?.status === 'licence')
+    await accept()
+    check((await olivia.run(before, 'grep -c . ~/.android/sdk/licenses/android-sdk-license')) === '1', 'and without it the licence is there for every build')
     const terminal = await openTerminal('after it')
     check(/no such file/i.test(await olivia.run(terminal, 'ls -l /dev/kvm')), 'no command sees /dev/kvm')
 

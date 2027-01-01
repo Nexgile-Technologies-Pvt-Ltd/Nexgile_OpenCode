@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import type { PhoneToolAnswer } from '@nexgile/shared/agent/phone-tool'
@@ -117,6 +117,28 @@ describe('what goes wrong is said', () => {
       expect(said.text).toContain(words)
     }
     expect(w.phones.state().phones[0]!.installed).toBeUndefined()
+  })
+
+  test('the app that was looked at is the one that goes to the phone, whatever a command puts in its place meanwhile', async () => {
+    const phone = w.running.get(0)!
+    const came: string[] = []
+    const shell = phone.shell.bind(phone)
+    writeFileSync(join(w.folder, 'hidden'), 'a key that no command reads')
+    const change = () => {
+      rmSync(join(w.folder, 'notes.apk'), { force: true })
+      symlinkSync(join(w.folder, 'hidden'), join(w.folder, 'notes.apk'))
+    }
+    phone.shell = (line, input) => {
+      if (line.startsWith('cmd package list')) change()
+      if (line.startsWith('cmd package install')) came.push(String(input))
+      return shell(line, input)
+    }
+    const app = readFileSync(w.apk('notes.apk'), 'utf8')
+    expect((await say('install notes.apk')).text).toContain('Installed com.example.notes')
+    expect(came).toEqual([app])
+    // Before it is open: another file than the one that was looked at
+    const said = await say('install notes.apk')
+    expect([said.isError, said.text.includes('became another one'), came.length]).toEqual([true, true, 1])
   })
 
   test('an app that ends right after it was opened: its last words', async () => {

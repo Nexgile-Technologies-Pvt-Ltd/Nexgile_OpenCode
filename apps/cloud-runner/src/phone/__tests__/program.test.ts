@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
@@ -71,6 +71,37 @@ test('stop: it may put away what it has, nobody hears of it, and the next one of
   await until(() => calls().filter(one => one.startsWith('emulator')).length === 2)
   expect(calls().filter(one => !one.startsWith('adb')).map(one => one.split(' ')[0])).toEqual(['emulator', 'ended', 'emulator'])
   expect(ended).toEqual([])
+})
+
+test('links that somebody who came out of a phone left in its folder lead the runner nowhere', async () => {
+  made()
+  const other = join(folder, 'other')
+  mkdirSync(join(other, 'phone-1-android-15.avd'), { recursive: true })
+  for (const name of ['settings', 'phone-1-android-15.avd/config.ini']) writeFileSync(join(other, name), 'as it was')
+  const isAsItWas = () => {
+    expect(readdirSync(other).sort()).toEqual(['phone-1-android-15.avd', 'settings'])
+    for (const name of ['settings', 'phone-1-android-15.avd/config.ini']) expect(readFileSync(join(other, name), 'utf8')).toBe('as it was')
+  }
+  const home = join(folder, 'data/home')
+  const avd = join(home, 'avd/phone-1-android-15.avd')
+  mkdirSync(avd, { recursive: true })
+  const files = [join(avd, 'config.ini'), join(home, 'avd/phone-1-android-15.ini'), join(home, '.emulator_console_auth_token')]
+  for (const file of files) symlinkSync(join(other, 'settings'), file)
+  await programs.start('phone-1', 0, 'android-15')
+  for (const file of files) expect(lstatSync(file).isFile()).toBe(true)
+  isAsItWas()
+  programs.stop('phone-1')
+  rmSync(avd, { recursive: true })
+  symlinkSync(join(other, 'phone-1-android-15.avd'), avd)
+  await expect(programs.start('phone-1', 0, 'android-15')).rejects.toThrow()
+  isAsItWas()
+  // Emptied, it is a new one again
+  programs.forget('phone-1', 'android-15')
+  expect(existsSync(avd)).toBe(false)
+  rmSync(join(home, 'avd'), { recursive: true })
+  symlinkSync(other, join(home, 'avd'))
+  expect(() => programs.forget('phone-1', 'android-15')).toThrow()
+  isAsItWas()
 })
 
 test('one that ends by itself says so with its last words; without a phone the sandbox goes, and comes again', async () => {
