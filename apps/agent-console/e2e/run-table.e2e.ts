@@ -139,6 +139,14 @@ test('columns are moved and made wider with the mouse and with the keys, and are
   await expect.poll(() => wide('Agent')).toBeCloseTo(first + 92, -1)
   // a press on the edge is no press on the name beside it
   expect(asked(page).sort).toBeUndefined()
+  // whoever lets go in the moment after the last move loses nothing of it
+  const now = (await edge.boundingBox())!
+  const x = now.x + now.width / 2
+  await page.mouse.move(x, now.y + 10)
+  await page.mouse.down()
+  await edge.evaluate((one, clientX) => ['pointermove', 'pointerup'].forEach((kind) => one.dispatchEvent(new PointerEvent(kind, { bubbles: true, clientX }))), x - 40)
+  await page.mouse.up()
+  await expect.poll(() => wide('Agent')).toBeCloseTo(first + 52, -1)
 
   await main(page).getByRole('button', { name: /^Columns / }).click()
   const dialog = page.getByRole('dialog', { name: 'Columns of the table' })
