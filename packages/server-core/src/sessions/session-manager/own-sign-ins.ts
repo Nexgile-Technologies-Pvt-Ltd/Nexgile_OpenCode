@@ -9,7 +9,7 @@
  */
 import type { Message, MessageAuthor, SourceSignInCard } from '@nexgile/core/types'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
-import type { LoadedSource } from '@nexgile/shared/sources'
+import { getSourcesBySlugs, type LoadedSource } from '@nexgile/shared/sources'
 import { OwnSignInRefusal, ownSignInRuleOf, ownSignInsNote, ownSignInWords, type OwnSignIn, type OwnSignInAsk, type OwnSignInRule, type OwnSignInWait, type SourceFor, type SourceTurn } from '@nexgile/shared/sources/own-sign-ins'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
@@ -268,7 +268,24 @@ export function waitsForSignIn(managed: ManagedSession): string | undefined {
 /** Another choice for these sources: whoever has one of them in use is connected anew, also in the middle of a turn. */
 export async function ownSignInsChanged(this: SessionManager, slugs: ReadonlySet<string>): Promise<void> {
   for (const managed of [...this.sessions.values()]) {
-    if (!managed.agent || !managed.enabledSourceSlugs?.some(slug => slugs.has(slug))) continue
-    await this.reloadSessionSources(managed).catch((error: unknown) => sessionLog.warn(`Session ${managed.id}: its sources were not connected anew:`, error))
+    if (managed.agent && managed.enabledSourceSlugs?.some(slug => slugs.has(slug))) {
+      await this.reloadSessionSources(managed).catch((error: unknown) => sessionLog.warn(`Session ${managed.id}: its sources were not connected anew:`, error))
+    }
+    takeBackForAll(this, managed, slugs)
   }
+}
+
+/**
+ * The chat shows a card for the sign-in that everybody uses, and since now each person has their own: nobody can answer it any more. It is taken
+ * back, and the work goes on, for the person whom it was for, who gets the card for their own.
+ */
+function takeBackForAll(manager: SessionManager, managed: ManagedSession, slugs: ReadonlySet<string>): void {
+  const asked = managed.pendingAuthRequest
+  if (!asked || !slugs.has(asked.sourceSlug)) return
+  const [source] = getSourcesBySlugs(managed.workspace.rootPath, [asked.sourceSlug])
+  const rule = source && ownSignInRuleOf(source)
+  // with `both` the one for everybody is still good to read
+  if (rule?.mode !== 'own') return
+  manager.completeAuthRequest(managed.id, { requestId: asked.requestId, sourceSlug: asked.sourceSlug, success: false, cancelled: true, takenBack: ownSignInWords.takenBack(rule.name) })
+    .catch((error: unknown) => sessionLog.error(`Session ${managed.id}: could not go on after another choice for ${asked.sourceSlug}:`, error))
 }

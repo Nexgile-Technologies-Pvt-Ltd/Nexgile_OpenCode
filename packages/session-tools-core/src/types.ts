@@ -130,6 +130,8 @@ export interface AuthResult {
   sourceSlug: string;
   success: boolean;
   cancelled?: boolean;
+  /** What the agent hears when nobody cancelled it, but the app took the request back. */
+  takenBack?: string;
   error?: string;
   // Additional info for successful auth
   email?: string;      // For Google/Microsoft OAuth
