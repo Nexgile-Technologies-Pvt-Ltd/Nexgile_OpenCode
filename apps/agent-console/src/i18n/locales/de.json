@@ -1713,7 +1713,7 @@
   "agents.release.refused.missing_packages": "Was sie von anderen Paketen benutzt, ist nicht so, wie sie es erwartet:",
   "agents.release.refused.missing_tools": "Das Modell einer Rolle, die sie benutzt, ruft keine Werkzeuge auf, und einer ihrer Agenten hat welche.",
   "agents.release.refused.not_a_release": "Diese Datei ist keine signierte Version.",
-  "agents.release.refused.package_invalid": "Sie ist signiert, aber ihr Paket hat Fehler. Darum kann sie hier nicht arbeiten.",
+  "agents.release.refused.package_invalid": "Sie ist signiert, aber diese Runtime findet Fehler in ihrem Paket. Darum kann sie hier nicht arbeiten. Wurde sie für eine neuere Runtime gemacht, kann diese sie benutzen.",
   "agents.release.refused.packages_later": "Sie benutzt Pakete, die noch nicht hier sind. Bis sie da sind, schlagen die Schritte fehl, die sie brauchen:",
   "agents.release.refused.release_revoked": "Ihrem Schlüssel vertraut niemand mehr.",
   "agents.release.refused.release_unusable": "Ihre Datei ist weg oder beschädigt.",

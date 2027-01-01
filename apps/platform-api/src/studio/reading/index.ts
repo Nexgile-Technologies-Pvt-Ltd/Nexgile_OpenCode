@@ -73,6 +73,8 @@ export interface PackageReading {
   lookBeforeGiving(task: LookForOthersTask): Promise<LookedForOthers | null>
   /** The package in an archive that a program sent, checked (OPN-1). */
   receive(task: ReceiveTask): Promise<Received>
+  /** Whether the check finds no mistake in a whole package. False when it takes too long: then nobody knows. */
+  isSound(files: Texts): Promise<boolean>
   /** The people whom these notes name now and did not name before. Nobody when that takes too long. */
   named(task: { before: Texts; after: Texts }): Promise<NewlyNamed[]>
   /** The files that have the words which somebody approved, each with its approval (OPN-1). One that takes too long is not among them. */
@@ -182,6 +184,7 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       if (!received) throw new ApiError('validation_failed', 'Checking this package takes too much time or memory. Make its largest files smaller, or make two packages of it.', { details: { reason: 'too_long' } })
       return received
     },
+    isSound: async (files) => (await run({ task: 'isSound', files }, size(files), 'process')) ?? false,
     asFile: (task) => run({ task: 'asFile', ...task }, size(task.files), 'process'),
     propose(task) {
       const changed = [...task.draft, ...task.changes].reduce((sum, [, content]) => sum + (content?.length ?? 0), 0)

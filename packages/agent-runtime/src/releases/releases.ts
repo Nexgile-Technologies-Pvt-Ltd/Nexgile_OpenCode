@@ -170,7 +170,7 @@ export class StoredReleases implements Releases {
     const { name, version, digest } = read.statement
     if (input.expected !== undefined && input.expected !== digest) return refuse('digest_differs', `This file holds ${name} ${version}, and that is not what was chosen from the list.`, { name, version })
     const problems = await problemsInArchive(archive)
-    if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${sayProblem(problems[0]!)}`, { problems, name, version })
+    if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${sayProblem(problems[0]!)} If it was made for a newer version of the Runtime, install that one first.`, { problems, name, version })
 
     for (;;) {
       const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')

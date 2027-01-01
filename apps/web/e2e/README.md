@@ -239,6 +239,17 @@ it finds twice in a row is a line of the file: `out` (something to press or to f
 (of a part that scrolls less than 90 pixels are left), `bars` (what stays in its place takes more than half of the window) and `held` (a part beside the
 page that stays is higher than the window, so its end comes only with the end of the page). Behind a window that is open nothing is looked at. It works for the tests of the Console too.
 
+### An older Runtime
+
+```bash
+git worktree add --detach ../older <commit> && (cd ../older && bun install)
+NEXGILE_E2E_RUNTIME_FROM=$PWD/../older bun run test:e2e:web -- studio/try.e2e.ts studio/whole-process.e2e.ts --project=chromium
+```
+
+A customer's Runtime is older than Studio nearly every day. With this switch each real Runtime that a test of Studio starts is the program of that
+other folder, beside today's Studio. A test of something that came later than that commit fails then, and that is right: look at what the page says
+there ([what it should say](../../../docs/agents/connect-studio.md#a-runtime-that-is-older-than-studio)).
+
 ### The files that a page gives
 
 ```bash

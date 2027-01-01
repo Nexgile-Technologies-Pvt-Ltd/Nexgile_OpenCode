@@ -60,6 +60,7 @@ import { storeProofDays } from './proof-days.ts'
 import type { HostedHeard } from '../hosted/real/heard.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
+import { fromOlder } from './older.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
 import { storeNumbers, storeSaid } from './store.ts'
 
@@ -684,7 +685,7 @@ export class StudioLinkService {
   }
 
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */
-  async answer(me: SignedIn, orderId: string, answer: StudioLinkAnswer): Promise<void> {
+  async answer(me: SignedIn, orderId: string, said: StudioLinkAnswer): Promise<void> {
     const { now, encryptForOrg, keepers } = this.deps
     const done = await this.withOrderOf(me, orderId, 'studio.link.answer', async (tx, runtimeId) => {
       const [order] = await tx.named('studio.link.answered')<{ id: string; kind: StudioLinkOrderKind; state: string; projectId: string; version: number; createdBy: string | null; tokenId: string | null }>`
@@ -692,6 +693,7 @@ export class StudioLinkService {
         where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} for update`
       if (!order) throw new ApiError('not_found', 'There is no such order.')
       if (order.state !== 'taken') return null
+      const answer = await fromOlder(tx, order, said)
       const kept = (await keepers[order.kind]?.(tx, order, answer)) ?? answer
       const failed = 'failed' in kept ? kept.failed : null
       const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(kept)))

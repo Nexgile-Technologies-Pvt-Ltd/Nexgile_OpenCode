@@ -1713,7 +1713,7 @@
   "agents.release.refused.missing_packages": "What it uses of other packages is not as it expects:",
   "agents.release.refused.missing_tools": "The model of a role that it uses calls no tools, and one of its agents has some.",
   "agents.release.refused.not_a_release": "This file is no signed release.",
-  "agents.release.refused.package_invalid": "It is signed, but its package has mistakes, so it cannot work here.",
+  "agents.release.refused.package_invalid": "It is signed, but this Runtime finds mistakes in its package, so it cannot work here. If it was made for a newer Runtime, that one can use it.",
   "agents.release.refused.packages_later": "It uses packages that are not here yet. The steps that need them fail until they are:",
   "agents.release.refused.release_revoked": "Nobody trusts its key any more.",
   "agents.release.refused.release_unusable": "Its file is gone or damaged.",
