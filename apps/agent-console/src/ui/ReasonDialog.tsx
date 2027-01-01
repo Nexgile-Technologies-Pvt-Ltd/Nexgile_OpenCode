@@ -9,7 +9,7 @@ import { useConsole } from '../state/console.tsx'
 import { isHeard } from '../state/lost.ts'
 import { Button, type Look } from './Button.tsx'
 import { FIELD } from './field.ts'
-import { openDialog } from './open-dialog.ts'
+import { beginAt, letKeysScroll, openDialog } from './open-dialog.ts'
 
 /** On a slow line nobody waits longer than that for what the page shows behind a dialog that has done its work. */
 const KNOWS_MS = 3_000
@@ -139,7 +139,8 @@ export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_0
   useEffect(() => {
     openDialog(dialog.current, voice)
     // where there is nothing to write, the browser begins at the first button. Of a deletion that is the one that deletes
-    ;((isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea') ?? (look === 'danger' ? dialog.current?.querySelector<HTMLElement>('[data-leaves]') : null))?.focus()
+    const first = (isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea') ?? (look === 'danger' ? dialog.current?.querySelector<HTMLElement>('[data-leaves]') : null)
+    beginAt(first, scrolls.current!)
     const here = address.here()
     return () => {
       // the page took the button away while the dialog was open, because what it does was done already
@@ -148,12 +149,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_0
       if (address.here() === here) voice.say(wasSent.current ? (ending.current() ?? '') : t('reason.gone'))
     }
   }, [])
-  /** With nothing in it to fill in, a long text on a phone could not be scrolled with the keyboard. */
-  useEffect(() => {
-    const text = scrolls.current!
-    text.toggleAttribute('tabindex', false)
-    if (text.scrollHeight > text.clientHeight && !text.querySelector('input, select, textarea, button, a')) text.tabIndex = 0
-  })
+  useEffect(() => letKeysScroll(scrolls.current!))
   /** What went wrong stands below everything that was filled in, so in a long form nobody would see it. */
   useEffect(() => {
     if (last !== null && !isSending) problem.current?.scrollIntoView({ block: 'nearest' })

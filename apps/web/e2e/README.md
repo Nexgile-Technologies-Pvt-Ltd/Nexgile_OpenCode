@@ -213,6 +213,19 @@ in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). Each wi
 tabs; one that a test never closes is not looked at. All three work for the tests of the Console too
 (`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
 
+### A low window
+
+```bash
+NEXGILE_E2E_LOW_WINDOW=500 NEXGILE_E2E_LOW_WINDOW_LOG=/tmp/low.jsonl bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+Many office laptops have 1,366 x 768 pixels, and Windows draws them at 125 %: between the bars of the browser some 500 are left for the page. A
+telephone on its side has 390. With the first switch (`@nexgile/ui/low-window`) no window of a test is higher than that, whatever the test asks for; its
+width stays. A test that presses what nobody can reach then fails by itself. With the second one each page looks at itself once a second too, and what
+it finds twice in a row is a line of the file: `out` (something to press or to fill in lies outside of the window and nothing scrolls there), `squeezed`
+(of a part that scrolls less than 90 pixels are left), `bars` (what stays in its place takes more than half of the window) and `held` (a part beside the
+page that stays is higher than the window, so its end comes only with the end of the page). Behind a window that is open nothing is looked at. It works for the tests of the Console too.
+
 ### The files that a page gives
 
 ```bash

@@ -363,6 +363,8 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 `ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation. When it saves a form that stays open behind it, give it `stays`: then the dialog goes only when the page knows what holds now, or after three seconds. Without it the form shows for a moment what stood there before, and takes away what somebody writes into it meanwhile.
 
+A dialog begins in its first field. In a low window, such as a telephone on its side, the text above the field can be higher than its room. Then the field has the keyboard all the same, but the text stays at its beginning, so that nobody misses it, and what somebody writes brings the field into sight (`beginAt` in `src/ui/open-dialog.ts`). A text that is higher than its room is a stop for Tab, and the arrow keys scroll it.
+
 ## Releases
 
 The page **Releases** (`areas/<area>/releases`), for operators, auditors, builders and administrators, says which release of each package works now, since when, who activated it and why, and which one it replaced. Below stand all that are installed, 50 at a time, and with more than that a choice of the package. Operators install one here from a file, or take one that [Studio](connect-studio.md) has released for this Runtime.

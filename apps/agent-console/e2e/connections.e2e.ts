@@ -366,6 +366,12 @@ test('an area without a connection to the system gets the lines for its settings
   await page.getByRole('button', { name: 'Ask for another system' }).click()
   const dialog = page.getByRole('dialog', { name: 'Ask for another system' })
   await expect(dialog.getByLabel('Which system?')).toBeFocused()
+  await page.keyboard.press('Escape')
+  // in a low window it begins with what works today
+  await page.setViewportSize({ width: 1093, height: 500 })
+  await page.getByRole('button', { name: 'Ask for another system' }).click()
+  await expect(dialog.getByText('You may not need to wait.')).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByLabel('Which system?')).toBeFocused()
   await expect(dialog.getByRole('button', { name: 'Copy the request' })).toHaveCount(0)
   await dialog.getByLabel('Which system?').fill('Zoë’s <b>Lager</b> 📦')
   await dialog.getByLabel('What should agents do there?').fill('Count the boxes')
