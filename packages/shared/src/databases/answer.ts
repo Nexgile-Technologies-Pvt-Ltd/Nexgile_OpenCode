@@ -64,6 +64,8 @@ export interface AnswerNote {
   about: string;
   note: string;
   by: string | null;
+  /** It is no note but what the company map says, by the name of its entry: `word/active-customer`. */
+  entry?: string | undefined;
 }
 export interface AnswerPoints {
   labels: string[];
@@ -312,6 +314,6 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull)) return null;
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
-  if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)))) return null;
+  if (!Array.isArray(tables) || !tables.every(isText) || !Array.isArray(notes) || !notes.every((one) => isObject(one) && isText(one.about) && isText(one.note) && isTextOrNull(one.by) && (one.id === undefined || isText(one.id)) && (one.entry === undefined || isText(one.entry)))) return null;
   return value as unknown as AnswerCard;
 }

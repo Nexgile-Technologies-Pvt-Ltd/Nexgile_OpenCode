@@ -7541,6 +7541,7 @@
   "dataAnswer.moreRows": "There are more rows than are shown here.",
   "dataAnswer.notThere": "This answer is not here any more, or it cannot be read.",
   "dataAnswer.note": "Used the note “{{about}}: {{note}}” by {{name}}.",
+  "dataAnswer.noteOfMap": "Counted as the company map says: “{{about}}: {{note}}”.",
   "dataAnswer.noteOfNobody": "Used the note “{{about}}: {{note}}” by somebody who is no longer here.",
   "dataAnswer.other": "The second way gives {{value}}.",
   "dataAnswer.ownRows": "Only what you may see: there can be rows that are not counted here.",

@@ -26,10 +26,11 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { runnerPrincipal, runnerRoute } from '../modules/runners/control-handlers.ts'
+import { mapFor, type MapForNotes, meaningsOn } from '../company-map/notes/meanings.ts'
 import { personAt } from '../relay/systems/store.ts'
 import { ask, estimate } from './ask.ts'
 import { type DataEnv, dataEnv, isThere } from './env.ts'
-import { countNotes, fits, insertNote, type KeptNote, keptNotes, notesFor, sameNote } from './notes.ts'
+import { countNotes, fits, insertNote, type KeptNote, notesFor, sameNote } from './notes.ts'
 import { isHeardOutside } from './rows-of-person.ts'
 import { costOf, ofTheDay } from './steps.ts'
 import * as store from './store.ts'
@@ -44,18 +45,20 @@ const forRunner = <T extends { reason: DataReason | null }>(answer: T): T => (an
 const stateForRunner = (row: store.ConnectionRow): DataState => { const state = stateOf(row); return state === 'confirm' ? 'failing' : state }
 const nameOf = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 
-const noteFor = ({ id, schema, table, term, note, person, at, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
-  id, kind: term === null ? 'table' : 'term', about: term ?? nameOf({ schema: schema!, name: table! }), note, by: person, at: at.toISOString(), fits: isFit,
+const noteFor = ({ id, schema, table, term, note, person, at, entry, fits: isFit }: KeptNote & { fits: boolean }): RunnerDataNote => ({
+  id, kind: term === null ? 'table' : 'term', about: term ?? nameOf({ schema: schema!, name: table! }), note, by: person, at: at.toISOString(), fits: isFit, ...(entry !== undefined && { entry }),
 })
 /** What people wrote about these tables and about the words of a question. */
-async function notesOn(tx: OrgTx, connectionId: string, of: { question?: string; tables?: readonly DataTableName[] }): Promise<{ items: RunnerDataNote[]; isMore: boolean }> {
-  const all = await keptNotes(tx, connectionId)
-  return { items: notesFor(all, { ...of, most: RUNNER_DATA_LIMITS.notes }).map(noteFor), isMore: all.length > RUNNER_DATA_LIMITS.notes }
+async function notesOn(tx: OrgTx, map: MapForNotes | null, connectionId: string, of: { question?: string; tables?: readonly DataTableName[] }): Promise<{ items: RunnerDataNote[]; isMore: boolean }> {
+  const all = await meaningsOn(tx, map, connectionId)
+  const items = notesFor(all, { ...of, most: RUNNER_DATA_LIMITS.notes })
+  // what the map says of other sources is no reason to ask once more here
+  return { items: items.map(noteFor), isMore: items.length === RUNNER_DATA_LIMITS.notes && all.length > RUNNER_DATA_LIMITS.notes }
 }
 /** Only those that are about them. */
-async function fitting(tx: OrgTx, connectionId: string, { question = '', tables = [] }: { question?: string; tables?: readonly DataTableName[] }): Promise<{ items: RunnerDataNote[]; isMore: boolean }> {
+async function fitting(tx: OrgTx, map: MapForNotes | null, connectionId: string, { question = '', tables = [] }: { question?: string; tables?: readonly DataTableName[] }): Promise<{ items: RunnerDataNote[]; isMore: boolean }> {
   const words = wordsOf(question)
-  const all = (await keptNotes(tx, connectionId)).filter((note) => fits(note, { words, tables }))
+  const all = (await meaningsOn(tx, map, connectionId)).filter((note) => fits(note, { words, tables }))
   return { items: all.slice(0, RUNNER_DATA_LIMITS.notes).map((note) => noteFor({ ...note, fits: true })), isMore: all.length > RUNNER_DATA_LIMITS.notes }
 }
 
@@ -124,13 +127,14 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           }))
           const [row] = rows
           if (body.what === 'list' || !row) return { databases, tables: null, named: null, notes: null }
-          if (body.what === 'notes') return { databases, tables: null, named: null, notes: await notesOn(tx, row.id, { question: body.question }) }
+          const map = await mapFor(tx, env.mapIsOn(orgId), who.userId, env.now())
+          if (body.what === 'notes') return { databases, tables: null, named: null, notes: await notesOn(tx, map, row.id, { question: body.question }) }
           if (body.table !== undefined) {
             const found = await store.tablesCalled(tx, row.id, body.table, RUNNER_DATA_LIMITS.sameName)
-            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state }) => ({ schema, name, kind, about, rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, row.id, { tables: found }) }
+            return { databases, tables: null, named: found.map(({ schema, name, kind, about, rows: count, columns, hidden, state }) => ({ schema, name, kind, about, rows: state === 'own_rows' ? null : count, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })) })), notes: await fitting(tx, map, row.id, { tables: found }) }
           }
           const items = await store.pageOfTables(tx, row.id, { isAsked: true, limit: RUNNER_DATA_LIMITS.tables + 1, ...(body.query ? { query: body.query } : {}) })
-          return { databases, tables: { schemas: await store.schemasOf(tx, row.id, true), items: items.slice(0, RUNNER_DATA_LIMITS.tables).map(({ state: _, ...table }) => table), isMore: items.length > RUNNER_DATA_LIMITS.tables }, named: null, notes: await notesOn(tx, row.id, { question: body.query ?? '' }) }
+          return { databases, tables: { schemas: await store.schemasOf(tx, row.id, true), items: items.slice(0, RUNNER_DATA_LIMITS.tables).map(({ state: _, ...table }) => table), isMore: items.length > RUNNER_DATA_LIMITS.tables }, named: null, notes: await notesOn(tx, map, row.id, { question: body.query ?? '' }) }
         }, { name: 'data.of_session' })
       },
     },
@@ -156,7 +160,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
             const { question, answer } = await ask(env, { ...of, questionId: body.id, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)
             ctx.log.info('A session asked a database', { event: 'data.session_asked', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, connection_id: of.connectionId, question_id: body.id, state: question.state, reason: question.reason, rows: question.rows, ms: question.ms })
             const { id, state, reason, message, ms, at, tables } = question
-            return { line: 'answer', answer: forRunner({ id, state, reason, message, ...costOf(question, found.who.manages), ms, at: at.toISOString(), rows: answer, tables: tables.slice(0, 200), notes: await notesOfQuestion(orgId, question) }) }
+            return { line: 'answer', answer: forRunner({ id, state, reason, message, ...costOf(question, found.who.manages), ms, at: at.toISOString(), rows: answer, tables: tables.slice(0, 200), notes: await notesOfQuestion(orgId, question, found.who.userId) }) }
           } catch (error) {
             // it was deleted, or closed for this person, between the two steps
             if (error instanceof ApiError && error.code === 'not_found') return { line: 'no', why: 'no_connection' }
@@ -205,9 +209,9 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
   }
 
   /** What people say about the tables of a question and about the words of its title. An answer is given also when they cannot be read. */
-  async function notesOfQuestion(orgId: string, { connectionId, title, tables }: store.QuestionRow): Promise<RunnerDataNote[]> {
+  async function notesOfQuestion(orgId: string, { connectionId, title, tables }: store.QuestionRow, userId: string): Promise<RunnerDataNote[]> {
     try {
-      return await deps.db.withOrg(orgId, async (tx) => (await fitting(tx, connectionId, { question: title, tables: await store.tablesNamed(tx, connectionId, tables) })).items, { name: 'data.notes_of_question' })
+      return await deps.db.withOrg(orgId, async (tx) => (await fitting(tx, await mapFor(tx, env.mapIsOn(orgId), userId, env.now()), connectionId, { question: title, tables: await store.tablesNamed(tx, connectionId, tables) })).items, { name: 'data.notes_of_question' })
     } catch (error) {
       deps.logger.warn('The notes for a question could not be read', { event: 'data.notes_failed', org_id: orgId, connection_id: connectionId, err: error })
       return []

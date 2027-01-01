@@ -25,6 +25,8 @@ export interface CountingEntry extends CompanyMapKey {
   digest: string
   approvedAt: string
   area: string | null
+  /** The sources that it rests on, also over what it names, by their keys, without those that this person may not ask. None: it is about no source, such as a word of the whole company. */
+  sources: string[]
   /** A part of it is missing here, because this person may not see it. Say it only to people who may write in the map. */
   more: boolean
   /** What it names and what does not count today, such as the table of a number that is outdated, or the other end of a link that was taken out. Nothing is answered out of an entry with one. */
@@ -57,9 +59,9 @@ export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: mome
   const missing = await missingIn(tx, open, at, rows.map(({ kind }, index) => ({ kind, content: cut[index]!.content })), which.keys === undefined && which.kinds === undefined)
   return {
     version: await seenVersion(tx, open, head),
-    entries: rows.map(({ kind, digest, approved, area }, index) => {
+    entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
       const { content, more } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, more, missing: missing[index]! }
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: [...new Set(needs.flatMap((condition) => condition.split('|')))].filter((key) => open.all || open.keys.has(key)), more, missing: missing[index]! }
     }),
   }
 }

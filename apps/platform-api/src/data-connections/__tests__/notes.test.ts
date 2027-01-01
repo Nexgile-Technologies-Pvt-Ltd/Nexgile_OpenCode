@@ -58,3 +58,12 @@ test('those that fit come first, and the others as long as there is room', () =>
   expect(about(10, '').map(([, isFit]) => isFit)).toEqual([false, false, false, false])
   expect(notesFor([], { question: 'x', most: 5 })).toEqual([])
 })
+
+test('CMP-6: what the map says about the whole company comes last of those that do not fit, and only while it is little; about another source only when it fits', () => {
+  const [company, elsewhere] = [(word: string, also: string[] = []) => ({ ...term(word), also, scope: 'company' as const }), (word: string) => ({ ...term(word), scope: 'elsewhere' as const })]
+  const about = (notes: Parameters<typeof notesFor>[0], question: string) => notesFor(notes, { question }).map(({ term: word, table: name, fits: isFit }) => `${word ?? name}${isFit ? '' : ' (other)'}`)
+  expect(about([company('bundle'), term('margin'), elsewhere('active customer'), company('turnover', ['Umsatz'])], 'orders')).toEqual(['margin (other)', 'bundle (other)', 'turnover (other)'])
+  expect(about([company('bundle'), term('margin'), elsewhere('active customer'), company('turnover', ['Umsatz'])], 'Umsatz der active customers')).toEqual(['active customer', 'turnover', 'margin (other)', 'bundle (other)'])
+  const many = Array.from({ length: 21 }, (_, at) => company(`word${at} of it`))
+  expect([about(many.slice(0, 20), 'x').length, about(many, 'x').length, about(many, 'word3 of it')]).toEqual([20, 0, ['word3 of it']])
+})

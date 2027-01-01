@@ -11,7 +11,7 @@ import { answerText, columnsText, DATABASE_RULES, notesText, oneLine, systemOf, 
 import type { Asked } from '../../data-connections/ask.ts'
 import { costOf } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
-import { columnsOf, fits, noteFor, type Offer, rowsOf, type Source, wordsOf } from './sources.ts'
+import { columnsOf, noteFor, notesFor, type Offer, rowsOf, type Source, wordsOf } from './sources.ts'
 import type { Known } from './words.ts'
 
 /** Characters of columns that the model gets before it asks for them. */
@@ -172,7 +172,7 @@ export class Desk {
     const room = Math.floor(COLUMN_ROOM / Math.max(1, sources.length))
     const parts: string[] = []
     for (const { row, notes, tables, isMore, database } of sources) {
-      const marked = notes.map((note) => noteFor(note, fits(note, { words, tables: [] }))).sort((a, b) => Number(b.fits) - Number(a.fits))
+      const marked = notesFor(notes, { words }).map((note) => noteFor(note, note.fits))
       const noteRoom = Math.floor(NOTES_ROOM / sources.length)
       let used = 0
       const told = marked.filter(({ note, about }) => (used += note.length + about.length + 60) <= noteRoom)

@@ -7,12 +7,13 @@ import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
-import { fits, type KeptNote, keptNotes } from '../../data-connections/notes.ts'
+import { fits, type KeptNote, notesFor } from '../../data-connections/notes.ts'
 import { pageOfPages } from '../../data-connections/pages.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { ofTheDay } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
 import { stateOf } from '../../data-connections/views.ts'
+import { mapFor, meaningsOn } from '../notes/meanings.ts'
 
 export interface Asker {
   userId: string
@@ -33,8 +34,8 @@ const FITTING = 40
 
 export const isReady = (row: store.ConnectionRow): boolean => stateOf(row) === 'ready' && row.cataloguePlace !== null && row.tablesSeen > 0
 
-export const noteFor = ({ id, schema, table, term, note, person, at }: KeptNote, isFit: boolean): AgentDatabaseNote => ({
-  id, kind: term === null ? 'table' : 'term', about: term ?? `${schema}.${table}`, note, by: person, at: at.toISOString(), fits: isFit,
+export const noteFor = ({ id, schema, table, term, note, person, at, entry }: KeptNote, isFit: boolean): AgentDatabaseNote => ({
+  id, kind: term === null ? 'table' : 'term', about: term ?? `${schema}.${table}`, note, by: person, at: at.toISOString(), fits: isFit, ...(entry !== undefined && { entry }),
 })
 /** Of a table of which each person sees only their own rows (ACR-5), nobody hears how many there are. */
 export const rowsOf = ({ rows, state }: Pick<store.TableRow, 'rows' | 'state'>): number | null => (state === 'own_rows' ? null : rows)
@@ -59,8 +60,10 @@ export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: 
   const today = await store.readToday(tx, ready.map(({ id }) => id), asker.userId, at)
   const words = wordsOf(question)
   const sources: Source[] = []
+  // nobody comes here without the switch of the map
+  const map = ready.length === 0 ? null : await mapFor(tx, true, asker.userId, at)
   for (const row of ready) {
-    const notes = await keptNotes(tx, row.id)
+    const notes = await meaningsOn(tx, map, row.id)
     const { seconds, rows: most, bytes, personDayBytes: dayBytes } = row.limits
     sources.push({
       row, notes, ...(await tablesFor(tx, row, notes, words)),
@@ -93,8 +96,9 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
   const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
   for (const { row, notes, tables } of sources) {
     const named = tables.map(({ schema, name, columns }) => ({ table: `${schema}.${name}`, own: wordsOf(name), columns: columns.flatMap((column) => wordsOf(column.name)) }))
-    for (const { term } of notes) {
-      if (term === null) continue
+    for (const { term, scope } of notes) {
+      // a word of the whole company says nothing of what this source can count
+      if (term === null || scope !== undefined) continue
       const own = wordsOf(term)
       const near = named.find((table) => own.some((word) => isShared(word, table.own))) ?? named.find((table) => own.some((word) => isShared(word, table.columns)))
       offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null })
@@ -122,4 +126,4 @@ export function examplesOf(offers: readonly Offer[]): MapAskExample[] {
   return [...better, ...of('table', Math.max(0, 4 - better.length))].slice(0, MAP_ASK_LIMITS.examples).map(exampleOf)
 }
 
-export { fits, wordsOf }
+export { fits, notesFor, wordsOf }

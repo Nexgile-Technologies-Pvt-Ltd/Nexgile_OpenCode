@@ -4,7 +4,10 @@ import { DATA_PAGE_LIMITS, type CompanyMapVersionMark, type DataAnswerLook, type
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { memberAllows } from '../authz/policy.ts'
 import { openSources } from '../company-map/access.ts'
+import { keptWith } from '../company-map/notes/meanings.ts'
 import { marksAt, usedVersions } from '../company-map/versions/store.ts'
+import { endUse } from '../company-map/versions/uses.ts'
+import { viewerOf } from '../company-map/viewer.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -94,7 +97,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     const connection = await connectionOf(ctx, tx, row.connection.id)
     const rules = await rulesOf(tx, connection, statementsOf(row), { userId, manages: viewer(ctx).manages })
     const look = lookFor(row.look, { ...connection, rules, keptRules: row.keptRules })
-    const notes = await notesNow(tx, row.connection.id, row.noteIds)
+    const notes = await notesNow(tx, env, { connectionId: row.connection.id, userId }, row.noteIds)
     const isIn = row.workspaceId !== null && (await pages.seesWorkspace(tx, row.workspaceId, userId))
     const madeWith = (await usedVersions(tx, 'answer', [id])).get(id)
     const mapVersion = madeWith && (await mapVersions(ctx, tx, [madeWith])).get(madeWith)
@@ -180,6 +183,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
               id: body.id, connectionId: questions.connection.id, title: body.title, statement: questions.statement, checkStatement: questions.checkStatement, look: answered.card.look!, noteIds: body.notes, opensWith: body.opensWith, kept: pages.keptOf(answered.card), keptRules: rules,
               workspaceId: body.workspaceId, sessionId: body.sessionId, createdBy: person(ctx), at: now(),
             })
+            if (env.mapIsOn(orgId)) await keptWith(tx, viewerOf(ctx), body.id, answered.card.notes, now())
             await noted(ctx, tx, 'data.page_kept', questions.connection.id, { connection: questions.connection.name, page: body.id, opens_with: body.opensWith })
           }
           return { page: await pageView(ctx, tx, body.id), no: null }
@@ -208,6 +212,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
         const row = await pageRow(ctx, tx, params.pageId, { lock: true })
         mustChange(ctx, row)
         await pages.deletePage(tx, row.id)
+        await endUse(tx, 'answer', row.id)
         await noted(ctx, tx, 'data.page_deleted', row.connection.id, { connection: row.connection.name, page: row.id, schedules: row.mine + row.others })
         return { ok: true as const }
       }),

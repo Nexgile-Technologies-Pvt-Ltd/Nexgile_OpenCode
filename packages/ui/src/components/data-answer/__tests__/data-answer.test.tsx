@@ -71,6 +71,10 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('says that it was counted as the company map says it (CMP-6)', () => {
+    const notes = [{ about: 'active customer', note: 'has paid', by: 'Olivia Owner', entry: 'word/active-customer' }, { about: 'margin', note: 'without tax', by: null, entry: 'word/margin' }, { about: 'bundle', note: 'in one box', by: null }]
+    expect(html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes })).match(/dataAnswer\.note\w*/g)).toEqual(['dataAnswer.noteOfMap', 'dataAnswer.noteOfMap', 'dataAnswer.noteOfNobody'])
+  })
   it('has the number, whether it was counted in two ways, why, both statements, what it read, and the note with its writer', () => {
     const text = html(made())
     expect([text, html({ ...made(), ownRows: true })].map((one) => one.includes('dataAnswer.ownRows'))).toEqual([false, true])

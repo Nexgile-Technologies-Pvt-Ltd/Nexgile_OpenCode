@@ -62,6 +62,8 @@ export const RunnerDataNote = z.object({
   at: z.string().max(40),
   /** It is about the question or the table that was named. The others are there because there are few. */
   fits: z.boolean(),
+  /** CMP-6: no note but what the company map says, as `word/active-customer`. `by` is who is responsible for it then, and `at` when it was approved. */
+  entry: z.string().max(200).optional(),
 })
 export type RunnerDataNote = z.infer<typeof RunnerDataNote>
 export const RunnerDatabase = z.object({

@@ -8,7 +8,7 @@ import { DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswe
 import { type AnswerNote, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
 import { ask, type Asked } from './ask.ts'
 import type { DataEnv } from './env.ts'
-import { keptNotes } from './notes.ts'
+import { mapFor, meaningsOn } from '../company-map/notes/meanings.ts'
 import { costOf } from './steps.ts'
 
 export interface AskingAnswer {
@@ -50,10 +50,13 @@ const sourceOf = ({ question, answer }: Asked, manages: boolean): AnswerSource |
 }
 
 /** The notes that an answer went by, in the words and with the writers of today. One that is gone, or that is about a table that may not be seen any more, is left out. */
-export async function notesNow(tx: OrgTx, connectionId: string, ids: readonly string[]): Promise<Array<AnswerNote & { id: string }>> {
+export async function notesNow(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn' | 'now'>, { connectionId, userId }: { connectionId: string; userId: string }, ids: readonly string[]): Promise<Array<AnswerNote & { id: string }>> {
   if (ids.length === 0) return []
-  const kept = new Map((await keptNotes(tx, connectionId)).map((note) => [note.id, note]))
-  return ids.flatMap((id) => { const note = kept.get(id); return note ? [{ id, about: note.term ?? `${note.schema}.${note.table}`, note: note.note, by: note.person }] : [] })
+  // CMP-6: what stands in the company map is said as it stands there, also where the answer went by the note that became it
+  const said = await meaningsOn(tx, await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now()), connectionId)
+  const now = new Map(said.flatMap((note) => [note.id, ...(note.of ?? [])].map((id) => [id, note] as const)))
+  const notes = ids.flatMap((id) => now.get(id) ?? [])
+  return [...new Set(notes)].map(({ id, term, schema, table, note, person, entry }) => ({ id, about: term ?? `${schema}.${table}`, note, by: person, ...(entry !== undefined && { entry }) }))
 }
 
 /**
@@ -81,7 +84,7 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
   }
   const [source, check] = [sourceOf(first.value, manages), second.value === null ? null : sourceOf(second.value, manages)]
   if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
-  const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, connectionId, asking.noteIds), { name: 'data.answer_notes' })
+  const notes = await env.db.withOrg(orgId, (tx) => notesNow(tx, env, { connectionId, userId }, asking.noteIds), { name: 'data.answer_notes' })
   const made = makeAnswer({ look, asked: source, checked: check, notes, isAgain: asking.isAgain })
   if ('problem' in made) return { no: made.code ? { why: made.code, message: NO_NUMBER[made.code] } : { why: 'other', message: made.problem.slice(0, 2_000) }, reason: null }
   return { card: made.card as DataAnswerCard }

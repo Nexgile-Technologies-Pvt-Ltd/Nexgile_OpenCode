@@ -82,7 +82,7 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
       </div>
       {notes.length > 0 && (
         <div role="list" className="flex flex-col gap-0.5 text-label-sm text-secondary" data-answer-notes="">
-          {notes.map(({ about, note, by }, at) => <div role="listitem" key={at} className="wrap-anywhere">{t(by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })}</div>)}
+          {notes.map(({ about, note, by, entry }, at) => <div role="listitem" key={at} className="wrap-anywhere">{t(entry !== undefined ? 'dataAnswer.noteOfMap' : by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })}</div>)}
         </div>
       )}
     </figure>

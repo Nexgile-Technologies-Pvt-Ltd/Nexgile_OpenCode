@@ -116,6 +116,7 @@ test('each read for somebody asks what they may see', () => {
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
 const READERS: Record<string, string> = {
   'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
+  'company-map/notes/meanings.ts': 'answer',
   'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
 }

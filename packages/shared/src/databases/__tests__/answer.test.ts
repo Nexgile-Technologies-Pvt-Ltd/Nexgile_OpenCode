@@ -152,7 +152,7 @@ describe('a card from a file', () => {
     for (const other of [
       null, 'x', [], {}, { ...good(), version: 2 }, { ...good(), kind: 'html' }, { ...good(), question: 5 }, { ...good(), value: '<b>5</b>' }, { ...good(), value: null }, { ...good(), change: 'up' }, { ...good(), change: { percent: '5', value: '1', label: 'x' } },
       { ...good(), points: { labels: ['a'], series: [{ name: '', values: ['1', '2'] }], isCut: false } }, { ...good(), points: { labels: ['a'], series: [{ name: '', values: ['x'] }], isCut: false } }, { ...good(), points: { labels: 'abc', series: [], isCut: false } },
-      { ...good(), check: null }, { ...good(), check: { state: 'sure', statement: null, value: null, how: null, because: null } }, { ...good(), tables: [5] }, { ...good(), notes: [{ about: 'x' }] }, { ...good(), look: { question: 'x' } }, { ...good(), bytes: 'many' }, { ...good(), usd: null, statement: {} },
+      { ...good(), check: null }, { ...good(), check: { state: 'sure', statement: null, value: null, how: null, because: null } }, { ...good(), tables: [5] }, { ...good(), notes: [{ about: 'x' }] }, { ...good(), notes: [{ about: 'x', note: 'y', by: null, entry: 5 }] }, { ...good(), look: { question: 'x' } }, { ...good(), bytes: 'many' }, { ...good(), usd: null, statement: {} },
     ]) expect(cardOf(other)).toBeNull()
   })
 })
