@@ -39,6 +39,8 @@ describe('when a run is read again', () => {
   test('a run that just finished until its pull request is there, and one whose thread goes on', () => {
     expect(readAgainAfter(finishedRun({ prUrl: null, finishedAt: before(0) }), NOW)).toBe(CLOUD_RUN_POLL_MS)
     expect(readAgainAfter(finishedRun({ prUrl: null, finishedAt: before(5) }), NOW)).toBe(RUN_OVER_POLL_MS)
+    // also when nobody asked for one: the video of its last step still comes
+    expect(readAgainAfter(finishedRun({ prUrl: null, finishedAt: before(0), steps: [step('pull_request', 'not_possible', { reason: 'not_wanted' })] }), NOW)).toBe(CLOUD_RUN_POLL_MS)
     expect(readAgainAfter(finishedRun({ prUrl: PR_URL, threadState: 'working' }), NOW)).toBe(CLOUD_RUN_POLL_MS)
   })
   test('CWK-6: soon while a label was taken up and its run is not there yet, seldom while it waits for its turn, never for one that started nothing', () => {

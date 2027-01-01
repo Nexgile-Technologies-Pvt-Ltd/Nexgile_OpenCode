@@ -6,7 +6,7 @@
 import { cloudRunAiWait, isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
 import { formatDollars, formatList, formatNumber, numberFormat, startSentence } from '../../../format'
 import { MODEL_KIND_NAMES } from '../../model-words/model-words'
-import { awaitsPullRequest, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
+import { endedJustNow, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -22,7 +22,7 @@ export const stepsOf = (run: Pick<CloudRun, 'steps'>, round: number): CloudRunSt
 /** A step is at work: in a run that is active, or in one that finished a moment ago, whose last step is reported after its end. */
 export const isInSteps = (run: Pick<CloudRun, 'status' | 'steps' | 'round'>): boolean => hasSteps(run) && (isActiveCloudRunStatus(run.status) || (run.status === 'finished' && stepNow(run) !== null))
 /** Something of the run may still move: it is active, a step or its pull request is on its way, or its thread goes on. */
-export const isMoving = (run: CloudRun, now: number): boolean => isActiveCloudRunStatus(run.status) || isInSteps(run) || awaitsPullRequest(run, now) || threadGoesOn(run) !== null
+export const isMoving = (run: CloudRun, now: number): boolean => isActiveCloudRunStatus(run.status) || isInSteps(run) || endedJustNow(run, now) || threadGoesOn(run) !== null
 
 export const STEP_NAMES: Readonly<Record<CloudRunStepName, string>> = {
   plan: 'specs.cloudRun.steps.plan',
